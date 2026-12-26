@@ -644,11 +644,14 @@ func instructions(head, tok string) string {
 		"was not sent, so never report it as missing; say so where a judgement would need it. A real heading of " +
 		"lines carries the same token as the section markers. A file headed FILE NOT " +
 		"REPEATED has its whole text in the diff.\n\n" +
-		"Some text may have been masked before sending: a run of asterisks, or a bracketed word beginning redacted-, then " +
-		"stands where the file holds something else. Only the places counted in a last section headed MASKED BY ABCD were " +
-		"masked, as many spots in each as it says, the diff and the file's own section counted together. Do not judge those " +
-		"marks as code, and where one sits somewhere that has no reason to hold a credential or an identity, raise that as " +
-		"a finding. Anywhere else those shapes are what the file really says, so judge them as any other line.\n\n" +
+		"Some text may have been masked before sending: a run of asterisks, at times with a few of the original characters " +
+		"at its ends, a bracketed word beginning redacted-, or a ~ in place of a home folder's path then stands where the " +
+		"file holds something else. Only the places named in a last section headed MASKED BY ABCD were masked. The number " +
+		"beside each is how many findings the scanner had there, the diff and the file's own section counted together. It is " +
+		"not a count of marks: one finding can leave two, as a private key's block does, and overlapping findings can leave " +
+		"one. Do not judge those marks as code, and where one sits somewhere that has no reason to hold a credential or an " +
+		"identity, raise that as a finding. In a place that is not named those shapes are what the file really says, so " +
+		"judge them as any other line.\n\n" +
 		"Judge, in this order: correctness; error handling (every failure path, what is swallowed, what is left half done); " +
 		"security (trust boundaries, secrets, input parsing, subprocesses, file access); and tests (what the change adds, " +
 		"what would still pass if the change were wrong).\n\n" +

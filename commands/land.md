@@ -604,8 +604,9 @@ request cannot hold it.
 Excerpting does not narrow what is inspected. The scanner reads both versions of every
 touched file, the messages of the commits, the diff and the request as put together, none
 of them altered. The request is then masked as `capture` masks a record: each finding in it,
-where it stands and no wider. The model is told what a mask is, and how many spots abcd
-masked in each place. A scan can
+where it stands and no wider. The model is told what the marks look like and, for each
+place, how many findings the scanner had there, which is not a count of marks: a private
+key's block is one finding that leaves two. A scan can
 report something that the masked request still shows, at a spot where the scanner would not
 know it unaided; the run then ends and names the text it was reported in (exit 1). That
 search covers a reported value of 8 characters or more and a line of 16 or more from a
@@ -614,7 +615,8 @@ block, and so shows its lines without the line that opens it, is not reviewed he
 one where any of those texts holds a private key's opening line whose block does not run to
 its END line, a line of prose or code that only names the marker included. The scanner takes
 its settings from `.abcd/config/pii.json` and `.abcd/config/gitleaks.json`. Where either
-stands in the checkout otherwise than the base commit holds it, byte for byte, the run ends
+stands on disk otherwise than the base commit holds it, byte for byte, an untracked or
+ignored copy included, the run ends
 (exit 1) naming it, with nothing sent: have that branch reviewed on your own machine. The private names list and the embargo check
 read the request, the touched paths and each touched file whole, one text at a time. In an
 excerpted file, a secret on a line that is not printed ends the review with exit 1, and so

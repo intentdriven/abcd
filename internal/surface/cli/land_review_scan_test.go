@@ -110,8 +110,8 @@ func TestLandReviewRefusesAChangeToTheScanSettings(t *testing.T) {
 			gitCmd(t, dir, "rm", "-q", pii)
 			gitCommit(t, dir, "commit", "-q", "-m", "the change")
 		}},
+		// The fixture's branch already carries a commit of its own.
 		"on disk and in no commit": {leaks, func(t *testing.T, dir string) {
-			onBranch(t, dir, map[string]string{"change.txt": "a change\n"})
 			writeRel(t, dir, ".git/info/exclude", leaks+"\n")
 			writeRel(t, dir, leaks, "{}\n")
 		}},
@@ -126,7 +126,7 @@ func TestLandReviewRefusesAChangeToTheScanSettings(t *testing.T) {
 			dir, _ := landWorld(t)
 			c.arrange(t, dir)
 			f, code, _, stderr := reviewParts(t, dir)
-			if code != 1 || f.calls.Load() != 0 || !strings.Contains(stderr, c.setting) || !strings.Contains(stderr, "nothing was sent") {
+			if code != 1 || f.calls.Load() != 0 || !strings.Contains(stderr, c.setting+" on disk") || !strings.Contains(stderr, "nothing was sent") {
 				t.Fatalf("exit %d, %d call(s), stderr %q", code, f.calls.Load(), stderr)
 			}
 		})
@@ -138,13 +138,35 @@ func TestLandReviewRefusesAChangeToTheScanSettings(t *testing.T) {
 func TestLandReviewReviewsABranchThatLeavesTheScanSettings(t *testing.T) {
 	dir, _ := landWorld(t)
 	onMain(t, dir, map[string]string{".abcd/config/pii.json": "{}\n"})
-	onBranch(t, dir, map[string]string{"change.txt": "a change\n"})
 	f, code, _, stderr := reviewParts(t, dir)
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
 	if strings.Contains(sentText(t, f), "MASKED BY ABCD ===") {
 		t.Errorf("a list of masks was sent with none to list")
+	}
+}
+
+// The number told for a place counts what the scanner found: a private key's
+// block is one finding in each section and leaves two marks in each.
+func TestLandReviewCountsFindingsAndNotMarks(t *testing.T) {
+	mark := "PRIVATE" + " KEY-----"
+	dir, _ := landWorld(t)
+	onBranch(t, dir, map[string]string{"notes/setup.txt": "-----BEGIN " + mark + "\nexec\nFILE\n-----END " + mark + "\n"})
+	f, code, _, stderr := reviewParts(t, dir)
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	sent := sentText(t, f)
+	if !strings.Contains(sent, " MASKED BY ABCD ===\n\"notes/setup.txt\" 2\n") {
+		t.Errorf("the two findings are not listed:\n%s", sent)
+	}
+	section := fileSection(t, sent, "FILE notes/setup.txt")
+	if !strings.Contains(section, "*****") || !strings.Contains(section, "[redacted-pem-body:") {
+		t.Errorf("the one finding did not leave two marks:\n%s", section)
+	}
+	if !strings.Contains(f.received(), "not a count of marks") {
+		t.Errorf("the request does not say what the number is")
 	}
 }
 

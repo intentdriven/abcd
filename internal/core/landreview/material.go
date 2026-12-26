@@ -389,7 +389,8 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 		if ctx.Err() != nil {
 			return m, stopped(ctx.Err())
 		}
-		return m, refuse(1, "the scan setting %s is not what the branch's base commit holds; nothing was sent", path)
+		return m, refuse(1, "the scan setting %s on disk in this checkout is not what the branch's base commit holds, "+
+			"an untracked or ignored copy included; nothing was sent", path)
 	}
 	for _, path := range m.names {
 		if secretName(path, fixtures) {

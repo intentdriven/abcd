@@ -6519,9 +6519,9 @@ Before anything leaves the machine the secret scanner abcd capture uses reads bo
 touched file, the commit messages, the diff and the request, then masks in the request what it finds
 there, where it stands. A reported value (8 characters or more) or private-key line (16 or more) still
 standing after that ends the run, exit 1, as do a private key's opening line with no END to its block
-and a scan setting (.abcd/config/pii.json or .abcd/config/gitleaks.json) that is not what the base
-commit holds. The count of redacted spans is reported, and the model and the return are told where
-they stand.
+and a scan setting on disk (.abcd/config/pii.json or .abcd/config/gitleaks.json, ignored copies
+included) that is not what the base commit holds. The count of redacted spans is reported, and the
+model and the return are told where the findings stand.
 
 The call goes through the oracle seam: the key is resolved by name from your credential
 store and sent only to the provider block's own address, and only a block declared in the

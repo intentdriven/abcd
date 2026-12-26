@@ -49,9 +49,9 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"touched file, the commit messages, the diff and the request, then masks in the request what it finds\n" +
 			"there, where it stands. A reported value (8 characters or more) or private-key line (16 or more) still\n" +
 			"standing after that ends the run, exit 1, as do a private key's opening line with no END to its block\n" +
-			"and a scan setting (.abcd/config/pii.json or .abcd/config/gitleaks.json) that is not what the base\n" +
-			"commit holds. The count of redacted spans is reported, and the model and the return are told where\n" +
-			"they stand.\n\n" +
+			"and a scan setting on disk (.abcd/config/pii.json or .abcd/config/gitleaks.json, ignored copies\n" +
+			"included) that is not what the base commit holds. The count of redacted spans is reported, and the\n" +
+			"model and the return are told where the findings stand.\n\n" +
 			"The call goes through the oracle seam: the key is resolved by name from your credential\n" +
 			"store and sent only to the provider block's own address, and only a block declared in the\n" +
 			"machine's configuration is used (a repository's is refused). The model is the block's\n" +
