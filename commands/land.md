@@ -601,21 +601,27 @@ A file whose content changed while the diff shows none of its lines, as one that
 binary before the change, is never excerpted: it goes whole, or the run ends because the
 request cannot hold it.
 
-Excerpting does not narrow what is inspected. Before any text is altered the scanner reads
-them all as written: both versions of every touched file, the messages of the commits, the
-diff, and the request as put together. A line of the request that carries something reported in
-any of those readings is sent as `[redacted-secret]` and nothing else; a string with fewer
-than four letters or digits, such as a lone brace of a longer match, is hidden only where
-it was found. The rewritten request is scanned once more, and anything still reported ends
-the run, nothing sent. So does a private-key block the scanner can follow only part of the
-way, in a touched file or a commit message (exit 1). The private names list and the embargo
-check read the request, the touched paths and each touched file whole, one text at a time.
-In an excerpted file, a secret on a line that is not printed ends the review with exit 1,
-and so does a private key anywhere in such a file. A refusal does not print a path the
-private names list matches.
+Excerpting does not narrow what is inspected. The scanner reads both versions of every
+touched file, the messages of the commits, the diff and the request as put together, none
+of them altered. The request is then masked as `capture` masks a record: each finding in it,
+where it stands and no wider, which the instruction explains to the model. A scan can
+report something that the masked request still shows, at a spot where the scanner would not
+know it unaided; the run then ends and names the text it was reported in (exit 1). That
+search covers a reported value of 8 characters or more and a line of 16 or more from a
+private key's body, and nothing shorter. So a change that shows lines from inside a key block,
+without the line that opens it, is not reviewed here; nor is one where any of those texts
+holds a private key's opening line whose block does not run to its END line, a line of
+prose or code that only names the marker included. A change that touches
+`.abcd/config/pii.json`, which sets what the scanner looks for, is not given to a provider
+either: have it reviewed on your own machine. The private names list and the embargo check
+read the request, the touched paths and each touched file whole, one text at a time. In an
+excerpted file, a secret on a line that is not printed ends the review with exit 1, and so
+does a private key anywhere in such a file. A refusal does not print a path the private
+names list matches.
 
 Before anything leaves the machine the material passes the secret scanner `capture`
-uses, and the count of redacted lines and spans is reported. The call goes through the oracle
+uses, and the count of redacted spans is reported; the return also says how many stand in
+each file, in the commit messages or elsewhere. The call goes through the oracle
 seam: the key is resolved by name from your credential store and sent only to the
 block's own address, and only a block declared in the machine's configuration is
 used (a repository's is refused). The model is the block's first listed one, or
@@ -686,9 +692,12 @@ where any file was sent in part, `in_part`.
 
 A model that reasons at length may send nothing for several minutes, so abcd gives
 the answer 10 minutes to start. `--first-byte-wait <duration>` changes that for a
-single run, up to the 30 minutes any one call is allowed. Until the answer's first
-event arrives, neither keep-alive comments nor silence end the call any sooner. A run
-that a time limit ends before the answer begins names the option. A provider can charge for a request it
+single run, up to the 30 minutes any one call is allowed. What ends that wait is the
+first event of the stream, whatever it carries: a first chunk that only names the speaker
+counts, and the two-minute limit on silence applies from then on. Keep-alive comments do
+not end it. Nor does a wait set under ten minutes end a call sooner than that where the
+provider sends only keep-alives. A run that a time limit ends before the first event names
+the option. A provider can charge for a request it
 never finished answering, so abcd notes each such request in
 `.abcd/.work.local/logs/land-review/` under the main checkout: the block and model
 asked, the head, how many bytes went out, how long abcd held on and what kind of

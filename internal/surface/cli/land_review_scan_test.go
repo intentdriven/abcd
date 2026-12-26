@@ -40,21 +40,77 @@ func TestLandReviewClearsBothKeysThatOpenAlike(t *testing.T) {
 	}
 }
 
-// A value the scanner knows only by what stands beside it is cleared where it
-// stands alone too.
-func TestLandReviewClearsAValueWrittenWhereNoScanKnowsIt(t *testing.T) {
-	value := "pw-" + testsecret.Synthetic(2612262200, 20)
-	t.Cleanup(scanner.SetDefaultAugmenter(func(string) scanner.Augmenter { return pairAugmenter{value} }))
+// What is masked is what the scanner found, and the rest of its line reaches
+// the reviewer. The return says where the request was masked, and the request
+// says what a mask is.
+func TestLandReviewMasksOnlyWhatTheScannerFound(t *testing.T) {
+	hex := testsecret.SyntheticHex(2612262200, 64)
 	dir, _ := landWorld(t)
-	writeRel(t, dir, "conf.txt", "run begin-login\nwith "+value+"\n")
-	gitCmd(t, dir, "add", "-A")
-	gitCommit(t, dir, "commit", "-q", "-m", "set it up\n\nthe old one was "+value+" until now")
+	onBranch(t, dir, map[string]string{"tool.go": "run(everything) // sk-or-v1-" + hex + "\n"})
+	f, code, stdout, stderr := reviewParts(t, dir, "--json")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	sent := sentText(t, f)
+	if strings.Contains(sent, hex) {
+		t.Fatal("the token reached the provider")
+	}
+	if !strings.Contains(sent, "+run(everything) // ") {
+		t.Errorf("the code beside the token was not sent:\n%s", sent)
+	}
+	if !strings.Contains(f.received(), "was masked before sending") {
+		t.Errorf("the request does not say what a mask is")
+	}
+	// Once in the diff and once in the file's own section.
+	if _, text, _ := returnAt(t, stdout); !strings.Contains(text, `\nMasked before sending, by place: "tool.go" 2\n`) {
+		t.Errorf("the return does not say where it was masked:\n%s", text)
+	}
+}
+
+// Short lines inside a key block are words of the code elsewhere, and are
+// neither masked nor refused there.
+func TestLandReviewMasksNoWordOfAShortKeyLine(t *testing.T) {
+	mark := "PRIVATE" + " KEY-----"
+	dir, _ := landWorld(t)
+	onBranch(t, dir, map[string]string{
+		"notes/setup.txt": "-----BEGIN " + mark + "\nexec\nFILE\n-----END " + mark + "\n",
+		"tool.go":         "// FILE is read\nexec(everything)\n",
+	})
 	f, code, _, stderr := reviewParts(t, dir)
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
-	if got := f.received(); strings.Contains(got, value) {
-		t.Fatal("the value reached the provider")
+	sent := sentText(t, f)
+	for _, want := range []string{"+exec(everything)", "// FILE is read", " FILE tool.go ==="} {
+		if !strings.Contains(sent, want) {
+			t.Errorf("the request lacks %q", want)
+		}
+	}
+}
+
+// A reported string that is a word of the scanner's own placeholders does not
+// refuse the review for standing inside one.
+func TestLandReviewIsNotRefusedByAWordOfAPlaceholder(t *testing.T) {
+	t.Cleanup(scanner.SetDefaultAugmenter(func(string) scanner.Augmenter { return pairAugmenter{"redacted"} }))
+	dir, _ := landWorld(t)
+	onBranch(t, dir, map[string]string{"notes.txt": "run begin-login\nwith redacted\nwrite to someone" + "@" + "corp.example.org\n"})
+	f, code, _, stderr := reviewParts(t, dir)
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	if !strings.Contains(sentText(t, f), "[redacted-email]") {
+		t.Fatalf("the request holds no placeholder to stand a word in:\n%s", sentText(t, f))
+	}
+}
+
+// A branch that changes what the scanner looks for is not reviewed by a
+// provider.
+func TestLandReviewRefusesAChangeToTheScanSettings(t *testing.T) {
+	dir, _ := landWorld(t)
+	onBranch(t, dir, map[string]string{".abcd/config/pii.json": "{}\n"})
+	f, code, _, stderr := reviewParts(t, dir)
+	if code != 1 || f.calls.Load() != 0 || !strings.Contains(stderr, ".abcd/config/pii.json") || !strings.Contains(stderr, "nothing was sent") {
+		t.Fatalf("exit %d, %d call(s), stderr %q", code, f.calls.Load(), stderr)
 	}
 }
 
@@ -71,7 +127,7 @@ func TestLandReviewRefusesAKeyBlockItReadsOnlyInPart(t *testing.T) {
 			dir, _ := landWorld(t)
 			onBranch(t, dir, map[string]string{"notes/setup.txt": text})
 			f, code, _, stderr := reviewParts(t, dir)
-			if code != 1 || f.calls.Load() != 0 || !strings.Contains(stderr, "private-key block") || !strings.Contains(stderr, "notes/setup.txt") {
+			if code != 1 || f.calls.Load() != 0 || !strings.Contains(stderr, "private key") || !strings.Contains(stderr, "notes/setup.txt") {
 				t.Fatalf("exit %d, %d call(s), stderr %q", code, f.calls.Load(), stderr)
 			}
 		})

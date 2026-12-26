@@ -140,6 +140,17 @@ func reduced(tok string, f *touched, around int) section {
 	return section{text: b.String(), part: &filePart{path: f.path, text: f.text, ranges: ranges}}
 }
 
+// scanSettings is the repository's own file of what the scanner looks for.
+const scanSettings = ".abcd/config/pii.json"
+
+// setsTheScan reports whether a touched path is scanSettings, or stands where
+// a folder above it does, in any case, as a file system that folds case reads
+// it.
+func setsTheScan(path string) bool {
+	p := strings.ToLower(path)
+	return p == scanSettings || strings.HasPrefix(scanSettings, p+"/")
+}
+
 // untold is a touched path whose section would not be a true account of what
 // is sent of it, or "". Each path with a text at the head is sent whole, or in
 // parts that hold every changed line, or left to the diff, which then holds its
@@ -297,6 +308,11 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	m.commits = strings.Split(strings.TrimRight(each, "\x00\n"), "\x00\n")
 	changes, diff, err := readChange(root, base, head, gitRead)
 	if err != nil {
+		// git's words for a command that was stopped repeat its paths, which
+		// the names check has not judged.
+		if ctx.Err() != nil {
+			return m, stopped(ctx.Err())
+		}
 		return m, failed(err, "the diff")
 	}
 	if strings.Contains(diff, tok) {
@@ -319,6 +335,11 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 		}
 	}
 	slices.Sort(m.names)
+	// What is scanned for is not for the branch under review to say.
+	if slices.ContainsFunc(m.names, setsTheScan) {
+		return m, refuse(1, "the change touches %s, which sets what the secret scanner looks for; "+
+			"a provider is not given a change to that, so have it reviewed on this machine; nothing was sent", scanSettings)
+	}
 	for _, path := range m.names {
 		if secretName(path, fixtures) {
 			secret = append(secret, named(root, path))

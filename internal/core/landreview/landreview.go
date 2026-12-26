@@ -103,6 +103,8 @@ type Result struct {
 	ModelReported string `json:"model_reported,omitempty"`
 	Path          string `json:"path"`
 	Redacted      int    `json:"redacted"`
+	// maskedIn is where the request was masked, for the return's header.
+	maskedIn string
 	// InPart is the touched files sent in part.
 	InPart  []string      `json:"in_part,omitempty"`
 	Verdict string        `json:"verdict"`
@@ -181,25 +183,24 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	unclear := func(err error) *Refusal {
 		return refuse(2, "the material could not be cleared of secrets (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
-	// Reading comes first and rewriting last, so the scanner sees only text as
-	// it was written: both versions of a touched file, then every message, then
-	// the diff, then the request as put together.
+	// Every scan reads text nothing has changed: both versions of a touched
+	// file, then every message, then the diff, then the request as put
+	// together. Only the request is then masked, and looked over once.
 	var found secrets
-	// at names a text read whole, and is asked only where a refusal needs it.
-	scan := func(text string, at func() string) (capture.Scan, error) {
+	// name says which text is read, and is asked only where a refusal needs it.
+	scan := func(text string, name func() string) (capture.Secrets, error) {
 		if err := ctx.Err(); err != nil {
-			return capture.Scan{}, stopped(err)
+			return capture.Secrets{}, stopped(err)
 		}
-		s, err := red.Scan(text)
+		s, err := red.Secrets(text)
 		if err != nil {
 			return s, unclear(err)
 		}
-		// A text read whole has a name; a key block in one is read whole too.
-		if at != nil && s.Broken > 0 {
-			return s, refuse(1, "the scanner reads only part of a private-key block at line %d of %s; "+
-				"nothing was sent; the matched text is not shown", s.Broken, at())
+		if s.Open > 0 {
+			return s, refuse(1, "a private key's block that begins at line %d of %s is not read through to its END line, "+
+				"so what in it is key cannot be told; nothing was sent; the matched text is not shown", s.Open, name())
 		}
-		if err := found.note(s.Secrets); err != nil {
+		if err := found.note(s, name); err != nil {
 			return s, refuse(1, "%s; nothing was sent", err)
 		}
 		return s, nil
@@ -218,18 +219,16 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	for _, p := range mat.parts {
 		inPart[p.path] = p
 	}
-	files := make([]capture.Scan, len(mat.files))
-	for i, f := range mat.files {
+	for _, f := range mat.files {
 		here, err := scan(f.text, func() string { return named(root, f.path) })
 		if err != nil {
 			return res, err
 		}
-		files[i] = here
 		p, ok := inPart[f.path]
 		if !ok {
 			continue
 		}
-		// A secret on a line that is left out cannot be blanked, being absent
+		// A secret on a line that is left out cannot be masked, being absent
 		// from the request, so the run stops. A private key stops it wherever
 		// it sits in such a file.
 		if here.KeyBlock > 0 {
@@ -242,38 +241,26 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		}
 		res.InPart = append(res.InPart, p.path)
 	}
-	if _, err := scan(mat.diff, nil); err != nil {
+	if _, err := scan(mat.diff, func() string { return "the diff" }); err != nil {
 		return res, err
 	}
-	request, err := scan(mat.sent, nil)
+	request, err := scan(mat.sent, func() string { return "what would be sent" })
 	if err != nil {
 		return res, err
 	}
-	// One rewrite of a text, from what every scan found.
-	cleared := func(text string, s capture.Scan) (string, int, error) {
-		drop, err := found.covered(ctx, text, s.At)
-		if err != nil {
-			return "", 0, stopped(err)
-		}
-		out, n, err := red.Rewrite(s, drop, maskedSecret)
-		if err != nil {
-			return "", 0, unclear(err)
-		}
-		// No string any scan reported may be left in what the rewrite made.
-		left, err := found.covered(ctx, strings.ReplaceAll(out, maskedSecret, ""), nil)
-		if err != nil {
-			return "", 0, stopped(err)
-		}
-		if len(left) > 0 {
-			return "", 0, refuse(2, "a reported secret is still in the material after it was rewritten; nothing was sent")
-		}
-		return out, n, nil
-	}
-	clean, n, err := cleared(mat.sent, request)
+	clean, n, err := red.RedactCounted(mat.sent)
 	if err != nil {
-		return res, err
+		return res, unclear(err)
 	}
-	res.Redacted = n
+	from, err := found.standing(ctx, clean)
+	if err != nil {
+		return res, stopped(err)
+	}
+	if from != nil {
+		return res, refuse(1, "a secret the scanner finds in %s still stands in what would be sent, where the scanner "+
+			"does not know it by itself and so cannot mask it; nothing was sent; the matched text is not shown", from())
+	}
+	res.Redacted, res.maskedIn = n, maskedPlaces(mat.sent, tok, request.Found)
 	// The private names and the embargo check read what is sent, the names
 	// the change touches and each touched file whole, each a text of its own.
 	names := make([]string, len(mat.names))
@@ -281,10 +268,10 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		names[i] = markName(name)
 	}
 	texts := []judged{{text: clean}, {text: strings.Join(names, "\n"), names: true}}
-	for i, f := range mat.files {
-		whole, _, err := cleared(f.text, files[i])
+	for _, f := range mat.files {
+		whole, _, err := red.RedactCounted(f.text)
 		if err != nil {
-			return res, err
+			return res, unclear(err)
 		}
 		if len(whole) > embargo.MaxTextBytes {
 			return res, refuse(2, "%s is over %d KB, too large to check; nothing was sent",
@@ -326,7 +313,9 @@ func Run(ctx context.Context, o Options) (Result, error) {
 
 	answer := strings.TrimSpace(termsafe.SanitizeBlock(string(payload)))
 	// The header names each file sent in part, and the answer gets the rest.
-	limit := MaxAnswerBytes - len(landing.InPartLine(res.InPart))
+	// The header has room of its own, and takes from the answer's only where
+	// it outgrows that.
+	limit := min(MaxAnswerBytes, landing.MaxReviewReturnBytes-4096-len(returnText(res, "", "")))
 	over := len(answer)
 	if over > limit {
 		answer = cutAt(answer, limit)
@@ -645,7 +634,8 @@ func instructions(head, tok string) string {
 		"under a --- " + tok + " lines a-b --- heading that gives its line numbers. The rest of that file exists, is unchanged and " +
 		"was not sent, so never report it as missing; say so where a judgement would need it. A real heading of " +
 		"lines carries the same token as the section markers. A file headed FILE NOT " +
-		"REPEATED has its whole text in the diff.\n\n" +
+		"REPEATED has its whole text in the diff. Where something was masked before sending, a run of asterisks or a " +
+		"bracketed word beginning redacted- stands in its place: the file does not hold that, so do not judge it as code.\n\n" +
 		"Judge, in this order: correctness; error handling (every failure path, what is swallowed, what is left half done); " +
 		"security (trust boundaries, secrets, input parsing, subprocesses, file access); and tests (what the change adds, " +
 		"what would still pass if the change were wrong).\n\n" +
@@ -790,6 +780,45 @@ func markName(path string) string {
 	return path
 }
 
+// maskedPlaces says where in sent the findings on the lines found stand, as
+// each place and how many stand there, or "".
+func maskedPlaces(sent, tok string, found []int) string {
+	on := map[int]int{}
+	for _, n := range found {
+		on[n]++
+	}
+	marker := "=== " + tok + " "
+	var order []string
+	count := map[string]int{}
+	place, inDiff := "", false
+	for i, line := range strings.Split(sent, "\n") {
+		if rest, ok := strings.CutPrefix(line, marker); ok {
+			inDiff = strings.HasPrefix(rest, "DIFF")
+			if name, ok := strings.CutPrefix(rest, "FILE "); ok {
+				place = strconv.Quote(strings.TrimSuffix(name, " ==="))
+			} else if name, ok := strings.CutPrefix(rest, "PART OF FILE "); ok {
+				place = strconv.Quote(name[:max(0, strings.LastIndex(name, " ("))])
+			} else if strings.HasPrefix(rest, "COMMIT MESSAGES") {
+				place = "commit messages"
+			}
+		} else if inDiff && strings.HasPrefix(line, "diff --git ") {
+			if j := strings.LastIndex(line, " b/"); j >= 0 {
+				place = strconv.Quote(line[j+len(" b/"):])
+			}
+		}
+		if k := on[i+1]; k > 0 {
+			if count[place] == 0 {
+				order = append(order, place)
+			}
+			count[place] += k
+		}
+	}
+	for i, p := range order {
+		order[i] = fmt.Sprintf("%s %d", p, count[p])
+	}
+	return termsafe.SanitizeLine(strings.Join(order, ", "))
+}
+
 // named is a touched path as a refusal may say it: not at all where the private
 // names list matches it, or cannot be read.
 func named(root, path string) string {
@@ -849,6 +878,9 @@ func returnText(res Result, unusable, answer string) string {
 	}
 	fmt.Fprintf(&b, "Range: %s..%s\n", res.Base, res.Head)
 	fmt.Fprintf(&b, "Redacted spans: %d\n", res.Redacted)
+	if res.maskedIn != "" {
+		fmt.Fprintf(&b, "Masked before sending, by place: %s\n", res.maskedIn)
+	}
 	b.WriteString("Files not sent as text: none (a branch with one is refused, so none stands here)\n")
 	b.WriteString(landing.InPartLine(res.InPart))
 	b.WriteString("\n")

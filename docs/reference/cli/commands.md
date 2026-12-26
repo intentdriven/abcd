@@ -6515,10 +6515,12 @@ enough the command exits 2 having sent nothing. Text the diff already carries li
 printed again. Excerpted files, a moved one among them, are listed in the input and in the return's header.
 The checks still read each from end to end, and a secret on a line left out ends the review, exit 1.
 A file that changed while the diff shows none of its lines goes whole.
-Before anything leaves the machine the secret scanner abcd capture uses reads, as written, both
-versions of each touched file, the commit messages, the diff and the request; a line that carries
-what it reports is replaced whole, the result is scanned again, and anything still found, or a
-private-key block read only in part, ends the run. The count of redacted lines and spans is reported.
+Before anything leaves the machine the secret scanner abcd capture uses reads both versions of each
+touched file, the commit messages, the diff and the request, then masks in the request what it finds
+there, where it stands. A reported value (8 characters or more) or private-key line (16 or more) still
+standing after that ends the run, exit 1, as do a private key's opening line with no END to its block
+and a change to .abcd/config/pii.json. The count of redacted spans is reported, and the return says
+where they stand.
 
 The call goes through the oracle seam: the key is resolved by name from your credential
 store and sent only to the provider block's own address, and only a block declared in the
@@ -6538,7 +6540,8 @@ in the local tier and names the path. The default path is
 A review return records no one's identity beyond its file name.
 
 --first-byte-wait sets how long this one run gives the answer to start, never beyond 30m0s,
-which is all any call gets; until the answer begins no shorter limit of the call ends it. A request that went out and drew no answer is noted in a file under
+which is all any call gets. The first event of the answer's stream ends that wait, whatever it carries;
+keep-alive comments do not. A request that went out and drew no answer is noted in a file under
 <main checkout>/.abcd/.work.local/logs/land-review/ (provider, model, head, bytes, time held, kind of
 failure; nothing the provider wrote), since it can be charged for all the same.
 

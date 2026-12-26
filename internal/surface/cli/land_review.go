@@ -45,10 +45,12 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"printed again. Excerpted files, a moved one among them, are listed in the input and in the return's header.\n" +
 			"The checks still read each from end to end, and a secret on a line left out ends the review, exit 1.\n" +
 			"A file that changed while the diff shows none of its lines goes whole.\n" +
-			"Before anything leaves the machine the secret scanner abcd capture uses reads, as written, both\n" +
-			"versions of each touched file, the commit messages, the diff and the request; a line that carries\n" +
-			"what it reports is replaced whole, the result is scanned again, and anything still found, or a\n" +
-			"private-key block read only in part, ends the run. The count of redacted lines and spans is reported.\n\n" +
+			"Before anything leaves the machine the secret scanner abcd capture uses reads both versions of each\n" +
+			"touched file, the commit messages, the diff and the request, then masks in the request what it finds\n" +
+			"there, where it stands. A reported value (8 characters or more) or private-key line (16 or more) still\n" +
+			"standing after that ends the run, exit 1, as do a private key's opening line with no END to its block\n" +
+			"and a change to .abcd/config/pii.json. The count of redacted spans is reported, and the return says\n" +
+			"where they stand.\n\n" +
 			"The call goes through the oracle seam: the key is resolved by name from your credential\n" +
 			"store and sent only to the provider block's own address, and only a block declared in the\n" +
 			"machine's configuration is used (a repository's is refused). The model is the block's\n" +
@@ -65,7 +67,8 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"<main checkout>/.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md.\n" +
 			"A review return records no one's identity beyond its file name.\n\n" +
 			"--first-byte-wait sets how long this one run gives the answer to start, never beyond " + landreview.MaxFirstByteWait.String() + ",\n" +
-			"which is all any call gets; until the answer begins no shorter limit of the call ends it. A request that went out and drew no answer is noted in a file under\n" +
+			"which is all any call gets. The first event of the answer's stream ends that wait, whatever it carries;\n" +
+			"keep-alive comments do not. A request that went out and drew no answer is noted in a file under\n" +
 			"<main checkout>/.abcd/.work.local/logs/land-review/ (provider, model, head, bytes, time held, kind of\n" +
 			"failure; nothing the provider wrote), since it can be charged for all the same.\n\n" +
 			"A return already there is never replaced: a second review of the head is written beside it.\n" +

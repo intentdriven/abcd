@@ -326,17 +326,20 @@ is named and not printed again.
 
 Every text the request is drawn from is read for secrets as it was written: both
 versions of a touched file, the messages of the commits, the diff, and the request
-as put together. Only then is anything altered. A request line that carries a reported string
-is replaced by a placeholder in its entirety, whichever reading reported it, save that
-a string with hardly a letter or digit counts only where it was found. The result is
-scanned again, and a remaining report, or a key block the scanner cannot follow to its
-end, stops the review. So does a secret on an omitted line, or a private key anywhere
-in an excerpted file. A file the diff shows nothing of, although it changed, is sent
-whole. The private names list and the embargo check read the request, the touched paths
-and each touched file as separate texts.
+as put together. The request is then masked finding by finding, as a record is, and
+looked over once: a reported value, or a line of a private key's body, that the
+scanner does not know where it still stands cannot be masked there, so it stops the
+review and the text it was found in is named. Short pieces are not searched for. A
+private key's opening line whose block does not run to its end stops the review, as
+does a change to the repository's own scan settings, a secret on an omitted line, or
+a private key anywhere in an excerpted file. The return says how many spans were
+masked in each place. A file the diff shows nothing of, although it changed, is sent
+whole. The private names list and the embargo check read the request, the touched
+paths and each touched file as separate texts.
 
 An answer has ten minutes to start, which one run may change within the thirty that
-any call gets; until the answer's first event, no shorter limit of the call ends it. A
+any call gets. The first event of the answer's stream ends the wait, whatever that
+event carries; keep-alive comments do not. A
 request that went out unanswered and may be charged for is noted in the local tier
 with its provider, model, byte count, duration and kind of failure, and nothing the
 provider wrote. abcd writes the

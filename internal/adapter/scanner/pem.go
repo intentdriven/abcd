@@ -438,12 +438,14 @@ func pemBlockEnd(lines []string, h int) int {
 	return j
 }
 
-// KeyBlockBytes is the key material of the private-key findings in text, for a
-// caller that must keep those bytes out of other renderings of it: inline is
-// each match that carries key bytes on the header's own line, and body is each
-// line of a block below its header, trimmed, as far as redaction would consume
-// it. A bare marker is in neither, so it stays for a later scan to find.
-func KeyBlockBytes(text string, findings []Finding) (inline, body []string) {
+// KeyBlockBytes reads the private-key findings of text for a caller that sends
+// text on: inline is each match that carries key bytes on the header's own
+// line, and body is each line of a block below its header, trimmed, as far as
+// redaction would consume it. A bare marker is in neither. open is the first
+// line, 1-based, of a header whose block is not consumed through an END marker,
+// so what of the lines after it is key cannot be told, and 0 where there is
+// none.
+func KeyBlockBytes(text string, findings []Finding) (inline, body []string, open int) {
 	lines := strings.Split(text, "\n")
 	for _, f := range findings {
 		idx := f.Line - 1
@@ -456,48 +458,16 @@ func KeyBlockBytes(text string, findings []Finding) (inline, body []string) {
 		if pemEndRe.MatchString(f.Matched) {
 			continue
 		}
-		for _, l := range lines[idx+1 : max(idx+1, pemBlockEnd(lines, idx))] {
+		end := max(idx+1, pemBlockEnd(lines, idx))
+		if (end == idx+1 || !pemEndRe.MatchString(lines[end-1])) && (open == 0 || f.Line < open) {
+			open = f.Line
+		}
+		for _, l := range lines[idx+1 : end] {
 			if pemEndRe.MatchString(l) || pemArmourRe.MatchString(l) || !strings.ContainsFunc(l, isBase64Alnum) {
 				continue
 			}
 			body = append(body, strings.TrimSpace(l))
 		}
 	}
-	return inline, body
-}
-
-// BrokenKeyBlock is the first line, 1-based, of a private-key block text holds
-// only in part, for a caller that sends text on and must know the block's whole
-// extent: a body with no END marker after it, or an END marker under a line of
-// key material that no block reaches. 0 where there is none.
-func BrokenKeyBlock(text string, findings []Finding) int {
-	lines := strings.Split(text, "\n")
-	reached := make([]bool, len(lines))
-	for _, f := range findings {
-		idx := f.Line - 1
-		if f.Kind != kindPEMPrivateKey || idx < 0 || idx >= len(lines) {
-			continue
-		}
-		reached[idx] = true
-		if pemEndRe.MatchString(f.Matched) {
-			continue
-		}
-		end := pemBlockEnd(lines, idx)
-		if end <= idx+1 {
-			continue
-		}
-		if !pemEndRe.MatchString(lines[end-1]) {
-			return idx + 1
-		}
-		for j := idx; j < end; j++ {
-			reached[j] = true
-		}
-	}
-	for i := 1; i < len(lines); i++ {
-		if !reached[i] && !reached[i-1] && pemEndRe.MatchString(lines[i]) &&
-			pemBodyLineRe.MatchString(lines[i-1]) && pemNarrowKeyRun(lines[i-1]) {
-			return i + 1
-		}
-	}
-	return 0
+	return inline, body, open
 }

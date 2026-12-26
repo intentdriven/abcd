@@ -186,9 +186,9 @@ func TestLandReviewRefusesAnAnswerThatDoesNotJudgeTheHead(t *testing.T) {
 	}
 }
 
-// Material over the cap is refused, exit 2, before any request: where the diff
-// alone is over it, and where it is still over it with every touched file that
-// can be cut sent in part.
+// Material over the cap is refused, exit 2, before any request: where it is
+// still over it with every touched file that can be cut sent in part, and where
+// the diff alone is over it.
 func TestLandReviewRefusesMaterialOverTheCap(t *testing.T) {
 	dir, _ := landWorld(t)
 	line := strings.Repeat("0123456789abcdef ", 12)
@@ -201,7 +201,9 @@ func TestLandReviewRefusesMaterialOverTheCap(t *testing.T) {
 	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
 		base[name] = joined(lines)
 		every := append([]string(nil), lines...)
-		for i := 0; i < n; i += 7 {
+		// Far enough apart that the diff leaves lines out, close enough that
+		// the parts of the file are all of it.
+		for i := 0; i < n; i += 10 {
 			every[i] = "changed"
 		}
 		change[name] = joined(every)
@@ -215,7 +217,7 @@ func TestLandReviewRefusesMaterialOverTheCap(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
 
-	for _, name := range []string{"d.txt", "e.txt"} {
+	for _, name := range []string{"d.txt", "e.txt", "f.txt"} {
 		writeRel(t, dir, name, joined(lines))
 	}
 	gitCmd(t, dir, "add", "-A")

@@ -147,8 +147,9 @@ func keyFile(body []string) string {
 	return "notes on setup\n-----BEGIN " + mark + "\n" + joined(body) + "-----END " + mark + "\nmore notes\n"
 }
 
-// A file carries a key block and the branch changes one line of it. No line of
-// the key, as it was or as it is now, may reach the provider.
+// A file carries a key block and the branch changes one line of it, so the diff
+// shows lines of the key without the line that opens it. No line of the key, as
+// it was or as it is now, may reach the provider: nothing does.
 func TestLandReviewSendsNoKeyLineFoundInAWholeText(t *testing.T) {
 	body := keyBody(2612261200, 24)
 	after := append([]string(nil), body...)
@@ -156,17 +157,14 @@ func TestLandReviewSendsNoKeyLineFoundInAWholeText(t *testing.T) {
 	dir, _ := landWorld(t)
 	onMain(t, dir, map[string]string{"notes/setup.txt": keyFile(body)})
 	onBranch(t, dir, map[string]string{"notes/setup.txt": keyFile(after)})
-	f, code, _, stderr := reviewParts(t, dir)
-	if code != 0 {
-		t.Fatalf("exit %d, stderr %q", code, stderr)
+	f, code, stdout, stderr := reviewParts(t, dir)
+	if code != 1 || f.calls.Load() != 0 || !strings.Contains(stderr, "still stands") || !strings.Contains(stderr, "notes/setup.txt") {
+		t.Fatalf("exit %d, %d call(s), stderr %q", code, f.calls.Load(), stderr)
 	}
 	for i, line := range append(append([]string(nil), body...), after[11]) {
-		if strings.Contains(f.received(), line) {
-			t.Errorf("key line %d reached the provider", i)
+		if strings.Contains(stdout+stderr, line) {
+			t.Errorf("the refusal shows key line %d", i)
 		}
-	}
-	if !strings.Contains(f.received(), "notes on setup") {
-		t.Errorf("the lines that are no secret were lost")
 	}
 }
 
@@ -204,8 +202,11 @@ func TestLandReviewSendsNoMatchThatAnExcerptEdgeSplits(t *testing.T) {
 	onMain(t, dir, map[string]string{"big.txt": joined(lines)})
 	onBranch(t, dir, map[string]string{"big.txt": changedAt(lines, 1700, "the one changed line")})
 	f, code, _, stderr := reviewParts(t, dir)
-	if strings.Contains(f.received(), value) {
-		t.Fatalf("the value reached the provider (exit %d, stderr %q)", code, stderr)
+	if code != 1 || f.calls.Load() != 0 || !strings.Contains(stderr, "still stands") || !strings.Contains(stderr, "big.txt") {
+		t.Fatalf("exit %d, %d call(s), stderr %q", code, f.calls.Load(), stderr)
+	}
+	if strings.Contains(stderr, value) {
+		t.Fatalf("the refusal shows the value: %q", stderr)
 	}
 }
 
