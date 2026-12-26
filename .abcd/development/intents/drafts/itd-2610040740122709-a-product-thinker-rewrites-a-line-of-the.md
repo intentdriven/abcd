@@ -61,6 +61,7 @@ Surveyed on 2026-10-23; sources, evidence tiers and the local fit risks are in t
 
 - What approving an intent from the dashboard does: the planning sign-off itself, or a request the facilitator completes.
 - Is the owner's checked device proof enough for a stop sent from that page, as it is for an answered hand-back? Nobody has put this to the product thinker (dcn-2612260937165533).
+- What the facilitator's review of decision 2 means for a stop sent from that page: a stop is of use only if the drive heeds it when it is sent, and it leaves the record untouched, so the order this draft gives elsewhere, their review and then the entry in the record, has nothing here to hold back.
 - Whether a rewrite is proposed as text the facilitator merges, or written directly and reviewed after.
 - (SOTA 2026-10-23) How the product thinker is credited on a change made from their suggestion (a trailer on a commit a human authors), within the attribution gate's rules on who may be named.
 
