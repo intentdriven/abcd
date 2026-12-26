@@ -6514,9 +6514,11 @@ to get under that, further files are excerpted from the biggest down, and where 
 enough the command exits 2 having sent nothing. Text the diff already carries line for line is not
 printed again. Excerpted files, a moved one among them, are listed in the input and in the return's header.
 The checks still read each from end to end, and a secret on a line left out ends the review, exit 1.
-Before anything leaves the machine it passes the secret scanner abcd capture uses; what that finds in
-a touched file, before or after the change, is masked wherever it stands, and the count of redacted
-spans is reported.
+A file that changed while the diff shows none of its lines goes whole.
+Before anything leaves the machine the secret scanner abcd capture uses reads, as written, both
+versions of each touched file, the commit messages, the diff and the request; a line that carries
+what it reports is replaced whole, the result is scanned again, and anything still found, or a
+private-key block read only in part, ends the run. The count of redacted lines and spans is reported.
 
 The call goes through the oracle seam: the key is resolved by name from your credential
 store and sent only to the provider block's own address, and only a block declared in the
@@ -6526,7 +6528,8 @@ first listed one; --model names another the block lists.
 The return's first line, Reviewed head: <full sha>, is written by abcd, not taken from the
 model; a header names the provider, the model asked and reported, and tokens. The answer
 must end under one ### Verdict heading with **SHIP** <full sha> or **FIX FIRST** <full
-sha> naming the head; otherwise exit 1, no return is written and the answer is kept
+sha> naming the head, from a model the provider says finished (not cut at a token limit or ended
+for another cause); otherwise exit 1, no return is written and the answer is kept
 beside the target as <name>.unusable.md (then <name>-2.unusable.md), an answer over the
 size a return may hold cut there and saying so at its top. Where the return would go is
 proven writable before anything is sent; a write that fails after all keeps the answer
@@ -6535,7 +6538,7 @@ in the local tier and names the path. The default path is
 A review return records no one's identity beyond its file name.
 
 --first-byte-wait sets how long this one run gives the answer to start, never beyond 30m0s,
-which is all any call gets. A request that went out and drew no answer is noted in a file under
+which is all any call gets; until the answer begins no shorter limit of the call ends it. A request that went out and drew no answer is noted in a file under
 <main checkout>/.abcd/.work.local/logs/land-review/ (provider, model, head, bytes, time held, kind of
 failure; nothing the provider wrote), since it can be charged for all the same.
 

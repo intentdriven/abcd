@@ -29,7 +29,9 @@ import (
 // list, do not count.
 func watchSend(ctx context.Context, size int) (context.Context, func() bool) {
 	var out atomic.Bool
-	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteHeaderField: func(key string, value []string) {
+	// The wait this run allows is for the answer, so no shorter limit of the
+	// call ends it first.
+	return httptrace.WithClientTrace(modelapi.HoldForAnswer(ctx), &httptrace.ClientTrace{WroteHeaderField: func(key string, value []string) {
 		if strings.EqualFold(key, "Content-Length") && len(value) == 1 {
 			if n, err := strconv.Atoi(value[0]); err == nil && n >= size {
 				out.Store(true)

@@ -181,19 +181,36 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	unclear := func(err error) *Refusal {
 		return refuse(2, "the material could not be cleared of secrets (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
-	// The scanner reads every touched file whole, before and after the change,
-	// so that what it finds is known whichever piece of the file goes out.
+	// Reading comes first and rewriting last, so the scanner sees only text as
+	// it was written: both versions of a touched file, then every message, then
+	// the diff, then the request as put together.
 	var found secrets
-	scan := func(text string) (capture.Secrets, error) {
-		f, err := red.Secrets(text)
-		if err != nil {
-			return f, unclear(err)
+	// at names a text read whole, and is asked only where a refusal needs it.
+	scan := func(text string, at func() string) (capture.Scan, error) {
+		if err := ctx.Err(); err != nil {
+			return capture.Scan{}, stopped(err)
 		}
-		found.add(f)
-		return f, nil
+		s, err := red.Scan(text)
+		if err != nil {
+			return s, unclear(err)
+		}
+		// A text read whole has a name; a key block in one is read whole too.
+		if at != nil && s.Broken > 0 {
+			return s, refuse(1, "the scanner reads only part of a private-key block at line %d of %s; "+
+				"nothing was sent; the matched text is not shown", s.Broken, at())
+		}
+		if err := found.note(s.Secrets); err != nil {
+			return s, refuse(1, "%s; nothing was sent", err)
+		}
+		return s, nil
 	}
 	for _, f := range mat.old {
-		if _, err := scan(f.text); err != nil {
+		if _, err := scan(f.text, func() string { return named(root, f.path) + " as it was before the change" }); err != nil {
+			return res, err
+		}
+	}
+	for _, message := range mat.commits {
+		if _, err := scan(message, func() string { return "a commit message" }); err != nil {
 			return res, err
 		}
 	}
@@ -201,11 +218,13 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	for _, p := range mat.parts {
 		inPart[p.path] = p
 	}
-	for _, f := range mat.files {
-		here, err := scan(f.text)
+	files := make([]capture.Scan, len(mat.files))
+	for i, f := range mat.files {
+		here, err := scan(f.text, func() string { return named(root, f.path) })
 		if err != nil {
 			return res, err
 		}
+		files[i] = here
 		p, ok := inPart[f.path]
 		if !ok {
 			continue
@@ -215,23 +234,42 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		// it sits in such a file.
 		if here.KeyBlock > 0 {
 			return res, refuse(1, "the scanner finds a secret, a private key, at line %d of %s, a file sent in part; "+
-				"nothing was sent; the matched text is not shown", here.KeyBlock, termsafe.Sanitize(strconv.Quote(p.path)))
+				"nothing was sent; the matched text is not shown", here.KeyBlock, named(root, p.path))
 		}
-		if i := slices.IndexFunc(here.Lines, func(n int) bool { return !p.sends(n) }); i >= 0 {
+		if i := slices.IndexFunc(here.At, func(n int) bool { return !p.sends(n) }); i >= 0 {
 			return res, refuse(1, "the scanner finds a secret at line %d of %s, a file sent in part, in a part that is not sent; "+
-				"nothing was sent; the matched text is not shown", here.Lines[i], termsafe.Sanitize(strconv.Quote(p.path)))
+				"nothing was sent; the matched text is not shown", here.At[i], named(root, p.path))
 		}
 		res.InPart = append(res.InPart, p.path)
 	}
-	cleared := func(text string) (string, int, error) {
-		masked, m := found.mask(text)
-		out, n, err := red.RedactCounted(masked)
+	if _, err := scan(mat.diff, nil); err != nil {
+		return res, err
+	}
+	request, err := scan(mat.sent, nil)
+	if err != nil {
+		return res, err
+	}
+	// One rewrite of a text, from what every scan found.
+	cleared := func(text string, s capture.Scan) (string, int, error) {
+		drop, err := found.covered(ctx, text, s.At)
+		if err != nil {
+			return "", 0, stopped(err)
+		}
+		out, n, err := red.Rewrite(s, drop, maskedSecret)
 		if err != nil {
 			return "", 0, unclear(err)
 		}
-		return out, m + n, nil
+		// No string any scan reported may be left in what the rewrite made.
+		left, err := found.covered(ctx, strings.ReplaceAll(out, maskedSecret, ""), nil)
+		if err != nil {
+			return "", 0, stopped(err)
+		}
+		if len(left) > 0 {
+			return "", 0, refuse(2, "a reported secret is still in the material after it was rewritten; nothing was sent")
+		}
+		return out, n, nil
 	}
-	clean, n, err := cleared(mat.sent)
+	clean, n, err := cleared(mat.sent, request)
 	if err != nil {
 		return res, err
 	}
@@ -243,14 +281,14 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		names[i] = markName(name)
 	}
 	texts := []judged{{text: clean}, {text: strings.Join(names, "\n"), names: true}}
-	for _, f := range mat.files {
-		whole, _, err := cleared(f.text)
+	for i, f := range mat.files {
+		whole, _, err := cleared(f.text, files[i])
 		if err != nil {
 			return res, err
 		}
 		if len(whole) > embargo.MaxTextBytes {
 			return res, refuse(2, "%s is over %d KB, too large to check; nothing was sent",
-				termsafe.Sanitize(strconv.Quote(f.path)), embargo.MaxTextBytes/1024)
+				named(root, f.path), embargo.MaxTextBytes/1024)
 		}
 		texts = append(texts, judged{text: whole, file: f.shown})
 	}
@@ -297,6 +335,11 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	if over > limit {
 		err = fmt.Errorf("the answer is %d bytes, over the %d a return may hold, and is cut there", over, limit)
 	}
+	// An answer the provider did not finish is no review, whatever it holds.
+	cut := cutShort(rec)
+	if cut != "" {
+		err = errors.New(cut)
+	}
 	if err != nil {
 		why := termsafe.Sanitize(err.Error())
 		kept, kerr := keep(root, branch, res, returnText(res, why, answer), o.Out, true)
@@ -305,8 +348,12 @@ func Run(ctx context.Context, o Options) (Result, error) {
 				termsafe.Sanitize(target.String()), why, termsafe.Sanitize(fsutil.RedactHome(kerr.Error())))
 		}
 		at := termsafe.Sanitize(fsutil.RedactHome(kept))
-		r := refuse(1, "the answer from %s is not a usable return: %s; no return was written; the answer is kept at %s, and is no return: to use it, fix it, take .unusable out of its name and remove its Unusable answer line",
-			termsafe.Sanitize(target.String()), why, at)
+		advice := ": to use it, fix it, take .unusable out of its name and remove its Unusable answer line"
+		if cut != "" {
+			advice = ""
+		}
+		r := refuse(1, "the answer from %s is not a usable return: %s; no return was written; the answer is kept at %s, and is no return%s",
+			termsafe.Sanitize(target.String()), why, at, advice)
 		r.Own = []string{at}
 		return res, r
 	}
@@ -327,6 +374,30 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	}
 	res.Path = path
 	return res, nil
+}
+
+// cutShort is why the answer is not a complete one, or "". Only the provider's
+// own word that the model stopped of itself shows that it is: "stop" on the
+// chat protocol, "STOP" on Vertex. No word at all does not show it.
+func cutShort(rec oracle.CallRecord) string {
+	var why string
+	switch reason := rec.FinishReason; {
+	case strings.EqualFold(reason, "stop"):
+		return ""
+	case reason == "":
+		why = "the provider did not say why the answer ended, so it is not known to be complete"
+	case strings.EqualFold(reason, "length"), strings.EqualFold(reason, "max_tokens"):
+		why = fmt.Sprintf("the answer reached the provider's limit on its tokens and is cut there (finish reason %s)", reason)
+	default:
+		why = fmt.Sprintf("the provider ended the answer before it was complete (finish reason %s)", reason)
+	}
+	if u := rec.Usage; u != nil && u.CompletionTokens > 0 {
+		why += fmt.Sprintf("; answer tokens: %d", u.CompletionTokens)
+		if u.ReasoningTokens > 0 {
+			why += fmt.Sprintf(", reasoning tokens: %d", u.ReasoningTokens)
+		}
+	}
+	return why
 }
 
 // provable proves a return can be written where this run would put it: it
@@ -717,6 +788,25 @@ func markName(path string) string {
 		return strconv.Quote(path)
 	}
 	return path
+}
+
+// named is a touched path as a refusal may say it: not at all where the private
+// names list matches it, or cannot be read.
+func named(root, path string) string {
+	hits, err := banlist.ScanPrivate(root, []byte(path+"\n"+markName(path)))
+	switch {
+	case err != nil:
+		return "a touched file"
+	case len(hits) > 0:
+		return "a touched file whose name the private names list matches"
+	}
+	return termsafe.Sanitize(strconv.Quote(path))
+}
+
+// stopped is the refusal of a run whose time ran out, or that was cancelled,
+// while its material was being cleared.
+func stopped(err error) *Refusal {
+	return refuse(2, "the review was stopped before anything was sent (%s)", termsafe.Sanitize(err.Error()))
 }
 
 // fileText is the text of path at head, or why it is not sent.

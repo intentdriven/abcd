@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/embargo"
@@ -44,6 +43,9 @@ var partContexts = []int{20, 5}
 type material struct {
 	// sent is what goes to the provider, before its secrets are blanked.
 	sent string
+	// commits is each commit message and diff the diff, as sent holds them.
+	commits []string
+	diff    string
 	// parts are the files sent in part, in the material's order.
 	parts []filePart
 	// files is every touched file whole as the head holds it, and old the
@@ -97,6 +99,11 @@ func whole(tok string, f *touched) section {
 // its changed parts, or, where the diff already holds its every line, one line
 // saying so. Where the parts are the whole file, it is f whole.
 func reduced(tok string, f *touched, around int) section {
+	// Where the diff shows none of a changed file, no part of it stands for
+	// the rest, so it goes whole or the run is refused.
+	if f.change.silent() {
+		return whole(tok, f)
+	}
 	n := len(f.lines)
 	if n > 0 && f.change.shown >= n {
 		return section{text: fmt.Sprintf("=== %s FILE NOT REPEATED %s (every line of it is in the DIFF above) ===\n", tok, f.shown)}
@@ -131,6 +138,43 @@ func reduced(tok string, f *touched, around int) section {
 	}
 	fmt.Fprintf(&b, "=== %s END PART OF FILE %s ===\n", tok, f.shown)
 	return section{text: b.String(), part: &filePart{path: f.path, text: f.text, ranges: ranges}}
+}
+
+// untold is a touched path whose section would not be a true account of what
+// is sent of it, or "". Each path with a text at the head is sent whole, or in
+// parts that hold every changed line, or left to the diff, which then holds its
+// every line. A path with no text at the head is the diff's alone to tell.
+func untold(tok string, changes []*change, files []*touched, sections map[*touched]section) string {
+	of := map[*change]*touched{}
+	for _, f := range files {
+		of[f.change] = f
+	}
+	for _, c := range changes {
+		if c.newMode == noMode {
+			continue
+		}
+		f, ok := of[c]
+		if !ok {
+			return c.path
+		}
+		switch s := sections[f]; {
+		case s.text == whole(tok, f).text:
+		case c.silent():
+			return c.path
+		case s.part != nil:
+			for _, h := range c.changed {
+				for n := h.from; n <= h.to; n++ {
+					i, _ := slices.BinarySearchFunc(s.part.ranges, n, func(r lineRange, n int) int { return cmp.Compare(r.to, n) })
+					if i == len(s.part.ranges) || s.part.ranges[i].from > n {
+						return c.path
+					}
+				}
+			}
+		case s.text == "" || c.shown < len(f.lines):
+			return c.path
+		}
+	}
+	return ""
 }
 
 // generated is which of paths the base commit's .gitattributes marks
@@ -245,6 +289,12 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	if b.Len() > MaxMaterialBytes {
 		return m, over(b.Len())
 	}
+	// Each message again by itself, to be read for secrets one at a time.
+	each, err := gitRead(root, "log", "--reverse", "--no-color", "--format=%B%x00", base+".."+head)
+	if err != nil {
+		return m, failed(err, "the commit messages")
+	}
+	m.commits = strings.Split(strings.TrimRight(each, "\x00\n"), "\x00\n")
 	changes, diff, err := readChange(root, base, head, gitRead)
 	if err != nil {
 		return m, failed(err, "the diff")
@@ -253,6 +303,7 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 		return m, forged()
 	}
 	fmt.Fprintf(&b, "=== %s DIFF (%s..%s) ===\n%s\n\n", tok, base, head, diff)
+	m.diff = diff
 	if b.Len() > MaxMaterialBytes {
 		return m, over(b.Len())
 	}
@@ -270,14 +321,14 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	slices.Sort(m.names)
 	for _, path := range m.names {
 		if secretName(path, fixtures) {
-			secret = append(secret, strconv.Quote(path))
+			secret = append(secret, named(root, path))
 		}
 	}
 	if len(secret) > 0 {
 		return m, refuse(1, "the change touches %s, named like a file that holds a secret; nothing was sent; "+
 			"a scanner catches only vendor-shaped tokens, so split it out of this branch or review it by hand; "+
 			"a test key passes only where the repository's base .abcd/config.json lists it under land_review.fixture_paths",
-			termsafe.Sanitize(strings.Join(secret, ", ")))
+			strings.Join(secret, ", "))
 	}
 	// One file, one section: where a file gave way to a folder, two readings of
 	// the diff can each list the same entry.
@@ -300,7 +351,7 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 		path := c.path
 		text, skip := fileText(ctx, root, head, path)
 		if skip != "" {
-			unsent = append(unsent, fmt.Sprintf("%q (%s)", path, skip))
+			unsent = append(unsent, fmt.Sprintf("%s (%s)", named(root, path), skip))
 			continue
 		}
 		if read += len(text); read > maxReadTotalBytes {
@@ -331,7 +382,7 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 		raw, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", maxOldBytes, "cat-file", "blob", c.oldID)
 		if before += len(raw); err != nil || before > maxOldTotalBytes {
 			return m, refuse(1, "the text of %s before the change cannot be read whole to be scanned, and the diff shows lines of it; nothing was sent",
-				termsafe.Sanitize(strconv.Quote(c.from)))
+				named(root, c.from))
 		}
 		m.old = append(m.old, fileWhole{path: c.from, shown: markName(c.from), text: string(raw)})
 	}
@@ -376,6 +427,9 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	if total > room {
 		return m, refuse(2, "the review material is %d bytes, over the cap of %d, even with every touched file that can be cut sent as its changed parts; nothing was sent",
 			MaxMaterialBytes-room+total, MaxMaterialBytes)
+	}
+	if path := untold(tok, changes, files, sections); path != "" {
+		return m, refuse(2, "what is sent of %s cannot be said truly; nothing was sent", named(root, path))
 	}
 	var sent strings.Builder
 	sent.WriteString(head0)

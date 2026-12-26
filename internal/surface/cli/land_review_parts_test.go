@@ -367,7 +367,7 @@ func TestLandReviewRaisesTheWaitForTheFirstByte(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Provider: work-gemini", "Model: gemini-2.5-flash", "Material sent: ", " bytes", "Waited: ", "may still be billed", "no answer within 100ms"} {
+	for _, want := range []string{"Provider: work-gemini", "Model: gemini-2.5-flash", "Material sent: ", " bytes", "Waited: ", "may still be billed", "no answer began within the time limit"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("the trace lacks %q:\n%s", want, b)
 		}

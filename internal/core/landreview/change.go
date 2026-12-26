@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/gitutil"
-	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // change.go takes the branch's change from git in one reading. The diff that is
@@ -97,6 +96,7 @@ func readChange(root, base, head string, gitRead func(string, ...string) (string
 		if err != nil {
 			return nil, "", err
 		}
+		patch = hunkTail.ReplaceAllString(patch, "$1")
 		diff.WriteString(patch)
 		parts := sectionsOf(patch)
 		for _, c := range entries {
@@ -163,6 +163,11 @@ func sectionsOf(patch string) []string {
 	return parts
 }
 
+// hunkTail is what follows a hunk heading's line numbers, which is not sent:
+// a heading is sent as its numbers alone. Only a heading opens a patch line
+// with "@@ ".
+var hunkTail = regexp.MustCompile(`(?m)^(@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@).*$`)
+
 var hunkHead = regexp.MustCompile(`^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
 
 // readHunks adds one section's hunks to c. Lines that were only removed are
@@ -221,6 +226,12 @@ func (c *change) readHunks(section string) error {
 	return nil
 }
 
+// silent reports whether the file's content changed and the diff shows none of
+// its lines, as where one side is binary.
+func (c *change) silent() bool {
+	return c.oldID != c.newID && !strings.Contains(c.diff, "\n@@ ")
+}
+
 // binarySniff is how many of a blob's first bytes git reads to call it binary:
 // a NUL among them.
 const binarySniff = 8000
@@ -245,7 +256,7 @@ func binarySide(root string, c *change) (bool, error) {
 		default:
 			var s sniffer
 			if err := gitutil.StreamAsStored(root, &s, "cat-file", "blob", side[1]); err != nil {
-				return false, refuse(1, "whether %s is text cannot be read, so its removed lines cannot be sent; nothing was sent", termsafe.Sanitize(strconv.Quote(c.path)))
+				return false, refuse(1, "whether %s is text cannot be read, so its removed lines cannot be sent; nothing was sent", named(root, c.path))
 			}
 			if bytes.IndexByte(s.b, 0) >= 0 {
 				return true, nil

@@ -465,3 +465,39 @@ func KeyBlockBytes(text string, findings []Finding) (inline, body []string) {
 	}
 	return inline, body
 }
+
+// BrokenKeyBlock is the first line, 1-based, of a private-key block text holds
+// only in part, for a caller that sends text on and must know the block's whole
+// extent: a body with no END marker after it, or an END marker under a line of
+// key material that no block reaches. 0 where there is none.
+func BrokenKeyBlock(text string, findings []Finding) int {
+	lines := strings.Split(text, "\n")
+	reached := make([]bool, len(lines))
+	for _, f := range findings {
+		idx := f.Line - 1
+		if f.Kind != kindPEMPrivateKey || idx < 0 || idx >= len(lines) {
+			continue
+		}
+		reached[idx] = true
+		if pemEndRe.MatchString(f.Matched) {
+			continue
+		}
+		end := pemBlockEnd(lines, idx)
+		if end <= idx+1 {
+			continue
+		}
+		if !pemEndRe.MatchString(lines[end-1]) {
+			return idx + 1
+		}
+		for j := idx; j < end; j++ {
+			reached[j] = true
+		}
+	}
+	for i := 1; i < len(lines); i++ {
+		if !reached[i] && !reached[i-1] && pemEndRe.MatchString(lines[i]) &&
+			pemBodyLineRe.MatchString(lines[i-1]) && pemNarrowKeyRun(lines[i-1]) {
+			return i + 1
+		}
+	}
+	return 0
+}

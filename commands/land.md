@@ -597,16 +597,25 @@ A file the change moves is followed: the diff holds only what was edited on the 
 so a moved file that is cut down arrives as excerpts, or, moved without an edit, as
 a heading alone.
 
-Excerpting does not narrow what is inspected. The scanner reads each touched file
-from first line to last, as it stood before the change and as it stands after, and
-what it finds there is masked wherever it stands, in every section of the request. The private
-names list and the embargo check read the request, the touched paths and each touched
-file whole, one text at a time. In an excerpted file, a secret on a line that is not
-printed cannot be masked, so finding one ends the review with exit 1, and so does a
-private key anywhere in such a file.
+A file whose content changed while the diff shows none of its lines, as one that was
+binary before the change, is never excerpted: it goes whole, or the run ends because the
+request cannot hold it.
+
+Excerpting does not narrow what is inspected. Before any text is altered the scanner reads
+them all as written: both versions of every touched file, the messages of the commits, the
+diff, and the request as put together. A line of the request that carries something reported in
+any of those readings is sent as `[redacted-secret]` and nothing else; a string with fewer
+than four letters or digits, such as a lone brace of a longer match, is hidden only where
+it was found. The rewritten request is scanned once more, and anything still reported ends
+the run, nothing sent. So does a private-key block the scanner can follow only part of the
+way, in a touched file or a commit message (exit 1). The private names list and the embargo
+check read the request, the touched paths and each touched file whole, one text at a time.
+In an excerpted file, a secret on a line that is not printed ends the review with exit 1,
+and so does a private key anywhere in such a file. A refusal does not print a path the
+private names list matches.
 
 Before anything leaves the machine the material passes the secret scanner `capture`
-uses, and the count of redacted spans is reported. The call goes through the oracle
+uses, and the count of redacted lines and spans is reported. The call goes through the oracle
 seam: the key is resolved by name from your credential store and sent only to the
 block's own address, and only a block declared in the machine's configuration is
 used (a repository's is refused). The model is the block's first listed one, or
@@ -614,8 +623,11 @@ used (a repository's is refused). The model is the block's first listed one, or
 
 The return's first line, `Reviewed head: <full sha>`, is written by abcd, not taken
 from the model; a header names the provider, the model asked and the one reported,
-and the tokens. An answer without the verdict section, or one whose verdict names
-another commit, exits 1 and writes no return; the answer is kept beside the target
+and the tokens. An answer without the verdict section, one whose verdict names
+another commit, or one the provider does not report as finished (any finish reason but
+`stop` on the chat protocol or `STOP` on Vertex, or none at all, whatever verdict it
+holds; the refusal gives the reason and the answer's token count where one is reported),
+exits 1 and writes no return; the answer is kept beside the target
 as `<name>.unusable.md` (the next one `<name>-2.unusable.md`), which is never counted as a
 return; an answer over the size a return may hold is kept the same way, cut at that size
 and saying so at its top. Where the return would go is proven writable before anything is
@@ -674,9 +686,9 @@ where any file was sent in part, `in_part`.
 
 A model that reasons at length may send nothing for several minutes, so abcd gives
 the answer 10 minutes to start. `--first-byte-wait <duration>` changes that for a
-single run, up to the 30 minutes any one call is allowed, also where a provider
-opens its stream at once and writes into it later. A run that a time limit ends
-before the answer begins names the option. A provider can charge for a request it
+single run, up to the 30 minutes any one call is allowed. Until the answer's first
+event arrives, neither keep-alive comments nor silence end the call any sooner. A run
+that a time limit ends before the answer begins names the option. A provider can charge for a request it
 never finished answering, so abcd notes each such request in
 `.abcd/.work.local/logs/land-review/` under the main checkout: the block and model
 asked, the head, how many bytes went out, how long abcd held on and what kind of

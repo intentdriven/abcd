@@ -44,9 +44,11 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"enough the command exits 2 having sent nothing. Text the diff already carries line for line is not\n" +
 			"printed again. Excerpted files, a moved one among them, are listed in the input and in the return's header.\n" +
 			"The checks still read each from end to end, and a secret on a line left out ends the review, exit 1.\n" +
-			"Before anything leaves the machine it passes the secret scanner abcd capture uses; what that finds in\n" +
-			"a touched file, before or after the change, is masked wherever it stands, and the count of redacted\n" +
-			"spans is reported.\n\n" +
+			"A file that changed while the diff shows none of its lines goes whole.\n" +
+			"Before anything leaves the machine the secret scanner abcd capture uses reads, as written, both\n" +
+			"versions of each touched file, the commit messages, the diff and the request; a line that carries\n" +
+			"what it reports is replaced whole, the result is scanned again, and anything still found, or a\n" +
+			"private-key block read only in part, ends the run. The count of redacted lines and spans is reported.\n\n" +
 			"The call goes through the oracle seam: the key is resolved by name from your credential\n" +
 			"store and sent only to the provider block's own address, and only a block declared in the\n" +
 			"machine's configuration is used (a repository's is refused). The model is the block's\n" +
@@ -54,7 +56,8 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"The return's first line, Reviewed head: <full sha>, is written by abcd, not taken from the\n" +
 			"model; a header names the provider, the model asked and reported, and tokens. The answer\n" +
 			"must end under one ### Verdict heading with **SHIP** <full sha> or **FIX FIRST** <full\n" +
-			"sha> naming the head; otherwise exit 1, no return is written and the answer is kept\n" +
+			"sha> naming the head, from a model the provider says finished (not cut at a token limit or ended\n" +
+			"for another cause); otherwise exit 1, no return is written and the answer is kept\n" +
 			"beside the target as <name>.unusable.md (then <name>-2.unusable.md), an answer over the\n" +
 			"size a return may hold cut there and saying so at its top. Where the return would go is\n" +
 			"proven writable before anything is sent; a write that fails after all keeps the answer\n" +
@@ -62,7 +65,7 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"<main checkout>/.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md.\n" +
 			"A review return records no one's identity beyond its file name.\n\n" +
 			"--first-byte-wait sets how long this one run gives the answer to start, never beyond " + landreview.MaxFirstByteWait.String() + ",\n" +
-			"which is all any call gets. A request that went out and drew no answer is noted in a file under\n" +
+			"which is all any call gets; until the answer begins no shorter limit of the call ends it. A request that went out and drew no answer is noted in a file under\n" +
 			"<main checkout>/.abcd/.work.local/logs/land-review/ (provider, model, head, bytes, time held, kind of\n" +
 			"failure; nothing the provider wrote), since it can be charged for all the same.\n\n" +
 			"A return already there is never replaced: a second review of the head is written beside it.\n" +

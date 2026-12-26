@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -31,6 +32,8 @@ type reviewFake struct {
 	body   string
 	answer func() string
 	fail   atomic.Bool
+	// finish is the finish reason the answer ends with, "" for STOP.
+	finish string
 }
 
 func newReviewFake(t *testing.T, answer func() string) *reviewFake {
@@ -48,7 +51,7 @@ func newReviewFake(t *testing.T, answer func() string) *reviewFake {
 		}
 		ev, _ := json.Marshal(map[string]any{
 			"candidates": []any{map[string]any{"content": map[string]any{"role": "model",
-				"parts": []any{map[string]any{"text": f.answer()}}}, "finishReason": "STOP"}},
+				"parts": []any{map[string]any{"text": f.answer()}}}, "finishReason": cmp.Or(f.finish, "STOP")}},
 			"modelVersion":  "gemini-2.5-flash-001",
 			"usageMetadata": map[string]any{"promptTokenCount": 40, "candidatesTokenCount": 6, "totalTokenCount": 46},
 		})

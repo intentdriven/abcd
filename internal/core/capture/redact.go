@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
 )
@@ -258,34 +260,67 @@ func NewTextRedactor(ctx context.Context, repoRoot string) (*TextRedactor, error
 // augmenter's run failing degrades the scanner from that call on, so
 // Unavailable is asked after the scan as well as at construction).
 func (r *TextRedactor) Redact(text string) (string, error) {
-	out, _, err := r.RedactCounted(text)
-	return out, err
+	findings := r.sc.ScanText(text, "issue")
+	if unavailable, reason := r.sc.Unavailable(); unavailable {
+		return "", fmt.Errorf("%w: %s", ErrScannerUnavailable, reason)
+	}
+	if len(findings) == 0 {
+		return text, nil
+	}
+	// Redact is the first stage; what survives it (a native span the
+	// rewrite missed, an augmented value at an occurrence the augmenter did
+	// not report) is not cleared, so this text is refused with
+	// ErrRedactionResidual, its own refusal: the scanner ran whole and is
+	// still good for the next text.
+	out, err := redactVerified(r.sc, text, findings)
+	if err != nil {
+		return "", err
+	}
+	return out, nil
 }
 
 // Secrets is what one text holds that must not leave this machine: the
 // scanner's secret findings, those hard-fail or token findings that are not
 // this machine's own identity.
 type Secrets struct {
-	// Lines is the 1-based line of each finding, and KeyBlock the first line
-	// marking a private-key block, 0 where there is none.
-	Lines    []int
-	KeyBlock int
+	// At is the 1-based lines that carry any of it, a key block's included.
+	At []int
+	// KeyBlock is the first line marking a private-key block and Broken the
+	// first line of one held only in part, each 0 where there is none.
+	KeyBlock, Broken int
 	// Values is the matched bytes, to be kept out wherever else they stand.
 	// KeyLines is the lines below a private-key header, which no finding's
 	// match names, trimmed.
 	Values, KeyLines []string
 }
 
-// Secrets scans text whole for abcd land review, which sends pieces of a file
-// and so must know from the whole what none of the pieces may hold. A scan
-// that degraded refuses as Redact does.
-func (r *TextRedactor) Secrets(text string) (Secrets, error) {
+// Scan is one text as the scanner read it: its secrets, and what Rewrite needs
+// to clear that same text.
+type Scan struct {
+	Secrets
+	text     string
+	findings []scanner.Finding
+}
+
+// scan reads text, refusing where the scan degraded during it.
+func (r *TextRedactor) scan(text string) ([]scanner.Finding, error) {
 	findings := r.sc.ScanText(text, "issue")
 	if unavailable, reason := r.sc.Unavailable(); unavailable {
-		return Secrets{}, fmt.Errorf("%w: %s", ErrScannerUnavailable, reason)
+		return nil, fmt.Errorf("%w: %s", ErrScannerUnavailable, reason)
 	}
-	var s Secrets
+	return findings, nil
+}
+
+// Scan reads text as it stands, for abcd land review, which reads every text it
+// draws a request from before it rewrites any.
+func (r *TextRedactor) Scan(text string) (Scan, error) {
+	findings, err := r.scan(text)
+	if err != nil {
+		return Scan{}, err
+	}
+	s := Scan{text: text, findings: findings}
 	var blocks []scanner.Finding
+	at := map[int]bool{}
 	for _, f := range findings {
 		if scanner.IsKeyBlockKind(f.Kind) {
 			blocks = append(blocks, f)
@@ -296,34 +331,65 @@ func (r *TextRedactor) Secrets(text string) (Secrets, error) {
 		if scanner.IsIdentityKind(f.Kind) || (f.Severity != scanner.SeverityHardFail && !scanner.IsTokenKind(f.Kind)) {
 			continue
 		}
-		s.Lines = append(s.Lines, f.Line)
+		at[f.Line] = true
 		if !scanner.IsKeyBlockKind(f.Kind) {
 			s.Values = append(s.Values, f.Matched)
 		}
 	}
 	inline, body := scanner.KeyBlockBytes(text, blocks)
 	s.Values, s.KeyLines = append(s.Values, inline...), body
+	if len(body) > 0 {
+		key := map[string]bool{}
+		for _, l := range body {
+			key[l] = true
+		}
+		for i, l := range strings.Split(text, "\n") {
+			if key[strings.TrimSpace(l)] {
+				at[i+1] = true
+			}
+		}
+	}
+	for n := range at {
+		s.At = append(s.At, n)
+	}
+	slices.Sort(s.At)
+	s.Broken = scanner.BrokenKeyBlock(text, blocks)
 	return s, nil
 }
 
-// RedactCounted is Redact that also says how many spans it found and
-// rewrote, for a caller that reports the count (abcd land review).
-func (r *TextRedactor) RedactCounted(text string) (string, int, error) {
-	findings := r.sc.ScanText(text, "issue")
-	if unavailable, reason := r.sc.Unavailable(); unavailable {
-		return "", 0, fmt.Errorf("%w: %s", ErrScannerUnavailable, reason)
+// Rewrite is the scanned text with each line numbered in drop replaced, whole,
+// by placeholder, and every other finding of the scan rewritten as Redact
+// rewrites it, with how many lines and spans that took. A replaced line keeps
+// only the mark that opens it in a diff. The result is read once more: a
+// secret or an identity the scanner still finds, or part of a key block,
+// refuses the text.
+func (r *TextRedactor) Rewrite(s Scan, drop map[int]bool, placeholder string) (string, int, error) {
+	lines := strings.Split(s.text, "\n")
+	n := 0
+	for i, l := range lines {
+		if !drop[i+1] {
+			continue
+		}
+		mark := ""
+		if strings.HasPrefix(l, "+") || strings.HasPrefix(l, "-") {
+			mark = l[:1]
+		}
+		lines[i], n = mark+placeholder, n+1
 	}
-	if len(findings) == 0 {
-		return text, 0, nil
+	var rest []scanner.Finding
+	for _, f := range s.findings {
+		if !drop[f.Line] {
+			rest = append(rest, f)
+		}
 	}
-	// Redact is the first stage; what survives it (a native span the
-	// rewrite missed, an augmented value at an occurrence the augmenter did
-	// not report) is not cleared, so this text is refused with
-	// ErrRedactionResidual, its own refusal: the scanner ran whole and is
-	// still good for the next text.
-	out, err := redactVerified(r.sc, text, findings)
+	out, spans := scanner.Redact(strings.Join(lines, "\n"), rest)
+	again, err := r.scan(out)
 	if err != nil {
 		return "", 0, err
 	}
-	return out, len(findings), nil
+	left := len(scanner.BlockingResidual(again)) + len(scanner.UnsealedAugmented(out, rest))
+	if left > 0 || scanner.BrokenKeyBlock(out, again) > 0 {
+		return "", 0, fmt.Errorf("%w (%d span(s)); nothing written", ErrRedactionResidual, max(left, 1))
+	}
+	return out, n + spans, nil
 }
