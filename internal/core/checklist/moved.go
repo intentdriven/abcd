@@ -341,14 +341,14 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 			if err != nil {
 				return kept, m, nil, changed, fmt.Errorf("checklist: encoding: %w", err)
 			}
-			if err := m.remember(FileRelPath, heldLive); err != nil {
+			if err := m.remember(FileRelPath, heldLive, listIs(l.live.list)); err != nil {
 				return kept, m, nil, changed, err
 			}
 			if err := writeFile(root, "write-live", FileRelPath, data); err != nil {
 				return kept, m, nil, changed, err
 			}
 			changed = true
-			if err := m.remember(LastGoodRelPath, heldMirror); err != nil {
+			if err := m.remember(LastGoodRelPath, heldMirror, listIs(l.mirror.list)); err != nil {
 				return kept, m, nil, changed, err
 			}
 			if err := writeFile(root, "write-mirror", LastGoodRelPath, data); err != nil {
@@ -375,7 +375,7 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		if why != "" {
 			return kept, m, nil, changed, &changedError{file: path.Base(OldFileRelPath)}
 		}
-		if now, err := decode(data); err != nil || !reflect.DeepEqual(now, l.old.list) {
+		if !listIs(l.old.list)(data) {
 			return kept, m, nil, changed, &changedError{file: path.Base(OldFileRelPath)}
 		}
 		m.took = data
@@ -394,6 +394,14 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		return root.Remove(OldFileRelPath)
 	})
 	return kept, m, nil, true, nil
+}
+
+// listIs says the bytes are the list c.
+func listIs(c Checklist) func([]byte) bool {
+	return func(data []byte) bool {
+		now, err := decode(data)
+		return err == nil && reflect.DeepEqual(now, c)
+	}
 }
 
 func writeFile(root *os.Root, name, rel string, data []byte) error {

@@ -1,6 +1,7 @@
 package checklist
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -270,7 +271,8 @@ func saveTips(root *os.Root, m *moving, p tipsPlan) (undo func() error, err erro
 		return nil, nil
 	}
 	if m != nil {
-		if err := m.remember(DroppedHeadsRelPath, heldTips); err != nil {
+		same := func(data []byte) bool { return bytes.Equal(data, p.was) }
+		if err := m.remember(DroppedHeadsRelPath, heldTips, same); err != nil {
 			return nil, err
 		}
 	}

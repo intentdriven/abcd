@@ -78,8 +78,9 @@ func (m *moving) putBack(from, rel string) error {
 // remember is hold for a file the move writes over. It copies the file to held,
 // at the same permissions, so the name is never empty and what goes back is
 // what was there, and takes the room the copy needs before anything is
-// replaced.
-func (m *moving) remember(rel, held string) error {
+// replaced. A file that no longer reads as same judged it refuses the move:
+// replacing it would leave what it holds in a temporary copy alone.
+func (m *moving) remember(rel, held string, same func([]byte) bool) error {
 	fi, err := m.root.Lstat(rel)
 	if err != nil || !fi.Mode().IsRegular() {
 		return m.hold(rel, held)
@@ -87,6 +88,9 @@ func (m *moving) remember(rel, held string) error {
 	data, why := readKept(m.root, rel)
 	if why != "" {
 		return fmt.Errorf("checklist: %s %s, so it could not be copied before it is replaced", rel, why)
+	}
+	if !same(data) {
+		return &changedError{file: path.Base(rel)}
 	}
 	err = removeIfThere(m.root, held)
 	if err == nil {
