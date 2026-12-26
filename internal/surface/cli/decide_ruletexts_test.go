@@ -17,8 +17,8 @@ import (
 // texts it changes on who may do an act, or that there are none.
 
 const (
-	ruleText    = "docs/who-may.md"
-	openRuleIss = "iss-2612111025302103"
+	ruleTextPath = "docs/who-may.md"
+	openRuleIss  = "iss-2612111025302103"
 )
 
 // ruleRepo is gapRepo holding one text a decision can change and an open and a
@@ -36,7 +36,7 @@ func ruleRepo(t *testing.T, config string) string {
 			t.Fatal(err)
 		}
 	}
-	write(ruleText, "The person approves the act.\n")
+	write(ruleTextPath, "The person approves the act.\n")
 	write("docs/other.md", "Another page.\n")
 	write(".abcd/work/issues/open/"+openRuleIss+"-reword.md", "---\nid: \""+openRuleIss+"\"\n---\n\nReword `docs/who-may.md`. Not docs/other.md.bak, nor x/docs/other.md.\n")
 	write(".abcd/work/issues/resolved/iss-7-done.md", "---\nid: \"iss-7\"\n---\n\nDone.\n")
@@ -52,7 +52,7 @@ const ruleArmed = `{"rules": {"ruling_texts": {"enabled": true, "severity": "blo
 
 func editText(t *testing.T, root string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(ruleText)), []byte("The facilitator approves the act.\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(ruleTextPath)), []byte("The facilitator approves the act.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -122,15 +122,15 @@ func TestDecideAsksForTheDeclarationWhereArmed(t *testing.T) {
 // one, uncommitted or committed on the branch, needs none.
 func TestDecideNamedTextsNeedAnIssueUnlessEdited(t *testing.T) {
 	root := ruleRepo(t, ruleArmed)
-	record := []string{"decide", "The facilitator may approve the act", "--rule-text", ruleText}
+	record := []string{"decide", "The facilitator may approve the act", "--rule-text", ruleTextPath}
 	refusedNothing(t, root, "usage/missing-required-flag", []string{"--rule-issue <iss-N>", "abcd capture"}, record...)
 	for _, bad := range []string{"iss-7", "iss-99", "seven"} {
 		refusedNothing(t, root, "usage/invalid-flag-value", []string{"--rule-issue"}, append(record, "--rule-issue", bad)...)
 	}
 
-	d := decideJSON(t, "The facilitator may approve the act", "--rule-text", ruleText, "--rule-issue", openRuleIss)
+	d := decideJSON(t, "The facilitator may approve the act", "--rule-text", ruleTextPath, "--rule-issue", openRuleIss)
 	body := recordedFile(t, root, d.Path)
-	for _, want := range []string{"\nrule_texts: [\"" + ruleText + "\"]\n", "\nrule_issue: " + openRuleIss + "\n"} {
+	for _, want := range []string{"\nrule_texts: [\"" + ruleTextPath + "\"]\n", "\nrule_issue: " + openRuleIss + "\n"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the record lacks %q:\n%s", want, body)
 		}
@@ -141,7 +141,7 @@ func TestDecideNamedTextsNeedAnIssueUnlessEdited(t *testing.T) {
 
 	editText(t, root)
 	edited := func(label, text string) {
-		d := decideJSON(t, text, "--rule-text", ruleText)
+		d := decideJSON(t, text, "--rule-text", ruleTextPath)
 		if body := recordedFile(t, root, d.Path); !strings.Contains(body, "\nrule_texts_edited: true\n") || strings.Contains(body, "rule_issue") {
 			t.Errorf("%s: want the edited mark and no issue:\n%s", label, body)
 		}
@@ -149,10 +149,10 @@ func TestDecideNamedTextsNeedAnIssueUnlessEdited(t *testing.T) {
 	edited("uncommitted", "The facilitator may approve a second act")
 	// Every named text must be edited, not only one.
 	refusedNothing(t, root, "usage/missing-required-flag", []string{"--rule-issue"},
-		"decide", "The facilitator may approve a third act", "--rule-text", ruleText, "--rule-text", "docs/other.md")
+		"decide", "The facilitator may approve a third act", "--rule-text", ruleTextPath, "--rule-text", "docs/other.md")
 
 	gitCmd(t, root, "checkout", "-q", "-b", "reword")
-	gitCmd(t, root, "add", ruleText)
+	gitCmd(t, root, "add", ruleTextPath)
 	gitCommit(t, root, "commit", "-q", "-m", "reword")
 	edited("committed on the branch", "The facilitator may approve a fourth act")
 
@@ -176,7 +176,7 @@ func TestDecideAsksNothingWhereNotArmed(t *testing.T) {
 			if body := recordedFile(t, root, d.Path); strings.Contains(body, "rule_") {
 				t.Errorf("an undeclared decision carries a declaration:\n%s", body)
 			}
-			d = decideJSON(t, "The facilitator may approve the act", "--rule-text", ruleText)
+			d = decideJSON(t, "The facilitator may approve the act", "--rule-text", ruleTextPath)
 			if body := recordedFile(t, root, d.Path); !strings.Contains(body, "\nrule_texts: [") {
 				t.Errorf("a given declaration is not recorded:\n%s", body)
 			}
@@ -200,12 +200,12 @@ func TestDecideRuleTextFlagsThatContradict(t *testing.T) {
 		code string
 		args []string
 	}{
-		{"usage/flag-conflict", []string{"decide", "A decision here", "--no-rule-text", "--rule-text", ruleText}},
+		{"usage/flag-conflict", []string{"decide", "A decision here", "--no-rule-text", "--rule-text", ruleTextPath}},
 		{"usage/flag-conflict", []string{"decide", "A decision here", "--no-rule-text", "--rule-issue", openRuleIss}},
 		{"usage/missing-required-flag", []string{"decide", "A decision here", "--rule-issue", openRuleIss}},
 		{"usage/invalid-flag-value", []string{"decide", "A decision here", "--rule-text", "../outside.md"}},
 		{"usage/flag-conflict", []string{"decide", "--adr", "A title", "--no-rule-text"}},
-		{"usage/flag-conflict", []string{"decide", "--list", "--rule-text", ruleText}},
+		{"usage/flag-conflict", []string{"decide", "--list", "--rule-text", ruleTextPath}},
 		{"usage/missing-argument", []string{"decide", "--no-rule-text"}},
 	} {
 		refusedNothing(t, root, c.code, nil, c.args...)
@@ -216,17 +216,17 @@ func TestDecideRuleTextFlagsThatContradict(t *testing.T) {
 // texts it is about.
 func TestDecideRuleIssueListsEveryUneditedText(t *testing.T) {
 	root := ruleRepo(t, ruleArmed)
-	both := []string{"decide", "The facilitator may approve the act", "--rule-text", ruleText, "--rule-text", "docs/other.md"}
+	both := []string{"decide", "The facilitator may approve the act", "--rule-text", ruleTextPath, "--rule-text", "docs/other.md"}
 	msg := refusedNothing(t, root, "usage/invalid-flag-value", []string{"does not list docs/other.md,"},
 		append(both, "--rule-issue", openRuleIss)...)
-	if strings.Contains(msg, ruleText) {
+	if strings.Contains(msg, ruleTextPath) {
 		t.Errorf("a listed text is named as missing: %s", msg)
 	}
-	refusedNothing(t, root, "usage/missing-required-flag", []string{ruleText, "docs/other.md"}, both...)
+	refusedNothing(t, root, "usage/missing-required-flag", []string{ruleTextPath, "docs/other.md"}, both...)
 
 	editText(t, root)
 	msg = refusedNothing(t, root, "usage/missing-required-flag", []string{"docs/other.md"}, both...)
-	if strings.Contains(msg, ruleText) {
+	if strings.Contains(msg, ruleTextPath) {
 		t.Errorf("an edited text is named as unedited: %s", msg)
 	}
 }
@@ -287,14 +287,14 @@ func heldRecording(path string, more ...string) []string {
 // A held decision is asked for the issue and never told to edit the text.
 func TestDecideHeldIsAskedOnlyForTheIssue(t *testing.T) {
 	root := heldRepo(t)
-	msg := refusedNothing(t, root, "usage/missing-required-flag", []string{"held for the facilitator", "--rule-issue <iss-N>", ruleText},
-		heldRecording(ruleText)...)
+	msg := refusedNothing(t, root, "usage/missing-required-flag", []string{"held for the facilitator", "--rule-issue <iss-N>", ruleTextPath},
+		heldRecording(ruleTextPath)...)
 	if strings.Contains(msg, "edit them") || strings.Contains(msg, "edit the text") {
 		t.Errorf("a held decision is told to edit: %s", msg)
 	}
 	// Beside --json a held door is also said on stderr, so the two are read apart.
 	var stdout, stderr strings.Builder
-	args := heldRecording(ruleText, "--rule-issue", openRuleIss, "--json")
+	args := heldRecording(ruleTextPath, "--rule-issue", openRuleIss, "--json")
 	if code := run(args, strings.NewReader(""), &stdout, &stderr); code != 0 {
 		t.Fatalf("exit %d:\n%s%s", code, stdout.String(), stderr.String())
 	}
@@ -321,9 +321,9 @@ func TestDecideHeldWithASilentIssueIsNotToldToEdit(t *testing.T) {
 func TestDecideHeldRefusesAChangedText(t *testing.T) {
 	root := heldRepo(t)
 	editText(t, root)
-	refusedNothing(t, root, "usage/invalid-flag-value", []string{"held for the facilitator", "put each back", ruleText},
-		heldRecording(ruleText, "--rule-issue", openRuleIss)...)
-	d := decideJSON(t, "The facilitator may approve the act", "--door", "two-way", "--rule-text", ruleText)
+	refusedNothing(t, root, "usage/invalid-flag-value", []string{"held for the facilitator", "put each back", ruleTextPath},
+		heldRecording(ruleTextPath, "--rule-issue", openRuleIss)...)
+	d := decideJSON(t, "The facilitator may approve the act", "--door", "two-way", "--rule-text", ruleTextPath)
 	body := recordedFile(t, root, d.Path)
 	if d.HeldFor != "" || !strings.Contains(body, "\nrule_texts_edited: true\n") {
 		t.Errorf("a decision that is not held keeps the edited mark:\n%s", body)
@@ -333,13 +333,13 @@ func TestDecideHeldRefusesAChangedText(t *testing.T) {
 // A keep answer names the texts and the issue that go back to the earlier rule.
 func TestDecideKeepNamesTheRuleTextsToPutBack(t *testing.T) {
 	ruleRepo(t, ruleArmed)
-	d := decideJSON(t, "The facilitator may approve the act", "--rule-text", ruleText, "--rule-issue", openRuleIss)
+	d := decideJSON(t, "The facilitator may approve the act", "--rule-text", ruleTextPath, "--rule-issue", openRuleIss)
 	atPersonsTerminal(t, true, true)
 	code, out, errOut := reviewRun(t, d.ID+"\n", "decide", "--reviewed", d.ID, "--keep")
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s%s", code, out, errOut)
 	}
-	for _, want := range []string{"Rule texts to put back", ruleText, openRuleIss} {
+	for _, want := range []string{"Rule texts to put back", ruleTextPath, openRuleIss} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the keep answer does not name %q:\n%s", want, out)
 		}
