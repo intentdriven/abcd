@@ -683,8 +683,11 @@ nothing and says nothing, since it reads no repository for the request. A flag o
 the gate's switches the protection off for one run, around that gate's own
 command alone. A target
 is left alone where any rule of it asks a gate of its own, since the Makefile is
-read without its conditions. A trial that runs out of time ends the gate with
-the line a drive reads as a gate giving up, not as a failing check. The person's
+read without its conditions. The gate's own trial, when it runs out of time,
+ends the gate with the line a drive reads as a gate giving up, not as a failing
+check. A trial that runs out in the tests of the protection, or git outlasting
+its limit in the proof, fails the preflight with no such line, as a failing check
+does. The person's
 `protect.off`, read from the machine layer under the
 account's own home alone, switches it off on their computer. The release cut then
 refuses only where the environment it is started in asks for the protection, as a

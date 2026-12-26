@@ -2961,9 +2961,14 @@ protection, and each says so:
   only that one's rules apply. It is told by the sandbox program refusing to
   start there, and by nothing else: a program that is missing or does not start,
   and a trial not ended in 30 seconds, as on a heavily loaded computer, stop the
-  run with the command not run. A trial that ran out of time also prints a
-  `LOAD GATE: GAVE UP` line, so a drive reads it as a gate that gave up, not as
-  a failing check, and opens no fix round for it;
+  run with the command not run. Where it is the gate's own trial, ahead of its
+  command, that ran out of time, the gate also prints a `LOAD GATE: GAVE UP`
+  line, so a drive reads it as a gate that gave up, not as a failing check, and
+  opens no fix round for it. The same load can fail a preflight in two places
+  that print no such line: in the tests of the protection, which start sandboxes
+  of their own under the same limit, and in the proof, where git takes more than
+  10 seconds to give a home's settings. A drive takes either for a failing check
+  and may open a fix round for a branch that has no fault;
 - a command that is `sandbox-exec`, `env` running it, or a `go test` whose
   `-exec` runs it (a script that starts one further inside fails with
   `Operation not permitted`);
