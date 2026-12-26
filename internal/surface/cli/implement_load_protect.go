@@ -110,7 +110,13 @@ func protectGated(cmd *cobra.Command, argv, env []string, stderr io.Writer) ([]s
 	say := func(format string, a ...any) {
 		fmt.Fprintf(stderr, "abcd implement load --wait: "+format+"\n", a...)
 	}
-	if skip, _ := cmd.Flags().GetBool(unprotectedFlag); skip {
+	skip, _ := cmd.Flags().GetBool(unprotectedFlag)
+	if !skip {
+		// The mark is a gate's word on its own run. One inherited from an outer
+		// gate would leave a preflight started here with no receipt.
+		env = setVar(env, writewall.SkippedEnv, "")
+	}
+	if skip {
 		say("NOT PROTECTED: --%s was given, so this gate puts no write protection around the command. A preflight's stages run as that command mint no receipt; a gate the command starts itself decides for itself", unprotectedFlag)
 		return argv, setVar(env, writewall.SkippedEnv, "1"), false, nil
 	}
@@ -164,7 +170,7 @@ func protectGated(cmd *cobra.Command, argv, env []string, stderr io.Writer) ([]s
 		}
 		return nil, nil, false, fmt.Errorf("%w (nothing ran; --%s runs it without the protection)", err, unprotectedFlag)
 	}
-	return wrapped, setVar(env, writewall.SkippedEnv, ""), true, nil
+	return wrapped, env, true, nil
 }
 
 // selfGatedTarget is the one make target argv runs whose recipe hands a gate

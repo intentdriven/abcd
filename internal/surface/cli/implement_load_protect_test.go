@@ -135,6 +135,14 @@ func TestTheGateProtectsItsCommandWhereTheRepositoryAsks(t *testing.T) {
 			protectOff(t, home)
 		}, nil, "walled= skipped=\n", "not protected by the gate: protect.off", 0},
 		{"off for this run", nil, []string{"--unprotected"}, "walled= skipped=1\n", "NOT PROTECTED: --unprotected", 0},
+		{"a mark inherited where nothing is asked", func(t *testing.T, _ string, _ *fakeWall) {
+			t.Setenv(writewall.ProtectEnv, "")
+			t.Setenv(writewall.SkippedEnv, "1")
+		}, nil, "walled= skipped=\n", "", 0},
+		{"a mark inherited where the person turned it off", func(t *testing.T, home string, _ *fakeWall) {
+			t.Setenv(writewall.SkippedEnv, "1")
+			protectOff(t, home)
+		}, nil, "walled= skipped=\n", "not protected by the gate: protect.off", 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			wall := &fakeWall{}
