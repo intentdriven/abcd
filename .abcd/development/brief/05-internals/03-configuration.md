@@ -1912,11 +1912,12 @@ Four properties are load-bearing:
 item's `id` to its branch names, each to the full object name of one commit:
 where the branch pointed at the drop, or, for a branch that joined a dropped
 item afterwards, at the moment it joined. A write keeps the entries it finds,
-so one can outlast the item's time as dropped, and it counts only while the
-item is dropped and names that branch. It takes one out in two cases: a commit
-read under a new spelling of the branch takes the old entry's place, and an id
-that a join of list files gives to another piece of work loses the entries
-recorded under it, after the file is copied beside. It is decoded, validated
+save in the two cases below, so one can outlast the item's time as dropped, and
+it is heeded only where its item has the state dropped and lists the entry's
+branch. The two cases: a commit read under a new spelling of the branch takes
+the old entry's place, and an id that a join of list files gives to another
+piece of work loses the entries recorded under it, after the file is copied
+beside. It is decoded, validated
 and scanned as the list is. It is a file of its own because a release that
 does not know a key refuses the whole list (iss-2612241552008275); a list that
 still holds `dropped_heads` in an item is read, and the next write, or the

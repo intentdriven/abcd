@@ -32,20 +32,21 @@ import (
 // it encoded as a read would before it writes a byte.
 //
 // An entry is one item id's commit for one branch name, capitals aside, and a
-// write keeps the ones it finds. A read honours one only on a dropped item that
-// names the branch, so an entry that has stopped applying retires nothing, and a
-// list that returns, put back by hand or written from an older copy, is read
-// against what the file holds by then. A commit abcd reads from git replaces the
-// earlier one: at a drop, and when a change gives a dropped item a branch it
-// lacked, which includes one removed earlier and now named again. Where the
-// branch cannot be found then, the earlier commit stands.
+// write keeps the ones it finds, save in the two cases below. A read honours
+// one only on a dropped item that names the branch, so an entry that has stopped
+// applying retires nothing, and a list that returns, put back by hand or written
+// from an older copy, is read against what the file holds by then. A commit abcd
+// reads from git replaces the earlier one: at a drop, and when a change gives a
+// dropped item a branch it lacked, which includes one removed earlier and now
+// named again. Where the branch cannot be found then, the earlier commit stands.
 //
 // Two writes take an entry out. A commit read under a new spelling takes the old
-// entry's place, since one JSON object cannot carry both; if the writer dies
-// before saving the list, a list that still has the old spelling is left owed.
-// And where two lists give one id to two pieces of work, or an id is one the
-// join made up, the entries under it are another item's (merged.other): no read
-// applies them, and the write takes them out after copying the file beside.
+// entry's place, since one JSON object cannot carry both; a process that dies
+// with the new entry on disk and the list not yet written leaves the branch
+// owed in a list that keeps the earlier spelling. And where two lists give one
+// id to two pieces of work, or an id is one the join made up, the entries under
+// it are another item's (merged.other): no read applies them, and the write
+// takes them out after copying the file beside.
 //
 // Two spellings of one branch are one branch where case does not count, so a
 // read passes over the list's tip for a name the file holds under another
@@ -402,8 +403,8 @@ func branchNames(it Item) []string {
 	return names
 }
 
-// carriedCommits is the commits the dropped items of c hold, taken before a
-// change edits the items in place.
+// carriedCommits answers, by item id, the commits that c's dropped items hold;
+// it is called ahead of a change, which alters the items where they sit.
 func carriedCommits(c Checklist) map[string]map[string]string {
 	carried := map[string]map[string]string{}
 	for _, it := range c.Items {

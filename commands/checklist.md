@@ -266,13 +266,13 @@ to start a new list; the folder at `checklist.json` stays.
 
 The drop tips' file passes the list's checks. One that fails them is passed
 over: the list still reads, no tip holds, one the list itself still carries
-included, and where there is a list the `reason` says why, so tell the user
-that `reason`. The bare verb and `--list` warn that the drop tips were passed
-over, and `show`, `render` and the session-start text say it in one line. A
-stop that holds for owed work notes it as well, among its other notes and where
-they fit, since a branch dropped on the list counts as owed again. With
-no list yet none of them says anything of it, and only the refusal of `add` or
-`set` names the fault. `add` and `set` then refuse at exit 2
+included. If the working copy has a list, the `reason` gives the cause: pass it
+on to the user. The bare verb and `--list` warn that the drop tips were left
+out, and `show`, `render` and the text a session starts with each carry one
+line about it. A stop that holds for owed work notes it as well, among its
+other notes and where they fit, since a branch dropped on the list counts as
+owed again. Until a list exists, the fault is named only when `add` or `set`
+refuses. `add` and `set` then refuse at exit 2
 (`checklist/unreadable`) and change nothing, rather than replace a file they
 cannot read. One that git tracks is refused differently while no other
 checklist file is tracked: exit 2 names the tips file and says to untrack it
@@ -289,12 +289,13 @@ in a new list for one, can find that item's tip there. Dropping it reads the
 branch afresh. Where the branch is gone, or an older release made the drop,
 the earlier tip stands, so the branch counts as dropped only while it is at
 that commit; drop the item again with this release to record where it is now.
-The same meets an item dropped with this release, reopened and later dropped
-with v0.19.2: the first drop's tip wins over the one that release wrote into
-the item, so the branch counts as owed unless it is still at that first
-commit. Setting the item to `dropped` again with this release records where it
-is now. A tip read under a new spelling of a branch takes the old entry's
-place. Two branches of one item that differ only in case, named at once with
+An item dropped with this release, then reopened and dropped with v0.19.2,
+is in the same position: what the first drop recorded counts and what v0.19.2
+put in the item is not used, so the branch is owed again once its tip differs
+from that first commit. To record the present tip, set the item to `dropped`
+once more with this release. Where abcd reads a branch's commit under other
+capitals than it recorded, the new entry replaces the earlier one. Two
+branches of one item that differ only in case, named at once with
 no tip recorded, get none, so both count as owed. Releases that store the tip
 inside the item ignore this file. To them your dropped branch is owed work
 once more, and until the list is moved they may store a tip in the item again.
