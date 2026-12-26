@@ -55,7 +55,8 @@
 #                                       each reused. With `proof <run>`, which make
 #                                       preflight gives, a full receipt needs the
 #                                       record cmd/write-proof left for that run at
-#                                       this commit: it says `protection proven` or
+#                                       this commit: it says `protection proven`,
+#                                       `protection partial` or
 #                                       `protection unprotected` as recorded,
 #                                       nothing on a system with no wall, and none
 #                                       is minted for a run recorded as started
@@ -116,8 +117,9 @@ receipts_rel=".abcd/.work.local/preflight-receipts"
 # it knows the stages checked this exact tree.
 reuse_rel=".abcd/.work.local/preflight-reuse"
 # What cmd/write-proof recorded, one file per run, named as the run's clock is:
-# the commit, and whether the run's write protection was proven, off by the
-# person's own setting, skipped, or absent from this system.
+# the commit, and whether the run's write protection was proven, proven with a
+# listed folder left off, off by the person's own setting, skipped, or absent
+# from this system.
 protection_rel=".abcd/.work.local/preflight-protection"
 # The clock of each run (iss-2611190439574731; internal/testreuse/clock.go): one
 # file per run, named <start>-<pid> with the run's start in Unix seconds, on which
@@ -302,6 +304,7 @@ mint() {
 		fi
 		case "$(sed -n 's/^protection //p' "$record")" in
 		proven) protection=$'protection proven\n' ;;
+		partial) protection=$'protection partial\n' ;;
 		unprotected) protection=$'protection unprotected\n' ;;
 		none) ;;
 		*)

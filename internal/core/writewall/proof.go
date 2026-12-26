@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -66,6 +67,24 @@ func (r Report) Outcome() Outcome {
 	return AllRefused
 }
 
+// proofList is what the proof tries: the list, less each folder the wall
+// leaves off for where it leads. The proof follows a link, so trying one of
+// those would write the home itself and read as no wall at all.
+func proofList(r Request) []Listed {
+	homes := bothSpellings(r.Homes)
+	return slices.DeleteFunc(protectedList(r), func(l Listed) bool {
+		end, _ := follow(l.Path)
+		if !leadsToAHome(l, end, homes) {
+			return false
+		}
+		r.note(false, leftOff, l.Path)
+		return true
+	})
+}
+
+// open is the one call each try makes, for a test to answer as a wall would.
+var open = os.OpenFile
+
 // made runs between making a proof file and taking it away, for a test to stop
 // the proof there.
 var made = func(string) {}
@@ -96,7 +115,7 @@ func prove(list []Listed) Report {
 			untried(l.Path, "not a regular file")
 		default:
 			// No O_TRUNC and no O_CREATE: the open is the whole try.
-			f, err := os.OpenFile(l.Path, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+			f, err := open(l.Path, os.O_WRONLY|syscall.O_NONBLOCK, 0)
 			if err != nil {
 				count(l.Path, err)
 				continue
@@ -125,7 +144,7 @@ func prove(list []Listed) Report {
 				continue
 			}
 			path := filepath.Join(l.Path, name)
-			f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+			f, err := open(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 			if err != nil {
 				count(l.Path, err)
 				continue
@@ -175,7 +194,10 @@ func reason(err error) string {
 
 // What the preflight's record of a proof says.
 const (
-	RecordProven      = "proven"
+	RecordProven = "proven"
+	// RecordPartial is a proof that passed over a list with a folder left off
+	// for holding a home, so not every listed folder is protected.
+	RecordPartial     = "partial"
 	RecordUnprotected = "unprotected"
 	RecordSkipped     = "skipped"
 	// RecordNone is a system abcd has no wall for.
@@ -234,12 +256,13 @@ func (p ProofRun) Run() int {
 		}
 		return s
 	}
-	request, unread := p.Request, false
+	// A note that is not about something unread is a folder left off the list.
+	request, unread, leftOut := p.Request, false, false
 	request.Note = func(note string, u bool) {
-		unread = unread || u
+		unread, leftOut = unread || u, leftOut || !u
 		fmt.Fprintln(p.Out, "write proof: "+short(note))
 	}
-	r := prove(protectedList(request))
+	r := prove(proofList(request))
 	r.Unread = unread
 	for _, u := range r.Untried {
 		fmt.Fprintln(p.Out, "write proof: not tried: "+short(u))
@@ -260,6 +283,10 @@ func (p ProofRun) Run() int {
 		return int(NotProved)
 	}
 	fmt.Fprintf(p.Out, "write proof: %d tries, every one refused by the system\n", r.Refused)
+	if leftOut {
+		fmt.Fprintln(p.Out, "write proof: PARTLY PROTECTED: a listed folder is left off, as said above; the receipt says so")
+		return p.record(RecordPartial)
+	}
 	return p.record(RecordProven)
 }
 

@@ -44,7 +44,7 @@ func entries(t *testing.T, home string) []string {
 	return out
 }
 
-func proveHome(home string) Report { return prove(protectedList(Request{Homes: []string{home}})) }
+func proveHome(home string) Report { return prove(proofList(Request{Homes: []string{home}})) }
 
 func unchanged(t *testing.T, home string, before []string) {
 	t.Helper()

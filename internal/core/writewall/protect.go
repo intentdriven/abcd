@@ -35,11 +35,7 @@ func Protect(r Request) Protection {
 			anchors[d] = true
 		}
 	}
-	var homes []string
-	for _, h := range distinct(r.Homes...) {
-		end, _ := follow(h)
-		homes = append(homes, h, end)
-	}
+	homes := bothSpellings(r.Homes)
 	for _, l := range protectedList(r) {
 		var dest *[]string
 		switch l.Kind {
@@ -53,7 +49,7 @@ func Protect(r Request) Protection {
 		end, links := follow(l.Path)
 		switch {
 		case device(end):
-		case l.Kind != File && holdsAHome(end, homes):
+		case leadsToAHome(l, end, homes):
 			r.note(false, leftOff, l.Path)
 		default:
 			*dest = append(*dest, end)
@@ -88,6 +84,22 @@ func Protect(r Request) Protection {
 		*s = slices.Compact(*s)
 	}
 	return p
+}
+
+// bothSpellings are homes each as given and as it resolves.
+func bothSpellings(homes []string) []string {
+	var out []string
+	for _, h := range distinct(homes...) {
+		end, _ := follow(h)
+		out = append(out, h, end)
+	}
+	return out
+}
+
+// leadsToAHome reports whether l is a folder that resolves to end, one holding
+// a home: refusing that would refuse the home whole, so it is left off.
+func leadsToAHome(l Listed, end string, homes []string) bool {
+	return l.Kind != File && holdsAHome(end, homes)
 }
 
 // within reports whether path is folder or lies below it, in either letter

@@ -303,6 +303,7 @@ func TestTheReceiptSaysHowTheRunWasProtected(t *testing.T) {
 	}{
 		{"proven, beside another run's", map[string]string{run: proven, other: skipped}, []string{"proof", run}, "\nprotection proven\n", ""},
 		{"off by the person", map[string]string{run: "commit HEAD\nprotection unprotected\n"}, []string{"proof", run}, "\nprotection unprotected\n", ""},
+		{"a listed folder left off", map[string]string{run: "commit HEAD\nprotection partial\n"}, []string{"proof", run}, "\nprotection partial\n", ""},
 		{"no wall on this system", map[string]string{run: "commit HEAD\nprotection none\n"}, []string{"proof", run}, "", ""},
 		{"off for this run, beside another's", map[string]string{run: skipped, other: proven}, []string{"proof", run}, "", "switched off for it"},
 		{"a record of another commit", map[string]string{run: "commit 0123\nprotection proven\n"}, []string{"proof", run}, "", "no record"},

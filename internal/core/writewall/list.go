@@ -181,8 +181,9 @@ func holdsAHome(folder string, homes []string) bool {
 	return slices.ContainsFunc(homes, func(h string) bool { return within(h, folder) })
 }
 
-// leftOff is what a folder holding a home is told as.
-const leftOff = "%s holds your home folder, so it is not protected"
+// leftOff is what a folder holding a home, or leading to one that does, is told
+// as.
+const leftOff = "%s is, or leads to, a folder holding your home folder, so it is not protected"
 
 // protectedList is every protected path of r, those git's own settings name among them.
 // A device and a folder holding a home are left off.
