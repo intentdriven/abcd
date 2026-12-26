@@ -476,8 +476,12 @@ func TestDecideAdviceForNoDefaultBranchWorksInASingleBranchClone(t *testing.T) {
 	refusedNothing(t, clone, "usage/missing-required-flag", []string{"not edited on this branch: " + ruleTextPath}, args...)
 }
 
-// Where the checkout's remotes are all named other than origin, every command
-// advised still runs, and following it gets git's answer on the text.
+// Where the checkout's remotes are all named other than origin, the advice
+// makes a local main from the remote's default branch, says that this main does
+// not follow the remote, and every command it gives runs: the first makes the
+// main and later brings it up to date, the second does so where a working tree
+// has it checked out. After each, another person's change to a text is not taken
+// for an edit of this branch.
 func TestDecideAdviceForNoDefaultBranchWorksWhereNoRemoteIsOrigin(t *testing.T) {
 	cases := map[string]struct{ remote, other, shown string }{
 		"one remote":                {remote: "upstream", shown: "git fetch upstream "},
@@ -500,22 +504,45 @@ func TestDecideAdviceForNoDefaultBranchWorksWhereNoRemoteIsOrigin(t *testing.T) 
 			t.Chdir(clone)
 			args := []string{"decide", "The facilitator may approve the act", "--rule-text", ruleTextPath}
 			msg := refusedNothing(t, clone, "usage/missing-required-flag",
-				[]string{"cannot be told", "no default branch", c.shown}, args...)
+				[]string{"cannot be told", "no default branch", c.shown, "does not follow the remote by itself"}, args...)
 			if strings.Contains(msg, "origin") {
 				t.Errorf("a remote the checkout does not have is named: %s", msg)
 			}
 			advice := regexp.MustCompile("`(git [^`]+)`").FindAllStringSubmatch(msg, -1)
-			if len(advice) == 0 {
-				t.Fatalf("no command advised: %s", msg)
+			if len(advice) != 2 {
+				t.Fatalf("want the command that fetches and the one for a checked-out main, got %d: %s", len(advice), msg)
 			}
-			for _, m := range advice {
-				words := strings.Fields(m[1])[1:]
+			follow := func(dir string, n int) {
+				words := strings.Fields(advice[n][1])[1:]
 				for i := range words {
-					words[i] = strings.ReplaceAll(strings.Trim(words[i], "'"), "<remote>", c.remote)
+					words[i] = strings.ReplaceAll(words[i], "<remote>", c.remote)
 				}
-				gitCmd(t, clone, words...)
+				gitCmd(t, dir, words...)
 			}
-			refusedNothing(t, clone, "usage/missing-required-flag", []string{"not edited on this branch: " + ruleTextPath}, args...)
+			// somebodyElse changes the text on the remote's default branch, and
+			// this branch merges that without touching its own copy of it.
+			somebodyElse := func(body string) {
+				if err := os.WriteFile(filepath.Join(up, filepath.FromSlash(ruleTextPath)), []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				gitCommit(t, up, "commit", "-q", "-am", "somebody else's change")
+				gitCmd(t, clone, "fetch", "-q", c.remote, "HEAD")
+				gitCommit(t, clone, "merge", "-q", "--no-edit", "FETCH_HEAD")
+			}
+			left := []string{"not edited on this branch: " + ruleTextPath}
+
+			follow(clone, 0)
+			refusedNothing(t, clone, "usage/missing-required-flag", left, args...)
+
+			somebodyElse("The facilitator approves the act.\n")
+			follow(clone, 0)
+			refusedNothing(t, clone, "usage/missing-required-flag", left, args...)
+
+			checkedOut := filepath.Join(t.TempDir(), "main")
+			gitCmd(t, clone, "worktree", "add", "-q", checkedOut, "main")
+			somebodyElse("An agent approves the act.\n")
+			follow(checkedOut, 1)
+			refusedNothing(t, clone, "usage/missing-required-flag", left, args...)
 		})
 	}
 }

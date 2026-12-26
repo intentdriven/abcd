@@ -271,10 +271,15 @@ func untoldWhy(root string, cause error) string {
 		const why = "git can name no default branch to compare this one with: "
 		const local = "keep the default branch as a local main, master, trunk or develop"
 		// The default branch is looked for at origin and here, so a remote of
-		// another name is fetched into a local branch.
+		// another name is copied into a local branch. A plain fetch of the remote
+		// leaves that branch behind, and git refuses a fetch into a branch a
+		// working tree has checked out, so the advice says how to refresh it
+		// either way.
 		if remote := remoteInsteadOfOrigin(root); remote != "" {
-			return why + "run `git fetch " + remote + " HEAD:refs/heads/main`, which keeps that remote's default branch here as a local main, " +
-				"or, where it cannot be fetched, " + local
+			return why + "run `git fetch " + remote + " HEAD:refs/heads/main`, which copies that remote's default branch here as a local main " +
+				"(that main does not follow the remote by itself: after the remote gains commits, run that command again before recording, " +
+				"or, where main is checked out, run `git pull --ff-only " + remote + " HEAD` in that working tree), " +
+				"or, where the remote cannot be fetched, " + local
 		}
 		return why + "run `git remote set-branches --add origin '*'`, " +
 			"`git fetch origin` and `git remote set-head origin --auto` (the first lets a clone of one branch fetch the others), " +
