@@ -24,6 +24,10 @@ const nestedRefusal = "sandbox_apply: Operation not permitted"
 // trialTimeout bounds one trial.
 var trialTimeout = 30 * time.Second
 
+// ErrTrialTimedOut is a trial that did not end within its limit, which the
+// computer's load can cause: no fault of the command or of the rules.
+var ErrTrialTimedOut = errors.New("the trial did not end")
+
 // seatbelt is macOS's wall.
 type seatbelt struct{ program string }
 
@@ -41,6 +45,8 @@ func (s seatbelt) Wrap(ctx context.Context, p Protection, argv []string) ([]stri
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
+	case errors.Is(err, ErrTrialTimedOut):
+		return nil, fmt.Errorf("the write protection could not be tried: %w", err)
 	case errors.As(err, &exit) && strings.Contains(string(out), nestedRefusal):
 		return nil, &CannotError{Reason: fmt.Sprintf("%s cannot start a sandbox inside the one already around this run (%s), whose rules alone then apply",
 			s.program, firstLine(out, err))}
@@ -51,7 +57,9 @@ func (s seatbelt) Wrap(ctx context.Context, p Protection, argv []string) ([]stri
 	wrapped := []string{s.program}
 	wrapped = append(wrapped, params...)
 	wrapped = append(wrapped, "-p", rules)
-	if out, err := s.trial(ctx, wrapped); err != nil {
+	if out, err := s.trial(ctx, wrapped); errors.Is(err, ErrTrialTimedOut) {
+		return nil, fmt.Errorf("the write protection's rules could not be tried: %w", err)
+	} else if err != nil {
 		return nil, fmt.Errorf("the write protection's rules do not load: %s", firstLine(out, err))
 	}
 	return append(wrapped, argv...), nil
@@ -65,7 +73,7 @@ func (s seatbelt) trial(ctx context.Context, wrap []string) ([]byte, error) {
 	cmd.WaitDelay = time.Second
 	out, err := cmd.CombinedOutput()
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		err = fmt.Errorf("the trial did not end within %s, as can happen on a heavily loaded computer", trialTimeout)
+		err = fmt.Errorf("%w within %s, as can happen on a heavily loaded computer", ErrTrialTimedOut, trialTimeout)
 	}
 	return out, err
 }

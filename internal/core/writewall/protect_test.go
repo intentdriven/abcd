@@ -244,6 +244,9 @@ func TestOnlyARefusalToNestIsReadAsASandboxAround(t *testing.T) {
 			if name == "a trial that does not end" && (err == nil || !strings.Contains(err.Error(), "did not end within")) {
 				t.Errorf("the limit is not named as the cause: %v", err)
 			}
+			if ended := errors.Is(err, ErrTrialTimedOut); ended != (name == "a trial that does not end") {
+				t.Errorf("read as a trial that did not end: %v (%v)", ended, err)
+			}
 		})
 	}
 }

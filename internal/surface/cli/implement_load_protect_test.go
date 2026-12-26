@@ -17,6 +17,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -194,6 +195,19 @@ func TestAProtectedCommandThatFailsSaysItWasProtected(t *testing.T) {
 	}
 	if code != 3 || !strings.Contains(errOut, protectedFailureNote) {
 		t.Errorf("exit %d:\n%s%s", code, out, errOut)
+	}
+}
+
+// TestATrialThatDidNotEndReadsAsAGateGivingUp: the computer's load, not the
+// lane, so a drive opens no fix round for it.
+func TestATrialThatDidNotEndReadsAsAGateGivingUp(t *testing.T) {
+	protectedGate(t, &fakeWall{err: fmt.Errorf("could not be tried: %w within 30s", writewall.ErrTrialTimedOut)})
+	code, out, errOut := gate(t, nil, "/bin/sh", "-c", sayMarks)
+	if code == 0 || strings.Contains(out, "walled=") {
+		t.Fatalf("exit %d, want the command not run:\n%s%s", code, out, errOut)
+	}
+	if line := gateGaveUpIn([]byte(errOut)); !strings.Contains(line, "the trial did not end") {
+		t.Errorf("a drive reads no gate giving up in %q", errOut)
 	}
 }
 

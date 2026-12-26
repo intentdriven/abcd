@@ -157,6 +157,11 @@ func protectGated(cmd *cobra.Command, argv, env []string, stderr io.Writer) ([]s
 		say("not protected by the gate: %s", cannot.Reason)
 		return argv, env, false, nil
 	case err != nil:
+		if errors.Is(err, writewall.ErrTrialTimedOut) {
+			// A drive reads this line as a gate that gave up, not as a check
+			// that failed (gateGaveUpIn), so it opens no fix round for it.
+			fmt.Fprintf(stderr, "%s: %v, so the command was not run\n", loadGateGaveUpMark, err)
+		}
 		return nil, nil, false, fmt.Errorf("%w (nothing ran; --%s runs it without the protection)", err, unprotectedFlag)
 	}
 	return wrapped, setVar(env, writewall.SkippedEnv, ""), true, nil
