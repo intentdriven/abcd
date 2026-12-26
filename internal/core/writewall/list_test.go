@@ -1,0 +1,233 @@
+package writewall
+
+// What the list covers, held to the record's own account of abcd's home, and
+// what it follows. Every home here is a stand-in under the test's own temporary
+// folder; nothing is written but below it.
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// leftOutOfTheList is each name the record gives abcd's home that the list
+// leaves writable, with why.
+var leftOutOfTheList = map[string]string{
+	// The load gate's holds and state, which a gated run and the gates it starts
+	// inside itself write.
+	"load-wait.json":              "the load gate's hold",
+	"load-wait-race.json":         "the race gate's hold, taken inside a preflight's stages",
+	"load-wait-narrow.json":       "the narrow gate's hold",
+	"load-wait-narrow-carry.json": "the narrow waits' carried budgets",
+	"whole-runs":                  "the markers of queued and running preflights",
+	"load-memory-admit.json":      "the gates' memory admission",
+	"go-cache-trim.json":          "when the build cache was last trimmed, asked for by the gate",
+	"go-cache-trim.d":             "the folder a trim runs from",
+	// What a run works in or downloads.
+	"worktrees":           "the worktrees a run works in",
+	"preflight-checkouts": "the checkouts a drive's preflight runs in",
+	"tests":               "the folder the preflight's test stages run from",
+	"stage-homes":         "the home a walled stage runs with",
+	"profile-moved":       "what a walled run moves aside",
+	// The state of an autonomous run.
+	"runs":           "a run's log and claims",
+	"run-checkouts":  "where a run's driver worked",
+	"drive-stops":    "the runs a drive stopped on",
+	"handbacks":      "a drive's hand-back notes",
+	"agents":         "the ledger of agents abcd starts",
+	"matrix":         "a matrix run's clones",
+	"matrix-handoff": "a matrix run's briefs and receipts",
+	"scheduled-runs": "the scheduled verdicts",
+	// State the hooks, the sessions and the dashboard write as they run.
+	"occupancy":        "one marker a running session",
+	"sessions":         "the session-name register",
+	"rules-state":      "what each session was told",
+	"fill":             "each session's context fill",
+	"dashboard":        "the running dashboard and the devices that opened it",
+	"facilitator-mode": "a kept reading of a repository's own setting",
+	"after-update":     "what this computer was shown after an update",
+	// abcd's records of its own work. A test can damage these.
+	"history":       "the registry of repositories",
+	"voyage":        "disembark's log",
+	"lab":           "lab evidence",
+	"notes":         "the notes of reclaimed worktrees",
+	"ideas":         "private ideate verdicts",
+	"findings":      "the findings lists",
+	"review-sheets": "the review fact sheets",
+	"inbox":         "reports filed back",
+	"interviews":    "the answers of a setup run",
+	"spotcheck":     "the spot-check mark",
+	"dry-runs":      "dry-run receipts",
+	// abcd lays these itself, from any command, on a home that lacks them.
+	".gitignore":     "abcd's own ignore file",
+	"gitignore-laid": "the marker of that lay",
+}
+
+// between is the text of a record page from start to end.
+func between(t *testing.T, rel, start, end string) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", ".abcd", "development", "brief", filepath.FromSlash(rel)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, found := strings.Cut(string(raw), start)
+	if !found {
+		t.Fatalf("%s has no %q", rel, start)
+	}
+	text, _, found := strings.Cut(rest, end)
+	if !found {
+		t.Fatalf("%s has no %q after %q", rel, end, start)
+	}
+	return text
+}
+
+// TestEveryNameTheRecordGivesAbcdsHomeIsListedOrLeftOut: the record says twice
+// what abcd's home holds, as the files abcd reads as the caller's own word and
+// as the home's inventory. A name either of them gains is put on the list or
+// named above with why it is not, so the list cannot fall behind in silence.
+func TestEveryNameTheRecordGivesAbcdsHomeIsListedOrLeftOut(t *testing.T) {
+	trusted := between(t, "05-internals/03-configuration.md",
+		"**A symlinked `~/.abcd.noindex` hosts nothing abcd trusts.**", "is refused when")
+	_, trusted, found := strings.Cut(trusted, "—")
+	if !found {
+		t.Fatal("the paragraph's list of files was not found")
+	}
+	var named []string
+	for _, m := range regexp.MustCompile("`([^`]+)`").FindAllStringSubmatch(trusted, -1) {
+		named = append(named, m[1])
+	}
+	if len(named) < 20 {
+		t.Fatalf("read only %d names from the paragraph: %q", len(named), named)
+	}
+	for _, name := range named {
+		first, _, _ := strings.Cut(name, "/")
+		if _, out := leftOutOfTheList[first]; !out && !listedName(first) {
+			t.Errorf("abcd reads %s as the caller's own word, and the list neither protects it nor names why not", name)
+		}
+	}
+
+	tree := between(t, "04-surfaces/01-ahoy.md", "USER SCOPE — one per machine", "<anywhere>/<repo>/")
+	entry := regexp.MustCompile(`(?m)^  (\S+)`)
+	entries := entry.FindAllStringSubmatch(tree, -1)
+	if len(entries) < 50 {
+		t.Fatalf("read only %d entries from the inventory", len(entries))
+	}
+	for _, m := range entries {
+		first, _, _ := strings.Cut(strings.TrimSuffix(m[1], ","), "/")
+		if _, out := leftOutOfTheList[first]; !out && !listedName(first) {
+			t.Errorf("abcd's home holds %s, and the list neither protects it nor names why not", first)
+		}
+	}
+	for name := range leftOutOfTheList {
+		if listedName(name) {
+			t.Errorf("%s is named as left out and is on the list", name)
+		}
+	}
+}
+
+func listedName(name string) bool {
+	return slices.Contains(abcdFiles, name) || slices.Contains(abcdFolders, name)
+}
+
+// listedByKind is the list of r as the paths of each kind.
+func listedByKind(r Request) (files, folders []string) {
+	for _, l := range protectedList(r) {
+		switch l.Kind {
+		case File:
+			files = append(files, l.Path)
+		case Folder:
+			folders = append(folders, l.Path)
+		}
+	}
+	return files, folders
+}
+
+// TestTheListHoldsWhatThePersonChoseAndWhatAbcdRuns: each of these says how
+// abcd behaves for the person, or what it trusts or runs.
+func TestTheListHoldsWhatThePersonChoseAndWhatAbcdRuns(t *testing.T) {
+	home := standIn(t)
+	files, folders := listedByKind(Request{Homes: []string{home}})
+	own := func(name string) string { return filepath.Join(home, ".abcd.noindex", name) }
+	for _, name := range []string{"oracle-routing.json", "statusline.json", "shared-folder.json", "needs.json",
+		"path-entry", "cache-attestation", "release-mark", "release-held", "tools.json", "shell-path.json",
+		"stop.json", "stop-log.jsonl"} {
+		wantAll(t, "files", files, own(name))
+	}
+	for _, name := range []string{"memory", "backups", "away", "away-sentinels", "guard-allow", "dogfood",
+		"session-bin", "session-conventions"} {
+		wantAll(t, "folders", folders, own(name))
+	}
+}
+
+// TestTheListFollowsEveryVariableThatMovesAListedPath: a tool told by a
+// variable to keep its settings elsewhere keeps them protected there.
+func TestTheListFollowsEveryVariableThatMovesAListedPath(t *testing.T) {
+	home := standIn(t)
+	moved := filepath.Join(filepath.Dir(home), "moved")
+	at := func(leaf ...string) string { return filepath.Join(append([]string{moved}, leaf...)...) }
+	env := map[string]string{
+		"XDG_DATA_HOME":               at("data"),
+		"CLAUDE_CONFIG_DIR":           at("claude"),
+		"CODEX_HOME":                  at("codex"),
+		"CARGO_HOME":                  at("cargo"),
+		"DOCKER_CONFIG":               at("docker"),
+		"GH_CONFIG_DIR":               at("gh"),
+		"GNUPGHOME":                   at("gnupg"),
+		"CLOUDSDK_CONFIG":             at("gcloud"),
+		"AWS_CONFIG_FILE":             at("aws-config"),
+		"AWS_SHARED_CREDENTIALS_FILE": at("aws-credentials"),
+		"NETRC":                       at("netrc"),
+		"NPM_CONFIG_USERCONFIG":       at("npmrc"),
+		"npm_config_userconfig":       at("npmrc-lower"),
+		"KUBECONFIG":                  at("kube-one") + string(filepath.ListSeparator) + at("kube-two") + string(filepath.ListSeparator) + "relative",
+	}
+	files, folders := listedByKind(Request{Homes: []string{home}, Getenv: vars(env)})
+	wantAll(t, "files", files, at("data", "opencode", "auth.json"),
+		at("claude", ".claude.json"), at("claude", ".credentials.json"), at("claude", "settings.json"), at("claude", "settings.local.json"),
+		at("codex", "config.toml"), at("codex", "auth.json"), at("cargo", "credentials.toml"), at("docker", "config.json"),
+		at("aws-config"), at("aws-credentials"), at("netrc"), at("npmrc"), at("npmrc-lower"), at("kube-one"), at("kube-two"))
+	wantAll(t, "folders", folders, at("gh"), at("gnupg"), at("gcloud"))
+	for _, path := range slices.Concat(files, folders) {
+		if !filepath.IsAbs(path) || strings.HasSuffix(path, "relative") {
+			t.Errorf("a relative value was listed: %s", path)
+		}
+	}
+}
+
+// TestTheListReadsWhatAConditionalFileNames: git reads such a file only where
+// its condition holds, and what it names there is protected all the same.
+func TestTheListReadsWhatAConditionalFileNames(t *testing.T) {
+	home := standIn(t)
+	put(t, filepath.Join(home, ".gitconfig"), "[includeIf \"gitdir:/nowhere/\"]\n\tpath = work/first\n")
+	put(t, filepath.Join(home, "work", "first"), "[core]\n\thooksPath = ~/work-hooks\n\texcludesfile = ~/work-ignore\n"+
+		"[include]\n\tpath = beside\n[includeIf \"onbranch:none\"]\n\tpath = ~/second\n")
+	put(t, filepath.Join(home, "work", "beside"), "[commit]\n\ttemplate = ~/work-template\n")
+	// Includes itself under a condition: each file is read once.
+	put(t, filepath.Join(home, "second"), "[core]\n\tattributesfile = ~/deep-attributes\n[includeIf \"gitdir:/x/\"]\n\tpath = ~/second\n")
+	files, folders := listedByKind(Request{Homes: []string{home}, Note: func(n string, _ bool) { t.Errorf("told %q", n) }})
+	wantAll(t, "files", files, filepath.Join(home, "work", "first"), filepath.Join(home, "work-ignore"),
+		filepath.Join(home, "work", "beside"), filepath.Join(home, "work-template"),
+		filepath.Join(home, "second"), filepath.Join(home, "deep-attributes"))
+	wantAll(t, "folders", folders, filepath.Join(home, "work-hooks"))
+}
+
+// TestAConditionalFileThatCannotBeReadIsSaid: the list is shorter then, and
+// whoever builds it is told.
+func TestAConditionalFileThatCannotBeReadIsSaid(t *testing.T) {
+	home := standIn(t)
+	put(t, filepath.Join(home, ".gitconfig"), "[includeIf \"gitdir:/nowhere/\"]\n\tpath = broken\n[core]\n\texcludesfile = ~/kept\n")
+	put(t, filepath.Join(home, "broken"), "[core\n")
+	var said []string
+	files, _ := listedByKind(Request{Homes: []string{home}, Note: func(n string, unread bool) {
+		if unread {
+			said = append(said, n)
+		}
+	}})
+	if len(said) != 1 {
+		t.Errorf("told %q, want one note", said)
+	}
+	wantAll(t, "files", files, filepath.Join(home, "broken"), filepath.Join(home, "kept"))
+}

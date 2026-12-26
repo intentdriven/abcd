@@ -76,6 +76,11 @@ func protectedGate(t *testing.T, wall writewall.Wall, snap ...machineload.Snapsh
 	t.Setenv("GOENV", "")
 	t.Setenv("GIT_CONFIG_GLOBAL", "")
 	t.Setenv("ZDOTDIR", "")
+	for _, name := range []string{"XDG_DATA_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "CARGO_HOME", "DOCKER_CONFIG",
+		"GH_CONFIG_DIR", "GNUPGHOME", "CLOUDSDK_CONFIG", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "NETRC",
+		"NPM_CONFIG_USERCONFIG", "npm_config_userconfig", "KUBECONFIG"} {
+		t.Setenv(name, "")
+	}
 	accountHomeIs(t, home)
 	return home
 }
