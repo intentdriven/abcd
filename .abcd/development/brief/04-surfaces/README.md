@@ -461,7 +461,10 @@ tree, and outside a checkout they exit 2 with nothing read and nothing written.
   minutes over the same HEAD and the same files. In a main checkout two or more
   live sessions started in, or one an agent's session runs it in whatever the
   count (iss-2612111035265445), the close refuses (exit 3) and names the
-  worktree store or the worktree command.
+  worktree store or the worktree command. Nor will a linked worktree do where
+  git ignores what a verb would write: the verb is refused there as well, and
+  each of these refusals says what a person can still do, if anything
+  ([`06-capture.md`](06-capture.md)).
 - **The close is gated first.** The close asks issue-drift's question of every
   intent it would ship, before anything moves: an issue its `related_issues`
   names that is not in `resolved/` exits 1, naming each one and the ways out

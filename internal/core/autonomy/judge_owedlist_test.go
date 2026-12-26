@@ -178,7 +178,7 @@ func TestRefusalHandsOnAnItemThatCanMove(t *testing.T) {
 func TestRefusalGivesARidingItemNoPushWords(t *testing.T) {
 	now := at(t, "2026-10-18 21:01")
 	owed := owedOf(onRide(unpushedBr, "feat/bundle"))
-	st := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
+	st := SessionState{Fingerprint: owed.Fingerprint(), Under: awayRec(now, false).Start, WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
 	for _, hold := range []bool{false, true} {
 		v := judgeAt(t, awayRec(now, hold), owed, StopInput{}, st, now)
 		if v.Row != 5 || !v.Block {
@@ -269,7 +269,7 @@ func TestEveryLineHandsOnAnItemThatCanMove(t *testing.T) {
 	if capped.Stop == nil || capped.Stop.Detail != item {
 		t.Errorf("the stop recorded past the cap: %+v, want the detail %q", capped.Stop, item)
 	}
-	st := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Blocks: DefaultBlockCap}
+	st := SessionState{Fingerprint: owed.Fingerprint(), Under: rec.Start, WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Blocks: DefaultBlockCap}
 	v := judgeAt(t, rec, owed, StopInput{StopHookActive: true, LastAssistantMessage: "Shall I merge it?"}, st, now)
 	if v.Row != 1 || v.Block || v.Stop == nil {
 		t.Fatalf("row %d block %v stop %+v, want row 1 let go and recorded", v.Row, v.Block, v.Stop)
@@ -668,7 +668,7 @@ func TestPastTheBoundARiderMayRunItsOwn(t *testing.T) {
 		{"past it, perhaps another session's", owedOf(peers), wake, time.Second, 4, ", if this session made the branch."},
 		{"past it, its own run", own, wake, time.Second, 4, ""},
 	} {
-		st := SessionState{Fingerprint: c.owed.Fingerprint(), WholeSaid: c.owed.Fingerprint(), WakeFingerprint: c.owed.CappedFingerprint(),
+		st := SessionState{Fingerprint: c.owed.Fingerprint(), Under: rec.Start, WholeSaid: c.owed.Fingerprint(), WakeFingerprint: c.owed.CappedFingerprint(),
 			Wakes: MaxWakesUnchanged, WaitingSince: now.Add(-LiveWorkBound - c.past)}
 		if c.row == 2 {
 			st.Fingerprint, st.WholeSaid = "another set", ""
@@ -678,8 +678,14 @@ func TestPastTheBoundARiderMayRunItsOwn(t *testing.T) {
 		if v.Row != c.row || said != (c.want != "") || said && !strings.Contains(v.Reason, may+c.want) {
 			t.Errorf("%s: row %d reason %q, want row %d and the permission ending %q", c.name, v.Row, v.Reason, c.row, c.want)
 		}
-		if said && strings.Contains(listed(v.Reason), "feat/unpushed") {
-			t.Errorf("%s: a branch that may run its own is listed as waiting: %q", c.name, v.Reason)
+		// Rows 4 and 5 give the short text over a set given whole, which lists
+		// nothing: the list to check is in the whole text they keep for the
+		// person's line.
+		if (c.row == 4 || c.row == 5) && v.whole == "" {
+			t.Errorf("%s: row %d kept no whole text", c.name, v.Row)
+		}
+		if said && (strings.Contains(listed(v.Reason), "feat/unpushed") || strings.Contains(listed(v.whole), "feat/unpushed")) {
+			t.Errorf("%s: a branch that may run its own is listed as waiting: %q %q", c.name, v.Reason, v.whole)
 		}
 	}
 }

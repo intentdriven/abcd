@@ -18,6 +18,7 @@ package worktree
 // envelope as it is.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -57,6 +58,10 @@ const (
 	reasonOwnerUnread  = "its owner could not be read; state unknown"
 	reasonGitFileShut  = "its .git file cannot be read, so whether a fenced launch holds it is unknown"
 )
+
+// reasonOutOfTime is a row's reason for a worktree a run's time ran out
+// before judging.
+const reasonOutOfTime = "not judged: the run's time ran out, so it is kept"
 
 // ReasonFenced is a row's reason for a worktree a fenced launch holds: abcd
 // asks git nothing there, because its .git file names a git directory the
@@ -105,6 +110,10 @@ type ListOptions struct {
 	// Forge is the forge client, asked once for the run's pull requests; nil
 	// asks none, and merged is judged from git alone.
 	Forge GH
+	// Run, when set, is the run the rows are judged in: its time, past which
+	// the rows left are not judged, and the patch ids it has read. nil gives
+	// the listing a run of its own, of listingTime.
+	Run *Run
 }
 
 // Listing is List's answer.
@@ -130,8 +139,9 @@ type entry struct {
 	// reads for the last activity and the dossier's dirty state.
 	status []gitutil.StatusEntry
 	// openPR is whether the forge lists an open pull request from the
-	// branch; false when no forge answered.
-	openPR bool
+	// branch; false when no forge answered. openUnread says the forge did
+	// answer, but not so that the branch can be shown free of one.
+	openPR, openUnread bool
 }
 
 // row renders e for display.
@@ -200,7 +210,7 @@ func List(repoRoot string, opts ListOptions) (Listing, error) {
 	if err != nil {
 		return Listing{}, err
 	}
-	es, note, err := scan(repoRoot, lane, opts.Forge, nil)
+	es, note, err := scan(repoRoot, lane, opts.Forge, nil, opts.Run)
 	if err != nil {
 		return Listing{}, err
 	}
@@ -210,8 +220,8 @@ func List(repoRoot string, opts ListOptions) (Listing, error) {
 // scan reads the repository's worktrees and its lane into entries, judged,
 // and the forge's note. It is the one reading list and prune share. A pick
 // keeps only the entries it accepts, before any is judged; nil keeps every
-// one.
-func scan(repoRoot string, lane Lane, forge GH, pick func(entry) bool) ([]entry, string, error) {
+// one. run is as ListOptions.Run.
+func scan(repoRoot string, lane Lane, forge GH, pick func(entry) bool, run *Run) ([]entry, string, error) {
 	inLane, err := lane.present()
 	if err != nil {
 		return nil, "", err
@@ -286,7 +296,7 @@ func scan(repoRoot string, lane Lane, forge GH, pick func(entry) bool) ([]entry,
 	if pick != nil {
 		es = slices.DeleteFunc(es, func(e entry) bool { return !pick(e) })
 	}
-	note := judgeAll(repoRoot, lane, unjudged(es), forge)
+	note := judgeAll(repoRoot, lane, unjudged(es), forge, run)
 	return es, note, nil
 }
 
@@ -351,29 +361,45 @@ func unjudged(es []entry) []*entry {
 }
 
 // judgeAll judges each entry against the default branch of the repository at
-// dir, asking the forge once for every branch among them. A store entry on
-// the branch its start record in lane names is judged from that start.
-func judgeAll(dir string, lane Lane, judged []*entry, forge GH) string {
+// dir, asking the forge once for every branch among them and reading the
+// default branch's patches once for all of them. A store entry on the branch
+// its start record in lane names is judged from that start. Once run's time
+// has run out, each entry left is not judged, which keeps it: a judgement the
+// end of the time cut into is dropped. A nil run is one of its own, of
+// listingTime.
+func judgeAll(dir string, lane Lane, judged []*entry, forge GH, run *Run) string {
 	if len(judged) == 0 {
 		return ""
 	}
-	prs, note := askForge(forge, dir)
+	if run == nil {
+		var cancel context.CancelFunc
+		run, cancel = timedRun(dir, listingLimit)
+		defer cancel()
+	}
+	prs, open, note := askForge(forge, dir)
 	def := gitutil.DefaultRef(dir)
 	for _, e := range judged {
+		if run.over() != nil {
+			e.reason = reasonOutOfTime
+			continue
+		}
 		st, err := gitutil.Status(e.path, statusCap, gitutil.StatusOptions{})
 		if err != nil {
 			e.reason = notAsked(err, "git could not read its status: "+firstLine(err.Error()))
 			continue
 		}
 		e.clean, e.status = len(st) == 0, st
-		e.openPR = openFrom(prs, e.wt)
+		e.openPR, e.openUnread = open.from(e.wt), open.unread
 		start := ""
 		if e.where == WhereStore {
 			if rec, ok := readStart(lane, e.name); ok && rec.Branch == e.wt.Branch {
 				start = rec.Start
 			}
 		}
-		e.merged = judge(e.path, def, e.wt, start, prs)
+		e.merged = judge(run, e.path, def, e.wt, start, prs)
+		if run.over() != nil {
+			e.reason, e.merged = reasonOutOfTime, judgement{}
+		}
 	}
 	return note
 }
@@ -474,6 +500,9 @@ func ListAll(opts AllOptions) (AllListing, error) {
 	if err != nil {
 		return AllListing{}, err
 	}
+	// One time for the whole listing, however many checkouts its lanes name.
+	ctx, cancel := context.WithTimeout(context.Background(), listingLimit)
+	defer cancel()
 	for _, n := range names {
 		ll := LaneListing{Key: termsafe.Sanitize(n), Label: termsafe.Sanitize(n), Path: termsafe.Sanitize(fsutil.RedactHome(filepath.Join(store, n))), Worktrees: []Row{}}
 		if !gitutil.IsFullSHA(n) {
@@ -503,7 +532,7 @@ func ListAll(opts AllOptions) (AllListing, error) {
 		if here != nil && here.RootSHA == n {
 			at = opts.Here
 		}
-		es, reason, note, err := scanLane(lane, at, opts.Forge)
+		es, reason, note, err := scanLane(ctx, lane, at, opts.Forge)
 		if err != nil {
 			return AllListing{}, err
 		}
@@ -525,7 +554,7 @@ func ListAll(opts AllOptions) (AllListing, error) {
 // directory, so no git is asked there: its branch is the one its checkout's
 // list gives, the checkout being one another worktree of the lane names, or
 // here, the repository's checkout the caller stands in ("" for none).
-func scanLane(lane Lane, here string, forge GH) ([]entry, string, string, error) {
+func scanLane(ctx context.Context, lane Lane, here string, forge GH) ([]entry, string, string, error) {
 	names, err := dirNames(lane.Dir)
 	if err != nil {
 		return nil, "", "", err
@@ -623,7 +652,7 @@ func scanLane(lane Lane, here string, forge GH) ([]entry, string, string, error)
 			}
 			group = append(group, &es[i])
 		}
-		if n := judgeAll(first, lane, group, forge); n != "" && note == "" {
+		if n := judgeAll(first, lane, group, forge, NewRun(ctx, first)); n != "" && note == "" {
 			note = n
 		}
 	}

@@ -89,7 +89,14 @@ func newIdeateCommand(asJSON *bool) *cobra.Command {
 				}
 				return renderDryRun(cmd.OutOrStdout(), *asJSON, "abcd ideate record", plan.Result, plan.Plan, nil)
 			}
-			if err := refuseSharedMainCheckout(cmd, "abcd ideate record", repoRoot); err != nil {
+			// Private and public differ in what they write, so recordFolders
+			// knows them by two names.
+			if public {
+				err = refuseSharedMainCheckout(cmd, "abcd ideate record --public", repoRoot)
+			} else {
+				err = refuseSharedMainCheckout(cmd, "abcd ideate record", repoRoot)
+			}
+			if err != nil {
 				return err
 			}
 			res, err := ideate.Record(repoRoot, args[0], store, raw, time.Now())

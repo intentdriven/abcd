@@ -35,6 +35,7 @@ binary.
 | `promote` | — | shipped |
 | `reframe` | — | shipped |
 | `remedy` | — | shipped |
+| `reported` | — | shipped |
 | `resolve` | — | shipped |
 | `surprise` | — | shipped |
 | `wontfix` | — | shipped |
@@ -365,8 +366,54 @@ since agents and drains do all record writing in a linked worktree
 (iss-2612111035265445, dcn-2612111200395493). A person typing at a terminal,
 with no such marker set, is held only to the count. That covers the
 capture itself, resolving, marking wontfix, promoting, deferring, linking, a
-remedy, a migration's applied run and each reading-ledger write. A session count
-that cannot be made refuses nothing and says so on stderr.
+remedy, adding a report address, a migration's applied run and each
+reading-ledger write. A session count that cannot be made refuses nothing and
+says so on stderr.
+
+**A record git would ignore is not written** (iss-2612232149566399). A
+repository can keep its records out of git, as setup with public visibility does
+by ignoring `/.abcd/`. A record has no way into a commit from a linked worktree
+there, and removing the worktree removes it. Each write listed above is
+therefore turned away in that place, and so is any other verb that puts a record
+down through the record writers' guard: exit 3, no file touched. (Not every
+writer of records passes that guard yet. The reflect verb stands outside it, as
+do the launch receipts verb, both writing and carrying, the launch verb's ship
+step, the embark verb's write into a target, the docs fidelity verb applying
+drafted edits, the identity verb when it records the identity block and the
+drain rule that setup offers: iss-2612250406442929.) A build's auto-plan is
+turned away too, though with exit 2. The message gives the ignore file, the
+line and (if short and plain) the pattern, then the main checkout of the
+repository, with its path where one can be named, and what a person is to type
+there from their own terminal. An ingest is told to begin its work over in that
+checkout. A build's planning step is given nothing to type, because the state
+of its run lives in the worktree. A linked worktree also gets nothing written
+when git fails to say whether the path is ignored; the message then quotes why
+git could not. An agent's session in the main checkout, like anyone in a main
+checkout shared by two or more live sessions, would normally be pointed at a
+worktree; here that would only fail again, so the message offers the person's
+own command instead. Nor do the host's file tools earn a different answer
+there, since the guard, in denying an agent such a write to a record, names
+that same route for the person. With a bare repository there is nowhere to send
+anyone: it lacks a main checkout, so the caller learns that whichever of its
+worktrees is used, the record will not stay. The same refusal meets a practice
+run where the verb resolves an issue, marks one wontfix, closes a spec, or
+takes in consistency findings or an audit verdict. Practice runs that record a
+public idea, or take in what a reading or a scribe returned, put nothing on
+disk and are let through. Only what a verb writes counts, so a rule that keeps
+the ledger alone out of git leaves intents writable. Such a rule stops the
+build even of an intent git carries: findings a lane has left at its round cap
+are filed as open issues, and landing a lane resolves whichever issues that
+lane names, so with either the open or the resolved issues ignored the build
+never starts. A drain is stopped at its start too. A build or a drain stopped
+there exits 2, not 3, and the only command its message offers drops a
+reservation ([`35-drain.md`](35-drain.md)). One exception: an auto-plan of an
+intent not yet planned is judged only by the planned intent and open spec it
+writes. A folder it creates a record in or moves one to refuses it on its own;
+where it changes records where they stand, it is refused only when git ignores
+every folder they may lie in. A rule for the files alone counts as one for
+their folder, and the refusal then names the file. The question is asked of the
+person's own git, their own ignore file included, and only in a linked worktree
+or on a refusal.
 
 **Resolving** marks an issue resolved and moves it to
 `resolved/`. Impact is required, and resolving without it is refused with
@@ -478,6 +525,52 @@ flow still move records with no dry run, and are left to a later step of the
 issue: the drive's landing, which resolves the lane's issues, and the audit
 ledger, which resolves or marks wontfix the issues a verdict ingest settles.
 
+### The outside report a record came from
+
+A record that began as somebody else's report holds that report's address in
+`reported_in`, an inline list, so the release that fixes it acknowledges the
+reporter (itd-2612251109551385). A capture takes the address on the fast path,
+once for each report, and a verb of its own adds one to an open issue; an
+address the record already holds writes nothing. One record holds ten at most.
+An intent gets the field only through promotion, which carries those of the
+issue's addresses that lie in the repository `origin` names into the draft it
+mints, or adds them, none twice, to the intent the promotion names. Beside the
+field each write puts one sentence, where the body lacks it:
+`Please credit whoever reported this in the same change that fixes it.`
+It is the last body paragraph, except in
+a record with a closing section, where it stands before that section: before an
+issue's `## Grounds`; in an intent, at the end of `## Why This Matters`, or
+else before `## Audit Notes`. No person is named.
+
+The rule for an address has two halves. Its shape is judged from the text
+alone: `https`, a numbered issue, change request or discussion
+(`https://<host>/<owner>/<repo>/issues/<n>`, `/pull/<n>` or
+`/discussions/<n>`), with no user, port, query or fragment. Its repository must
+be the one `origin` names. A write is held to both, and the stored address is
+written from the checked parts, never copied from the input. A promotion that
+would copy an address is held to the second half as well. Where the comparison
+cannot be made, because git gives no answer or because an ssh `origin` names
+the address's path on a port, on a host under the address's, or on a host no
+public one can be named (one label, or a last part with a hyphen, an underscore
+or digits alone), as a config alias often is, the write is refused and says
+which, never that the address is elsewhere. The readers, and record-lint's rule
+for the field, hold it to the shape alone and never ask `origin`, so a
+repository that is renamed or forked still reads its records; an address of
+another repository counts as none, with no line and no link in a release. A
+release derivation asks where `origin` is once, where a record it reads holds
+an address; record-lint runs that derivation to size a release's review, and
+none of its findings rests on the answer. No refusal repeats the value it
+refuses, which may be a name or a mail address. A security advisory's address
+is not one of the shapes. The field is one list on one line, each entry bare or
+in double quotes, and every reader of a record takes it through one function,
+so a text is accepted or refused by all of them alike.
+
+A written field that fails the shape leaves an issue unread, named among the
+records the ledger skipped. It leaves an intent loaded, marked malformed and
+with no address, so the rest of the store reads as usual. Asking for that
+intent's status reports the fault; to plan it, to build it, to move it into
+`shipped/` or to promote an issue onto it is refused (dcn-2612251330480581).
+
 ## 2. Which ledger a verb addresses
 
 Every verb addresses the checkout's ledger, whichever directory of the working
@@ -535,6 +628,7 @@ remedy: "<text>"           # the proposed fix, one line; required of every new i
 suggested_fix: "<text>"    # the older spelling of remedy, read as it where a record carries no remedy
 decision_needed: "<text>"  # the decision-record marker: the question a drain's trust-rule hand-back states; a drain hands the issue back until a person writes the record and removes the field (itd-82 decision 10)
 handed_back: "<text>"      # what a drive's hand-back that is not a judgement's needs: what to look at, or a stopped lane's stage, refusal and run's log command; written by a person's drain taking the drive's note in, read by no drain rule (iss-2612100701545475)
+reported_in: ["<address>", ...]  # the outside reports the record came from; written at capture, by adding one to an open issue and by promotion, on issues and intents
 related_intents: [itd-N, ...]  # an intent naming this issue back in related_issues is the one it was promoted into
 related_specs: [spc-N, ...]
 related_issues: [iss-N, ...]
@@ -763,7 +857,7 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 ### `abcd capture`
 
-Sub-verbs: `abcd capture admit`, `abcd capture defer`, `abcd capture disposition`, `abcd capture link`, `abcd capture list`, `abcd capture mentions`, `abcd capture migrate`, `abcd capture owed`, `abcd capture promote`, `abcd capture reframe`, `abcd capture remedy`, `abcd capture resolve`, `abcd capture surprise`, `abcd capture wontfix`.
+Sub-verbs: `abcd capture admit`, `abcd capture defer`, `abcd capture disposition`, `abcd capture link`, `abcd capture list`, `abcd capture mentions`, `abcd capture migrate`, `abcd capture owed`, `abcd capture promote`, `abcd capture reframe`, `abcd capture remedy`, `abcd capture reported`, `abcd capture resolve`, `abcd capture surprise`, `abcd capture wontfix`.
 
 | Flag | Type |
 |---|---|
@@ -776,6 +870,7 @@ Sub-verbs: `abcd capture admit`, `abcd capture defer`, `abcd capture disposition
 | `--lapsed-at` | string |
 | `--production-mode` | string |
 | `--remedy` | string |
+| `--reported-in` | stringArray |
 | `--severity` | string |
 | `--show` | string |
 | `--slug` | string |
@@ -893,6 +988,12 @@ Sub-verbs: none.
 | `--open` | bool |
 
 ### `abcd capture remedy`
+
+Sub-verbs: none.
+
+Flags: none.
+
+### `abcd capture reported`
 
 Sub-verbs: none.
 

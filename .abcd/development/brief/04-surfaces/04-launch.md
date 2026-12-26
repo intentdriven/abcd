@@ -124,6 +124,23 @@ back. Each write and each rollback resolves inside the repository, so a
 directory that links out of it fails the step rather than receiving the file.
 A fixes-only cut writes no page.
 
+**The release notes acknowledge whoever reported the problem**
+(itd-2612251109551385). Where a record a changelog line cites holds
+`reported_in` with an address in `origin`'s repository
+([`06-capture.md`](06-capture.md)), the binary appends `The reporter is
+acknowledged: <address>.` to the line, one link for each address among the
+records the line cites, ahead of the citation it appends. The release digest
+keeps the same line. A line the sentence would take past the line cap is a
+payload refusal; where the addresses alone leave no room for any text, the
+refusal names the records whose lists are what to shorten. A record declaring `impact: internal` earns no line and so no
+acknowledgement, an address of another repository is left out, and no person is
+named: `ACKNOWLEDGEMENTS.md` is not written by the cut. A cited record whose
+`reported_in` the address rule refuses gets none either, nor does one whose
+address could not be compared because git did not say where `origin` is or its
+ssh address uses an alias, a port or a host of its own, and the
+cut says so on a line naming the record and the reason, never the value
+(`reports_not_read` in the JSON), without refusing.
+
 **A repository that declares a digest gets the cut appended to it.** The
 repository's own `.abcd/config.json` (the repository layer alone) may declare
 `release.digest`, a repository-relative path to a `.json` file; a path outside

@@ -179,11 +179,18 @@ type Refusal struct {
 	// (drain_wait.go).
 	capped []string
 	// outOfQueue marks the merge-queue watch's report of an armed pull
-	// request that left the queue disarmed, whose head moved under it, or
-	// that the loop's own toggle left disarmed when the forge refused to arm
-	// it again (queue.go): a drain reads its parked lane as dropped, the
-	// refusal its note.
+	// request that left the queue disarmed, whose head moved under it, that
+	// the loop's own toggle left disarmed when the forge refused to arm it
+	// again, or that the loop took out of the queue as a stuck entry and
+	// the forge then refused to queue and to arm (queue.go): a drain reads its
+	// parked lane as dropped, the refusal its note.
 	outOfQueue bool
+	// sayWaiting marks the merge-queue watch's report of a pull request that
+	// is, or may still be, in the merge queue and needs a person (queue.go): a
+	// stuck entry handed back past its bound, or one whose taking out or putting
+	// back lost the network. A drain says it as its parked lane's note and reads
+	// the lane as waiting, never dropped.
+	sayWaiting bool
 	// failedCheck is the check that failed on the merge group of a pull
 	// request the queue dropped, as the forge names it, "" where the watch
 	// read none: the drive's screen names it on the merge queue's row.

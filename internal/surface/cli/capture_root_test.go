@@ -173,6 +173,8 @@ func TestCaptureWriteFromSubdirectoryLandsInTheCheckoutLedger(t *testing.T) {
 // captureVerbCase is one registered capture verb plus the assertion that proves
 // the ledger it addressed was the checkout's.
 type captureVerbCase struct {
+	// setup, where set, readies the checkout before the verb runs.
+	setup func(t *testing.T, repo string)
 	args  func(ids []string, item string) []string
 	check func(t *testing.T, repo string, ids []string, item string, out []byte, err error)
 }
@@ -355,6 +357,24 @@ func TestEveryCaptureVerbAddressesTheCheckoutLedger(t *testing.T) {
 				assertRecordIn(t, repo, "open", ids[0])
 			},
 		},
+		// The address is judged against the checkout's origin, and lands on the
+		// checkout's record.
+		"reported": {
+			setup: func(t *testing.T, repo string) {
+				runGitT(t, repo, "remote", "add", "origin", "https://github.com/o/r.git")
+			},
+			args: func(ids []string, _ string) []string {
+				return []string{"capture", "reported", ids[0], "https://github.com/o/r/issues/1", "--json"}
+			},
+			check: func(t *testing.T, repo string, ids []string, _ string, out []byte, err error) {
+				if err != nil {
+					t.Fatalf("capture reported %s from the subdirectory: %v\n%s", ids[0], err, out)
+				}
+				if body := recordBody(t, repo, "open", ids[0]); !strings.Contains(body, "https://github.com/o/r/issues/1") {
+					t.Errorf("reported from the subdirectory left the checkout's record %s without the address:\n%s", ids[0], body)
+				}
+			},
+		},
 		// The fixture's item is a detection, so the checkout's ledger answers with
 		// the position refusal; a subdirectory ledger would not know the item.
 		"admit": {
@@ -463,6 +483,9 @@ func TestEveryCaptureVerbAddressesTheCheckoutLedger(t *testing.T) {
 		t.Run(label, func(t *testing.T) {
 			repo, sub, ids := captureLedgerFixture(t, 3)
 			item := seedReadingItem(t, repo)
+			if tc.setup != nil {
+				tc.setup(t, repo)
+			}
 			t.Chdir(sub)
 			out, err := runCLIErr(t, tc.args(ids, item)...)
 			tc.check(t, repo, ids, item, out, err)

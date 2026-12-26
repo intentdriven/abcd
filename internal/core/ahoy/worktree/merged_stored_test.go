@@ -1,6 +1,7 @@
 package worktree_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -33,7 +34,7 @@ func TestMergedJudgementReadsAncestryAsStored(t *testing.T) {
 	judge := func(t *testing.T, r *gittest.Repo, feat string) {
 		t.Helper()
 		r.Git("-c", "advice.graftFileDeprecated=false", "merge-base", "--is-ancestor", feat, "main")
-		if merged, by := worktree.Merged(r.Root(), "refs/heads/main", "refs/heads/feat", feat, nil); merged {
+		if merged, by, _ := worktree.Merged(context.Background(), r.Root(), "refs/heads/main", "refs/heads/feat", feat, nil); merged {
 			t.Fatalf("Merged = true by %q; feat's commit is on no stored line of main", by)
 		}
 	}

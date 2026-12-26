@@ -493,8 +493,16 @@ The appendix lists the sub-verbs and their options.
 - **Pruning** removes a worktree only when it passes the proof of belonging, is
   not in a fenced launch, locked, held by an unfinished build run, owned by another account or the
   prune's own working directory, and is clean with its branch merged, or is a
-  quiet unmerged one the person names on the command line. Each worktree gets a
-  row, `reclaimed`, `quiet` or `kept` with its reason. Before a removal it copies
+  quiet unmerged one the person names on the command line, and holds no work no
+  status lists. Each worktree gets a row, `reclaimed`, `quiet` or `kept` with
+  its reason. A tracked file marked skip-worktree or assume-unchanged that
+  stands on disk can hold an edit no status shows (iss-2612230851448905), a
+  submodule's uncommitted files are not read, and a linked worktree keeps a
+  submodule's repository in its own git directory. So each worktree about to go
+  is read for all of these immediately before its removal, and in the dry run;
+  any of them, or a read that fails or is cut, keeps the worktree and says what
+  was found. One check serves the prune, the sweep and the guard's delete proof.
+  The build loop's own removal of a lane does not make it yet. Before a removal it copies
   the local tier, redacted, into the notes archive beside a manifest, and a tier
   it cannot archive keeps the worktree. abcd's own files in the tier, which it
   makes again when needed, are left out and go with the worktree: the binary
@@ -526,19 +534,47 @@ A quiet worktree is an unmerged one whose last activity (the tip's commit time,
 the worktree's `.git` file and its changed files, whichever is latest) is older
 than `worktrees.quiet_days`, 14 by default and read through the layered
 configuration, with no pull request open for its branch; a detached HEAD is
-never quiet. Its row carries a dossier, uncommitted changes first, so the person
-can decide whether to name it. A name the lane does not hold refuses the run
-before anything is removed.
+never quiet. A forge that gives any reply, while its call for the open pull
+requests errs, returns what cannot be parsed or returns as many as it was asked
+for, leaves no worktree quiet: abcd cannot then tell which branches are free of
+one. A quiet
+row carries a dossier, uncommitted changes first, so the person can decide
+whether to name it. A name the lane does not hold refuses the run before
+anything is removed.
 
-Merged is judged once for listing and pruning alike, in this order: the forge
-records the branch's pull request merged into the default branch with the local
-tip as its head; the tip is an ancestor of the default branch and the branch
-holds a commit of its own, counted from the start the add recorded or, with
-none recorded, from its reflog; every commit has an equivalent on the default
-branch; or the branch's whole diff matches one commit there by stable patch id.
-Listing this repository and pruning each ask the forge once a run with one
-read-only `gh pr list`, and listing every lane asks once for each checkout its
-lanes' worktrees name: a fetch their documented meaning includes under
+Merged is judged once for listing and pruning alike, and the first of these
+that holds decides. The forge records the branch's pull request merged into the
+default branch with the local tip as its head. The default branch has the tip
+as an ancestor, and the branch made a commit of its own that its tip still
+holds, counted from the start the add recorded or, with none, from its reflog.
+Each commit has landed there as a commit of its own, which a branch with a
+merge commit cannot show. Or the whole diff has landed there as one commit.
+
+The last two go by content. A patch id nominates the landed commit; a replay of
+the change on that commit's parent decides, and only that commit's exact tree
+is a yes. A squash must pass one test more: from each earlier state of the
+branch in turn, the commit has to hold the net change from that state to the
+tip already, because the change since the common ancestor hides what was added
+and then removed. The states are the branch's own commits the default branch
+lacks and the default branch's commits it began at or merged. So what the branch
+added and itself took back again, and work it merged from another branch and did
+not keep, need not be on the default branch and can go with the branch. The test
+asks for each net change all the same: where taking a change back touches lines
+the default branch has since changed its own way, that replay conflicts and the
+branch is kept, although everything it ends with has landed
+(iss-2612251828580021). Content says
+nothing in a shallow repository, where the two branches have more than one best
+common ancestor, or with a git older than 2.40, which has no replay; the branch
+is then not shown merged, and stays. The forge's record and ancestry work on
+any of these. The replay runs none of the repository's merge drivers, so a
+landing that needed one is not shown either. Judging whether branches are
+merged stops after ten minutes, and a worktree not reached is listed as not
+judged and kept; the read of a worktree's status carries no deadline of its own,
+so a large repository can take a run past the ten minutes.
+Listing this repository and pruning each ask the forge once a run with a
+read-only `gh pr list`, and a second for the open ones; listing every lane asks
+so for each checkout its worktrees name:
+a fetch their documented meaning includes under
 [invariant 7](../02-constraints/03-invariants.md). With no forge answering they
 judge from git alone and say so once. The `/abcd` board's worktrees line never
 asks the forge: it counts the lane's worktrees from the peers scan the board
