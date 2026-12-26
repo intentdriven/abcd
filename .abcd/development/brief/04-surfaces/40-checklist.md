@@ -170,8 +170,8 @@ goes, the list and the last good copy hold what they held, and
 `checklist.json` is a file again. Taking it back writes no bytes, since each
 file the move replaces is copied under a temporary name first, with its
 permissions, and a file that no longer reads as it was judged refuses the move
-instead. Taking it back removes and replaces nothing at `checklist.json` that
-the move did not put there. The old file is read once more after it is taken,
+instead. Taking it back removes and replaces at `checklist.json` only what the
+move itself placed there. The old file is read once more after it is taken,
 so a save that landed since the last look refuses the move and is put back, and
 a file saved at the old name after that is never written over. Where taking it
 back fails too, the refusal names what is at each name and says to give this

@@ -7,8 +7,8 @@ import (
 	"github.com/intentdriven/abcd/internal/core/checklist"
 )
 
-// kept_undo_test.go — taking a move back removes nothing at the old name that
-// the move did not put there (iss-2612241040232726).
+// kept_undo_test.go — taking a move back spares whatever another program put at
+// the old name (iss-2612241040232726).
 
 func TestTakingAMoveBackLeavesAFileAnotherSavedAtTheOldName(t *testing.T) {
 	root := unmoved(t, listAt("10", entry("first", "First", checklist.Working)))

@@ -252,6 +252,6 @@ func (m *moving) stands() string {
 	for _, rel := range m.beside.Records {
 		say(rel, "is an earlier record of what was still to be told, which could not be read")
 	}
-	say(UntoldRelPath, "records what is still to be told of")
+	say(UntoldRelPath, "notes the files kept beside that have yet to be said")
 	return strings.Join(at, "; ")
 }

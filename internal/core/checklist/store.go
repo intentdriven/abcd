@@ -446,7 +446,7 @@ func ReadContext(ctx context.Context, repoRoot string) (answered Result) {
 				joinRead(nil, replacedClause, &res)
 			}
 			res.read = &l
-			// A record git tracks came with the checkout, so it is not read.
+			// A record git tracks is the repository's, so it is not read.
 			if len(tracked[UntoldRelPath]) == 0 {
 				res.tell(pendingFor(ctx, root, res.Checklist))
 			}
@@ -800,7 +800,7 @@ func removeTorn(root *os.Root, now time.Time) {
 	if len(torn) == 0 {
 		return
 	}
-	// A file git tracks came with the checkout and is no write's leftover.
+	// A file git tracks is the repository's, not a write's leftover.
 	tracked, err := trackedOf(context.Background(), root.Name(), torn)
 	if err != nil {
 		return

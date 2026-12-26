@@ -9,8 +9,9 @@ import (
 	"github.com/intentdriven/abcd/internal/core/checklist"
 )
 
-// kept_blockers_test.go — nothing standing at a name a write uses blocks it
-// without the refusal saying what clears it (iss-2612241040232726).
+// kept_blockers_test.go — whatever stands at a name a write uses, the write
+// goes on, or its refusal tells how to get it out of the way
+// (iss-2612241040232726).
 
 // filledFolderAt stands a folder holding a file at rel.
 func filledFolderAt(t *testing.T, root, rel string) {

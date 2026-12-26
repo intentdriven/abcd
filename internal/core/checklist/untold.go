@@ -44,7 +44,7 @@ const (
 	kindTaken    = "taken"    // what a move took from the old name, not yet judged
 	kindSaved    = "saved"    // what a move took that holds more than the list
 	kindAside    = "aside"    // a file that could not be read
-	kindSecret   = "secret"   // one set aside for a secret it carries
+	kindSecret   = "secret"   // one that could not be used because it holds a secret
 	kindRecord   = "record"   // an earlier record that could not be read
 )
 
@@ -450,7 +450,7 @@ func (r *Result) tell(b Beside) {
 	r.Reason, r.Warn = strings.TrimSpace(r.Reason+" "+said), true
 }
 
-// Apart is r without the sentence about what is still to be told, and what that
+// Apart is r without the sentence about what is on record, and what that
 // sentence names, for a caller that places it itself.
 func (r Result) Apart() (Result, Beside) {
 	b := r.Untold

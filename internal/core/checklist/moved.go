@@ -73,8 +73,8 @@ type Beside struct {
 	Earlier, EarlierSecrets []string
 	// Older says more was kept than the record had room to name.
 	Older bool
-	// Unread is why the record of what is still to be told was not taken, a
-	// clause that follows its name, or "".
+	// Unread is why checklist.untold.json was not taken, a clause that follows
+	// its name, or "".
 	Unread string
 	// asided is every name this write set a file aside as, which saying the
 	// write tells of.
@@ -164,7 +164,7 @@ func (b Beside) Differed() string {
 			"checklist.taken- and checklist.unreadable- files.")
 	}
 	if b.Unread != "" {
-		s := "checklist.untold.json, the record of what is still to be told, " + b.Unread + "."
+		s := "checklist.untold.json, where abcd notes what it has yet to say, " + b.Unread + "."
 		if b.Unread == clauseFolder {
 			s += " Move that folder away; nothing in it is touched."
 		}

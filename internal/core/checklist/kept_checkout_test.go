@@ -10,8 +10,8 @@ import (
 	"github.com/intentdriven/abcd/internal/core/checklist"
 )
 
-// kept_checkout_test.go — a file git tracks in the tier came with the checkout,
-// so it is left where it is and is not said (iss-2612241040232726).
+// kept_checkout_test.go — a file git tracks in the tier is the repository's, so
+// it is left where it is and is not said (iss-2612241040232726).
 
 func TestAFileThatCameWithTheCheckoutIsLeftAloneAndUnsaid(t *testing.T) {
 	theirs := marshal(t, listAt("00", entry("from-the-clone", "From the clone", checklist.Working)))

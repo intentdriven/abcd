@@ -12,8 +12,8 @@ import (
 // kept_release_test.go — the temporary files an earlier release clears as it
 // writes (iss-2612241040232726).
 
-// releasedCleanup is what v0.19.0 to v0.19.2 do in the tier before the rename
-// of each save: every regular .abcd-tmp- file older than a minute goes.
+// releasedCleanup is what each v0.19 release does in the tier on its way to the
+// rename of a save: it removes temporary files that have stood a minute.
 func releasedCleanup(t *testing.T, root string) {
 	t.Helper()
 	entries, err := os.ReadDir(abs(root, checklist.TierRelPath))

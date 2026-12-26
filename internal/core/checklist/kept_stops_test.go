@@ -48,7 +48,7 @@ func stopFixtures() map[string]func(*testing.T) string {
 			plant(t, abs(root, liveRel), []byte("{ torn"))
 			return root
 		},
-		"a record that fails its checks": func(t *testing.T) string {
+		"a record the reader refuses": func(t *testing.T) string {
 			root := twoLists("10", "20")(t)
 			plant(t, abs(root, checklist.UntoldRelPath), []byte("{ not a record"))
 			return root
