@@ -279,17 +279,20 @@ func TestAwayRouteAndPagesLimitTheGitHubSettingsException(t *testing.T) {
 	}
 }
 
-// TestPagesCarryTheGrantSafeguards: a repository's own grant may say neither,
-// so each shipped page that opens the exception says that what others wrote
-// moves no setting, and that a grant the history does not show to be the
-// person's is no grant.
+// TestPagesCarryTheGrantSafeguards: a repository's own grant may be silent on
+// both points, so each shipped page that opens the exception says whose the
+// grant has to be, and that a third party's writing moves nothing.
 func TestPagesCarryTheGrantSafeguards(t *testing.T) {
-	for _, page := range []string{"commands/mode.md", "commands/guard.md"} {
+	for page, wants := range map[string][]string{
+		// The page speaks to the owner.
+		"commands/mode.md": {"you wrote it there or merged it", "it has no grant", "What somebody else wrote"},
+		"commands/guard.md": {
+			"who put it on the default branch", "the one who merged it in",
+			"treats the repository as granting nothing", "Nothing a third party has written moves a setting",
+		},
+	} {
 		text := foldedRepoFile(t, page)
-		for _, want := range []string{
-			"default branch's history", "or merged it", "it cannot tell",
-			"is no reason for a change",
-		} {
+		for _, want := range wants {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s does not say %q", page, want)
 			}

@@ -64,7 +64,10 @@ func TestGuardSettingsHelpCarriesTheGrantSafeguards(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := strings.Join(strings.Fields(cmd.Long), " ")
-	for _, want := range []string{"default branch's history", "or merged it", "it cannot tell", "is no reason for a change"} {
+	for _, want := range []string{
+		"who put it on the default branch", "the one who merged it in",
+		"treats the repository as granting nothing", "Nothing a third party has written moves a setting",
+	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("guard settings help does not say %q", want)
 		}
