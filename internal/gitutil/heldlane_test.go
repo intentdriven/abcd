@@ -83,7 +83,15 @@ var heldRunners = map[string]heldRunner{
 	"CheckIgnored": silently(func(d string) { gitutil.CheckIgnored(d, []string{"a"}) }),
 	"IsIgnored":    silently(func(d string) { gitutil.IsIgnored(d, "a") }),
 	"IgnoredUnder": runs(func(d string) error { _, err := gitutil.IgnoredUnder(d, "."); return err }),
-	"EmptyTree":    runs(func(d string) error { _, err := gitutil.EmptyTree(d); return err }),
+	"IgnoreRules": runs(func(d string) error {
+		_, err := gitutil.IgnoreRules(context.Background(), d, []string{"a"})
+		return err
+	}),
+	"SharedRepositoryBare": runs(func(d string) error {
+		_, err := gitutil.SharedRepositoryBare(context.Background(), d)
+		return err
+	}),
+	"EmptyTree": runs(func(d string) error { _, err := gitutil.EmptyTree(d); return err }),
 	"EmptyTreeName": runs(func(d string) error {
 		_, err := gitutil.EmptyTreeName(d)
 		return err

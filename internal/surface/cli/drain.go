@@ -603,6 +603,11 @@ type drainSkips struct {
 // runDrain is the bare verb: one move of the drain run.
 func runDrain(cmd *cobra.Command, asJSON, full bool, repoRoot string, maxLanes, inWork int, pace, subAgents, fixRounds, judgement string, takeOver bool, sk drainSkips) error {
 	const prefix = "abcd drain"
+	// Where git ignores the ledger, a drain cannot run at all, whoever asks
+	// and wherever it stands (iss-2612232149566399).
+	if err := refuseIgnoredStart(prefix, repoRoot, issueRun); err != nil {
+		return err
+	}
 	// A move writes records here: a hand-back note it takes in writes an
 	// issue's handed_back: line or marks it, so it keeps the record writers'
 	// rule before anything is written (iss-2612111035265445).

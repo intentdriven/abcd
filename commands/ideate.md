@@ -332,7 +332,10 @@ Exit codes:
   holds for a private verdict and a public one alike: in a repository's main
   checkout run by an agent's session, or one two or more live sessions started
   in, the record refuses, naming how to make a worktree to run it from
-  (iss-2612111035265445).
+  (iss-2612111035265445). Where git ignores the records, a public verdict is
+  refused in a linked worktree too, naming the command the person types in the
+  main checkout, where the repository has one; a private one is recorded there
+  (iss-2612232149566399).
 
 ## After a verdict
 
