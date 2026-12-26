@@ -6,7 +6,8 @@ package writewall
 //
 // Every command here writes below the test's own temporary folder alone, and
 // every Protection is built from a stand-in home in it. As a backstop the wall
-// each command runs under also refuses the account's own home, whole.
+// each command runs under also refuses the account's own home, whole, so where
+// TMPDIR lies below that home the stand-ins are made outside it.
 
 import (
 	"context"
@@ -41,18 +42,54 @@ func realWall(t *testing.T) Wall {
 	if err != nil {
 		t.Fatal(err)
 	}
+	outsideTheHome(t, accountHome(t), systemTemp)
 	return wall
+}
+
+// accountHome is the home the account database names for this account.
+func accountHome(t *testing.T) string {
+	t.Helper()
+	u, err := user.Current()
+	if err != nil || u.HomeDir == "" {
+		t.Fatalf("the account's home is not known, so nothing is run: %v", err)
+	}
+	return u.HomeDir
+}
+
+// outsideTheHome moves the folders the test is yet to make out of home, where
+// TMPDIR or GOTMPDIR lies below it: the backstop refuses that home whole, so a
+// stand-in made in it would refuse the writes a test expects to succeed. It
+// comes before the test's first temporary folder.
+func outsideTheHome(t *testing.T, home string, elsewhere func() (string, error)) {
+	t.Helper()
+	end, _ := follow(home)
+	below := func(dir string) bool {
+		at, _ := follow(dir)
+		return within(at, end)
+	}
+	if !below(os.TempDir()) && (os.Getenv("GOTMPDIR") == "" || !below(os.Getenv("GOTMPDIR"))) {
+		return
+	}
+	dir, err := elsewhere()
+	if err != nil || !filepath.IsAbs(dir) || below(dir) {
+		t.Fatalf("the temporary folder lies below your home, and no folder outside it was found (%q, %v), so nothing is run", dir, err)
+	}
+	t.Setenv("TMPDIR", dir)
+	t.Setenv("GOTMPDIR", dir)
+}
+
+// systemTemp is the account's temporary folder as macOS names it, whatever
+// TMPDIR says.
+func systemTemp() (string, error) {
+	out, err := exec.Command("/usr/bin/getconf", "DARWIN_USER_TEMP_DIR").Output()
+	return strings.TrimSpace(string(out)), err
 }
 
 // shielded is p also refusing the account's own home, so that a fault in a
 // script here cannot reach it.
 func shielded(t *testing.T, p Protection) Protection {
 	t.Helper()
-	u, err := user.Current()
-	if err != nil || u.HomeDir == "" {
-		t.Fatalf("the account's home is not known, so nothing is run: %v", err)
-	}
-	p.Folders = append(slices.Clone(p.Folders), u.HomeDir)
+	p.Folders = append(slices.Clone(p.Folders), accountHome(t))
 	return p
 }
 
