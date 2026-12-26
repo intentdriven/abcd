@@ -104,3 +104,23 @@ func TestChecklistSetReadsNoTipForABranchItAlreadyNamed(t *testing.T) {
 		t.Errorf("dropping the item again recorded %v, want both branches", h)
 	}
 }
+
+// TestChecklistWriteNamesTheTipsFileGitTracks: where git holds the tips' file
+// and neither list file, the refusal names it, so there is something to untrack.
+func TestChecklistWriteNamesTheTipsFileGitTracks(t *testing.T) {
+	root := checklistCheckout(t)
+	mustChecklist(t, "add", "Build the verbs")
+	rel := checklist.TierRelPath + "/checklist.dropped-heads.json"
+	heads := filepath.Join(root, filepath.FromSlash(rel))
+	if err := os.WriteFile(heads, []byte(`{"schema":"abcd/checklist-dropped-heads/v1","items":{}}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gitCmd(t, root, "add", "-f", rel)
+	_, errOut, code := runChecklist(t, "add", "A second item")
+	if code != 2 {
+		t.Fatalf("add over a tracked tips file: exit %d\n%s", code, errOut)
+	}
+	if want := "git rm --cached " + rel; !strings.Contains(errOut, want) {
+		t.Errorf("the refusal does not say %q:\n%s", want, errOut)
+	}
+}

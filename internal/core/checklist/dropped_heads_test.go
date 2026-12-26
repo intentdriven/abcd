@@ -343,8 +343,15 @@ func TestATrackedTipsFileIsNotTheCheckoutsToSupply(t *testing.T) {
 	if res.Source != checklist.FromFile || len(res.Checklist.Items[0].DroppedHeads) != 0 || !strings.Contains(res.Reason, "tracked by git") {
 		t.Errorf("a tracked tips file: %s, %v, %q", res.Source, res.Checklist.Items, res.Reason)
 	}
-	if err := checklist.Update(root, keepAsItIs); !errors.Is(err, checklist.ErrTracked) {
-		t.Errorf("a write over a tracked tips file = %v, want ErrTracked", err)
+	err := checklist.Update(root, keepAsItIs)
+	if !errors.Is(err, checklist.ErrTracked) {
+		t.Fatalf("a write over a tracked tips file = %v, want ErrTracked", err)
+	}
+	// The list is not what git holds, so the refusal names the file that is.
+	for _, want := range []string{"checklist.dropped-heads.json", "git rm --cached"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal does not say %q: %v", want, err)
+		}
 	}
 }
 

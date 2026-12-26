@@ -66,7 +66,17 @@ type droppedHeadsFile struct {
 // follows the file's name; nothing was written.
 type DroppedHeadsError struct{ Why string }
 
+// Is matches ErrTracked for a tips' file git tracks, so a caller tests for that
+// as it does for the list.
+func (e *DroppedHeadsError) Is(target error) bool {
+	return target == ErrTracked && e.Why == trackedClause
+}
+
 func (e *DroppedHeadsError) Error() string {
+	if e.Why == trackedClause {
+		return "checklist: git tracks checklist.dropped-heads.json in this checkout; " +
+			"untrack it with `git rm --cached " + DroppedHeadsRelPath + "` first"
+	}
 	return "checklist: checklist.dropped-heads.json " + e.Why + ", so nothing was written"
 }
 
@@ -83,6 +93,15 @@ func sortedKeys[V any](m map[string]V) []string {
 
 // trackedClause is a reader's clause for a file git's index holds.
 const trackedClause = "is tracked by git, so it came with the checkout rather than from a checked write in it"
+
+// trackedTips is a write's refusal where git tracks the tips' file and neither
+// list file. It names that file, which the list's own refusal would not.
+func trackedTips(tracked map[string]bool) error {
+	if len(tracked) == 1 && tracked[DroppedHeadsRelPath] {
+		return &DroppedHeadsError{Why: trackedClause}
+	}
+	return nil
+}
 
 // withDroppedHeads joins the drop tips onto the list res answers. A result
 // with no list is left as it is, so its reason still tells a list that could

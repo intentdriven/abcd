@@ -194,6 +194,8 @@ func writeKeeping(repoRoot string, c Checklist, keep bool, onDisk map[string][]s
 	}
 	if tracked, err := trackedFiles(context.Background(), repoRoot); err != nil {
 		return "", trackedRefusal(err)
+	} else if err := trackedTips(tracked); err != nil {
+		return "", err
 	} else if len(tracked) > 0 {
 		return "", ErrTracked
 	}
@@ -807,6 +809,8 @@ func UpdateKept(repoRoot string, change func(Result) (Checklist, error)) (string
 	}
 	if tracked, err := trackedFiles(context.Background(), repoRoot); err != nil {
 		return "", trackedRefusal(err)
+	} else if err := trackedTips(tracked); err != nil {
+		return "", err
 	} else if len(tracked) > 0 {
 		return "", ErrTracked
 	}

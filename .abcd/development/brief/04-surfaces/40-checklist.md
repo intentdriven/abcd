@@ -91,7 +91,9 @@ writes a tip into the list without a drop, so where the file holds the tip of
 the real drop, using the list's would retire the commits made since. The
 reader's reason says the file was passed over, a terminal listing, an item shown
 and a session start say it in one line, and a write refuses with
-`checklist/unreadable` and changes nothing. Releases that store the tip inside
+`checklist/unreadable` and changes nothing. Where git tracks the tips' file
+and neither list file, a write's refusal is the tracked one instead: exit 2,
+naming the tips' file and saying to untrack it with `git rm --cached`. Releases that store the tip inside
 the item ignore this file. For them a branch you dropped is owed work once more,
 and they may store a tip in the item again.
 

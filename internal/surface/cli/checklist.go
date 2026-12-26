@@ -415,7 +415,7 @@ func checklistRefusal(verb string, err error) error {
 	if ue := (*checklistUnreadableError)(nil); errors.As(err, &ue) {
 		return refused(2, refusal.ChecklistUnreadable, prefix+": "+ue.Error())
 	}
-	if de := (*checklist.DroppedHeadsError)(nil); errors.As(err, &de) {
+	if de := (*checklist.DroppedHeadsError)(nil); errors.As(err, &de) && !errors.Is(de, checklist.ErrTracked) {
 		return refused(2, refusal.ChecklistUnreadable, prefix+": checklist.dropped-heads.json "+de.Why+
 			", so nothing was changed. It holds the branch tips the dropped items record. "+
 			"A newer abcd that wrote a field this one does not know is one possible cause, not the only one. "+

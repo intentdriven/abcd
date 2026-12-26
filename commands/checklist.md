@@ -201,7 +201,9 @@ included, and the `reason` says why, so tell the user that `reason`. The bare
 verb and `--list` warn that the
 drop tips were passed over, and `show`, `render` and the session-start text say
 it in one line. `add` and `set` then refuse at exit 2 (`checklist/unreadable`)
-and change nothing, rather than replace a file they cannot read. Fix what the
+and change nothing, rather than replace a file they cannot read. One that git tracks is
+refused differently while neither list file is tracked: exit 2 names the tips
+file and says to untrack it with `git rm --cached`. Fix what the
 reason names, or update abcd if a newer one wrote it, and leave the two list
 files where they are. Moving the tips file aside comes last: the list stays; a
 tip the list itself still carries, as an older release writes one, then counts,
