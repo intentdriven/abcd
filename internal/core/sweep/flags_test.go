@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	store "github.com/intentdriven/abcd/internal/core/ahoy/worktree"
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/guard"
@@ -323,7 +324,7 @@ func TestSweepReportsAKeepForFlagsWhoseArchiveEntryStands(t *testing.T) {
 			keep, why := check(abs)
 			hiddenEdit(t, repo, p, "--skip-worktree", "a.txt")
 			// The entry is written by now: its folder's parent is closed.
-			lanes, err := filepath.Glob(filepath.Join(home, ".abcd.noindex", "notes", "*"))
+			lanes, err := filepath.Glob(abcdhome.Path(home, "notes", "*"))
 			if err != nil || len(lanes) != 1 {
 				t.Fatalf("the notes archive: %q, %v", lanes, err)
 			}
