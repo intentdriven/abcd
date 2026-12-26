@@ -30,14 +30,14 @@ func TestARecordedCommitIsNeverErasedInSilence(t *testing.T) {
 		name string
 		lose func(t *testing.T, root string)
 	}{
-		{"both list files are moved aside and a new list is started", func(t *testing.T, root string) {
+		{"the two old files are put away by hand and work begins on an empty list", func(t *testing.T, root string) {
 			for _, rel := range []string{checklist.FileRelPath, checklist.LastGoodRelPath} {
 				if err := os.Rename(abs(root, rel), abs(root, rel)+".aside"); err != nil {
 					t.Fatal(err)
 				}
 			}
 		}},
-		{"a drop is cut off before the last good copy and the list is then damaged", func(t *testing.T, root string) {
+		{"a write dies between the list and its copy, and the list breaks afterwards", func(t *testing.T, root string) {
 			plant(t, abs(root, checklist.LastGoodRelPath), marshal(t, droppedList(checklist.Working, "")))
 			plant(t, abs(root, checklist.FileRelPath), []byte("{"))
 		}},

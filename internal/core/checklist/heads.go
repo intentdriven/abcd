@@ -42,9 +42,10 @@ import (
 // saving the list, the old spelling is left owed.
 //
 // Removing an entry is ordinary only where the write starts from checklist.json
-// and that list holds the item. A list set or moved aside can come back, so a
-// write that would take a commit away on any other footing first keeps the file
-// as it was beside it (keepTips), and the caller is told its name.
+// and that list holds the item. A list that has been displaced may be restored
+// later and would want its commits again. A write that would lose one in any
+// less ordinary way therefore copies the tips' file next to itself beforehand
+// (keepTips) and reports the copy's name to the caller.
 //
 // Two spellings of one branch are one branch where case does not count, so a
 // read passes over the list's tip for a name the file holds under another
