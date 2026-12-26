@@ -402,8 +402,8 @@ func follow(t *testing.T, root, text string) {
 	}
 }
 
-// folderUntouched is the folder at the old name still at mode 0700, its note
-// readable.
+// folderUntouched fails t where the move's folder has lost mode 0700 or its
+// note can no longer be opened.
 func folderUntouched(t *testing.T, root, after string) {
 	t.Helper()
 	folder := abs(root, oldRel)
@@ -416,8 +416,8 @@ func folderUntouched(t *testing.T, root, after string) {
 	}
 }
 
-// reopen lets the temporary directory be removed where a step took the search
-// bit of the folder at the old name.
+// reopen gives the move's folder its search bit back at the end, so that a
+// failing run can still remove its temporary directory.
 func reopen(t *testing.T, root string) {
 	t.Cleanup(func() {
 		folder := abs(root, oldRel)
@@ -427,10 +427,11 @@ func reopen(t *testing.T, root string) {
 	})
 }
 
-// TestAPermissionRemedyIsSafeToFollowAfterTheWrite: a remedy read before a
-// write can be acted on after it, when the file has another name and the
-// folder stands at the old one. Doing what each text says, to the letter,
-// leaves the folder as it was, and the write's own text opens the renamed file.
+// TestAPermissionRemedyIsSafeToFollowAfterTheWrite: a person may read a remedy
+// first and act on it only once a write has been made. By then the file has a
+// new name and the old one belongs to the move's folder. Every chmod named is
+// done as written, the folder is checked after each, and the chmod of the
+// write's notice has to open the renamed file.
 func TestAPermissionRemedyIsSafeToFollowAfterTheWrite(t *testing.T) {
 	first := entry("first", "First", checklist.Working)
 	older := listAt("10", first)
