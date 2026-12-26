@@ -178,7 +178,8 @@ func newChecklistSetCommand(asJSON *bool) *cobra.Command {
 			"--state dropped records the tip of each branch:<name> the item names\n" +
 			"(dropped_heads), beside the list and never in it: the stop check leaves a\n" +
 			"dropped branch out of the owed work only while its tip is still that one.\n" +
-			"Changing a dropped item's references leaves a recorded tip as it is.",
+			"Changing a dropped item's references leaves the tip of a branch it still\n" +
+			"names as it is; a reference taken off and added again later is read afresh.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if state == "" && len(ownerRefs) == 0 && !clearOwnerRefs {

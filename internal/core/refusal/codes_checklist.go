@@ -13,8 +13,10 @@ func init() {
 			"checks, so a write that would replace it was refused and nothing was changed. The\n" +
 			"refusal carries the reader's reason, and the cause varies: a field a newer abcd\n" +
 			"wrote, a secret scanner that cannot run, a matched secret, a hard link, a git that\n" +
-			"did not answer. First read the reason (`abcd checklist --json` shows it) and fix\n" +
-			"what it names. Update abcd if a newer one wrote the file.\n" +
+			"did not answer. First read the reason, which the refusal carries, and fix what it\n" +
+			"names. `abcd checklist --json` shows it too when a list reads; with no list, its\n" +
+			"answer says nothing about the drop tips file. Update abcd if a newer one wrote the\n" +
+			"file.\n" +
 			"\n" +
 			"If the list cannot be read, neither checklist.json nor its last good copy,\n" +
 			"checklist.last-good.json: a write would start a new list over them and lose every\n" +

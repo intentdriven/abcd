@@ -1324,7 +1324,8 @@ refused (exit 2).
 --state dropped records the tip of each branch:<name> the item names
 (dropped_heads), beside the list and never in it: the stop check leaves a
 dropped branch out of the owed work only while its tip is still that one.
-Changing a dropped item's references leaves a recorded tip as it is.
+Changing a dropped item's references leaves the tip of a branch it still
+names as it is; a reference taken off and added again later is read afresh.
 
 **Flags:**
 
