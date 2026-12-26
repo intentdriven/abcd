@@ -189,9 +189,10 @@ Relay that too.
 it once for each address; one record holds ten at most. An address has to use
 `https`, lie in the same repository as the `origin` remote, and point by
 number at one issue, pull request or discussion; a user, port, query or
-fragment in it is refused. The record gets `reported_in` and the sentence "Please credit whoever reported this in the same change that fixes it." That sentence is the body's
-last paragraph, except where the body has a `## Grounds` section, which it
-then precedes. A refused address writes nothing and is not repeated in the
+fragment in it is refused. The record gets `reported_in` and the sentence
+"Please credit whoever reported this in the same change that fixes it."
+That sentence is the body's last paragraph, except where the body has a
+`## Grounds` section, which it then precedes. A refused address writes nothing and is not repeated in the
 refusal; relay the rule it names. Where git does not say where `origin` is, in
 time or at all, the refusal says that instead, the address is left unchecked,
 and the same command is the thing to run again. Where an ssh `origin` names

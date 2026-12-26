@@ -476,7 +476,9 @@ address the record already holds writes nothing. One record holds ten at most.
 An intent gets the field only through promotion, which carries those of the
 issue's addresses that lie in the repository `origin` names into the draft it
 mints, or adds them, none twice, to the intent the promotion names. Beside the
-field each write puts one sentence, where the body lacks it: `Please credit whoever reported this in the same change that fixes it.` It is the last body paragraph, except in
+field each write puts one sentence, where the body lacks it:
+`Please credit whoever reported this in the same change that fixes it.`
+It is the last body paragraph, except in
 a record with a closing section, where it stands before that section: before an
 issue's `## Grounds`; in an intent, at the end of `## Why This Matters`, or
 else before `## Audit Notes`. No person is named.
