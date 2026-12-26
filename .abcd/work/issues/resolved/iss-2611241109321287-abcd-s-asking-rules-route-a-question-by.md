@@ -13,7 +13,7 @@ remedy: "Have abcd's question check, in the hook and in `abcd guard question`, r
 resolution: "On auto the question check now refuses a tab headed for the technical facilitator (a Tech header, or a number header while the mode names them) that names no reserved act, wish to be asked or harm, and says to decide and record it. A tab headed Setup, Product or anything else is not judged by that rule, so the header still decides what it sees. In every mode the check refuses code names and the technical words in a question to the product thinker."
 impact: additive
 resolved_by:
-  commit: "c421a723b5"
+  commit: "a6d13dabc7"
 ---
 
 abcd's asking rules chose whom to ask from a question's header chip and took no account of the repository's facilitator mode. A session on auto could therefore put a technical question to the person, and nothing kept technical words from the product thinker. On 24 November 2026 three questions, about a dependency bump, the removal of a worktree and the text of an advisory, reached the person in a repository set to auto, against dcn-2611241109230165.
