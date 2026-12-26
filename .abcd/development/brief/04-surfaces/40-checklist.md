@@ -173,7 +173,9 @@ on a drive's walled stage, nothing is recorded.
 ## When the list is behind
 
 The list is behind when the work the session owns holds something no item
-names, or moved after the list was last written. The stop check reads that
+names, or moved after the list was last written; a list that could not be read
+counts every owned reference as behind, and its note says that it could not be
+read and why, and asks for no write to it (iss-2612230853262038). The stop check reads that
 work as it reads owed work: each branch of the session's own, each live
 reservation under this working copy's key that no other live session's run
 holds, and, while the person is away and the forge is read, each own
@@ -199,10 +201,13 @@ one) and the rest as a count, whether or not anything else is owed: in the
 reason it gives the agent, except where it holds the stop for a question or
 gives the short text of a set given before; in
 the person's line on a stop it allows; and, where nothing is owed, in the
-recorded stop when the cap lets one go; never as the next item. The list is read through its own reader, within the stop check's
-deadline and only while an own branch remains; a read the deadline ends
-retires nothing, and the behind check uses the same read rather than reading
-the list again.
+recorded stop when the cap lets one go; never as the next item. While the away
+record holds and the home-folder alarm is raised, the stop check names none of
+them, since the alarm is given where the owed work would be
+([26-mode](26-mode.md)). The list is read through its own reader, within the
+stop check's deadline and only while an own branch remains; a read the deadline
+ends retires nothing, and the behind check uses the same read rather than
+reading the list again.
 
 While the person is away, a turn's end with the list behind is blocked once
 per consecutive set of references, naming them: on a stop the away check already

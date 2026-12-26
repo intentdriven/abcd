@@ -130,3 +130,40 @@ func TestPickerTakesTypedTextWhenNothingMatches(t *testing.T) {
 		t.Fatalf("without a typed part, Enter on unmatched text answered %+v, want decide later", got)
 	}
 }
+
+// TestPickerNoteForARefusedNumber: the note for a number not on the list,
+// with a value Withhold refuses and with one it takes.
+func TestPickerNoteForARefusedNumber(t *testing.T) {
+	for _, withheld := range []bool{false, true} {
+		p := NewPicker(typedAsk())
+		p.withhold = func(string) bool { return withheld }
+		keys, _ := DecodeKeys([]byte("7777777777\r"))
+		for _, k := range keys {
+			p.Apply(k)
+		}
+		want := "there is no number 7777777777; the numbers run 1 to 3"
+		if withheld {
+			want = "there is no such number; the numbers run 1 to 3"
+		}
+		if got := p.cur().note; got != want {
+			t.Errorf("withheld %v: the note is %q, want %q", withheld, got, want)
+		}
+	}
+}
+
+// TestPickerAfterAnEnterNotUsed: after an ENTER the question did not take, a
+// value Withhold refuses is gone and any other stays.
+func TestPickerAfterAnEnterNotUsed(t *testing.T) {
+	for typed, want := range map[string]string{"zz-madeup": "", "mistral": "mistral"} {
+		p := NewPicker(typedAsk())
+		p.withhold = func(s string) bool { return strings.Contains(s, "-") }
+		typeText(p, typed)
+		p.dropped([]Key{{Kind: KeyEnter}}, nil)
+		if got := p.Typed(); got != want {
+			t.Errorf("after a dropped ENTER on %q the typed text is %q, want %q", typed, got, want)
+		}
+		if got := p.cur().note; got != droppedNote {
+			t.Errorf("after a dropped ENTER on %q the note is %q", typed, got)
+		}
+	}
+}

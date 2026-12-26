@@ -14,6 +14,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/ahoy/worktree"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/landings"
 	"github.com/intentdriven/abcd/internal/core/reviewsheet"
@@ -235,8 +236,10 @@ func (r *Reader) joinRow(ctx context.Context, ld *Landed, facts landings.PullReq
 }
 
 // joinRebased finds, for each sheet no row took, a landing that carries the
-// patch of its last reviewed head on the default branch: a rebase merge puts
-// the lane's commits there under new names.
+// change of its last reviewed head on the default branch: a rebase merge puts
+// the lane's commits there under new names. A patch id proposes the landing and
+// a replay of the change on the landing's parent confirms it
+// (worktree.Replayed), so a git older than 2.40 joins none this way.
 func (r *Reader) joinRebased(ctx context.Context, rows []Landed, sheets []*Sheet, taken map[string]bool) {
 	patches := map[string]string{}
 	patch := func(sha string) string {
@@ -260,7 +263,8 @@ func (r *Reader) joinRebased(ctx context.Context, rows []Landed, sheets []*Sheet
 			if ld.Join != JoinNone || ld.Row.PR != 0 || ld.Row.When.Before(s.Opened) || ld.Row.Class != landings.ClassPersonPush {
 				continue
 			}
-			if patch(ld.Row.Commit) == want && ld.Row.Commit != s.LastHead() {
+			if patch(ld.Row.Commit) == want && ld.Row.Commit != s.LastHead() &&
+				worktree.Replayed(ctx, r.Dir, s.LastHead()+"^", s.LastHead(), ld.Row.Commit) {
 				ld.Join, ld.Sheet, ld.Branch = JoinRebase, s, s.Branch
 				ld.Why = "merged by rebase, outside the join: its failures read unattributed"
 				taken[s.ID] = true

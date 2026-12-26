@@ -221,6 +221,20 @@
           "hidden": false
         },
         {
+          "name": "clear-limits",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "daily-limit",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "env",
           "shorthand": "",
           "type": "string",
@@ -263,6 +277,13 @@
           "hidden": false
         },
         {
+          "name": "limits-to",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "location",
           "shorthand": "",
           "type": "string",
@@ -277,6 +298,13 @@
           "hidden": false
         },
         {
+          "name": "monthly-limit",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "project",
           "shorthand": "",
           "type": "string",
@@ -285,6 +313,13 @@
         },
         {
           "name": "resume",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "run-limit",
           "shorthand": "",
           "type": "string",
           "required": false,

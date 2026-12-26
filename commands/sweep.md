@@ -122,7 +122,18 @@ item, and `--json` gives one row per item, in this order:
   dirty one that no live session holds is `save-patch`: its
   uncommitted work is saved as a patch in the notes archive,
   `~/.abcd.noindex/notes/<root-sha>/`, and the worktree is kept. One a fenced
-  launch holds is kept, its reason saying so, and abcd starts no git in it.
+  launch holds is kept, its reason saying so, and abcd starts no git in it. A
+  merged, clean one holding work no status lists is `keep`: a file marked
+  skip-worktree or assume-unchanged, a submodule checked out in it, or a
+  submodule's repository still in its git directory (`abcd ahoy worktree prune`
+  in [ahoy](ahoy.md) keeps the same ones and says how each is settled). The
+  `--json` row's reason names what was found and the way past. The report of the
+  sweep abcd runs on its own cuts rows short, so there the row opens with a few
+  words on what was found. Plain `abcd sweep` prints counts, and
+  `--show worktrees` a name and `kept`; for the file names and the way past run
+  `abcd sweep --json` or `abcd ahoy worktree prune --dry-run`. The worktree is
+  read again immediately before a removal. A run stopped while judging worktrees
+  says it was stopped.
 - **Local branches** with no worktree. A merged one is `delete`, with
   `git branch -d`, so git checks the merge again.
 - **Branches on origin.** A merged one that nothing still needs is `delete`,
@@ -188,15 +199,31 @@ It never starts the reservation workflow and never files inbox reports, which
 stay with `--apply`. The worktree the running process is in, and any a live
 session holds, are kept.
 
-It runs for two minutes at most: its fetch, its fetch of the reservations
-and each delete on origin end at that bound or at a stop of the drive, and it
+It runs for two minutes at most: its fetch, its fetch of the reservations and
+each delete on origin end at that bound or at a stop of the drive, and it
 starts no worktree removal past it. After a landing step, at a drain's end and
 at a drive's end it stops between removals, so a removal is never cut off
 midway; as `abcd build` starts or resumes it stops only at the bound, and an
-interrupt there ends the process, perhaps during a removal. Its
-local reads (whether a branch is merged, what a worktree has changed, and
-which ignored files it holds) are short and have no deadline of their own. What it did not reach
-waits for the next landing's sweep, the drain's end or your own `abcd sweep`.
+interrupt there ends the process, perhaps during a removal. The two minutes
+also cover the reads that decide whether a branch is merged. If the time runs
+out while worktrees or branches are being judged, the half of the sweep at work
+is refused with `the run was stopped while judging the worktrees`,
+`the run was stopped while judging the local branches` or
+`the run was stopped while judging origin's branches`, and that half shows no
+row and removes or deletes nothing; a half that has not started by then is
+refused too. If it runs out after the judging, during the removals or the
+deletes, that half keeps its rows: what is done stands, what was not yet
+reached is kept, and the refusal says
+`the run was stopped before every worktree was acted on` or
+`the run was stopped before every delete was made`. Where it runs out while a
+delete on origin is being pushed, whether origin took that one is not known: the
+row still reads kept, its reason saying so, the refusal says
+`the run was stopped while the delete of <branch> was pushed`, and the next
+`abcd sweep` reads origin again. Before the store's prune removes a worktree it
+judges it once more, on a ten-minute limit of its own. Reading a worktree's
+changes and its ignored files carries no deadline, and in a large repository it
+can be slow. What the sweep did not reach waits for the
+next landing's sweep, the drain's end or your own `abcd sweep`.
 The act it follows reports it on one line: how many items it removed or
 deleted, saved and left, the first few rows in this page's row wording (a
 worktree kept for its ignored files naming their count and the first of them

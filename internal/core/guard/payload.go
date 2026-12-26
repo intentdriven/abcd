@@ -117,6 +117,7 @@ func expandPayloads(segs []segment, depth int) ([]segment, []payloadSignal) {
 	for i := range segs {
 		segs[i].depth = depth
 	}
+	marks := judgementOf(segs)
 	out := append([]segment(nil), segs...)
 	var signals []payloadSignal
 
@@ -233,9 +234,10 @@ func expandPayloads(segs []segment, depth int) ([]segment, []payloadSignal) {
 						signals = append(signals, sig)
 						continue
 					}
-					psegs = []segment{{tokens: toks}}
+					psegs = []segment{{tokens: toks, read: s.read}}
 				case kindShell:
 					sig, pseg, inspectable := shellInspect(payload)
+					marks.read(payload, pseg)
 					if !inspectable {
 						signals = append(signals, sig)
 					}
@@ -257,6 +259,7 @@ func expandPayloads(segs []segment, depth int) ([]segment, []payloadSignal) {
 					// claim that is), so it is inspected exactly as a shell payload is —
 					// the same substitution and pipe-into-interpreter fail-safes apply.
 					sig, pseg, inspectable := shellInspect(payload)
+					marks.read(payload, pseg)
 					if !inspectable {
 						signals = append(signals, sig)
 					}
@@ -1278,7 +1281,7 @@ func payloadRefsOf(s segment) []payloadRef {
 		return refs
 	}
 	v := segment{tokens: append([]string(nil), s.tokens...), chain: s.chain,
-		globbed: s.globbed, stdinStream: s.stdinStream}
+		globbed: s.globbed, stdinStream: s.stdinStream, read: s.read}
 	quoted := false
 	for i, lit := range s.literal {
 		if i < len(v.tokens) && !lit.split {
@@ -1328,7 +1331,7 @@ func fixedOutputSegment(s segment) (segment, bool) {
 	if !split {
 		return segment{}, false
 	}
-	out := segment{chain: s.chain, braceGroup: s.braceGroup, stdinStream: s.stdinStream, fromFixedOutput: true}
+	out := segment{chain: s.chain, braceGroup: s.braceGroup, stdinStream: s.stdinStream, fromFixedOutput: true, read: s.read}
 	var globs []bool
 	for i, tok := range s.tokens {
 		lit, fixed := s.literal[i]
@@ -1547,12 +1550,8 @@ func payloadsOf(s segment) []payloadRef {
 			shellKnown = append(shellKnown, a.idx)
 		case cmd == "eval":
 			evalKnown = append(evalKnown, a.idx)
-		case cmd == "trap":
-			if p, ok := trapAction(s.tokens[a.idx+1:]); ok {
-				add(kindShell, familyShell, p, nil, false)
-			}
-		case cmd == "mapfile" || cmd == "readarray":
-			for _, p := range mapfileCallbacks(s.tokens[a.idx+1:]) {
+		case stringRunners[cmd] != nil:
+			for _, p := range stringRunners[cmd](s.tokens[a.idx+1:]) {
 				add(kindShell, familyShell, p, nil, false)
 			}
 		case !a.noglob && s.globAt(a.idx):
@@ -1989,6 +1988,21 @@ func exportedFunctionBodies(args []string, w string) []string {
 		}
 	}
 	return out
+}
+
+// stringRunners maps each builtin named here, which runs a string from its
+// arguments in the running shell, to how those strings are found. eval's is
+// read apart (evalPayload).
+var stringRunners = map[string]func(args []string) []string{
+	"eval":      nil,
+	"mapfile":   mapfileCallbacks,
+	"readarray": mapfileCallbacks,
+	"trap": func(args []string) []string {
+		if p, ok := trapAction(args); ok {
+			return []string{p}
+		}
+		return nil
+	},
 }
 
 // trapAction returns the command line `trap ACTION SIGNAL…` stores, which the

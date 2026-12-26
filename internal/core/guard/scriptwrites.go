@@ -334,7 +334,7 @@ func findActions(s segment, from int, several bool) []findAction {
 				globbed = nil
 			}
 			out = append(out, findAction{
-				seg:       segment{tokens: toks, chain: s.chain, globbed: globbed},
+				seg:       segment{tokens: toks, chain: s.chain, globbed: globbed, read: s.read},
 				elsewhere: action == "-execdir" || action == "-okdir" || open,
 			})
 		}

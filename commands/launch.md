@@ -226,6 +226,34 @@ base; the report carries the reason. A pull request still open at the freeze
 waits for the next release rather than holding this one
 (iss-2612022218224985).
 
+### Before step 1 — refresh the rate table
+
+In abcd's own repository alone. Before each cut, and at least every 14 days, read
+again every page named under `pages` in `internal/core/spendlimit/rates.json`:
+the provider's pricing page (`pricing`), its model versions page (`versions`),
+its thinking guide (`thinking`) and each model's own page. An entry's age runs
+from the oldest page it reads, so one page left out keeps it as old as it was.
+Update every price, window and limit
+that differs, and set the day under `read` of each page you read, by its UTC
+date.
+
+Fill each entry's `by_location` from the pricing page too. Where the page gives
+the model one price, `several` is `false` and nothing is listed. Where it gives
+several by location, `several` is `true` and they are listed by kind: under
+`prices`; under `long_prompt_prices` where the entry has a long-prompt price; and
+under `change_prices` and `change_long_prompt_prices` for the prices after an
+announced change. A tier lists at least two figures for every kind the entry
+prices in it, one that costs the same in two places written twice, and none for a
+kind it does not price there. The entry's own price is at least the highest
+listed. abcd refuses a table that leaves `by_location` out or breaks one of these.
+
+Then have a second reader, who has not seen your figures, read the same
+pages the same day and write down their own; compare the two field by field, and
+settle a difference from the page, never by taking one side's figure. A page that
+cannot be read, or a figure that is not on it, stops the refresh: never fill an
+entry from memory. The check holds the dates in the table and cannot tell that a
+page was read, so the dates are the reader's word.
+
 ### Before step 1 — learn the macOS suite's verdict
 
 In a repository whose release workflow runs a macOS suite (abcd's own does, in
@@ -735,7 +763,16 @@ Then summarise the JSON for the user:
   where the repository names no scheduled workflow, or the latest run succeeded
   with no job on a macOS runner. Relay a
   `macos-suite` warning as plainly as a refusal: it means nobody knows whether the
-  suite passes on what is about to ship. `semantic-receipts` (`host-run`) reports which
+  suite passes on what is about to ship. `rate-table` is the table of model
+  prices built into abcd, read from the tree being cut
+  (`internal/core/spendlimit/rates.json`) by the UTC day each entry was read. It
+  refuses in `would_refuse_on`, as `rate-table: …`, a preview's entry read more
+  than 16 days before the cut and a fixed version's read more than 76, each of
+  which stops pricing within 14 days, naming the entry, its read date and the
+  refresh above; an entry whose read date is after the day of the cut; and a
+  table that cannot be read or holds no entry. It is
+  `not_armed` in a tree that holds no table, which is every repository but abcd's
+  own. `semantic-receipts` (`host-run`) reports which
   semantic receipts are recorded for the candidate commit. That row is the one a
   release fails on most expensively, so never omit it.
 - `would_publish` — **always `false`** in a dry-run: this command previews and
@@ -757,7 +794,11 @@ Then summarise the JSON for the user:
   with `--payload-dir`, and then a dirty tree is refused unless it is passed
   `--allow-dirty`). Where it is `false` the cut does not check these, the preview
   prints `the cut does not check these; settle them before you cut`, and you
-  relay that with the list.
+  relay that with the list. The rate table is the exception: `launch ship`
+  judges it whatever this field says, refusing with exit 2 and nothing written,
+  and on a provider route before the composer there is paid. Where it alone
+  refuses the preview prints no such line, and beside other refusals it prints
+  `the cut checks only the rate table; settle the rest before you cut`.
 - `warnings` — the warn-tier concerns. They refuse nothing, unless the
   repository's `.abcd/config/launch-payload.json` sets `"strict_warnings": true`,
   in which case each also appears in `would_refuse_on`.

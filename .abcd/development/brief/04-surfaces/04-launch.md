@@ -670,7 +670,8 @@ refuse on. A binary or application may commit its version, and the files that
 carry one are then held to agreement instead. The preview's refusals are
 refusals of the cut only where the cut runs the pre-flight suite, which it does
 where the repository publishes its plugin archive; elsewhere the preview says
-that the cut does not check them. The preview's retention plan refuses where the existing release tags
+that the cut does not check them. The rate table's are refusals of every cut
+(itd-2612232132490271). The preview's retention plan refuses where the existing release tags
 could not be listed or the checkout is shallow, rather than reading an unread or
 partly fetched tag set as the whole release set.
 

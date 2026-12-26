@@ -40,18 +40,36 @@ func checkPointer(p Pointer) error {
 	case p.Env != "" && (p.File != "" || p.Field != ""):
 		return errors.New("credential: an external pointer names an environment variable or a file, not both")
 	case p.Env != "":
-		if !envNameRe.MatchString(p.Env) {
-			return errors.New("credential: the environment variable's name is not letters, digits and '_'")
-		}
+		return CheckEnvName(p.Env)
 	case p.File != "" || p.Field != "":
-		if !fileRe.MatchString(p.File) || strings.Contains(p.File, "/../") || strings.HasSuffix(p.File, "/..") || strings.Contains(p.File, "/./") {
-			return errors.New("credential: the file is not a plain path under the home directory, written from ~/")
+		if err := CheckFilePath(p.File); err != nil {
+			return err
 		}
 		if !fieldRe.MatchString(p.Field) {
 			return errors.New("credential: the file's field is not a dotted path of plain keys (auth.token)")
 		}
 	default:
 		return errors.New("credential: the external home needs a pointer: an environment variable, or a file and its field")
+	}
+	return nil
+}
+
+// CheckEnvName refuses a name no external pointer takes for an environment
+// variable (ValidEnvName): for a pointer followed here and for a front door
+// that holds the name before it asks anything.
+func CheckEnvName(name string) error {
+	if !ValidEnvName(name) {
+		return errors.New("credential: the environment variable's name is not letters, digits and '_', with no leading digit and at most 128 characters")
+	}
+	return nil
+}
+
+// CheckFilePath refuses a path no external pointer takes for its file: for a
+// pointer followed here and for a front door that holds the path before it
+// asks anything.
+func CheckFilePath(path string) error {
+	if !fileRe.MatchString(path) || strings.Contains(path, "/../") || strings.HasSuffix(path, "/..") || strings.Contains(path, "/./") {
+		return errors.New("credential: the file is not a plain path under the home directory, written from ~/")
 	}
 	return nil
 }
