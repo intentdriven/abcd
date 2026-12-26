@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/embargo/storepath"
 )
 
@@ -78,7 +79,7 @@ var (
 		"shared-folder.json", "needs.json", "memory.json", "identity.json",
 		// What abcd trusts, and whose it is.
 		"trusted-roots", "dogfood-roots", "local-transcript-roots", "filter-roots",
-		"holder-id", "holder-ids", "credentials.json", "credential-homes.json",
+		"holder-id", "holder-ids", credential.StoreFileName, credential.IndexFileName,
 		// What abcd runs or removes, and what it goes by to do so.
 		"path-entry", "cache-attestation", "release-mark", "release-held", "tools.json", "shell-path.json",
 		// The person's run stop, and their account of each one.
