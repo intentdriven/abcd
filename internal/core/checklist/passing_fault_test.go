@@ -326,10 +326,11 @@ func TestAWriteUnderALastingCauseSaysWhatTheListLacks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			root := tc.lay(t)
 			p := abs(root, tc.denied)
+			// No cleanup puts a mode back at p: after the write the folder may
+			// stand there, and a mode-000 file is removed without one.
 			if err := os.Chmod(p, 0); err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { _ = os.Chmod(p, 0o600) })
 			if _, err := os.ReadFile(p); err == nil {
 				t.Skip("this account reads a mode-000 file (root)")
 			}
@@ -342,6 +343,9 @@ func TestAWriteUnderALastingCauseSaysWhatTheListLacks(t *testing.T) {
 				t.Fatalf("the write: %v", err)
 			}
 			keptName(t, kept)
+			if fi, err := os.Lstat(abs(root, oldRel)); err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
+				t.Errorf("the old name after the write = %v, %v; want the folder at mode 0700", fi, err)
+			}
 			for _, want := range []string{"is one this account is not permitted to read", "chmod 600 that file",
 				"a later state only it holds is then not in the list", "done or dropped"} {
 				if !strings.Contains(reason, want) {
