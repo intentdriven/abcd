@@ -241,6 +241,36 @@ func TestATryThatFailsForAnotherReasonRecordsPartly(t *testing.T) {
 	}
 }
 
+// TestAWriteThroughAGatesShorterListSaysSo: a gate that could not read git's
+// settings protects fewer paths than the proof tries, once git answers it. The
+// failure then names that cause beside stages no gate started.
+func TestAWriteThroughAGatesShorterListSaysSo(t *testing.T) {
+	home := standIn(t)
+	named := filepath.Join(home, "ignored")
+	put(t, filepath.Join(home, ".gitconfig"), "[core]\n\texcludesfile = ~/ignored\n")
+	put(t, named, "keep")
+	prev := open
+	// A wall built without git's answer: every try is refused but the one at
+	// the file only git's settings name.
+	open = func(name string, flag int, mode fs.FileMode) (*os.File, error) {
+		if name == named {
+			return prev(name, flag, mode)
+		}
+		return nil, &fs.PathError{Op: "open", Path: name, Err: syscall.EPERM}
+	}
+	t.Cleanup(func() { open = prev })
+	var out bytes.Buffer
+	code := ProofRun{Request: Request{Homes: []string{home}}, Wall: seatbelt{}, Head: "abc", Out: &out}.Run()
+	if code != int(GotThrough) {
+		t.Fatalf("exit %d:\n%s", code, out.String())
+	}
+	for _, want := range []string{"a write got through at ~/ignored", "git's settings", "make preflight-stages"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("the failure lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
 // TestAListedPathThatIsThereAndNotTriedRecordsPartly: the verdict says nothing
 // of a path that is not there, and a run is not recorded as proven while one
 // that is there was not shown refused.

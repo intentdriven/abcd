@@ -2945,8 +2945,10 @@ Never refused: a device, so that a setting naming `/dev/null` stays writable,
 and a folder that holds a home, or a link that leads to one, which the gate says
 it leaves off. A run whose `HOME` lies inside a personal folder therefore leaves
 that whole folder unprotected. Where git cannot read its settings, not every
-file they name is protected: the gate says so, and the preflight's proof does
-not pass.
+file they name is protected, and the gate says so. A preflight's proof that
+cannot read them either does not pass. One that can, after a gate that could
+not, fails where it finds a path that only those settings name and can write
+it, and passes where there is none.
 
 The protection also stops any setuid program from running, so a command that
 needs one fails under it. The one exception is `/bin/ps`: the gate reads with
@@ -2970,11 +2972,14 @@ protection, and each says so:
   run with the command not run. Where it is the gate's own trial, ahead of its
   command, that ran out of time, the gate also prints a `LOAD GATE: GAVE UP`
   line, so a drive reads it as a gate that gave up, not as a failing check, and
-  opens no fix round for it. The same load can fail a preflight in two places
+  opens no fix round for it. The same load can fail a preflight in three places
   that print no such line: in the tests of the protection, which start sandboxes
-  of their own under the same limit, and in the proof, where git takes more than
-  10 seconds to give a home's settings. A drive takes either for a failing check
-  and may open a fix round for a branch that has no fault;
+  of their own under the same limit; in the proof, where git takes more than 10
+  seconds to give a home's settings; and after a gate that git kept waiting that
+  long. That gate says so and starts the run with a shorter list, and a proof
+  that git then answers in time can get through at a path only the settings
+  name. A drive takes any of the three for a failing check and may open a fix
+  round for a branch that has no fault;
 - a command that is `sandbox-exec`, `env` running it, or a `go test` whose
   `-exec` runs it (a script that starts one further inside fails with
   `Operation not permitted`);
