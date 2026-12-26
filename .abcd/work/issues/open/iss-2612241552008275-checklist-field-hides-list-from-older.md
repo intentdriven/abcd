@@ -1,0 +1,24 @@
+---
+schema_version: 1
+id: "iss-2612241552008275"
+slug: "checklist-field-hides-list-from-older"
+severity: "major"
+category: "bug"
+source: "agent-finding"
+found_during: "autonomous run of 24 December 2026"
+origin: researcher-authored
+production_mode: hand-written
+found_at: "internal/core/checklist/checklist.go"
+remedy: "As dcn-2612241604318788 rules, amending one clause of dcn-2612162357258032: keep the tips in a file of their own beside the list, held to the same checks as the list (tracked, mode, owner, link, secret scan, the guard refusing the file tools), and write no dropped_heads into a v1 list; the reader stays as strict as it is (invariant 24, adr-2610222026265719). The cost that decision accepts: v0.19.2 finds no tip, counts those branches as owed again, and can write the field back. So a field found in the list moves to the new file on the next write, and a tip already there is never replaced by one from the list. An older release moves an item without touching the new file, so a tip there counts only while its item is dropped: any other entry is ignored, never a refusal of the list, and is removed on the next write. A change to the references of a dropped item keeps its tip; only setting the state to dropped reads it again. The lane changes 40-checklist.md, commands/checklist.md, the command help and its generated reference with it. Tests, seen to fail first: a list with a dropped branch item decodes under the v0.19.0 item shape kept as a fixture; a drop holds only at its tip; a list that already holds the field is moved; the two tips disagree; an item moved out of dropped by a write that leaves the new file alone retires nothing, and the list still reads; a dropped item's references change after its branch moved, and the tip stays; a writer is killed between the two files"
+---
+
+abcd v0.19.2 writes a field into checklist.json that v0.19.0 and v0.19.1 refuse, so one dropped item that names a branch the checkout holds hides the whole list from every session still on an older release. The file keeps the schema name abcd/checklist/v1 while its shape has grown, and those releases refuse a key they do not know
+
+## Evidence (2026-12-24)
+
+- A session on current code set one of 270 items to dropped at 14:53Z. Until 15:41Z, when the item was set to waiting again and the field went with it, the hooks of sessions in the same working copy on an older release saw no checklist, as one of those sessions reported. No item was lost in that time.
+- Reproduced on a copy of that list in an empty repository: v0.19.0 answers that checklist.json does not decode as one v1 checklist, and v0.19.2 reads it. v0.19.1 was not run; its source has no such field either.
+- On the same copy, `abcd checklist add` of v0.19.0 replaced the 270 items with a new list that held only the added one. The copy had no last-good file beside it; one would not have helped, since every write saves one text to both files, and that release then replaces the two. iss-2612210147010741 stops that overwrite from v0.19.2 on, and cannot stop it in a release already installed.
+- The field came in with commit 703093b992, and v0.19.2 is the first release that carries it.
+- The list as it stood just before it was put right is kept, on that computer only, in the main checkout at `.abcd/.work.local/scratch/itd-149-1224/checklist-before-fix.json`.
+- Until this is fixed, two things avoid it: set no item to dropped, and change nothing on an item already dropped, since v0.19.2 adds the field on a `set` that leaves the item dropped while it names a branch the checkout holds and has no tip yet. Moving such an item to another state is safe.

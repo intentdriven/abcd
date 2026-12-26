@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -512,7 +513,7 @@ func TestADrainUnderAStopLeavesAnotherDriversRunAtItsVersion(t *testing.T) {
 				}
 				return
 			}
-			for _, want := range []string{"run " + runID, fmt.Sprintf("schema version %d", tc.version), "its own driver's next check takes the stop"} {
+			for _, want := range []string{"run " + runID, fmt.Sprintf("schema version %d", tc.version), "whose own driver's next check takes the stop"} {
 				if !strings.Contains(r.Wrote, want) {
 					t.Fatalf("the move's refusal does not say %q of the run it left: wrote %q", want, r.Wrote)
 				}
@@ -528,6 +529,53 @@ func TestADrainUnderAStopLeavesAnotherDriversRunAtItsVersion(t *testing.T) {
 				t.Fatalf("the drain's move rewrote another driver's run:\n%s", after)
 			}
 		})
+	}
+}
+
+// TestADrainsStopSaysWhyItLeftARunLast: where the process table cannot be read, a drain's
+// move under a stop leaves each run at another version, and says of each who takes the
+// stop and how, then why it was left, the read's own words last. So what the read failed
+// with never reads as why the driver takes the stop, nor runs into the next run's line.
+func TestADrainsStopSaysWhyItLeftARunLast(t *testing.T) {
+	repo, runID, _, _ := awaitingLane(t)
+	home, _ := stopWorld(t, false)
+	o := Options{stopHome: home}
+	claimedBy(t, repo.Root(), runID, o, hostOne, hostOne, hostOne)
+	stateAtVersion(t, repo.Root(), runID, schemaVersionPrevious)
+	other := runID[:len(runID)-4] + "0000"
+	if other == runID {
+		other = runID[:len(runID)-4] + "0001"
+	}
+	for _, rel := range []string{StateRelPath(runID), controlRel(runID)} {
+		data, err := os.ReadFile(filepath.Join(repo.Root(), filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		to := filepath.Join(repo.Root(), filepath.FromSlash(strings.ReplaceAll(rel, runID, other)))
+		if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(to, bytes.ReplaceAll(data, []byte(runID), []byte(other)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := runstop.Set(home, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	readerProcs(t, sessionname.Table{}, errors.New("no table"))
+
+	_, err := drainStop(repo.Root(), &DrainState{}, o, nil)
+	r := wantStopRefusal(t, err)
+
+	line := func(id string) string {
+		return "run " + id + ", whose own driver's next check takes the stop with `abcd implement step --run " + id + "` from that driver's abcd, since " +
+			leftLine(id, schemaVersionPrevious) + ", and the process table cannot be read, so whether this session drives it cannot be told, " +
+			"so the run is left as its file stands and nothing of it is written; the read of the process table failed with: no table"
+	}
+	ids := []string{runID, other}
+	slices.Sort(ids)
+	if want := "left 2 run(s) unhalted for their own drivers: " + line(ids[0]) + "; " + line(ids[1]); r.Wrote != want {
+		t.Fatalf("the move says of the runs it left:\n%s\nwant:\n%s", r.Wrote, want)
 	}
 }
 

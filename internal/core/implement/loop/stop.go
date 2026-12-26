@@ -1247,12 +1247,13 @@ func drainStop(repoRoot string, st *DrainState, o Options, passed []string) (str
 		// (mayWholeSave): one of the drain's lanes that this session drives, or
 		// any run this session drives. Any other is left to that driver's check,
 		// its file as that driver wrote it, and named in what the refusal says it
-		// did, as a parked run a stop's mark holds is named (parkedNote).
+		// did, as a parked run a stop's mark holds is named (parkedNote). Why it was
+		// left comes last, since that can end with a failed read's own words (tableSaid).
 		if _, err := haltRun(repoRoot, run.RunID, *r.Stop, DefaultStages(), o); err != nil {
 			if left, ok := leftAtVersion(err); ok {
 				id := termsafe.Sanitize(run.RunID)
-				leftRuns = append(leftRuns, fmt.Sprintf("run %s, as %s, so its own driver's next check takes the stop: `abcd implement step --run %s` from that driver's abcd",
-					id, left.Reason, id))
+				leftRuns = append(leftRuns, fmt.Sprintf("run %s, whose own driver's next check takes the stop with `abcd implement step --run %s` from that driver's abcd, since %s",
+					id, id, left.Reason))
 				continue
 			}
 			if _, ok := AsRefusal(err); ok {

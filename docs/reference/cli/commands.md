@@ -6231,7 +6231,7 @@ Push a branch whose preflight passed and queue its pull request: Writes a push t
 
 **Usage:** `abcd land [<branch>] [flags]`
 
-abcd land [<branch>] [--no-push] [--no-enqueue]
+abcd land [<branch>] [--no-push] [--no-enqueue] [--ignore-checks]
 abcd land [<branch>] --record-review <return> --record-review <return> [...] [--rests-on <base>] [<recording flags>]
 abcd land [<branch>] --record-round <return> [--record-round <return> ...] [--rests-on <base>] [<recording flags>]
 abcd land [<branch>] --approve
@@ -6277,7 +6277,18 @@ credentials, so run it only on a branch whose content you trust.
   6. Enqueue (land.enqueue): the branch's open pull request, armed where the merge
      gate allows it, pinned to the head: into the merge queue by its method where
      one gates the default branch (then confirmed in the queue), otherwise as the
-     forge's auto-merge (a merge commit; a forge that refuses it is said). An
+     forge's auto-merge (a merge commit; a forge that refuses it is said). A pull
+     request that is ready to merge is merged by the forge client on the spot, so
+     the step reports merged, armed or neither from a read made afterwards. Arming
+     waits on the checks, except where a required check already keeps the pull
+     request back on the forge. The step is stopped, names what it found and arms
+     nothing if a check is running, not started or failed, if the push or the pull
+     request's last change is under 3 minutes old (forge times against this
+     computer's clock), or if the checks are unreadable. A failed or cancelled run
+     is ignored once the latest run of that check, under an unchanged workflow
+     and event, has succeeded in a newer check suite. With --ignore-checks the
+     person, and nobody else, arms regardless for one run: each check passed over
+     is named, and the shell guard keeps agents from the flag. An
      arming someone else made at a head the gate arms is left as it is. Before it
      arms, a pull request whose body has a line Depends-On: #N (or #N, #N) is read
      with the pull requests it names, and theirs while open, at most 25 in all: one
@@ -6417,9 +6428,12 @@ brief: the Reviewed head line naming it in full, a place for the findings, the
 ### Verdict heading and the verdict line naming it in full, its word left to the
 reviewer. With --rests-on <base> the first line is the delta's, Reviewed delta:
 <base>..<head>. It is built from the rule --record-review reads a return by, so a
-brief filled in with a passing verdict is recorded. It writes and lands nothing, and
-takes no --no-push, --no-enqueue, --approve, --record-review, --record-round or
-recording flag; --json carries the commit, rests_on and the brief.
+brief filled in with a passing verdict is recorded. A delta's is refused, in the
+recording's words, where the delta does not stand as recording it would judge
+it: the base's full pair, the paths and what the change does to each file. It
+writes and lands nothing, and takes no --no-push, --no-enqueue,
+--ignore-checks, --approve, --record-review, --record-round or recording flag;
+--json carries the commit, rests_on and the brief.
 
 --approve records the technical facilitator's approval of the branch's head and
 lands nothing: it writes .abcd/.work.local/approvals/<head>, which the merge
@@ -6446,6 +6460,7 @@ is neither a branch name nor a number, or a detached HEAD with none named.
       --builder string                 declare the lane's builder model, read only where no commit of the lane carries an Assisted-by trailer naming one; takes --record-review or --record-round
       --cause string                   declare why the round was run: first, fix, sync, full-check-fix, ci-fix or records; takes --record-review or --record-round, and not --rests-on
       --disposition stringArray        declare what became of the finding at <file:line> as <location>=fixed|left|filed (give it once per finding); takes --record-review or --record-round
+      --ignore-checks[=true|false]     arm the pull request though a check runs, has not begun, failed or cannot be read, naming each, for this run; a person's act the shell guard refuses to an agent
       --new-sheet[=true|false]         open a new review sheet before the round is written, for a change begun again under the branch's name; takes --record-review or --record-round
       --no-enqueue[=true|false]        do not arm or queue the pull request this run
       --no-push[=true|false]           do not push the branch this run; print the push command instead

@@ -43,12 +43,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	store "github.com/intentdriven/abcd/internal/core/ahoy/worktree"
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/guard"
@@ -70,7 +72,7 @@ const (
 	// proofPRLimit is how many pull requests from the branch the forge is
 	// asked for.
 	proofPRLimit = 100
-	// proofBudget bounds the forge's answers across one prover, which proves
+	// proofBudget bounds the proof across one prover, which proves
 	// one command line: a host that times out a hook runs the command, so a
 	// proof that outlasts the host would let the delete through unproven.
 	proofBudget = 30 * time.Second
@@ -92,7 +94,7 @@ type DeleteProofOptions struct {
 	// Probe is what the liveness probe reads for a worktree removal; its
 	// Reservations and Runs are read from the repository when left zero.
 	Probe ProbeOptions
-	// Budget bounds the forge's answers across the prover's life; zero is
+	// Budget bounds the proof across the prover's life; zero is
 	// proofBudget.
 	Budget time.Duration
 }
@@ -128,12 +130,12 @@ func NewDeleteProver(o DeleteProofOptions) guard.DeleteProver {
 	return deleteProver{o: o, deadline: time.Now().Add(o.Budget), proved: map[guard.DeleteTarget]guard.DeleteProof{}, pins: map[string]proverPin{}}
 }
 
-// errOutOfTime is a forge call the prover's budget did not wait for.
+// errOutOfTime is an answer the prover's budget did not wait for.
 var errOutOfTime = errors.New("the guard's time for proving this line ran out")
 
 // settleOutOfTime is the way out of a refusal for lack of time. It offers keeping
-// the target as well as trying again, because a branch that takes too long to
-// judge will take as long the next time.
+// the target as well as trying again, because a target that takes too long to
+// prove will take as long the next time.
 const settleOutOfTime = "Delete one target at a time and try again, or leave this one in place."
 
 // pinned is the forge pinned to the origin of the checkout at root, or why it
@@ -223,14 +225,39 @@ func notShownMerged(why store.Unshown, what, into, ways, settle string) guard.De
 	return unproven("abcd found no proof that "+what+" is merged into "+into+" (none from "+ways+")", settle)
 }
 
-// ProveDelete proves one target safe, or names the check that failed.
+// ProveDelete proves one target safe, or names the check that failed. The
+// deadline is checked once more before a safe answer is given or kept.
 func (p deleteProver) ProveDelete(t guard.DeleteTarget) guard.DeleteProof {
-	if pr, ok := p.proved[t]; ok {
-		return pr
+	pr, kept := p.proved[t]
+	if !kept {
+		pr = p.proveInTime(t)
 	}
-	pr := p.prove(t)
+	if pr.Safe && !time.Now().Before(p.deadline) {
+		return unproven(errOutOfTime.Error(), settleOutOfTime)
+	}
 	p.proved[t] = pr
 	return pr
+}
+
+// proveInTime runs prove on what is left of the budget. When the deadline comes
+// with the proof unfinished, the proof is left behind, and no answer that arrives
+// after the deadline is used. Nothing is started past the deadline, so no later proof runs beside an
+// abandoned one, and pins has one writer at a time.
+func (p deleteProver) proveInTime(t guard.DeleteTarget) guard.DeleteProof {
+	if left := time.Until(p.deadline); left > 0 {
+		ch := make(chan guard.DeleteProof, 1)
+		go func() { ch <- p.prove(t) }()
+		timer := time.NewTimer(left)
+		defer timer.Stop()
+		select {
+		case pr := <-ch:
+			if time.Now().Before(p.deadline) {
+				return pr
+			}
+		case <-timer.C:
+		}
+	}
+	return unproven(errOutOfTime.Error(), settleOutOfTime)
 }
 
 func (p deleteProver) prove(t guard.DeleteTarget) guard.DeleteProof {
@@ -548,9 +575,14 @@ func (p deleteProver) worktree(root, def string, wts []gitutil.Worktree, t guard
 	case wt.Locked:
 		return unproven("git has it locked", "Leave it to whatever locked it.")
 	}
-	st, err := gitutil.Status(wt.Path, changesCap, gitutil.StatusOptions{Ignored: true})
+	ctx, cancel := context.WithDeadline(context.Background(), p.deadline)
+	defer cancel()
+	st, err := gitutil.StatusContext(ctx, wt.Path, changesCap, gitutil.StatusOptions{Ignored: true})
 	if pr, held := heldLane("it", err); held {
 		return pr
+	}
+	if ctx.Err() != nil {
+		return unproven(errOutOfTime.Error(), settleOutOfTime)
 	}
 	if err != nil {
 		return unproven("its files could not be read ("+firstLine(err.Error())+")", "")
@@ -561,10 +593,16 @@ func (p deleteProver) worktree(root, def string, wts []gitutil.Worktree, t guard
 			"Commit what belongs in the repository, move what is worth keeping to the main checkout's .abcd/.work.local/, and delete the rest, first.")
 	}
 	if !p.reservationsRead(root) {
+		if !time.Now().Before(p.deadline) {
+			return unproven(errOutOfTime.Error(), settleOutOfTime)
+		}
 		return unproven("the reservations on origin have never been fetched here, so none can be shown not to hold it",
 			"Fetch them (`abcd peers`) and run the removal again.")
 	}
 	if live, held := p.held(root, def, wt.Path); held {
+		if live == errOutOfTime.Error() {
+			return unproven(live, settleOutOfTime)
+		}
 		return unproven("it may be in use: "+live, "Let whatever holds it finish, or end it, first.")
 	}
 	if wt.Branch == "" {
@@ -577,8 +615,6 @@ func (p deleteProver) worktree(root, def string, wts []gitutil.Worktree, t guard
 	}
 	// Read last, closest to the removal the proof lets through: what the
 	// status above does not list.
-	ctx, cancel := context.WithDeadline(context.Background(), p.deadline)
-	defer cancel()
 	if hold, held := holdsUnseen(ctx, wt.Path); held {
 		if ctx.Err() != nil {
 			return unproven(errOutOfTime.Error(), settleOutOfTime)
@@ -598,12 +634,14 @@ const settleTree = "Commit or stash what is worth keeping, and delete untracked 
 // holds nothing git tracks, or is in no checkout, is no concern of the proof;
 // one that holds a tracked path is safe when git lists nothing under it that
 // is not committed, ignored files included (the local tier lives under
-// .abcd/). A path in git's own store, or one holding a working tree of the
-// repository the command runs in or of the one the path is in, is never
-// safe: its removal takes history, or a worktree git still lists. Nothing
-// here asks a remote, and every git read is bound to the prover's deadline,
-// since the guard's hook runs on the host's clock; a read cut off by it
-// leaves the tree unproven.
+// .abcd/). A path in git's own store, abcd's worktree store or a
+// repository's folder in it (worktreeStoreHeld), or one holding a working
+// tree of the repository the command runs in or of the one the path is in, is
+// never safe: its removal takes history, or a worktree git still lists. In a
+// folder in no checkout, other repositories' clones and worktrees are not
+// looked for. Nothing here asks a remote, and every git read is bound to the
+// prover's deadline, since the guard's hook runs on the host's clock; a read
+// cut off by it leaves the tree unproven.
 func (p deleteProver) tree(t guard.DeleteTarget) guard.DeleteProof {
 	ctx, cancel := context.WithDeadline(context.Background(), p.deadline)
 	defer cancel()
@@ -635,6 +673,9 @@ func treeProof(ctx context.Context, t guard.DeleteTarget) guard.DeleteProof {
 		}
 	}
 	fold := fsutil.CaseFoldingFS()
+	if pr, bad := worktreeStoreHeld(path, real, fold); bad {
+		return pr
+	}
 	if root, err := gitutil.ToplevelContext(ctx, t.Dir); err == nil && root != "" {
 		if pr, bad := holdsWorktree(ctx, root, real, fold); bad {
 			return pr
@@ -706,6 +747,84 @@ func treeProof(ctx context.Context, t guard.DeleteTarget) guard.DeleteProof {
 	return guard.DeleteProof{Safe: true}
 }
 
+// settleStore is what settles a delete of abcd's worktree store or of a
+// folder in it.
+const settleStore = "In the repository that owns a worktree, remove it with `git worktree remove`, or `abcd ahoy worktree prune` after its dry run. " +
+	"Where no worktree is left in a folder, delete what stands in it by its own path, then the empty folder."
+
+// worktreeStoreHeld refuses, by path alone, abcd's worktree store, a folder
+// that holds it, and a folder directly in it, one repository's, that is not
+// empty or cannot be read: the worktrees of repositories this line is not run
+// in stand there. An empty folder or a plain file in the store is no concern
+// of it, nor is anything where no store stands. path is the target as named
+// and real where its links lead. Folders are compared by name and as the file
+// system has them, since macOS names a data volume's folder a second time
+// under /System/Volumes/Data, which is no link; neither git nor a walk is
+// used.
+func worktreeStoreHeld(path, real string, fold bool) (guard.DeleteProof, bool) {
+	// Where MachineHome errs it still answers with the process's own home,
+	// whose store is judged like any other.
+	home, _ := abcdhome.MachineHome()
+	if !filepath.IsAbs(home) {
+		return guard.DeleteProof{}, false
+	}
+	at := filepath.Join(home, filepath.FromSlash(store.StoreRel))
+	if _, err := os.Lstat(at); errors.Is(err, os.ErrNotExist) {
+		return guard.DeleteProof{}, false
+	}
+	for _, p := range []string{path, real} {
+		for _, s := range []string{at, fsutil.RealExistingPath(at)} {
+			if sameFolder(p, s, fold) {
+				return unproven("it is abcd's worktree store, where the worktrees of every repository stand", settleStore), true
+			}
+			if holdsFolder(p, s, fold) {
+				return unproven("it holds abcd's worktree store, where the worktrees of every repository stand", "Delete only the paths you mean inside it."), true
+			}
+			if sameFolder(filepath.Dir(p), s, fold) && holdsAnEntry(p) {
+				return unproven("it is a repository's folder in abcd's worktree store, where that repository's worktrees stand", settleStore), true
+			}
+		}
+	}
+	return guard.DeleteProof{}, false
+}
+
+// sameFolder reports whether a and b name one folder.
+func sameFolder(a, b string, fold bool) bool {
+	return fsutil.FoldPath(a, fold) == fsutil.FoldPath(b, fold) || fsutil.SameFile(a, b)
+}
+
+// holdsFolder reports whether s stands in p.
+func holdsFolder(p, s string, fold bool) bool {
+	if fsutil.PathWithin(s, p, fold) {
+		return true
+	}
+	for above := filepath.Dir(s); above != s; above, s = filepath.Dir(above), above {
+		if fsutil.SameFile(above, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// holdsAnEntry reports whether p is a folder that is not shown empty: one
+// with an entry, or one that cannot be read. A link and a file are no folder.
+func holdsAnEntry(p string) bool {
+	fi, err := os.Lstat(p)
+	if err != nil {
+		return !errors.Is(err, os.ErrNotExist)
+	}
+	if !fi.IsDir() {
+		return false
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return true
+	}
+	defer f.Close()
+	_, err = f.Readdirnames(1)
+	return !errors.Is(err, io.EOF)
+}
+
 // holdsWorktree refuses a tree at real that holds a working tree of the
 // repository root is a checkout of: its main working tree, whose removal
 // takes git's store of its history, or a linked worktree, which git removes
@@ -744,27 +863,36 @@ func gitAbove(dir string) bool {
 
 // reservationsRead reports whether the liveness probe has reservations to
 // read: the options' snapshot, or one this checkout fetched. It reads them
-// through claim.ViewHolds, as held does: the proof judges the holds and when
-// they were fetched, never the generated files, which claim.View would also
-// keep in the local tier, so `guard check` and the guard hook, which prove a
-// `git worktree remove` line here, would write there (iss-2612020755476787).
+// with the proof's own deadline, through claim.ViewHoldsContext, as held
+// does: the proof judges the holds and when they were fetched, never the
+// generated files, which claim.View would also keep in the local tier, so
+// `guard check` and the guard hook, which prove a `git worktree remove` line
+// here, would write there (iss-2612020755476787).
 func (p deleteProver) reservationsRead(root string) bool {
 	if !p.o.Probe.Reservations.FetchedAt.IsZero() {
 		return true
 	}
-	snap, err := claim.ViewHolds(root, time.Now())
+	ctx, cancel := context.WithDeadline(context.Background(), p.deadline)
+	defer cancel()
+	snap, err := claim.ViewHoldsContext(ctx, root, time.Now())
 	return err == nil && !snap.FetchedAt.IsZero()
 }
 
 // held asks the liveness probe whether anything holds the worktree. Every
 // proof and every failed check holds it; the recent-write hint alone does
 // not, since it proves no holder, and a worktree is most often removed soon
-// after its last write. The reservations are read through claim.ViewHolds,
-// which writes nothing (reservationsRead).
+// after its last write. The reservations are read with the proof's own
+// deadline, through claim.ViewHoldsContext, which writes nothing
+// (reservationsRead).
 func (p deleteProver) held(root, def, path string) (string, bool) {
 	o := p.o.Probe
+	records, done := context.WithDeadline(context.Background(), p.deadline)
+	defer done()
+	if o.CopyView == nil {
+		o.CopyView = worktreeViewContext(records)
+	}
 	if o.Reservations.FetchedAt.IsZero() {
-		if snap, err := claim.ViewHolds(root, time.Now()); err == nil {
+		if snap, err := claim.ViewHoldsContext(records, root, time.Now()); err == nil {
 			o.Reservations = snap
 		}
 	}
@@ -783,6 +911,9 @@ func (p deleteProver) held(root, def, path string) (string, bool) {
 		w.Changed = changedPaths(path, def)
 	}
 	l := probe.Judge(w)
+	if records.Err() != nil {
+		return errOutOfTime.Error(), true
+	}
 	if !l.Held {
 		return "", false
 	}

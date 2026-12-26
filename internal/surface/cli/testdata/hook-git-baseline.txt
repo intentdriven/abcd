@@ -130,7 +130,6 @@ darwin internal/core/sweep.(deleteProver).prove -> gitutil.Run x1
 darwin internal/core/sweep.(deleteProver).prove -> gitutil.Toplevel x1
 darwin internal/core/sweep.(deleteProver).prove -> gitutil.TrackedDefaultBranch x1
 darwin internal/core/sweep.(deleteProver).remoteBranch -> gitutil.Run x1
-darwin internal/core/sweep.(deleteProver).worktree -> gitutil.Status x1
 darwin internal/core/sweep.changedPaths -> gitutil.RunCappedBytes x1
 darwin internal/core/sweep.changedPaths -> gitutil.Status x1
 darwin internal/core/tools.runArgv -> exec.Command x1
@@ -289,7 +288,6 @@ linux internal/core/sweep.(deleteProver).prove -> gitutil.Run x1
 linux internal/core/sweep.(deleteProver).prove -> gitutil.Toplevel x1
 linux internal/core/sweep.(deleteProver).prove -> gitutil.TrackedDefaultBranch x1
 linux internal/core/sweep.(deleteProver).remoteBranch -> gitutil.Run x1
-linux internal/core/sweep.(deleteProver).worktree -> gitutil.Status x1
 linux internal/core/sweep.changedPaths -> gitutil.RunCappedBytes x1
 linux internal/core/sweep.changedPaths -> gitutil.Status x1
 linux internal/core/tools.runArgv -> exec.Command x1

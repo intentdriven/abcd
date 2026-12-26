@@ -57,6 +57,7 @@ func (w *terminalWorld) stopOnLaunch(t *testing.T, n int) {
 // call: the call finished, its receipt recorded.
 func stoppedLane(t *testing.T) (*terminalWorld, TerminalResult) {
 	t.Helper()
+	claimSameTable(t)
 	w := newTerminalWorld(t, "shape", "slow")
 	w.realWorktree()
 	w.stopOnLaunch(t, 2)

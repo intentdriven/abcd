@@ -47,8 +47,7 @@ func Load(repoRoot string) (Registry, error) {
 	// the process's working directory until a front door names the one the
 	// command runs in (ReadingFrom).
 	cwd, _ := os.Getwd()
-	r.files = NewFiles(cwd)
-	return r, err
+	return r.ReadingFrom(NewFiles(cwd)), err
 }
 
 // load is Load without the repository facts attached.
@@ -183,7 +182,7 @@ func weakening(base, next Registry, every bool) string {
 			return fmt.Sprintf("removes the %s %s", b.Tier, id)
 		case b.Tier == TierBlocker && n.Tier != TierBlocker:
 			return fmt.Sprintf("retiers the blocker %s to %s", id, n.Tier)
-		case !reflect.DeepEqual(n.Pattern, b.Pattern):
+		case !reflect.DeepEqual(n.Pattern.written(), b.Pattern.written()):
 			return fmt.Sprintf("changes the pattern of the %s %s", b.Tier, id)
 		}
 	}

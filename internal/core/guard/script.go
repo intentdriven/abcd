@@ -255,7 +255,7 @@ func (f *Files) shellHome() string {
 // ReadingFrom returns r reading the files a command names from f.
 func (r Registry) ReadingFrom(f *Files) Registry {
 	r.files = f
-	return r
+	return r.withHomes(f)
 }
 
 // fileRead is one file as the guard read it: its size, its bytes when it is

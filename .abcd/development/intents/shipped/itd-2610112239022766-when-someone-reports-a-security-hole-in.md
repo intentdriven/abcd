@@ -187,12 +187,12 @@ Scope-condition dispositions:
 - 2026-10-11, agent: the three scope conditions are proposals for the interview, not the product thinker's answers. The Mechanism is left for the product thinker.
 - 2026-10-12, product thinker: the first rung is adopted as drafted, with what it leaves out, with one change: after a "not abcd's" or "not a vulnerability" verdict, abcd itself posts the closing explanation on the private advisory on GitHub (the advisory updated to closed with the approved text), on the person's explicit approval of the drafted text. Closing is in this rung; the other later rungs stay out.
 - 2026-10-12, product thinker: the release waits for this rung; it targets the next release.
-- 2026-10-12, product thinker: this intent refines [itd-149](../drafts/itd-149-abcd-handles-inbound-security-advisories.md), the broader draft of the same loop, which stays a draft for the rungs beyond this one; it answers [iss-2610090703514921](../../../work/issues/resolved/iss-2610090703514921-a-drain-reads-only-the-issue-ledger-so.md).
+- 2026-10-12, product thinker: this intent refines [itd-149](../planned/itd-149-abcd-handles-inbound-security-advisories.md), the broader draft of the same loop, which stays a draft for the rungs beyond this one; it answers [iss-2610090703514921](../../../work/issues/resolved/iss-2610090703514921-a-drain-reads-only-the-issue-ledger-so.md).
 - 2026-10-28, technical facilitator, on the product thinker's delegation to decide what blocks an intent so it can be built: the Mechanism, the one prompt left unanswered (readiness failed on it), is worded from the press release, Why This Matters and criteria 1, 6 and 7, and stays open to the product thinker's review.
 
 ## References
 
 - [iss-2610090703514921](../../../work/issues/resolved/iss-2610090703514921-a-drain-reads-only-the-issue-ledger-so.md): the finding this intent answers; the change that ships it resolves it.
-- [itd-149](../drafts/itd-149-abcd-handles-inbound-security-advisories.md) and its [2026-08-27 pilot note](../../research/notes/2026-08-27-security-advisory-handling-pilot.md): the broader, earlier draft of the same loop.
+- [itd-149](../planned/itd-149-abcd-handles-inbound-security-advisories.md) and its [2026-08-27 pilot note](../../research/notes/2026-08-27-security-advisory-handling-pilot.md): the broader, earlier draft of the same loop.
 - [adr-44](../../decisions/adrs/0044-remote-mutation-and-caller-identity.md): a remote write happens only through the caller's own identity; publication follows it.
 - [adr-2610031751065746](../../decisions/adrs/2610031751065746-the-worktree-store-lives-under-the.md): where the private records' worktree lives.

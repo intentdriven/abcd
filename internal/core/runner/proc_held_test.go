@@ -14,6 +14,13 @@ import (
 	"time"
 )
 
+// shortGrace is the grace of a run whose output a process that left the group
+// still holds, so that its test does not wait pipeGrace out. A run whose output
+// ends with the kill keeps pipeGrace, which costs it nothing: the read ends at
+// the end of the output. Under this one, a killed process slow to exit on a
+// loaded machine would read as one that left (iss-2612230236247331).
+const shortGrace = 300 * time.Millisecond
+
 // fakeLeaveOpen is a stage that starts a child holding its stdout and exits
 // at once, leaving the child running. With alone, the child starts a session
 // of its own, so it leaves the stage's process group; without, it stays in it.
@@ -57,7 +64,8 @@ func alive(pid int) bool {
 // is killed and a short grace has passed, when that child left the group and
 // so outlived the kill; its caller is told and the run fails naming why. A
 // child that stayed in the group is killed with it, the output ends, and the
-// run is no one's to mark. Either way the run ends within the grace.
+// run is no one's to mark. Either way the run does not wait for the child's own
+// end, 30 seconds on.
 func TestAStageThatLeavesAProcessHoldingItsOutputIsMarked(t *testing.T) {
 	bin, err := os.Executable()
 	if err != nil {
@@ -66,9 +74,12 @@ func TestAStageThatLeavesAProcessHoldingItsOutputIsMarked(t *testing.T) {
 	for _, c := range []struct {
 		name, mode string
 		held       bool
+		// grace is how long the run reads on, zero for pipeGrace (shortGrace says
+		// why only the first case shortens it).
+		grace time.Duration
 	}{
-		{"a child that left the group", "leaveopen", true},
-		{"a child that stayed in the group", "leaveopen-group", false},
+		{"a child that left the group", "leaveopen", true, shortGrace},
+		{"a child that stayed in the group", "leaveopen-group", false, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			log := t.TempDir()
@@ -76,7 +87,7 @@ func TestAStageThatLeavesAProcessHoldingItsOutputIsMarked(t *testing.T) {
 			t.Setenv(fakeLogEnv, log)
 			l := defaultLauncher()
 			l.gateWaiting = nil
-			l.grace = 300 * time.Millisecond
+			l.grace = c.grace
 			told := 0
 			ctx := OnOutputHeld(context.Background(), func() { told++ })
 			start := time.Now()
@@ -110,8 +121,10 @@ func TestAStageThatLeavesAProcessHoldingItsOutputIsMarked(t *testing.T) {
 					t.Errorf("the child in the group, %d, outlived the run", pid)
 				}
 			}
-			if took > 3*time.Second {
-				t.Errorf("the run took %s, past its grace", took)
+			// The child holds the output for 30 seconds, so a run that waited for
+			// it cannot end within 25, and a slow machine has room to.
+			if took > 25*time.Second {
+				t.Errorf("the run took %s: it waited for the child's own end", took)
 			}
 		})
 	}
