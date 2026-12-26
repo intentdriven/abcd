@@ -101,17 +101,24 @@ declaration (below), and each lands in the record's frontmatter:
 **Where the repository arms record-lint's `ruling_texts` rule**, from the
 rule's `since` date on, give `--rule-text` for each text the decision changes,
 or `--no-rule-text`: a recording with neither is refused (exit 2), naming both.
-A named text that differs on the branch from the default branch, or in the
-working tree, needs no `--rule-issue`. Where the name is a link, or stands under
-a linked folder, the file it leads to is what must differ: changing the link
-alone does not count. For a text that does not differ, edit it first, or
-file the issue with `abcd capture`, listing the path, and name it. An
+A named text that differs on the branch from where it left the default branch,
+or in the working tree, needs no `--rule-issue`. Where the name is a link, or
+stands under a linked folder, the file it leads to is what must differ:
+changing the link alone does not count. For a text that does not differ, edit
+it first, or file the issue with `abcd capture`, listing the path, and name it. An
 `.abcd/record-lint.json` that cannot be loaded asks for nothing: the decision is
 recorded, and standard error says so.
+
+Git cannot always say whether a text differs: it may name no default branch,
+the branch may show no commit in common with it, a read may fail, or git may
+ignore the file. Such a text needs `--rule-issue` as an unchanged one does, and
+the refusal says that it cannot be told, why, and what to do.
 
 **A held decision changes no text.** For a one-way door on auto, do not edit a
 named text: give `--rule-issue`. While the branch changes a named text the
 recording is refused: put the text back, or record from a branch that leaves it.
+It is refused too while git cannot say that the branch leaves a named text as it
+was: do what the refusal says first.
 For a name that is a link, or stands under a linked folder, changing a link on
 the way is changing the text here too.
 Until the facilitator answers, record-lint says that the decision waits and the

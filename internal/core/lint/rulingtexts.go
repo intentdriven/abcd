@@ -76,6 +76,9 @@ func checkRulingTexts(repoRoot string, cfg RuleConfig, now time.Time) ([]Finding
 	add := func(file, severity, msg string) {
 		out = append(out, Finding{File: file, Line: 1, RuleID: ruleRulingTexts, Severity: severity, Message: msg})
 	}
+	// A refused record is placed against the start by its file name. A name
+	// that gives no day is left to record_schema, which reports every such
+	// file: a finding here would say the same fault twice.
 	for _, s := range skipped {
 		id, _, ok := recordid.SplitRecordFilename(decisions.Family, path.Base(s.Path))
 		if !ok || recordid.DateFromStamp(strings.TrimPrefix(id, decisions.Family+"-")) < cfg.Since {
