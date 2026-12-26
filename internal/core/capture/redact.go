@@ -253,6 +253,11 @@ func NewTextRedactor(ctx context.Context, repoRoot string) (*TextRedactor, error
 	return &TextRedactor{sc: sc}, nil
 }
 
+// IgnoreExemptions has the repository's augmenter honour no exemption written
+// in the text read from now on (scanner.Scanner.IgnoreExemptions), for text
+// that leaves this machine and whose author does not decide what is masked.
+func (r *TextRedactor) IgnoreExemptions() { r.sc.IgnoreExemptions() }
+
 // Redact is text with every span the scanner finds rewritten, or
 // ErrScannerUnavailable where the scan degraded during this text (an
 // augmenter's run failing degrades the scanner from that call on, so

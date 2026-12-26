@@ -47,8 +47,10 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"A file that changed while the diff shows none of its lines goes whole.\n" +
 			"Before anything leaves the machine the secret scanner abcd capture uses reads both versions of each\n" +
 			"touched file, the commit messages, the diff and the request, then masks in the request what it finds\n" +
-			"there, where it stands. A reported value (8 characters or more) or private-key line (16 or more) still\n" +
-			"standing after that ends the run, exit 1, as do a private key's opening line with no END to its block\n" +
+			"there, where it stands. Where the repository arms gitleaks, it honours no gitleaks:allow comment\n" +
+			"here, and one that cannot run so ends the run. A reported value (8 characters or more) or\n" +
+			"private-key line (16 or more) still standing after that ends the run, exit 1, as do a private\n" +
+			"key's opening line with no END to its block\n" +
 			"and a scan setting on disk (.abcd/config/pii.json or .abcd/config/gitleaks.json, ignored copies\n" +
 			"included) that is not what the base commit holds. The count of redacted spans is reported, and the\n" +
 			"model and the return are told where the findings stand.\n\n" +

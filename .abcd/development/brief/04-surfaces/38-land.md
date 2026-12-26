@@ -324,6 +324,9 @@ model, on the return and in the receipt, and a moved file counts as one, since t
 diff holds only its edits. Where the diff already carries a file line for line, it
 is named and not printed again.
 
+An exemption written in the text counts for nothing here: an armed outside scanner
+must honour none, and one that cannot run so stops the review.
+
 Every text the request is drawn from is read for secrets as it was written: both
 versions of a touched file, the messages of the commits, the diff, and the request
 as put together. The request is then masked finding by finding, as a record is, and

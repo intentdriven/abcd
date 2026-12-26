@@ -174,6 +174,9 @@ type pairAugmenter struct{ value string }
 
 func (pairAugmenter) Available() error { return nil }
 
+// It reads no exemption written in the text.
+func (a pairAugmenter) WithoutExemptions() scanner.Augmenter { return a }
+
 func (a pairAugmenter) Scan(text, file string) []scanner.Finding {
 	lines := strings.Split(text, "\n")
 	found := false

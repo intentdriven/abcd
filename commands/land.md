@@ -613,12 +613,16 @@ search covers a reported value of 8 characters or more and a line of 16 or more 
 private key's body, and nothing shorter. So a change that edits only the inside of a key
 block, and so shows its lines without the line that opens it, is not reviewed here; nor is
 one where any of those texts holds a private key's opening line whose block does not run to
-its END line, a line of prose or code that only names the marker included. The scanner takes
-its settings from `.abcd/config/pii.json` and `.abcd/config/gitleaks.json`. Where either
-stands on disk otherwise than the base commit holds it, byte for byte, an untracked or
-ignored copy included, the run ends
-(exit 1) naming it, with nothing sent: have that branch reviewed on your own machine. The private names list and the embargo check
-read the request, the touched paths and each touched file whole, one text at a time. In an
+its END line, a line of prose or code that only names the marker included.
+
+The scanner takes its settings from `.abcd/config/pii.json` and `.abcd/config/gitleaks.json`.
+Where the repository arms gitleaks, it runs here with `--ignore-gitleaks-allow`, so a
+`gitleaks:allow` comment in the branch's text exempts nothing; a gitleaks that cannot run so
+ends the run with nothing sent. Where either settings file stands on disk otherwise than the
+base commit holds it, byte for byte, an untracked or ignored copy included, the run ends
+(exit 1) naming it, with nothing sent: have that branch reviewed on your own machine. The
+private names list and the embargo check read the request, the touched paths and each touched
+file whole, one text at a time. In an
 excerpted file, a secret on a line that is not printed ends the review with exit 1, and so
 does a private key anywhere in such a file. A refusal does not print a path the private
 names list matches.

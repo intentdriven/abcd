@@ -6,8 +6,9 @@
 // is resolved by name, goes only to the provider block's own address in its
 // own header, and a block the person did not declare on their own machine is
 // refused when the configuration is read. Everything that leaves the machine
-// first passes the ledger's scanner (capture.TextRedactor). It never prints
-// and never knows a transport; the front door formats a Refusal.
+// first passes the ledger's scanner (capture.TextRedactor), its augmenter
+// honouring no exemption written in what it reads. It never prints and never
+// knows a transport; the front door formats a Refusal.
 package landreview
 
 import (
@@ -181,6 +182,8 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	if err != nil {
 		return res, refuse(2, "the scanner that clears what leaves this machine cannot run (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
+	// The text is the branch's, so an exemption written in it counts for nothing.
+	red.IgnoreExemptions()
 	unclear := func(err error) *Refusal {
 		return refuse(2, "the material could not be cleared of secrets (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
