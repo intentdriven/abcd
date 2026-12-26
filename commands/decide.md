@@ -44,10 +44,12 @@ an older binary hoping it lists: it refuses.
 ## Record a decision
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/abcd" decide "<the decision, in one line>" --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" decide "<the decision, in one line>" --no-rule-text --json
 ```
 
 The text is one quoted operand, the decision in the words it should be read in.
+For a decision that changes a text on who approves or does an act, give
+`--rule-text <path>` for each such text in place of `--no-rule-text`.
 A decision a person made is written in your own plain words, keeping its
 meaning and naming whose it was (the product thinker ruled that ...), never
 quoted.
@@ -425,9 +427,9 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
 - `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... [--rule-text <path>]... [--rule-issue <iss-N>] [--no-rule-text] | --adr "<title>" | --list [--all] | --reviewed <dcn-id> [--keep]] [flags]`
-  - An example call is `abcd decide "Decisions are one flat file each"`.
+  - An example call is `abcd decide "Decisions are one flat file each" --no-rule-text`.
   - What usually follows:
-    - `abcd decide "<text>"`, to record the next decision.
+    - `abcd decide "<text>" --no-rule-text`, to record the next decision.
     - `abcd decide --adr "<title>"`, when a decision shapes the architecture and should be an ADR.
     - `abcd decide accept <adr-id>`, once a minted ADR's sections are written and the decision is in force.
 - `abcd decide accept <adr-id> [flags]`

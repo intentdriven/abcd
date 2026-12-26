@@ -114,7 +114,7 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 				case list:
 					return refused(2, refusal.UsageFlagConflict, "decide: "+strings.Join(recording, ", ")+" belong to a decision's recording, not to --list (nothing written)")
 				case len(args) == 0:
-					return refused(2, refusal.UsageMissingArgument, "decide: "+strings.Join(recording, ", ")+" belong to a decision's recording; give the decision too — abcd decide \"<text>\" (nothing written)")
+					return refused(2, refusal.UsageMissingArgument, "decide: "+strings.Join(recording, ", ")+" belong to a decision's recording; give the decision too — abcd decide \"<text>\" with those flags, and --no-rule-text unless --rule-text is among them (nothing written)")
 				}
 			}
 			if !adr {
@@ -140,12 +140,12 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 			case adr && len(args) != 1:
 				return exitWith(2, argCountCode(len(args), 1), `decide --adr: one quoted title is required — abcd decide --adr "<title>"`)
 			case len(args) > 1:
-				return refused(2, refusal.UsageExtraArgument, `decide: one quoted operand at most — abcd decide "<text>" records a decision, abcd decide lists them`)
+				return refused(2, refusal.UsageExtraArgument, `decide: one quoted operand at most — abcd decide "<text>" --no-rule-text records a decision, abcd decide lists them`)
 			case !adr && loneBareToken(args):
 				// One bare word reads as a mistyped sub-verb (`abcd decide list`),
 				// and a decision is a sentence, so it is refused rather than
 				// recorded, as capture and intent refuse one.
-				return refused(2, refusal.UsageUnknownCommand, `decide: a single word is not a decision — record one as a sentence with abcd decide "<text>"; bare abcd decide lists them, abcd decide --adr "<title>" mints an ADR (nothing recorded)`)
+				return refused(2, refusal.UsageUnknownCommand, `decide: a single word is not a decision — record one as a sentence with abcd decide "<text>" --no-rule-text; bare abcd decide lists them, abcd decide --adr "<title>" mints an ADR (nothing recorded)`)
 			}
 			return nil
 		},

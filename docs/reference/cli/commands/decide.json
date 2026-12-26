@@ -64,13 +64,13 @@
         }
       ],
       "inputs": [],
-      "example": "abcd decide \"Decisions are one flat file each\"",
+      "example": "abcd decide \"Decisions are one flat file each\" --no-rule-text",
       "subcommands": [
         "accept"
       ],
       "next": [
         {
-          "command": "abcd decide \"<text>\"",
+          "command": "abcd decide \"<text>\" --no-rule-text",
           "when": "to record the next decision"
         },
         {

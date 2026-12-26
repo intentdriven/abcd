@@ -1665,7 +1665,7 @@ abcd intent ready and the build refuse it until each mention is reworked or writ
 **Example:**
 
 ```
-abcd decide "Decisions are one flat file each"
+abcd decide "Decisions are one flat file each" --no-rule-text
 ```
 
 #### `abcd decide accept`
