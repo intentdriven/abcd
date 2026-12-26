@@ -337,9 +337,9 @@ func checklistRoot(verb string) (string, error) {
 // the reader returns the last good copy, and the write builds on that, setting
 // the file it replaces aside, unchanged, as
 // checklist.unreadable-<UTC stamp>.json (checklist.UpdateKept). The notice says
-// both, that the file still holds any secret the reader found, and which
-// entries two files held differently, on stderr in text form and as a field
-// with --json. A new list starts only
+// both, that the file still holds any secret the reader found, and what is
+// kept beside the list that nobody has been told of (checklist.Beside), on
+// stderr in text form and as a field with --json. A new list starts only
 // where no checklist file exists: when a file exists and none can be read,
 // the write is refused with the reader's reason and changes nothing.
 func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(root string, c *checklist.Checklist) (int, error)) error {

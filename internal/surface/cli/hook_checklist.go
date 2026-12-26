@@ -212,6 +212,8 @@ func sessionStartChecklist(ctx context.Context, stderr io.Writer, cwd string, bu
 	if spent() {
 		return "", told
 	}
+	res, untold := res.Apart()
+	differed = differed.And(untold)
 	// Where the start's output leaves no room for either the line on passed-over
 	// drop tips or the reason that carries it, stderr says it.
 	if res.TipsPassedOver {
@@ -222,8 +224,6 @@ func sessionStartChecklist(ctx context.Context, stderr io.Writer, cwd string, bu
 			}
 		}()
 	}
-	res, untold := res.Apart()
-	differed = differed.And(untold)
 	text = checklist.Render(res, budget)
 	// Where the rest of the start's output leaves no room even to count the
 	// items, stderr says they were not shown.

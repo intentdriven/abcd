@@ -32,8 +32,10 @@ func checklistWarnings(res checklist.Result) []summary.Warning {
 		return []summary.Warning{{Text: "Showing the last good copy", Sub: "abcd checklist --json"}}
 	case res.Source == checklist.FromNothing && !checklistNeverWritten(res):
 		return []summary.Warning{{Text: "No checklist to show", Sub: "abcd checklist --json"}}
-	case res.Untold.Differed() != "":
+	case len(res.Untold.IDs) > 0:
 		return []summary.Warning{{Text: "Two checklist files differed", Sub: "abcd checklist --json"}}
+	case res.Untold.Differed() != "":
+		return []summary.Warning{{Text: "Something kept beside the checklist is still to be read", Sub: "abcd checklist --json"}}
 	case res.Warn:
 		return []summary.Warning{{Text: "A checklist file was merged or passed over", Sub: "abcd checklist --json"}}
 	}
