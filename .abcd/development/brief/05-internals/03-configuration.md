@@ -1846,7 +1846,7 @@ document or a field the schema does not name refuses the file. Each line of
 `schema`, `at`, `event` (`compact`) and `trigger` (`manual`, `auto` or
 `other`).
 
-Four properties are load-bearing:
+Five properties are load-bearing:
 
 - **Earlier releases are kept off the list.** A release from before the move
   saves twice, onto `checklist.json` and then, if that worked, onto the last

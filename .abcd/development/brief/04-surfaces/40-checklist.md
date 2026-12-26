@@ -443,7 +443,9 @@ list gets what they leave, less a margin of 500. Past that, it keeps the open
 items, newest first, and says how many it left out and how to see them all.
 That count is kept whatever else is said: a reason too long to stand beside it
 is cut, then left out, and where not even the count fits, the hook's error
-stream says the items were not shown.
+stream says the items were not shown. Where the list did not read, or reads only
+from its last good copy, and no part of the reason fits, the error stream
+carries the reason.
 When the list fails the reader, the last good copy is added with one line
 saying why; when both fail, that line alone. The start also
 [blocks the old name](#the-old-name) where an earlier release could still write

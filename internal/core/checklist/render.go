@@ -127,6 +127,16 @@ func Render(res Result, budget int) string {
 // minReason is the fewest bytes of a reason worth printing cut.
 const minReason = 24
 
+// Unsaid is why res did not come from the list itself, where text holds none of
+// that, not even cut short, or "": the front door says it elsewhere. A list that
+// was read says the rest through its count of items.
+func Unsaid(res Result, text string) string {
+	if res.Source == FromFile || strings.HasPrefix(text, res.Reason[:min(len(res.Reason), minReason/2)]) {
+		return ""
+	}
+	return res.Reason
+}
+
 // cut is s shortened to at most n bytes, between characters, its end marked.
 func cut(s string, n int) string {
 	const more = "..."

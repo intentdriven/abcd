@@ -127,6 +127,10 @@ var sessionStartCopiesLine = func(ctx context.Context, cwd string) (line string)
 	return copies.StartLine(inv, heldRelease(inv), time.Now())
 }
 
+// protectList is the session start's move of a list left in the open, held as
+// a var so a test can stand in a move that could not be reversed.
+var protectList = checklist.Protect
+
 // sessionStartChecklist is the checklist's render for the managed checkout at
 // cwd within budget bytes: nothing outside a managed checkout, nothing for a
 // working copy that has never had a checklist (the intent re-injects "a
@@ -148,8 +152,12 @@ func sessionStartChecklist(ctx context.Context, stderr io.Writer, cwd string, bu
 	// render is the line, not a crash of the hook.
 	defer func() {
 		if recover() != nil {
-			text, told = checklist.Render(checklist.Result{Source: checklist.FromNothing, Unread: true,
-				Reason: "No checklist to show: it could not be read at this start; `abcd checklist` says why."}, budget), func() {}
+			failed := checklist.Result{Source: checklist.FromNothing, Unread: true,
+				Reason: "No checklist to show: it could not be read at this start; `abcd checklist` says why."}
+			text, told = checklist.Render(failed, budget), func() {}
+			if reason := checklist.Unsaid(failed, text); reason != "" {
+				diagnosticLine(stderr, "abcd checklist: %s", reason)
+			}
 		}
 	}()
 	if stageActive() {
@@ -181,11 +189,17 @@ func sessionStartChecklist(ctx context.Context, stderr io.Writer, cwd string, bu
 	if !checklistFilesExist(root) && (oldErr != nil || !old.IsDir()) {
 		return "", told
 	}
-	beside, err := checklist.Protect(ctx, root)
+	beside, err := protectList(ctx, root)
 	// A move the deadline stopped is named too: the list is still in the open.
 	if err != nil && (ctx.Err() == nil || errors.Is(err, checklist.ErrLate)) {
+		why := err.Error()
+		// A move that could not be reversed names the kept files itself. They
+		// are told once, below.
+		if kept := strings.TrimSuffix(beside.Differed(), "."); kept != "" {
+			why = strings.Replace(why, ". "+kept, "", 1)
+		}
 		diagnosticLine(stderr, "abcd checklist: the list is still where an earlier abcd can write over it (%s)",
-			fsutil.RedactHome(strings.ReplaceAll(err.Error(), root, "<checkout>")))
+			fsutil.RedactHome(strings.ReplaceAll(why, root, "<checkout>")))
 	}
 	differed, leftOpen := beside, ""
 	var open *checklist.OpenError
@@ -219,12 +233,16 @@ func sessionStartChecklist(ctx context.Context, stderr io.Writer, cwd string, bu
 	if res.TipsPassedOver {
 		reason := res.Reason
 		defer func() {
-			if !strings.Contains(text, checklist.TipsPassedOverLine) && !strings.Contains(text, reason) {
+			if checklist.Unsaid(res, text) == "" && !strings.Contains(text, checklist.TipsPassedOverLine) && !strings.Contains(text, reason) {
 				diagnosticLine(stderr, "abcd checklist: %s", checklist.TipsPassedOverLine)
 			}
 		}()
 	}
 	text = checklist.Render(res, budget)
+	// A list that fell back, or did not read, is never passed over in silence.
+	if reason := checklist.Unsaid(res, text); reason != "" {
+		diagnosticLine(stderr, "abcd checklist: %s", reason)
+	}
 	// Where the rest of the start's output leaves no room even to count the
 	// items, stderr says they were not shown.
 	if text == "" && len(res.Checklist.Items) > 0 {
