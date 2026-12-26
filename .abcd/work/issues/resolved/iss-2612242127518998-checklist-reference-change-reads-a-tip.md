@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/checklist/checklist.go"
 remedy: "Look a tip up when the item is dropped, or when a change gives it a branch it lacked; otherwise leave a missing tip missing, which keeps the branch owed up to the item's next drop"
-resolution: "git is now asked for a tip in two cases only, a drop and a branch new to the item; other changes fill in nothing, and a branch lacking a tip stays on the owed list up to the next drop"
+resolution: "git is now asked for a tip in two cases only, a drop and a branch new to the item; other changes fill in nothing, and a branch lacking a tip stays on the owed list until it is read in one of those two ways"
 impact: fix
 ---
 

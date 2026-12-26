@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/checklist/heads.go"
 remedy: "Before a write that removes a file entry for a name the list on disk still holds a tip for, land the list without that field while the file keeps its entry, then apply the change; test a writer killed at each step"
-resolution: "no write takes an entry out of the tips file, so none can be lost before the list it belongs to is saved; this does without the two-step write the remedy describes. Wherever a writer dies, the result is the real drop's tip or an owed branch, and a newer tip in the list never takes over; where a drop uses a new spelling, the entry is replaced at once, and an interrupted write of that kind leaves the branch owed"
+resolution: "no write removes an entry from the tips file, which does away with the removal the remedy put in order and with its two-step write. A drop cut short between the two files leaves the commit it read in the file: where the saved list has the item dropped under that spelling, that commit counts, and where the saved list still has an old spelling the branch is owed. A newer tip inside the list does not take over from a commit the file holds"
 impact: fix
 ---
 

@@ -11,7 +11,7 @@ production_mode: hand-written
 found_at: "internal/core/checklist/heads.go"
 remedy: "Keep a dropped branch's entry in the tips file while the list on disk names the branch under any spelling, so the list's tip for the other spelling never stands in"
 refines: [iss-2612242056300798, iss-2612241552008275]
-resolution: "a dropped branch's entry stays in the tips file while the list on disk names the branch under any spelling, so a list tip for another spelling never stands in, whether or not the write is cut short"
+resolution: "no write removes a dropped branch's entry from the tips file, so a list tip for another spelling does not stand in, whether or not the write is cut short. A commit read under a new spelling, at a drop or for a reference put back, takes the old entry's place before the list is saved: cut short there, a list with the old spelling is left owed, and a list already respelt and dropped counts the commit just read"
 impact: fix
 ---
 
