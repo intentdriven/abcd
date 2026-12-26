@@ -325,8 +325,8 @@ func branchNames(it Item) []string {
 	return names
 }
 
-// carriedCommits is the commits the dropped items of c hold, taken before a
-// change edits the items in place.
+// carriedCommits answers, by item id, the commits that c's dropped items hold;
+// it is called ahead of a change, which alters the items where they sit.
 func carriedCommits(c Checklist) map[string]map[string]string {
 	carried := map[string]map[string]string{}
 	for _, it := range c.Items {

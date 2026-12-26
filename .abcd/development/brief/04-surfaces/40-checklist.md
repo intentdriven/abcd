@@ -82,41 +82,43 @@ what that id recorded before. A drop that reads a commit replaces it. Where
 the branch is not found at the drop, or the drop is made by a release that
 does not write this file, the recorded commit stands, one at which an item of
 that id was dropped. v0.19.2 records its drop inside the item, so where the
-file already has a commit for that id and branch, the item's is passed over,
-and the branch stays owed unless it stands at the recorded commit or a release
-that writes the file reads the branch again. That meets an item dropped here,
-reopened and dropped again with v0.19.2 as much as an id used again. The file
-gains one entry for each item id and branch name that have had a commit
-recorded; another capitalisation shares that entry. Its only limit is the 64
-MiB read cap, which several hundred thousand entries reach. From there a write
-that would add to it is refused and changes nothing, and a write that adds
-nothing goes through. Where the file and the list disagree the file's commit
-stays, so a newer one in the list does not take over. abcd asks git for a
-branch's commit in two cases: the change drops the item, or it gives the item
-a branch it lacked until then. No other change fills in a missing tip, so such
-a branch remains owed work until abcd reads it in one of those two ways. The
-strict decoder treats two keys as a duplicate when only their capitals differ.
-So when the item still lists a branch with a recorded tip, another
-capitalisation of its name is given none, and the first keeps its tip. If
-neither spelling had a tip recorded, neither gets one, and both stay owed. A
-commit read under a new spelling takes the old entry's place before the list
-is saved. A writer killed there leaves the branch owed where the saved list
-still has the old spelling; where an earlier change had already respelt it and
-left the item dropped, the new commit applies at once. A read passes over a
-list's tip for a branch the file holds under another spelling. Respelling a
-recorded branch in one change other than a drop keeps the old entry. Put the
-recorded spelling back in the same way and the commit from the drop applies
-once more, for as long as the branch points at it. Before writing anything, a
-write checks its own encoded tips the way a read would: size limit, strict
-decoding and schema. A tips' file that fails its checks leaves the list
-readable with no tip at all, one the list itself still holds included. That
-one can be the later of the two, since v0.19.2 writes a tip into the list
-without a drop, so where the file holds the tip of the real drop, using the
-list's would retire the commits made since. The tips are taken from disk
-before the list and scanned for secrets after it, so a scanner run that fails
-on them does not hide the list. Where there is a list, the reader's reason
-says the file was passed over, and a terminal listing, an item shown and a
-session start say it in one line; with no list yet they say nothing of it. A
+file already has a commit for that id and branch, nothing uses the one in the
+item: the branch is still owed work, except while its tip is the recorded
+commit or once it has been looked up anew by a release able to write that file.
+That meets an item dropped here, reopened and dropped again with v0.19.2 as
+much as an id used again. The file gains one entry for each item id and branch
+name that have had a commit recorded; another capitalisation shares that entry.
+Its only limit is the 64 MiB read cap, which several hundred thousand entries
+reach. From there a write that would add to it is refused and changes nothing,
+and a write that adds nothing goes through. Where the file and the list
+disagree the file's commit stays, so a newer one in the list does not take
+over. abcd asks git for a branch's commit in two cases: the change drops the
+item, or it gives the item a branch it lacked until then. No other change fills
+in a missing tip, so such a branch remains owed work until abcd reads it in one
+of those two ways. The strict decoder treats two keys as a duplicate when only
+their capitals differ. So when the item still lists a branch with a recorded
+tip, another capitalisation of its name is given none, and the first keeps its
+tip. If neither spelling had a tip recorded, neither gets one, and both stay
+owed. Reading a commit under a fresh spelling swaps out the former entry, and
+the tips' file goes to disk with that swap ahead of the list. Should the
+process die between those two saves, the branch is owed work if the saved list
+spells it as before; if instead an earlier change had already saved the new
+spelling and kept the item in state dropped, the commit just read is in force
+at once. A read passes over a list's tip for a branch the file holds under
+another spelling. Respelling a recorded branch in one change other than a drop
+keeps the old entry. Put the recorded spelling back in the same way and the
+commit from the drop applies once more, for as long as the branch points at it.
+Before writing anything, a write checks its own encoded tips the way a read
+would: size limit, strict decoding and schema. A tips' file that fails its
+checks leaves the list readable with no tip at all, one the list itself still
+holds included. That one can be the later of the two, since v0.19.2 writes a
+tip into the list without a drop, so where the file holds the tip of the real
+drop, using the list's would retire the commits made since. The tips are taken
+from disk before the list and scanned for secrets after it, so a scanner run
+that fails on them does not hide the list. If a list exists, the reason the
+reader gives notes that it left the tips' file out, and one line about that
+appears in a terminal listing, on an item shown and at session start; before
+there is any list, none of these mentions it. A
 stop check that reads the list notes it too, since no branch is then retired:
 the note goes with the reading's other notes into the text for owed work. A
 write refuses with `checklist/unreadable`, its refusal carrying the reason,
