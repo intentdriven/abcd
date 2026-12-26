@@ -16,7 +16,7 @@ import (
 // the drop tips' file (iss-2612241552008275).
 
 // TestChecklistSaysAtTheTerminalThatTheTipsFileWasPassedOver: the list reads
-// from checklist.json, so only a line of its own tells anyone.
+// clean, so only a line of its own tells anyone.
 func TestChecklistSaysAtTheTerminalThatTheTipsFileWasPassedOver(t *testing.T) {
 	root := checklistCheckout(t)
 	mustChecklist(t, "add", "Build the verbs")
