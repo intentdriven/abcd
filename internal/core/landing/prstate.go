@@ -99,14 +99,17 @@ func (s PRState) Line() string {
 	case PRClosed:
 		return who + ": closed without merging"
 	case PRQueued:
-		l := who + ": queued in the merge queue"
+		l, act := who+": queued in the merge queue", ""
+		if s.QueueState == "UNMERGEABLE" {
+			l, act = who+": stuck in the merge queue", "; dequeue it, then put it back in the merge queue"
+		}
 		if s.QueueState != "" {
 			l += ", " + s.QueueState
 		}
 		if s.Position > 0 {
 			l += ", position " + strconv.Itoa(s.Position)
 		}
-		return l
+		return l + act
 	case PRArmed:
 		if s.ArmedAt != "" {
 			return who + ": armed for auto-merge since " + s.ArmedAt + ", not yet in the merge queue"
