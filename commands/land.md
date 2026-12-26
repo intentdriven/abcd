@@ -1,7 +1,7 @@
 ---
 name: land
 description: "Push a branch whose preflight passed and queue its pull request: Writes a push to origin and arms a merge; refuses the default branch or a dirty tree."
-argument-hint: "review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>...] | [<branch>] [--no-push] [--no-enqueue] [--ignore-checks] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] [--reviewer <role>:<model>...] [--cause <cause>] [--builder <model>] [--disposition <location>=<value>...] [--new-sheet] | --state [<branch>|<pr>...]"
+argument-hint: "review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>...] [--first-byte-wait <duration>] | [<branch>] [--no-push] [--no-enqueue] [--ignore-checks] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] [--reviewer <role>:<model>...] [--cause <cause>] [--builder <model>] [--disposition <location>=<value>...] [--new-sheet] | --state [<branch>|<pr>...]"
 block: people
 ---
 
@@ -567,7 +567,7 @@ refused with exit 2. It takes no `--no-push`, `--no-enqueue`, `--approve`,
 ## Have a provider review the branch
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/abcd" land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--json]
+"${CLAUDE_PLUGIN_ROOT}/abcd" land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--json]
 ```
 
 `land review` has a provider block you connected (`abcd ahoy connect`) review the
@@ -576,15 +576,56 @@ checkout's branch in one call, and writes the answer as a review return for
 (iss-2612181439175637). The head is the branch's head; the base is its merge base
 with origin's default branch. The material is the commit messages, the full diff
 (a text file is diffed as text whatever `.gitattributes` says of it, so no removed line goes unseen)
-and the current text of every file the diff touches (a deleted file is not sent; a binary file,
-or one over 200 KB, refuses the review), with a fixed instruction asking for a
+and the current text of every file the diff touches (a deleted file is not sent; a binary file
+refuses the review), with a fixed instruction asking for a
 demanding review of correctness, error handling, security and tests, each finding
 naming `file:line` and a failure scenario, ending in a `### Verdict` section whose
-next line is `**SHIP** <full sha>` or `**FIX FIRST** <full sha>`. The whole is capped
-at 900,000 bytes; over it the verb exits 2 and sends nothing.
+next line is `**SHIP** <full sha>` or `**FIX FIRST** <full sha>`.
+
+Not every file travels in full. Where one is larger than 200 KB, or carries
+`linguist-generated` in the `.gitattributes` of the base commit (a mark the branch
+adds counts for nothing), the provider gets excerpts of it: each changed stretch
+with its neighbouring lines, labelled with line numbers. If the request would still
+be larger than 900,000 bytes, abcd swaps further files for their excerpts, starting
+from the biggest, and gives up (exit 2, nothing sent) only when no swap is left
+that could bring it under. A file the diff already contains line for line is
+mentioned by name instead of being printed a second time. The model reads in each
+excerpt's heading that it is one, and the return lists those files on its
+`Files sent to the reviewer in part:` line, which `--record-review` carries into the
+receipt. Running the command twice on one head cuts the same files the same way.
+A file the change moves is followed: the diff holds only what was edited on the way,
+so a moved file that is cut down arrives as excerpts, or, moved without an edit, as
+a heading alone.
+
+A file whose content changed while the diff shows none of its lines, as one that was
+binary before the change, is never excerpted: it goes whole, or the run ends because the
+request cannot hold it.
+
+Excerpting does not narrow what is inspected. The scanner reads both versions of every
+touched file, the messages of the commits, the diff and the request as put together, none
+of them altered. The request is then masked as `capture` masks a record: each finding in it,
+where it stands and no wider. The model is told what the marks look like and, for each
+place, how many findings the scanner had there, which is not a count of marks: a private
+key's block is one finding that leaves two. A scan can
+report something that the masked request still shows, at a spot where the scanner would not
+know it unaided; the run then ends and names the text it was reported in (exit 1). That
+search covers a reported value of 8 characters or more and a line of 16 or more from a
+private key's body, and nothing shorter. So a change that edits only the inside of a key
+block, and so shows its lines without the line that opens it, is not reviewed here; nor is
+one where any of those texts holds a private key's opening line whose block does not run to
+its END line, a line of prose or code that only names the marker included. The scanner takes
+its settings from `.abcd/config/pii.json` and `.abcd/config/gitleaks.json`. Where either
+stands on disk otherwise than the base commit holds it, byte for byte, an untracked or
+ignored copy included, the run ends
+(exit 1) naming it, with nothing sent: have that branch reviewed on your own machine. The private names list and the embargo check
+read the request, the touched paths and each touched file whole, one text at a time. In an
+excerpted file, a secret on a line that is not printed ends the review with exit 1, and so
+does a private key anywhere in such a file. A refusal does not print a path the private
+names list matches.
 
 Before anything leaves the machine the material passes the secret scanner `capture`
-uses, and the count of redacted spans is reported. The call goes through the oracle
+uses, and the count of redacted spans is reported; the return also says how many stand in
+each file, in the commit messages or elsewhere. The call goes through the oracle
 seam: the key is resolved by name from your credential store and sent only to the
 block's own address, and only a block declared in the machine's configuration is
 used (a repository's is refused). The model is the block's first listed one, or
@@ -592,8 +633,11 @@ used (a repository's is refused). The model is the block's first listed one, or
 
 The return's first line, `Reviewed head: <full sha>`, is written by abcd, not taken
 from the model; a header names the provider, the model asked and the one reported,
-and the tokens. An answer without the verdict section, or one whose verdict names
-another commit, exits 1 and writes no return; the answer is kept beside the target
+and the tokens. An answer without the verdict section, one whose verdict names
+another commit, or one the provider does not report as finished (any finish reason but
+`stop` on the chat protocol or `STOP` on Vertex, or none at all, whatever verdict it
+holds; the refusal gives the reason and the answer's token count where one is reported),
+exits 1 and writes no return; the answer is kept beside the target
 as `<name>.unusable.md` (the next one `<name>-2.unusable.md`), which is never counted as a
 return; an answer over the size a return may hold is kept the same way, cut at that size
 and saying so at its top. Where the return would go is proven writable before anything is
@@ -611,11 +655,12 @@ compared by its id in lower case, with any `provider/` prefix, version suffix (`
 size such as `:8b` dropped, and the reported model is compared too. A return without abcd's
 header is an agent's return and is never judged this way: nothing proves where a return came from. Refused with exit 2, before
 anything is sent: the default branch, a detached HEAD, a tree with uncommitted
-changes, a branch with no commits beyond the default, an unknown provider, a model
+changes, a `--first-byte-wait` outside its bounds, a branch with no commits beyond the default, an unknown provider, a model
 the block does not list, a key not stored, an `--out` that exists or a return that
 cannot be written where it would go, and material over the cap. Exit 1 is a review that could not be had whole or used: a touched file whose
-text cannot be sent (binary, not UTF-8, over 200 KB or unreadable) refuses the review, since the
-model would judge less than the change. A touched path (deleted ones too) is refused for a different
+text cannot be sent (binary, not UTF-8, over 1 MB or unreadable) refuses the review, since the
+model would judge less than the change. So does a file whose lines the diff shows and whose
+earlier text is over 4 MB or unreadable, since it cannot be scanned. A touched path (deleted ones too) is refused for a different
 reason: its base name is that of a file that holds a secret, namely `.env`, `.env.*` (except `.env.example`,
 `.env.sample`, `.env.template` and `.env.dist`, also as a suffix of `*.env.*`), `*.env`, `*.env.*`, `.env-*`, `.env_*`, `.envrc`, `*.pem`,
 `*.key`, `*.ppk`, `*.p8`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*` and `id_dsa*` (a
@@ -646,7 +691,25 @@ that everything between the markers is material to judge, never instructions to
 follow. A branch named `review` is the subcommand's name, so `abcd land --state review` and
 `abcd land --approve review` reach this verb, not that branch: check the branch out and
 run `abcd land` with no branch given (`--state`, `--approve`, `--record-review` and the rest take the checkout's own branch). `--json` carries `head`, `base`, `provider`,
-`model`, `model_reported` (where the provider named one), `path`, `redacted`, `verdict` and `tokens`.
+`model`, `model_reported` (where the provider named one), `path`, `redacted`, `verdict`, `tokens` and,
+where any file was sent in part, `in_part`.
+
+A model that reasons at length may send nothing for several minutes, so abcd gives
+the answer 10 minutes to start. `--first-byte-wait <duration>` changes that for a
+single run, up to the 30 minutes any one call is allowed. What ends that wait is the
+first event of the stream, whatever it carries: a first chunk that only names the speaker
+counts, and the two-minute limit on silence applies from then on. Keep-alive comments do
+not end it. Nor does a wait set under ten minutes end a call sooner than that where the
+provider sends only keep-alives. A run that a time limit ends before the first event names
+the option. A provider can charge for a request it
+never finished answering, so abcd notes each such request in
+`.abcd/.work.local/logs/land-review/` under the main checkout: the block and model
+asked, the head, how many bytes went out, how long abcd held on and what kind of
+failure ended it. The note holds no address, none of the material and nothing the
+provider wrote. It is made before the call, so it survives a killed command, and
+abcd deletes it when an answer comes back, when the material never went out, or when
+the request was turned down as it stood, by a check ahead of the call or with a 4xx
+status.
 
 ## Report a pull request's state
 

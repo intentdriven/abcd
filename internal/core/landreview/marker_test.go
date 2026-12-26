@@ -56,10 +56,11 @@ func TestAFileHoldingTheRunsTokenIsRefused(t *testing.T) {
 func TestEverySectionMarkerCarriesTheToken(t *testing.T) {
 	const tok = "tok0123456789abcdef"
 	root, base, head := markerRepo(t, "plain\n")
-	got, err := assemble(context.Background(), root, base, head, tok)
+	m, err := assemble(context.Background(), root, base, head, tok)
 	if err != nil {
 		t.Fatal(err)
 	}
+	got := m.sent
 	for _, ln := range strings.Split(got, "\n") {
 		if strings.HasPrefix(ln, "=== ") && !strings.HasPrefix(ln, "=== "+tok+" ") {
 			t.Errorf("a marker without the token: %q", ln)

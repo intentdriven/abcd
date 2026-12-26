@@ -4262,6 +4262,13 @@
           "hidden": false
         },
         {
+          "name": "first-byte-wait",
+          "shorthand": "",
+          "type": "duration",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "model",
           "shorthand": "",
           "type": "string",
