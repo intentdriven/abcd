@@ -330,23 +330,23 @@ func countedWork(t *testing.T, reg Registry, line string) int {
 // TestReadingANestedValueCostsWhatItsLengthDoes: reading a line is linear in
 // how deep its `${…}`, `$(…)` and backticks nest, not in the square of it.
 // The count of work decides: the same line four times as deep, up to about
-// 60 KB, counts at most 4.5 times as much (linear is 4, a square 16). The
-// clock is kept only for a cost nobody counts: the two depths are timed in
+// 60 KB, counts at most 4.5 times as much (linear is 4, a square 16). Time
+// is checked too, for work that has no tally: the two depths are timed in
 // turn, three to seven rounds, each at its fastest (fastestInTurn), and the
-// deeper may take at most fourteen times as long plus 10ms, so an uncounted
-// cost in the square of the depth reaches it only where it is over five times
-// the linear one at the shallow depth.
+// deeper may take at most fourteen times as long plus 10ms, so untallied work
+// that grows as the square of the depth passes that limit only once it is
+// over five times the linear work at the shallow depth.
 //
 // Measured 2026-12-26 without the race detector, on 16 cores at load 19: all
 // five shapes counted 4.00 times as much (150,140 to 810,088 units shallow), and
 // took 3.9 to 4.1 times as long (25 to 162ms at the shallow depth, 98 to
 // 665ms at the deep one). The count does not move with the machine, so 4.5
 // sits just over linear: it fails a square term over a twenty-third of the
-// linear one at the shallow depth. A line read again from each `$(` counted 15.75 times as much,
-// and a nested value's close read again at every level 15.96 times. The clock
-// does move with the machine: a sound guard has been seen at 9.7
-// times on a hosted macOS runner, so its factor is fourteen, over that and
-// still under the sixteen of a square.
+// linear one at the shallow depth. A line read again from each `$(` counted
+// 15.75 times as much, and a nested value's close read again at every level
+// 15.96 times. Time does move with the machine: a sound guard has been seen
+// at 9.7 times on a hosted macOS runner, so the factor on time is fourteen,
+// over that and still under the sixteen of a square.
 func TestReadingANestedValueCostsWhatItsLengthDoes(t *testing.T) {
 	reg, _, _ := labWithState(t)
 	shapes := []struct {
@@ -398,19 +398,19 @@ func TestReadingANestedValueCostsWhatItsLengthDoes(t *testing.T) {
 // cd, and the names its readings visit share one budget: 1,500 cds over a
 // value of 1,000 names (18 KB) and 4,500 over 2,000 (51 KB) cost about what
 // the same line without `pwd` does. The count of work decides: the line with
-// `pwd` counts at most twice what the line without it does. The clock is kept
-// only for a cost nobody counts: the two are timed in turn, three to five
-// rounds, each at its fastest (fastestInTurn), and the line with `pwd` may
-// take at most eight times as long plus a second.
+// `pwd` counts at most twice what the line without it does. Time is checked
+// too, for work that has no tally: the two lines are timed in turn, three to
+// five rounds, each at its fastest (fastestInTurn), and the line with `pwd`
+// may take at most eight times as long plus a second.
 //
 // Measured 2026-12-26 without the race detector, on 16 cores at load 19: with
 // `pwd` the lines counted 701,497 and 1,151,497 units against 695,992 and
 // 1,137,992 without, 1.01 times, and took 117ms and 271ms against 112ms and
 // 240ms. A count of twice leaves the line with `pwd` room for as much work
 // again, and the line's values read once per cd counted 12.6 times as much on
-// the smaller pair. The clock's limit is
-// wide, seven times over the measured times and a second more, because it
-// only watches for a cost the count does not see.
+// the smaller pair. The time limit is loose on purpose, seven times what was
+// measured and a second more: work without a tally is all it is there to
+// catch.
 func TestManyCdsOverOneWideValueReadItOnce(t *testing.T) {
 	reg := worktreeInStore(t)
 	shape := func(names, cds int, pwd bool) string {
@@ -508,18 +508,18 @@ func TestAnUnquotedNameCdIsReadAsItsValueOrTheHomeDirectory(t *testing.T) {
 // of unquoted-name cds near the length the guard reads costs about what the
 // same line with each operand quoted does. The count of work decides: 9,000
 // unquoted-name cds count at most twice what 7,000 quoted ones do, where a
-// reading of the whole line per cd counts many times as much. The clock is
-// kept only for a cost nobody counts: the two lines are timed in turn, three
-// to five rounds, each at its fastest (fastestInTurn), and the unquoted line
-// may take at most eight times as long plus half a second.
+// reading of the whole line per cd counts many times as much. Time is checked
+// too, for work that has no tally: the two lines are timed in turn, three to
+// five rounds, each at its fastest (fastestInTurn), and the unquoted line may
+// take at most eight times as long plus half a second.
 //
 // Measured 2026-12-26 without the race detector, on 16 cores at load 19: the
 // unquoted line counted 1,125,663 units against 931,663 quoted, 1.21 times,
 // and took 357ms against 286ms. A count of twice is well over the 1.21 that
 // its 2,000 more cds cost, and far under the 175 times counted with the
-// splitting read once per cd. The clock's limit is wide, over six times the
-// measured ratio, because it only
-// watches for a cost the count does not see.
+// splitting read once per cd. The time limit is loose on purpose, over six
+// times the measured ratio and half a second more: work without a tally is
+// all it is there to catch.
 func TestManyUnquotedNameCdsReadTheLineOnce(t *testing.T) {
 	reg, _, _ := labWithState(t)
 	const countBar = 2.0
