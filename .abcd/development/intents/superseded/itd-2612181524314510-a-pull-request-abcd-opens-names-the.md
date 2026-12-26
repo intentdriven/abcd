@@ -2,17 +2,22 @@
 id: itd-2612181524314510
 slug: a-pull-request-abcd-opens-names-the
 spec_id: null
-kind: null
+kind: standalone
 suggested_kind: null
-reclassification_history: []
+reclassification_history:
+  - { date: 2026-12-25, from: standalone, to: superseded, reason: "the block of review figures shows each reviewing model on the pull request, taken from a run's state or a hand landing's review sheet, so no review receipt has to keep it" }
 builds_on: []
 severity: minor
 impact: additive
 origin: researcher-authored
 production_mode: hand-written
+kind_at_supersession: standalone
+superseded_by: itd-2612161516007424
 ---
 
 # A pull request names the models that reviewed it
+
+> **Superseded by itd-2612161516007424** on 2026-12-25: the block of review figures shows each reviewing model on the pull request, taken from a run's state or a hand landing's review sheet, so no review receipt has to keep it
 
 ## Press Release
 

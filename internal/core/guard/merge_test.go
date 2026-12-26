@@ -248,3 +248,55 @@ func TestTheApprovalActIsThePersons(t *testing.T) {
 		}
 	}
 }
+
+// TestArmingPastTheChecksIsThePersons: the flag of `abcd land` that arms
+// whatever the checks say is for the person alone. An agent is refused it in
+// either mode, both by the registry entry for the abcd program and by the
+// guard's own rule for any other program name. Land without the flag passes.
+func TestArmingPastTheChecksIsThePersons(t *testing.T) {
+	for _, human := range []bool{true, false} {
+		reads := 0
+		reg := Defaults().WithMergeMode(modeOf(human, &reads))
+		for _, c := range []struct {
+			cmd   string
+			entry string
+		}{
+			{`abcd land --ignore-checks`, "abcd-land-ignore-checks"},
+			{`abcd land feat/x --ignore-checks`, "abcd-land-ignore-checks"},
+			{`abcd land --no-enqueue --ignore-checks=true`, "abcd-land-ignore-checks"},
+			{`"$CLAUDE_PLUGIN_ROOT"/abcd land --ignore-checks`, "abcd-land-ignore-checks"},
+			{`go run ./cmd/abcd land --ignore-checks`, "abcd-land-ignore-checks"},
+			{`cd cmd/abcd && go run . land --ignore-checks`, ignoreChecksAnyEntryID},
+			{`bin/abcd-darwin-arm64 land --ignore-checks`, ignoreChecksAnyEntryID},
+			{`scripts/abcd.sh land feat/x --ignore-checks`, ignoreChecksAnyEntryID},
+			{`./tool --ignore-checks land`, ignoreChecksAnyEntryID},
+			{`"$B" land --ignore-checks`, ignoreChecksAnyEntryID},
+		} {
+			d, err := reg.Check(c.cmd)
+			// go run of cmd/abcd arrives at a program the walk names abcd,
+			// so the registry entry may refuse it before the guard's own,
+			// and a program a variable names is refused as unknown first.
+			goRunAbcd := strings.Contains(c.cmd, "cmd/abcd") && d.EntryID == "abcd-land-ignore-checks"
+			varProgram := strings.HasPrefix(c.cmd, `"$`) && d.EntryID == unknownProgramEntryID
+			if err != nil || d.Verdict != VerdictBlock || (d.EntryID != c.entry && !goRunAbcd && !varProgram) {
+				t.Errorf("human %v: Check(%q) = %q via %q, %v; want a block via %q", human, c.cmd, d.Verdict, d.EntryID, err, c.entry)
+			}
+		}
+		for _, cmd := range []string{
+			`abcd land`,
+			`abcd land --no-enqueue`,
+			`abcd land feat/x --no-push`,
+			`go run ./cmd/abcd land`,
+			`bin/abcd-darwin-arm64 land`,
+			`bin/abcd-darwin-arm64 land --ignore-checks=false`,
+			`abcd capture "an agent ran abcd land --ignore-checks"`,
+			`go run ./cmd/abcd capture "abcd land --ignore-checks"`,
+			`bin/abcd-darwin-arm64 capture "land --ignore-checks"`,
+			`grep -rn 'land --ignore-checks' commands`,
+		} {
+			if d, err := reg.Check(cmd); err != nil || d.Verdict == VerdictBlock {
+				t.Errorf("human %v: Check(%q) = %+v, %v; want it allowed", human, cmd, d, err)
+			}
+		}
+	}
+}

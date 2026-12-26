@@ -2,7 +2,7 @@
 schema_version: 1
 id: "iss-2611251828588773"
 slug: "technical-ask-in-prose-escapes-the-auto"
-severity: "minor"
+severity: "major"
 category: "lapse"
 source: "user-observation"
 found_during: "manual build of 25 November, logged as a test of what abcd relies on"
@@ -14,3 +14,7 @@ remedy: "Under auto, hold what a session asks of the person in prose to the same
 ---
 
 With facilitator.mode set to auto, a session handed the person a technical reading all the same: on 2026-11-25 it listed three things to rule on in prose, one of them a file of security notes on code for them to read. The question check in the guard sees the host question tool alone, so a technical question put in prose meets no check.
+
+## Raised to major, 25 December 2026
+
+A second case, under auto. Six items reached the person as running text: two GitHub settings and corrections to four notices already published. First came instructions with links, later a question asking them to agree. When they asked why, a session carried out every one of the six within minutes, though they had lain for one to two days. Why they reached the person at all is the subject of iss-2612251255387489.

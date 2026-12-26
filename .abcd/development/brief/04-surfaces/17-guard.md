@@ -177,7 +177,7 @@ title is hidden from the line and the body was read whole,
 iss-2612152303037818), the warn
 `forge-text-comment` (an HTML comment in a pull request's body, which the
 rendered page hides and every gate reads, iss-2612052215175468), and the merge rule below
-(all but its `abcd-land-approve` entry), are enforced but not listed; the scripts the guard reads, the variable-built `bash -c` or `sh -c`
+(all but its `abcd-land-approve` and `abcd-land-ignore-checks` entries), are enforced but not listed; the scripts the guard reads, the variable-built `bash -c` or `sh -c`
 script that deletes, which the guard refuses as `shell-c-variable-delete`
 (iss-2610161612200864), and a shape the host's own command checker cannot read,
 which it refuses as `host-unreadable-shape` (iss-2612010917136757, below), are
@@ -387,7 +387,17 @@ flag, in either order, as the command parser reads them),
 not what the program is called, so `go run .`, a cross-compiled build, a
 wrapper script and a renamed copy are all refused (`go run ./cmd/abcd` is read
 as abcd, and the entry refuses it). A flag word a
-substitution prints is not read. The person's other acts are refused under any
+substitution prints is not read.
+
+The land verb's flag for merging while a check is unfinished, has failed or
+cannot be read ([`38-land.md`](38-land.md)) is refused to an agent in every mode
+too. Where no required check stops it, the forge goes ahead and merges, so only a
+person may make that choice. Run through the binary it is
+refused by the registry entry `abcd-land-ignore-checks`, which the `SHELL`
+domain lists, and under any other program name in code as
+`abcd-land-ignore-checks-any-program`, the words read as for the approval act.
+
+The person's other acts are refused under any
 program name the same way: allowing one delete (`abcd-guard-allow-any-program`),
 flipping a sources ledger line (`abcd-source-ledger-flip-any-program`, and
 `abcd-source-ledger-flip-retired-any-program` in the retired spelling), setting

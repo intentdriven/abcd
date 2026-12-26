@@ -17,3 +17,11 @@ A reviewer's answer reaches the session as a message from the host, while land -
 ## Figures 2026-12-23, second round
 
 The same need outside reviews: to keep three sub-agent reports as lab evidence, one session pulled each out of its transcript with a script written by hand (three scripts in one lab, measured). A command that saves any finished sub-agent's final message to a named file would serve both.
+
+## Figures 2026-12-25
+
+On 25 December five sessions of one account each named saving a reviewer's return, by script or by hand, among the things done by hand (reported).
+
+## Note, 25 December 2026, twenty-third round
+
+Where the coordinating session types a short file for each verdict instead of saving the reviewer's answer, the receipt holds the coordinator's summary and nothing shows the difference (four such files in three hours, reported). The review of a plan has the same hand step: a script of one session writes an agent's last message to a file. Asked for as well: the file is written by the reviewer itself or taken from its own transcript, and the receipt says which.

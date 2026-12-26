@@ -131,7 +131,10 @@ with exit **3** and nothing written in a main checkout two or more live sessions
 started in, and the refusal names the worktree store (iss-2610240859590333), and
 so they do in any main checkout an agent's session runs them in (an agent host's
 session marker or a stage of a run set), whatever the count, the refusal naming
-the command that makes a worktree (iss-2612111035265445).
+the command that makes a worktree (iss-2612111035265445). Nor will a linked
+worktree do where git ignores what would be written: the write is refused there
+as well, and the message says what a person can still do, if anything
+([`06-capture.md`](06-capture.md)).
 
 ## Listing the decisions
 

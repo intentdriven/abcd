@@ -164,3 +164,20 @@ StatusCheckRollup.contexts last Int
 StatusContext.avatarUrl size Int default
 StatusContext.isRequired pullRequestId ID
 StatusContext.isRequired pullRequestNumber Int
+Repository.object oid GitObjectID
+Repository.object expression String
+Commit.checkSuites after String
+Commit.checkSuites before String
+Commit.checkSuites first Int
+Commit.checkSuites last Int
+Commit.checkSuites filterBy CheckSuiteFilter
+CheckSuite.checkRuns after String
+CheckSuite.checkRuns before String
+CheckSuite.checkRuns first Int
+CheckSuite.checkRuns last Int
+CheckSuite.checkRuns filterBy CheckRunFilter
+Ref.rules after String
+Ref.rules before String
+Ref.rules first Int
+Ref.rules last Int
+Ref.rules orderBy RepositoryRuleOrder
