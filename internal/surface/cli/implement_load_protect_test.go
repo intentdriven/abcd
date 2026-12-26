@@ -30,6 +30,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/writewall"
@@ -174,7 +175,7 @@ func TestTheGateProtectsItsCommandWhereTheRepositoryAsks(t *testing.T) {
 // protectOff writes the person's own protect.off into the fixture's home.
 func protectOff(t *testing.T, home string) {
 	t.Helper()
-	dir := filepath.Join(home, ".abcd.noindex")
+	dir := abcdhome.Path(home)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

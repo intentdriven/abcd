@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"time"
 )
 
@@ -84,15 +86,15 @@ func TestTheListNamesEachPathUnderEveryHome(t *testing.T) {
 	}
 	for _, home := range []string{first, second} {
 		wantAll(t, "files", files, filepath.Join(home, ".gitconfig"), filepath.Join(home, ".npmrc"),
-			filepath.Join(home, ".abcd.noindex", "config.json"), filepath.Join(home, ".abcd.noindex", "credentials.json"))
+			abcdhome.Path(home, "config.json"), abcdhome.Path(home, "credentials.json"))
 		wantAll(t, "folders", folders, filepath.Join(home, ".ssh"), filepath.Join(home, ".config", "git"),
-			filepath.Join(home, ".abcd.noindex", "transcripts"))
+			abcdhome.Path(home, "transcripts"))
 		wantAll(t, "personal folders", personal, filepath.Join(home, "Documents"), filepath.Join(home, "Library", "Mail"))
 	}
 	wantAll(t, "folders", folders, filepath.Join(moved, "xdg", "git"))
 	wantAll(t, "files", files, filepath.Join(moved, "goenv"))
 	for _, l := range list {
-		if l.Path == first || l.Path == filepath.Join(first, ".abcd.noindex") {
+		if l.Path == first || l.Path == abcdhome.Path(first) {
 			t.Errorf("%s is listed whole, which would refuse what a run writes", l.Path)
 		}
 	}

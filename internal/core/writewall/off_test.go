@@ -2,8 +2,9 @@ package writewall
 
 import (
 	"errors"
-	"path/filepath"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
 )
 
 func TestOnlyThePersonsOwnSettingTurnsProtectionOff(t *testing.T) {
@@ -24,9 +25,9 @@ func TestOnlyThePersonsOwnSettingTurnsProtectionOff(t *testing.T) {
 			accountIs(t, home, nil)
 			other := standIn(t)
 			t.Setenv("HOME", other)
-			put(t, filepath.Join(other, ".abcd.noindex", "config.json"), `{"protect":{"off":true}}`)
+			put(t, abcdhome.Path(other, "config.json"), `{"protect":{"off":true}}`)
 			if c.config != "" {
-				put(t, filepath.Join(home, ".abcd.noindex", "config.json"), c.config)
+				put(t, abcdhome.Path(home, "config.json"), c.config)
 			}
 			off, note := Off()
 			if off != c.off || (note != "") != c.noted {

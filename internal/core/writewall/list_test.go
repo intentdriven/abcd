@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
 )
 
 // leftOutOfTheList is each name the record gives abcd's home that the list
@@ -96,7 +98,7 @@ func between(t *testing.T, rel, start, end string) string {
 // named above with why it is not, so the list cannot fall behind in silence.
 func TestEveryNameTheRecordGivesAbcdsHomeIsListedOrLeftOut(t *testing.T) {
 	trusted := between(t, "05-internals/03-configuration.md",
-		"**A symlinked `~/.abcd.noindex` hosts nothing abcd trusts.**", "is refused when")
+		"**A symlinked `"+abcdhome.Display()+"` hosts nothing abcd trusts.**", "is refused when")
 	_, trusted, found := strings.Cut(trusted, "—")
 	if !found {
 		t.Fatal("the paragraph's list of files was not found")
@@ -156,7 +158,7 @@ func listedByKind(r Request) (files, folders []string) {
 func TestTheListHoldsWhatThePersonChoseAndWhatAbcdRuns(t *testing.T) {
 	home := standIn(t)
 	files, folders := listedByKind(Request{Homes: []string{home}})
-	own := func(name string) string { return filepath.Join(home, ".abcd.noindex", name) }
+	own := func(name string) string { return abcdhome.Path(home, name) }
 	for _, name := range []string{"oracle-routing.json", "statusline.json", "shared-folder.json", "needs.json",
 		"path-entry", "cache-attestation", "release-mark", "release-held", "tools.json", "shell-path.json",
 		"stop.json", "stop-log.jsonl"} {
@@ -208,7 +210,7 @@ func TestTheListFollowsEveryVariableThatMovesAListedPath(t *testing.T) {
 // that is there is listed, under whatever key, and nothing beside it is.
 func TestTheListHoldsEachEmbargoStore(t *testing.T) {
 	home := standIn(t)
-	worktrees := filepath.Join(home, ".abcd.noindex", "worktrees")
+	worktrees := abcdhome.Path(home, "worktrees")
 	at := func(leaf ...string) string { return filepath.Join(append([]string{worktrees}, leaf...)...) }
 	mkdir(t, at("one", "embargo"))
 	mkdir(t, at("two", "embargo"))
@@ -234,7 +236,7 @@ func TestAWorktreeStoreThatCannotBeListedIsSaid(t *testing.T) {
 		t.Skip("root lists a folder whatever its mode")
 	}
 	home := standIn(t)
-	worktrees := filepath.Join(home, ".abcd.noindex", "worktrees")
+	worktrees := abcdhome.Path(home, "worktrees")
 	mkdir(t, worktrees)
 	if err := os.Chmod(worktrees, 0); err != nil {
 		t.Fatal(err)
@@ -295,10 +297,10 @@ func TestTheCommandPageGivesTheListNameByName(t *testing.T) {
 	}
 	for start, want := range map[string][]string{
 		"\n- Files: ": listedFiles,
-		"\n- Folders, with everything below them: ":          listedFolders,
-		"\n- Your own folders, with everything below them: ": listedPersonal,
-		"\n- Files in abcd's own folder, `.abcd.noindex/`: ": abcdFiles,
-		"\n- Folders in it: ":                                abcdFolders,
+		"\n- Folders, with everything below them: ":                   listedFolders,
+		"\n- Your own folders, with everything below them: ":          listedPersonal,
+		"\n- Files in abcd's own folder, `" + abcdhome.Rel() + "/`: ": abcdFiles,
+		"\n- Folders in it: ":                                         abcdFolders,
 	} {
 		_, rest, found := strings.Cut(string(raw), start)
 		if !found {
