@@ -653,13 +653,17 @@ and the exit status are the command's. Linux has none yet. The list is fixed and
 abcd's own. It holds the settings files and folders of the tools a developer's
 computer carries, the person's own folders (the run's checkout and git folder let
 through inside them), and, in abcd's own folder, by name, what the person chose
-and what abcd reads to decide what it trusts or runs. What abcd writes as it
-works there is left writable, its records of its own work included, and a test
-holds every name the record gives that folder to one side or the other. The
+and what abcd trusts or runs. What abcd writes as it works there is left
+writable, some of which it reads back to decide what to do next, and its records
+of its own work included; a test holds every name the record gives that folder
+to one side or the other. The command page gives the list name by name, held to
+the code's by a test. The
 variables that move a listed path are followed where the run has them, the XDG
 settings and data folders, zsh's, git's, Go's and each listed tool's own among
 them; a file moved any other way is not covered. A file git includes only under
-a condition is read on its own, so that what it names is listed too. Paths are
+a condition is read on its own, so that what it names is listed too. Both of
+git's global files are read, and of the settings that name a path only the keys
+the command page gives are followed. Paths are
 resolved as far as they exist, a link refused both as itself and as what it leads
 to, and every folder above a listed path kept from a rename or a removal. A
 device and a folder holding a home, or leading to one, are never refused: the
@@ -677,10 +681,15 @@ recipe asks a gate of its own to run another target before the wall run as they
 are and say so. A gate started where the environment does not ask protects
 nothing and says nothing, since it reads no repository for the request. A flag of
 the gate's switches the protection off for one run, around that gate's own
-command alone. The person's `protect.off`, read from the machine layer under the
+command alone. A target
+is left alone where any rule of it asks a gate of its own, since the Makefile is
+read without its conditions. A trial that runs out of time ends the gate with
+the line a drive reads as a gate giving up, not as a failing check. The person's
+`protect.off`, read from the machine layer under the
 account's own home alone, switches it off on their computer. The release cut then
 refuses only where the environment it is started in asks for the protection, as a
-repository's own script sets it; an installed abcd started by hand does not.
+repository's own script sets it; an installed abcd started by hand does not. It
+goes on where only part of the list is protected.
 
 The preflight proves the protection from inside the tree it runs in, first among
 its stages after their load check (`cmd/write-proof`, iss-2612241040255608). Two
@@ -693,12 +702,17 @@ its own in each listed folder, counts only the system's own refusal, and stops a
 the first write that gets through, so it is safe where nothing refuses it. A
 proof killed between making its file and taking it away leaves that empty file.
 It says which paths it could not try, a missing file among them, and does not
-pass over a list it could not read whole. Each run has a record of its own, named
+pass over a list it could not read whole. A try that fails for a reason other
+than a refusal shows nothing about its path, so the run is not recorded as
+proven. Each run has a record of its own, named
 as its clock is, and a full receipt needs it: `protection proven`, `protection
-partial` where a listed folder was left off for holding a home,
-`protection unprotected`, nothing on a system with no wall, and none is minted
+partial` where a listed folder was left off for holding a home or a try failed
+for another reason, `protection unprotected`, nothing on a system with no wall, and none is minted
 for a preflight left unprotected for that run. The proof removes an earlier
-record at the path it is given and no other file.
+record at the path it is given and no other file. The test stages read the
+record too: Go's test cache keys nothing on whether a test ran under the
+protection, so a run recorded as proven, or partly so, puts a timeout of its own
+in the key and reuses only results of a run recorded the same.
 
 The tests that use the true sandbox have to start one, and macOS starts none
 inside another, so in the stages, which run under the wall, they can only skip.
@@ -711,13 +725,16 @@ gate's wait, the race gate's wait and one run's bound, and these tests fall
 inside the run. In a run meant to be protected, a test there that cannot start
 the sandbox fails instead of skipping. So a full preflight inside a sandbox the
 gate did not start fails there, unless the person left the run unprotected, when
-those tests need start none.
+those tests need start none. Their stand-in homes are made outside the person's
+home, wherever `TMPDIR` points, since the wall they run under also refuses that
+home whole.
 
 Whether abcd may use macOS's protection for test runs at all is the product
 thinker's question, and it is still open. All of the above waits on the answer:
 it does not land before a yes, and after a no it does not land. Not covered: a
 second hard link a listed file already had, a link standing inside a listed
 folder, a folder or a link put where a listed file's own folder was missing,
+what a program already running outside the run writes when asked,
 writes a system service makes for the command, and everything off the list. Owed: the release run's proof, Linux,
 a settings key for more paths, and `abcd guard try`.
 

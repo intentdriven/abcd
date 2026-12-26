@@ -117,9 +117,9 @@ receipts_rel=".abcd/.work.local/preflight-receipts"
 # it knows the stages checked this exact tree.
 reuse_rel=".abcd/.work.local/preflight-reuse"
 # What cmd/write-proof recorded, one file per run, named as the run's clock is:
-# the commit, and whether the run's write protection was proven, proven with a
-# listed folder left off, off by the person's own setting, skipped, or absent
-# from this system.
+# the commit, and whether the run's write protection was proven, proven of less
+# than the whole list, off by the person's own setting, skipped, or absent from
+# this system.
 protection_rel=".abcd/.work.local/preflight-protection"
 # The clock of each run (iss-2611190439574731; internal/testreuse/clock.go): one
 # file per run, named <start>-<pid> with the run's start in Unix seconds, on which

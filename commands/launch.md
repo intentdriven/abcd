@@ -864,7 +864,9 @@ anything is read or written (exit 2), the dry run included. Tell the person;
 their setting is theirs to change, and no agent writes it. No repository is read
 for the request, so an installed `abcd` started by hand, without the variable,
 does not refuse, and nothing refuses on a system abcd cannot protect (Linux
-among them).
+among them). Only `protect.off` refuses it: a cut goes on where only part of the
+list is protected, as where a listed folder holds the home, and a preflight
+receipt saying `protection partial` does not stop it.
 
 ### 1. Emit the cut (deterministic, writes only its timing line)
 

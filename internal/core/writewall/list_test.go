@@ -236,3 +236,37 @@ func TestAConditionalFileThatCannotBeReadIsSaid(t *testing.T) {
 	}
 	wantAll(t, "files", files, filepath.Join(home, "broken"), filepath.Join(home, "kept"))
 }
+
+// TestTheCommandPageGivesTheListNameByName: a person reads what is protected on
+// the page alone, so it holds each of the list's names, and no other.
+func TestTheCommandPageGivesTheListNameByName(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "commands", "implement.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for start, want := range map[string][]string{
+		"\n- Files: ": listedFiles,
+		"\n- Folders, with everything below them: ":          listedFolders,
+		"\n- Your own folders, with everything below them: ": listedPersonal,
+		"\n- Files in abcd's own folder, `.abcd.noindex/`: ": abcdFiles,
+		"\n- Folders in it: ":                                abcdFolders,
+	} {
+		_, rest, found := strings.Cut(string(raw), start)
+		if !found {
+			t.Errorf("the page has no line %q", strings.TrimSpace(start))
+			continue
+		}
+		// An item runs to the next one, or to the blank line after the last.
+		rest, _, _ = strings.Cut(rest, "\n\n")
+		rest, _, _ = strings.Cut(rest, "\n- ")
+		var given []string
+		for _, m := range regexp.MustCompile("`([^`]+)`").FindAllStringSubmatch(rest, -1) {
+			given = append(given, m[1])
+		}
+		wantSorted := slices.Sorted(slices.Values(want))
+		slices.Sort(given)
+		if !slices.Equal(given, wantSorted) {
+			t.Errorf("%s the page gives\n%q\nand the list holds\n%q", strings.TrimSpace(start), given, wantSorted)
+		}
+	}
+}
