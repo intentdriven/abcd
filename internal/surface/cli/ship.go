@@ -1097,6 +1097,9 @@ func renderCut(w io.Writer, verb string, cut release.Cut) {
 	if cut.TargetsError != "" {
 		fmt.Fprintf(w, "  targeted:   not read — %s\n", wholeField(f, scrubPaths(errors.New(cut.TargetsError))))
 	}
+	for _, u := range cut.ReportsNotRead {
+		fmt.Fprintf(w, "  reports:    %s\n", wholeField(f, "not read — "+u.ID+": "+u.Reason+"; its line acknowledges nobody"))
+	}
 	if cut.FidelityNote != "" {
 		fmt.Fprintf(w, "  docs review: %s\n", wholeField(f, cut.FidelityNote))
 	}

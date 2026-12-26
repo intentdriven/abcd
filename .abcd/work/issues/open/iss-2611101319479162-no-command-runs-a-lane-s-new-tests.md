@@ -36,3 +36,7 @@ On 24 December the claim that every new test had been seen failing first was pro
 ## Note, 24 December 2026, eleventh round
 
 Four builders made the copy of the old code with the new tests by hand on 24 December, one for each branch under way.
+
+## Note, 25 December 2026
+
+Two sessions on 25 December copied the tree and took parts of the change out by script, several times, to show that new tests fail without it, and one account did the same in every fix round (reported). Asked for: one command that runs a named test on a copy with the change's other files taken out and then with them, and says that it fails before and passes after. Test, failing first: a test that passes both ways is refused, and so is one that fails both ways.

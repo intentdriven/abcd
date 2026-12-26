@@ -54,7 +54,14 @@ package landing
 //  8. enqueue (land.enqueue): the open pull request for the branch, armed by
 //     the merge gate (mergeGate), pinned to the head, and confirmed in the
 //     merge queue (PRStateQuery, asked of the repository the forge client
-//     named when origin was checked). Before it arms or toggles, a pull
+//     named when origin was checked). No arming is made before checks.go has
+//     read the pull request's checks. Unless a required check already keeps it
+//     back on the forge, the step stops without arming while a check is
+//     running, not started or failed, while the list is younger than
+//     ChecksSettle, or when the checks are unreadable; only the person's
+//     --ignore-checks goes ahead then. A conflict found by that read is
+//     refused with or without the flag.
+//     Before it arms or toggles, a pull
 //     request whose body names a dependency in a Depends-On line stops
 //     unarmed while one has not merged, and is refused when one is closed,
 //     cannot be resolved, or is on a cycle, or when its wait passes its
@@ -174,6 +181,9 @@ type Options struct {
 	// NoPush and NoEnqueue are --no-push and --no-enqueue.
 	NoPush    bool
 	NoEnqueue bool
+	// IgnoreChecks is --ignore-checks: arm whatever the checks say, naming
+	// each passed over (checksBeforeArming).
+	IgnoreChecks bool
 	// Roots are where land.push and land.enqueue are read: the working
 	// directory's repository layer and the machine layer. The landed branch's
 	// own checkout is read as a repository layer beside them.
@@ -231,8 +241,10 @@ type Result struct {
 	Pushed string `json:"pushed,omitempty"`
 	// Landed is set when the head was already on the default branch, or the
 	// forge lists PR as merged at it.
-	Landed bool   `json:"landed,omitempty"`
-	Steps  []Step `json:"steps"`
+	Landed bool `json:"landed,omitempty"`
+	// PassedOver is what --ignore-checks armed past, each check by name.
+	PassedOver []string `json:"checks_passed_over,omitempty"`
+	Steps      []Step   `json:"steps"`
 	// Notices are lines the landing shows beside its steps, whatever its
 	// outcome: each release dated ahead that the release hold did not count.
 	Notices []string `json:"notices,omitempty"`
@@ -431,7 +443,11 @@ func Land(cwd string, o Options) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	return res, enqueue(&res, o, dir, tracking, origin.repo.NameWithOwner, moved, atHead)
+	var pushedAt time.Time
+	if moved {
+		pushedAt = now()
+	}
+	return res, enqueue(&res, o, dir, tracking, origin.repo.NameWithOwner, moved, atHead, pushedAt)
 }
 
 // branchRepoRoot is the repository layer's root for the landed branch's own
@@ -953,7 +969,9 @@ type openPR struct {
 // prState is what the forge reports of a pull request's way to the merge.
 type prState struct {
 	// ID is the pull request's node id, the dequeue's handle.
-	ID               string `json:"id"`
+	ID string `json:"id"`
+	// State is OPEN, MERGED or CLOSED, "" when the answer has none (unread).
+	State            string `json:"state"`
 	Mergeable        string `json:"mergeable"`
 	MergeStateStatus string `json:"mergeStateStatus"`
 	// IsInMergeQueue is nil, and AutoMergeRequest and MergeQueueEntry empty,
@@ -990,16 +1008,13 @@ type checkRollup struct {
 func (r *checkRollup) newestRequiredPass() (time.Time, bool) {
 	var newest time.Time
 	for _, c := range r.Contexts.Nodes {
-		at := ""
-		switch {
-		case !c.IsRequired:
+		if l := readCheck(c); !l.required || l.kind != checkPassed {
 			continue
-		case c.Context != "" || c.State != "":
-			if c.State == "SUCCESS" {
-				at = c.CreatedAt
-			}
-		case c.Status == "COMPLETED" && passingConclusions[c.Conclusion]:
-			at = c.CompletedAt
+		}
+		// A check run has completedAt, a commit status createdAt.
+		at := c.CompletedAt
+		if c.Context != "" || c.State != "" {
+			at = c.CreatedAt
 		}
 		if t, err := time.Parse(time.RFC3339, at); err == nil && t.After(newest) {
 			newest = t
@@ -1011,21 +1026,19 @@ func (r *checkRollup) newestRequiredPass() (time.Time, bool) {
 // pendingRequiredListed reports whether a required check land read has not
 // finished: a check run not completed, or a commit status pending or expected.
 func (r *checkRollup) pendingRequiredListed() bool {
-	for _, c := range r.Contexts.Nodes {
-		switch {
-		case !c.IsRequired:
-		case c.Context != "" || c.State != "":
-			if c.State == "PENDING" || c.State == "EXPECTED" {
-				return true
-			}
-		case c.Status != "COMPLETED":
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(r.Contexts.Nodes, func(c checkContext) bool {
+		l := readCheck(c)
+		return l.required && l.kind != checkPassed && l.kind != checkFailed
+	})
 }
 
 type checkContext struct {
+	// DatabaseID and CheckSuite are read by ChecksQuery alone.
+	DatabaseID int64 `json:"databaseId"`
+	CheckSuite *struct {
+		DatabaseID  int64        `json:"databaseId"`
+		WorkflowRun *workflowRef `json:"workflowRun"`
+	} `json:"checkSuite"`
 	Name        string `json:"name"`
 	Status      string `json:"status"`
 	Conclusion  string `json:"conclusion"`
@@ -1052,34 +1065,9 @@ func (s prState) heldChecks() []string {
 	}
 	var held []string
 	for _, c := range s.StatusCheckRollup.Contexts.Nodes {
-		if !c.IsRequired {
-			continue
+		if l := readCheck(c); l.required && l.kind != checkPassed {
+			held = append(held, l.label())
 		}
-		name, why := c.Name, ""
-		switch {
-		case c.Context != "" || c.State != "":
-			if name = c.Context; c.State != "SUCCESS" {
-				why = c.State
-			}
-		case c.Status != "COMPLETED":
-			why = c.Status
-		case !passingConclusions[c.Conclusion]:
-			why = c.Conclusion
-			if why == "" {
-				why = "no conclusion"
-			}
-		}
-		if why == "" {
-			continue
-		}
-		name = strings.TrimSpace(termsafe.Sanitize(name))
-		if r := []rune(name); len(r) > maxCheckName {
-			name = string(r[:maxCheckName])
-		}
-		if name == "" {
-			name = "an unnamed check"
-		}
-		held = append(held, name+" ("+strings.ToLower(strings.ReplaceAll(termsafe.Sanitize(why), "_", " "))+")")
 	}
 	return held
 }
@@ -1125,8 +1113,8 @@ func (s prState) ownQueue() bool {
 // that the answer lacks, or that does not parse, "" when the answer is whole:
 // autoMergeRequest, isInMergeQueue and mergeQueueEntry always (null is off
 // for the two object fields, and a null isInMergeQueue is unread),
-// the viewer's login where the pull request is armed or queued, and the node id
-// where it is queued.
+// the viewer's login where the pull request is armed or queued, the node id
+// where it is queued, and the pull request's state.
 func (s prState) unread() string {
 	var a autoMerge
 	var e queueEntry
@@ -1141,6 +1129,8 @@ func (s prState) unread() string {
 		return "viewer login"
 	case s.queued() && s.ID == "":
 		return "id"
+	case s.State == "":
+		return "state"
 	}
 	return ""
 }
@@ -1205,7 +1195,8 @@ const maxListedPRs = 20
 // merge: `gh pr view --json` has no merge-queue field (gh 2.100.0 refuses
 // isInMergeQueue), so the state is read through the forge's API instead.
 //
-// It also reads the pull request's node id (what the dequeue takes), the
+// It also reads the pull request's state (whether the forge merged it), its
+// node id (what the dequeue takes), the
 // viewer's login (whose arming is land's own), who queued it, the review
 // decision, when and by whom the arming was made, and the head's checks with
 // whether this pull request requires each (isRequired takes the pull
@@ -1217,7 +1208,7 @@ const maxListedPRs = 20
 // "exceeds the `first` limit of 100 records"), with whether more follow, and
 // each with the time it finished (completedAt; a status's createdAt), which
 // times the toggle's grace.
-const PRStateQuery = `query($o:String!,$r:String!,$n:Int!){viewer{login} repository(owner:$o,name:$r){pullRequest(number:$n){id isInMergeQueue mergeQueueEntry{state position enqueuer{login}} autoMergeRequest{mergeMethod enabledAt enabledBy{login}} reviewDecision mergeStateStatus mergeable headRefOid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage} nodes{... on CheckRun{name status conclusion completedAt isRequired(pullRequestNumber:$n)} ... on StatusContext{context state createdAt isRequired(pullRequestNumber:$n)}}}}}}}`
+const PRStateQuery = `query($o:String!,$r:String!,$n:Int!){viewer{login} repository(owner:$o,name:$r){pullRequest(number:$n){id state isInMergeQueue mergeQueueEntry{state position enqueuer{login}} autoMergeRequest{mergeMethod enabledAt enabledBy{login}} reviewDecision mergeStateStatus mergeable headRefOid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage} nodes{... on CheckRun{name status conclusion completedAt isRequired(pullRequestNumber:$n)} ... on StatusContext{context state createdAt isRequired(pullRequestNumber:$n)}}}}}}}`
 
 // prStateArgs are the forge client's arguments for PRStateQuery on pull
 // request n of the repository owner/name. The owner and the name go as raw
@@ -1338,8 +1329,9 @@ func listOwnPR(res *Result, o Options, dir, tracking string) (openPR, bool, erro
 // enqueue is step 6. tracking is origin's default branch as just fetched;
 // nameWithOwner is the repository as the forge client resolved it when origin
 // was checked, the one the pull request's state is asked of. atHead says an
-// arming is already at the local head, which land left as it is.
-func enqueue(res *Result, o Options, dir, tracking, nameWithOwner string, moved, atHead bool) error {
+// arming is already at the local head, which land left as it is, and pushedAt
+// is when land's push moved the branch, zero when it moved nothing.
+func enqueue(res *Result, o Options, dir, tracking, nameWithOwner string, moved, atHead bool, pushedAt time.Time) error {
 	if !res.Enqueue.On {
 		res.add("enqueue", StatusOff, res.Enqueue.offText()+": nothing was armed or queued", "")
 		return nil
@@ -1422,6 +1414,9 @@ func enqueue(res *Result, o Options, dir, tracking, nameWithOwner string, moved,
 		return st, nil
 	}
 	view := func() (prState, error) { return viewAs(", so nothing was armed") }
+	// viewAfter is view once land has asked for an arming, when no answer
+	// can say that none was made.
+	viewAfter := func() (prState, error) { return viewAs("") }
 	// withdraw is withdrawOwn from the state s that land read, each read after
 	// it an answer with errors that says nothing of an arming.
 	withdraw := func(s prState) func() (string, error) {
@@ -1531,8 +1526,7 @@ func enqueue(res *Result, o Options, dir, tracking, nameWithOwner string, moved,
 		if stop, cerr := ownChecked(s); stop {
 			return cerr
 		}
-		return refuse("pull request #"+n+" conflicts with "+res.Default+", and a conflicting pull request never enters the queue, so land arms nothing, and any arming already in place is left as it is",
-			"merge "+res.Default+" into "+res.Branch+" and settle the conflict, then run abcd land again")
+		return conflictRefusal(res, n)
 	}
 	note := "pull request #" + n + ": " + d.Why
 	if s.queued() {
@@ -1559,6 +1553,15 @@ func enqueue(res *Result, o Options, dir, tracking, nameWithOwner string, moved,
 		}
 		return refuse("the forge's answer for pull request #"+n+"'s state gives no "+why+", so land cannot confirm whether it is armed or queued, or judge its dependencies: land arms nothing, and any arming already in place is left as it is",
 			unconfirmedFix(n, s))
+	}
+	switch s.State {
+	case prStateOpen:
+	case prStateMerged:
+		res.add("enqueue", StatusDone, "pull request #"+n+": the forge reports it already merged into "+res.Default+", so nothing was armed", "")
+		return nil
+	default:
+		res.add("enqueue", StatusLeft, "pull request #"+n+": the forge reports it "+strings.ToLower(termsafe.Sanitize(s.State))+", not open, so nothing was armed", "")
+		return nil
 	}
 	if !s.armed() || s.ownArming() {
 		var off func() (string, error)
@@ -1601,26 +1604,31 @@ func enqueue(res *Result, o Options, dir, tracking, nameWithOwner string, moved,
 				return nil
 			}
 		}
-		if err := arm(); err != nil {
+		// The checks are looked at before an arming is made, never at one
+		// already there (checks.go).
+		ok, checked, err := checksBeforeArming(res, o, dir, nameWithOwner, n, strings.Replace(note, armClause(rule, res.Default), "", 1), pushedAt)
+		if err != nil || !ok {
+			return err
+		}
+		note += checked
+		// An arming command that fails may still have armed or merged, its
+		// reply lost, so the state is read once more either way.
+		armErr := arm()
+		after, readErr := viewAfter()
+		if armErr != nil && readErr == nil && after.unread() == "" && after.State == prStateOpen && !after.armed() && !after.queued() {
 			if rule.Method == "" {
 				// With no queue the arming is the forge's auto-merge, which a
 				// repository can leave switched off: said, not retried.
-				res.add("enqueue", StatusLeft, "pull request #"+n+": no merge queue gates "+res.Default+", and the forge refused to arm its auto-merge ("+forgeWhy(err)+"), so nothing was armed: allow auto-merge in the repository's settings, or merge it yourself", "")
+				res.add("enqueue", StatusLeft, "pull request #"+n+": no merge queue gates "+res.Default+", and the forge refused to arm its auto-merge ("+forgeWhy(armErr)+"), so nothing was armed: allow auto-merge in the repository's settings, or merge it yourself", "")
 				return nil
 			}
-			return err
+			return armErr
 		}
-		if s, err = confirmView(view, n, res.Head); err != nil {
+		if s, err = confirmView(func() (prState, error) { return after, readErr }, n, res.Head); err != nil {
 			return err
 		}
 	}
 	note += reviewText(s)
-	if rule.Method == "" {
-		// No queue to confirm or toggle: the forge merges an armed pull
-		// request once its required checks pass.
-		res.add("enqueue", StatusDone, note+"; the forge merges it once its required checks pass", "")
-		return nil
-	}
 	// The confirmation (iss-2610090642376032): an armed pull request the
 	// forge reports CLEAN can still sit outside the queue, and toggling
 	// auto-merge once has queued it where the forge's enqueue call failed. It
@@ -1629,7 +1637,7 @@ func enqueue(res *Result, o Options, dir, tracking, nameWithOwner string, moved,
 	// last required check's pass (armedFor). Both paths here hold the forge's
 	// head at res.Head: confirmView refuses another after a fresh arming, and
 	// the re-run path above refuses it.
-	if _, clean, ok := s.armedFor(); ok && clean > toggleGrace && s.MergeStateStatus == "CLEAN" {
+	if _, clean, ok := s.armedFor(); rule.Method != "" && ok && clean > toggleGrace && s.State == prStateOpen && s.MergeStateStatus == "CLEAN" {
 		if _, err := forge(o, dir, "pr", "merge", n, "--disable-auto"); err != nil {
 			return err
 		}
@@ -1641,17 +1649,73 @@ func enqueue(res *Result, o Options, dir, tracking, nameWithOwner string, moved,
 			return refuse("pull request #"+n+" is now DISARMED: land withdrew its auto-merge to queue it again and the forge refused the new arming ("+why+")",
 				"arm it again yourself with: gh "+strings.Join(shellWords(rearm), " ")+" (or run abcd land again)")
 		}
-		note += fmt.Sprintf("; its required checks passed %d min ago and it is still CLEAN outside the queue, past the %d-minute grace, so auto-merge was toggled once", int(clean/time.Minute), int(toggleGrace/time.Minute))
-		if s, err = confirmView(view, n, res.Head); err != nil {
+		note += fmt.Sprintf("; its required checks passed %d min ago and it was still CLEAN outside the queue, past the %d-minute grace, so auto-merge was toggled once", int(clean/time.Minute), int(toggleGrace/time.Minute))
+		if s, err = confirmView(viewAfter, n, res.Head); err != nil {
 			return err
 		}
 	}
-	if s.queued() {
-		res.add("enqueue", StatusDone, note+"; it is in the merge queue", "")
-		return nil
+	// The forge client merges at once a pull request that can merge now,
+	// even where the repository leaves auto-merge off, so what the forge says
+	// now is what is reported, never what was asked for: without an arming,
+	// the gate's and an earlier run's words for one come off.
+	unarmed := func() string {
+		return strings.Replace(strings.Replace(note, armClause(rule, res.Default), "", 1), "is already armed", "was armed", 1)
 	}
-	res.add("enqueue", StatusDone, note+"; it is not in the merge queue yet: "+holdText(s, res.Default)+waitText(s, n, rearm), "")
+	neither := func() string {
+		return unarmed() + "; the forge reports no merge and no arming for it at present: check with gh pr view " + n
+	}
+	switch {
+	case s.State == prStateMerged:
+		note = unarmed() + "; the forge merged it into " + res.Default + " at once"
+		if !s.listsRequired() {
+			note += "; no check the forge lists is required, so none held the merge"
+		}
+	case rule.Method == "":
+		// No queue to confirm or toggle: the forge merges an armed pull
+		// request once its required checks pass.
+		switch {
+		case s.queued():
+			note += "; it waits in a merge queue the ruleset mirror (.abcd/work/rulesets/) does not show for " + res.Default
+		case s.armed() && s.State == prStateOpen:
+			note += "; the forge merges it once its required checks pass"
+		default:
+			note = neither()
+		}
+	case s.queued():
+		note += "; it is in the merge queue"
+	case s.armed() && s.State == prStateOpen:
+		note += "; it is not in the merge queue yet: " + holdText(s, res.Default) + waitText(s, n, rearm)
+	default:
+		note = neither()
+	}
+	res.add("enqueue", StatusDone, note, "")
 	return nil
+}
+
+// conflictRefusal refuses a pull request the forge shows in conflict with the
+// default branch.
+func conflictRefusal(res *Result, n string) error {
+	return refuse("pull request #"+n+" conflicts with "+res.Default+", and a conflicting pull request never enters the queue, so land arms nothing, and any arming already in place is left as it is",
+		"merge "+res.Default+" into "+res.Branch+" and settle the conflict, then run abcd land again")
+}
+
+// The pull request states the forge reports that land reads.
+const (
+	prStateOpen   = "OPEN"
+	prStateMerged = "MERGED"
+)
+
+// listsRequired reports whether a check the answer lists is one this pull
+// request requires, or whether more lie past the page read.
+func (s prState) listsRequired() bool {
+	r := s.StatusCheckRollup
+	if r == nil {
+		return false
+	}
+	if r.Contexts.PageInfo.HasNextPage {
+		return true
+	}
+	return slices.ContainsFunc(r.Contexts.Nodes, func(c checkContext) bool { return c.IsRequired })
 }
 
 // toggleGrace is how long this account's arming may sit CLEAN outside the
@@ -1723,15 +1787,25 @@ func rearmArgs(s prState, n, head string) []string {
 
 // confirmView views the pull request after an arming and refuses when its
 // head on the forge is no longer head: the arming would merge a commit land
-// did not check.
+// did not check. Land has already asked for the arming when this runs, so a
+// failed read does not mean nothing happened, and the refusal says so.
 func confirmView(view func() (prState, error), n, head string) (prState, error) {
 	s, err := view()
+	var r *Refusal
+	if errors.As(err, &r) {
+		return s, refuse(r.Reason+"; the arming request had already gone out, so the pull request may now be armed or merged",
+			"look at it (gh pr view "+n+"), then run abcd land again")
+	}
 	if err != nil {
 		return s, err
 	}
 	if s.HeadRefOid != head {
 		return s, refuse(fmt.Sprintf("pull request #%s's head on the forge moved from %s to %s after land armed it, so the arming may merge a commit land did not check", n, short(head), short(s.HeadRefOid)),
 			"withdraw the arming (gh pr merge "+n+" --disable-auto), then run abcd land again to gate and arm the new head")
+	}
+	if s.State == "" {
+		return s, refuse("the forge's answer for pull request #"+n+"'s state gives no state, so land cannot say whether it is merged or armed after land asked for the arming",
+			"look at it (gh pr view "+n+"), then run abcd land again")
 	}
 	return s, nil
 }

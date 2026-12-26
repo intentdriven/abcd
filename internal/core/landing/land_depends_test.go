@@ -352,10 +352,10 @@ func TestLandReportsAQueuedOrOtherArmedPullRequestWithoutReadingDependencies(t *
 
 // ownArmed is the forge's state answer for #7 armed by this account (alice),
 // CLEAN outside the queue.
-const ownArmed = `{"data":{"viewer":{"login":"alice"},"repository":{"pullRequest":{"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","isInMergeQueue":false,"mergeQueueEntry":null,"autoMergeRequest":{"mergeMethod":"MERGE","enabledAt":"2026-11-10T08:30:00Z","enabledBy":{"login":"alice"}},"headRefOid":"@HEAD@"}}}}`
+const ownArmed = `{"data":{"viewer":{"login":"alice"},"repository":{"pullRequest":{"state":"OPEN","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","isInMergeQueue":false,"mergeQueueEntry":null,"autoMergeRequest":{"mergeMethod":"MERGE","enabledAt":"2026-11-10T08:30:00Z","enabledBy":{"login":"alice"}},"headRefOid":"@HEAD@"}}}}`
 
 // ownDisarmed is ownArmed once its arming came off.
-const ownDisarmed = `{"data":{"viewer":{"login":"alice"},"repository":{"pullRequest":{"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","isInMergeQueue":false,"mergeQueueEntry":null,"autoMergeRequest":null,"headRefOid":"@HEAD@"}}}}`
+const ownDisarmed = `{"data":{"viewer":{"login":"alice"},"repository":{"pullRequest":{"state":"OPEN","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","isInMergeQueue":false,"mergeQueueEntry":null,"autoMergeRequest":null,"headRefOid":"@HEAD@"}}}}`
 
 // withdrewOnly fails the test unless the landing withdrew #7's arming once and
 // armed nothing.
@@ -458,10 +458,10 @@ const withdrewWait = "pull request #7 depends on #5, which has not merged, so la
 // ownQueued is #7 in the merge queue with its auto-merge off, as the forge
 // shows a pull request it queued from an arming: the node id is the queue
 // entry's handle.
-const ownQueued = `{"data":{"viewer":{"login":"alice"},"repository":{"pullRequest":{"id":"PR_7","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","isInMergeQueue":true,"mergeQueueEntry":{"enqueuer":{"login":"alice"}},"autoMergeRequest":null,"headRefOid":"@HEAD@"}}}}`
+const ownQueued = `{"data":{"viewer":{"login":"alice"},"repository":{"pullRequest":{"id":"PR_7","state":"OPEN","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","isInMergeQueue":true,"mergeQueueEntry":{"enqueuer":{"login":"alice"}},"autoMergeRequest":null,"headRefOid":"@HEAD@"}}}}`
 
 // otherArmed is #7 armed by another account (bob) where the viewer is alice.
-const otherArmed = `{"data":{"viewer":{"login":"alice"},"repository":{"pullRequest":{"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","isInMergeQueue":false,"mergeQueueEntry":null,"autoMergeRequest":{"mergeMethod":"MERGE","enabledAt":"2026-11-10T08:40:00Z","enabledBy":{"login":"bob"}},"headRefOid":"@HEAD@"}}}}`
+const otherArmed = `{"data":{"viewer":{"login":"alice"},"repository":{"pullRequest":{"state":"OPEN","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","isInMergeQueue":false,"mergeQueueEntry":null,"autoMergeRequest":{"mergeMethod":"MERGE","enabledAt":"2026-11-10T08:40:00Z","enabledBy":{"login":"bob"}},"headRefOid":"@HEAD@"}}}}`
 
 // Where enqueue returns before the dependency check with this account's
 // arming at the gated head (the merge gate unread or not arming, or a
@@ -780,7 +780,7 @@ func TestLandWithdrawsWhatTheNextReadShows(t *testing.T) {
 		// Model guess: a queue entry the forge shows with its flag false.
 		f, o := dependsFixture(t, "Depends-On: #5", map[int]string{5: openDep(5, "")}, dependsAt)
 		f.forge.views = nil
-		entry := strings.ReplaceAll(strings.ReplaceAll(ownDisarmed, `"mergeQueueEntry":null`, `"mergeQueueEntry":{"enqueuer":{"login":"alice"}}`), `{"mergeable"`, `{"id":"PR_7","mergeable"`)
+		entry := strings.ReplaceAll(strings.ReplaceAll(ownDisarmed, `"mergeQueueEntry":null`, `"mergeQueueEntry":{"enqueuer":{"login":"alice"}}`), `{"state"`, `{"id":"PR_7","state"`)
 		f.forge.answers = []string{ownArmed, ownArmed, entry, ownDisarmed}
 		res, err := f.land(o)
 		if err != nil {

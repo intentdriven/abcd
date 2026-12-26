@@ -346,3 +346,40 @@ Repository.nameWithOwner String SCALAR
 # {__type(name:"MergeQueueEntryState"){enumValues{name}}} read QUEUED,
 # AWAITING_CHECKS, MERGEABLE, UNMERGEABLE and LOCKED.
 Commit.statusCheckRollup StatusCheckRollup OBJECT
+# The look at a pull request's checks before a merge is armed
+# (iss-2612231314447367, internal/core/landing/checks.go's ChecksQuery)
+# selects the head's check suites too, read 2026-12-25 by
+# {__type(name:"<Type>"){fields{name type{name kind ofType{name kind}}}}}, one
+# query for two types. GitObject is an interface the query selects only through
+# its fragment on Commit, so it is pinned as a union's types are.
+Repository.object GitObject INTERFACE
+on GitObject Commit
+Commit.checkSuites CheckSuiteConnection OBJECT
+CheckSuiteConnection.nodes CheckSuite OBJECT
+CheckSuiteConnection.pageInfo PageInfo OBJECT
+CheckSuite.app App OBJECT
+CheckSuite.checkRuns CheckRunConnection OBJECT
+CheckSuite.conclusion CheckConclusionState ENUM
+CheckSuite.databaseId Int SCALAR
+CheckSuite.status CheckStatusState ENUM
+CheckSuite.workflowRun WorkflowRun OBJECT
+CheckRunConnection.totalCount Int SCALAR
+App.name String SCALAR
+WorkflowRun.event String SCALAR
+WorkflowRun.workflow Workflow OBJECT
+Workflow.id ID SCALAR
+Workflow.name String SCALAR
+# The same look selects the checks the base branch requires, by its branch
+# protection and its rulesets, read 2026-12-25 the same way, one query for two
+# types; RuleParameters' possible types were read by
+# {__type(name:"RuleParameters"){kind possibleTypes{name}}}.
+Ref.refUpdateRule RefUpdateRule OBJECT
+Ref.rules RepositoryRuleConnection OBJECT
+RefUpdateRule.requiredStatusCheckContexts String SCALAR
+RepositoryRuleConnection.nodes RepositoryRule OBJECT
+RepositoryRuleConnection.pageInfo PageInfo OBJECT
+RepositoryRule.parameters RuleParameters UNION
+RepositoryRule.type RepositoryRuleType ENUM
+on RuleParameters RequiredStatusChecksParameters
+RequiredStatusChecksParameters.requiredStatusChecks StatusCheckConfiguration OBJECT
+StatusCheckConfiguration.context String SCALAR

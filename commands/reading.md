@@ -287,6 +287,10 @@ The ingest (from `--reading-json` or `--dispatch`) writes records into the check
 rule: in a repository's main checkout run by an agent's session, or one two or
 more live sessions started in, it backs off with exit 3 and nothing written,
 naming the command that makes a worktree to run it from (iss-2612111035265445).
+With the records ignored by git, a linked worktree is turned away as well, and
+the message asks for the whole job to be begun over at step one in the main
+checkout, if the repository has one. Pass that message on
+(iss-2612232149566399).
 
 **Practise before it counts.** Add `--dry-run` to judge the output as the
 ingest does, short of the ledger writer's own matching, redaction and refusals,

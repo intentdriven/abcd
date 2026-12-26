@@ -10,6 +10,7 @@ severity: minor
 impact: additive
 origin: researcher-authored
 production_mode: hand-written
+held: "Waits for the person to mark dcn-2612241549285141 accepted: its spec follows their answer 8 there, that they choose the login each time an experiment starts"
 ---
 
 # A person compares their subscription models with local ones in an experiment

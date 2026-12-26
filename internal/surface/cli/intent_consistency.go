@@ -82,6 +82,14 @@ func newIntentConsistencyCommand(asJSON *bool) *cobra.Command {
 				kept = newKeptChunks(emitRoute, route, repoRoot)
 				opts.Answered = func(rcp string) bool { d, _ := kept.reuse(rcp); return d != nil }
 			}
+			// What a provider returns is filed and reported here, so the record
+			// writers' rule is kept before the pass writes its request, and
+			// before anything is sent and paid for.
+			if route != nil && route.OnProvider() {
+				if err := refuseSharedMainCheckout(cmd, "abcd intent consistency", repoRoot); err != nil {
+					return err
+				}
+			}
 			res, err := intent.EmitConsistency(repoRoot, id, opts)
 			var capErr *intent.ConsistencySendCapError
 			if errors.As(err, &capErr) {

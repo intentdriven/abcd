@@ -2126,6 +2126,16 @@ approve it. These blocks stop an agent merging or approving by mistake; they
 are not a wall against a determined one, which holds the person's own
 credentials.
 
+Arming a merge past the checks, `abcd land --ignore-checks`, is a **block** in
+every mode: where no required check stops it, the forge goes ahead and merges,
+so only a person may make that choice. The binary's spelling is the registry entry
+`abcd-land-ignore-checks`, which also matches `go run ./cmd/abcd` in a
+source checkout; under any other program name the land verb with
+`--ignore-checks` is refused as `abcd-land-ignore-checks-any-program`,
+whatever the program is called. A plain `abcd land` is allowed. Never run it;
+tell the person what `abcd land` named and why you believe the head is ready,
+and let them decide.
+
 A `bash -c` or `sh -c` script built from variables that runs `rm`, `rmdir`,
 `shred` or `unlink` is a **block** (`shell-c-variable-delete`): what it deletes
 is named only when it runs, so no check made before it can read it, and a host

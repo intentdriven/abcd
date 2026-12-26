@@ -1417,6 +1417,28 @@
         ]
       }
     },
+    "abcd-land-ignore-checks": {
+      "tier": "blocker",
+      "pattern": {
+        "command": "abcd",
+        "subcommand": "land",
+        "flags": ["--ignore-checks"]
+      },
+      "why": "Only a person may choose to merge while a check is unfinished, has failed or cannot be read, in any facilitator.mode: where no required check stops it, the forge goes ahead and merges.",
+      "successor": "Leave this one to the person: tell them what `abcd land` named and why you believe the head is ready, and let them run `abcd land --ignore-checks` themselves.",
+      "fixtures": {
+        "known_bad": [
+          "abcd land --ignore-checks",
+          "abcd land feat/x --ignore-checks",
+          "abcd land --ignore-checks=true"
+        ],
+        "known_good": [
+          "abcd land",
+          "abcd land --no-enqueue",
+          "abcd capture \"an agent ran abcd land --ignore-checks\""
+        ]
+      }
+    },
     "abcd-lab-matrix-approve": {
       "tier": "blocker",
       "pattern": {

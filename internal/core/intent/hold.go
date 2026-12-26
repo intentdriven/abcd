@@ -357,7 +357,8 @@ func handWrittenHeldError(it Intent, content string) error {
 // verb loaded gave the early refusal, and this read is the one whose bytes
 // the move's writes are made from, so a hold that landed between the two is
 // refused with nothing minted and nothing moved — and a hold cannot land
-// after it, because `intent hold` takes the same lock.
+// after it, because `intent hold` takes the same lock. A plan and a close read
+// the report addresses on the same bytes, and refuse a malformed one.
 func readIntentRefusingHold(abs, rel, id, verb string) (string, error) {
 	data, err := readRepoFile(abs, rel)
 	if err != nil {
@@ -368,6 +369,12 @@ func readIntentRefusingHold(abs, rel, id, verb string) (string, error) {
 	fresh.ID = id
 	if err := refuseIfHeld(fresh, verb); err != nil {
 		return "", err
+	}
+	if verb == "plan" || verb == "spec close" {
+		readReports(&fresh, content)
+		if err := refuseMalformedReports(fresh, verb); err != nil {
+			return "", err
+		}
 	}
 	return content, nil
 }
