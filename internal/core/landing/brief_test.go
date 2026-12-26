@@ -108,3 +108,72 @@ func TestAReviewBriefRefusesWhatItCannotName(t *testing.T) {
 		})
 	}
 }
+
+// A delta brief is not printed for a change --record-review would refuse for
+// its path: the form is refused in the recording's own words, naming the full
+// pair (iss-2612250053461569).
+func TestAReviewBriefIsNotPrintedForADeltaPathItDoesNotCover(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for name, path := range map[string]string{
+		"a decision": ".abcd/work/decisions/dcn-1-x.md",
+		"a spec":     ".abcd/development/specs/open/spc-1-x.md",
+		"an issue":   ".abcd/work/issues/open/iss-3-x.md",
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newDeltaWorld(t)
+			w.repo.Write(path, "a record\n")
+			w.repo.Commit("a record")
+			w.fix() // a covered change on top does not hide the one beneath it
+			head := w.head()
+			_, recorded := recordDeltaReview(w.repo.Root(), head, w.base, deltaPair(w.base, head))
+			if recorded == nil || !strings.Contains(recorded.Error(), "outside what a delta review covers") {
+				t.Fatalf("the recording = %v; want the path refused", recorded)
+			}
+			brief, err := ReviewBrief(w.repo.Root(), head, w.base)
+			if err == nil || err.Error() != recorded.Error() {
+				t.Fatalf("ReviewBrief = %q, %v; want the recording's refusal %q", brief, err, recorded)
+			}
+			if !strings.Contains(err.Error(), "full review pair") {
+				t.Fatalf("the refusal %q does not name the full pair", err)
+			}
+			if _, err := ReviewBrief(w.repo.Root(), head, ""); err != nil {
+				t.Fatalf("the full pair's brief was refused: %v", err)
+			}
+		})
+	}
+}
+
+// A delta brief is not printed where the recording would refuse the delta for
+// what the change does to a covered file, or for a base with no full pair, in
+// the recording's own words (iss-2612250053461569).
+func TestAReviewBriefIsNotPrintedForADeltaTheRecordingRefuses(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for name, c := range map[string]struct {
+		build func(w *deltaWorld) (base, head string)
+		says  string
+	}{
+		"an added file": {func(w *deltaWorld) (string, string) {
+			w.repo.Write("docs/how-to/new.md", "new\n")
+			w.repo.Commit("a new page")
+			return w.base, w.head()
+		}, "docs/how-to/new.md"},
+		"a base with no full pair": {func(w *deltaWorld) (string, string) {
+			base := w.fix()
+			w.fixLines(20, 1)
+			return base, w.head()
+		}, "no full review pair recorded"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newDeltaWorld(t)
+			base, head := c.build(w)
+			_, recorded := recordDeltaReview(w.repo.Root(), head, base, deltaPair(base, head))
+			if recorded == nil || !strings.Contains(recorded.Error(), c.says) {
+				t.Fatalf("the recording = %v; want a refusal saying %q", recorded, c.says)
+			}
+			brief, err := ReviewBrief(w.repo.Root(), head, base)
+			if err == nil || err.Error() != recorded.Error() {
+				t.Fatalf("ReviewBrief = %q, %v; want the recording's refusal %q", brief, err, recorded)
+			}
+		})
+	}
+}
