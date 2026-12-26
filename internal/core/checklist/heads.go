@@ -12,7 +12,6 @@ import (
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
-	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // heads.go — the drop tips' file (iss-2612241552008275, dcn-2612241604318788):
@@ -277,19 +276,22 @@ func saveTips(root *os.Root, m *moving, p tipsPlan) (undo func() error, err erro
 			return nil, err
 		}
 	}
-	if err := writeFile(root, "write-tips", DroppedHeadsRelPath, p.data); err != nil {
+	// A move looked as it copied the file; with none, the write looks.
+	var over *standing
+	if m == nil {
+		over = &standing{}
+		if p.was != nil {
+			over.holds = func(data []byte) bool { return bytes.Equal(data, p.was) }
+		}
+	}
+	if _, err := writeFile(root, "write-tips", DroppedHeadsRelPath, p.data, over); err != nil {
 		return nil, err
 	}
 	afterDroppedHeads()
 	if m != nil {
 		return nil, nil
 	}
-	return func() error {
-		if p.was == nil {
-			return root.Remove(DroppedHeadsRelPath)
-		}
-		return fsutil.WriteFileAtomicInRoot(root, DroppedHeadsRelPath, p.was, storePerm)
-	}, nil
+	return func() error { return takeBack(root, DroppedHeadsRelPath, p.data, p.was) }, nil
 }
 
 // unsaveTips takes a saved tips' file back after the list's write failed with
@@ -299,7 +301,11 @@ func unsaveTips(undo func() error, cause error) (changed bool, err error) {
 	if undo == nil {
 		return false, cause
 	}
-	if uerr := undo(); uerr != nil {
+	uerr := undo()
+	if errors.Is(uerr, errStays) {
+		return true, alsoStays(cause, fmt.Errorf("%w; it may hold commits of this change that the list does not", uerr))
+	}
+	if uerr != nil {
 		return true, fmt.Errorf("%w; checklist.dropped-heads.json already holds the commits of this change, "+
 			"although the list does not, and could not be put back: %w", cause, uerr)
 	}

@@ -142,6 +142,45 @@ func (m *moving) putBack(from, rel string) error {
 	return m.root.Rename(from, rel)
 }
 
+// errStays is takeBack's answer for a name that is not known to be the write's.
+var errStays = errors.New("is not known to hold what this change saved there, so it stays as it is")
+
+// takeBack puts rel back as a write found it, was, nil for nothing there. It
+// replaces or removes only what reads as put, what the write saved: anything
+// else, a file that cannot be judged among it, can be another program's, and
+// stays (errStays). A name found free takes was back.
+func takeBack(root *os.Root, rel string, put, was []byte) error {
+	ours := standing{holds: func(now []byte) bool { return bytes.Equal(now, put) }}
+	stays := fmt.Errorf("%s %w", path.Base(rel), errStays)
+	if was == nil {
+		now, err := ours.look(root, rel)
+		switch {
+		case err != nil:
+			return stays
+		case now == nil:
+			return nil
+		}
+		return removeIfThere(root, rel)
+	}
+	return fsutil.WriteFileAtomicCheckedInRoot(root, rel, was, storePerm, func() error {
+		if _, err := ours.look(root, rel); err != nil {
+			return stays
+		}
+		return nil
+	})
+}
+
+// alsoStays is cause saying too what the write saved and could not take back as
+// its own (stays).
+func alsoStays(cause, stays error) error {
+	var changed *changedError
+	if errors.As(cause, &changed) {
+		changed.left = append(changed.left, stays.Error())
+		return cause
+	}
+	return fmt.Errorf("%w; %w", cause, stays)
+}
+
 func removeIfThere(root *os.Root, rel string) error {
 	if err := root.Remove(rel); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err

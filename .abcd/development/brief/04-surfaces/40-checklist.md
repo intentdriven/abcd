@@ -313,6 +313,17 @@ it, or where one the read could not use now reads and holds an entry the change
 lacks; running it again reads the files as they are. One found bad that reads
 again and holds no such entry is still set aside, as the read judged it.
 
+The list, its last good copy and the drop tips file are each looked at once more
+as they are written over, with the new file already on the disk. A file another
+program saved under one of those names since the judging refuses the change in
+the same way, and where that is the copy, the list and the drop tips go back to
+what they held. Only what reads as the change saved it is taken back: a file
+saved over it meanwhile, or one that cannot be judged, stays, and the refusal
+names it. What the change had already set aside or copied stays, and is
+named. Only a save that lands in the moment between that look and the rename is
+written over. A change that also moves the list looks as it copies each file,
+before it writes the new one, so that moment is longer there.
+
 A transient cause stops the change. If the read the change is built on lost a
 list's or the copy's content to one, or could not run the secret check over it,
 abcd exits 2 and writes nothing at all, even where a second look would succeed.
@@ -387,8 +398,10 @@ or may not be read, first setting the file it replaces aside, unchanged, as
 copied (a hard link, made and taken away first, shows the new name is free), so
 a program without the lock that saves over the name meanwhile loses nothing. A
 file renamed over the name since it was read is not set aside: the change is
-refused, to be run again, and at the old name one saved there in the moment of
-the rename is put back and refuses the change too. So nothing is read, no space
+refused, to be run again. One saved there after that last check, just ahead of
+the rename, is taken by it, goes back under its name and refuses the change
+too; where the name has been taken again by then, it stays under the new
+name, which the refusal gives. So nothing is read, no space
 is needed, no partial file is left, a name already there is never replaced, and
 a retry after a failed write finds nothing left to set aside, except that a
 write still moving the list puts the file back with the rest ([the old

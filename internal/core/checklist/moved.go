@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"reflect"
@@ -490,10 +491,21 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 			return kept, m, nil, changed, &changedError{file: path.Base(a.from.rel)}
 		}
 		if err == nil {
+			err = step("aside-rename")
+		}
+		if err == nil {
 			err = asideTo(root, a.from.rel, a.to)
 		}
 		if err != nil {
 			return kept, m, nil, changed, fmt.Errorf("%w; for %s: %s", err, path.Base(a.from.rel), repair(a.from, goesAhead(l)))
+		}
+		// Another file than the one looked at was saved there just before the
+		// rename, which took it: the write is refused. A move puts it back with
+		// the rest; with no move it goes back now, where its name is still free.
+		now, nerr := root.Lstat(a.to)
+		swapped := nerr != nil || !os.SameFile(was, now)
+		if swapped && m == nil && !present(root, a.from.rel) && root.Rename(a.to, a.from.rel) == nil {
+			return kept, m, nil, changed, &changedError{file: path.Base(a.from.rel)}
 		}
 		changed = true
 		if m != nil {
@@ -515,10 +527,8 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 			}
 			beside.renamed[a.from.rel] = a.to
 		}
-		// Another file than the one looked at was saved there meanwhile: the
-		// move is refused, which puts it back.
-		if now, err := root.Lstat(a.to); a.from.rel == OldFileRelPath && (err != nil || !os.SameFile(was, now)) {
-			return kept, m, nil, changed, &changedError{file: path.Base(OldFileRelPath)}
+		if swapped {
+			return kept, m, nil, changed, &changedError{file: path.Base(a.from.rel)}
 		}
 	}
 	for _, c := range copies {
@@ -560,14 +570,14 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 			if err := m.remember(FileRelPath, heldLive, listIs(l.live.list)); err != nil {
 				return kept, m, nil, changed, err
 			}
-			if err := writeFile(root, "write-live", FileRelPath, data); err != nil {
+			if _, err := writeFile(root, "write-live", FileRelPath, data, nil); err != nil {
 				return kept, m, nil, changed, err
 			}
 			changed = true
 			if err := m.remember(LastGoodRelPath, heldMirror, listIs(l.mirror.list)); err != nil {
 				return kept, m, nil, changed, err
 			}
-			if err := writeFile(root, "write-mirror", LastGoodRelPath, data); err != nil {
+			if _, err := writeFile(root, "write-mirror", LastGoodRelPath, data, nil); err != nil {
 				return kept, m, nil, changed, err
 			}
 			if why := fileGate(root, FileRelPath); why != "" {
@@ -617,14 +627,63 @@ func listIs(c Checklist) func([]byte) bool {
 	}
 }
 
-func writeFile(root *os.Root, name, rel string, data []byte) error {
+// standing is what a write may find at a name it is about to write over: the
+// bytes it judged or wrote there, or, for a file it did not read, that very
+// file. The zero value is a name it found free.
+type standing struct {
+	seen  fs.FileInfo
+	holds func([]byte) bool
+}
+
+// standingAs is s as the write judged it.
+func standingAs(s source) *standing {
+	if s.read() {
+		return &standing{holds: listIs(s.list)}
+	}
+	return &standing{seen: s.seen}
+}
+
+// look is the last look at rel before a rename puts a file over it. Nothing
+// there is free to write. Anything else than over allows was saved since the
+// write judged the name, so the write is refused. was is the bytes found.
+func (over standing) look(root *os.Root, rel string) (was []byte, err error) {
+	fi, err := root.Lstat(rel)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, nil
+	case err != nil:
+	case over.holds != nil:
+		if data, why := readKept(root, rel); why == "" && over.holds(data) {
+			return data, nil
+		}
+	case over.seen != nil && os.SameFile(over.seen, fi):
+		return nil, nil
+	}
+	return nil, &changedError{file: path.Base(rel)}
+}
+
+// writeFile puts data at rel. With over, the name is looked at once the new
+// file is on the disk and only the rename is left, and was is what that look
+// read, for takeBack. A move passes none: it looks as it copies each file
+// (remember).
+func writeFile(root *os.Root, name, rel string, data []byte, over *standing) (was []byte, err error) {
 	if err := step(name); err != nil {
-		return err
+		return nil, err
 	}
-	if err := fsutil.WriteFileAtomicInRoot(root, rel, data, storePerm); err != nil {
-		return fmt.Errorf("checklist: writing %s: %w", rel, err)
+	var check func() error
+	if over != nil {
+		check = func() error {
+			was, err = over.look(root, rel)
+			return err
+		}
 	}
-	return nil
+	if werr := fsutil.WriteFileAtomicCheckedInRoot(root, rel, data, storePerm, check); werr != nil {
+		if errors.Is(werr, ErrChanged) {
+			return nil, werr
+		}
+		return nil, fmt.Errorf("checklist: writing %s: %w", rel, werr)
+	}
+	return was, nil
 }
 
 // block makes the old name the folder and writes the note into it. The note is
@@ -660,9 +719,18 @@ func (e *OpenError) Sentence() string {
 }
 
 // changedError is ErrChanged naming the file.
-type changedError struct{ file string }
+type changedError struct {
+	file string
+	// left is what the write saved and did not take back (alsoStays), so it
+	// cannot say that nothing was written.
+	left []string
+}
 
 func (e *changedError) Error() string {
+	if len(e.left) > 0 {
+		return fmt.Sprintf("%v (%s). %s. Look at what is there, then run the command again",
+			ErrChanged, e.file, strings.Join(e.left, ". "))
+	}
 	return fmt.Sprintf("%v (%s), so nothing was written; run the command again", ErrChanged, e.file)
 }
 

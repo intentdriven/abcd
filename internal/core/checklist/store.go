@@ -288,7 +288,14 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 	if err != nil {
 		return "", fail(err, false)
 	}
-	if err := writeFile(root, "write-list", FileRelPath, data); err != nil {
+	// Where the list has moved, each name is looked at once more as it is
+	// written over, against the files as they were last judged.
+	var overList, overCopy *standing
+	if move == nil {
+		overList, overCopy = standingAs(judged.live), standingAs(judged.mirror)
+	}
+	wasList, err := writeFile(root, "write-list", FileRelPath, data, overList)
+	if err != nil {
 		// A move made for this change is reversed with it, the tips included.
 		if move != nil {
 			return "", secretsSaid(root, move.refused(err), *beside)
@@ -296,8 +303,22 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 		tipsStay, err := unsaveTips(untip, err)
 		return "", fail(err, tipsStay)
 	}
+	_, err = writeFile(root, "write-list-mirror", LastGoodRelPath, data, overCopy)
+	// Another program saved over the copy, which only a look finds, so there
+	// is no move: the list goes back too, and nothing of this write stays.
+	if errors.Is(err, ErrChanged) {
+		listStays := false
+		if berr := takeBack(root, FileRelPath, data, wasList); errors.Is(berr, errStays) {
+			err, listStays = alsoStays(err, berr), true
+		} else if berr != nil {
+			return "", fail(fmt.Errorf("%w; %s holds this change although its copy does not, and could not be put back: %w",
+				err, FileRelPath, berr), true)
+		}
+		tipsStay, err := unsaveTips(untip, err)
+		return "", fail(err, listStays || tipsStay)
+	}
 	move.done()
-	if err := writeFile(root, "write-list-mirror", LastGoodRelPath, data); err != nil {
+	if err != nil {
 		return "", fail(fmt.Errorf("checklist: %s was written, but %s was not updated: %w", FileRelPath, LastGoodRelPath, err), true)
 	}
 	// A filesystem that does not keep the mode or the owner (a mount with

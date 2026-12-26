@@ -244,7 +244,10 @@ file and says reading and removing it are the person's to do. The files are
 judged once more just before the change touches them: where one was altered
 since the read, or could not be read then and now holds an entry the change
 lacks, the change is refused at exit 2 with every file left as it is, so run it
-again. `add` and `set` also exit 2, altering no file, when a transient cause
+again. So is one where another program saves the list, its copy or the drop tips
+file before the change writes over it: only a save landing between abcd's last
+look and its rename is written over, a moment that is longer in the change that
+moves the list. `add` and `set` also exit 2, altering no file, when a transient cause
 cost the read a list or the copy: an open or read that failed though permission
 was not at fault, a file replaced at every look, or an unavailable secret
 scanner. While some list reads, the error names that file (under a scanner
