@@ -723,7 +723,8 @@ file that is there for writing without writing, makes only a file of a random
 name of its own in each listed folder, counts only the system's own refusal, and
 stops at the first write that gets through, so it is safe where nothing refuses
 it. A proof killed between making its file and taking it away leaves that empty
-file. It names each listed path it did not try or could not show refused, and
+file. It names each listed path it did not try or could not show refused, a link to
+something that is not there among the latter, and
 does not pass over a list it could not read whole. A path that is not there does
 not count against the verdict. One that is there and is not shown refused does,
 whether it cannot be looked at, is of another kind than listed or its try fails

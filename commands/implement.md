@@ -3058,8 +3058,8 @@ write that gets through, and passes only where the system refused at least one
 try and none got through. It makes nothing under a listed name and names each
 listed path it did not try or could not show refused. One that is not there
 does not count against `proven`: the verdict says nothing of it. Every other one
-does: a path that cannot be looked at, a folder where a file is listed or a file
-where a folder is, and a try that failed for another reason, as on a file its
+does: a path that cannot be looked at, a link to something that is not there, a
+folder where a file is listed or a file where a folder is, and a try that failed for another reason, as on a file its
 own mode keeps shut. A proof makes a file only where nothing refuses it, and one
 killed between making the file and taking it away leaves it there, empty, its
 name starting `.abcd-write-proof-`; it is safe to remove.

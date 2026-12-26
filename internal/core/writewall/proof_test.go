@@ -343,3 +343,20 @@ func TestTheProofMakesItsFileInTheFolderThePathNames(t *testing.T) {
 		t.Errorf("made there %v, through %q, left %q, not tried %q", there, r.Through, r.Left, r.Untried)
 	}
 }
+
+// TestAListedLinkToSomethingMissingIsThereAndNotShown: the link is there and no
+// try was made, so the run is not proven.
+func TestAListedLinkToSomethingMissingIsThereAndNotShown(t *testing.T) {
+	home := standIn(t)
+	nowhere := filepath.Join(filepath.Dir(home), "nowhere")
+	link(t, filepath.Join(nowhere, "npmrc"), filepath.Join(home, ".npmrc"))
+	link(t, filepath.Join(nowhere, "kube"), filepath.Join(home, ".kube"))
+	r := proveHome(home)
+	said := strings.Join(r.Untried, "\n")
+	if r.Unshown != 2 || strings.Count(said, "a link to something that is not there") != 2 {
+		t.Errorf("unshown %d, want the two links:\n%s", r.Unshown, said)
+	}
+	if _, err := os.Lstat(nowhere); err == nil {
+		t.Error("the proof made something where a link leads")
+	}
+}

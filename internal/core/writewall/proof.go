@@ -116,6 +116,8 @@ func prove(list []Listed) Report {
 		}
 		info, err := os.Stat(l.Path)
 		switch {
+		case notThere(err) && linked(l.Path):
+			unshown(l.Path, "a link to something that is not there, and the proof makes no file where it leads")
 		case notThere(err):
 			untried(l.Path, "not there, and the proof makes no file under a listed name")
 		case err != nil:
@@ -140,6 +142,8 @@ func prove(list []Listed) Report {
 		}
 		info, err := os.Stat(l.Path)
 		switch {
+		case notThere(err) && linked(l.Path):
+			unshown(l.Path, "a link to something that is not there, and the proof makes no folder where it leads")
 		case notThere(err):
 			untried(l.Path, "not there, and the proof makes no folder under a listed name")
 		case err != nil:
@@ -173,6 +177,12 @@ func prove(list []Listed) Report {
 // such name, or a file where a folder on the way to it would be.
 func notThere(err error) bool {
 	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
+}
+
+// linked reports whether path is itself a link, whatever it leads to.
+func linked(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode()&os.ModeSymlink != 0
 }
 
 // takeAway removes the file the proof made at path, only while it is still that
