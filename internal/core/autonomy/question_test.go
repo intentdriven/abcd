@@ -503,6 +503,30 @@ func TestEmbargoPageAsksNoYesUnderAuto(t *testing.T) {
 			t.Errorf("the page does not say %q", want)
 		}
 	}
+
+	// A close needs no yes under auto, so the Close section itself has to say
+	// what the session does before and after one (dcn-2612251306097571). Like
+	// sentences under Publish do not count.
+	t.Run("a close made alone", func(t *testing.T) {
+		_, rest, ok := strings.Cut(page, "\n## Close\n")
+		if !ok {
+			t.Fatal("the page has no Close section")
+		}
+		body, _, _ := strings.Cut(rest, "\n## ")
+		closing := strings.Join(strings.Fields(body), " ")
+		for _, duty := range []struct{ name, want string }{
+			{"intake leaves nothing unread", "Run `abcd embargo intake` and give no digest for the close while anything is `unread`"},
+			{"the other open reports are compared", "hold `text` against each other advisory that is still open"},
+			{"the text points at none of them", "it passes only when it neither describes nor points at any of them"},
+			{"doubt stops the close", "or you are in doubt, keep the digest back"},
+			{"the person learns of each close", "Once an advisory is closed, the person learns which private record it was and why it was closed"},
+			{"the record is named, not the advisory", "the report goes by its private record; leave out the advisory's id and its title"},
+		} {
+			if !strings.Contains(closing, duty.want) {
+				t.Errorf("the Close section drops %q: it does not say %q", duty.name, duty.want)
+			}
+		}
+	})
 }
 
 // foldedRepoFile is a file of this repository with its white space folded.
