@@ -237,7 +237,7 @@ func RecordReports(lines []string) ([]string, error) {
 	if !ok {
 		return nil, nil
 	}
-	if keyCount(block, issueschema.ReportedInKey) > 1 || !aloneOnItsLine(block, f.Line) {
+	if keyCount(block, issueschema.ReportedInKey) > 1 || !frontmatter.AloneOnItsLine(block, f.Line) {
 		return nil, ErrReportNotList
 	}
 	return ReportList(f.Value)
@@ -310,18 +310,4 @@ func keyCount(block []string, key string) int {
 		}
 	}
 	return n
-}
-
-// aloneOnItsLine reports whether nothing below line at of the block continues
-// its value: the next line that is neither blank nor a comment has the shape of
-// a key of its own.
-func aloneOnItsLine(block []string, at int) bool {
-	for _, l := range block[min(at, len(block)):] {
-		t := strings.TrimSpace(l)
-		if t == "" || strings.HasPrefix(t, "#") {
-			continue
-		}
-		return frontmatter.IsKeyLine(l)
-	}
-	return true
 }

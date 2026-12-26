@@ -874,7 +874,7 @@ func AddRelatedIssue(repoRoot, intentID, source string, reports ...string) (Inte
 					it.ID, key, f.Line, key, promoting)
 			}
 			// f.Line counts from 1, so it is the index of the line below the key.
-			if end, _ := blockEnd(lines, f.Line-1, frontmatter.Close(lines)); end > f.Line {
+			if !frontmatter.AloneOnItsLine(lines[:frontmatter.Close(lines)], f.Line) {
 				return fmt.Errorf("intent: %s carries `%s` over more than one line (from line %d), which is not read as one list; put it on the key's line as `%s: [...]` and re-run %s (nothing written)",
 					it.ID, key, f.Line, key, promoting)
 			}

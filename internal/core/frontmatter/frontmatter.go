@@ -34,6 +34,21 @@ func IsKeyLine(line string) bool {
 	return keyLineRe.MatchString(strings.TrimRight(line, "\r\n"))
 }
 
+// AloneOnItsLine reports whether nothing below line at of the block continues
+// its value: the next line that is neither blank nor a comment has the shape of
+// a key of its own. at is a Field's Line, which is the index of the line below
+// the key; block ends before the closing delimiter.
+func AloneOnItsLine(block []string, at int) bool {
+	for _, l := range block[min(at, len(block)):] {
+		t := strings.TrimSpace(l)
+		if t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		return IsKeyLine(l)
+	}
+	return true
+}
+
 // Field is a frontmatter key's value and its 1-based source line.
 type Field struct {
 	Value string

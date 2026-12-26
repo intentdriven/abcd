@@ -151,21 +151,42 @@ func TestPromoteOntoAHandSpelledKeyWritesNothingOrKeepsOneKey(t *testing.T) {
 
 // The reader takes a key's value from its own line, so a list that goes on below
 // it reads as empty or short: a promotion that would rewrite that line writes
-// nothing at all. A key that holds nothing and is followed by none is written.
+// nothing at all. Where only blank lines and comments stand between the key and
+// the next one, or the block's end, the record is sound and is written, whatever
+// ends its lines.
 func TestPromoteOntoAListOverSeveralLinesWritesNothing(t *testing.T) {
 	const issuePath = ".abcd/work/issues/open/iss-1-s.md"
-	for name, lines := range map[string]string{
-		"indented items":        "related_issues:\n  - iss-9\n  - iss-8\n",
-		"items at the margin":   "related_issues:\n- iss-9\n",
-		"a wrapped inline list": "related_issues: [iss-9,\n  iss-8]\n",
+	// promote writes a draft holding lines, its endings turned to CRLF where
+	// asked, and promotes an issue onto it.
+	promote := func(t *testing.T, lines string, crlf bool) (repo, rel, intentBefore, issueBefore string, err error) {
+		t.Helper()
+		repo, ir := reportedLedger(t)
+		writeReported(t, ir, "iss-1", "", "one\n")
+		rel = writeHandIntent(t, repo, lines)
+		intentBefore = readReportedRecord(t, repo, rel)
+		if crlf {
+			intentBefore = strings.ReplaceAll(intentBefore, "\n", "\r\n")
+			if err := os.WriteFile(filepath.Join(repo, rel), []byte(intentBefore), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		issueBefore = readReportedRecord(t, repo, issuePath)
+		_, err = Promote(PromoteRequest{RepoRoot: repo, IssuesRoot: ir, ID: "iss-1", LinkIntent: "itd-3"})
+		return repo, rel, intentBefore, issueBefore, err
+	}
+	for name, c := range map[string]struct {
+		lines string
+		crlf  bool
+	}{
+		"indented items":                         {lines: "related_issues:\n  - iss-9\n  - iss-8\n"},
+		"items at the margin":                    {lines: "related_issues:\n- iss-9\n"},
+		"items below a comment and a blank line": {lines: "related_issues:\n# a note\n\n  - iss-9\n"},
+		"a list closed on an indented line":      {lines: "related_issues: [iss-9,\n  iss-8]\n"},
+		"a list closed at the margin":            {lines: "related_issues: [iss-9,\niss-8]\n"},
+		"items in a CRLF record":                 {lines: "related_issues:\n- iss-9\n", crlf: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			repo, ir := reportedLedger(t)
-			writeReported(t, ir, "iss-1", "", "one\n")
-			rel := writeHandIntent(t, repo, lines)
-			intentBefore := readReportedRecord(t, repo, rel)
-			issueBefore := readReportedRecord(t, repo, issuePath)
-			_, err := Promote(PromoteRequest{RepoRoot: repo, IssuesRoot: ir, ID: "iss-1", LinkIntent: "itd-3"})
+			repo, rel, intentBefore, issueBefore, err := promote(t, c.lines, c.crlf)
 			if err == nil || !strings.Contains(err.Error(), "over more than one line") || !strings.Contains(err.Error(), "`related_issues`") {
 				t.Errorf("err = %v, want the refusal naming the key's shape", err)
 			}
@@ -177,17 +198,28 @@ func TestPromoteOntoAListOverSeveralLinesWritesNothing(t *testing.T) {
 			}
 		})
 	}
-	t.Run("an empty key", func(t *testing.T) {
-		repo, ir := reportedLedger(t)
-		writeReported(t, ir, "iss-1", "", "one\n")
-		rel := writeHandIntent(t, repo, "related_issues:\nseverity: minor\n")
-		if _, err := Promote(PromoteRequest{RepoRoot: repo, IssuesRoot: ir, ID: "iss-1", LinkIntent: "itd-3"}); err != nil {
-			t.Fatal(err)
-		}
-		if got := readReportedRecord(t, repo, rel); !strings.Contains(got, "\nrelated_issues: [iss-1]\nseverity: minor\n") {
-			t.Errorf("the intent holds:\n%s", got)
-		}
-	})
+	for name, c := range map[string]struct {
+		lines string
+		crlf  bool
+	}{
+		"an empty key":                        {lines: "related_issues:\nseverity: minor\n"},
+		"a key at the block's end":            {lines: "related_issues: []\n"},
+		"a comment below the key":             {lines: "related_issues: []\n# a note\nseverity: minor\n"},
+		"an indented comment below the key":   {lines: "related_issues: []\n  # a note\n"},
+		"a blank line below the key":          {lines: "related_issues: []\n\nseverity: minor\n"},
+		"a list of its own under a later key": {lines: "related_issues: []\nrelated_adrs:\n  - adr-1\n"},
+		"a CRLF record":                       {lines: "related_issues: []\n\n# a note\nseverity: minor\n", crlf: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, rel, _, _, err := promote(t, c.lines, c.crlf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := readReportedRecord(t, repo, rel); !strings.Contains(got, "\nrelated_issues: [iss-1]") {
+				t.Errorf("the intent holds:\n%s", got)
+			}
+		})
+	}
 }
 
 // An origin whose host is a name from the ssh config cannot be compared with an address: a
