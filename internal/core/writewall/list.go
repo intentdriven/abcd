@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/embargo/storepath"
 )
@@ -59,18 +60,30 @@ func folderOf(path string) string {
 	return path[:strings.LastIndex(path, string(filepath.Separator))+1]
 }
 
+// hostDir is where the host keeps its settings. It works in that folder while
+// a run is on, so the folder is never listed whole: only what the host is told
+// by, or runs.
+const hostDir = ".claude/"
+
 // The list, relative to a home. Each is here only where a test run has no need
 // to write it.
 var listedFiles = []string{
 	".gitconfig", ".gitconfig.lock",
+	// The shell guard's own start-up files (internal/core/guard), which a test
+	// holds these to.
 	".zshenv", ".zprofile", ".zshrc", ".zlogin", ".zlogout",
-	".bashrc", ".bash_profile", ".bash_login", ".profile",
+	".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".bash_aliases", ".profile",
 	".netrc", ".git-credentials", ".npmrc", ".pypirc",
 	".cargo/credentials.toml",
 	".aws/config", ".aws/credentials",
 	".docker/config.json",
 	".local/share/opencode/auth.json",
-	".claude.json", ".claude/.credentials.json", ".claude/settings.json", ".claude/settings.local.json",
+	".claude.json", hostDir + ".credentials.json", hostDir + "settings.json", hostDir + "settings.local.json",
+	// Its instructions, and its records of what it installed.
+	hostDir + "CLAUDE.md", hostDir + copies.HostRecordRel, hostDir + "plugins/known_marketplaces.json",
+	// The name abcd's own folder had before: anything there stops every abcd
+	// hook (abcdhome.Check).
+	strings.TrimSuffix(abcdhome.Rel(), ".noindex"),
 	".codex/config.toml", ".codex/auth.json",
 	"Library/Application Support/go/env",
 }
@@ -79,6 +92,8 @@ var listedFolders = []string{
 	".config/git", ".config/gh", ".config/fish", ".config/opencode", ".config/gcloud",
 	".ssh", ".gnupg", ".kube",
 	"Library/LaunchAgents",
+	hostDir + "agents", hostDir + "commands", hostDir + "skills", hostDir + "hooks",
+	hostDir + "output-styles", hostDir + "rules",
 }
 
 var listedPersonal = []string{
@@ -150,7 +165,8 @@ var movedBy = []struct {
 	{variable: "GIT_CONFIG_GLOBAL", kind: File},
 	{variable: "GOENV", kind: File},
 	{variable: "XDG_DATA_HOME", kind: File, below: []string{"opencode/auth.json"}},
-	{variable: "CLAUDE_CONFIG_DIR", kind: File, below: []string{".claude.json", ".credentials.json", "settings.json", "settings.local.json"}},
+	// The rest of the host's folder moves with it (hostDir).
+	{variable: "CLAUDE_CONFIG_DIR", kind: File, below: []string{".claude.json"}},
 	{variable: "CODEX_HOME", kind: File, below: []string{"config.toml", "auth.json"}},
 	{variable: "CARGO_HOME", kind: File, below: []string{"credentials.toml"}},
 	{variable: "DOCKER_CONFIG", kind: File, below: []string{"config.json"}},
@@ -183,8 +199,8 @@ type Request struct {
 	// command is told to work in, where that is another, and its git folders.
 	Also []string
 	// Getenv reads the variables that move a listed path: XDG_CONFIG_HOME (the
-	// folders under .config), ZDOTDIR (zsh's start files) and those of movedBy.
-	// nil reads none.
+	// folders under .config), ZDOTDIR (zsh's start files), those of movedBy,
+	// and GIT_CONFIG_SYSTEM. nil reads none.
 	Getenv func(string) string
 	// Note is told what the list leaves off that it should hold, unread for
 	// what could not be read at all. nil is told nothing.
@@ -308,6 +324,51 @@ func protectedList(r Request) []Listed {
 			add(l.Path, l.Kind)
 		}
 	}
+	// What a record names is listed unless it meets a checkout the run works
+	// in: refusing that would refuse what the run writes.
+	checkouts := append([]string{r.Checkout}, r.Also...)
+	looked := func(path string, kind Kind) {
+		if meets(path, checkouts) {
+			r.note(false, "%s lies inside, or holds, the checkout this run works in, so it is not protected", path)
+			return
+		}
+		add(path, kind)
+	}
+	var hostDirs []string
+	for _, home := range homes {
+		programs, err := pathEntryCopies(home)
+		if err != nil {
+			r.note(true, "abcd's path-entry record under %s could not be read (%v), so the abcd it names is not protected", home, err)
+		}
+		for _, p := range programs {
+			looked(p, File)
+		}
+		hostDirs = append(hostDirs, join(home, hostDir))
+	}
+	// The host's folder moved by its variable holds what the one under a home
+	// does.
+	if c := r.getenv("CLAUDE_CONFIG_DIR"); filepath.IsAbs(c) {
+		for _, rel := range listedFiles {
+			if name, ok := strings.CutPrefix(rel, hostDir); ok {
+				add(join(c, name), File)
+			}
+		}
+		for _, rel := range listedFolders {
+			if name, ok := strings.CutPrefix(rel, hostDir); ok {
+				add(join(c, name), Folder)
+			}
+		}
+		hostDirs = append(hostDirs, tidy(c))
+	}
+	for _, dir := range hostDirs {
+		folders, err := pluginFolders(dir)
+		if err != nil {
+			r.note(true, "the record of installed plugins under %s could not be read (%v), so no plugin folder it names is protected", dir, err)
+		}
+		for _, f := range folders {
+			looked(f, Folder)
+		}
+	}
 	if x := r.getenv("XDG_CONFIG_HOME"); filepath.IsAbs(x) {
 		for _, rel := range listedFolders {
 			if name, ok := strings.CutPrefix(rel, ".config/"); ok {
@@ -369,20 +430,31 @@ var userHome = func(name string) (string, error) {
 	return u.HomeDir, nil
 }
 
-// gitNamed is what home's global git settings name: the files they are read
-// from and include, the ignore, attributes, commit template, signers and
-// revocation files, and the hooks and template folders.
+// gitNamed is what home's global and system git settings name: the files they
+// are read from and include, the ignore, attributes, commit template, signers
+// and revocation files, and the hooks and template folders. Of the system
+// settings, only what this account can write (systemNamed).
 //
 // Each global file is read by name, since git asked for its global settings
-// lists one of the two alone where both are there. git reads a file included
-// under a condition only where the condition holds, which it does not here, so
-// each such file is read on its own, and what it names is listed as if it did.
-// A file that cannot be read is an error, returned with what was listed from the
-// others.
+// lists one of the two alone where both are there. A file that cannot be read
+// is an error, returned with what was listed from the others.
 func gitNamed(home string, getenv func(string) string) ([]Listed, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
 	env := gitEnv(os.Environ(), home, getenv)
+	listed, failed := walkSettings(ctx, env, home, globalSettings(home, getenv))
+	system, err := systemNamed(ctx, env, home, getenv)
+	if failed == nil {
+		failed = err
+	}
+	return append(listed, system...), failed
+}
+
+// walkSettings reads each of files and what it includes. git reads a file
+// included under a condition only where the condition holds, which it does not
+// here, so each such file is read on its own, and what it names is listed as if
+// it did. An error comes with what was listed from the others.
+func walkSettings(ctx context.Context, env []string, home string, files []string) ([]Listed, error) {
 	var listed []Listed
 	var failed error
 	fail := func(err error) {
@@ -390,8 +462,7 @@ func gitNamed(home string, getenv func(string) string) ([]Listed, error) {
 			failed = err
 		}
 	}
-	files := globalSettings(home, getenv)
-	global := len(files)
+	given := len(files)
 	read := map[string]bool{}
 	conditionals := 0
 	for i := 0; i < len(files); i++ {
@@ -403,7 +474,7 @@ func gitNamed(home string, getenv func(string) string) ([]Listed, error) {
 		if read[same] {
 			continue
 		}
-		if i >= global {
+		if i >= given {
 			// One that is not there names nothing, and only a plain file is read.
 			if info, err := os.Stat(file); err != nil {
 				if !errors.Is(err, fs.ErrNotExist) {
@@ -454,17 +525,7 @@ func globalSettings(home string, getenv func(string) string) []string {
 // files they include under a condition. An error may come with what the rest of
 // the file names.
 func gitSettings(ctx context.Context, env []string, home, file string) (listed []Listed, conditional []string, unknown error) {
-	git := func(args ...string) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, "git", args...)
-		cmd.Dir = "/"
-		cmd.Env = env
-		cmd.WaitDelay = time.Second
-		out, err := cmd.Output()
-		if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			err = fmt.Errorf("git did not answer within %s", gitTimeout)
-		}
-		return out, err
-	}
+	git := func(args ...string) ([]byte, error) { return settingsGit(ctx, env, args...) }
 	// expand is value as git reads it. Only git knows where it is installed, so
 	// it is asked about a value below that folder.
 	expand := func(value string) (string, error) {
@@ -528,6 +589,19 @@ func gitSettings(ctx context.Context, env []string, home, file string) (listed [
 	return listed, conditional, unknown
 }
 
+// settingsGit asks git about its settings, from the filesystem root.
+func settingsGit(ctx context.Context, env []string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = "/"
+	cmd.Env = env
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		err = fmt.Errorf("git did not answer within %s", gitTimeout)
+	}
+	return out, err
+}
+
 // expandHome is value with a leading ~ read as git reads it: home, or with a
 // name after it, that account's home.
 func expandHome(value, home string) (string, error) {
@@ -546,7 +620,7 @@ func expandHome(value, home string) (string, error) {
 	return join(home, below), nil
 }
 
-// gitEnv is env for reading home's global git settings and no other account's.
+// gitEnv is env for reading home's git settings and no other account's global ones.
 func gitEnv(env []string, home string, getenv func(string) string) []string {
 	out := []string{}
 	for _, kv := range env {

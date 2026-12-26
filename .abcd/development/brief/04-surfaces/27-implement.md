@@ -652,7 +652,9 @@ so the process id, the arguments the gate and every other run read, the signals
 and the exit status are the command's. Linux has none yet. The list is fixed and
 abcd's own. It holds the settings files and folders of the tools a developer's
 computer carries, the person's own folders (the run's checkout and git folder let
-through inside them, and those of the folder the command is told to move to), and, in abcd's own folder, by name, what the person chose
+through inside them, and those of the folder the command is told to move to), what
+the host is told by or runs, the programs and plugin folders the computer's own
+records name, and, in abcd's own folder, by name, what the person chose
 and what abcd trusts or runs. What abcd writes as it works there is left
 writable, some of which it reads back to decide what to do next, and its records
 of its own work included. A test holds to one side or the other every name this
@@ -661,7 +663,13 @@ folder holds. The command page gives the list name by name, held to
 the code's by a test. The
 variables that move a listed path are followed where the run has them, the XDG
 settings and data folders, zsh's, git's, Go's and each listed tool's own among
-them; a file moved any other way is not covered. A file git includes only under
+them; a file moved any other way is not covered. git's system settings file is asked of
+git, and it and what it names are listed only where this account can write them.
+The host works in its own folder while a run is on, so that folder is listed in
+pieces and never whole. A place looked up that lies inside a checkout the run
+works in, or holds one, is left writable and said, and a lookup that fails is
+said and keeps the proof from passing. A test holds the list's shell start files
+and the shell guard's to each other. A file git includes only under
 a condition is read on its own, so that what it names is listed too. Both of
 git's global files are read, and of the settings that name a path only the keys
 the command page gives are followed, their values in every form git's manual

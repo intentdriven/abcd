@@ -2883,16 +2883,22 @@ no others, so the settings or sign-in file of a tool or provider not here stays
 writable.
 
 - Files: `.gitconfig`, `.gitconfig.lock`, `.zshenv`, `.zprofile`, `.zshrc`,
-  `.zlogin`, `.zlogout`, `.bashrc`, `.bash_profile`, `.bash_login`, `.profile`,
-  `.netrc`, `.git-credentials`, `.npmrc`, `.pypirc`, `.cargo/credentials.toml`,
-  `.aws/config`, `.aws/credentials`, `.docker/config.json`,
+  `.zlogin`, `.zlogout`, `.bashrc`, `.bash_profile`, `.bash_login`,
+  `.bash_logout`, `.bash_aliases`, `.profile`, `.netrc`, `.git-credentials`,
+  `.npmrc`, `.pypirc`, `.cargo/credentials.toml`, `.aws/config`,
+  `.aws/credentials`, `.docker/config.json`,
   `.local/share/opencode/auth.json`, `.claude.json`,
   `.claude/.credentials.json`, `.claude/settings.json`,
-  `.claude/settings.local.json`, `.codex/config.toml`, `.codex/auth.json`,
+  `.claude/settings.local.json`, `.claude/CLAUDE.md`,
+  `.claude/plugins/installed_plugins.json`,
+  `.claude/plugins/known_marketplaces.json`, `.abcd` (the name abcd's own
+  folder had before, which stops every abcd hook where it exists),
+  `.codex/config.toml`, `.codex/auth.json`,
   `Library/Application Support/go/env`.
 - Folders, with everything below them: `.config/git`, `.config/gh`,
   `.config/fish`, `.config/opencode`, `.config/gcloud`, `.ssh`, `.gnupg`,
-  `.kube`, `Library/LaunchAgents`.
+  `.kube`, `Library/LaunchAgents`, `.claude/agents`, `.claude/commands`,
+  `.claude/skills`, `.claude/hooks`, `.claude/output-styles`, `.claude/rules`.
 - Your own folders, with everything below them: `Desktop`, `Documents`,
   `Downloads`, `Music`, `Pictures`, `Movies`, `Library/Mail`,
   `Library/Messages`, `Library/Calendars`, `Library/Mobile Documents`,
@@ -2910,7 +2916,10 @@ writable.
 
 Git's settings add to it. Both global files git uses are read (`~/.gitconfig`,
 and `git/config` in the XDG settings folder), or the one `GIT_CONFIG_GLOBAL`
-names. Refused are those files, every file they include, one included only under
+names. So are the system settings file of the git on `PATH`, which git is asked
+for, and the one `GIT_CONFIG_SYSTEM` names; of these two, and of what they name,
+only what this account can write or put there is refused, so a system file that
+belongs to root adds nothing. Refused are those files, every file they include, one included only under
 a condition among them, and what these keys name: `core.hooksPath` and
 `init.templateDir` (folders), `core.excludesFile`, `core.attributesFile`,
 `commit.template`, `gpg.ssh.allowedSignersFile` and `gpg.ssh.revocationFile`. A
@@ -2922,6 +2931,17 @@ value other than an include's belongs to a repository and is not listed. No
 other key is followed: a file named inside a command a setting runs, a
 credential helper's store file among them, and the programs settings name are
 not covered.
+
+Two other places depend on the computer and are looked up as well: the program
+each `path=` line of `.abcd.noindex/path-entry` names, and the folder of each
+installed plugin, as `plugins/installed_plugins.json` records it under a home's
+`.claude` and under the folder `CLAUDE_CONFIG_DIR` names. One that lies inside a
+checkout the run works in, or holds one, is left writable, and the gate says so.
+Where a record cannot be read, or git does not say where its system file is, the
+gate says so and a preflight's proof does not pass. `.claude` is not refused
+whole, since the host works in it while a run is on: what is in it and is named
+neither above nor by that record stays writable, the session records and the
+host's own copies of plugins and marketplaces among them.
 
 A checkout and its git folder lying inside a personal folder are let through:
 the checkout the gate is started in, and the one `make -C`, `--directory` or
@@ -2956,7 +2976,8 @@ it names an absolute path: `XDG_CONFIG_HOME` (the listed folders under
 `.config`), `ZDOTDIR` (zsh's start files), `XDG_DATA_HOME`, `CLAUDE_CONFIG_DIR`,
 `CODEX_HOME`, `CARGO_HOME`, `DOCKER_CONFIG`, `GH_CONFIG_DIR`, `GNUPGHOME`,
 `CLOUDSDK_CONFIG`, `AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE`, `NETRC`,
-`NPM_CONFIG_USERCONFIG`, `KUBECONFIG`, `GIT_CONFIG_GLOBAL` and `GOENV`. A file
+`NPM_CONFIG_USERCONFIG`, `KUBECONFIG`, `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`
+and `GOENV`. A file
 moved any other way is not covered: by another variable, by a tool's flag or its
 own settings, or by a variable a start file sets without exporting it to the run.
 

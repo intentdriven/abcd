@@ -25,8 +25,14 @@ func main() {
 		head = ""
 	}
 	homes, homesErr := writewall.Homes()
+	// The list leaves off what a record names inside the checkout, as the
+	// gate's does.
+	checkout, err := gitutil.CheckoutRoot(".", "the write proof")
+	if err != nil {
+		checkout = ""
+	}
 	os.Exit(writewall.ProofRun{
-		Request: writewall.Request{Homes: homes, HomesErr: homesErr, Getenv: os.Getenv},
+		Request: writewall.Request{Homes: homes, HomesErr: homesErr, Checkout: checkout, Getenv: os.Getenv},
 		Wall:    writewall.Here(),
 		Skipped: os.Getenv(writewall.SkippedEnv) != "",
 		Off:     writewall.Off,
