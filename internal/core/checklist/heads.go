@@ -104,27 +104,39 @@ func trackedTips(tracked map[string]bool) error {
 }
 
 // readDroppedHeads reads the drop tips and answers the join of them onto a
-// result. A read takes them before the list, and holds no lock: a write puts the
+// result. A read takes them from disk before the list, and holds no lock: a write puts the
 // tips down first, so what lands between the two reads can leave a branch owed,
 // or retired at a commit it was dropped at, and does not retire one no drop
 // recorded. The join leaves a result with no list as it is, so its reason still
 // tells a list that could not be read from one never written. A tips' file that
-// is there and fails leaves no tip on any item, and the result says so.
+// is there and fails leaves no tip on any item of a list, and that result says
+// so.
+//
+// The tips are scanned for secrets in the join, once the list has been judged: a
+// failed augmenter run degrades the scanner for good, and one that fails on the
+// tips' file must not leave the list unread.
 func readDroppedHeads(root *os.Root, sc *scanner.Scanner, scanErr error, tracked bool) func(res *Result) {
 	var tips map[string]map[string]string
+	var fields []field
 	why := trackedClause
 	if !tracked {
-		tips, _, why = loadHeads(root, sc, scanErr)
+		tips, fields, _, why = readHeads(root)
 	}
 	betweenReads()
-	return func(res *Result) { joinRead(tips, why, res) }
+	return func(res *Result) {
+		if res.Source == FromNothing {
+			return
+		}
+		if why == "" {
+			why = scanClause(sc, scanErr, fields)
+		}
+		joinRead(tips, why, res)
+	}
 }
 
-// joinRead is readDroppedHeads's join: tips and why as the file was read.
+// joinRead is readDroppedHeads's join onto a result that holds a list: tips,
+// and why the file was passed over, if it was.
 func joinRead(tips map[string]map[string]string, why string, res *Result) {
-	if res.Source == FromNothing {
-		return
-	}
 	switch why {
 	case "":
 		joinHeads(&res.Checklist, tips)
@@ -217,11 +229,7 @@ func unsaveTips(undo func() error, cause error) (changed bool, err error) {
 // absent for none, and otherwise the clause that follows the file's name. It
 // answers the bytes it checked as well, which a write puts back if it must.
 func loadHeads(root *os.Root, sc *scanner.Scanner, scanErr error) (map[string]map[string]string, []byte, string) {
-	data, why := readKept(root, DroppedHeadsRelPath)
-	if why != "" {
-		return nil, nil, why
-	}
-	tips, fields, why := decodeHeads(data)
+	tips, fields, data, why := readHeads(root)
 	if why != "" {
 		return nil, nil, why
 	}
@@ -229,6 +237,20 @@ func loadHeads(root *os.Root, sc *scanner.Scanner, scanErr error) (map[string]ma
 		return nil, nil, clause
 	}
 	return tips, data, ""
+}
+
+// readHeads is loadHeads without the scan: it answers the strings still to be
+// scanned.
+func readHeads(root *os.Root) (map[string]map[string]string, []field, []byte, string) {
+	data, why := readKept(root, DroppedHeadsRelPath)
+	if why != "" {
+		return nil, nil, nil, why
+	}
+	tips, fields, why := decodeHeads(data)
+	if why != "" {
+		return nil, nil, nil, why
+	}
+	return tips, fields, data, ""
 }
 
 // decodeHeads checks the tips' bytes as a reader must (length limit, then
