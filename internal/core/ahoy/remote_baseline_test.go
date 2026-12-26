@@ -775,3 +775,22 @@ func TestRemoteAuditOffersADependentWhosePrerequisiteIsKeptOn(t *testing.T) {
 		"dependabot_alerts": "kept", "dependabot_security_updates": "differs",
 	})
 }
+
+// TestCodeownersFindingReadsPastAPatternThatIsNotUTF8: a CODEOWNERS pattern
+// holding a Latin-1 byte covers nothing, and the lines after it still count.
+func TestCodeownersFindingReadsPastAPatternThatIsNotUTF8(t *testing.T) {
+	root := t.TempDir()
+	for name, text := range map[string]string{
+		"Makefile":   "all:\n",
+		"go.mod":     "module example\n",
+		"CODEOWNERS": "go.mod\xe9 @example-org/owners\nMakefile @example-org/owners\n",
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f := codeownersFinding(root)
+	if f.Current != "does not cover go.mod" || f.State != findingAdvisory {
+		t.Errorf("codeowners is %q (%s), want %q (%s)", f.Current, f.State, "does not cover go.mod", findingAdvisory)
+	}
+}
