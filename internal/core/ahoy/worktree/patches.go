@@ -235,8 +235,8 @@ func (r *Run) read(stdin string, maxBytes int, args ...string) (string, error) {
 // guard asks when it proves a delete (internal/core/sweep), and that proof has
 // 30 seconds altogether (proofBudget), out of which the network may take 10 and
 // the process table 5. When the proof has less than singleTime left, the
-// judgement stops at the proof's deadline. Running out of time means "not
-// merged", so nothing is deleted on the strength of it.
+// judgement stops a moment before the proof's deadline. Running out of time
+// means "not merged", so nothing is deleted on the strength of it.
 const singleTime = 10 * time.Second
 
 // listingTime is the time a listing a person runs has to judge its rows. A row

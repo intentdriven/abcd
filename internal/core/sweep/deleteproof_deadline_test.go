@@ -1,6 +1,7 @@
 package sweep
 
 import (
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -102,4 +103,32 @@ func TestTheProofChecksItsDeadlineBeforeItAnswersSafe(t *testing.T) {
 			t.Errorf("the kept answer past the deadline = %+v, want %+v", got, ranOut)
 		}
 	})
+}
+
+// The hook exits soon after it answers, and nothing of the proof runs after
+// that. So a judgement the prover's time cuts has removed its replay folder by
+// the time the answer is given, and the answer is still the prover's.
+func TestADeleteProofOutOfTimeLeavesNoReplayFolder(t *testing.T) {
+	repo, _ := proofRepo(t)
+	branchWith(repo, "squashed", "s.txt")
+	squashOnto(repo, "squashed")
+	temp := t.TempDir()
+	t.Setenv("TMPDIR", temp)
+	stalled, release := stallGit(t, `*' merge-tree '*`)
+
+	var left []string
+	got := reaching(t, func(deadline time.Time) guard.DeleteProof {
+		p := NewDeleteProver(DeleteProofOptions{}).(deleteProver)
+		p.deadline = deadline
+		return answerPast(t, release, func() guard.DeleteProof {
+			pr := p.ProveDelete(localTarget(repo, "squashed"))
+			left, _ = filepath.Glob(filepath.Join(temp, "abcd-replay-*"))
+			return pr
+		})
+	}, stalled)
+
+	refusedAs(t, got, errOutOfTime.Error(), settleOutOfTime)
+	if len(left) != 0 {
+		t.Errorf("the proof answered with its replay folder still there: %v", left)
+	}
 }

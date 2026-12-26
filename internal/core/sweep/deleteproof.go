@@ -76,6 +76,11 @@ const (
 	// one command line: a host that times out a hook runs the command, so a
 	// proof that outlasts the host would let the delete through unproven.
 	proofBudget = 30 * time.Second
+	// judgementTidy is how long before the prover's deadline a delete's
+	// merged judgement ends. The hook exits soon after it answers, so a
+	// judgement still running then never removes its replay folder from the
+	// temporary folder.
+	judgementTidy = time.Second
 )
 
 // DeleteProofOptions is what the delete proof reads beyond git. Every field
@@ -193,12 +198,18 @@ func unproven(failed, settle string) guard.DeleteProof {
 // (store.AncestryKeeps), unlike the store's reclaim, which also asks for a
 // commit of the branch's own: a branch that never left def deletes nothing def
 // lacks. The one judgement makes both, of one commit of def's, from the
-// commits as stored, and ends with the prover's deadline. why is the store's
-// reason where tip is not shown kept.
+// commits as stored, and ends judgementTidy before the prover's deadline. why
+// is the store's reason where tip is not shown kept.
 func (p deleteProver) keptBy(root, def, ref, tip string, prs []byte) (kept bool, why store.Unshown) {
-	ctx, cancel := context.WithDeadline(context.Background(), p.deadline)
+	judgeBy := p.deadline.Add(-judgementTidy)
+	ctx, cancel := context.WithDeadline(context.Background(), judgeBy)
 	defer cancel()
 	kept, _, why = store.Merged(ctx, root, def, ref, tip, prs, store.AncestryKeeps)
+	// A judgement the prover's time cut is answered as any other proof that
+	// time cut: at the deadline, in the prover's words.
+	if why == store.OutOfTime && !time.Now().Before(judgeBy) {
+		time.Sleep(time.Until(p.deadline))
+	}
 	return kept, why
 }
 
