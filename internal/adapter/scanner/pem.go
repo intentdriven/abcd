@@ -328,23 +328,14 @@ func pemBodyPlaceholder(n int) string {
 	return fmt.Sprintf("[redacted-pem-body: %d lines]", n)
 }
 
-// consumePEMBodies collapses, for every pem_private_key finding whose span did
-// not reach an END marker on the header's own line, the body-shaped lines that
-// follow the header through the END line into one placeholder line. It returns
-// the rewritten lines and the number of blocks collapsed. Headers are handled
-// from the last line upward so an earlier header's indices stay valid.
-//
-// original is the text as it was BEFORE the per-line redaction; lines is the
-// sealed slice the placeholder is written into. Where a block ends is a
-// question about the source text — a seal writes '*' bytes, which are not
-// body-shaped, so a second finding on a body line would otherwise close the
-// block at that line and leave the rest of the key behind. The two slices are
-// the same length by construction (per-line redaction never adds or removes a
-// line); if they ever diverge, the sealed slice is the safe fallback.
-func consumePEMBodies(original, lines []string, findings []Finding) ([]string, int) {
-	if len(original) != len(lines) {
-		original = lines
-	}
+// pemBlock is the lines one block takes below its header: lines[head+1:end].
+type pemBlock struct{ head, end int }
+
+// pemBlocks lists, in order and without overlap, the lines to collapse under
+// the private-key headers whose match holds no END marker, reading the unmasked
+// text from its first header down. Where a header sits within an earlier one's
+// block the two become one, which ends where the further of them does.
+func pemBlocks(lines []string, findings []Finding) []pemBlock {
 	var headers []int
 	seen := map[int]bool{}
 	for _, f := range findings {
@@ -358,21 +349,48 @@ func consumePEMBodies(original, lines []string, findings []Finding) ([]string, i
 		seen[idx] = true
 		headers = append(headers, idx)
 	}
-	if len(headers) == 0 {
+	sort.Ints(headers)
+	var blocks []pemBlock
+	for _, h := range headers {
+		end := pemBlockEnd(lines, h)
+		if n := len(blocks); n > 0 && h+1 < blocks[n-1].end {
+			blocks[n-1].end = max(blocks[n-1].end, end)
+		} else if end > h+1 {
+			blocks = append(blocks, pemBlock{h, end})
+		}
+	}
+	return blocks
+}
+
+// consumePEMBodies collapses, for every pem_private_key finding whose span did
+// not reach an END marker on the header's own line, the body-shaped lines that
+// follow the header through the END line into one placeholder line. It returns
+// the rewritten lines and the number of blocks collapsed. Every block is worked
+// out before any line is replaced (pemBlocks).
+//
+// original is the text as it was BEFORE the per-line redaction; lines is the
+// sealed slice the placeholder is written into. Where a block ends is a
+// question about the source text — a seal writes '*' bytes, which are not
+// body-shaped, so a second finding on a body line would otherwise close the
+// block at that line and leave the rest of the key behind. The two slices are
+// the same length by construction (per-line redaction never adds or removes a
+// line); if they ever diverge, the sealed slice is the safe fallback.
+func consumePEMBodies(original, lines []string, findings []Finding) ([]string, int) {
+	if len(original) != len(lines) {
+		original = lines
+	}
+	blocks := pemBlocks(original, findings)
+	if len(blocks) == 0 {
 		return lines, 0
 	}
-	sort.Sort(sort.Reverse(sort.IntSlice(headers)))
-	blocks := 0
-	for _, h := range headers {
-		end := pemBlockEnd(original, h)
-		if end <= h+1 {
-			continue
-		}
-		rest := append([]string{pemBodyPlaceholder(end - (h + 1))}, lines[end:]...)
-		lines = append(lines[:h+1:h+1], rest...)
-		blocks++
+	var out []string
+	from := 0
+	for _, b := range blocks {
+		out = append(out, lines[from:b.head+1]...)
+		out = append(out, pemBodyPlaceholder(b.end-(b.head+1)))
+		from = b.end
 	}
-	return lines, blocks
+	return append(out, lines[from:]...), len(blocks)
 }
 
 // pemBlockEnd returns the exclusive index of the last line the block whose
