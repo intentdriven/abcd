@@ -130,7 +130,7 @@ var handedInputs = map[string]string{
 	"internal/surface/cli/drain_drive.go: runDrive":                   "the drive's log, which measures the window",
 	"internal/surface/cli/drain_drive_term.go: sharedDriveAnswers":    "the drive's one reader of its terminal",
 	"internal/surface/cli/embargo.go: newEmbargoCheckCommand":         "a document the embargo check reads",
-	"internal/surface/cli/implement_load.go: runGated":                "the command the load gate runs",
+	"internal/surface/cli/implement_load.go: startGated":              "the command the load gate runs, and the make target ahead of it",
 	"internal/surface/cli/launch_deep.go: newLaunchSmokePagesCommand": "a document piped in, which the JSON decoder reads",
 	"internal/surface/cli/record_open.go: systemOpener":               "the person's editor",
 	"internal/surface/cli/report.go: reportFromEditor":                "the person's editor",
