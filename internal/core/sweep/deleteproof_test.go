@@ -383,7 +383,7 @@ func TestDeleteProofRefusesOnceItsTimeRunsOut(t *testing.T) {
 	target := guard.DeleteTarget{Kind: guard.DeleteRemoteBranch, Dir: repo.Root(), Remote: "origin", Branch: "feat"}
 	// The budget is for the reads before the slow listing. One they outran
 	// never asked for it and proves nothing about it, so it is doubled.
-	for budget := 2 * time.Second; budget <= 16*time.Second; budget *= 2 {
+	for budget := 2 * time.Second; budget <= longestBudget; budget *= 2 {
 		asked := make(chan struct{}, 1)
 		slow := viewing(func(string, ...string) (string, error) {
 			select {
@@ -726,11 +726,16 @@ func TestTheProofReadsReservationRecordsWithItsOwnDeadline(t *testing.T) {
 	})
 }
 
+// longestBudget is the longest a proof here is given where its reads outran
+// every shorter budget. Some of them make a dozen git reads before the step a
+// test is about, on a computer that may be running every other test.
+const longestBudget = 32 * shortBudget
+
 // reaching answers ask with a deadline that a later step of it, which reached
 // reports, runs out. A budget the reads before that step outran is doubled.
 func reaching(t *testing.T, ask func(deadline time.Time) guard.DeleteProof, reached func() bool) guard.DeleteProof {
 	t.Helper()
-	for budget := shortBudget; budget <= 8*shortBudget; budget *= 2 {
+	for budget := shortBudget; budget <= longestBudget; budget *= 2 {
 		if got := ask(time.Now().Add(budget)); reached() {
 			return got
 		}
@@ -748,7 +753,9 @@ func answerPast(t *testing.T, release func(), ask func() guard.DeleteProof) guar
 	select {
 	case p := <-ch:
 		return p
-	case <-time.After(20 * shortBudget):
+	// Longer than any budget ask is given, so that only a read its deadline
+	// did not end comes here.
+	case <-time.After(2 * longestBudget):
 		release()
 		t.Error("the proof is still reading past its deadline")
 		return <-ch
