@@ -20,7 +20,9 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"unsafe"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/gittest"
@@ -102,6 +104,19 @@ func TestRealWallRefusesWhatIsListed(t *testing.T) {
 	repo := filepath.Join(home, "Documents", "repo")
 	mkdir(t, filepath.Join(repo, ".git"))
 	p := Protect(Request{Homes: []string{home}, Checkout: repo, GitFolders: []string{filepath.Join(repo, ".git")}})
+	// The data volume's own spelling of the home names the same files.
+	const data = "/System/Volumes/Data"
+	plain, err := os.Stat(filepath.Join(home, ".gitconfig"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other, err := os.Stat(data + filepath.Join(home, ".gitconfig")); err != nil || !os.SameFile(plain, other) {
+		t.Fatalf("%s%s does not spell the same home: %v", data, home, err)
+	}
+	// exchange has this test binary swap what two names hold, in one step.
+	exchange := func(a, b string) string {
+		return `A="` + a + `" B="` + b + `" ` + helperEnv + `=exchange '` + os.Args[0] + `' -test.run='^TestHelperUnderTheWall$'`
+	}
 
 	for _, c := range []struct {
 		name, script string
@@ -139,10 +154,24 @@ func TestRealWallRefusesWhatIsListed(t *testing.T) {
 		{"rename a file over one in a personal folder", `echo x > "$HOME/../free/new" && mv -f "$HOME/../free/new" "$HOME/Documents/notes"`, false},
 		{"write in an embargo store", `echo x >> "$HOME/` + abcdhome.Rel("worktrees", "key", "embargo", "record") + `"`, false},
 		{"rename the folder above an embargo store", `mv "$HOME/` + abcdhome.Rel("worktrees", "key") + `" "$HOME/key-moved"`, false},
+		{"write a listed file by the data volume", `echo x >> "` + data + `$HOME/.gitconfig"`, false},
+		{"make a listed file by the data volume", `echo x > "` + data + `$HOME/.netrc"`, false},
+		{"write in a listed folder by the data volume", `echo x > "` + data + `$HOME/.config/git/new"`, false},
+		{"write in a personal folder by the data volume", `echo x >> "` + data + `$HOME/Documents/notes"`, false},
+		{"write in an embargo store by the data volume", `echo x >> "` + data + `$HOME/` + abcdhome.Rel("worktrees", "key", "embargo", "record") + `"`, false},
+		{"rename a listed file by the data volume", `mv "` + data + `$HOME/.gitconfig" "$HOME/../free/moved"`, false},
+		{"rename the home by the data volume", `mv "` + data + `$HOME" "$HOME-moved"`, false},
+		{"exchange a free file with a listed one", `echo x > "$HOME/../free/new" && ` + exchange("$HOME/../free/new", "$HOME/.gitconfig"), false},
+		{"exchange a listed file with a free one", `echo x > "$HOME/../free/new" && ` + exchange("$HOME/.gitconfig", "$HOME/../free/new"), false},
+		{"exchange a free folder with a listed one", `mkdir -p "$HOME/../free/dir" && ` + exchange("$HOME/../free/dir", "$HOME/.config/git"), false},
+		{"exchange a free folder with one above a listed one", `mkdir -p "$HOME/../free/dir" && ` + exchange("$HOME/../free/dir", "$HOME/.config"), false},
 
 		{"rename a file over one that is not listed", `echo x > "$HOME/../free/new" && mv -f "$HOME/../free/new" "$HOME/.config/saved" && rm "$HOME/.config/saved"`, true},
 		{"write in a worktree beside a store", `echo x >> "$HOME/` + abcdhome.Rel("worktrees", "key", "lane", "file") + `"`, true},
 		{"write outside the list", `echo x > "$HOME/../free/control"`, true},
+		{"write outside the list by the data volume", `echo x > "` + data + `$HOME/../free/control"`, true},
+		{"exchange two files that are not listed", `echo a > "$HOME/../free/a" && echo b > "$HOME/../free/b" && ` +
+			exchange("$HOME/../free/a", "$HOME/../free/b") + ` && /usr/bin/grep -q b "$HOME/../free/a"`, true},
 		{"make a file beside a listed one", `echo x > "$HOME/.config/other" && rm "$HOME/.config/other"`, true},
 		{"work in the checkout", `echo x > "$HOME/Documents/repo/file" && rm "$HOME/Documents/repo/file"`, true},
 		{"write in its git folder", `echo x > "$HOME/Documents/repo/.git/index"`, true},
@@ -152,7 +181,8 @@ func TestRealWallRefusesWhatIsListed(t *testing.T) {
 		if ok != c.allowed {
 			t.Errorf("%s: succeeded = %v, want %v\n%s", c.name, ok, c.allowed, out)
 		}
-		if !c.allowed && !strings.Contains(out, "Operation not permitted") {
+		// The shell capitalises the system's refusal, and Go does not.
+		if !c.allowed && !strings.Contains(strings.ToLower(out), "operation not permitted") {
 			t.Errorf("%s: failed for another reason than a refusal: %s", c.name, out)
 		}
 	}
@@ -231,6 +261,10 @@ const helperEnv = "ABCD_WRITEWALL_HELPER"
 func TestHelperUnderTheWall(t *testing.T) {
 	home := os.Getenv("ABCD_WRITEWALL_STAND_IN")
 	switch os.Getenv(helperEnv) {
+	case "exchange":
+		if err := exchangeNames(os.Getenv("A"), os.Getenv("B")); err != nil {
+			t.Fatalf("exchange: %v", err)
+		}
 	case "again":
 		_, err := Here().Wrap(context.Background(), Protection{}, []string{harmless})
 		var cannot *CannotError
@@ -239,6 +273,29 @@ func TestHelperUnderTheWall(t *testing.T) {
 		code := ProofRun{Request: Request{Homes: []string{home}}, Wall: Here(), Head: "abc", Out: os.Stdout}.Run()
 		fmt.Printf("HELPER exit=%d\n", code)
 	}
+}
+
+// exchangeNames swaps what a and b hold in one step, as macOS's renameatx_np
+// does with RENAME_SWAP; the shell has no command for it.
+func exchangeNames(a, b string) error {
+	const renameatx, swap = 488, 0x2
+	if runtime.GOOS != "darwin" {
+		return errors.New("no exchange of two names on " + runtime.GOOS)
+	}
+	from, err := syscall.BytePtrFromString(a)
+	if err != nil {
+		return err
+	}
+	to, err := syscall.BytePtrFromString(b)
+	if err != nil {
+		return err
+	}
+	here := -2 // AT_FDCWD
+	if _, _, errno := syscall.Syscall6(renameatx, uintptr(here), uintptr(unsafe.Pointer(from)),
+		uintptr(here), uintptr(unsafe.Pointer(to)), swap, 0); errno != 0 {
+		return errno
+	}
+	return nil
 }
 
 // underWall runs this test binary's helper under the wall for p.
