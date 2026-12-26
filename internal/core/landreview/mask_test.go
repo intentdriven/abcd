@@ -38,8 +38,7 @@ func TestMaskingManyStringsStaysSmall(t *testing.T) {
 }
 
 // A reported string is sought wherever it stands, and named by the first text
-// that reported it; one too short to be told from a word is not sought, nor is
-// any inside the scanner's own placeholders.
+// that reported it; one too short to be told from a word is not sought.
 func TestMaskingSeeksWhatCanBeASecret(t *testing.T) {
 	var found secrets
 	if err := found.note(capture.Secrets{Values: []string{"pw123456", "seven77", "redacted"},
@@ -50,12 +49,11 @@ func TestMaskingSeeksWhatCanBeASecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	for text, want := range map[string]string{
-		"the pw123456 here":        "first",
-		"+Zm9vYmFyZm9vYmFy":        "first",
-		"and another1":             "second",
-		"seven77 shortKeyLine123":  "",
-		"a [redacted-email] stays": "",
-		"redacted alone":           "first",
+		"the pw123456 here":       "first",
+		"+Zm9vYmFyZm9vYmFy":       "first",
+		"and another1":            "second",
+		"seven77 shortKeyLine123": "",
+		"redacted alone":          "first",
 	} {
 		from, err := found.standing(context.Background(), text)
 		if err != nil {

@@ -403,3 +403,18 @@ func TestLandReviewKeepsTheWaitInsideTheCallsLimit(t *testing.T) {
 		}
 	}
 }
+
+// A generated file the branch empties is not said to be unchanged.
+func TestLandReviewSaysAnEmptiedGeneratedFileLostItsLines(t *testing.T) {
+	dir, _ := landWorld(t)
+	onMain(t, dir, map[string]string{".gitattributes": "gen.txt linguist-generated\n", "gen.txt": joined(numbered("gen", 40))})
+	onBranch(t, dir, map[string]string{"gen.txt": ""})
+	f, code, _, stderr := reviewParts(t, dir)
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	section := fileSection(t, sentText(t, f), "PART OF FILE gen.txt")
+	if !strings.Contains(section, "what was removed") || strings.Contains(section, "is changed") {
+		t.Errorf("the emptied file is told as %q", section)
+	}
+}

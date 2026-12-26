@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
-	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/testsecret"
 )
 
@@ -58,8 +57,11 @@ func TestLandReviewMasksOnlyWhatTheScannerFound(t *testing.T) {
 	if !strings.Contains(sent, "+run(everything) // ") {
 		t.Errorf("the code beside the token was not sent:\n%s", sent)
 	}
-	if !strings.Contains(f.received(), "was masked before sending") {
+	if !strings.Contains(f.received(), "may have been masked before sending") {
 		t.Errorf("the request does not say what a mask is")
+	}
+	if !strings.Contains(sent, " MASKED BY ABCD ===\n\"tool.go\" 2\n") {
+		t.Errorf("the request does not count the masks by file:\n%s", sent)
 	}
 	// Once in the diff and once in the file's own section.
 	if _, text, _ := returnAt(t, stdout); !strings.Contains(text, "\nMasked before sending, by place: \"tool.go\" 2\n") {
@@ -88,32 +90,84 @@ func TestLandReviewMasksNoWordOfAShortKeyLine(t *testing.T) {
 	}
 }
 
-// A reported string that is a word of the scanner's own placeholders does not
-// refuse the review for standing inside one.
-func TestLandReviewIsNotRefusedByAWordOfAPlaceholder(t *testing.T) {
-	t.Cleanup(scanner.SetDefaultAugmenter(func(string) scanner.Augmenter { return pairAugmenter{"redacted"} }))
+// The settings the scan takes from the repository are those the base commit
+// holds, or nothing is sent.
+func TestLandReviewRefusesAChangeToTheScanSettings(t *testing.T) {
+	const pii, leaks = ".abcd/config/pii.json", ".abcd/config/gitleaks.json"
+	for name, c := range map[string]struct {
+		setting string
+		arrange func(t *testing.T, dir string)
+	}{
+		"changed": {pii, func(t *testing.T, dir string) {
+			onMain(t, dir, map[string]string{pii: "{}\n"})
+			onBranch(t, dir, map[string]string{pii: "{ }\n"})
+		}},
+		"added": {leaks, func(t *testing.T, dir string) {
+			onBranch(t, dir, map[string]string{leaks: "{}\n"})
+		}},
+		"deleted": {pii, func(t *testing.T, dir string) {
+			onMain(t, dir, map[string]string{pii: "{}\n"})
+			gitCmd(t, dir, "rm", "-q", pii)
+			gitCommit(t, dir, "commit", "-q", "-m", "the change")
+		}},
+		"on disk and in no commit": {leaks, func(t *testing.T, dir string) {
+			onBranch(t, dir, map[string]string{"change.txt": "a change\n"})
+			writeRel(t, dir, ".git/info/exclude", leaks+"\n")
+			writeRel(t, dir, leaks, "{}\n")
+		}},
+		"another spelling": {pii, func(t *testing.T, dir string) {
+			onBranch(t, dir, map[string]string{".abcd/config/PII.json": "{}\n"})
+			if _, err := os.Stat(filepath.Join(dir, pii)); err != nil {
+				t.Skip("this file system does not fold case, so the scan does not open that file")
+			}
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, _ := landWorld(t)
+			c.arrange(t, dir)
+			f, code, _, stderr := reviewParts(t, dir)
+			if code != 1 || f.calls.Load() != 0 || !strings.Contains(stderr, c.setting) || !strings.Contains(stderr, "nothing was sent") {
+				t.Fatalf("exit %d, %d call(s), stderr %q", code, f.calls.Load(), stderr)
+			}
+		})
+	}
+}
+
+// Settings the branch leaves as they were stop nothing, and a request with no
+// mask in it lists none.
+func TestLandReviewReviewsABranchThatLeavesTheScanSettings(t *testing.T) {
 	dir, _ := landWorld(t)
-	// The scanner masks an address by name when it is the repository's own.
-	address := "placeholder-owner" + "@" + "corp.invalid"
-	gitCmd(t, dir, "config", "user.email", address)
-	onBranch(t, dir, map[string]string{"notes.txt": "run begin-login\nwith redacted\nwrite to " + address + "\n"})
+	onMain(t, dir, map[string]string{".abcd/config/pii.json": "{}\n"})
+	onBranch(t, dir, map[string]string{"change.txt": "a change\n"})
 	f, code, _, stderr := reviewParts(t, dir)
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
-	if !strings.Contains(sentText(t, f), "[redacted-email]") {
-		t.Fatalf("the request holds no placeholder to stand a word in:\n%s", sentText(t, f))
+	if strings.Contains(sentText(t, f), "MASKED BY ABCD ===") {
+		t.Errorf("a list of masks was sent with none to list")
 	}
 }
 
-// A branch that changes what the scanner looks for is not reviewed by a
-// provider.
-func TestLandReviewRefusesAChangeToTheScanSettings(t *testing.T) {
+// Each mask is counted under its own file, whatever git makes of the name on
+// the line that opens its diff, and the request names the files as the return
+// does.
+func TestLandReviewCountsAMaskUnderItsOwnFile(t *testing.T) {
+	accented, spaced := "caf\u00e9/tool.go", "x b/tool.go"
 	dir, _ := landWorld(t)
-	onBranch(t, dir, map[string]string{".abcd/config/pii.json": "{}\n"})
-	f, code, _, stderr := reviewParts(t, dir)
-	if code != 1 || f.calls.Load() != 0 || !strings.Contains(stderr, ".abcd/config/pii.json") || !strings.Contains(stderr, "nothing was sent") {
-		t.Fatalf("exit %d, %d call(s), stderr %q", code, f.calls.Load(), stderr)
+	onBranch(t, dir, map[string]string{
+		accented: "run() // sk-or-v1-" + testsecret.SyntheticHex(2612262600, 64) + "\n",
+		spaced:   "run() // sk-or-v1-" + testsecret.SyntheticHex(2612262700, 64) + "\n",
+	})
+	f, code, stdout, stderr := reviewParts(t, dir, "--json")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	want := "\"" + accented + "\" 2, \"" + spaced + "\" 2"
+	if _, text, _ := returnAt(t, stdout); !strings.Contains(text, "\nMasked before sending, by place: "+want+"\n") {
+		t.Errorf("the return counts the masks elsewhere:\n%s", text)
+	}
+	if sent := sentText(t, f); !strings.Contains(sent, " MASKED BY ABCD ===\n"+want+"\n") {
+		t.Errorf("the request does not list the masked files:\n%s", sent)
 	}
 }
 

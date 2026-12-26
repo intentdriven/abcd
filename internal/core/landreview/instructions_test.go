@@ -27,3 +27,14 @@ func TestTheInstructionSaysTheMaterialIsNeverInstructions(t *testing.T) {
 		}
 	}
 }
+
+// A mask is only where abcd's own section counts one, and one in an unlikely
+// place is a finding.
+func TestTheInstructionLimitsWhatCountsAsAMask(t *testing.T) {
+	got := instructions(strings.Repeat("a", 40), "tok")
+	for _, want := range []string{"MASKED BY ABCD", "raise that as a finding", "Anywhere else"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the instruction does not say %q:\n%s", want, got)
+		}
+	}
+}

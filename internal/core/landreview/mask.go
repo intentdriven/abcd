@@ -3,7 +3,6 @@ package landreview
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -25,10 +24,6 @@ const (
 	// maxSoughtBytes bounds the strings sought, all together.
 	maxSoughtBytes = 1 << 20
 )
-
-// scannerPlaceholder is what the scanner writes where it masked by name. No
-// reported string is sought inside one.
-var scannerPlaceholder = regexp.MustCompile(`\[redacted-[^\]\n]*\]|<RP-SESSION-UUID-REDACTED>|<github-userid>@users\.noreply\.github\.com`)
 
 // secrets is the strings the scans reported, each with the name of the text the
 // first scan to report it read, and the machine that seeks them (Aho-Corasick:
@@ -125,8 +120,6 @@ func (s *secrets) standing(ctx context.Context, masked string) (func() string, e
 	if s.next == nil {
 		s.build()
 	}
-	// The mark left in a placeholder's place joins nothing to its neighbours.
-	masked = scannerPlaceholder.ReplaceAllString(masked, "\x00")
 	node := int32(0)
 	for i := range len(masked) {
 		if i%(64<<10) == 0 {

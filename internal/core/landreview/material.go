@@ -1,12 +1,14 @@
 package landreview
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/embargo"
@@ -54,16 +56,24 @@ type material struct {
 	files, old []fileWhole
 	// names is every path the change touches, a moved file's two included.
 	names []string
+	// places is where in sent each thing begins, in line order.
+	places []placed
+}
+
+// placed is the line of sent at which what name calls begins.
+type placed struct {
+	line int
+	name string
 }
 
 // fileWhole is one touched file's whole text.
 type fileWhole struct{ path, shown, text string }
 
-// filePart is a touched file sent in part: its path, its whole text at the
-// head, and the lines of it that are sent.
+// filePart is a touched file sent in part: its path and the lines of it that
+// are sent.
 type filePart struct {
-	path, text string
-	ranges     []lineRange
+	path   string
+	ranges []lineRange
 }
 
 // lineRange is the lines from through to of a file, 1-based, both sent.
@@ -130,25 +140,56 @@ func reduced(tok string, f *touched, around int) section {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "=== %s PART OF FILE %s (%d lines; only its changed parts are shown, the lines between them are unchanged and not sent) ===\n", tok, f.shown, n)
-	if len(ranges) == 0 {
+	switch {
+	case len(ranges) > 0:
+	case len(f.change.changed) > 0:
+		b.WriteString("(no line of it is left; the DIFF above shows what was removed)\n")
+	default:
 		b.WriteString("(no line of its text is changed)\n")
 	}
 	for _, r := range ranges {
 		fmt.Fprintf(&b, "--- %s lines %d-%d ---\n%s\n", tok, r.from, r.to, strings.Join(f.lines[r.from-1:r.to], "\n"))
 	}
 	fmt.Fprintf(&b, "=== %s END PART OF FILE %s ===\n", tok, f.shown)
-	return section{text: b.String(), part: &filePart{path: f.path, text: f.text, ranges: ranges}}
+	return section{text: b.String(), part: &filePart{path: f.path, ranges: ranges}}
 }
 
-// scanSettings is the repository's own file of what the scanner looks for.
-const scanSettings = ".abcd/config/pii.json"
+// scanSettings are the files of the repository that the scanner takes its
+// settings from, and maxSettingBytes the most it reads of one.
+var scanSettings = []string{".abcd/config/pii.json", ".abcd/config/gitleaks.json"}
 
-// setsTheScan reports whether a touched path is scanSettings, or stands where
-// a folder above it does, in any case, as a file system that folds case reads
-// it.
-func setsTheScan(path string) bool {
-	p := strings.ToLower(path)
-	return p == scanSettings || strings.HasPrefix(scanSettings, p+"/")
+const maxSettingBytes = 256 * 1024
+
+// changedSetting is the first of scanSettings that does not stand on disk,
+// under the name the scan opens, byte for byte as the base commit holds it, or
+// "". Absent from both is equal; one that cannot be read to compare differs.
+func changedSetting(ctx context.Context, root, base string) string {
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return scanSettings[0]
+	}
+	defer dir.Close()
+	git := func(args ...string) ([]byte, error) {
+		return gitutil.RunCappedBytesAsStoredContext(ctx, root, "", maxSettingBytes, args...)
+	}
+	for _, path := range scanSettings {
+		disk, err := fsutil.ReadGuardedInRoot(dir, filepath.FromSlash(path), maxSettingBytes)
+		onDisk := err == nil
+		if err != nil && !os.IsNotExist(err) {
+			return path
+		}
+		entry, err := git("ls-tree", "--full-tree", base, "--", path)
+		if err != nil || (len(entry) > 0) != onDisk {
+			return path
+		}
+		if !onDisk {
+			continue
+		}
+		if held, err := git("cat-file", "blob", base+":"+path); err != nil || !bytes.Equal(disk, held) {
+			return path
+		}
+	}
+	return ""
 }
 
 // untold is a touched path whose section would not be a true account of what
@@ -318,6 +359,14 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	if strings.Contains(diff, tok) {
 		return m, forged()
 	}
+	// The diff's entries, in the order git gave them, begin on the line after
+	// its marker.
+	m.places = []placed{{line: 1, name: "commit messages"}}
+	line := strings.Count(b.String(), "\n") + 2
+	for _, c := range changes {
+		m.places = append(m.places, placed{line: line, name: strconv.Quote(c.path)})
+		line += strings.Count(c.diff, "\n")
+	}
 	fmt.Fprintf(&b, "=== %s DIFF (%s..%s) ===\n%s\n\n", tok, base, head, diff)
 	m.diff = diff
 	if b.Len() > MaxMaterialBytes {
@@ -336,9 +385,11 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	}
 	slices.Sort(m.names)
 	// What is scanned for is not for the branch under review to say.
-	if slices.ContainsFunc(m.names, setsTheScan) {
-		return m, refuse(1, "the change touches %s, which sets what the secret scanner looks for; "+
-			"a provider is not given a change to that, so have it reviewed on this machine; nothing was sent", scanSettings)
+	if path := changedSetting(ctx, root, base); path != "" {
+		if ctx.Err() != nil {
+			return m, stopped(ctx.Err())
+		}
+		return m, refuse(1, "the scan setting %s is not what the branch's base commit holds; nothing was sent", path)
 	}
 	for _, path := range m.names {
 		if secretName(path, fixtures) {
@@ -405,7 +456,7 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 			return m, refuse(1, "the text of %s before the change cannot be read whole to be scanned, and the diff shows lines of it; nothing was sent",
 				named(root, c.from))
 		}
-		m.old = append(m.old, fileWhole{path: c.from, shown: markName(c.from), text: string(raw)})
+		m.old = append(m.old, fileWhole{path: c.from, text: string(raw)})
 	}
 	b.WriteString("=== " + tok + " TOUCHED FILES, TEXT AT THE HEAD ===\n")
 	head0 := b.String()
@@ -454,8 +505,11 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	}
 	var sent strings.Builder
 	sent.WriteString(head0)
+	line = strings.Count(head0, "\n") + 1
 	for _, f := range files {
 		s := sections[f]
+		m.places = append(m.places, placed{line: line, name: strconv.Quote(f.path)})
+		line += strings.Count(s.text, "\n")
 		sent.WriteString(s.text)
 		m.files = append(m.files, fileWhole{path: f.path, shown: f.shown, text: f.text})
 		if s.part != nil {

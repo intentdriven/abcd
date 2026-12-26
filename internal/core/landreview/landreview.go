@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -252,6 +253,15 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	if err != nil {
 		return res, unclear(err)
 	}
+	res.Redacted, res.maskedIn = n, maskedPlaces(mat.places, request.Found)
+	// The model is told the places too, in a section of the material, where a
+	// file's name is no instruction; a name is masked there like the rest.
+	if res.maskedIn != "" {
+		if res.maskedIn, _, err = red.RedactCounted(res.maskedIn); err != nil {
+			return res, unclear(err)
+		}
+		clean += "=== " + tok + " MASKED BY ABCD ===\n" + res.maskedIn + "\n"
+	}
 	from, err := found.standing(ctx, clean)
 	if err != nil {
 		return res, stopped(err)
@@ -260,7 +270,6 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		return res, refuse(1, "a secret the scanner finds in %s still stands in what would be sent, where the scanner "+
 			"does not know it by itself and so cannot mask it; nothing was sent; the matched text is not shown", from())
 	}
-	res.Redacted, res.maskedIn = n, maskedPlaces(mat.sent, tok, request.Found)
 	// The private names and the embargo check read what is sent, the names
 	// the change touches and each touched file whole, each a text of its own.
 	names := make([]string, len(mat.names))
@@ -634,8 +643,12 @@ func instructions(head, tok string) string {
 		"under a --- " + tok + " lines a-b --- heading that gives its line numbers. The rest of that file exists, is unchanged and " +
 		"was not sent, so never report it as missing; say so where a judgement would need it. A real heading of " +
 		"lines carries the same token as the section markers. A file headed FILE NOT " +
-		"REPEATED has its whole text in the diff. Where something was masked before sending, a run of asterisks or a " +
-		"bracketed word beginning redacted- stands in its place: the file does not hold that, so do not judge it as code.\n\n" +
+		"REPEATED has its whole text in the diff.\n\n" +
+		"Some text may have been masked before sending: a run of asterisks, or a bracketed word beginning redacted-, then " +
+		"stands where the file holds something else. Only the places counted in a last section headed MASKED BY ABCD were " +
+		"masked, as many spots in each as it says, the diff and the file's own section counted together. Do not judge those " +
+		"marks as code, and where one sits somewhere that has no reason to hold a credential or an identity, raise that as " +
+		"a finding. Anywhere else those shapes are what the file really says, so judge them as any other line.\n\n" +
 		"Judge, in this order: correctness; error handling (every failure path, what is swallowed, what is left half done); " +
 		"security (trust boundaries, secrets, input parsing, subprocesses, file access); and tests (what the change adds, " +
 		"what would still pass if the change were wrong).\n\n" +
@@ -780,38 +793,17 @@ func markName(path string) string {
 	return path
 }
 
-// maskedPlaces says where in sent the findings on the lines found stand, as
-// each place and how many stand there, or "".
-func maskedPlaces(sent, tok string, found []int) string {
-	on := map[int]int{}
-	for _, n := range found {
-		on[n]++
-	}
-	marker := "=== " + tok + " "
+// maskedPlaces says where the findings on the lines found of the request
+// stand, as each place and how many stand there, or "".
+func maskedPlaces(places []placed, found []int) string {
 	var order []string
 	count := map[string]int{}
-	place, inDiff := "", false
-	for i, line := range strings.Split(sent, "\n") {
-		if rest, ok := strings.CutPrefix(line, marker); ok {
-			inDiff = strings.HasPrefix(rest, "DIFF")
-			if name, ok := strings.CutPrefix(rest, "FILE "); ok {
-				place = strconv.Quote(strings.TrimSuffix(name, " ==="))
-			} else if name, ok := strings.CutPrefix(rest, "PART OF FILE "); ok {
-				place = strconv.Quote(name[:max(0, strings.LastIndex(name, " ("))])
-			} else if strings.HasPrefix(rest, "COMMIT MESSAGES") {
-				place = "commit messages"
-			}
-		} else if inDiff && strings.HasPrefix(line, "diff --git ") {
-			if j := strings.LastIndex(line, " b/"); j >= 0 {
-				place = strconv.Quote(line[j+len(" b/"):])
-			}
+	for _, n := range slices.Sorted(slices.Values(found)) {
+		name := places[sort.Search(len(places), func(i int) bool { return places[i].line > n })-1].name
+		if count[name] == 0 {
+			order = append(order, name)
 		}
-		if k := on[i+1]; k > 0 {
-			if count[place] == 0 {
-				order = append(order, place)
-			}
-			count[place] += k
-		}
+		count[name]++
 	}
 	for i, p := range order {
 		order[i] = fmt.Sprintf("%s %d", p, count[p])
