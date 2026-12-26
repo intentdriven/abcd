@@ -13,3 +13,7 @@ remedy: "Let the session mark a branch it created as superseded by another branc
 ---
 
 The away-mode stop check keeps a branch the session created on its owed list until the branch is deleted, and has no way to let go of one a later branch superseded: keepauto-1217, replaced by keepanswer-1217 on 17 Dec, held the stop for every wake while its deletion was queued for the person, whose act a delete of a worktree with local-tier files is, and the check then refused to release a wake because the set had not moved.
+
+## Note, 26 December 2026
+
+One more case of this shape. Six attempts in succession to end a turn were answered with a superseded branch as the thing to act on next, though nobody meant to send it anywhere. Its checklist item stood at `waiting`, and that state alone keeps a branch owed: `dropChecklisted` (`internal/core/autonomy/owedread.go`) retires no branch that a working or waiting item names.
