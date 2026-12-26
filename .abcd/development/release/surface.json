@@ -4143,6 +4143,13 @@
           "hidden": false
         },
         {
+          "name": "ignore-checks",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "new-sheet",
           "shorthand": "",
           "type": "bool",

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // The review brief (iss-2611220942565038): the return a reviewer writes for a head,
@@ -50,8 +52,10 @@ func orList(words []string) string {
 // first line states the head it read, or with base, the full pair's head a delta
 // rests on, the delta base..head, and the line under its one Verdict heading names
 // the head in full. It writes nothing. A head or a base that is not a commit the
-// repository holds is refused, and so is a head resting on itself; whether a delta
-// stands is judged when its pair is recorded (recordDeltaReview).
+// repository holds is refused, and so is a head resting on itself. A delta that
+// does not stand (judgeDelta, against origin's default branch as last fetched)
+// is refused in the recording's words. What the recording judges beside the
+// delta, the returns among it, is judged there alone (recordDeltaReview).
 func ReviewBrief(repoRoot, head, base string) (string, error) {
 	if err := holdsCommit(repoRoot, head); err != nil {
 		return "", err
@@ -66,6 +70,13 @@ func ReviewBrief(repoRoot, head, base string) (string, error) {
 		}
 		if err := holdsCommit(repoRoot, base); err != nil {
 			return "", err
+		}
+		tip := gitutil.TrackedDefaultBranch(repoRoot, Remote)
+		if tip == "" {
+			return "", errors.New(noDefaultTracked)
+		}
+		if _, err := judgeDelta(repoRoot, base, head, tip); err != nil {
+			return "", needsFullPair(err)
 		}
 		first = reviewedDeltaLabel + base + ".." + head
 	}
