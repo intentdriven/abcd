@@ -12,6 +12,20 @@ over the brief's earlier `1.0.0`-at-close expectation). The four M6 synthesis
 agents below entered at `0.1.0`, wired to their `abcd disembark` verbs and
 unmeasured; `lifeboat-oracle` has since become `lifeboat-reviewer` at `0.1.1`.
 
+## 2026-12-25 (iss-2611241109321287 — the question writer and a technical question on auto)
+
+### question-drafter 0.3.5
+
+PATCH: a fifth reason to refuse. Where the check refuses a tab under
+`auto-facilitator` and the caller's brief gives no reserved act, the writer
+hands back the check's remedy and the tabs it would have decided, says that a
+reserved act named in the brief lets the caller ask again, and supplies no
+class of its own. The brief may now carry the reserved act, which the writer
+puts in the question text as the `Only you:` line. A `Setup` or `Product` chip
+the caller names is kept in the header, since a number alone on auto can read
+as the facilitator's. That refusal adds a `decide_tabs` field, and the rest of
+the output contract is unchanged. Unmeasured, in the `0.x` band.
+
 ## 2026-12-17 (the probe rule joins the unread-file ending)
 
 ### planning-interviewer 0.4.1

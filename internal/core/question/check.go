@@ -17,7 +17,7 @@ import (
 type Rule string
 
 // The rules, in the spec's order, rule 14 appended by the layout intent's
-// decision 20.
+// decision 20, and rule 15 by dcn-2611241109230165.
 const (
 	RuleHeader            Rule = "header"               // 1: present, within HeaderColumns, in abcd's header grammar
 	RuleQuestionsPerCall  Rule = "questions-per-call"   // 2: one to four; more than one is tabs
@@ -33,6 +33,7 @@ const (
 	RuleEmDashListItem    Rule = "em-dash-in-list-item" // 12: no em dash in a list item
 	RuleRows              Rule = "rows"                 // 13: within Rows at Columns
 	RuleNoPreview         Rule = "no-preview"           // 14: no option carries a side preview
+	RuleAutoFacilitator   Rule = "auto-facilitator"     // 15: on auto, the technical facilitator is asked only what is theirs
 )
 
 // Finding is one broken rule: the question's ordinal (its tab, counted from
@@ -302,6 +303,8 @@ func (c checker) tab(n int, t Tab) []Finding {
 			if hit, ok := c.command(fl.text); ok {
 				add(fl.part, RuleRegister, hit, "no record number and no command for the product thinker",
 					"Say it in product terms: name the outcome or the choice, never a record number or a command.")
+			} else if hit, ok := codeName(fl.text); ok {
+				add(fl.part, RuleRegister, hit, codeNameLimit, codeNameRemedy)
 			}
 		}
 		out = append(out, floorFindings(n, t)...)
@@ -340,7 +343,7 @@ func (c checker) tab(n int, t Tab) []Finding {
 	}
 	material := false
 	for _, ln := range lines[:max(last, 0)] {
-		if tl := strings.TrimSpace(ln); tl != "" && !hasPrefixFold(tl, l.NowPrefix) && !hasPrefixFold(tl, l.ChangeLaterPrefix) {
+		if tl := strings.TrimSpace(ln); tl != "" && !hasPrefixFold(tl, l.NowPrefix) && !hasPrefixFold(tl, l.ChangeLaterPrefix) && !hasPrefixFold(tl, OnlyYouPrefix) {
 			material = true
 			break
 		}
@@ -372,6 +375,14 @@ func (c checker) tab(n int, t Tab) []Finding {
 	for i, o := range t.Options {
 		if o.Preview != "" {
 			add(optionPart(i, "preview"), RuleNoPreview, o.Preview, "no side preview", previewRemedy)
+		}
+	}
+
+	// 15. While facilitator.mode is auto, the facilitator's tabs need the Only
+	// you: line (dcn-2611241109230165).
+	if c.who.Auto && forTechnicalFacilitator(c.chip, t.Header, c.who.Person) {
+		if f, refused := onlyYouFinding(n, t.Text, c.who); refused {
+			out = append(out, f)
 		}
 	}
 	return out

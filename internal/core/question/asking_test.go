@@ -229,6 +229,7 @@ func TestAskingRulesHandTheMaterialInThePersonsWords(t *testing.T) {
 	for _, want := range []string{
 		"hand it whom the question is for, then the material to quote, in that person's words",
 		"never in internals for the product thinker",
+		"and, where the question is the technical facilitator's and `facilitator.mode` is auto, the act reserved to the person that it asks about, with why",
 	} {
 		if !strings.Contains(writer, want) {
 			t.Errorf("the writer rule must say %q: %s", want, writer)

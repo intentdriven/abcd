@@ -92,8 +92,11 @@ var heldRunners = map[string]heldRunner{
 		_, err := gitutil.EmptyTreeNameContext(context.Background(), d)
 		return err
 	}),
-	"DefaultRef":           silently(func(d string) { gitutil.DefaultRef(d) }),
-	"DefaultRefContext":    silently(func(d string) { gitutil.DefaultRefContext(context.Background(), d) }),
+	"DefaultRef":        silently(func(d string) { gitutil.DefaultRef(d) }),
+	"DefaultRefContext": silently(func(d string) { gitutil.DefaultRefContext(context.Background(), d) }),
+	"DefaultRefFailureContext": runs(func(d string) error {
+		return gitutil.DefaultRefFailureContext(context.Background(), d)
+	}),
 	"TrackedDefaultBranch": silently(func(d string) { gitutil.TrackedDefaultBranch(d, "origin") }),
 	"TrackedDefaultBranchContext": silently(func(d string) {
 		gitutil.TrackedDefaultBranchContext(context.Background(), d, "origin")

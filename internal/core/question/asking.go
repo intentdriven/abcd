@@ -121,7 +121,7 @@ func AskingRulesFrom(l Limits, n LimitsNote) []string {
 			numberWord(l.Rows), numberWord(l.Columns),
 			boundsSentences(), n.sentence()),
 
-		"In abcd's own interviews, write each question through the abcd:question-drafter agent, abcd's question writer: hand it whom the question is for, then the material to quote, in that person's words and never in internals for the product thinker, then the decision and the defensible answers. " +
+		"In abcd's own interviews, write each question through the abcd:question-drafter agent, abcd's question writer: hand it whom the question is for, then the material to quote, in that person's words and never in internals for the product thinker, then the decision and the defensible answers, the `Setup` or `Product` chip where the command page gives one, and, where the question is the technical facilitator's and `facilitator.mode` is auto, the act reserved to the person that it asks about, with why. " +
 			"It writes the question to these rules, runs `abcd guard question` on each draft, fixes every fault the check names, and checks again until the check is clean, then returns the question with the rows the check counted. " +
 			"Ask only the question the writer returns, and never write or edit a question yourself. " +
 			"When it refuses, fix the brief and redraft it without telling the person: The writer's refusals and retries are the agent's own work, and the next thing the person sees is the question itself; a question abandoned after a refusal is followed by `abcd mode managed`, since nothing asked will reset the mode. " +
@@ -143,7 +143,8 @@ func AskingRulesFrom(l Limits, n LimitsNote) []string {
 		"Deferral is a real answer and is recorded as one; silence is never consent, and a step whose answer is missing is asked again rather than assumed.",
 
 		"In abcd's own interviews, address the person in their register: The product thinker gets outcomes and choices in product terms, with no record ids, no code, and no internals; " +
-			"the technical facilitator gets the mechanism, the ids, and the trade-offs.",
+			"the technical facilitator gets the mechanism, the ids, and the trade-offs. " +
+			"While facilitator.mode is auto, every technical question carries one line `" + OnlyYouPrefix + " <class>, <reason>` saying which act keeps it with the person, or it is decided and recorded with `abcd decide` instead.",
 
 		"In abcd's own interviews, when it is not known which role the person holds, the first question asks that, and the mode records the answer so the next question does not ask again.",
 
