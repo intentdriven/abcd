@@ -191,12 +191,20 @@ Then read the JSON (`_type` `abcd/question-check/v1`):
   checked with no mode set.
 - `addressee`, `addressee_changes` — whom each tab is for, and where an
   admitted chip would re-set the mode.
+- `auto_facilitator`, `facilitator_mode_says`, `facilitator_mode_ref`,
+  `facilitator_mode_note`, `decide_tabs` — whether the `auto-facilitator`
+  rule had a tab to judge, whose setting an auto mode is, the ref the mode was
+  read at, why it could not be looked up, and the tabs to decide rather than
+  ask.
 
 Without `--json` the verb prints what the hook would do, the limits, each
 tab's rows, then one line per rule and tab, written by the renderer the
 hook's refusal uses, so each line is the line the hook would refuse with,
-and, where there is a finding, the refusal's closing line pointing at this
-verb and the `abcd:question-drafter` agent.
+and, where a tab is still to be asked, the refusal's closing line pointing at
+this verb and the `abcd:question-drafter` agent. Where the `auto-facilitator`
+rule refused, its route comes before that line: whose setting auto is and the
+ref it was read at, the tabs to decide, the lines to correct and the tabs to
+ask again.
 
 Exit codes: `0` when the draft has no finding and every store was read,
 whatever the hook would do with it; `1` on any finding, a tab over the rows
@@ -204,13 +212,14 @@ limit alone included; `2` when the draft is not JSON, is over 1 MiB or has
 neither shape, when a question limit is refused, whatever the draft, and when
 a store could not be read, a file of the question limits included, even with
 no finding (the draft is then checked at abcd's defaults, as the hook checks
-it, and `unread` names the file). Fix
-every finding and check again until it exits `0`, then read `hook`: ask the
-`ready` input where it is given, and where the person is away (`refuse-away`,
-no `ready`) route the question with `abcd mode queue` or `abcd decide`. A draft
-the hook would let through unchecked as not abcd's (`admit-unchecked`) also
-exits `0`; head it with the question's number, such as `Q1`, if it is abcd's
-question.
+it, and `unread` names the file). Fix every finding and check again until it
+exits `0`. A tab in `decide_tabs` is not fixed: decide the matter yourself,
+log it with `abcd decide` and keep it out of the next draft. Then read `hook`:
+ask the `ready` input where it is given, and where the person is away
+(`refuse-away`, no `ready`) route the question with `abcd mode queue` or `abcd
+decide`. A draft the hook would let through unchecked as not abcd's
+(`admit-unchecked`) also exits `0`; head it with the question's number, such
+as `Q1`, if it is abcd's question.
 
 ## `settings` — may an agent commit this settings change
 
@@ -246,7 +255,20 @@ Take the person's changes out of the commit, or queue them for the person.
 The check advises; it does not enforce. Nothing at land runs it, so an agent
 that skips it is not stopped there (iss-2612112016576942). A ruleset and
 GitHub's own settings are not judged here: `ahoy remote apply` stays the
-person's.
+person's, and so does every other change to them, with one exception: under
+`facilitator.mode` auto, where the repository's own rules on origin's default
+branch carry the person's grant, a session may make changes that only tighten
+them. It reads the grant's own steps in full first. Nothing a third party has
+written moves a setting. The default branch's log
+also shows who brought the grant in, and a grant somebody else brought in, or
+one the log gives no clear answer for, is treated as absent. The log cannot separate what the person did from what an
+agent did, because an agent's commits and landings carry the person's name, so
+nothing here confirms the person. For that reason a grant reaches no further than
+stricter changes that hinder no one. The exception covers the repository's own settings only,
+never an organisation's or an account's, and a change whose direction is
+unclear, or one that could hinder the owner in anything, hold up a landing or
+a security repair, stop a scan or a vulnerability report, or that takes access
+from someone, stays the person's.
 
 ## `hook` — the host adapter
 
@@ -289,52 +311,59 @@ to another tool and runs unchecked, whatever `/abcd:mode` names, in a
 repository abcd manages or not (where the mode names somebody it is still
 marked open, with nothing else written, so the answer resets the mode; where
 that marker cannot be written, one loud line says the question was not abcd's
-and ran as normal, and that the mode was not marked for reset): the header is what the hook checks a question
-by, so the pages that teach it are what keep abcd's questions under the
-check. abcd's question is held to the field limits of the asking
-rules wherever the hook runs, in a repository abcd manages or not: the header,
-the number of questions and options, each label's words and each meaning's
-sentences, the decide-later option, no bold and no recommended mark, the `Now:`
-and `Change later:` lines, the thing quoted before the question, the rows it
-takes, and no side preview (the host hides every option's description while a
-preview shows, so the meaning goes in the description). Three of those limits are
-the repository's to set: `question.rows` (24 to 60, 32 by default),
-`question.label_words` (4 to 8, 5 by default) and
-`question.description_sentences` (2 to 4, 2 by default) in `.abcd/config.json`,
-and a person's own `~/.abcd.noindex/config.json` may set each only lower. The
-hook holds abcd's question to the limits in force there. A value outside its
-bounds, not a whole number, under any other `question` key, or set in the
-person's own file looser than the limit in force refuses every abcd question,
-naming the file, the key, the value and the bounds and no asking rule, until
-the file is fixed; a file the hook cannot read, such as a symlinked
-`.abcd/config.json` or one that is not valid JSON, holds abcd's question to
-abcd's defaults instead, with a loud `NOT CHECKED` line naming it. A question that breaks any of them is refused with the host's
-deny, whose reason is one head line, "Blocked by the abcd guard (question tool): N part(s)
-of this question break abcd's asking rules; fix each and ask again.", then one
-line per rule and tab naming the tab, the first part that broke the rule, its
-value, the limit and the remedy, and how many more such lines the rule drew on
-that tab (each further value named too, for the register rule), so one retry fixes them all. Every rule on every tab is named, and
-the head line counts every part. A refusal stays a few lines however large the
-question, because the check reads at most four tabs and four options, and a
-rule broken a thousand times on one tab, an em dash on each of a thousand list
-lines, is still one line. Its last line is "Check the next draft with `abcd
-guard question` before asking it, or draft it through the
-abcd:question-drafter agent, which does.", the words of the `question` section
-above. The rows limit is the exception: a question whose
-only finding is that a tab runs past the rows limit is shown, and the hook tells
-the agent afterwards which tab ran over, by how much, and to check the next
-question with `abcd guard question` or draft it through the
-`abcd:question-drafter` agent, which runs that check. In a question refused for another part, a tab over the rows
-limit is not one of the parts to fix and the head line does not count it: it
-follows them, under a line saying the rows limit does not refuse on its own and
-that the question would have been shown. The hook refuses and never rewrites the question.
+and ran as normal, and that the mode was not marked for reset): the header is
+what the hook checks a question by, so the pages that teach it are what keep
+abcd's questions under the check. abcd's question is held to the field limits
+of the asking rules wherever the hook runs, in a repository abcd manages or
+not: the header, the number of questions and options, each label's words and
+each meaning's sentences, the decide-later option, no bold and no recommended
+mark, the `Now:` and `Change later:` lines, the thing quoted before the
+question, the rows it takes, and no side preview (the host hides every
+option's description while a preview shows, so the meaning goes in the
+description). Three of those limits are the repository's to set:
+`question.rows` (24 to 60, 32 by default), `question.label_words` (4 to 8, 5
+by default) and `question.description_sentences` (2 to 4, 2 by default) in
+`.abcd/config.json`, and a person's own `~/.abcd.noindex/config.json` may set
+each only lower. The hook holds abcd's question to the limits in force there.
+A value outside its bounds, not a whole number, under any other `question`
+key, or set in the person's own file looser than the limit in force refuses
+every abcd question, naming the file, the key, the value and the bounds and no
+asking rule, until the file is fixed; a file the hook cannot read, such as a
+symlinked `.abcd/config.json` or one that is not valid JSON, holds abcd's
+question to abcd's defaults instead, with a loud `NOT CHECKED` line naming it.
+A question that breaks any of them is refused with the host's deny, whose
+reason is one head line, "Blocked by the abcd guard (question tool): N part(s)
+of this question break abcd's asking rules; fix each and ask again." (where
+the `auto-facilitator` rule is among them, the head line says instead that the
+facilitator is on auto, where that was read, and what to do with each tab),
+then one line per rule and tab naming the tab, the first part that broke the
+rule, its value, the limit and the remedy, and how many more such lines the
+rule drew on that tab (each further value named too, for the register rule),
+so one retry fixes every part of the tabs still to be asked. Every rule on
+every tab is named, and the head line counts every part. A refusal stays a few
+lines however large the question, because the check reads at most four tabs
+and four options, and a rule broken a thousand times on one tab, an em dash on
+each of a thousand list lines, is still one line. Its last line, unless every
+tab is to be decided, is "Check the next draft with `abcd guard question`
+before asking it, or draft it through the abcd:question-drafter agent, which
+does.", the words of the `question` section above. The rows limit is the
+exception: a question whose only finding is that a tab runs past the rows
+limit is shown, and the hook tells the agent afterwards which tab ran over, by
+how much, and to check the next question with `abcd guard question` or draft
+it through the `abcd:question-drafter` agent, which runs that check. In a
+question refused for another part, a tab over the rows limit is not one of the
+parts to fix and the head line does not count it: it follows them, under a
+line saying the rows limit does not refuse on its own and that the question
+would have been shown. The hook refuses and never rewrites the question.
 
 A number header names no person, so the agent sets `/abcd:mode` to the person
 the question is for, `product-thinker` or `facilitator`, before asking it, and
-the product thinker's register rule (no record number, no command, and no word
-below their knowledge floor that the question does not introduce) follows
+the product thinker's register rule (no record number, no command, no code
+name, and no word below their knowledge floor that the question does not
+introduce) follows
 that mode: a `Q1` tab naming a command, or a checkout, is refused while the mode
-names the product thinker and admitted while it names the facilitator. The words
+names the product thinker; while it names the facilitator this rule passes it,
+and on auto the tab also needs its `Only you:` line. The words
 are the list the floor's page carries
 (`.abcd/development/brief/glossary/interview/knowledge-floor.md` under the
 plugin root), each a finding naming the plain words to use; a whole word
@@ -350,7 +379,8 @@ word starts ("A push notification is ...") introduces that term alone. A tab hea
 the older form is judged by its own role word, so in one call a `Product Q2`
 tab is held to the product thinker's register beside a `Q1` tab asked while
 the mode names the facilitator. In a repository
-abcd manages, abcd's question is never refused on the mode. An admitted
+abcd manages, abcd's question is never refused because the mode reads
+`managed`. An admitted
 question with a number header sets nothing, leaving the mode the agent set; one
 with an older-form header sets `/abcd:mode` from its role word: `Product` to
 `product-thinker`, `Tech` and `Setup` to `facilitator`, a role naming the other
@@ -380,6 +410,21 @@ question` exits 2 on it, since the check would judge one value while the host
 could show the other; under a state naming somebody it is marked open like any
 refusal.
 
+While `facilitator.mode` resolves to auto in a repository abcd manages, a tab
+for the technical facilitator (a `Tech` header, or a number header while the
+mode points at them) is refused under `auto-facilitator` unless its question
+text holds a line `Only you: <class>, <reason>` with a reason of at least
+three words. The class is an act reserved to the person, `asked-for`, or
+`critical`, whose reason names the harm in that word. A `Setup` or `Product`
+tab is not judged, and neither is one under any other header. Choosing a header
+so that a technical question goes unjudged breaks the rule on technical
+questions: whom the question is for decides, whatever its chip says. The check
+sees the line's form only, never whether its
+class or reason is true: a false class breaks the rule. A refusal lists which
+tabs are for you to decide and gives the ref the mode came from. If nothing
+then remains to ask while the mode still names the facilitator, you are also
+told to run `abcd mode managed`.
+
 While the away mode holds (`/abcd:mode autonomous`), the hook refuses every
 question on the host's question tool whose payload it can decode, before any
 of the checks above, abcd's or another tool's, whatever its chip, with one
@@ -402,7 +447,14 @@ and the drain's hand-back too, and says auto grants both: the triage verdict
 is recorded with `--by technical-facilitator` and a hand-back's question
 answered with `/abcd:decide` (dcn-2612111730178396). The verdict on a report
 from outside the project is not granted: it stays the person's, and the same
-line says so (adr-2612241302351648). The list is chosen from this copy's last
+line says so (adr-2612241302351648). It drops the embargo close's `--approve`
+digest as well, and says auto grants two acts on a private advisory:
+publishing one once a published release holds its fix, and closing one whose
+verdict is `not-a-vulnerability`, each only with every step
+`commands/embargo.md` gives for it, under Publish or Close there
+(dcn-2612251306097571). Neither is granted where a step would mean opening a
+report from outside the project. It grants no other publication or outward
+message. The list is chosen from this copy's last
 fetch, while the guard and `abcd land` judge the mode as origin's default
 branch holds it, and the grant line says so: where they refuse a landing,
 their reading stands and the step is queued. Nothing detects the act: the
@@ -2198,7 +2250,9 @@ source checkout; under any other program name the land verb with
 `--ignore-checks` is refused as `abcd-land-ignore-checks-any-program`,
 whatever the program is called. A plain `abcd land` is allowed. Never run it;
 tell the person what `abcd land` named and why you believe the head is ready,
-and let them decide.
+and let them decide. A question that puts it to them under auto says it is
+theirs:
+`Only you: other-reserved, commands/guard.md keeps a merge past checks yours`.
 
 A `bash -c` or `sh -c` script built from variables that runs `rm`, `rmdir`,
 `shred` or `unlink` is a **block** (`shell-c-variable-delete`): what it deletes

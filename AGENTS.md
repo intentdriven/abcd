@@ -430,11 +430,11 @@ with `*CONCURRENCY` to force it).
   is fixed, or deferred out loud as a recorded decision naming the finding and
   the reason. Capturing it and shipping past it is not the second option: filing
   is a decision to make no decision. The release cut enforces the consequential
-  half — `changelog.GuardFindings` refuses a cut carrying a `major` or
-  `critical` record that entered the ledger since the anchor tag and is still in
-  `open/`, naming every one of them. Findings already in the ledger at the
-  anchor are the standing backlog and do not trip it. The way past is to fix and
-  resolve it, `wontfix` it with its reason, or add `deferred_after: <anchor
+  half — `changelog.GuardFindings` refuses a cut with a `major` or `critical`
+  record in `open/` outside the standing backlog, naming every one of them.
+  Backlog is the tag's open `major`, `critical` or unreadable; one
+  recorded, raised to these or reopened since trips it. The way past is to fix
+  and resolve it, `wontfix` it with its reason, or add `deferred_after: <anchor
   tag>` and a `deferral_reason:` to the record, which is granted for that one
   cycle and lapses when the next release re-anchors. Full statement:
   [`.abcd/development/principles/pre-existing-is-not-a-defence.md`](.abcd/development/principles/pre-existing-is-not-a-defence.md).

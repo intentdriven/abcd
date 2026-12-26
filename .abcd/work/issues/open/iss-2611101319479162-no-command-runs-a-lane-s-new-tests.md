@@ -40,3 +40,7 @@ Four builders made the copy of the old code with the new tests by hand on 24 Dec
 ## Note, 25 December 2026
 
 Two sessions on 25 December copied the tree and took parts of the change out by script, several times, to show that new tests fail without it, and one account did the same in every fix round (reported). Asked for: one command that runs a named test on a copy with the change's other files taken out and then with them, and says that it fails before and passes after. Test, failing first: a test that passes both ways is refused, and so is one that fails both ways.
+
+## Note, 25 December 2026, twenty-fourth round
+
+Every report of this day's round that built or changed code made these copies by hand, among them six builders under one coordinating session: 5 to 20 minutes a copy or a branch (estimates), up to eight copies on a branch, and a further turn in the queue of up to two hours. Two needs are new. Where the new tests name things the old code lacks, stubs are written by hand so that the copy compiles, so the command should report a test that does not build apart from one that fails. And one hand-written test filter left out four new tests, which cost another queued run: the command should find the tests a branch adds or changes itself, and run them with writes to the home folder refused.

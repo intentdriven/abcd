@@ -577,6 +577,8 @@ func newModeQueueCommand(asJSON *bool) *cobra.Command {
 			"ever cut); either form exits 2 when the record or its lock is not safely this account's.\n" +
 			"While facilitator.mode is auto (as the default branch or your own config sets\n" +
 			"it), a step needs --act <class>, one class of act reserved to the person: " + strings.Join(autonomy.Acts, ", ") + ".\n" +
+			"Two more queue a matter, and the step gives the reason: asked-for says what\n" +
+			"the person wanted to be consulted on, and critical names the harm.\n" +
 			"Without one it exits 2: a technical or product question is settled with\n" +
 			"`abcd decide`, not queued. An unknown class exits 2 in any mode; outside auto\n" +
 			"--act is optional. An other-reserved step that names neither a command page\n" +
@@ -657,7 +659,7 @@ func newModeQueueCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&settle, "settle", "", "mark the open step with this handle (the listing shows each) settled, keeping it; needs --by")
 	cmd.Flags().StringVar(&by, "by", "", "what settled the step: a decision or issue id, or a short reason")
 	cmd.Flags().BoolVar(&listSettled, "settled", false, "list the settled steps with their settler instead of the open ones")
-	cmd.Flags().StringVar(&act, "act", "", "the class of act reserved to the person this step is ("+strings.Join(autonomy.Acts, ", ")+"); required while facilitator.mode is auto")
+	cmd.Flags().StringVar(&act, "act", "", "the class of act reserved to the person this step is, or the matter ("+strings.Join(autonomy.Classes(), ", ")+"); required while facilitator.mode is auto")
 	return cmd
 }
 
@@ -734,7 +736,7 @@ func whoWords(name string) string {
 func awayRefusal(verb string, err error) error {
 	for _, sentinel := range []error{
 		autonomy.ErrUntilUnreadable, autonomy.ErrUntilPast, autonomy.ErrUntilBeyondCap,
-		autonomy.ErrActRequired, autonomy.ErrActUnknown, autonomy.ErrActOtherUnnamed, autonomy.ErrSettleNoStep, autonomy.ErrSettleBlank, autonomy.ErrSettleLong, autonomy.ErrStepEmpty, autonomy.ErrStepTooLong, autonomy.ErrQueueFull, autonomy.ErrSettledFull, autonomy.ErrNotAway,
+		autonomy.ErrActRequired, autonomy.ErrActUnknown, autonomy.ErrActOtherUnnamed, autonomy.ErrActMatterUnsaid, autonomy.ErrSettleNoStep, autonomy.ErrSettleBlank, autonomy.ErrSettleLong, autonomy.ErrStepEmpty, autonomy.ErrStepTooLong, autonomy.ErrQueueFull, autonomy.ErrSettledFull, autonomy.ErrNotAway,
 		autonomy.ErrNoLocalTier, autonomy.ErrUnsafe, autonomy.ErrLockBusy, autonomy.ErrRecordFull,
 		autonomy.ErrNoRootCommit, autonomy.ErrNoHome, autonomy.ErrMarkNotKept, gitutil.ErrNoCheckoutRoot,
 	} {

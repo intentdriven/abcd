@@ -15,10 +15,15 @@ import (
 
 // CloseRequest closes one advisory on GitHub with the explanation its verdict
 // drafted. Without Approve it only shows the text and its digest;
-// with Approve equal to that digest it closes the advisory. A host passes
-// Approve only after the person, in that session, has seen the text and said
-// yes to it (adr-2610120558328615, decision 4). Now is the clock; nil is the
-// system clock.
+// with Approve equal to that digest it closes the advisory. While
+// facilitator.mode is not auto a host passes Approve only after the person, in
+// that session, has seen the text and said yes to it (adr-2610120558328615,
+// decision 4). Under auto the session passes it itself for an advisory judged
+// not-a-vulnerability, and no other (dcn-2612161202217130,
+// dcn-2612251306097571), after the steps of the Close section of
+// commands/embargo.md, and not where a step would mean opening an outsider's
+// report (adr-2612241302351648). Nothing here reads the mode. Now is the
+// clock; nil is the system clock.
 type CloseRequest struct {
 	Home     string
 	RepoRoot string

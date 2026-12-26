@@ -94,8 +94,27 @@ func newGuardSettingsCommand(asJSON *bool) *cobra.Command {
 			"graft, and a file past " + strconv.Itoa(maxSettingsBytes>>10) + " KiB or naming a key twice is the person's, as\n" +
 			"is any change in a shallow checkout, whose cut history moves the base.\n\n" +
 			"It advises an agent that asks; nothing at land runs it, so it does not\n" +
-			"enforce. Rulesets and GitHub's own settings are not judged here: they stay\n" +
-			"the person's.",
+			"enforce.\n\n" +
+			"A ruleset or a GitHub setting is outside what this command judges. Those,\n" +
+			"and `abcd ahoy remote apply`, are the person's. One case differs. It takes a\n" +
+			"grant from the person, written among the repository's own rules where\n" +
+			"origin's default branch has them, and facilitator.mode at auto. A session\n" +
+			"may then tighten those settings by hand; loosening them stays shut to it. It\n" +
+			"reads the grant's own steps in full first. Nothing a third party has\n" +
+			"written moves a setting. The default branch's log also shows who brought the\n" +
+			"grant in, and a grant somebody else brought in, or one the log gives no\n" +
+			"clear answer for, is treated as absent. The log cannot separate what the\n" +
+			"person did from what an agent did, because an agent's commits and landings\n" +
+			"carry the person's name, so nothing here confirms the person. For that\n" +
+			"reason a grant reaches no further than stricter changes that hinder no one.\n" +
+			"The exception covers the repository's own\n" +
+			"settings only, never an organisation's or an account's,\n" +
+			"and a change whose direction is unclear, or one that could hinder the owner\n" +
+			"in anything, hold up a landing or a security repair, stop a scan or a\n" +
+			"vulnerability report, or that takes access from someone, stays the\n" +
+			"person's. Writing or widening that grant is for the person alone. A session\n" +
+			"may take from it or delete it, and an edit whose direction it cannot tell\n" +
+			"counts as loosening.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			const verb = "abcd guard settings"

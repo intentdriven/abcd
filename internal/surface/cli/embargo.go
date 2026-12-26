@@ -39,8 +39,13 @@ func newEmbargoCommand(asJSON *bool) *cobra.Command {
 			"tracks a private record, or sits inside this checkout.\n\n" +
 			"Every remote call is the person's own `gh` against github.com; abcd holds no\n" +
 			"token. close and publish each act on GitHub only with --approve naming the\n" +
-			"digest of exactly the text or plan they showed, and a host passes it only\n" +
-			"after the person, in that session, has seen it and said yes.\n\n" +
+			"digest of exactly the text or plan they showed. While facilitator.mode is not\n" +
+			"auto a host passes it only after the person, in that session, has seen it and\n" +
+			"said yes. Under auto the session passes it itself to publish, and to close an\n" +
+			"advisory judged not-a-vulnerability, each only after every step\n" +
+			"commands/embargo.md gives for that act, under Publish or Close; a close on\n" +
+			"any other verdict still takes that yes. The session passes none where a\n" +
+			"step would mean opening a report from outside the project.\n\n" +
 			"Bare, it counts each advisory judged a vulnerability and not yet closed or\n" +
 			"published by its state, and --list lists each by its record and advisory id:\n" +
 			"ready to publish when a published release holds every fix commit recorded for\n" +
@@ -188,8 +193,9 @@ func newEmbargoFixedCommand(asJSON *bool) *cobra.Command {
 			"commits named.\n\n" +
 			"Bare `abcd embargo` then lists the advisory as ready to publish once a published\n" +
 			"release holds every recorded commit, and the publication plan takes them as the\n" +
-			"advisory's fix when no record of it is resolved in the release. Publishing stays\n" +
-			"yours: nothing is sent to GitHub.",
+			"advisory's fix when no record of it is resolved in the release. This verb sends\n" +
+			"nothing to GitHub, and while the technical facilitator is not on auto,\n" +
+			"publishing stays yours.",
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "abcd embargo fixed"
@@ -369,7 +375,7 @@ func newEmbargoTriageCommand(asJSON *bool) *cobra.Command {
 			// The real run plans first, so it refuses exactly as its dry run
 			// did, then stands on the dry run's receipt, kept in abcd's home
 			// since the store is no checkout (iss-2611281623098395). The
-			// verdict stays the person's: the dry run only shows what
+			// verdict stays whoever's it is: the dry run only shows what
 			// recording it would move and write.
 			planned, plan, err := embargo.PlanTriage(req)
 			if err != nil {
@@ -439,8 +445,12 @@ func newEmbargoCloseCommand(asJSON *bool) *cobra.Command {
 			"--approve <digest> it re-reads both and closes only when the digest is the\n" +
 			"one over exactly that text and the description as read, then reads the\n" +
 			"advisory back to confirm it is closed with the text. A digest for any other\n" +
-			"text sends nothing. A host passes --approve only after the person, in that\n" +
-			"session, has seen the text and said yes to it.",
+			"text sends nothing. While facilitator.mode is not auto a host passes --approve\n" +
+			"only after the person, in that session, has seen the text and said yes to it.\n" +
+			"Under auto the session passes it itself for an advisory judged\n" +
+			"not-a-vulnerability, only after every step in the Close section of\n" +
+			"commands/embargo.md; on any other verdict it still takes that yes. It passes\n" +
+			"none where a step would mean opening a report from outside the project.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "abcd embargo close"
@@ -455,7 +465,7 @@ func newEmbargoCloseCommand(asJSON *bool) *cobra.Command {
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderEmbargoClose(w, res) })
 		},
 	}
-	cmd.Flags().StringVar(&approve, "approve", "", "the digest shown for the text; only on the person's yes to exactly that text")
+	cmd.Flags().StringVar(&approve, "approve", "", "the digest shown for the text; only on the person's yes to exactly that text, save where facilitator.mode auto lets the session pass it after the Close steps of commands/embargo.md")
 	return cmd
 }
 
@@ -631,8 +641,13 @@ func newEmbargoPublishCommand(asJSON *bool) *cobra.Command {
 			"mismatch, and confirms none is left in draft. Every plan and publication\n" +
 			"lists each published advisory whose private record is resolved in the store\n" +
 			"and not yet in this checkout's ledger, with the command that copies it into\n" +
-			"the public ledger, until the checkout holds it. A host passes --approve only\n" +
-			"after the person, in that session, has seen the plan and said yes to it.",
+			"the public ledger, until the checkout holds it. While facilitator.mode is not\n" +
+			"auto a host passes --approve only after the person, in that session, has seen\n" +
+			"the plan and said yes to it. Under auto the session passes it itself once\n" +
+			"intake leaves nothing unread, the recorded commits are checked in the released\n" +
+			"code to fix the whole report, and the text describes or points at no other\n" +
+			"advisory still open; then it reads each published advisory back. It passes none\n" +
+			"where a check would mean opening a report from outside the project.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			const verb = "abcd embargo publish"
@@ -648,7 +663,7 @@ func newEmbargoPublishCommand(asJSON *bool) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&release, "release", "", "the release tag vMAJOR.MINOR.PATCH to publish from (default the highest published release)")
-	cmd.Flags().StringVar(&approve, "approve", "", "the plan's digest; only on the person's yes to exactly that plan")
+	cmd.Flags().StringVar(&approve, "approve", "", "the plan's digest; only on the person's yes to exactly that plan, save where facilitator.mode auto lets the session pass it after the Publish steps of commands/embargo.md")
 	return cmd
 }
 

@@ -55,7 +55,19 @@ type questionCheckResult struct {
 	// value the hook decides with: where it shows, a tab whose addressee is
 	// unnamed was checked under a mode that names nobody, so the caller did
 	// not set it; where it does not, the mode is neither read nor set.
-	Badge            bool                    `json:"badge"`
+	Badge bool `json:"badge"`
+	// AutoFacilitator is whether the auto-facilitator rule had a tab to
+	// judge.
+	AutoFacilitator bool `json:"auto_facilitator"`
+	// ModeSays is whose setting an auto facilitator.mode is, ModeRef the ref
+	// the mode was read at, ModeNote why none could be looked up, and
+	// DecideTabs the tabs to decide and record rather than ask.
+	ModeSays   string `json:"facilitator_mode_says,omitempty"`
+	ModeRef    string `json:"facilitator_mode_ref,omitempty"`
+	ModeNote   string `json:"facilitator_mode_note,omitempty"`
+	DecideTabs []int  `json:"decide_tabs,omitempty"`
+	// call is what the refusal's route needs of the draft (autoRoute).
+	call             autoCall
 	Addressee        []questionAddresseeJSON `json:"addressee"`
 	AddresseeChanges string                  `json:"addressee_changes,omitempty"`
 	Findings         []questionFindingJSON   `json:"findings"`
@@ -185,10 +197,25 @@ func newGuardQuestionCommand(asJSON *bool) *cobra.Command {
 			"later: lines next, the question last, the decide-later option last) before\n" +
 			"it is judged. A line the draft does not carry is never invented: the\n" +
 			"check names it.\n\n" +
+			"In a repository abcd manages, with facilitator.mode at auto, the rule\n" +
+			"auto-facilitator refuses a tab meant for the technical facilitator: one\n" +
+			"headed Tech, or headed by a number where the facilitator is whom the mode\n" +
+			"names. Such a tab passes only with a line in its text of the form\n" +
+			"\"Only you: <class>, <reason>\", which gives the class of\n" +
+			"act reserved to the person, asked-for, or critical, and a reason of at least\n" +
+			"three words, which for other-reserved names the command page or brief\n" +
+			"invariant and for critical names the harm; the class is read in any letter\n" +
+			"case. The check sees the line's form only, never whether its class or reason\n" +
+			"is true: a false class breaks the rule. The result says whether the rule\n" +
+			"applied (auto_facilitator), whose setting auto is (facilitator_mode_says),\n" +
+			"the ref the mode was read at (facilitator_mode_ref), why none could be\n" +
+			"looked up (facilitator_mode_note), and which tabs to decide and record\n" +
+			"instead of asking (decide_tabs): the others are asked again without them.\n\n" +
 			"The verb reads the stores the hook reads (the away record, the\n" +
 			"conversation window of the session the host's environment names, read in\n" +
-			"that session's start copy, and the mode where the status line's badge\n" +
-			"shows) and calls the one decision the hook\n" +
+			"that session's start copy, the mode where the status line's badge\n" +
+			"shows, and facilitator.mode where the repository is managed) and calls\n" +
+			"the one decision the hook\n" +
 			"calls, so it reports every finding, the rows each tab takes at 80 columns\n" +
 			"(header and frame, question text, options, total), what the hook would do\n" +
 			"with the draft in this checkout now (admit, admit-with-rows-note, refuse,\n" +
@@ -238,6 +265,7 @@ func newGuardQuestionCommand(asJSON *bool) *cobra.Command {
 			// The session is the one the host's environment names, so the
 			// verb reads the window the hook would read for it.
 			reads := questionState(cmd, cwd, os.Getenv(hostSessionIDEnv))
+			reads.readFacilitator(fields)
 			v := question.Decide(fields, reads.state, reads.state.Limits)
 			res := questionCheckOf(form, v, structural, ready, reads)
 			if rerr := render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
@@ -342,21 +370,27 @@ func personName(p question.Person) string {
 // questionCheckOf builds the result from the verdict.
 func questionCheckOf(form string, v question.Verdict, structural []question.Finding, ready json.RawMessage, reads questionReads) questionCheckResult {
 	res := questionCheckResult{
-		Type:           questionCheckType,
-		Version:        core.Version,
-		Form:           form,
-		Hook:           v.Outcome,
-		Abcds:          v.Abcds,
-		DependsOnState: v.DependsOnState,
-		Partial:        v.Partial,
-		Unread:         []questionUnreadJSON{},
-		Badge:          reads.state.Badge,
-		Addressee:      []questionAddresseeJSON{},
-		Findings:       []questionFindingJSON{},
-		ByRule:         []questionGroupJSON{},
-		Rows:           []questionRowsJSON{},
-		RowsLimit:      reads.state.Limits.Rows,
+		Type:            questionCheckType,
+		Version:         core.Version,
+		Form:            form,
+		Hook:            v.Outcome,
+		Abcds:           v.Abcds,
+		DependsOnState:  v.DependsOnState,
+		Partial:         v.Partial,
+		Unread:          []questionUnreadJSON{},
+		Badge:           reads.state.Badge,
+		AutoFacilitator: v.AutoApplied,
+		ModeSays:        reads.facilitator.says,
+		ModeRef:         reads.facilitator.ref,
+		ModeNote:        reads.facilitator.note,
+		call:            reads.refusalContext(),
+		Addressee:       []questionAddresseeJSON{},
+		Findings:        []questionFindingJSON{},
+		ByRule:          []questionGroupJSON{},
+		Rows:            []questionRowsJSON{},
+		RowsLimit:       reads.state.Limits.Rows,
 	}
+	res.DecideTabs, _ = question.AutoTabs(v.Findings)
 	limitsUnreadSeen := false
 	for _, u := range v.Unread {
 		rules := make([]string, len(u.Rules))
@@ -549,6 +583,16 @@ func writeQuestionCheck(w io.Writer, res questionCheckResult) {
 	} else {
 		fmt.Fprintln(w, "badge: not shown, so the mode is neither read nor set here")
 	}
+	switch {
+	case res.AutoFacilitator:
+		fmt.Fprintf(w, "auto-facilitator rule: applied, since facilitator.mode is auto (%s; %s) and a tab is for the technical facilitator\n", res.ModeSays, readAt(res.ModeRef))
+	case res.ModeNote != "":
+		fmt.Fprintf(w, "auto-facilitator rule: not applied: %s\n", wholeField(summaryFrame(w, false), res.ModeNote))
+	case res.ModeRef != "" && res.ModeSays == "":
+		fmt.Fprintf(w, "auto-facilitator rule: not applied: facilitator.mode is not auto (%s)\n", readAt(res.ModeRef))
+	default:
+		fmt.Fprintln(w, "auto-facilitator rule: not applied")
+	}
 	for _, a := range res.Addressee {
 		fmt.Fprintf(w, "tab %d is for: %s\n", a.Tab, a.Person)
 	}
@@ -579,7 +623,13 @@ func writeQuestionCheck(w io.Writer, res questionCheckResult) {
 		question.RenderGroups(w, question.GroupFindings(rest))
 	}
 	if len(res.Findings) > 0 {
-		fmt.Fprintln(w, questionPointerLine)
+		route, askAgain := autoRoute(refusing, res.call)
+		if route != "" {
+			fmt.Fprintln(w, route)
+		}
+		if askAgain {
+			fmt.Fprintln(w, questionPointerLine)
+		}
 	}
 	for _, u := range res.Unread {
 		rules := "none"

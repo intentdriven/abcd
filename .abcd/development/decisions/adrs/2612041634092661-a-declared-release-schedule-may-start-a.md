@@ -45,3 +45,12 @@ How the schedule and the home allowance are declared, and how a running cut tell
 - Where the repository's committed facilitator.mode is auto, a person typing the cut was the last person between an agent-landed change and a published binary. Under this record a scheduled cut removes that person too: the gates above, the review of what lands, and the person's home allowance are what remain.
 - On acceptance, AGENTS.md's Boundaries, which name `abcd drain --drive` as the one written exception to host-delegated agent work, gain this record as a second one.
 - To reverse: withdraw this record, remove any declared schedule and home allowance, and return itd-2611301548189679 to drafts. adr-2610222222326104's first condition then applies to release cuts again, and a declared schedule can only propose a cut.
+
+## Amendment — 2026-12-25: on auto the yes after the tag is a session's
+
+The cut still publishes no security advisory. Where `facilitator.mode` is auto,
+a session gives the yes that publishes each advisory whose fix the release holds,
+after the checks [`commands/embargo.md`](../../../../commands/embargo.md) names
+(dcn-2612111025096591, dcn-2612251306097571). While it is not auto, the yes
+stays a person's, as it does where a check would mean opening a report from
+outside the project (adr-2612241302351648).
