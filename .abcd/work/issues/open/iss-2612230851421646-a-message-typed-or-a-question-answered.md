@@ -26,4 +26,4 @@ The state is one file, `.abcd/.work.local/mode`, with one `question_open` marker
 - a question admitted in a second session rewrites the marker and the session file of the first;
 - a second session's question without abcd's header marks the word in force as its own to reset (`markUncheckedOpen`), so its answer resets what the first session set.
 
-The remedy above keeps one session's answer or message from resetting while a different, live session is named in the session file. It does not cover the last two cases, where that file has been rewritten to name the second session, nor a plain set from another session. Covering them needs the person a draft is checked for to be held per session.
+The remedy above keeps one session's answer or message from resetting while a different, live session is named in the session file. It does not cover the last two cases, where that file has been rewritten to name the second session, nor a plain set from another session. Those three cases now have their own open issue, iss-2612261711122657, which proposes holding the state per session. Resolving this one does not close them.
