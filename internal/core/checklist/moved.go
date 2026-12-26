@@ -194,7 +194,8 @@ var protectWait = time.Second
 // touched, and answers the judgement the write acts on. seen is the read c was
 // built on. A file that read then must read the same now. One the read could
 // not use keeps that verdict, so it is set aside whatever it reads as now, and
-// refuses the write where it now holds an entry c lacks. With no seen, the
+// refuses the write where it now holds an entry c lacks; where this look finds
+// a secret in it, that finding is the verdict, so it is said. With no seen, the
 // files are judged and nothing is compared.
 func confirm(root *os.Root, sc *scanner.Scanner, seen *lists, c Checklist) (lists, error) {
 	now := readLists(root, func(rel string) (Checklist, string) { return load(root, sc, nil, rel) })
@@ -214,7 +215,7 @@ func confirm(root *os.Root, sc *scanner.Scanner, seen *lists, c Checklist) (list
 		if differs {
 			return now, &changedError{file: path.Base(f.is.rel)}
 		}
-		if f.was.failed() && f.is.why != absent {
+		if f.was.failed() && f.is.why != absent && !strings.HasPrefix(f.is.why, secretClause) {
 			f.is.list, f.is.why = Checklist{}, f.was.why
 		}
 	}
