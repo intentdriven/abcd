@@ -167,10 +167,12 @@ the notice gives, rather than deleted to make room. A move that cannot be
 finished, or whose change cannot then be written, is taken back, so a refused
 write leaves every file as it was: a file set aside returns, a copy made beside
 goes, the list and the last good copy hold what they held, and
-`checklist.json` is a file again. Taking it back writes no bytes, since each
-file the move replaces is copied under a temporary name first, with its
-permissions, and a file that no longer reads as it was judged refuses the move
-instead. Taking it back removes and replaces at `checklist.json` only what the
+`checklist.json` is a file again. Each file the move replaces is copied under a
+temporary name first, with its permissions, so taking it back renames that copy
+and needs no room, and a file that no longer reads as it was judged refuses the
+move instead. The one file written anew is a record of what is still to be told
+that was there before the move: that needs room on the disk, and without it the
+move is left part way, as below. Taking it back removes and replaces at `checklist.json` only what the
 move itself placed there. The old file is read once more after it is taken,
 so a save that landed since the last look refuses the move and is put back, and
 a file saved at the old name after that is never written over, save on a
