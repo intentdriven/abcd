@@ -164,36 +164,83 @@ func protectGated(cmd *cobra.Command, argv, env []string, stderr io.Writer) ([]s
 
 // selfGatedTarget is the one make target argv runs whose recipe hands a gate
 // --before-the-wall, and so asks that gate for the protection; "" for every
-// other command. It reads the Makefile make would read here, as text, and only
-// for a make with no option that reads another.
+// other command. It reads the Makefile make would read, as text: in the folder
+// make is started in, or the one -C names, and only for a make with no option
+// that reads another.
 func selfGatedTarget(argv []string) string {
 	if base := filepath.Base(argv[0]); base != "make" && base != "gmake" {
 		return ""
 	}
-	target := ""
-	for _, word := range argv[1:] {
-		switch {
-		case word == "--no-print-directory", word == "-s", word == "-k", strings.HasPrefix(word, "-j"):
-		case strings.HasPrefix(word, "-"):
-			return ""
-		case strings.Contains(word, "="):
-		case target != "":
-			return ""
-		default:
-			target = word
-		}
+	target, dir := makeAsked(argv[1:])
+	if target == "" {
+		return ""
 	}
 	for _, name := range []string{"GNUmakefile", "makefile", "Makefile"} {
-		raw, err := os.ReadFile(name)
+		raw, err := os.ReadFile(filepath.Join(dir, name))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		if err != nil || target == "" || !handsTheGate(string(raw), target) {
+		if err != nil || !handsTheGate(string(raw), target) {
 			return ""
 		}
 		return target
 	}
 	return ""
+}
+
+// makeAsked reads the words given to make: its one goal, and the folder -C
+// moves it to ("" for none). The target is "" for more than one goal, or none,
+// and for any option but those that leave the Makefile read and its recipes run
+// as they are.
+func makeAsked(words []string) (target, dir string) {
+	for i := 0; i < len(words); i++ {
+		word := words[i]
+		to, moves := "", false
+		switch {
+		case word == "--no-print-directory", word == "-s", word == "-k", word == "--jobs", strings.HasPrefix(word, "--jobs="):
+		case word == "-j":
+			// The number of jobs may stand as the next word.
+			if i+1 < len(words) && isNumber(words[i+1]) {
+				i++
+			}
+		case strings.HasPrefix(word, "-j") && isNumber(word[2:]):
+		case word == "-C" || word == "--directory":
+			if i+1 == len(words) {
+				return "", ""
+			}
+			i++
+			to, moves = words[i], true
+		case strings.HasPrefix(word, "--directory="):
+			to, moves = strings.TrimPrefix(word, "--directory="), true
+		case strings.HasPrefix(word, "-C"):
+			to, moves = word[2:], true
+		case strings.HasPrefix(word, "-"):
+			return "", ""
+		case strings.Contains(word, "="):
+		case target != "":
+			return "", ""
+		default:
+			target = word
+		}
+		if !moves {
+			continue
+		}
+		// Each -C is read from where the one before it left make.
+		switch {
+		case to == "":
+			return "", ""
+		case filepath.IsAbs(to):
+			dir = to
+		default:
+			dir = filepath.Join(dir, to)
+		}
+	}
+	return target, dir
+}
+
+// isNumber reports whether word is digits and nothing else.
+func isNumber(word string) bool {
+	return word != "" && strings.Trim(word, "0123456789") == ""
 }
 
 // handsTheGate reports whether a recipe line of target in makefile holds

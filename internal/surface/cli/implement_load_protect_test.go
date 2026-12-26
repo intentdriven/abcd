@@ -554,7 +554,13 @@ func TestTheGatePutsNothingAroundAPreflightThatGatesItself(t *testing.T) {
 		{[]string{"make", "--no-print-directory", "preflight", "UNPROTECTED=1"}, false},
 		{[]string{"make", "other"}, true},
 		{[]string{"make", "preflight", "other"}, true},
-		{[]string{"make", "-C", ".", "preflight"}, true},
+		{[]string{"make", "-C", ".", "preflight"}, false},
+		{[]string{"make", "--directory=.", "preflight"}, false},
+		{[]string{"make", "-j", "4", "preflight"}, false},
+		{[]string{"make", "-j4", "preflight"}, false},
+		{[]string{"make", "--jobs=4", "preflight"}, false},
+		{[]string{"make", "-C", ".", "other"}, true},
+		{[]string{"make", "-j", "4", "other"}, true},
 	} {
 		t.Run(strings.Join(c.command, " "), func(t *testing.T) {
 			wall := &fakeWall{}
@@ -568,6 +574,40 @@ func TestTheGatePutsNothingAroundAPreflightThatGatesItself(t *testing.T) {
 				t.Errorf("stderr says so %v, want %v:\n%s", said, !c.walled, errOut)
 			}
 		})
+	}
+}
+
+// TestAMakeMovedByItsOptionsIsReadWhereItRuns: -C moves make, so the Makefile
+// read is the one there, and a job count is no goal. It reads files and runs
+// nothing.
+func TestAMakeMovedByItsOptionsIsReadWhereItRuns(t *testing.T) {
+	root := t.TempDir()
+	repo := filepath.Join(root, "repo")
+	if err := os.Mkdir(repo, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "Makefile"), []byte(gatesItselfMakefile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	for _, c := range []struct {
+		argv []string
+		want string
+	}{
+		{[]string{"make", "-C", repo, "preflight"}, "preflight"},
+		{[]string{"make", "-Crepo", "preflight"}, "preflight"},
+		{[]string{"gmake", "--directory", "repo", "-j", "4", "preflight"}, "preflight"},
+		{[]string{"make", "-C", root, "-C", "repo", "preflight", "-j"}, "preflight"},
+		{[]string{"make", "preflight"}, ""},
+		{[]string{"make", "-C", root, "preflight"}, ""},
+		{[]string{"make", "-C", repo, "-j", "4"}, ""},
+		{[]string{"make", "-C"}, ""},
+		{[]string{"make", "-C", repo, "-f", "other.mk", "preflight"}, ""},
+		{[]string{"make", "-C", repo, "-n", "preflight"}, ""},
+	} {
+		if got := selfGatedTarget(c.argv); got != c.want {
+			t.Errorf("selfGatedTarget(%q) = %q, want %q", c.argv, got, c.want)
+		}
 	}
 }
 
@@ -587,6 +627,7 @@ func TestUnprotectedIsRefusedWhereItWouldReachNothing(t *testing.T) {
 		{[]string{"--race-gate", "--unprotected"}, goes},
 		{[]string{"--site", "preflight", "--unprotected"}, goes},
 		{[]string{"--wait", "--unprotected", "--", "make", "preflight"}, own},
+		{[]string{"--wait", "--unprotected", "--", "make", "-C", ".", "preflight"}, own},
 	} {
 		code, out, errOut := implementCLI(t, append([]string{"implement", "load"}, c.args...)...)
 		if code != 2 || !strings.Contains(errOut, c.said) {
