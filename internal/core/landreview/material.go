@@ -1,15 +1,16 @@
 package landreview
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"fmt"
-	"regexp"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/embargo"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -24,9 +25,14 @@ import (
 const (
 	// MaxReadBytes and maxReadTotalBytes bound what is read from the head,
 	// for one file and for all of them together. The checks inspect an
-	// excerpted file from end to end, so it is read in full.
-	MaxReadBytes      = 4 << 20
+	// excerpted file from end to end, so it is read in full, and one file is
+	// one text of the embargo check, which reads no more than this.
+	MaxReadBytes      = embargo.MaxTextBytes
 	maxReadTotalBytes = 16 << 20
+	// maxOldBytes and maxOldTotalBytes bound the texts as they stood before
+	// the change, which are read to be scanned for secrets.
+	maxOldBytes      = 4 << 20
+	maxOldTotalBytes = 16 << 20
 )
 
 // partContexts is how many unchanged lines a part carries each side of a
@@ -36,12 +42,20 @@ var partContexts = []int{20, 5}
 
 // material is one run's review input.
 type material struct {
-	// sent is what goes to the provider; full is the same material with every
-	// touched file whole, which the checks judge.
-	sent, full string
+	// sent is what goes to the provider, before its secrets are blanked.
+	sent string
 	// parts are the files sent in part, in the material's order.
 	parts []filePart
+	// files is every touched file whole as the head holds it, and old the
+	// text before the change of each file whose lines the diff shows: the
+	// checks and the scanner judge these whatever is sent of them.
+	files, old []fileWhole
+	// names is every path the change touches, a moved file's two included.
+	names []string
 }
+
+// fileWhole is one touched file's whole text.
+type fileWhole struct{ path, shown, text string }
 
 // filePart is a touched file sent in part: its path, its whole text at the
 // head, and the lines of it that are sent.
@@ -65,11 +79,8 @@ type touched struct {
 	// reduce says the file is never sent whole where it can be cut: it is
 	// over MaxFileBytes, or generated.
 	reduce bool
-	// asText says the diff carries the file's lines.
-	asText bool
-	// changed is the change's hunks in the head's lines, read on first use.
-	changed []lineRange
-	read    bool
+	// change is its entry of the diff.
+	change *change
 }
 
 // section is one touched file as the material holds it.
@@ -87,17 +98,11 @@ func whole(tok string, f *touched) section {
 // saying so. Where the parts are the whole file, it is f whole.
 func reduced(tok string, f *touched, around int) section {
 	n := len(f.lines)
-	added := 0
-	for _, h := range f.changed {
-		if h.to >= h.from {
-			added += h.to - h.from + 1
-		}
-	}
-	if f.asText && n > 0 && added >= n {
+	if n > 0 && f.change.shown >= n {
 		return section{text: fmt.Sprintf("=== %s FILE NOT REPEATED %s (every line of it is in the DIFF above) ===\n", tok, f.shown)}
 	}
 	var ranges []lineRange
-	for _, h := range f.changed {
+	for _, h := range f.change.changed {
 		from, to := h.from, h.to
 		if to < from {
 			// Lines were only removed, after line from-1.
@@ -122,55 +127,32 @@ func reduced(tok string, f *touched, around int) section {
 		b.WriteString("(no line of its text is changed)\n")
 	}
 	for _, r := range ranges {
-		fmt.Fprintf(&b, "--- lines %d-%d ---\n%s\n", r.from, r.to, strings.Join(f.lines[r.from-1:r.to], "\n"))
+		fmt.Fprintf(&b, "--- %s lines %d-%d ---\n%s\n", tok, r.from, r.to, strings.Join(f.lines[r.from-1:r.to], "\n"))
 	}
 	fmt.Fprintf(&b, "=== %s END PART OF FILE %s ===\n", tok, f.shown)
 	return section{text: b.String(), part: &filePart{path: f.path, text: f.text, ranges: ranges}}
 }
 
-var hunkHead = regexp.MustCompile(`(?m)^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@`)
-
-// readChanged fills f.changed from the change's own hunks of the file. A hunk
-// that only removes lines is kept with to one below from.
-func readChanged(f *touched, base, head string, gitRead func(string, ...string) (string, error), root string) error {
-	if f.read {
-		return nil
-	}
-	out, err := gitRead(root, "diff", "--no-color", "--text", "--unified=0", "--inter-hunk-context=0", "--no-renames",
-		"--ignore-submodules=none", "--no-ext-diff", "--no-textconv", base+".."+head, "--", ":(literal)"+f.path)
-	if err != nil {
-		return err
-	}
-	for _, m := range hunkHead.FindAllStringSubmatch(out, -1) {
-		from, err := strconv.Atoi(m[1])
-		if err != nil {
-			return err
-		}
-		n := 1
-		if m[2] != "" {
-			if n, err = strconv.Atoi(m[2]); err != nil {
-				return err
-			}
-		}
-		if n == 0 {
-			from++
-		}
-		f.changed = append(f.changed, lineRange{from, from + n - 1})
-	}
-	f.read = true
-	return nil
-}
-
 // generated is which of paths the base commit's .gitattributes marks
-// linguist-generated, never the branch's own. A git too old to read a commit's
-// attributes marks none, so each file is then sent by its size alone.
+// linguist-generated: not the branch's own, and not this checkout's
+// info/attributes or the account's attribute file, so two checkouts cut the
+// same files. The question is put to an empty repository that borrows this
+// one's objects. A git too old to read a commit's attributes marks none, so
+// each file is then sent by its size alone.
 func generated(ctx context.Context, root, base string, paths []string) map[string]bool {
 	marked := map[string]bool{}
 	if len(paths) == 0 {
 		return marked
 	}
-	out, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, strings.Join(paths, "\x00")+"\x00", MaxMaterialBytes,
-		"check-attr", "--source="+base, "-z", "--stdin", "linguist-generated")
+	bare, err := borrowingRepository(root)
+	if bare != "" {
+		defer os.RemoveAll(bare)
+	}
+	if err != nil {
+		return marked
+	}
+	out, err := gitutil.RunCappedBytesAsStoredContext(ctx, bare, strings.Join(paths, "\x00")+"\x00", MaxMaterialBytes,
+		"-c", "core.attributesFile="+os.DevNull, "check-attr", "--source="+base, "-z", "--stdin", "linguist-generated")
 	if err != nil {
 		return marked
 	}
@@ -181,6 +163,44 @@ func generated(ctx context.Context, root, base string, paths []string) map[strin
 		}
 	}
 	return marked
+}
+
+// borrowingRepository makes a bare repository holding nothing but a pointer at
+// root's objects. The caller removes the directory returned, error or not.
+func borrowingRepository(root string) (string, error) {
+	objects, err := gitutil.Run(root, "rev-parse", "--git-path", "objects")
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(objects) {
+		objects = filepath.Join(root, objects)
+	}
+	format, err := gitutil.Run(root, "rev-parse", "--show-object-format")
+	if err != nil {
+		return "", err
+	}
+	dir, err := os.MkdirTemp("", "abcd-review-attributes-*")
+	if err != nil {
+		return "", err
+	}
+	config := "[core]\n\trepositoryformatversion = 0\n\tbare = true\n"
+	if format != "sha1" {
+		config = "[core]\n\trepositoryformatversion = 1\n\tbare = true\n[extensions]\n\tobjectformat = " + format + "\n"
+	}
+	for _, d := range []string{filepath.Join("objects", "info"), "refs"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
+			return dir, err
+		}
+	}
+	for name, text := range map[string]string{
+		"HEAD": "ref: refs/heads/none\n", "config": config,
+		filepath.Join("objects", "info", "alternates"): objects + "\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			return dir, err
+		}
+	}
+	return dir, nil
 }
 
 // assemble builds the review input: commit messages, the full diff and each
@@ -225,7 +245,7 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	if b.Len() > MaxMaterialBytes {
 		return m, over(b.Len())
 	}
-	diff, binary, err := changeDiff(root, base, head, gitRead)
+	changes, diff, err := readChange(root, base, head, gitRead)
 	if err != nil {
 		return m, failed(err, "the diff")
 	}
@@ -236,17 +256,20 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	if b.Len() > MaxMaterialBytes {
 		return m, over(b.Len())
 	}
-	// Every path the change touches, deleted ones included (a deleted file's
-	// whole text travels in the diff), is judged by its name before anything
-	// is read for sending.
-	all, err := gitRead(root, "diff", "--name-only", "--ignore-submodules=none", "-z", "--no-renames", base+".."+head)
-	if err != nil {
-		return m, failed(err, "the touched files")
-	}
+	// Every path the change touches, deleted ones and both ends of a move
+	// included, is judged by its name before anything is read for sending.
 	var secret []string
 	fixtures := declaredFixtures(ctx, root, base)
-	for _, path := range strings.Split(all, "\x00") {
-		if path != "" && secretName(path, fixtures) {
+	for _, c := range changes {
+		for _, path := range []string{c.from, c.path} {
+			if !slices.Contains(m.names, path) {
+				m.names = append(m.names, path)
+			}
+		}
+	}
+	slices.Sort(m.names)
+	for _, path := range m.names {
+		if secretName(path, fixtures) {
 			secret = append(secret, strconv.Quote(path))
 		}
 	}
@@ -256,16 +279,25 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 			"a test key passes only where the repository's base .abcd/config.json lists it under land_review.fixture_paths",
 			termsafe.Sanitize(strings.Join(secret, ", ")))
 	}
-	names, err := gitRead(root, "diff", "--name-only", "--ignore-submodules=none", "--diff-filter=d", "-z", "--no-renames", base+".."+head)
-	if err != nil {
-		return m, failed(err, "the touched files")
+	// One file, one section: where a file gave way to a folder, two readings of
+	// the diff can each list the same entry.
+	slices.SortStableFunc(changes, func(a, b *change) int { return cmp.Or(cmp.Compare(a.path, b.path), cmp.Compare(a.status, b.status)) })
+	changes = slices.CompactFunc(changes, func(a, b *change) bool { return a.path == b.path && a.status == b.status })
+	var paths []string
+	for _, c := range changes {
+		if c.newMode != noMode {
+			paths = append(paths, c.path)
+		}
 	}
-	paths := slices.DeleteFunc(strings.Split(names, "\x00"), func(p string) bool { return p == "" })
 	marked := generated(ctx, root, base, paths)
 	var files []*touched
 	var unsent []string
 	read := 0
-	for _, path := range paths {
+	for _, c := range changes {
+		if c.newMode == noMode {
+			continue
+		}
+		path := c.path
 		text, skip := fileText(ctx, root, head, path)
 		if skip != "" {
 			unsent = append(unsent, fmt.Sprintf("%q (%s)", path, skip))
@@ -283,12 +315,25 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 			lines = lines[:len(lines)-1]
 		}
 		files = append(files, &touched{path: path, shown: shown, text: text, lines: lines,
-			reduce: marked[path] || len(text) > MaxFileBytes, asText: !binary[path]})
+			reduce: marked[path] || len(text) > MaxFileBytes, change: c})
 	}
 	if len(unsent) > 0 {
 		return m, refuse(1, "the review would judge less than the change: %s not sent as text; nothing was sent; "+
 			"a file the model cannot be given is a file no review covers, so split it out of this branch or review it by hand",
 			strings.Join(unsent, ", "))
+	}
+	before := 0
+	for _, c := range changes {
+		// A side whose lines the diff does not show leaves nothing of itself.
+		if c.oldMode == noMode || c.oldMode == gitlinkMode || !strings.Contains(c.diff, "\n@@ ") {
+			continue
+		}
+		raw, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", maxOldBytes, "cat-file", "blob", c.oldID)
+		if before += len(raw); err != nil || before > maxOldTotalBytes {
+			return m, refuse(1, "the text of %s before the change cannot be read whole to be scanned, and the diff shows lines of it; nothing was sent",
+				termsafe.Sanitize(strconv.Quote(c.from)))
+		}
+		m.old = append(m.old, fileWhole{path: c.from, shown: markName(c.from), text: string(raw)})
 	}
 	b.WriteString("=== " + tok + " TOUCHED FILES, TEXT AT THE HEAD ===\n")
 	head0 := b.String()
@@ -307,9 +352,6 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 		for _, f := range files {
 			s := whole(tok, f)
 			if f.reduce {
-				if err := readChanged(f, base, head, gitRead, root); err != nil {
-					return m, failed(err, "the diff")
-				}
 				s = reduced(tok, f, around)
 			}
 			sections[f] = s
@@ -321,9 +363,6 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 			}
 			if f.reduce {
 				continue
-			}
-			if err := readChanged(f, base, head, gitRead, root); err != nil {
-				return m, failed(err, "the diff")
 			}
 			if s := reduced(tok, f, around); len(s.text) < len(sections[f].text) {
 				total += len(s.text) - len(sections[f].text)
@@ -338,17 +377,16 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 		return m, refuse(2, "the review material is %d bytes, over the cap of %d, even with every touched file that can be cut sent as its changed parts; nothing was sent",
 			MaxMaterialBytes-room+total, MaxMaterialBytes)
 	}
-	var sent, full bytes.Buffer
+	var sent strings.Builder
 	sent.WriteString(head0)
-	full.WriteString(head0)
 	for _, f := range files {
 		s := sections[f]
 		sent.WriteString(s.text)
-		full.WriteString(whole(tok, f).text)
+		m.files = append(m.files, fileWhole{path: f.path, shown: f.shown, text: f.text})
 		if s.part != nil {
 			m.parts = append(m.parts, *s.part)
 		}
 	}
-	m.sent, m.full = sent.String(), full.String()
+	m.sent = sent.String()
 	return m, nil
 }

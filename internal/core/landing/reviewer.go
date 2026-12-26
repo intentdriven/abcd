@@ -19,8 +19,9 @@ const (
 	// ReportedLabel is the line for the model the provider said served.
 	ReportedLabel = "Model reported: "
 	// inPartLabel is the line naming the touched files the reviewer was sent
-	// in part, each path quoted.
-	inPartLabel = "Files sent in part: "
+	// in part, each path quoted. Its words put a path's own too far into the
+	// line to read as a verdict.
+	inPartLabel = "Files sent to the reviewer in part: "
 )
 
 // InPartLine is that header line for paths, with its line break.

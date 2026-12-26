@@ -42,10 +42,11 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"as excerpts: its changed stretches and their neighbouring lines. A request stops at " + fmt.Sprint(landreview.MaxMaterialBytes) + " bytes:\n" +
 			"to get under that, further files are excerpted from the biggest down, and where no excerpting is\n" +
 			"enough the command exits 2 having sent nothing. Text the diff already carries line for line is not\n" +
-			"printed again. Excerpted files are listed in the input and in the return's header. The checks still\n" +
-			"read each from end to end, and a secret on a line left out ends the review, exit 1. Before anything leaves the\n" +
-			"machine it passes the secret scanner abcd capture uses, and the count of redacted spans\n" +
-			"is reported.\n\n" +
+			"printed again. Excerpted files, a moved one among them, are listed in the input and in the return's header.\n" +
+			"The checks still read each from end to end, and a secret on a line left out ends the review, exit 1.\n" +
+			"Before anything leaves the machine it passes the secret scanner abcd capture uses; what that finds in\n" +
+			"a touched file, before or after the change, is masked wherever it stands, and the count of redacted\n" +
+			"spans is reported.\n\n" +
 			"The call goes through the oracle seam: the key is resolved by name from your credential\n" +
 			"store and sent only to the provider block's own address, and only a block declared in the\n" +
 			"machine's configuration is used (a repository's is refused). The model is the block's\n" +
@@ -62,8 +63,8 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"A review return records no one's identity beyond its file name.\n\n" +
 			"--first-byte-wait sets how long this one run gives the answer to start, never beyond " + landreview.MaxFirstByteWait.String() + ",\n" +
 			"which is all any call gets. A request that went out and drew no answer is noted in a file under\n" +
-			"<main checkout>/.abcd/.work.local/logs/land-review/ (provider, model, bytes, time held), since it\n" +
-			"can be charged for all the same.\n\n" +
+			"<main checkout>/.abcd/.work.local/logs/land-review/ (provider, model, head, bytes, time held, kind of\n" +
+			"failure; nothing the provider wrote), since it can be charged for all the same.\n\n" +
 			"A return already there is never replaced: a second review of the head is written beside it.\n" +
 			"A pair whose returns name the same model is refused by --record-review.\n\n" +
 			"Refused, exit 2, before anything is sent: on the default branch, a detached HEAD, a tree\n" +

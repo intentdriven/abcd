@@ -318,15 +318,24 @@ deleted, 900,000 bytes at most, with what the secret scanner finds redacted
 first. A file too big to travel in full (over 200 KB), or one
 the base commit flags as generated, is excerpted: the changed stretches and their
 neighbouring lines go in its place. Should the request still top the cap, more
-files are excerpted, biggest first; the diff is never shortened, and a flag the
-branch adds is ignored. Excerpted files are named to the model, on the return and
-in the receipt. Being left out of the request exempts no line from inspection: the
-checks cover those files from top to bottom, and a secret on an omitted line, or a
-private key anywhere in such a file, stops the review. Where the diff already
-carries a file line for line, it is named and not printed again. An answer has ten
-minutes to start, which one run may change within the thirty that any call gets.
-A request that went out unanswered is noted in the local tier with its provider,
-model, byte count and duration, as it may be charged for regardless. abcd writes the
+files are excerpted, biggest first; the diff is never shortened, and only the base
+commit's own attributes decide what is generated. Excerpted files are named to the
+model, on the return and in the receipt, and a moved file counts as one, since the
+diff holds only its edits. Where the diff already carries a file line for line, it
+is named and not printed again.
+
+Secrets are looked for in the complete old and new versions of each touched file,
+not only in the lines that travel. A value the scanner reports for either version is
+replaced by a placeholder everywhere the request would carry it, in the diff and in a
+file's own text alike. A secret on an omitted line, or a private key anywhere in an
+excerpted file, stops the review. The private names list and the embargo check read
+the request, the touched paths and each touched file as separate texts.
+
+An answer has ten minutes to start, which one run may change within the thirty that
+any call gets, and the choice holds for a provider that opens its stream early. A
+request that went out unanswered and may be charged for is noted in the local tier
+with its provider, model, byte count, duration and kind of failure, and nothing the
+provider wrote. abcd writes the
 return's first line, which names the head, and the answer must end in one
 verdict section naming that head. The return goes under the main checkout's
 local tier unless another path is named, and a return already there is never
@@ -337,7 +346,7 @@ uncommitted changes, a branch with no commits of its own, a provider, model or
 key this machine lacks, a return that cannot be written, a wait out of bounds,
 material that sending files in part cannot bring under the cap, and a scanner or
 embargo check that cannot run. It exits 1 on a touched file
-that is binary, over 4 MB or named like a secret (save a path the base
+that is binary, over 1 MB or named like a secret (save a path the base
 commit's `land_review.fixture_paths` lists), a private name or embargoed text,
 a provider failure, an answer with no usable verdict and a return that cannot
 be written after the call. An unusable answer is kept beside the return's path

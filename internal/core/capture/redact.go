@@ -262,25 +262,48 @@ func (r *TextRedactor) Redact(text string) (string, error) {
 	return out, err
 }
 
-// SecretLines is the 1-based lines of text where the scanner finds a secret: a
-// hard-fail or token finding that is not this machine's own identity. keyBlock
-// is the first line marking a private-key block, 0 where there is none. It is
-// for text that is checked and not sent (abcd land review), where a span
-// cannot be blanked. A scan that degraded refuses as Redact does.
-func (r *TextRedactor) SecretLines(text string) (lines []int, keyBlock int, err error) {
+// Secrets is what one text holds that must not leave this machine: the
+// scanner's secret findings, those hard-fail or token findings that are not
+// this machine's own identity.
+type Secrets struct {
+	// Lines is the 1-based line of each finding, and KeyBlock the first line
+	// marking a private-key block, 0 where there is none.
+	Lines    []int
+	KeyBlock int
+	// Values is the matched bytes, to be kept out wherever else they stand.
+	// KeyLines is the lines below a private-key header, which no finding's
+	// match names, trimmed.
+	Values, KeyLines []string
+}
+
+// Secrets scans text whole for abcd land review, which sends pieces of a file
+// and so must know from the whole what none of the pieces may hold. A scan
+// that degraded refuses as Redact does.
+func (r *TextRedactor) Secrets(text string) (Secrets, error) {
 	findings := r.sc.ScanText(text, "issue")
 	if unavailable, reason := r.sc.Unavailable(); unavailable {
-		return nil, 0, fmt.Errorf("%w: %s", ErrScannerUnavailable, reason)
+		return Secrets{}, fmt.Errorf("%w: %s", ErrScannerUnavailable, reason)
 	}
+	var s Secrets
+	var blocks []scanner.Finding
 	for _, f := range findings {
-		if !scanner.IsIdentityKind(f.Kind) && (f.Severity == scanner.SeverityHardFail || scanner.IsTokenKind(f.Kind)) {
-			lines = append(lines, f.Line)
+		if scanner.IsKeyBlockKind(f.Kind) {
+			blocks = append(blocks, f)
+			if s.KeyBlock == 0 || f.Line < s.KeyBlock {
+				s.KeyBlock = f.Line
+			}
 		}
-		if scanner.IsKeyBlockKind(f.Kind) && (keyBlock == 0 || f.Line < keyBlock) {
-			keyBlock = f.Line
+		if scanner.IsIdentityKind(f.Kind) || (f.Severity != scanner.SeverityHardFail && !scanner.IsTokenKind(f.Kind)) {
+			continue
+		}
+		s.Lines = append(s.Lines, f.Line)
+		if !scanner.IsKeyBlockKind(f.Kind) {
+			s.Values = append(s.Values, f.Matched)
 		}
 	}
-	return lines, keyBlock, nil
+	inline, body := scanner.KeyBlockBytes(text, blocks)
+	s.Values, s.KeyLines = append(s.Values, inline...), body
+	return s, nil
 }
 
 // RedactCounted is Redact that also says how many spans it found and

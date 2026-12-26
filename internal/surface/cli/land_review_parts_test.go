@@ -132,7 +132,7 @@ func TestLandReviewSendsALargeFileAsItsChangedParts(t *testing.T) {
 		t.Errorf("lines far from the change were sent")
 	}
 	path, text, inPart := returnAt(t, stdout)
-	if !strings.Contains(text, `Files sent in part: "docs/big.txt"`+"\n") {
+	if !strings.Contains(text, `Files sent to the reviewer in part: "docs/big.txt"`+"\n") {
 		t.Errorf("the return's header does not name the file sent in part:\n%s", text)
 	}
 	if len(inPart) != 1 || inPart[0] != "docs/big.txt" {

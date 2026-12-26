@@ -591,13 +591,19 @@ from the biggest, and gives up (exit 2, nothing sent) only when no swap is left
 that could bring it under. A file the diff already contains line for line is
 mentioned by name instead of being printed a second time. The model reads in each
 excerpt's heading that it is one, and the return lists those files on its
-`Files sent in part:` line, which `--record-review` carries into the receipt.
-Running the command twice on one head cuts the same files the same way.
+`Files sent to the reviewer in part:` line, which `--record-review` carries into the
+receipt. Running the command twice on one head cuts the same files the same way.
+A file the change moves is followed: the diff holds only what was edited on the way,
+so a moved file that is cut down arrives as excerpts, or, moved without an edit, as
+a heading alone.
 
-Excerpting does not narrow what is inspected: the scanner, the private names list
-and the embargo check see those files from first line to last. A secret on a line
-that is not printed cannot be masked, so finding one ends the review with exit 1,
-and so does a private key anywhere in an excerpted file.
+Excerpting does not narrow what is inspected. The scanner reads each touched file
+from first line to last, as it stood before the change and as it stands after, and
+what it finds there is masked wherever it stands, in every section of the request. The private
+names list and the embargo check read the request, the touched paths and each touched
+file whole, one text at a time. In an excerpted file, a secret on a line that is not
+printed cannot be masked, so finding one ends the review with exit 1, and so does a
+private key anywhere in such a file.
 
 Before anything leaves the machine the material passes the secret scanner `capture`
 uses, and the count of redacted spans is reported. The call goes through the oracle
@@ -630,8 +636,9 @@ anything is sent: the default branch, a detached HEAD, a tree with uncommitted
 changes, a `--first-byte-wait` outside its bounds, a branch with no commits beyond the default, an unknown provider, a model
 the block does not list, a key not stored, an `--out` that exists or a return that
 cannot be written where it would go, and material over the cap. Exit 1 is a review that could not be had whole or used: a touched file whose
-text cannot be sent (binary, not UTF-8, over 4 MB or unreadable) refuses the review, since the
-model would judge less than the change. A touched path (deleted ones too) is refused for a different
+text cannot be sent (binary, not UTF-8, over 1 MB or unreadable) refuses the review, since the
+model would judge less than the change. So does a file whose lines the diff shows and whose
+earlier text is over 4 MB or unreadable, since it cannot be scanned. A touched path (deleted ones too) is refused for a different
 reason: its base name is that of a file that holds a secret, namely `.env`, `.env.*` (except `.env.example`,
 `.env.sample`, `.env.template` and `.env.dist`, also as a suffix of `*.env.*`), `*.env`, `*.env.*`, `.env-*`, `.env_*`, `.envrc`, `*.pem`,
 `*.key`, `*.ppk`, `*.p8`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*` and `id_dsa*` (a
@@ -667,14 +674,17 @@ where any file was sent in part, `in_part`.
 
 A model that reasons at length may send nothing for several minutes, so abcd gives
 the answer 10 minutes to start. `--first-byte-wait <duration>` changes that for a
-single run, up to the 30 minutes any one call is allowed, and a run that times out
-on it says so and names the option. A provider can charge for a request it never
-finished answering, so abcd notes each such request in
-`.abcd/.work.local/logs/land-review/` under the main checkout: who was asked, which
-model, how many bytes went out and how long abcd held on. The note exists from the
-moment of sending, so it survives a killed command, and abcd deletes it when an
-answer comes back, when no connection was made, or when the provider rejected the
-request with a 4xx status.
+single run, up to the 30 minutes any one call is allowed, also where a provider
+opens its stream at once and writes into it later. A run that a time limit ends
+before the answer begins names the option. A provider can charge for a request it
+never finished answering, so abcd notes each such request in
+`.abcd/.work.local/logs/land-review/` under the main checkout: the block and model
+asked, the head, how many bytes went out, how long abcd held on and what kind of
+failure ended it. The note holds no address, none of the material and nothing the
+provider wrote. It is made before the call, so it survives a killed command, and
+abcd deletes it when an answer comes back, when the material never went out, or when
+the request was turned down as it stood, by a check ahead of the call or with a 4xx
+status.
 
 ## Report a pull request's state
 

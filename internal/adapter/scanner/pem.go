@@ -146,6 +146,8 @@ const (
 )
 
 var (
+	// pemMarkerRe is either armour marker of a private-key block.
+	pemMarkerRe = regexp.MustCompile(pemBegin + `|` + pemEnd)
 	// pemEndRe is the END line of any PEM/PGP/RFC 4716 private-key block; a
 	// line that carries it closes the block and is consumed with it.
 	pemEndRe = regexp.MustCompile(pemEnd)
@@ -434,4 +436,32 @@ func pemBlockEnd(lines []string, h int) int {
 		j--
 	}
 	return j
+}
+
+// KeyBlockBytes is the key material of the private-key findings in text, for a
+// caller that must keep those bytes out of other renderings of it: inline is
+// each match that carries key bytes on the header's own line, and body is each
+// line of a block below its header, trimmed, as far as redaction would consume
+// it. A bare marker is in neither, so it stays for a later scan to find.
+func KeyBlockBytes(text string, findings []Finding) (inline, body []string) {
+	lines := strings.Split(text, "\n")
+	for _, f := range findings {
+		idx := f.Line - 1
+		if f.Kind != kindPEMPrivateKey || idx < 0 || idx >= len(lines) {
+			continue
+		}
+		if rest := pemMarkerRe.ReplaceAllString(f.Matched, ""); strings.ContainsFunc(rest, isBase64Alnum) {
+			inline = append(inline, f.Matched)
+		}
+		if pemEndRe.MatchString(f.Matched) {
+			continue
+		}
+		for _, l := range lines[idx+1 : max(idx+1, pemBlockEnd(lines, idx))] {
+			if pemEndRe.MatchString(l) || pemArmourRe.MatchString(l) || !strings.ContainsFunc(l, isBase64Alnum) {
+				continue
+			}
+			body = append(body, strings.TrimSpace(l))
+		}
+	}
+	return inline, body
 }

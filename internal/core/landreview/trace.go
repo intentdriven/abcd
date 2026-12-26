@@ -1,20 +1,42 @@
 package landreview
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net/http/httptrace"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/adapter/modelapi"
+	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
 	"github.com/intentdriven/abcd/internal/core/landing"
 )
 
 // trace.go notes a request that went out and drew no usable answer
 // (iss-2612241043310887). The provider may charge for it, and without the note
-// the checkout would show no sign that it was ever made.
+// the checkout would show no sign that it was ever made. The note is abcd's own
+// words and figures: nothing of the material, the provider's address or what
+// the provider wrote goes into it.
+
+// watchSend is ctx made to notice the material leaving: a request whose body
+// is at least size bytes had its headers written. The returned func says
+// whether one had. The small requests a call makes first, such as a model
+// list, do not count.
+func watchSend(ctx context.Context, size int) (context.Context, func() bool) {
+	var out atomic.Bool
+	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteHeaderField: func(key string, value []string) {
+		if strings.EqualFold(key, "Content-Length") && len(value) == 1 {
+			if n, err := strconv.Atoi(value[0]); err == nil && n >= size {
+				out.Store(true)
+			}
+		}
+	}}), out.Load
+}
 
 // CallTracesRelDir is where those records stand, under the main checkout.
 const CallTracesRelDir = landing.TierRelDir + "/logs/land-review"
@@ -50,7 +72,8 @@ func openTrace(main string, res Result, size int) (*callTrace, error) {
 		}
 		t.rel = CallTracesRelDir + "/" + name
 		err := createNewIn(r, t.rel, t.text("not known: the command had not ended",
-			"none read yet; a command stopped while it waits leaves this record so"))
+			"none read yet; a command stopped while it waits leaves this record so",
+			"If the request reached the provider, it may still be billed."))
 		if errors.Is(err, os.ErrExist) {
 			continue
 		}
@@ -59,26 +82,37 @@ func openTrace(main string, res Result, size int) (*callTrace, error) {
 	return nil, errors.New("ninety-nine records of this call's second already stand")
 }
 
-func (t *callTrace) text(waited, outcome string) string {
-	return "Review call sent and not answered\n\n" + t.head + "Waited: " + waited + "\nOutcome: " + outcome +
-		"\n\nThe provider was sent this request. It may still be billed.\n"
+func (t *callTrace) text(waited, outcome, billing string) string {
+	return "Review call without a usable answer\n\n" + t.head + "Waited: " + waited + "\nOutcome: " + outcome +
+		"\n\n" + billing + "\n"
 }
 
 func (t *callTrace) path() string { return filepath.Join(t.main, filepath.FromSlash(t.rel)) }
 
-// close ends the record for the call's error: removed where the call was
-// answered (err nil), never connected, or was refused by the service with a
-// client-error status; otherwise completed with the wait and outcome. kept
-// says whether the record stands.
-func (t *callTrace) close(err error, outcome string) (kept bool) {
+// close ends the record for the call's error. It is removed where nothing is
+// owed: the call was answered (err nil), the material never went out, the call
+// never connected, or the request was turned down as it stood (a check before
+// the call, or a client-error status). Otherwise it is completed with the wait
+// and the kind of failure. kept says whether the record stands.
+func (t *callTrace) close(err error, sent, cancelled bool) (kept bool) {
 	r, oerr := os.OpenRoot(t.main)
 	if oerr != nil {
 		return true
 	}
 	defer r.Close()
-	st, refused := modelapi.Status(err)
-	if err == nil || errors.Is(err, modelapi.ErrNoAnswer) || (refused && st.Code >= 400 && st.Code < 500) {
+	st, answered := modelapi.Status(err)
+	if err == nil || !sent || errors.Is(err, modelapi.ErrNoAnswer) || errors.Is(err, modelapi.ErrRefusedBeforeCall) ||
+		errors.Is(err, openaiapi.ErrUsageRefused) || (answered && st.Code >= 400 && st.Code < 500) {
 		return r.Remove(t.rel) != nil
+	}
+	outcome := "the call ended before a whole, usable answer arrived"
+	switch {
+	case cancelled:
+		outcome = "the command was cancelled while it waited"
+	case errors.Is(err, modelapi.ErrFirstByteLimit):
+		outcome = "no answer began within the time limit"
+	case answered:
+		outcome = fmt.Sprintf("the provider answered with HTTP status %d", st.Code)
 	}
 	f, oerr := r.OpenFile(t.rel, os.O_WRONLY|os.O_TRUNC, 0o600)
 	if oerr != nil {
@@ -87,6 +121,7 @@ func (t *callTrace) close(err error, outcome string) (kept bool) {
 	defer f.Close()
 	// Should the rewrite fail, the record written before the send still says
 	// the call was made.
-	_, _ = f.WriteString(t.text(time.Since(t.sent).Round(time.Millisecond).String(), outcome))
+	_, _ = f.WriteString(t.text(time.Since(t.sent).Round(time.Millisecond).String(), outcome,
+		"The request went out and no usable answer came back. It may still be billed."))
 	return true
 }

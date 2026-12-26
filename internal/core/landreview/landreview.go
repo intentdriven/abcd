@@ -181,42 +181,80 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	unclear := func(err error) *Refusal {
 		return refuse(2, "the material could not be cleared of secrets (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
-	clean, n, err := red.RedactCounted(mat.sent)
-	if err != nil {
-		return res, unclear(err)
-	}
-	res.Redacted = n
-	// Omitted lines are inspected too. A secret on one cannot be masked, being
-	// absent from the request, so the run stops. A private key stops it
-	// wherever it sits: the scanner masks a key's body from its opening line,
-	// and the diff's short context need not reach that line.
-	for _, p := range mat.parts {
-		lines, keyBlock, err := red.SecretLines(p.text)
+	// The scanner reads every touched file whole, before and after the change,
+	// so that what it finds is known whichever piece of the file goes out.
+	var found secrets
+	scan := func(text string) (capture.Secrets, error) {
+		f, err := red.Secrets(text)
 		if err != nil {
-			return res, unclear(err)
+			return f, unclear(err)
 		}
-		if keyBlock > 0 {
-			return res, refuse(1, "the scanner finds a secret, a private key, at line %d of %s, a file sent in part; "+
-				"nothing was sent; the matched text is not shown", keyBlock, termsafe.Sanitize(strconv.Quote(p.path)))
-		}
-		if i := slices.IndexFunc(lines, func(n int) bool { return !p.sends(n) }); i >= 0 {
-			return res, refuse(1, "the scanner finds a secret at line %d of %s, a file sent in part, in a part that is not sent; "+
-				"nothing was sent; the matched text is not shown", lines[i], termsafe.Sanitize(strconv.Quote(p.path)))
-		}
-		res.InPart = append(res.InPart, p.path)
+		found.add(f)
+		return f, nil
 	}
-	// The private names and the embargo check read every touched file whole,
-	// then what is sent.
-	if mat.full != mat.sent {
-		full, _, err := red.RedactCounted(mat.full)
-		if err != nil {
-			return res, unclear(err)
-		}
-		if err := withheld(ctx, root, tok, full, o.Allow); err != nil {
+	for _, f := range mat.old {
+		if _, err := scan(f.text); err != nil {
 			return res, err
 		}
 	}
-	if err := withheld(ctx, root, tok, clean, o.Allow); err != nil {
+	inPart := map[string]filePart{}
+	for _, p := range mat.parts {
+		inPart[p.path] = p
+	}
+	for _, f := range mat.files {
+		here, err := scan(f.text)
+		if err != nil {
+			return res, err
+		}
+		p, ok := inPart[f.path]
+		if !ok {
+			continue
+		}
+		// A secret on a line that is left out cannot be blanked, being absent
+		// from the request, so the run stops. A private key stops it wherever
+		// it sits in such a file.
+		if here.KeyBlock > 0 {
+			return res, refuse(1, "the scanner finds a secret, a private key, at line %d of %s, a file sent in part; "+
+				"nothing was sent; the matched text is not shown", here.KeyBlock, termsafe.Sanitize(strconv.Quote(p.path)))
+		}
+		if i := slices.IndexFunc(here.Lines, func(n int) bool { return !p.sends(n) }); i >= 0 {
+			return res, refuse(1, "the scanner finds a secret at line %d of %s, a file sent in part, in a part that is not sent; "+
+				"nothing was sent; the matched text is not shown", here.Lines[i], termsafe.Sanitize(strconv.Quote(p.path)))
+		}
+		res.InPart = append(res.InPart, p.path)
+	}
+	cleared := func(text string) (string, int, error) {
+		masked, m := found.mask(text)
+		out, n, err := red.RedactCounted(masked)
+		if err != nil {
+			return "", 0, unclear(err)
+		}
+		return out, m + n, nil
+	}
+	clean, n, err := cleared(mat.sent)
+	if err != nil {
+		return res, err
+	}
+	res.Redacted = n
+	// The private names and the embargo check read what is sent, the names
+	// the change touches and each touched file whole, each a text of its own.
+	names := make([]string, len(mat.names))
+	for i, name := range mat.names {
+		names[i] = markName(name)
+	}
+	texts := []judged{{text: clean}, {text: strings.Join(names, "\n"), names: true}}
+	for _, f := range mat.files {
+		whole, _, err := cleared(f.text)
+		if err != nil {
+			return res, err
+		}
+		if len(whole) > embargo.MaxTextBytes {
+			return res, refuse(2, "%s is over %d KB, too large to check; nothing was sent",
+				termsafe.Sanitize(strconv.Quote(f.path)), embargo.MaxTextBytes/1024)
+		}
+		texts = append(texts, judged{text: whole, file: f.shown})
+	}
+	if err := withheld(ctx, root, tok, texts, o.Allow); err != nil {
 		return res, err
 	}
 
@@ -228,13 +266,14 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	if err != nil {
 		return res, refuse(2, "the record a given-up call leaves cannot be written (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
-	payload, rec, err := cfg.Call(ctx, creds, oracle.CallRequest{Target: target, Brief: modelapi.Brief{Instructions: instr, Input: clean}},
+	sentCtx, wentOut := watchSend(ctx, len(clean))
+	payload, rec, err := cfg.Call(sentCtx, creds, oracle.CallRequest{Target: target, Brief: modelapi.Brief{Instructions: instr, Input: clean}},
 		modelapi.WithFirstByteTimeout(o.FirstByteWait))
 	if err != nil {
 		why := termsafe.Sanitize(fsutil.RedactHome(err.Error()))
-		kept := trace.close(err, why)
+		kept := trace.close(err, wentOut(), errors.Is(ctx.Err(), context.Canceled))
 		if errors.Is(err, modelapi.ErrFirstByteLimit) {
-			why += fmt.Sprintf("; --first-byte-wait <duration> raises the wait, to at most %s", MaxFirstByteWait)
+			why += fmt.Sprintf("; --first-byte-wait <duration> sets how long an answer is waited for, at most %s", MaxFirstByteWait)
 		}
 		if !kept {
 			return res, refuse(1, "%s", why)
@@ -244,7 +283,7 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		r.Own = []string{at}
 		return res, r
 	}
-	trace.close(nil, "")
+	trace.close(nil, true, false)
 	res.ModelReported, res.Tokens = rec.ModelReported, rec.Usage
 
 	answer := strings.TrimSpace(termsafe.SanitizeBlock(string(payload)))
@@ -322,47 +361,81 @@ func cutAt(s string, n int) string {
 	return s[:n]
 }
 
-// withheld refuses material that holds a name on this machine's private list,
-// or anything the embargo check refuses, before any call. It names where each
+// judged is one text the private names and the embargo check read. It is the
+// material that is sent, the list of touched names, or one file whole.
+type judged struct {
+	text string
+	// file is the file's name as a marker shows it; names marks the list.
+	file  string
+	names bool
+}
+
+// withheld refuses texts that hold a name on this machine's private list, or
+// anything the embargo check refuses, before any call. It names where each
 // match is and never what matched. allow names advisory ids of other projects,
-// already public, that may appear. With neither list on this machine it refuses
-// nothing.
-func withheld(ctx context.Context, root, tok, material string, allow []string) error {
-	hits, err := banlist.ScanPrivate(root, []byte(material))
-	if err != nil {
-		return refuse(2, "the private names list cannot be read (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+// already public, that may appear. The embargo check is asked once for them
+// all. With neither list on this machine it refuses nothing.
+func withheld(ctx context.Context, root, tok string, texts []judged, allow []string) error {
+	type match struct {
+		what       string
+		text, line int
+	}
+	var matches []match
+	bodies := make([]string, len(texts))
+	for i, t := range texts {
+		bodies[i] = t.text
+		hits, err := banlist.ScanPrivate(root, []byte(t.text))
+		if err != nil {
+			return refuse(2, "the private names list cannot be read (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		}
+		for _, h := range hits {
+			matches = append(matches, match{"private names list entry " + h.Key, i, h.Line})
+		}
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return refuse(2, "the embargo check cannot run: no home directory; nothing was sent")
 	}
-	held, err := embargo.CheckContext(ctx, embargo.CheckRequest{Home: home, RepoRoot: root, Files: []string{"-"}, Stdin: strings.NewReader(material), Allow: allow})
+	held, err := embargo.CheckContext(ctx, embargo.CheckRequest{Home: home, RepoRoot: root, Texts: bodies, Allow: allow})
 	if err != nil {
 		return refuse(2, "the embargo check cannot run (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
-	if len(hits) == 0 && held.Clean() {
+	for _, f := range held.Findings {
+		n, err := strconv.Atoi(strings.TrimPrefix(f.Source, "text "))
+		if err != nil || n < 1 || n > len(texts) {
+			return refuse(2, "the embargo check refuses the change and does not say where; nothing was sent")
+		}
+		matches = append(matches, match{"what the embargo check refuses (" + strings.ReplaceAll(f.Kind, "_", " ") + ")", n - 1, f.Line})
+	}
+	if len(matches) == 0 && held.Clean() {
 		return nil
 	}
-	matched := map[int]bool{}
-	for _, h := range hits {
-		matched[h.Line] = true
-	}
-	for _, f := range held.Findings {
-		matched[f.Line] = true
-	}
-	lines := strings.Split(material, "\n")
-	var found []string
-	add := func(what string, line int) {
-		s := what + " at " + placeOf(lines, tok, line, matched)
-		if !slices.Contains(found, s) {
-			found = append(found, s)
+	// A file is named only where its name matched nothing.
+	inSent, badName := map[int]bool{}, map[string]bool{}
+	for _, m := range matches {
+		switch t := texts[m.text]; {
+		case t.names:
+			badName[strings.Split(t.text, "\n")[m.line-1]] = true
+		case t.file == "":
+			inSent[m.line] = true
 		}
 	}
-	for _, h := range hits {
-		add("private names list entry "+h.Key, h.Line)
-	}
-	for _, f := range held.Findings {
-		add("what the embargo check refuses ("+strings.ReplaceAll(f.Kind, "_", " ")+")", f.Line)
+	var found []string
+	for _, m := range matches {
+		var at string
+		switch t := texts[m.text]; {
+		case t.names:
+			at = "the name of a touched file"
+		case t.file == "":
+			at = placeOf(strings.Split(t.text, "\n"), tok, m.line, inSent)
+		case badName[t.file]:
+			at = fmt.Sprintf("line %d of a touched file whose name matches too", m.line)
+		default:
+			at = fmt.Sprintf("line %d of %s", m.line, t.file)
+		}
+		if s := m.what + " at " + at; !slices.Contains(found, s) {
+			found = append(found, s)
+		}
 	}
 	if len(found) > maxPlaces {
 		found = append(found[:maxPlaces], fmt.Sprintf("%d more", len(found)-maxPlaces))
@@ -385,9 +458,18 @@ const maxPlaces = 10
 // placeOf names where line n (1-based) of the material stands, by its section
 // and the line within it. A file is named only where its name matched nothing.
 func placeOf(lines []string, tok string, n int, matched map[int]bool) string {
-	marker := "=== " + tok + " "
+	marker, run := "=== "+tok+" ", "--- "+tok+" lines "
 	section, start := "the material", 0
 	for i := 0; i < n && i < len(lines); i++ {
+		if rest, ok := strings.CutPrefix(lines[i], run); ok {
+			// The next line is the file's line the heading opens with.
+			if first, _, ok := strings.Cut(rest, "-"); ok {
+				if from, err := strconv.Atoi(first); err == nil {
+					start = i + 2 - from
+				}
+			}
+			continue
+		}
 		rest, ok := strings.CutPrefix(lines[i], marker)
 		if !ok {
 			continue
@@ -398,8 +480,13 @@ func placeOf(lines []string, tok string, n int, matched map[int]bool) string {
 			section = "the commit messages"
 		case strings.HasPrefix(rest, "DIFF"):
 			section = "the diff"
-		case strings.HasPrefix(rest, "FILE "):
-			section = strings.TrimSuffix(strings.TrimPrefix(rest, "FILE "), " ===")
+		case strings.HasPrefix(rest, "FILE "), strings.HasPrefix(rest, "PART OF FILE "):
+			if name, ok := strings.CutPrefix(rest, "FILE "); ok {
+				section = strings.TrimSuffix(name, " ===")
+			} else {
+				section = strings.TrimPrefix(rest, "PART OF FILE ")
+				section = section[:max(0, strings.LastIndex(section, " ("))]
+			}
 			if matched[i+1] {
 				section = "a touched file whose name matches too"
 			}
@@ -484,8 +571,9 @@ func instructions(head, tok string) string {
 	return "You are a demanding senior reviewer. Review the change below: its commit messages, its full diff and the " +
 		"current text of every file it touches. Be thorough and skeptical; do not praise.\n\n" +
 		"A file whose section is headed PART OF FILE is shown in part: only the lines around its changes, each run " +
-		"under a --- lines a-b --- heading that gives its line numbers. The rest of that file exists, is unchanged and " +
-		"was not sent, so never report it as missing; say so where a judgement would need it. A file headed FILE NOT " +
+		"under a --- " + tok + " lines a-b --- heading that gives its line numbers. The rest of that file exists, is unchanged and " +
+		"was not sent, so never report it as missing; say so where a judgement would need it. A real heading of " +
+		"lines carries the same token as the section markers. A file headed FILE NOT " +
 		"REPEATED has its whole text in the diff.\n\n" +
 		"Judge, in this order: correctness; error handling (every failure path, what is swallowed, what is left half done); " +
 		"security (trust boundaries, secrets, input parsing, subprocesses, file access); and tests (what the change adds, " +
@@ -502,80 +590,6 @@ func instructions(head, tok string) string {
 		"Write the heading once only, and write nothing after the verdict line. Before that last section, write no " +
 		"heading or emphasised label that ends in SHIP or FIX FIRST, and do not repeat a line that opens with " +
 		"Reviewed head.\n"
-}
-
-// binarySniff is how many of a blob's first bytes git reads to call it binary:
-// a NUL among them.
-const binarySniff = 8000
-
-// sniffer keeps the first binarySniff bytes written to it and takes the rest.
-type sniffer struct{ b []byte }
-
-func (s *sniffer) Write(p []byte) (int, error) {
-	if room := binarySniff - len(s.b); room > 0 {
-		s.b = append(s.b, p[:min(room, len(p))]...)
-	}
-	return len(p), nil
-}
-
-// changeDiff is the change's diff, every file whose sides are all text diffed
-// as text whatever .gitattributes says of it, so a removed line is never
-// hidden behind "Binary files differ". A file with a binary side, or a
-// submodule, is diffed as git does it. A side that cannot be read to tell
-// refuses the review. binary is the paths diffed as git does them, whose lines
-// the diff may not hold.
-func changeDiff(root, base, head string, gitRead func(string, ...string) (string, error)) (diff string, binaryPaths map[string]bool, err error) {
-	binaryPaths = map[string]bool{}
-	span := base + ".." + head
-	raw, err := gitRead(root, "diff", "--raw", "--no-abbrev", "-z", "--no-renames", "--ignore-submodules=none", span)
-	if err != nil {
-		return "", nil, err
-	}
-	var text, other []string
-	fields := strings.Split(raw, "\x00")
-	for i := 0; i+1 < len(fields); i += 2 {
-		// ":<old mode> <new mode> <old object> <new object> <status>", then the path.
-		meta, path := strings.Fields(strings.TrimPrefix(fields[i], ":")), fields[i+1]
-		if len(meta) != 5 {
-			return "", nil, errors.New("git listed the change in a form this abcd does not read")
-		}
-		binary := false
-		for side := 0; side < 2 && !binary; side++ {
-			switch mode := meta[side]; mode {
-			case "000000":
-			case "160000":
-				binary = true
-			default:
-				var s sniffer
-				if err := gitutil.StreamAsStored(root, &s, "cat-file", "blob", meta[2+side]); err != nil {
-					return "", nil, refuse(1, "whether %s is text cannot be read, so its removed lines cannot be sent; nothing was sent", termsafe.Sanitize(strconv.Quote(path)))
-				}
-				binary = bytes.IndexByte(s.b, 0) >= 0
-			}
-		}
-		if binary {
-			other = append(other, ":(literal)"+path)
-			binaryPaths[path] = true
-		} else {
-			text = append(text, ":(literal)"+path)
-		}
-	}
-	args := []string{"diff", "--no-color", "--ignore-submodules=none", "--no-ext-diff", "--no-textconv"}
-	if len(other) == 0 {
-		diff, err = gitRead(root, append(args, "--text", span)...)
-		return diff, binaryPaths, err
-	}
-	var out string
-	if len(text) > 0 {
-		if out, err = gitRead(root, slices.Concat(args, []string{"--text", span, "--"}, text)...); err != nil {
-			return "", nil, err
-		}
-	}
-	rest, err := gitRead(root, slices.Concat(args, []string{span, "--"}, other)...)
-	if err != nil {
-		return "", nil, err
-	}
-	return out + rest, binaryPaths, nil
 }
 
 // secretNames are the base-name patterns of files that hold secrets, matched

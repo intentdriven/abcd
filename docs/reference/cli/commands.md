@@ -6512,10 +6512,11 @@ A file larger than 200 KB, or marked linguist-generated in the base commit's .gi
 as excerpts: its changed stretches and their neighbouring lines. A request stops at 900000 bytes:
 to get under that, further files are excerpted from the biggest down, and where no excerpting is
 enough the command exits 2 having sent nothing. Text the diff already carries line for line is not
-printed again. Excerpted files are listed in the input and in the return's header. The checks still
-read each from end to end, and a secret on a line left out ends the review, exit 1. Before anything leaves the
-machine it passes the secret scanner abcd capture uses, and the count of redacted spans
-is reported.
+printed again. Excerpted files, a moved one among them, are listed in the input and in the return's header.
+The checks still read each from end to end, and a secret on a line left out ends the review, exit 1.
+Before anything leaves the machine it passes the secret scanner abcd capture uses; what that finds in
+a touched file, before or after the change, is masked wherever it stands, and the count of redacted
+spans is reported.
 
 The call goes through the oracle seam: the key is resolved by name from your credential
 store and sent only to the provider block's own address, and only a block declared in the
@@ -6535,8 +6536,8 @@ A review return records no one's identity beyond its file name.
 
 --first-byte-wait sets how long this one run gives the answer to start, never beyond 30m0s,
 which is all any call gets. A request that went out and drew no answer is noted in a file under
-<main checkout>/.abcd/.work.local/logs/land-review/ (provider, model, bytes, time held), since it
-can be charged for all the same.
+<main checkout>/.abcd/.work.local/logs/land-review/ (provider, model, head, bytes, time held, kind of
+failure; nothing the provider wrote), since it can be charged for all the same.
 
 A return already there is never replaced: a second review of the head is written beside it.
 A pair whose returns name the same model is refused by --record-review.
@@ -6545,7 +6546,7 @@ Refused, exit 2, before anything is sent: on the default branch, a detached HEAD
 with uncommitted changes, a branch with no commits beyond the default, an unknown or
 repository-declared provider, a model the block does not list, a key not stored, an --out
 that exists or a return that cannot be written where it would go, a --first-byte-wait outside its bounds, and material over the cap. Exit 1: a touched file whose text cannot be sent
-(binary, not UTF-8, over 4 MB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, .env-*, .env_*, *.env, .envrc, *.env.*, *.pem, *.key,
+(binary, not UTF-8, over 1 MB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, .env-*, .env_*, *.env, .envrc, *.env.*, *.pem, *.key,
 *.ppk, *.p8, id_rsa*, id_ed25519*, id_ecdsa*, id_dsa* (a *.pub is sent only as id_*, *.key.pub or *.pem.pub), ssh_host_*_key, *_key, *.p12, *.pfx, *.jks, *.keystore, .netrc, _netrc, .npmrc, .pgpass,
 .pypirc, .dockercfg, .htpasswd, .git-credentials, .vault-token, .yarnrc.yml, kubeconfig*, credentials, credentials.*, secrets.* and secret.* ending in .yml .yaml .json .toml .ini .env .txt .properties or .xml, accessKeys.csv, *.tfvars, *.tfvars.json, *.tfstate, *.tfstate.*,
 credentials*.json, client_secret*.json, application_default_credentials.json, service-account*.json, service_account*.json, serviceaccount*.json
