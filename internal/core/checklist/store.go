@@ -295,8 +295,11 @@ type Result struct {
 	// so no tip holds. Reason says why; a terminal and a session start say it
 	// happened in TipsPassedOverLine.
 	TipsPassedOver bool
-	Source         Source
-	Reason         string
+	// tipsWhy is the reader's clause for a tips' file it passed over, the
+	// verdict a write built on this answer keeps.
+	tipsWhy string
+	Source  Source
+	Reason  string
 	// FileSecret says checklist.json was passed over because it carries a
 	// secret, so a write that sets it aside keeps that secret on disk and
 	// must say so.
@@ -828,6 +831,12 @@ func UpdateKept(repoRoot string, change func(Result) (Checklist, error)) (string
 			return &NotKeptError{Clause: why}
 		}
 		res := Read(repoRoot)
+		// The items of this answer hold no commit, the ones only the list
+		// held included, so a write built on it would leave them out, however
+		// the file reads at a second look.
+		if res.TipsPassedOver {
+			return &DroppedHeadsError{Why: res.tipsWhy}
+		}
 		// Taken before change, which edits the items in place.
 		carried := carriedCommits(res.Checklist)
 		c, err := change(res)

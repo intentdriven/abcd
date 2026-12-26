@@ -39,3 +39,33 @@ func TestAnErrorFromTheAugmenterOverTheTipsLeavesTheListReadable(t *testing.T) {
 		t.Errorf("the refusal is not the tips file's: %v", err)
 	}
 }
+
+// TestAWriteOverATipsFileItsReadPassedOverKeepsTheListsCommit: the list alone
+// holds one item's commit, and the scan of the tips' file fails once, so the
+// write's read passes that file over and the next scan of it would succeed.
+func TestAWriteOverATipsFileItsReadPassedOverKeepsTheListsCommit(t *testing.T) {
+	root := newRepo(t)
+	plant(t, abs(root, checklist.FileRelPath), marshal(t, droppedList(checklist.Dropped, tipA)))
+	plant(t, abs(root, headsRel), []byte(`{"schema":"abcd/checklist-dropped-heads/v1","items":{"elsewhere":{"feat/only-in-the-tips":"`+tipB+`"}}}`+"\n"))
+	failed := false
+	t.Cleanup(scanner.SetDefaultAugmenter(func(string) scanner.Augmenter {
+		return &augmenttest.Func{F: func(text, _ string) ([]scanner.Finding, error) {
+			if !failed && strings.Contains(text, "only-in-the-tips") {
+				failed = true
+				return nil, errors.New("the run timed out")
+			}
+			return nil, nil
+		}}
+	}))
+	err := checklist.Update(root, keepAsItIs)
+	if !failed {
+		t.Fatal("the scan of the tips file never failed")
+	}
+	var tips *checklist.DroppedHeadsError
+	if err != nil && (!errors.As(err, &tips) || checklist.Wrote(err)) {
+		t.Errorf("the write = %v, want it through or a refusal over the tips file with nothing written", err)
+	}
+	if got := tipRead(t, root); got != tipA {
+		t.Errorf("after the write (%v) the list's commit reads %q, want %s", err, got, tipA)
+	}
+}

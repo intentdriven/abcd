@@ -153,7 +153,7 @@ func joinRead(tips map[string]map[string]string, why string, res *Result) {
 		for i := range res.Checklist.Items {
 			res.Checklist.Items[i].DroppedHeads = nil
 		}
-		res.TipsPassedOver = true
+		res.TipsPassedOver, res.tipsWhy = true, why
 		res.Reason += " The drop tips in checklist.dropped-heads.json are passed over, because that file " + why +
 			", so no tip holds, one the list itself carries included."
 	}
