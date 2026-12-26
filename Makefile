@@ -800,13 +800,14 @@ preflight: export ABCD_LOAD_CHECKED := preflight
 
 # The run's clock, named above, reaches the gate's command and every stage
 # through the environment, and no test (internal/testreuse strips it from every
-# go test line it runs). The stages' make, run by the load gate once it opens,
-# notes the gate's wait as it reads this Makefile, before its first stage: the
-# time from the run's start to then went on the gate's compile, its queue and
-# its settling, not on checking. The race gate's wait is marked and noted around
+# go test line it runs). The first make the load gate starts once it opens, the
+# wall tests' and then the stages', notes the gate's wait as it reads this
+# Makefile: the time from the run's start to then went on the gate's compile,
+# its queue and its settling, not on checking. The wall tests run after the
+# note, so their time counts as checking. The race gate's wait is marked and noted around
 # it in preflight-stages, and each test stage notes its own (cmd/check-tests).
 preflight: export ABCD_PREFLIGHT_CLOCK := $(PREFLIGHT_CLOCK)
-ifneq ($(filter preflight-stages,$(MAKECMDGOALS)),)
+ifneq ($(filter preflight-wall-tests preflight-stages,$(MAKECMDGOALS)),)
 PREFLIGHT_GATE_OPENED := $(shell scripts/preflight-receipt.sh clock opened)
 endif
 
