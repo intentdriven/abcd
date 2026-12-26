@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // sandboxExec is macOS's own program, run by its full path so that no PATH and
@@ -139,11 +140,14 @@ func labPatterns(store string) (records, ways string) {
 		var b strings.Builder
 		for _, r := range path {
 			lower, upper := unicode.ToLower(r), unicode.ToUpper(r)
-			if lower != upper {
+			switch {
+			case lower == upper:
+				b.WriteString(regexp.QuoteMeta(string(r)))
+			case lower < utf8.RuneSelf && upper < utf8.RuneSelf:
 				b.WriteString("[" + string(lower) + string(upper) + "]")
-				continue
+			default:
+				b.WriteString("(" + string(lower) + "|" + string(upper) + ")")
 			}
-			b.WriteString(regexp.QuoteMeta(string(r)))
 		}
 		return b.String()
 	}

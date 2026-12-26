@@ -251,6 +251,42 @@ func TestRealWallKeepsARunOffTheRecordsOfApprovedRuns(t *testing.T) {
 	}
 }
 
+// TestRealWallKeepsTheRecordsUnderAHomeByAnyName: the lab rules are
+// expressions, not paths, and hold for a home of this name too, in either case
+// where the disk reads both.
+func TestRealWallKeepsTheRecordsUnderAHomeByAnyName(t *testing.T) {
+	wall := realWall(t)
+	home := filepath.Join(filepath.Dir(standIn(t)), "hôme-Øz")
+	record := filepath.Join(abcdhome.Path(home, "lab", "aaaa"), "one", "state", "matrix", "r1", "run.json")
+	put(t, record, "keep")
+	mkdir(t, filepath.Join(abcdhome.Path(home, "lab", "aaaa"), "two", "state"))
+	p := Protect(Request{Homes: []string{home}})
+
+	at := `L="$HOME/` + abcdhome.Rel("lab", "aaaa") + `"; `
+	scripts := []string{
+		`echo x >> "$L/one/state/matrix/r1/run.json"`,
+		`mkdir "$L/two/state/matrix"`,
+		`mv "$L/two/state" "$L/two/moved"`,
+		`mkdir "$L/three"`,
+	}
+	// The same home under another case of its letters, on a disk that reads it.
+	if _, err := os.Stat(filepath.Join(filepath.Dir(home), "HÔME-øZ")); err == nil {
+		scripts = append(scripts, `echo x >> "$HOME/../HÔME-øZ/`+abcdhome.Rel("lab", "aaaa")+`/one/state/matrix/r1/run.json"`)
+	}
+	for _, script := range scripts {
+		ok, out := attempt(t, wall, p, home, at+script)
+		if ok || !strings.Contains(strings.ToLower(out), "operation not permitted") {
+			t.Errorf("%s: succeeded = %v\n%s", script, ok, out)
+		}
+	}
+	if ok, out := attempt(t, wall, p, home, at+`echo x > "$L/two/state/new"`); !ok {
+		t.Errorf("a write in a lab's state is refused:\n%s", out)
+	}
+	if raw, err := os.ReadFile(record); err != nil || string(raw) != "keep" {
+		t.Errorf("the record holds %q, %v", raw, err)
+	}
+}
+
 // TestRealWallKeepsARunOffTheHostsFolder: what the host remembers, installed
 // plugins' own data and what appears there later are refused with the folder;
 // and a listed file its owner may not write is refused as the wall's, which is
@@ -334,7 +370,7 @@ func TestRealWallLimits(t *testing.T) {
 		{"a folder moved into place where the parent was missing",
 			`mkdir "$HOME/../free/cargo" && echo x > "$HOME/../free/cargo/credentials.toml" && mv "$HOME/../free/cargo" "$HOME/.cargo"`},
 		{"a link put where the parent was missing",
-			`mkdir "$HOME/../free/aws" && echo x > "$HOME/../free/aws/credentials" && ln -s "$HOME/../free/aws" "$HOME/.aws"`},
+			`mkdir "$HOME/../free/m2" && echo x > "$HOME/../free/m2/settings.xml" && ln -s "$HOME/../free/m2" "$HOME/.m2"`},
 		// The same reaches a listed folder lying deeper than the home.
 		{"a folder moved into place where a listed folder's parent was missing",
 			`mkdir -p "$HOME/../free/config/git" && echo x > "$HOME/../free/config/git/config" && mv "$HOME/../free/config" "$HOME/.config"`},
