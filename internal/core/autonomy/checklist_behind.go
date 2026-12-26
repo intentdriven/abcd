@@ -28,8 +28,9 @@ import (
 // rest.
 const maxBehindNamed = 10
 
-// notePrefix opens every note Note words; a note read back without it was not
-// abcd's and is dropped.
+// notePrefix opens every note Note words of a list that was read, and
+// unreadPrefix every other; a note read back with neither was not abcd's and is
+// dropped.
 const notePrefix = "abcd: your checklist is behind the work this session owns: "
 
 // The words Note puts around the two lists.
@@ -41,10 +42,11 @@ const (
 )
 
 // The words Note puts around the reader's reason and the owned work where the
-// checklist was not read (iss-2612230853262038).
+// checklist was not read (iss-2612230853262038). The opening does not say the
+// list is behind, which abcd cannot know of a list it has not read.
 const (
-	unreadLead = "it could not be read. "
-	unreadTail = " Write nothing to it until it is mended. Work this session owns: "
+	unreadPrefix = "abcd: your checklist could not be read. "
+	unreadTail   = " Write nothing to it until it is mended. Work this session owns: "
 )
 
 // maxUnreadReason is what the note keeps of the reader's reason.
@@ -52,7 +54,7 @@ const maxUnreadReason = 1024
 
 // A note of an unread list has room for one reference named whole and the
 // count of the rest; a budget that had not would not compile.
-const _ = uint(maxNoteBytes - len(notePrefix) - len(unreadLead) - maxUnreadReason - len(unreadTail) - len(".") - maxNamedBytes - maxMoreBytes)
+const _ = uint(maxNoteBytes - len(unreadPrefix) - maxUnreadReason - len(unreadTail) - len(".") - maxNamedBytes - maxMoreBytes)
 
 // maxNamedBytes is the longest name namedRefs gives one reference: a ref the
 // schema accepts, named whole, or clean's 2*echoCap bytes of one it refuses.
@@ -154,7 +156,7 @@ func (b Behind) Note() string {
 		return ""
 	}
 	if b.Unread != "" {
-		head := notePrefix + unreadLead + termsafe.CleanProseLine(b.Unread, maxUnreadReason) + unreadTail
+		head := unreadPrefix + termsafe.CleanProseLine(b.Unread, maxUnreadReason) + unreadTail
 		return head + namedRefs(b.Unlisted, maxNoteBytes-len(head)-len(".")) + "."
 	}
 	unlisted := namedRefs(b.Unlisted, noteListBytes)
@@ -283,8 +285,9 @@ var ErrChecklistNoteForeign = errors.New("the behind note in the session's state
 //
 // The note is read back from a file any process of this account can write, so
 // it is cleaned as it is read, not only as it was written: one line, no
-// control or bidi character, within maxNoteBytes, and opening with the words
-// Note opens with, so it can never start a heading of its own in the prompt.
+// control or bidi character, within maxNoteBytes, and opening with one of the
+// two openings Note uses, so it can never start a heading of its own in the
+// prompt.
 func TakeChecklistNote(ctx context.Context, copyRoot, sessionID string) (string, error) {
 	st, err := LoadSession(ctx, copyRoot, sessionID)
 	if err != nil || st.ChecklistNote == "" {
@@ -299,7 +302,7 @@ func TakeChecklistNote(ctx context.Context, copyRoot, sessionID string) (string,
 	// It proves nothing about who wrote one that does: any process of this
 	// account can write those words, so what it keeps is only ever the clean
 	// line above, never a note proven to be abcd's.
-	if !strings.HasPrefix(note, notePrefix) {
+	if !strings.HasPrefix(note, notePrefix) && !strings.HasPrefix(note, unreadPrefix) {
 		return "", ErrChecklistNoteForeign
 	}
 	return note, nil

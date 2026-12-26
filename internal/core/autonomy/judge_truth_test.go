@@ -356,8 +356,8 @@ func TestWorkJudgedNotOwedIsNotCalledUnread(t *testing.T) {
 }
 
 // TestUnreadableChecklistIsNotAnEmptyOne: a list that was not read is said to be
-// unread; the note never says that it does not list the work, and advises no
-// write to it.
+// unread; the note never says that it is behind or does not list the work, names
+// the owned work once, advises no write to it, and reaches the next prompt.
 func TestUnreadableChecklistIsNotAnEmptyOne(t *testing.T) {
 	owned := []OwnedRef{{Ref: "branch:feat/a"}, {Ref: "iss-2611100900000001"}}
 	const reason = "No checklist to show: checklist.json does not decode as one v1 checklist, and checklist.last-good.json is absent."
@@ -368,14 +368,29 @@ func TestUnreadableChecklistIsNotAnEmptyOne(t *testing.T) {
 			t.Errorf("the note does not say %q: %s", want, note)
 		}
 	}
-	for _, never := range []string{"does not list", "checklist add", "checklist set"} {
+	for _, never := range []string{"is behind", "does not list", "checklist add", "checklist set"} {
 		if strings.Contains(note, never) {
 			t.Errorf("the note says %q: %s", never, note)
 		}
 	}
-	if !strings.HasPrefix(note, notePrefix) {
-		t.Errorf("the note does not open as abcd's notes do: %s", note)
+	if !strings.HasPrefix(note, "abcd: your checklist could not be read. "+reason) {
+		t.Errorf("the note does not open on the unread list and its reason: %s", note)
 	}
+	if n := strings.Count(strings.ToLower(note), "work this session owns"); n != 1 {
+		t.Errorf("the note names the owned work %d times, want once: %s", n, note)
+	}
+	// The note left for the next prompt is read back as abcd's own.
+	keeps := func(note string) {
+		t.Helper()
+		root := t.TempDir()
+		if err := SaveSession(root, "s-1", SessionState{ChecklistNote: note}); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := TakeChecklistNote(context.Background(), root, "s-1"); err != nil || got != note {
+			t.Errorf("the note did not come back whole (%d bytes of %d): %v", len(got), len(note), err)
+		}
+	}
+	keeps(note)
 	if b.Fingerprint() == CheckBehind(owned, checklist.Result{Source: checklist.FromNothing}).Fingerprint() {
 		t.Error("an unread list and a list never written are one set")
 	}
@@ -390,6 +405,7 @@ func TestUnreadableChecklistIsNotAnEmptyOne(t *testing.T) {
 	if n := long.Note(); len(n) > maxNoteBytes || !strings.Contains(n, many[0].Ref) || !strings.Contains(n, "Write nothing to it") {
 		t.Errorf("a long note: %d bytes", len(n))
 	}
+	keeps(long.Note())
 }
 
 // TestTheReadingMarksWhatItDidNotRead: a failed listing is marked unread, and a
