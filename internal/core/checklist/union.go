@@ -468,7 +468,7 @@ func answer(l lists) Result {
 			res.Warn = true
 			res.Reason += " An earlier abcd wrote checklist.json, so the list shown holds the entries of both."
 			if len(m.differed) > 0 {
-				res.Reason += " They differ on " + idList(m.differed) +
+				res.Reason += " They differ on " + idList(m.differed, 0) +
 					": the next write keeps the losing file beside the list."
 			}
 		}

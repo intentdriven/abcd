@@ -28,3 +28,6 @@ func SwapLinkForTest(fn func(*os.Root, string, string) error) (restore func()) {
 	linkIn = fn
 	return func() { linkIn = prev }
 }
+
+// LiveRelPathForTest is the list's own name.
+const LiveRelPathForTest = FileRelPath

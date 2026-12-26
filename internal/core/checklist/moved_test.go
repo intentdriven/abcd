@@ -65,6 +65,7 @@ func releasedWrite(t *testing.T, root string, c checklist.Checklist) error {
 	}
 	defer r.Close()
 	data := marshal(t, c)
+	releasedCleanup(t, root)
 	if err := fsutil.WriteFileAtomicInRoot(r, oldRel, data, 0o600); err != nil {
 		return err
 	}

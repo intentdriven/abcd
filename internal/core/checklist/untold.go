@@ -1,10 +1,12 @@
 package checklist
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -14,90 +16,183 @@ import (
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
-// untold.go — the entries a write took one version of and not another, kept on
-// disk until someone has been told (iss-2612241040232726). The write that
-// copies a losing file records the entries and the copy here before it replaces
-// anything, so a write that fails or is stopped part way leaves them to the next
-// read, write or session start. Whoever says them calls Told.
+// untold.go — the files a write keeps beside the list, on record until someone
+// has been told of them (iss-2612241040232726). A write chooses the name of
+// every file it will keep, records them all, and only then makes them, so a
+// write that fails or is stopped part way leaves them to the next read, write or
+// session start. A name on record with no file under it says nothing and goes
+// with the next write. Whoever says the rest calls Told.
 
 // UntoldRelPath is that record, beside the list.
 const UntoldRelPath = TierRelPath + "/checklist.untold.json"
 
 const untoldSchema = "abcd/checklist-untold/v1"
 
-type untoldRecord struct {
-	Schema    string   `json:"schema"`
-	IDs       []string `json:"ids"`
-	Files     []string `json:"files"`
-	Taken     []string `json:"taken,omitempty"`
-	TipCopies []string `json:"tip_copies,omitempty"`
-	Held      []string `json:"held,omitempty"`
-	Records   []string `json:"records,omitempty"`
+// The names a file is kept under start with these: a copy of a file the write
+// did not take everything from, what a move took from the old name, and a file
+// the reader could not use.
+const (
+	keptPrefix       = "checklist.kept-"
+	takenPrefix      = "checklist.taken-"
+	unreadablePrefix = "checklist.unreadable-"
+)
+
+// What a file on record is.
+const (
+	kindDiffered = "differed" // a list whose version of an entry was not taken
+	kindTips     = "tips"     // the drop tips' file as it was
+	kindTaken    = "taken"    // what a move took from the old name, not yet judged
+	kindSaved    = "saved"    // what a move took that holds more than the list
+	kindAside    = "aside"    // a file that could not be read
+	kindSecret   = "secret"   // one set aside for a secret it carries
+	kindRecord   = "record"   // an earlier record that could not be read
+)
+
+// The record's bounds. Reading and clearing it cost no more than these, whatever
+// is at its name.
+const (
+	maxRecordBytes = 128 << 10
+	maxRecordFiles = 64
+	maxRecordIDs   = 400
+)
+
+func nameShape(prefix string) *regexp.Regexp {
+	return regexp.MustCompile(`^` + regexp.QuoteMeta(prefix) + `[0-9]{8}T[0-9]{6}Z(-[0-9]{1,3})?\.json$`)
 }
 
-// keptName is the name keepCopy gives a copy.
-var keptName = regexp.MustCompile(`^` + regexp.QuoteMeta(keptPrefix) + `[0-9]{8}T[0-9]{6}Z(-[0-9]{1,3})?\.json$`)
+// kindName is the whole of a name abcd gives a file of each kind.
+var kindName = func() map[string]*regexp.Regexp {
+	kept, taken, unreadable := nameShape(keptPrefix), nameShape(takenPrefix), nameShape(unreadablePrefix)
+	return map[string]*regexp.Regexp{kindDiffered: kept, kindTips: kept, kindTaken: taken, kindSaved: taken,
+		kindAside: unreadable, kindSecret: unreadable, kindRecord: unreadable}
+}()
 
-// unreadableName is the name keepUnreadable gives a file set aside.
-var unreadableName = regexp.MustCompile(`^` + regexp.QuoteMeta(unreadablePrefix) + `[0-9]{8}T[0-9]{6}Z(-[0-9]{1,3})?\.json$`)
+// keptFile is one file on record: its name in the tier, what it is, the entries
+// it is about, and how many more of those the record has no room for.
+type keptFile struct {
+	Name string   `json:"name"`
+	Kind string   `json:"kind"`
+	IDs  []string `json:"ids,omitempty"`
+	More int      `json:"more,omitempty"`
+}
 
-// readUntold is what is on record. The file is read through the reader's own
-// gate, and a session's context may be given what it holds, so only ids of the
-// schema's shape and names of the copies there now are taken from it.
-func readUntold(root *os.Root) Beside {
-	r, _, why := loadUntold(root)
-	if why != "" {
-		return Beside{}
-	}
-	ids := func(from []string) (out []string) {
-		for _, id := range from {
-			if len(id) <= maxIDLen && slugRe.MatchString(id) {
-				out = append(out, id)
-			}
-		}
-		return out
-	}
-	names := func(shape *regexp.Regexp, from []string) (out []string) {
-		for _, f := range from {
-			if path.Dir(f) == TierRelPath && shape.MatchString(path.Base(f)) && present(root, f) {
-				out = append(out, f)
-			}
-		}
-		return out
-	}
-	return Beside{IDs: ids(r.IDs), Files: names(keptName, r.Files), Taken: ids(r.Taken),
-		TipCopies: names(keptName, r.TipCopies), Held: names(keptName, r.Held),
-		Records: names(unreadableName, r.Records)}
+func (f keptFile) rel() string { return TierRelPath + "/" + f.Name }
+
+// untoldRecord is the record. Older says files were kept that it no longer had
+// room to name.
+type untoldRecord struct {
+	Schema string     `json:"schema"`
+	Files  []keptFile `json:"files"`
+	Older  bool       `json:"older,omitempty"`
+}
+
+// there says a file is known to be at rel: an answer other than the file itself
+// is not.
+func there(root *os.Root, rel string) bool {
+	fi, err := root.Lstat(rel)
+	return err == nil && !fi.IsDir()
 }
 
 // loadUntold is the record, its bytes, and why the reader will not take it:
-// absent where there is none.
+// absent where there is none. It is read through the reader's own gate, and no
+// larger than abcd writes it.
 func loadUntold(root *os.Root) (untoldRecord, []byte, string) {
+	none := untoldRecord{}
+	if fi, err := root.Lstat(UntoldRelPath); err == nil && !fi.IsDir() && fi.Size() > maxRecordBytes {
+		return none, nil, "is larger than abcd writes it"
+	}
 	data, why := readKept(root, UntoldRelPath)
 	if why != "" {
-		return untoldRecord{}, nil, why
+		return none, nil, why
 	}
 	var r untoldRecord
-	if err := jsonstrict.Decode(data, &r); err != nil || r.Schema != untoldSchema {
-		return untoldRecord{}, nil, "does not decode as one v1 record"
+	if len(data) > maxRecordBytes || jsonstrict.Decode(data, &r) != nil || r.Schema != untoldSchema || len(r.Files) > maxRecordFiles {
+		return none, nil, "does not decode as one v1 record"
 	}
 	return r, data, ""
 }
 
-// pendingFor is what of the record c can be said about: the ids c holds, so
-// nothing is said that the reader did not pass, and the copies.
-func pendingFor(root *os.Root, c Checklist) Beside {
-	b := readUntold(root)
-	held := idSet(c)
-	gone := func(id string) bool { return !held[id] }
-	b.IDs, b.Taken = slices.DeleteFunc(b.IDs, gone), slices.DeleteFunc(b.Taken, gone)
-	if len(b.IDs) == 0 || len(b.Files) == 0 {
-		b.IDs, b.Files = nil, nil
+// oursThere is the files of from that may be said or acted on: each under a
+// whole name abcd gives that kind, there now, and not one git tracks, which came
+// with the checkout. A session's context may be given what the record holds, so
+// only ids of the schema's shape are taken from it. Where git cannot say, none
+// is known to be ours, and the error says so.
+func oursThere(ctx context.Context, root *os.Root, from []keptFile) ([]keptFile, error) {
+	var out []keptFile
+	var rels []string
+	seen := map[string]bool{}
+	for _, f := range from {
+		shape, known := kindName[f.Kind]
+		if !known || !shape.MatchString(f.Name) || seen[f.Name] || !there(root, f.rel()) {
+			continue
+		}
+		seen[f.Name] = true
+		ids := []string{}
+		for _, id := range f.IDs {
+			if len(id) <= maxIDLen && slugRe.MatchString(id) {
+				ids = append(ids, id)
+			}
+		}
+		f.IDs, f.More = ids, max(f.More, 0)
+		out, rels = append(out, f), append(rels, f.rel())
 	}
-	if len(b.Taken) == 0 || len(b.TipCopies) == 0 {
-		b.Taken, b.TipCopies = nil, nil
+	if len(out) == 0 {
+		return nil, nil
+	}
+	tracked, err := trackedOf(ctx, root.Name(), rels)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(out, func(f keptFile) bool { return len(tracked[f.rel()]) > 0 }), nil
+}
+
+// besideOf is what files on record say, the entries among them that c holds, so
+// nothing is said of an entry the reader did not pass. What a move took and has
+// not judged yet says nothing.
+func besideOf(files []keptFile, c Checklist, older bool) Beside {
+	held := idSet(c)
+	b := Beside{Older: older}
+	for _, f := range files {
+		var ids []string
+		for _, id := range f.IDs {
+			if held[id] {
+				ids = append(ids, id)
+			}
+		}
+		rel := []string{f.rel()}
+		switch f.Kind {
+		case kindDiffered:
+			b.Files, b.IDs, b.MoreIDs = union(b.Files, rel), union(b.IDs, ids), max(b.MoreIDs, f.More)
+		case kindTips:
+			b.TipCopies, b.Taken = union(b.TipCopies, rel), union(b.Taken, ids)
+		case kindSaved:
+			b.Held = union(b.Held, rel)
+		case kindAside:
+			b.Earlier = union(b.Earlier, rel)
+		case kindSecret:
+			b.Earlier, b.EarlierSecrets = union(b.Earlier, rel), union(b.EarlierSecrets, rel)
+		case kindRecord:
+			b.Records = union(b.Records, rel)
+		}
 	}
 	return b
+}
+
+// pendingFor is what of the record a read of c can say, a record the reader will
+// not take among it.
+func pendingFor(ctx context.Context, root *os.Root, c Checklist) Beside {
+	r, _, why := loadUntold(root)
+	switch why {
+	case "":
+		files, err := oursThere(ctx, root, r.Files)
+		if err != nil {
+			return Beside{}
+		}
+		return besideOf(files, c, r.Older)
+	case absent:
+		return Beside{}
+	}
+	return Beside{Unread: why}
 }
 
 // union is a's values and then those of b it lacks.
@@ -118,82 +213,230 @@ func (b Beside) And(o Beside) Beside {
 	b.IDs, b.Files = union(b.IDs, o.IDs), union(b.Files, o.Files)
 	b.Taken, b.TipCopies = union(b.Taken, o.Taken), union(b.TipCopies, o.TipCopies)
 	b.Held, b.Records = union(b.Held, o.Held), union(b.Records, o.Records)
+	b.Earlier, b.EarlierSecrets = union(b.Earlier, o.Earlier), union(b.EarlierSecrets, o.EarlierSecrets)
+	b.asided = union(b.asided, o.asided)
+	b.MoreIDs, b.Older = max(b.MoreIDs, o.MoreIDs), b.Older || o.Older
+	if b.Unread == "" {
+		b.Unread = o.Unread
+	}
 	return b
 }
 
 // named is every file b names, which is what telling b tells of.
 func (b Beside) named() []string {
-	return union(union(b.Files, b.TipCopies), union(b.Held, b.Records))
+	return slices.Concat(b.Files, b.TipCopies, b.Held, b.Records, b.Earlier, b.asided)
 }
 
-// recordUntold adds b to the record, before anything is replaced. A record the
-// reader will not take is set aside first, as an unreadable list is, and listed
-// in the new one; the answer is the name it went to, or "". Where m is a move,
-// taking the move back puts the record back as it was.
-func recordUntold(root *os.Root, b Beside, m *moving) (aside string, err error) {
-	_, prev, why := loadUntold(root)
-	if why != "" && why != absent {
-		if aside, err = keepUnreadable(root, UntoldRelPath, time.Now()); err != nil {
+// ledger is the record as one write holds it, under the lock: the files still to
+// be told of, and what was at the record's name before.
+type ledger struct {
+	files []keptFile
+	older bool
+	// prev is the record's bytes, and why is why they were not taken.
+	prev []byte
+	why  string
+}
+
+// openLedger reads the record for a write. A name with no file, and a file that
+// came with the checkout, is left behind; where git cannot say which came with
+// it, the write is not to go on, since it would rewrite the record without them.
+func openLedger(ctx context.Context, root *os.Root) (ledger, error) {
+	r, prev, why := loadUntold(root)
+	l := ledger{prev: prev, why: why}
+	if why != "" {
+		return l, nil
+	}
+	files, err := oursThere(ctx, root, r.Files)
+	l.files, l.older = files, r.Older
+	return l, err
+}
+
+// spoiled says something is at the record's name that is not a record.
+func (l ledger) spoiled() bool { return l.why != "" && l.why != absent }
+
+// encodeUntold is the record holding files, kept within its bounds: the oldest go
+// first, never what a move has still to judge, and ids past the room for them
+// are counted.
+func encodeUntold(files []keptFile, older bool) ([]byte, error) {
+	files = slices.Clone(files)
+	for i := 0; len(files) > maxRecordFiles && i < len(files); {
+		if files[i].Kind == kindTaken {
+			i++
+			continue
+		}
+		files, older = slices.Delete(files, i, i+1), true
+	}
+	room := maxRecordIDs
+	for i := range files {
+		if n := len(files[i].IDs); n > room {
+			files[i].IDs, files[i].More = files[i].IDs[:room], files[i].More+n-room
+		}
+		room -= len(files[i].IDs)
+	}
+	data, err := json.Marshal(untoldRecord{Schema: untoldSchema, Files: files, Older: older})
+	if err != nil {
+		return nil, fmt.Errorf("checklist: encoding: %w", err)
+	}
+	return append(data, '\n'), nil
+}
+
+// storeUntold writes the record holding files, or removes it when there is
+// nothing left to hold.
+func storeUntold(root *os.Root, files []keptFile, older bool) error {
+	if len(files) == 0 && !older {
+		return removeIfThere(root, UntoldRelPath)
+	}
+	data, err := encodeUntold(files, older)
+	if err != nil {
+		return err
+	}
+	if err := fsutil.WriteFileAtomicInRoot(root, UntoldRelPath, data, storePerm); err != nil {
+		return fmt.Errorf("checklist: writing %s: %w", UntoldRelPath, err)
+	}
+	return nil
+}
+
+// save writes l as the record, before anything it names is made. spoiledAs is
+// the name a record the reader would not take is given first, so it is never
+// without one. The answer puts the record's name back as it was.
+func (l ledger) save(root *os.Root, spoiledAs string) (undo func() error, err error) {
+	none := func() error { return nil }
+	if l.why == absent && len(l.files) == 0 && !l.older {
+		return none, nil
+	}
+	if l.why == "" {
+		data, err := encodeUntold(l.files, l.older)
+		if err != nil || len(l.files) > 0 && string(data) == string(l.prev) {
+			return none, err
+		}
+	}
+	linked := false
+	if spoiledAs != "" && !sameFile(root, UntoldRelPath, spoiledAs) {
+		err := step("set-aside-record")
+		if err == nil {
+			err = linkIn(root, UntoldRelPath, spoiledAs)
+		}
+		if err != nil {
+			return none, asideError(UntoldRelPath, err)
+		}
+		linked = true
+	}
+	err = step("write-untold")
+	if err == nil {
+		err = storeUntold(root, l.files, l.older)
+	}
+	if err != nil {
+		if linked {
+			_ = root.Remove(spoiledAs)
+		}
+		return none, err
+	}
+	return func() error {
+		switch {
+		case spoiledAs != "":
+			return root.Rename(spoiledAs, UntoldRelPath)
+		case l.why == absent:
+			return removeIfThere(root, UntoldRelPath)
+		}
+		return fsutil.WriteFileAtomicInRoot(root, UntoldRelPath, l.prev, storePerm)
+	}, nil
+}
+
+func sameFile(root *os.Root, a, b string) bool {
+	fa, aerr := root.Lstat(a)
+	fb, berr := root.Lstat(b)
+	return aerr == nil && berr == nil && os.SameFile(fa, fb)
+}
+
+// aliasOf is the set-aside name the file at rel already has, or "": a write
+// stopped between giving it that name and replacing it leaves both.
+func aliasOf(root *os.Root, rel string) string {
+	dir, err := root.Open(TierRelPath)
+	if err != nil {
+		return ""
+	}
+	defer dir.Close()
+	entries, err := dir.ReadDir(-1)
+	if err != nil {
+		return ""
+	}
+	shape := kindName[kindRecord]
+	for _, e := range entries {
+		if name := TierRelPath + "/" + e.Name(); shape.MatchString(e.Name()) && sameFile(root, rel, name) {
+			return name
+		}
+	}
+	return ""
+}
+
+// namer hands out names for the files one write keeps, none with anything at it.
+type namer struct {
+	root  *os.Root
+	stamp string
+	given map[string]bool
+}
+
+func newNamer(root *os.Root, now time.Time) *namer {
+	return &namer{root: root, stamp: now.UTC().Format("20060102T150405Z"), given: map[string]bool{}}
+}
+
+func (n *namer) next(prefix string) (string, error) {
+	for i := 1; i <= 100; i++ {
+		name := prefix + n.stamp
+		if i > 1 {
+			name += fmt.Sprintf("-%d", i)
+		}
+		rel := TierRelPath + "/" + name + ".json"
+		if n.given[rel] {
+			continue
+		}
+		_, err := n.root.Lstat(rel)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			n.given[rel] = true
+			return rel, nil
+		case err != nil:
 			return "", err
 		}
-		if aside != "" {
-			name := aside
-			if m != nil {
-				m.did(func() error { return root.Rename(name, UntoldRelPath) })
-			}
-			b.Records = append(b.Records, name)
-		}
 	}
-	all := readUntold(root).And(b)
-	data, err := json.Marshal(untoldRecord{Schema: untoldSchema, IDs: all.IDs, Files: all.Files,
-		Taken: all.Taken, TipCopies: all.TipCopies, Held: all.Held, Records: all.Records})
-	if err != nil {
-		return "", fmt.Errorf("checklist: encoding: %w", err)
-	}
-	if err := writeFile(root, "write-untold", UntoldRelPath, append(data, '\n')); err != nil {
-		if aside != "" && m == nil {
-			_ = root.Rename(aside, UntoldRelPath)
-		}
-		return "", err
-	}
-	if m != nil {
-		m.did(func() error {
-			if why != "" {
-				return removeIfThere(root, UntoldRelPath)
-			}
-			return fsutil.WriteFileAtomicInRoot(root, UntoldRelPath, prev, storePerm)
-		})
-	}
-	return aside, nil
+	return "", errors.New("every name for this second is taken")
 }
 
 // Told records that b has been said to someone, so no later read says it again.
-// The record stays where it names a file b does not, and where it cannot be
-// removed now: saying it twice costs a line.
+// What b does not name stays on record, and so does all of it where the record
+// cannot be rewritten now: saying it twice costs a line.
 func Told(repoRoot string, b Beside) {
-	told := b.named()
-	if len(told) == 0 {
+	named := b.named()
+	if len(named) == 0 {
 		return
+	}
+	told := map[string]bool{}
+	for _, name := range named {
+		told[name] = true
 	}
 	root, err := os.OpenRoot(repoRoot)
 	if err != nil {
 		return
 	}
 	defer root.Close()
-	if tierState(root) != tierPlain || !present(root, UntoldRelPath) {
+	if tierState(root) != tierPlain || !there(root, UntoldRelPath) {
 		return
 	}
 	_ = fsutil.WithFileLockIn(root, LockRelPath, protectWait, func() error {
 		// What a record the reader will not take holds has not been told.
-		if _, _, why := loadUntold(root); why != "" {
+		r, _, why := loadUntold(root)
+		if why != "" {
 			return nil
 		}
-		for _, f := range readUntold(root).named() {
-			if !slices.Contains(told, f) {
-				return nil
-			}
+		rest := slices.DeleteFunc(slices.Clone(r.Files), func(f keptFile) bool {
+			shape, known := kindName[f.Kind]
+			return !known || !shape.MatchString(f.Name) || told[f.rel()] || !there(root, f.rel())
+		})
+		older := r.Older && !b.Older
+		if len(rest) == len(r.Files) && older == r.Older {
+			return nil
 		}
-		return removeIfThere(root, UntoldRelPath)
+		return storeUntold(root, rest, older)
 	})
 }
 
@@ -207,8 +450,8 @@ func (r *Result) tell(b Beside) {
 	r.Reason, r.Warn = strings.TrimSpace(r.Reason+" "+said), true
 }
 
-// Apart is r without the sentence about entries still to be told of, and what
-// that sentence names, for a caller that places it itself.
+// Apart is r without the sentence about what is still to be told, and what that
+// sentence names, for a caller that places it itself.
 func (r Result) Apart() (Result, Beside) {
 	b := r.Untold
 	if b.Differed() == "" {

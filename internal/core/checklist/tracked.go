@@ -40,6 +40,11 @@ var errCutShort = errors.New("comparing the index entries was cut short")
 // refusing a checkout another account owns) is an error, since the files
 // cannot then be vouched for.
 func trackedFiles(ctx context.Context, repoRoot string) (map[string][]string, error) {
+	return trackedOf(ctx, repoRoot, askedPaths)
+}
+
+// trackedOf is trackedFiles for the files at rels.
+func trackedOf(ctx context.Context, repoRoot string, rels []string) (map[string][]string, error) {
 	// Git lists its index from the working tree's top, so a checkout root
 	// below the top is named from there.
 	top, above := repoRoot, ""
@@ -59,7 +64,7 @@ func trackedFiles(ctx context.Context, repoRoot string) (map[string][]string, er
 	}
 	v := &volume{top: top, probeIn: above + TierRelPath, known: map[[3]string]bool{}}
 	tracked := map[string][]string{}
-	for _, rel := range askedPaths {
+	for _, rel := range rels {
 		want := strings.Split(above+rel, "/")
 		for _, entry := range entries {
 			// An index may be long and each question to the volume slow, so

@@ -18,7 +18,8 @@ import (
 // TestARecordThatFailsTheChecksIsKept: the record of what is still to be told
 // is one the reader will not take.
 func TestARecordThatFailsTheChecksIsKept(t *testing.T) {
-	const marker = `{"schema":"abcd/checklist-untold/v1","ids":["an-earlier-one"],"files":[]}`
+	const marker = `{"schema":"abcd/checklist-untold/v1","files":[{"name":"checklist.kept-20260101T000000Z.json",` +
+		`"kind":"differed","ids":["an-earlier-one"]}]}`
 	record := checklist.UntoldRelPath
 	for name, spoil := range map[string]func(t *testing.T, root string){
 		"others can read it": func(t *testing.T, root string) {

@@ -11,12 +11,13 @@ import (
 // checklist_kept_said_test.go — what is said of files kept beside the list is
 // what happened, and once (iss-2612241040232726).
 
-// keptOnRecord lays a kept file and the record's bytes beside the list.
-func keptOnRecord(t *testing.T, root, record string) {
+// keptOnRecord lays a kept file and, in the record, what it is.
+func keptOnRecord(t *testing.T, root, kind, name, id string) {
 	t.Helper()
 	for rel, data := range map[string]string{
-		".abcd/.work.local/checklist.kept-20261226T000000Z.json": "{}",
-		".abcd/.work.local/checklist.untold.json":                record,
+		".abcd/.work.local/" + name: "{}",
+		".abcd/.work.local/checklist.untold.json": `{"schema":"abcd/checklist-untold/v1","files":[{"name":"` + name +
+			`","kind":"` + kind + `","ids":[` + id + `]}]}`,
 	} {
 		if err := os.WriteFile(checklistPath(root, rel), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
@@ -24,14 +25,10 @@ func keptOnRecord(t *testing.T, root, record string) {
 	}
 }
 
-const savedRecord = `{"schema":"abcd/checklist-untold/v1","ids":[],"files":[],"held":[".abcd/.work.local/checklist.kept-20261226T000000Z.json"]}`
-
-const differedRecord = `{"schema":"abcd/checklist-untold/v1","ids":["build-the-verbs"],"files":[".abcd/.work.local/checklist.kept-20261226T000000Z.json"]}`
-
 func TestTheSummaryDoesNotSayTwoFilesDifferedWhereNoneDid(t *testing.T) {
 	root := checklistCheckout(t)
 	mustChecklist(t, "add", "Build the verbs")
-	keptOnRecord(t, root, savedRecord)
+	keptOnRecord(t, root, "saved", "checklist.taken-20261226T000000Z.json", "")
 	out, errs, code := runChecklist(t)
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errs)
@@ -44,7 +41,7 @@ func TestTheSummaryDoesNotSayTwoFilesDifferedWhereNoneDid(t *testing.T) {
 func TestASessionStartSaysThePassedOverTipsOnce(t *testing.T) {
 	root := checklistCheckout(t)
 	mustChecklist(t, "add", "Build the verbs")
-	keptOnRecord(t, root, differedRecord)
+	keptOnRecord(t, root, "differed", "checklist.kept-20261226T000000Z.json", `"build-the-verbs"`)
 	if err := os.WriteFile(checklistPath(root, ".abcd/.work.local/checklist.dropped-heads.json"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}

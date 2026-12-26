@@ -446,15 +446,15 @@ func ReadContext(ctx context.Context, repoRoot string) (answered Result) {
 				joinRead(nil, replacedClause, &res)
 			}
 			res.read = &l
+			// A record git tracks came with the checkout, so it is not read.
+			if len(tracked[UntoldRelPath]) == 0 {
+				res.tell(pendingFor(ctx, root, res.Checklist))
+			}
 			return res, nil
 		}
 	})
 	if err != nil {
 		return Result{Source: FromNothing, Reason: "No checklist to show: the time given ran out before it was read."}
-	}
-	// A record git tracks came with the checkout, so it is not read.
-	if res.Source != FromNothing && len(tracked[UntoldRelPath]) == 0 {
-		res.tell(pendingFor(root, res.Checklist))
 	}
 	return res
 }
@@ -786,15 +786,29 @@ func removeTorn(root *os.Root, now time.Time) {
 	if err != nil {
 		return
 	}
+	var torn []string
 	for _, e := range entries {
-		if !strings.HasPrefix(e.Name(), tempPrefix) || e.Name() == path.Base(heldOld) {
+		if !strings.HasPrefix(e.Name(), tempPrefix) {
 			continue
 		}
 		info, err := e.Info()
 		if err != nil || !info.Mode().IsRegular() || now.Sub(info.ModTime()) <= tornAfter {
 			continue
 		}
-		_ = tier.Remove(e.Name())
+		torn = append(torn, TierRelPath+"/"+e.Name())
+	}
+	if len(torn) == 0 {
+		return
+	}
+	// A file git tracks came with the checkout and is no write's leftover.
+	tracked, err := trackedOf(context.Background(), root.Name(), torn)
+	if err != nil {
+		return
+	}
+	for _, rel := range torn {
+		if len(tracked[rel]) == 0 {
+			_ = tier.Remove(path.Base(rel))
+		}
 	}
 }
 
@@ -831,7 +845,7 @@ var ErrLockHeld = errors.New("checklist: another writer holds the checklist's lo
 // (a newer abcd's items, a write cut off before its last-good rename) would go
 // with no trace (iss-2612210147010741). So before the replacing rename the file
 // is set aside, unchanged, as checklist.unreadable-<UTC stamp>.json beside it
-// (keepUnreadable), never over a name already there; a file that cannot be set
+// (asideTo), never over a name already there; a file that cannot be set
 // aside refuses the write.
 func UpdateKept(repoRoot string, change func(Result) (Checklist, error), beside ...*Beside) (string, error) {
 	root, err := os.OpenRoot(repoRoot)
@@ -907,10 +921,6 @@ func UpdateKept(repoRoot string, change func(Result) (Checklist, error), beside 
 	return kept, nil
 }
 
-// unreadablePrefix starts the name of a list the reader could not use, set
-// aside before a write replaced it.
-const unreadablePrefix = "checklist.unreadable-"
-
 // writtenError marks a refusal raised after the write changed a file or set
 // one aside, so a front door does not say nothing was written.
 type writtenError struct{ err error }
@@ -929,13 +939,24 @@ func Wrote(err error) bool {
 // stand in a volume that has no hard links.
 var linkIn = (*os.Root).Link
 
-// keepUnreadable sets from, a list the reader could not use, aside as
-// checklist.unreadable-<UTC stamp>.json beside it and answers the new name's
-// repo-relative path. An absent file, or one that is not a regular
-// file, holds no list the write would destroy (a rename over a link replaces
-// the link, not its target), so nothing is set aside and "" is answered. At
-// the old name a link or another such thing is set aside too: the write
-// removes it to make the folder, and abcd never put it there.
+// settable says from is there and is something to set aside. An absent file,
+// or one that is not a regular file, holds no list the write would destroy (a
+// rename over a link replaces the link, not its target). At the old name a
+// link or another such thing is set aside too: the write removes it to make
+// the folder, and abcd never put it there.
+func settable(root *os.Root, from string) (bool, error) {
+	fi, err := root.Lstat(from)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("checklist: setting the unreadable %s aside: %w", from, err)
+	}
+	return !fi.IsDir() && (fi.Mode().IsRegular() || from == OldFileRelPath), nil
+}
+
+// asideTo sets from, a list the reader could not use, aside under rel, never
+// over a name already there, and takes its own name away.
 //
 // WHY a hard link and an unlink rather than a copy: the write replaces
 // the file anyway, and moving the name keeps the exact bytes, needs no
@@ -948,45 +969,29 @@ var linkIn = (*os.Root).Link
 // where a rename would replace it. Should the process die between the link
 // and the unlink, the file is left with two names and nothing is lost; the
 // next write refuses it as a hard link and says how to clear that.
-func keepUnreadable(root *os.Root, from string, now time.Time) (string, error) {
-	fi, err := root.Lstat(from)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
+func asideTo(root *os.Root, from, rel string) error {
+	if err := linkIn(root, from, rel); err != nil {
+		return asideError(from, err)
 	}
-	if err != nil {
-		return "", fmt.Errorf("checklist: setting the unreadable %s aside: %w", from, err)
+	if err := root.Remove(from); err != nil {
+		// Take the new name back, so the file is left with the one name it
+		// had and the next read judges it as before.
+		if uerr := root.Remove(rel); uerr != nil {
+			return fmt.Errorf("checklist: %s was linked as %s but neither name could be removed, so nothing was written: %w; "+
+				"the two names hold one file, so remove %s and add again", from, rel, err, rel)
+		}
+		return fmt.Errorf("checklist: %s could not be set aside before the write replaced it, so nothing was written: %w; "+
+			"this account must be able to remove a name in %s/ (chmod u+w on it), then add again",
+			from, err, TierRelPath)
 	}
-	if fi.IsDir() || (!fi.Mode().IsRegular() && from != OldFileRelPath && from != UntoldRelPath) {
-		return "", nil
-	}
-	stamp := now.UTC().Format("20060102T150405Z")
-	for n := 1; n <= 100; n++ {
-		name := unreadablePrefix + stamp
-		if n > 1 {
-			name += fmt.Sprintf("-%d", n)
-		}
-		rel := TierRelPath + "/" + name + ".json"
-		err := linkIn(root, from, rel)
-		if errors.Is(err, fs.ErrExist) {
-			continue
-		}
-		if err != nil {
-			return "", fmt.Errorf("checklist: %s could not be set aside before the write replaced it, so nothing was written: %w; "+
-				"this account must be able to add a name in %s/ (chmod u+w on it, on a filesystem that keeps hard links), then add again",
-				from, err, TierRelPath)
-		}
-		if err := root.Remove(from); err != nil {
-			// Take the new name back, so the file is left with the one
-			// name it had and the next read judges it as before.
-			if uerr := root.Remove(rel); uerr != nil {
-				return "", fmt.Errorf("checklist: %s was linked as %s but neither name could be removed, so nothing was written: %w; "+
-					"the two names hold one file, so remove %s and add again", from, rel, err, rel)
-			}
-			return "", fmt.Errorf("checklist: %s could not be set aside before the write replaced it, so nothing was written: %w; "+
-				"this account must be able to remove a name in %s/ (chmod u+w on it), then add again",
-				from, err, TierRelPath)
-		}
-		return rel, nil
-	}
-	return "", fmt.Errorf("checklist: setting the unreadable %s aside: every name for this second is taken", from)
+	return nil
+}
+
+// errNotSetAside is a file that could not be given a second name.
+var errNotSetAside = errors.New("could not be set aside")
+
+func asideError(from string, cause error) error {
+	return fmt.Errorf("checklist: %s %w before the write replaced it, so nothing was written: %w; "+
+		"this account must be able to add a name in %s/ (chmod u+w on it, on a filesystem that keeps hard links), "+
+		"then add again; where the filesystem keeps none, move it away yourself first", from, errNotSetAside, cause, TierRelPath)
 }

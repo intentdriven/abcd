@@ -69,15 +69,23 @@ func SetReadCapForTest(n int64) (restore func()) {
 	return func() { maxReadBytes = was }
 }
 
-// KeepUnreadableForTest is keepUnreadable under repoRoot at a fixed now, so a
-// test can make two copies in one second.
+// KeepUnreadableForTest sets the list aside under repoRoot as a write does, at
+// a fixed now, so a test can make two copies in one second; it answers "" where
+// there is nothing to set aside.
 func KeepUnreadableForTest(repoRoot string, now time.Time) (string, error) {
 	root, err := os.OpenRoot(repoRoot)
 	if err != nil {
 		return "", err
 	}
 	defer root.Close()
-	return keepUnreadable(root, FileRelPath, now)
+	if ok, err := settable(root, FileRelPath); !ok || err != nil {
+		return "", err
+	}
+	rel, err := newNamer(root, now).next(unreadablePrefix)
+	if err != nil {
+		return "", err
+	}
+	return rel, asideTo(root, FileRelPath, rel)
 }
 
 // Decode is decode, for the schema tests.

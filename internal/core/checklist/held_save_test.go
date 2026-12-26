@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -26,7 +27,15 @@ func savedUnder(t *testing.T, root, text string) string {
 	return ""
 }
 
-const heldOldRel = checklist.TierRelPath + "/.abcd-tmp-held-checklist"
+// takenRel is where the one file a move has taken from the old name is.
+func takenRel(t *testing.T, root string) string {
+	t.Helper()
+	got, err := filepath.Glob(abs(root, checklist.TierRelPath+"/checklist.taken-*.json"))
+	if err != nil || len(got) != 1 {
+		t.Fatalf("taken from the old name: %q, %v; files: %q", got, err, tierFiles(t, root))
+	}
+	return checklist.TierRelPath + "/" + filepath.Base(got[0])
+}
 
 // savedAsTheMoveTakesIt stops a move whose last look finds a save at the old
 // name and cannot put it back, so the save is left in the held file.
@@ -52,8 +61,12 @@ func savedAsTheMoveTakesIt(t *testing.T) string {
 	if err := checklist.Update(root, keepAsItIs); err == nil || !checklist.Wrote(err) {
 		t.Fatalf("the move was not left part way: %v", err)
 	}
-	if !strings.Contains(string(readFile(t, abs(root, heldOldRel))), "saved-late") {
-		t.Fatal("the save is not in the held file")
+	found := false
+	for name, data := range tierFiles(t, root) {
+		found = found || name != "checklist.json" && strings.Contains(data, "saved-late")
+	}
+	if !found {
+		t.Fatal("the save is not in the file the move took")
 	}
 	return root
 }
@@ -63,7 +76,7 @@ func TestASaveAMoveHeldIsNeverRemovedUnsaid(t *testing.T) {
 		"the command run again": func(t *testing.T, root string) []checklist.Beside { return nil },
 		"run again a while later": func(t *testing.T, root string) []checklist.Beside {
 			long := time.Now().Add(-time.Hour)
-			if err := os.Chtimes(abs(root, heldOldRel), long, long); err != nil {
+			if err := os.Chtimes(abs(root, takenRel(t, root)), long, long); err != nil {
 				t.Fatal(err)
 			}
 			return nil
@@ -114,7 +127,7 @@ func TestASaveLandingInTheHeldFileIsKept(t *testing.T) {
 	root := unmoved(t, held)
 	restore := checklist.SwapStepForTest(func(name string) error {
 		if name == "mkdir" {
-			plant(t, abs(root, heldOldRel), marshal(t, listAt("30", held.Items[0], entry("saved-late", "Saved late", checklist.Working))))
+			plant(t, abs(root, takenRel(t, root)), marshal(t, listAt("30", held.Items[0], entry("saved-late", "Saved late", checklist.Working))))
 		}
 		return nil
 	})

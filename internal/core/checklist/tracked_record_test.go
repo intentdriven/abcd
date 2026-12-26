@@ -26,8 +26,8 @@ func TestATrackedRecordIsNeitherReadNorWritten(t *testing.T) {
 				t.Fatal(err)
 			}
 			plant(t, abs(root, kept), marshal(t, sample()))
-			record := `{"schema":"abcd/checklist-untold/v1","ids":["wrap-the-store"],"files":["` + kept + `"]}`
-			plant(t, abs(root, checklist.UntoldRelPath), []byte(record))
+			plant(t, abs(root, checklist.UntoldRelPath),
+				recordOf(t, keptEntry{kind: "differed", file: kept, ids: []string{"wrap-the-store"}}))
 
 			// Untracked, the record is what a read ends by saying.
 			if res := checklist.Read(root); !strings.Contains(res.Reason, "differed on wrap-the-store") {
