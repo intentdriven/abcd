@@ -9,8 +9,10 @@ import (
 	"time"
 
 	store "github.com/intentdriven/abcd/internal/core/ahoy/worktree"
+	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/guard"
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // hiddenEdit flags rel in the worktree at p and edits it, leaving its status
@@ -260,11 +262,28 @@ func TestDeleteProofRefusesWhenTheFlagReadFailsOrIsLate(t *testing.T) {
 		return store.HoldsUnseen(ended, dir)
 	})
 	proofRefused(t, prove(t, DeleteProofOptions{Probe: idleProbe()}, target), "could not be checked")
+	root := repo.Root()
+	def := gitutil.TrackedDefaultBranch(root, claim.Remote)
+	wts, err := gitutil.ListWorktrees(root, proofListCap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reached := false
 	swapHoldsUnseen(t, func(ctx context.Context, dir string) (store.UnseenHold, bool) {
+		reached = true
 		<-ctx.Done()
 		return store.HoldsUnseen(ctx, dir)
 	})
-	proofRefused(t, prove(t, DeleteProofOptions{Probe: idleProbe(), Budget: 3 * time.Second}, target), "ran out")
+	// The worktree proof is asked directly, on this goroutine: ProveDelete
+	// answers at the deadline without waiting for the read, so its answer says
+	// nothing about the read, and the proof it leaves behind would still be
+	// reading holdsUnseen while this test's cleanup sets it back.
+	got := reaching(t, func(deadline time.Time) guard.DeleteProof {
+		return deleteProver{o: DeleteProofOptions{Probe: idleProbe()}, deadline: deadline}.worktree(root, def, wts, target)
+	}, func() bool { return reached })
+	if want := (guard.DeleteProof{Failed: errOutOfTime.Error(), Settle: settleOutOfTime}); got != want {
+		t.Errorf("a read that outlasted the proof = %+v, want %+v", got, want)
+	}
 }
 
 // TestAutomaticSweepsShortRowNamesTheFlaggedFile: the report of the sweep abcd

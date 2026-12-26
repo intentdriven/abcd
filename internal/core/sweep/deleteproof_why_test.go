@@ -101,9 +101,11 @@ done`)
 	}
 }
 
-// TestADeleteProofsTimeEndsTheJudgement: once the proof's deadline has passed,
-// branches that are in fact merged, by ancestry or by content, are refused for
-// lack of time.
+// TestADeleteProofsTimeEndsTheJudgement: a proof whose time runs out refuses,
+// for lack of time, branches that are in fact merged, by ancestry or by
+// content. Where it runs out before the judgement the refusal says only that the
+// time ran out; where it runs out during the judgement it also says which
+// merge could not be told. Both offer the same way out.
 func TestADeleteProofsTimeEndsTheJudgement(t *testing.T) {
 	repo, _ := proofRepo(t)
 	branchWith(repo, "ff", "ff.txt")
@@ -120,23 +122,44 @@ func TestADeleteProofsTimeEndsTheJudgement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	removal := guard.DeleteTarget{Kind: guard.DeleteWorktree, Dir: root, Path: lane}
 	over := deleteProver{o: DeleteProofOptions{Probe: idleProbe()}, deadline: time.Now()}
-	proofs := map[string]guard.DeleteProof{
-		"before a target": over.prove(localTarget(repo, "ff")),
-		"a recursive rm":  over.tree(guard.DeleteTarget{Kind: guard.DeleteTree, Dir: root, Path: filepath.Join(root, "a.txt")}),
-		"by ancestry":     over.localBranch(root, def, wts, gitutil.Held{}, localTarget(repo, "ff")),
-		"by content":      over.localBranch(root, def, wts, gitutil.Held{}, localTarget(repo, "squashed")),
-		"a worktree":      over.worktree(root, def, wts, guard.DeleteTarget{Kind: guard.DeleteWorktree, Dir: root, Path: lane}),
+	// A worktree's status is the first thing read of it, so a time already
+	// over ends there, before its branch is judged.
+	unjudged := map[string]guard.DeleteProof{
+		"before a target":    over.prove(localTarget(repo, "ff")),
+		"a recursive rm":     over.tree(guard.DeleteTarget{Kind: guard.DeleteTree, Dir: root, Path: filepath.Join(root, "a.txt")}),
+		"a worktree's files": over.worktree(root, def, wts, removal),
 	}
-	for name, p := range proofs {
+	for name, p := range unjudged {
 		t.Run(name, func(t *testing.T) {
-			failed := "time ran out before abcd could tell whether"
-			if name == "before a target" || name == "a recursive rm" {
-				failed = errOutOfTime.Error()
-			}
-			refusedAs(t, p, failed, "Delete one target at a time and try again, or leave this one in place.")
+			refusedAs(t, p, errOutOfTime.Error(), settleOutOfTime)
 		})
 	}
+	judged := map[string]guard.DeleteProof{
+		"by ancestry": over.localBranch(root, def, wts, gitutil.Held{}, localTarget(repo, "ff")),
+		"by content":  over.localBranch(root, def, wts, gitutil.Held{}, localTarget(repo, "squashed")),
+	}
+	for name, p := range judged {
+		t.Run(name, func(t *testing.T) {
+			refusedAs(t, p, "time ran out before abcd could tell whether", settleOutOfTime)
+		})
+	}
+	t.Run("a worktree's branch", func(t *testing.T) {
+		ask := func(deadline time.Time) guard.DeleteProof {
+			return deleteProver{o: DeleteProofOptions{Probe: idleProbe()}, deadline: deadline}.worktree(root, def, wts, removal)
+		}
+		if p := ask(time.Now().Add(time.Hour)); !p.Safe {
+			t.Fatalf("with time to spare the removal is refused (%s), so this test proves nothing", p.Failed)
+		}
+		// The judgement's first read of the default branch does not answer, so
+		// the deadline passes inside the judgement and nowhere before it.
+		stalled, release := stallGit(t, `*'--end-of-options `+def+`^{commit}'*`)
+		got := reaching(t, func(deadline time.Time) guard.DeleteProof {
+			return answerPast(t, release, func() guard.DeleteProof { return ask(deadline) })
+		}, stalled)
+		refusedAs(t, got, "time ran out before abcd could tell whether its branch laned is merged into origin/main", settleOutOfTime)
+	})
 }
 
 // TestADeleteRefusedOnGitsAnswerSaysNotShownMerged: when git answers every

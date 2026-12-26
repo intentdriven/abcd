@@ -365,7 +365,15 @@ func TestDeleteProofRefusesOnceItsTimeRunsOut(t *testing.T) {
 	repo.Git("push", "-q", "origin", "feat")
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
-	slow := viewing(func(string, ...string) (string, error) { <-release; return `[]`, nil })
+	asked := make(chan struct{}, 1)
+	slow := viewing(func(string, ...string) (string, error) {
+		select {
+		case asked <- struct{}{}:
+		default:
+		}
+		<-release
+		return `[]`, nil
+	})
 	// The budget leaves time for origin's addresses to be read and the
 	// forge's repository matched, and none for the slow listing.
 	p := NewDeleteProver(DeleteProofOptions{Forge: slow, Budget: 2 * time.Second})
@@ -377,6 +385,13 @@ func TestDeleteProofRefusesOnceItsTimeRunsOut(t *testing.T) {
 	later := target
 	later.Branch = "later"
 	proofRefused(t, p.ProveDelete(later), "ran out")
+	// The proof is left behind, and it read originAddresses before it asked the
+	// forge. Hearing of the listing puts that read before this test's cleanup
+	// sets the variable back.
+	select {
+	case <-asked:
+	default:
+	}
 }
 
 // TestDeleteProofProvesEachTargetOnce pins the memo: the hook judges a line
