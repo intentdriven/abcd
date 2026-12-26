@@ -647,6 +647,10 @@ func TestTheGatePutsNothingAroundAPreflightThatGatesItself(t *testing.T) {
 		{[]string{"make", "-kj", "4", "other"}, true},
 		{[]string{"make", "-C", ".", "other"}, true},
 		{[]string{"make", "-j", "4", "other"}, true},
+		{[]string{"make", "--silent", "preflight"}, false},
+		{[]string{"make", "--quiet", "preflight"}, false},
+		{[]string{"make", "--keep-going", "preflight"}, false},
+		{[]string{"make", "--keep-going", "other"}, true},
 	} {
 		t.Run(strings.Join(c.command, " "), func(t *testing.T) {
 			wall := &fakeWall{}
@@ -719,6 +723,12 @@ func TestAMakeMovedByItsOptionsIsReadWhereItRuns(t *testing.T) {
 		{[]string{"make", "-sC", repo, "preflight"}, "preflight"},
 		{[]string{"make", "-kCrepo", "preflight"}, "preflight"},
 		{[]string{"make", "-sC"}, ""},
+		// Silence and keeping going spelt out, and a long option make has that
+		// prints the recipes without running them.
+		{[]string{"make", "-C", repo, "--silent", "preflight"}, "preflight"},
+		{[]string{"make", "-C", repo, "--quiet", "preflight"}, "preflight"},
+		{[]string{"make", "-C", repo, "--keep-going", "preflight"}, "preflight"},
+		{[]string{"make", "-C", repo, "--just-print", "preflight"}, ""},
 		// A word make takes for a second goal, and options that are not read,
 		// bundled with ones that are.
 		{[]string{"make", "-C", repo, "-j", "2.5", "preflight"}, ""},

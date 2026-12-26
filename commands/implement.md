@@ -2987,7 +2987,8 @@ protection, and each says so:
   `make preflight` does, so that `implement load --wait -- make preflight`
   leaves it to the preflight's own gate. Only a `make` naming that one target is
   read so, in the folder make is started in or the one `-C` or `--directory`
-  names, and with no option but those, `-s`, `-k`, `--no-print-directory` and a
+  names, and with no option but those, silence (`-s`, `--silent`, `--quiet`),
+  keeping going (`-k`, `--keep-going`), `--no-print-directory` and a
   limit on jobs or load (`-j`, `--jobs`, `-l`, `--load-average`, `--max-load`),
   short ones alone or run together: through a shell or another program it is protected
   from outside, and the preflight's tests of the protection then cannot start.

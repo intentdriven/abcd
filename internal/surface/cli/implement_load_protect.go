@@ -214,7 +214,8 @@ func makeAsked(words []string) (target, dir string) {
 		}
 		to, moves := "", false
 		switch {
-		case word == "--no-print-directory", strings.HasPrefix(word, "--jobs="),
+		case word == "--no-print-directory", word == "--silent", word == "--quiet",
+			word == "--keep-going", strings.HasPrefix(word, "--jobs="),
 			strings.HasPrefix(word, "--load-average="), strings.HasPrefix(word, "--max-load="):
 		// A limit may stand as the next word, which make takes for it only
 		// where it reads as a number, and for a goal otherwise.
