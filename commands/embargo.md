@@ -268,7 +268,7 @@ not auto. The close verb does not check the mode, so this rule is yours to keep.
   record only ever adds a duty, and its absence does not show that anyone is
   there. Whether or not a step was queued, a person in the session hears of each
   close there, after it is made: which private record, and why. Nothing of this
-  is made public. Three cases:
+  is made public. Which of these holds decides:
   - An away record holds. Queue first, every time, even when you take the person
     to be in the session. A digest kept back is queued with
     `abcd mode queue "<why>" --act embargo-approve`. Before you give the digest,
@@ -280,13 +280,14 @@ not auto. The close verb does not check the mode, so this rule is yours to keep.
     the first one right, where the queue takes it. In each queued `<why>` the
     report goes by its private record; leave out the advisory's id and its
     title.
-  - No away record, and this turn answers a message the person typed in this
-    session. Say it to them there: that you keep a digest back, and why.
-  - No away record, and anything else: it ran out, it was never set, the turn
-    comes from a wake, a notice or another session, or you cannot tell. Do not
-    close. The advisory stays open, and a digest you kept back is said at the
-    next chance: in answer to a message they type, or in the queue once an away
-    record holds.
+  - No away record, and you are replying to something the person themselves
+    typed in this session. Say it to them there: that you keep a digest back,
+    and why.
+  - No away record in any other case: one that has lapsed or was never there, a
+    turn that a timer, a notification or a peer set going, or a doubt about
+    which of these it is. Do not close. The advisory stays open, and a digest
+    you kept back is said at the next chance: in answer to a message they type,
+    or in the queue once an away record holds.
 - A close on `not-abcds` or `public-track` is not granted by auto: it takes the
   person's yes, as above. Where the question goes to the technical facilitator
   under auto, it carries this line:

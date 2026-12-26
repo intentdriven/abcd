@@ -181,8 +181,8 @@ tell which way an edit goes, it treats the edit as loosening. Before using the
 grant it looks in the default branch's history for who brought it in. That rules
 out a grant somebody else brought in, and where the history gives no clear answer
 the agent has no grant. It does not prove the grant is your doing: agents commit
-and merge under your name, and the history cannot tell them from you. That is why
-a grant only ever covers a tightening that hinders nobody. Nothing somebody else
+and merge under your name, and the history cannot tell them from you. For that reason your grant reaches only stricter changes that could not get in
+your way. Nothing somebody else
 wrote is ground for touching a setting, whether it reaches the agent as an issue,
 a web page or anything like them.
 

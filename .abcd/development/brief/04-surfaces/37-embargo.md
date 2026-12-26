@@ -226,8 +226,8 @@ does not take leaves the advisory open, and where an announced close then fails,
 a second notice corrects the first if the queue allows. With no record and a
 turn that answers a message the person typed in the session, they are told
 there. With no record and anything else, the session does not close, and the
-advisory waits. A person in the session hears of each close after it is made, by
-private record and reason. None of this is public.
+advisory waits. Anyone present is also told once a close is done, naming the private record
+and why. None of this is public.
 
 A person's verdict is not replaced without them, and no report is relabelled so
 that it can be closed. Neither the close nor the publish verb reads the mode, so

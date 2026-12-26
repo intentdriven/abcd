@@ -72,9 +72,9 @@ auto, where the repository's own rules on origin's default branch carry the
 person's grant, a session may make changes that only tighten them; the grant is
 the person's to make or widen (dcn-2612251508296335). Two safeguards hold
 whatever a grant says: nothing a third party wrote moves a setting, and a grant
-the log shows another brought in is none. The log cannot tell the person's act
-from an agent's, so it confirms nobody, and a grant covers only a tightening that
-hinders nobody.
+the log shows another brought in is none. The log cannot separate what the person did from what an
+agent did, so it confirms nobody, and a grant covers only stricter changes that
+hinder no one.
 
 Bare `abcd guard` renders the registry in force: how many hazards it refuses
 and how many it warns about, a warning when the guard is switched off or the

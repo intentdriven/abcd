@@ -66,7 +66,7 @@ func TestGuardSettingsHelpCarriesTheGrantSafeguards(t *testing.T) {
 	text := strings.Join(strings.Fields(cmd.Long), " ")
 	for _, want := range []string{
 		"Nothing a third party has written moves a setting", "who brought the grant in",
-		"cannot tell the person's act from an agent's", "hinders nobody",
+		"cannot separate what the person did from what an agent did", "stricter changes that hinder no one",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("guard settings help does not say %q", want)
