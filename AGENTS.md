@@ -228,7 +228,8 @@ Development material lives under `.abcd/`; `docs/` is user-facing only.
   plans, research. In every repository checkout; not in the released binaries.
 - `.abcd/work/` — **shared working** (committed): `CONTEXT.md` (current
   orientation) and `decisions/` (one record per decision, `dcn-<id>-<slug>.md`,
-  recorded with `abcd decide "<text>"` and listed by a bare `abcd decide`;
+  recorded with `abcd decide "<text>" --no-rule-text`, or `--rule-text <path>`
+  for each text on who may act that it changes; listed by a bare `abcd decide`;
   architecture-shaping decisions graduate to ADRs under
   `.abcd/development/decisions/adrs/`), plus the
   issue ledger `issues/` (working-tier data per adr-32), the reviews charter

@@ -492,9 +492,14 @@ func TestDecideSaysHowToLetGitLook(t *testing.T) {
 	}
 }
 
-// A decide command another screen or message shows is one an armed repository
-// accepts.
+// A decide command another screen or message shows, or this repository's
+// AGENTS.md gives a session, is one an armed repository accepts.
 func TestDecideCommandsShownElsewhereAreAccepted(t *testing.T) {
+	// Read before ruleRepo moves the test out of the source tree.
+	agents, err := os.ReadFile(filepath.Join(repoRootForTest(t), "AGENTS.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	ruleRepo(t, ruleArmed)
 	var shown []string
 	for _, g := range drainGroups(false) {
@@ -510,6 +515,14 @@ func TestDecideCommandsShownElsewhereAreAccepted(t *testing.T) {
 	}
 	if len(shown) < 4 {
 		t.Fatalf("want the drain's command and the route's, got %q", shown)
+	}
+	given := quoted.FindAllStringSubmatch(string(agents), -1)
+	if len(given) == 0 {
+		t.Fatal("AGENTS.md shows no recording command")
+	}
+	for _, m := range given {
+		// Prose wraps, so a command may run over two lines there.
+		shown = append(shown, strings.Join(strings.Fields(m[1]), " "))
 	}
 	command := regexp.MustCompile(`^abcd decide "<[a-z]+>"(.*)$`)
 	for i, c := range shown {
