@@ -20,7 +20,7 @@ production_mode: hand-written
 
 ## Press Release
 
-> abcd no longer asks for a second review just because a reviewed branch caught up. With the facilitator on auto, a person whose branch passed both reviews can take in the default branch, or join a reviewed branch of records to it, and run `abcd land` once more. abcd checks, file by file, that the merging wrote nothing: each file in the new head is one side's version or the one both started from, only one of the joined branches carries code, and no review has failed. It then arms the merge on the reviews already given, and says in the pull request that no reviewer read this exact head and which commits they did read. Where it cannot show all of that, it says what stopped it and what to do.
+> abcd no longer asks for a second review just because a reviewed branch caught up. With the facilitator on auto, a person whose branch passed both reviews can take in the default branch, or join a reviewed branch of records to it, and run `abcd land` once more. abcd checks each path to see that the merging wrote nothing: every file in the new head is one side's version or the one both started from, only one of the joined branches carries code, and no review has failed. It then arms the merge on the reviews already given, and says in the pull request that no reviewer read this exact head and which commits they did read. Where it cannot show all of that, it says what stopped it and what to do.
 >
 > "Somebody else landed ten minutes before I did, and nothing of mine changed," said Alice, a solo founder. "abcd showed that, told me what it was relying on, and queued it. When the two of us had touched the same file, it named the file and asked for the pair."
 
@@ -28,7 +28,7 @@ production_mode: hand-written
 
 With the facilitator on auto, a receipt for the exact head is what arms a merge. Every merge makes a new head, so the busier the default branch is, the more often two reviewers are asked to look at work they have already passed. That costs time and the person's usage, and the second pair finds nothing that was not there for the first.
 
-The other side of the trade is real. No reviewer reads the combination, so whatever goes wrong only when two changes meet is left to the checks on the merged result (adr-2612261029461163 states the limits).
+The other side of the trade is real. No reviewer reads the combination, so whatever goes wrong only when two changes meet is caught, if at all, by what the queue runs on the combined tree (adr-2612261029461163 states the limits).
 
 ## Decomposition
 
@@ -37,13 +37,13 @@ The other side of the trade is real. No reviewer reads the combination, so whate
 | `abcd land` proves a merged head and arms it on the reviews of its parts | capability | this intent |
 | Which merged heads may be armed with no reviewer having read them | trust rule | adr-2612261029461163 and brief invariant 36 |
 | The list of record folders, and the shape of the carried receipt | plumbing | the brief's surface chapter for `land`, with the steps that build them |
-| How the self-review rule reads a head made of several branches | trust rule of another record | itd-2612100550191217, and the decision below |
+| What the bar on self-review means for a head with several authors | trust rule of another record | itd-2612100550191217, and the decision below |
 
 Verdict: SPLIT. Typed links: refines itd-2610150602547271, the merge gate, and iss-2612061036365952; builds on and is blocked by itd-2612231258056955. No reversal: the delta rule and the traced-reviews rule stand, and the second gains the one exception its ADR names.
 
 ## Prior Art
 
-- The delta review (`internal/core/landing/delta.go`) already lets a later head rest on an earlier pair. It passes over a clean merge of the default branch, and it still asks two reviewers to read the delta.
+- The delta review (`internal/core/landing/delta.go`) already lets a later head stand on reviews given to an earlier one. It passes over a clean merge of the default branch, and it still asks two reviewers to read the delta.
 - iss-2611220942424500 (resolved) added that merge to the delta rule.
 - itd-2610150602547271 gives the merge gate and the receipt that arms it.
 - itd-2612231258056955 (planned) traces each review to its reviewer and keeps the loop's failing reviews. This intent reads both and adds neither. It builds the one thing that plan leaves to it, the listing of stored failing reviews (dcn-2612231925286143). <!-- record-lint: forward-looking -->
@@ -56,7 +56,7 @@ Read on 26 December 2026. Three forges keep an approval through some changes tha
 
 ## Mechanism
 
-We expect most merged heads whose parts were all reviewed to need no new pair, because taking in the default branch or a branch of records seldom touches a path the other side touched: at 5c24e01cd1 both sides had touched some path in 34 of the 109 landings behind the default branch among the last 120 (31%). The claim is wrong if, over the first 20 landings of a merged head whose parts were all reviewed, more than 10 still took a new pair, or if any one of them was later fixed for a fault that lay between two of its parts.
+We expect most merged heads made of reviewed parts to need no further pair, because catching up, or adding a branch of records, seldom touches a path the other side touched: at 5c24e01cd1, of the last 120 landings 109 started from behind the default branch, and 34 of those (31%) had a path changed on each side. The claim is wrong if, among the first 20 such heads to land, over half needed reviewers again, or if any carried one was afterwards repaired for a defect that only the combination had.
 
 ## Scope Conditions
 
@@ -64,7 +64,7 @@ We expect most merged heads whose parts were all reviewed to need no new pair, b
 - The default branch is landed through a merge queue that tests the merged result. abcd reads the queue from the ruleset mirror and takes the testing as given.
 - One account on one computer: the receipts and the stored refusals are read where they were written.
 - A checkout that holds its history whole.
-- The traced-reviews rule is enforced, and the installed plugin is not one that rule excepts.
+- adr-2612231300046742 is in force, and the installed plugin is not one it sets aside.
 - Mistakes and shortcuts, not a program on the same account that writes receipts of its own (iss-2612170911461216).
 
 ## Acceptance Criteria
@@ -73,8 +73,8 @@ _Criteria proposed by the technical facilitator on auto on 26 December 2026. The
 
 **Heads that carry**
 
-- **Given** a branch with a full pair on its reviewed head that has since taken in the default branch, no path having changed on both sides, **when** `abcd land` runs with the queue and auto, **then** it writes a carried receipt before the push and arms the merge.
-- **Given** a branch whose full pair was followed by a wording fix with its delta pair, and which then took in the default branch, **when** `abcd land` judges the head, **then** it carries, resting on the delta and the pair under it.
+- **Given** a branch with a full pair on its reviewed head that has since caught up with the default branch, no path having changed on both sides, **when** `abcd land` runs with the queue and auto, **then** it writes a carried receipt before the push and arms the merge.
+- **Given** a branch whose full pair was followed by a wording fix with its delta pair, and which then caught up with the default branch, **when** `abcd land` judges the head, **then** it carries, resting on the delta and the pair under it.
 - **Given** a reviewed code branch and a reviewed branch of record pages, **when** either is merged into the other and the result is landed, **then** it carries, and the carried receipt names both reviewed heads.
 - **Given** several merges one above another since the reviewed head, each of them passing, **when** the head is landed, **then** it carries and each merge is named; **and given** that any one of them fails, **then** nothing is armed and the output names that merge.
 - **Given** a file that one side removed or moved and the other side did not touch, **when** the head is landed, **then** it carries, the merged tree holding the removal or the move as that side made it.
@@ -82,21 +82,21 @@ _Criteria proposed by the technical facilitator on auto on 26 December 2026. The
 **Heads that do not**
 
 - **Given** `merge.directoryRenames` set to `true` and a merge in which git placed one side's new file in a folder the other side renamed, **when** the head is landed, **then** nothing is armed and the output names the merge and the path.
-- **Given** a path that differs from the base on both sides, identical changes included, **when** the head is landed, **then** nothing is armed, the output names the path and asks for a pair on the merged head.
-- **Given** a merge whose tree is not the one abcd builds, or with more than two parents, or with no single merge base, or whose second parent is neither on origin's default branch as just fetched nor a reviewed branch, or an ordinary commit made after the review, **when** the head is landed, **then** nothing is armed and the output names the commit and which of these it is.
+- **Given** a path that differs from the base on both sides, identical changes included, **when** the head is landed, **then** nothing is armed, and the output names the path and says that the new head needs reviews of its own.
+- **Given** a merge whose tree is not the one abcd builds, or with more than two parents, or with no single merge base, or whose second parent is neither held by the newly fetched default branch of origin nor the tip of a reviewed branch, or an ordinary commit made after the review, **when** the head is landed, **then** nothing is armed and the output names the commit and which of these it is.
 - **Given** a file on one side and a folder of the same name on the other, **when** the head is landed, **then** nothing is armed and the output names both.
-- **Given** a replace ref or a graft that would give git another tree or other parents, **when** the head is judged, **then** the stored objects decide; **and given** a shallow checkout, **then** nothing is armed and the output says how to fetch the rest.
-- **Given** a branch meant as records that changes anything off the list, a file with the wrong prefix or a mode other than 100644, one in a subfolder, or one whose folder matches only when letter case is ignored among them, **when** it is joined to a code branch, **then** nothing is armed and the output names the path that made it code.
-- **Given** two branches that hold code, one of them a record branch cut from the other among the cases, **when** their merge is landed, **then** nothing is armed and the output names both.
+- **Given** a replace ref or a graft that would give git another tree or other parents, **when** the head is judged, **then** the stored objects decide; **and given** a shallow checkout, **then** nothing is armed and the output gives the command that completes the history.
+- **Given** a branch meant as records that changes anything off the list, a file with the wrong prefix or a mode other than 100644, one in a subfolder, or one whose folder is spelt with other capitals among them, **when** it is joined to a code branch, **then** nothing is armed and the output names the path that made it code.
+- **Given** two branches that hold code, among them a branch meant for records but started from the code branch, **when** their merge is landed, **then** nothing is armed and the output names both.
 
 **The reviews**
 
-- **Given** a branch in the merge with no counting pair at its reviewed head, **when** the head is landed, **then** nothing is pushed or armed, and the output names the branch, that commit and the models that wrote it, and both ways on: record the pair there and run `abcd land` again, or record a pair on the merged head.
-- **Given** the traced-reviews rule in force and a review under one of the parts that is not traced or whose reviewer was altered, **when** the head is landed, **then** it does not carry; **and given** an installed plugin that rule excepts, **then** nothing carries and the output says why.
+- **Given** a branch in the merge with no counting pair at its reviewed head, **when** the head is landed, **then** nothing is pushed or armed, and the output names the branch, that commit and the models that wrote it, and both ways on: record the pair there and run `abcd land` again, or have the new head itself reviewed.
+- **Given** adr-2612231300046742 in force and a review under one of the parts that is not traced or whose reviewer was altered, **when** the head is landed, **then** it does not carry; **and given** an installed plugin that record sets aside, **then** nothing carries and the output says why.
 - **Given** a failing review, in a receipt or in the store of refusals, on a reviewed head, on the merged head or on a merge between, **when** the head is landed, **then** nothing is armed and the output names the review, its verdict and the commit.
 - **Given** a merge that a review failed, **when** it is made again, amended, made against a later tip of the default branch or buried under further merges, **then** it is still refused.
-- **Given** such a refusal, **when** a full pair stands on another commit of the history that has every parent of the refused merge among its ancestors, **then** the refusal no longer stops the carry; **and given** only a pair on the refused commit itself, **then** it still does.
-- **Given** a receipt, a stored refusal or an answer from git that cannot be read, a store that cannot be listed, or a refusal that records no parents, **when** the head is judged, **then** nothing is armed; a stored file's name is printed on the terminal and nowhere else, and the receipt, the gate's record and the pull request say only that abcd could not place a stored refusal.
+- **Given** such a refusal, **when** a full pair stands on another commit of the history that has every parent of the refused merge among its ancestors, **then** the refusal no longer stops the carry; **and given** no pair but one filed under the refused merge, **then** it still does.
+- **Given** a receipt, a stored refusal or an answer from git that cannot be read, a store that cannot be listed, or a refusal that records no parents, **when** the head is judged, **then** nothing is armed; the offending file is identified on the terminal and nowhere else, while anything written or posted states no more than that a stored refusal went unmatched.
 - **Given** a stored refusal that names its parents and does not match this merge, another repository's among them, **when** the head is judged, **then** nothing in any output mentions it.
 - **Given** the facilitator on human, or a default branch with no merge queue, **when** a merged head is landed, **then** nothing carries and `abcd land` answers as it does today.
 - **Given** a pull request body or a commit message that says a review carries, **when** the head is judged, **then** the words change nothing.
@@ -108,17 +108,17 @@ _Criteria proposed by the technical facilitator on auto on 26 December 2026. The
 
 **Said and kept**
 
-- **Given** a head about to be armed by a carry, **when** its pull request is opened or read, **then** it holds one line naming the head, saying that no review read it and naming the commits that were read; **and given** an open pull request without that line for this head, **then** `abcd land` prints the line and arms nothing until it is there.
-- **Given** a carried receipt, **when** the gate reads it again, **then** it counts only while the whole proof passes on receipts with the digests it names; where the loop has since added its reviews to one of them, the head is proven afresh.
-- **Given** a carried receipt, **then** no delta and no further carry rests on it, it never takes the place of a pair, a delta or a failed review, a pair recorded later replaces it, and none is written where a pair already names the head.
+- **Given** a head about to be armed by a carry, **when** its pull request is opened or read, **then** it holds one line that gives the head, states that no reviewer saw this commit, and lists the commits they did see; **and given** an open pull request without that line for this head, **then** `abcd land` prints the line and arms nothing until it is there.
+- **Given** a carried receipt, **when** the gate reads it again, **then** it is honoured only if every step of the proof still succeeds with the very receipts whose digests it lists; where the loop has since added its reviews to one of them, abcd works the proof out again.
+- **Given** a carried receipt, **then** no delta and no further carry rests on it, writing it overwrites no recorded review result, a later pair replaces it, and a head that already has a pair gets none.
 - **Given** an arming made by a carry, **when** the gate's record and the printed reason are read, **then** both say it was carried and on which commits' reviews.
 - **Given** a merged head, **when** `abcd land` reports on it, **then** it lists for each branch the writers its commit trailers name and the models that reviewed it, reading `None` as a person, `abcd:` as abcd and a commit with no trailer as unknown, and says that it compared neither list with the other.
 - **Given** the check `abcd land` makes before it pushes, **when** it asks whether a head would carry, **then** it writes nothing beyond what its fetch brings, no receipt, gate record or announcement among them; the carried receipt is written only once that check has passed.
 
 ## What's Out of Scope
 
-- Two branches that hold code in one bundle, and a code fix read on its own: both stay with iss-2612061036365952.
-- How large a code change may rest on an earlier pair: iss-2611101319307663, open. A wording fix still takes a delta pair and any other change after review a full pair (dcn-2611042205556221, dcn-2611042205556688).
+- Bundling two code branches, and reviewing a small code fix by itself: both stay with iss-2612061036365952.
+- What size of code fix might one day need less than two full reviews, which iss-2611101319307663 holds open. Until then dcn-2611042205556221 and dcn-2611042205556688 stand: wording may follow on a delta, and every other edit made after review is reviewed in full.
 - Arming by the build loop on a carried receipt.
 - Any landing check of who may review what under the self-review rule.
 
@@ -127,7 +127,7 @@ _Criteria proposed by the technical facilitator on auto on 26 December 2026. The
 - The person, 23 December 2026: accepted the rule from a short summary. On 26 December, told what the summary had left out, they confirmed it and chose to rely on the tests (dcn-2612261032232007). Both instants and what was said are in adr-2612261029461163.
 - The technical facilitator on auto, 26 December 2026: only `abcd land` uses a carry, it is built after itd-2612231258056955 ships, and this intent builds the listing of stored failing reviews (dcn-2612261032232883).
 - The technical facilitator on auto, 26 December 2026: abcd builds each merge's tree itself, and a failing review is not shaken off by making the merge again (dcn-2612261032258758).
-- The technical facilitator on auto, 26 December 2026: where itd-2612100550191217's self-review rule is on, whoever wrote a part of a merged head reviews none of it; `abcd land` shows the writers and reviewers and checks neither (dcn-2612261032264373).
+- The technical facilitator on auto, 26 December 2026: where itd-2612100550191217's self-review rule is on, whoever wrote a portion of a joined head reviews none of it; `abcd land` shows the writers and reviewers and checks neither (dcn-2612261032264373).
 
 ## Open Questions
 
@@ -142,4 +142,4 @@ _Empty. Populated by intent-auditor when intent moves to shipped/._
 
 ## Grounds
 
-- pursued: a merge that wrote nothing of its own gives a second pair nothing new to read, so most caught-up heads can land on the reviews already given; shown wrong if more than 10 of the first 20 such landings still take a new pair, or if one of them is later fixed for a fault lying between two of its parts
+- pursued: a merge that wrote nothing of its own gives a second pair nothing new to read, so most caught-up heads can land on the reviews already given; shown wrong if over half of the first 20 such landings need reviewers again, or if a carried one has to be repaired for a defect only the combination had
