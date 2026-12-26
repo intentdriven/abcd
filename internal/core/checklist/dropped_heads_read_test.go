@@ -77,9 +77,9 @@ func TestABranchNewlyNamedOnADroppedItemGetsItsPresentTip(t *testing.T) {
 	}
 }
 
-// TestAReferenceTakenOffAndPutBackIsReadAfresh: no drop is asked for, and the
-// commit read then replaces the drop's, for a list saved before as well.
-func TestAReferenceTakenOffAndPutBackIsReadAfresh(t *testing.T) {
+// TestABranchNamedAnewOnADroppedItemHasItsCommitNotedAgain: no drop is asked
+// for, and the newer commit is the one a list from before is judged against.
+func TestABranchNamedAnewOnADroppedItemHasItsCommitNotedAgain(t *testing.T) {
 	root := droppedRepo(t)
 	before := readFile(t, abs(root, checklist.FileRelPath))
 	presentTip(t, tipB)
@@ -89,7 +89,7 @@ func TestAReferenceTakenOffAndPutBackIsReadAfresh(t *testing.T) {
 		}
 	}
 	if got := tipRead(t, root); got != tipB {
-		t.Errorf("the reference put back reads commit %q, want %s", got, tipB)
+		t.Errorf("the branch named anew reads commit %q, want %s", got, tipB)
 	}
 	plant(t, abs(root, checklist.FileRelPath), before)
 	if got := tipRead(t, root); got != tipB {

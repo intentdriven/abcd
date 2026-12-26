@@ -81,14 +81,15 @@ answer is as stored: a branch deleted here since its drop keeps the commit
 recorded then, also when you set `dropped` again. abcd looks a branch's tip up
 when you pass `--state dropped`, and when a change gives the item a branch it
 lacked. A branch that already stood on the item with no tip is left that way
-and stays owed work until abcd looks it up in one of those two ways. A look-up
-that finds the branch replaces the recorded commit, so a reference taken off a
-dropped item and put back later records where the branch is then, and a list
-saved before that finds the later commit. A name added beside one that differs
-only in case gets no tip, and the recorded name keeps its own. A recorded name
-respelt in one change without `--state dropped`, and restored the same way,
-gets the drop's tip back; it applies only while the branch points at that
-commit.
+and stays owed work until abcd looks it up in one of those two ways. Whenever
+a look-up finds the branch, what it finds is what stays on record. So if one
+change removes a branch from a dropped item and a further change names it
+there again, abcd notes the branch's position at that second change, and even
+a copy of the list from before the removal is judged against that newer
+position. A name added beside one that differs only in case gets no tip, and
+the recorded name keeps its own. A recorded name respelt in one change without
+`--state dropped`, and restored the same way, gets the drop's tip back; it
+applies only while the branch points at that commit.
 
 ## Show one item
 

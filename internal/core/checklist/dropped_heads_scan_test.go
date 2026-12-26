@@ -10,10 +10,9 @@ import (
 	"github.com/intentdriven/abcd/internal/core/checklist"
 )
 
-// TestAScannerRunThatFailsOnTheTipsFileDoesNotHideTheList: a failed augmenter
-// run degrades a scanner for good, so the tips' file must not be what the
-// list's scanner runs on first.
-func TestAScannerRunThatFailsOnTheTipsFileDoesNotHideTheList(t *testing.T) {
+// TestAnErrorFromTheAugmenterOverTheTipsLeavesTheListReadable: one scanner
+// serves both files, so the list has to reach it first.
+func TestAnErrorFromTheAugmenterOverTheTipsLeavesTheListReadable(t *testing.T) {
 	root := newRepo(t)
 	if err := checklist.WriteForTest(root, droppedList(checklist.Dropped, tipA)); err != nil {
 		t.Fatal(err)

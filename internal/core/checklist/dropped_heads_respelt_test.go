@@ -94,10 +94,10 @@ func TestAKilledWriteOverAnotherReleasesRespellingLeavesTheBranchOwed(t *testing
 	owed("after the kill")
 }
 
-// TestAKilledDropAfterARespellingCountsTheCommitItRead: the saved list already
-// has the new spelling and holds the item as dropped, so the commit the cut-off
-// drop read applies to it.
-func TestAKilledDropAfterARespellingCountsTheCommitItRead(t *testing.T) {
+// TestACutOffDropOverARespeltListAppliesItsOwnCommit: an earlier change wrote
+// the other capitalisation into checklist.json, on an item that stays dropped.
+// What a drop records then holds even if it dies between the two files.
+func TestACutOffDropOverARespeltListAppliesItsOwnCommit(t *testing.T) {
 	root := newRepo(t)
 	c := droppedList(checklist.Dropped, "")
 	c.Items[0].OwnerRefs = []string{"branch:feat/Held"}

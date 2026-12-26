@@ -33,11 +33,12 @@ import (
 // branch, so an entry that has stopped applying retires nothing, and a list that
 // returns, put back by hand or written from an older copy, is read against what
 // the file holds by then. A commit abcd reads from git replaces the earlier one:
-// at a drop, and when a change gives a dropped item a branch it lacked, one
-// taken off and put back among them. Where the branch cannot be found then, the
-// earlier commit stands. A commit read under a new spelling takes the old
-// entry's place, since one JSON object cannot carry both; if the writer dies
-// before saving the list, a list that still has the old spelling is left owed.
+// at a drop, and when a change gives a dropped item a branch it lacked, which
+// includes one removed earlier and now named again. Where the branch cannot be
+// found then, the earlier commit stands. A commit read under a new spelling
+// takes the old entry's place, since one JSON object cannot carry both; if the
+// writer dies before saving the list, a list that still has the old spelling is
+// left owed.
 //
 // Two spellings of one branch are one branch where case does not count, so a
 // read passes over the list's tip for a name the file holds under another
@@ -114,9 +115,10 @@ func trackedTips(tracked map[string]bool) error {
 // is there and fails leaves no tip on any item of a list, and that result says
 // so.
 //
-// The tips are scanned for secrets in the join, once the list has been judged: a
-// failed augmenter run degrades the scanner for good, and one that fails on the
-// tips' file must not leave the list unread.
+// The secret scan of the tips waits for the join, after the list's own verdict.
+// Both files share one scanner, and once an augmenter run has errored it vouches
+// for no further text: trouble met on the tips first would turn a good list into
+// one that cannot be checked.
 func readDroppedHeads(root *os.Root, sc *scanner.Scanner, scanErr error, tracked bool) func(res *Result) {
 	var tips map[string]map[string]string
 	var fields []field
