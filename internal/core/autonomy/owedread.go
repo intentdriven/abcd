@@ -266,7 +266,9 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 // unrecorded tip neither retires the branch nor keeps it). A session that recorded a branch as superseded cannot clear it by
 // itself, since deleting it is the person's act, so a branch it dropped is not
 // owed, nor counted as owned work; droppedBranches then counts what each
-// still holds unpushed, for the stop to name. Each branch so judged, another's
+// still holds unpushed, for the stop to name. An item in work keeps a branch
+// however it capitalises the name: two such spellings may be one branch, and
+// a doubt counts as owed. Each branch so judged, another's
 // too, is kept in r.checklistDropped, for no run of it to carry a branch
 // (livework.go). A dropped item that recorded no tip, or a branch committed to
 // since, retires nothing by itself. The checklist is read
@@ -299,7 +301,7 @@ func (r *owedReader) dropChecklisted() {
 			b := r.branches[name]
 			switch {
 			case it.State == checklist.Working || it.State == checklist.Waiting:
-				kept[name] = true
+				kept[strings.ToLower(name)] = true
 			case b != nil && b.head != "" && it.DroppedHeads[name] == b.head:
 				dropped[name] = true
 			}
@@ -307,7 +309,7 @@ func (r *owedReader) dropChecklisted() {
 	}
 	r.checklistDropped = map[string]bool{}
 	for name := range dropped {
-		if !kept[name] {
+		if !kept[strings.ToLower(name)] {
 			r.checklistDropped[name] = true
 		}
 	}

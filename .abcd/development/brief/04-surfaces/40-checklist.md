@@ -446,27 +446,28 @@ itself, since deleting a branch is the person's act, so the stop check reads
 the list as it reads the owed work: a branch of the session's own that an item
 in state `dropped` names as `branch:<name>`, whose tip equals the commit noted
 for it (taken at the drop, or when a branch joined the item afterwards), and
-that no `working` or `waiting` item names, is neither owed nor counted as
-owned work; a `done` item or another dropped item naming it keeps nothing.
-Setting an item to `dropped` records the tip of each branch it names, in the
-drop tips' file. On leaving that state, or when a reference is taken off, the
-tip counts no longer, though the file keeps it; changing a dropped item's
-references leaves the tip of a branch it still names as it is, records one
-only for a branch newly named, and reads none for a name that had none. So a
-commit made on the branch after the recorded one makes it owed again, and a
-dropped item with no tip recorded retires nothing. The stop names the retired
-branches that still hold commits not pushed, once, at most three by name with
-how many (`vertex4-1210 (3 commits not on any remote)`, or `not on its
-upstream` for a branch that has one) and the rest as a count, whether or not
-anything else is owed: in the reason it gives the agent, except where it holds
-the stop for a question or gives the short text of a set given before; in the
-person's line on a stop it allows; and, where nothing is owed, in the recorded
-stop when the cap lets one go; never as the next item. A stop made under an
-away record with the home-folder alarm up reads no owed work, so it names no
-retired branch and gives the alarm instead ([26-mode](26-mode.md)). The list is
-read through its own reader, within the stop check's deadline and only while an
-own branch remains; a read the deadline ends retires nothing, and the behind
-check uses the same read rather than reading the list again.
+that no `working` or `waiting` item names, in these capitals or others, is
+neither owed nor counted as owned work; a `done` item or another dropped item
+naming it keeps nothing. Setting an item to `dropped` records the tip of each
+branch it names, in the drop tips' file. On leaving that state, or when a
+reference is taken off, the tip counts no longer, though the file keeps it;
+changing a dropped item's references leaves the tip of a branch it still names
+as it is, records one only for a branch newly named, and reads none for a name
+that had none. So a commit made on the branch after the recorded one makes it
+owed again, and a dropped item with no tip recorded retires nothing. The stop
+names the retired branches that still hold commits not pushed, once, at most
+three by name with how many (`vertex4-1210 (3 commits not on any remote)`, or
+`not on its upstream` for a branch that has one) and the rest as a count,
+whether or not anything else is owed: in the reason it gives the agent, except
+where it holds the stop for a question or gives the short text of a set given
+before; in the person's line on a stop it allows; and, where nothing is owed,
+in the recorded stop when the cap lets one go; never as the next item. A stop
+made under an away record with the home-folder alarm up reads no owed work, so
+it names no retired branch and gives the alarm instead
+([26-mode](26-mode.md)). The list is read through its own reader, within the
+stop check's deadline and only while an own branch remains; a read the
+deadline ends retires nothing, and the behind check uses the same read rather
+than reading the list again.
 
 While the person is away, a turn's end with the list behind is blocked once
 per consecutive set of references, naming them: on a stop the away check already
