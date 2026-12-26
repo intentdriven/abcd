@@ -222,6 +222,17 @@ func (b Beside) And(o Beside) Beside {
 	return b
 }
 
+// onlyThere is b without the names that have no file under them. An undo takes
+// away copies and renames set-aside files, so what follows one is filtered.
+func (b Beside) onlyThere(root *os.Root) Beside {
+	gone := func(name string) bool { return !there(root, name) }
+	for _, names := range []*[]string{&b.Aside, &b.Files, &b.TipCopies, &b.Held, &b.Records,
+		&b.Secrets, &b.Earlier, &b.EarlierSecrets, &b.asided} {
+		*names = slices.DeleteFunc(slices.Clone(*names), gone)
+	}
+	return b
+}
+
 // named is every file b names, which is what telling b tells of.
 func (b Beside) named() []string {
 	return slices.Concat(b.Files, b.TipCopies, b.Held, b.Records, b.Earlier, b.asided)

@@ -178,6 +178,9 @@ func TestAMoveThatCannotBeTakenBackSaysWhereEverythingIs(t *testing.T) {
 				t.Errorf("put-back %d: %s is there and not named: %s", stop, name, msg)
 			}
 		}
+		if gone := namesGone(t, root, msg); len(gone) > 0 {
+			t.Errorf("put-back %d: %v are named and not there: %s", stop, gone, msg)
+		}
 		if _, ok := there["checklist.json"]; !ok && !strings.Contains(msg, "nothing at checklist.json") {
 			t.Errorf("put-back %d: the empty old name is not said: %s", stop, msg)
 		}

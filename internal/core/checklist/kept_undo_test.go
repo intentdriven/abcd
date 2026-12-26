@@ -59,4 +59,7 @@ func TestPuttingASetAsideFileBackReplacesNoNewerSave(t *testing.T) {
 	if data, rerr := os.ReadFile(abs(root, oldRel)); rerr != nil || string(data) != string(saved) {
 		t.Errorf("the newer save is gone from the old name: %v", rerr)
 	}
+	if gone := namesGone(t, root, err.Error()); len(gone) > 0 {
+		t.Errorf("the refusal names %v, which are not there: %v", gone, err)
+	}
 }

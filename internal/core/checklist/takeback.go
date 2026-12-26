@@ -192,6 +192,9 @@ func (m *moving) refused(cause error) error {
 			err = m.back[i]()
 		}
 		if err != nil {
+			// The message, and the caller's own telling, name only what the
+			// undo has left.
+			*m.beside = m.beside.onlyThere(m.root)
 			said := ""
 			if d := m.beside.Differed(); d != "" {
 				said = ". " + strings.TrimSuffix(d, ".")

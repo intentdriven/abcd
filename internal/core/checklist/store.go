@@ -262,16 +262,18 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 	// from sight, and is marked written when anything changed (Wrote), so a
 	// front door does not say nothing was written.
 	fail := func(err error, wrote bool) error {
-		if kept != "" {
+		// A file put back since it was set aside is not named as set aside.
+		now := beside.onlyThere(root)
+		if kept != "" && there(root, kept) {
 			also := ""
-			for _, name := range beside.Aside {
+			for _, name := range now.Aside {
 				also += ", and another file as " + name
 			}
-			err = fmt.Errorf("%w (the unreadable %s was set aside as %s%s)", err, path.Base(beside.Replaced), kept, also)
+			err = fmt.Errorf("%w (the unreadable %s was set aside as %s%s)", err, path.Base(now.Replaced), kept, also)
 		}
-		err = secretsSaid(root, err, *beside)
+		err = secretsSaid(root, err, now)
 		// A version replaced is named in the failure too.
-		if d := beside.Differed(); wrote && d != "" {
+		if d := now.Differed(); wrote && d != "" {
 			err = fmt.Errorf("%w. %s", err, strings.TrimSuffix(d, "."))
 		}
 		if wrote || changed {
