@@ -52,8 +52,8 @@ type Report struct {
 	Left string
 	// Untried names each listed path the proof could not try, with why.
 	Untried []string
-	// Unshown counts the tries that were made and failed for a reason that is
-	// not a refusal, so nothing shows the path is refused.
+	// Unshown counts the listed paths that are there and were not shown to be
+	// refused: a try that failed for another reason, or none that could be made.
 	Unshown int
 	// Unread is true where part of the list could not be read at all, so what
 	// was tried is not the whole of it.
@@ -97,14 +97,18 @@ var made = func(string) {}
 func prove(list []Listed) Report {
 	var r Report
 	untried := func(path, why string) { r.Untried = append(r.Untried, path+": "+why) }
+	// unshown is a listed path that is there and is not shown refused.
+	unshown := func(path, why string) {
+		r.Unshown++
+		untried(path, why)
+	}
 	// count records a try's error: only the system's refusal is one.
 	count := func(path string, err error) {
 		if errors.Is(err, syscall.EPERM) {
 			r.Refused++
 			return
 		}
-		r.Unshown++
-		untried(path, "the try failed for another reason ("+reason(err)+"), which proves nothing")
+		unshown(path, "the try failed for another reason ("+reason(err)+"), which proves nothing")
 	}
 	for _, l := range list {
 		if l.Kind != File {
@@ -112,12 +116,12 @@ func prove(list []Listed) Report {
 		}
 		info, err := os.Stat(l.Path)
 		switch {
-		case errors.Is(err, fs.ErrNotExist):
+		case notThere(err):
 			untried(l.Path, "not there, and the proof makes no file under a listed name")
 		case err != nil:
-			untried(l.Path, "cannot be looked at ("+reason(err)+")")
+			unshown(l.Path, "cannot be looked at ("+reason(err)+")")
 		case !info.Mode().IsRegular():
-			untried(l.Path, "not a regular file")
+			unshown(l.Path, "not a regular file")
 		default:
 			// No O_TRUNC and no O_CREATE: the open is the whole try.
 			f, err := open(l.Path, os.O_WRONLY|syscall.O_NONBLOCK, 0)
@@ -136,16 +140,16 @@ func prove(list []Listed) Report {
 		}
 		info, err := os.Stat(l.Path)
 		switch {
-		case errors.Is(err, fs.ErrNotExist):
+		case notThere(err):
 			untried(l.Path, "not there, and the proof makes no folder under a listed name")
 		case err != nil:
-			untried(l.Path, "cannot be looked at ("+reason(err)+")")
+			unshown(l.Path, "cannot be looked at ("+reason(err)+")")
 		case !info.IsDir():
-			untried(l.Path, "not a folder")
+			unshown(l.Path, "not a folder")
 		default:
 			name, err := proofName()
 			if err != nil {
-				untried(l.Path, reason(err))
+				unshown(l.Path, reason(err))
 				continue
 			}
 			path := filepath.Join(l.Path, name)
@@ -163,6 +167,12 @@ func prove(list []Listed) Report {
 		}
 	}
 	return r
+}
+
+// notThere reports whether a look at a listed path found nothing there: no
+// such name, or a file where a folder on the way to it would be.
+func notThere(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
 // takeAway removes the file the proof made at path, only while it is still that
@@ -201,8 +211,8 @@ func reason(err error) string {
 const (
 	RecordProven = "proven"
 	// RecordPartial is a proof that passed without showing every listed path
-	// refused: a folder is left off for holding a home, or a try failed for a
-	// reason that is not a refusal.
+	// refused: a folder is left off for holding a home, or a path that is there
+	// was not shown refused. A path that is not there does not count.
 	RecordPartial     = "partial"
 	RecordUnprotected = "unprotected"
 	RecordSkipped     = "skipped"

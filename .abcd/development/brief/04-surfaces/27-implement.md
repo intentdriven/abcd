@@ -701,13 +701,15 @@ that is there for writing without writing, makes only a file of a random name of
 its own in each listed folder, counts only the system's own refusal, and stops at
 the first write that gets through, so it is safe where nothing refuses it. A
 proof killed between making its file and taking it away leaves that empty file.
-It says which paths it could not try, a missing file among them, and does not
-pass over a list it could not read whole. A try that fails for a reason other
-than a refusal shows nothing about its path, so the run is not recorded as
-proven. Each run has a record of its own, named
+It names each listed path it did not try or could not show refused, and does not
+pass over a list it could not read whole. A path that is not there does not
+count against the verdict. One that is there and is not shown refused does,
+whether it cannot be looked at, is of another kind than listed or its try fails
+for a reason other than a refusal, so the run is not recorded as proven. Each run
+has a record of its own, named
 as its clock is, and a full receipt needs it: `protection proven`, `protection
-partial` where a listed folder was left off for holding a home or a try failed
-for another reason, `protection unprotected`, nothing on a system with no wall, and none is minted
+partial` where a listed folder was left off for holding a home or a listed path
+that is there was not shown refused, `protection unprotected`, nothing on a system with no wall, and none is minted
 for a preflight left unprotected for that run. The proof removes an earlier
 record at the path it is given and no other file. The test stages read the
 record too: Go's test cache keys nothing on whether a test ran under the

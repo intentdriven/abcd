@@ -240,3 +240,54 @@ func TestATryThatFailsForAnotherReasonRecordsPartly(t *testing.T) {
 		t.Errorf("a record of another commit reads as %q", got)
 	}
 }
+
+// TestAListedPathThatIsThereAndNotTriedRecordsPartly: the verdict says nothing
+// of a path that is not there, and a run is not recorded as proven while one
+// that is there was not shown refused.
+func TestAListedPathThatIsThereAndNotTriedRecordsPartly(t *testing.T) {
+	prev := open
+	// Nothing is opened: every try made is answered as a wall would.
+	open = func(name string, _ int, _ fs.FileMode) (*os.File, error) {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: syscall.EPERM}
+	}
+	t.Cleanup(func() { open = prev })
+	for _, c := range []struct {
+		name  string
+		setup func(t *testing.T, home string)
+		want  string
+	}{
+		{"the other listed paths are not there", func(*testing.T, string) {}, RecordProven},
+		{"a file stands where a folder on the way would be", func(t *testing.T, home string) {
+			put(t, filepath.Join(home, ".cargo"), "")
+		}, RecordProven},
+		{"a folder where a file is listed", func(t *testing.T, home string) {
+			mkdir(t, filepath.Join(home, ".npmrc"))
+		}, RecordPartial},
+		{"a file where a folder is listed", func(t *testing.T, home string) {
+			put(t, filepath.Join(home, ".ssh"), "")
+		}, RecordPartial},
+		{"a path that cannot be looked at", func(t *testing.T, home string) {
+			if os.Geteuid() == 0 {
+				t.Skip("root looks into a folder whatever its mode")
+			}
+			shut := filepath.Join(home, ".aws")
+			mkdir(t, shut)
+			if err := os.Chmod(shut, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(shut, 0o700) })
+		}, RecordPartial},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			home := standIn(t)
+			put(t, filepath.Join(home, ".gitconfig"), "")
+			c.setup(t, home)
+			record := filepath.Join(filepath.Dir(home), "record")
+			var out bytes.Buffer
+			code := ProofRun{Request: Request{Homes: []string{home}}, Wall: seatbelt{}, Record: record, Head: "abc", Out: &out}.Run()
+			if got := Recorded(record, "abc"); code != 0 || got != c.want {
+				t.Errorf("exit %d, recorded %q, want %q:\n%s", code, got, c.want, out.String())
+			}
+		})
+	}
+}

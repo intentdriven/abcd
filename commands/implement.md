@@ -3004,17 +3004,19 @@ and `make preflight-wall-tests`, with no protection around it. The proof tries
 to open for writing each listed file that is there, writing nothing, then to
 make a file of its own random name in each listed folder. It fails at the first
 write that gets through, and passes only where the system refused at least one
-try and none got through. It makes nothing under a listed name and says which
-paths it could not try: one that is not there, of which the verdict says
-nothing, or one whose try failed for another reason, a file its own mode keeps
-shut among them, which the record counts against `proven`. A proof makes a file only where nothing refuses
-it, and one killed between making the file and taking it away leaves it there,
-empty, its name starting `.abcd-write-proof-`; it is safe to remove.
+try and none got through. It makes nothing under a listed name and names each
+listed path it did not try or could not show refused. One that is not there
+does not count against `proven`: the verdict says nothing of it. Every other one
+does: a path that cannot be looked at, a folder where a file is listed or a file
+where a folder is, and a try that failed for another reason, as on a file its
+own mode keeps shut. A proof makes a file only where nothing refuses it, and one
+killed between making the file and taking it away leaves it there, empty, its
+name starting `.abcd-write-proof-`; it is safe to remove.
 
 Each run's proof leaves a record of its own, and a full preflight mints its
 receipt only with that record: `protection proven`, `protection partial` where a
-listed folder was left off for holding a home or a try failed for another reason
-than a refusal, or `protection unprotected` under `protect.off`. The test stages
+listed folder was left off for holding a home or a listed path that is there was
+not shown refused, or `protection unprotected` under `protect.off`. The test stages
 read the same record. Go's test cache holds nothing of whether a test ran under
 the protection, so a run recorded `proven` or `partial` reuses only results of a
 run recorded the same, and its first such preflight takes over no pass made any
