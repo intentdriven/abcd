@@ -185,8 +185,8 @@ func TestAnItemGivenAnotherIDKeepsItsOwnCommitAndTakesNoOther(t *testing.T) {
 	for name, tc := range map[string]struct {
 		theirs, orphan string
 	}{
-		"with a commit of its own":                 {theirs: tipB},
-		"with none":                                {},
+		"with a commit of its own": {theirs: tipB},
+		"with none":                {},
 		"with none, onto an id the file speaks of": {orphan: tipC},
 	} {
 		for how, move := range map[string]func(t *testing.T, root string){
