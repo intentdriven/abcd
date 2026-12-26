@@ -74,7 +74,7 @@ func TestTheReadAndTheSessionStartNameARefusedCopy(t *testing.T) {
 		t.Fatal("Protect left the old name open and said nothing")
 	}
 	for what, text := range map[string]string{"the read": res.Reason, "the session start": err.Error()} {
-		for _, want := range []string{"checklist.last-good.json", "chmod 600"} {
+		for _, want := range []string{"checklist.last-good.json", "chmod u+r,go-rwx"} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s does not say %q: %s", what, want, text)
 			}
@@ -120,7 +120,7 @@ func TestARefusedAsideOfTheCopySaysHowToMendIt(t *testing.T) {
 	})
 	defer restore()
 	err := addEntry(root, "second")
-	if err == nil || !strings.Contains(err.Error(), "chmod 600") || !strings.Contains(err.Error(), "checklist.last-good.json") {
+	if err == nil || !strings.Contains(err.Error(), "chmod u+r,go-rwx") || !strings.Contains(err.Error(), "checklist.last-good.json") {
 		t.Fatalf("the refusal = %v, want the copy and its repair", err)
 	}
 }

@@ -433,7 +433,7 @@ func TestEachFaultNamesItsFileAndItsRepair(t *testing.T) {
 			if err := os.Chmod(abs(root, liveRel), 0o644); err != nil {
 				t.Fatal(err)
 			}
-		}, "chmod 600"},
+		}, "chmod u+r,go-rwx"},
 		"secret": {func(t *testing.T, root string) { plant(t, abs(root, liveRel), marshal(t, bad)) }, "remove the secret"},
 		"scanner": {func(t *testing.T, root string) {
 			if err := os.MkdirAll(abs(root, ".abcd/config"), 0o755); err != nil {

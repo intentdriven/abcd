@@ -79,8 +79,8 @@ type Beside struct {
 	// asided is every name this write set a file aside as, which saying the
 	// write tells of.
 	asided []string
-	// renamed is, by the name it had, the name of each file set aside because
-	// this account was not permitted to read it (Result.ReasonAfter).
+	// renamed is, by the name it had, the name of each file set aside over its
+	// mode (modeRemedy, Result.ReasonAfter).
 	renamed map[string]string
 }
 
@@ -504,7 +504,7 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 			beside.Secrets = append(beside.Secrets, a.to)
 		}
 		beside.asided = append(beside.asided, a.to)
-		if a.from.why == clauseDenied {
+		if modeRemedy(a.from.why) != "" {
 			if beside.renamed == nil {
 				beside.renamed = map[string]string{}
 			}

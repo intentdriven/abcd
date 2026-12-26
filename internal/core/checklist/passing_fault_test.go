@@ -369,7 +369,7 @@ func TestAWriteUnderALastingCauseSaysWhatTheListLacks(t *testing.T) {
 }
 
 // chmodNamed is a chmod a reader's text gives with a file of the tier named.
-var chmodNamed = regexp.MustCompile(`chmod (\S+) (checklist[A-Za-z0-9.-]*\.json)`)
+var chmodNamed = regexp.MustCompile(`chmod (\S+) (?:\.abcd/\.work\.local/)?(checklist[A-Za-z0-9.-]*\.json)`)
 
 // follow does each chmod text names a file for, as it is written, on whatever
 // the tier has at that name.
@@ -389,6 +389,8 @@ func follow(t *testing.T, root, text string) {
 		switch m[1] {
 		case "u+r":
 			mode |= 0o400
+		case "u+r,go-rwx":
+			mode = (mode | 0o400) &^ 0o077
 		case "600":
 			mode = 0o600
 		default:
@@ -398,6 +400,31 @@ func follow(t *testing.T, root, text string) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// folderUntouched is the folder at the old name still at mode 0700, its note
+// readable.
+func folderUntouched(t *testing.T, root, after string) {
+	t.Helper()
+	folder := abs(root, oldRel)
+	fi, err := os.Lstat(folder)
+	if err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
+		t.Errorf("after %s the old name = %v, %v; want the folder at mode 0700", after, fi, err)
+	}
+	if _, err := os.ReadFile(filepath.Join(folder, "the-list-has-moved.txt")); err != nil {
+		t.Errorf("after %s the folder cannot be entered: %v", after, err)
+	}
+}
+
+// reopen lets the temporary directory be removed where a step took the search
+// bit of the folder at the old name.
+func reopen(t *testing.T, root string) {
+	t.Cleanup(func() {
+		folder := abs(root, oldRel)
+		if fi, err := os.Lstat(folder); err == nil && fi.IsDir() {
+			_ = os.Chmod(folder, 0o700)
+		}
+	})
 }
 
 // TestAPermissionRemedyIsSafeToFollowAfterTheWrite: a remedy read before a
@@ -419,7 +446,7 @@ func TestAPermissionRemedyIsSafeToFollowAfterTheWrite(t *testing.T) {
 			} else {
 				root, denied = unmoved(t, older), oldRel
 			}
-			p, folder := abs(root, denied), abs(root, oldRel)
+			p := abs(root, denied)
 			plant(t, p, marshal(t, newer))
 			if err := os.Chmod(p, 0); err != nil {
 				t.Fatal(err)
@@ -427,13 +454,7 @@ func TestAPermissionRemedyIsSafeToFollowAfterTheWrite(t *testing.T) {
 			if _, err := os.ReadFile(p); err == nil {
 				t.Skip("this account reads a mode-000 file (root)")
 			}
-			// So the temporary directory can be removed where a step below
-			// took the folder's search bit.
-			t.Cleanup(func() {
-				if fi, err := os.Lstat(folder); err == nil && fi.IsDir() {
-					_ = os.Chmod(folder, 0o700)
-				}
-			})
+			reopen(t, root)
 
 			// What a read and, before a move, a session start tell a person.
 			before := []string{checklist.Read(root).Reason}
@@ -455,22 +476,12 @@ func TestAPermissionRemedyIsSafeToFollowAfterTheWrite(t *testing.T) {
 				t.Fatalf("the write: %v", err)
 			}
 
-			untouched := func(after string) {
-				t.Helper()
-				fi, err := os.Lstat(folder)
-				if err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
-					t.Errorf("after %s the old name = %v, %v; want the folder at mode 0700", after, fi, err)
-				}
-				if _, err := os.ReadFile(filepath.Join(folder, "the-list-has-moved.txt")); err != nil {
-					t.Errorf("after %s the folder cannot be entered: %v", after, err)
-				}
-			}
 			for _, text := range before {
 				follow(t, root, text)
-				untouched("the advice given before the write")
+				folderUntouched(t, root, "the advice given before the write")
 			}
 			follow(t, root, read.ReasonAfter(beside))
-			untouched("the advice the write gives")
+			folderUntouched(t, root, "the advice the write gives")
 			held, err := checklist.Decode(readFile(t, abs(root, kept)))
 			if err != nil {
 				t.Fatal(err)
@@ -478,6 +489,82 @@ func TestAPermissionRemedyIsSafeToFollowAfterTheWrite(t *testing.T) {
 			wantIDs(t, "the file the advice opened", held, "first", "only-here")
 		})
 	}
+}
+
+// TestASharedModeRemedyIsSafeToFollowAfterTheListMoved: the remedy for a file
+// others may read can be acted on late as well. It takes their bits and gives
+// the owner the read bit, so it mends the file it is aimed at and, once the
+// folder stands at that name, changes nothing.
+func TestASharedModeRemedyIsSafeToFollowAfterTheListMoved(t *testing.T) {
+	first := entry("first", "First", checklist.Working)
+	older := listAt("10", first)
+	newer := listAt("30", first, entry("only-here", "Only here", checklist.Working))
+	held := func(t *testing.T, root string) []string {
+		t.Helper()
+		_, err := checklist.Protect(context.Background(), root)
+		var open *checklist.OpenError
+		if !errors.As(err, &open) {
+			t.Fatalf("Protect = %v, want the list left where it is", err)
+		}
+		return []string{checklist.Read(root).Reason, open.Sentence()}
+	}
+
+	t.Run("the list, which a write refuses over", func(t *testing.T) {
+		root := unmoved(t, older)
+		reopen(t, root)
+		// No bit for the owner, so the remedy has to give one as well.
+		if err := os.Chmod(abs(root, oldRel), 0o044); err != nil {
+			t.Fatal(err)
+		}
+		texts := held(t, root)
+		refused := addEntry(root, "added")
+		if !errors.Is(refused, checklist.ErrNotKept) {
+			t.Fatalf("the write = %v, want a refusal for the mode", refused)
+		}
+		texts = append(texts, refused.Error())
+		follow(t, root, refused.Error())
+		if err := addEntry(root, "added"); err != nil {
+			t.Fatalf("the write after doing as the refusal says: %v", err)
+		}
+		for _, text := range texts {
+			follow(t, root, text)
+			folderUntouched(t, root, "advice given before the list moved")
+		}
+	})
+
+	t.Run("the copy, which a write sets aside", func(t *testing.T) {
+		root := unmoved(t, older)
+		reopen(t, root)
+		p := abs(root, mirrorRel)
+		plant(t, p, marshal(t, newer))
+		if err := os.Chmod(p, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		before := held(t, root)
+		var read checklist.Result
+		var beside checklist.Beside
+		kept, err := checklist.UpdateKept(root, func(res checklist.Result) (checklist.Checklist, error) {
+			read = res
+			return res.Checklist, nil
+		}, &beside)
+		if err != nil {
+			t.Fatalf("the write: %v", err)
+		}
+		for _, text := range before {
+			follow(t, root, text)
+			folderUntouched(t, root, "advice given before the write")
+		}
+		follow(t, root, read.ReasonAfter(beside))
+		folderUntouched(t, root, "the advice the write gives")
+		if fi, err := os.Lstat(abs(root, kept)); err != nil || fi.Mode().Perm()&0o077 != 0 {
+			t.Errorf("%s = %v, %v; want the file the advice mended to be its owner's alone", kept, fi, err)
+		}
+		set, err := checklist.Decode(readFile(t, abs(root, kept)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantIDs(t, "the file set aside", set, "first", "only-here")
+	})
 }
 
 // A file that was checked and found bad is still set aside by the write that

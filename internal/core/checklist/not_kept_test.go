@@ -27,7 +27,7 @@ func TestTheNotKeptRefusalNamesItsCauseAndRemedy(t *testing.T) {
 					t.Fatal(err)
 				}
 			},
-			want: []string{"readable by others than its owner", "chmod 600"},
+			want: []string{"readable by others than its owner", "chmod u+r,go-rwx"},
 			deny: []string{"chown", "another name"},
 		},
 		{
@@ -36,7 +36,7 @@ func TestTheNotKeptRefusalNamesItsCauseAndRemedy(t *testing.T) {
 				t.Cleanup(checklist.SwapOwnerForTest(func(os.FileInfo) (uint32, error) { return uint32(os.Getuid()) + 1, nil }))
 			},
 			want: []string{"owned by another account", "chmod from this account changes nothing", "the account that owns it", "chown"},
-			deny: []string{"chmod 600"},
+			deny: []string{"chmod u+r"},
 		},
 		{
 			name: "a second name",
@@ -47,7 +47,7 @@ func TestTheNotKeptRefusalNamesItsCauseAndRemedy(t *testing.T) {
 				}
 			},
 			want: []string{"has another name as well", "chmod changes nothing", "rename that over checklist.live.json", "remove the other name"},
-			deny: []string{"chmod 600", "chown"},
+			deny: []string{"chmod u+r", "chown"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

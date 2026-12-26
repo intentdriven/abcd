@@ -257,8 +257,11 @@ stop counting if they do. A lasting cause is handled the other way, as no rerun
 gets past it: the file is set aside. Any entry or newer state found only there
 is then missing from the list, and the notice says to chmod u+r the renamed
 file: relay that with the name it gives, and help the person compare what is
-marked `done` or `dropped` with it. Do not turn the remedy into a mode set
-outright, or run it on the old name, where the folder now stands. If a directory occupies the path of `checklist.live.json` or of
+marked `done` or `dropped` with it. A last good copy that others may read is set
+aside too, and its notice says `chmod u+r,go-rwx` of the new name. Relay a mode
+remedy as written: do not turn it into a mode set outright, which on the folder
+at `checklist.json` would shut it. If a directory occupies the path of
+`checklist.live.json` or of
 `checklist.last-good.json`, not a byte is written: abcd turns the change down
 and asks for the directory to be moved elsewhere. When a file cannot be set
 aside, or the folder at `checklist.json` cannot be made, the change is not
@@ -266,8 +269,8 @@ written and the refusal says what this account needs. A change refused while the
 list is still being moved off its old name leaves every file as it was; where
 putting the files back fails too, the refusal names what is at each name and
 what to do, so relay it whole. A refusal for the file's mode, owner or a second
-name names which, with its own remedy (chmod 600, the owning account's chown, or
-a fresh copy renamed over it), and never says to delete the list. A new list
+name names which, with its own remedy (`chmod u+r,go-rwx`, the owning account's
+chown, or a fresh copy renamed over it), and never says to delete the list. A new list
 starts only where no checklist file exists, the folder aside. When a checklist
 file exists and no list, nor the last good copy, can be read, `add` and `set`
 refuse at exit 2 (`checklist/unreadable`), change nothing, and carry the

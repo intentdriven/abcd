@@ -198,7 +198,7 @@ func TestChecklistSessionStartSaysItLeftTheListOpenOverAFailedCopy(t *testing.T)
 	}
 	so := hookStart(t, root, "startup")
 	for _, want := range []string{"] kept-item: Kept item", "an earlier abcd may still overwrite it",
-		"checklist.last-good.json", "chmod 600"} {
+		"checklist.last-good.json", "chmod u+r,go-rwx"} {
 		if !strings.Contains(so, want) {
 			t.Errorf("the start does not say %q:\n%s", want, so)
 		}
@@ -209,7 +209,7 @@ func TestChecklistSessionStartSaysItLeftTheListOpenOverAFailedCopy(t *testing.T)
 	// With no room in the context, stderr has said it already and says it once,
 	// beside the line that no item fits.
 	_, errs := startPart(root, 20)
-	if strings.Count(errs, "chmod 600") != 1 || strings.Count(errs, "\n") != 2 ||
+	if strings.Count(errs, "chmod u+r,go-rwx checklist.last-good.json") != 1 || strings.Count(errs, "\n") != 2 ||
 		!strings.Contains(errs, "none of the 1 items fits") {
 		t.Errorf("stderr: %q", errs)
 	}
@@ -296,6 +296,7 @@ func TestChecklistWriteNoticeSaysTheModeRemedyOfTheRenamedFile(t *testing.T) {
 		chmod string
 	}{
 		"a list this account may not read": {releasedListRel, 0, "chmod u+r "},
+		"a copy others may read":           {releasedMirrorRel, 0o644, "chmod u+r,go-rwx "},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := checklistCheckout(t)

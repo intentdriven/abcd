@@ -519,9 +519,9 @@ func repairs(blocked bool, sources ...source) string {
 }
 
 // ReasonAfter is r's reason as it stands once the write b tells of is made.
-// The remedy for a file this account was not permitted to read names it as the
-// read found it, and the write has renamed it since, so that remedy is said
-// again of the name the file has now.
+// A remedy that changes a file's mode names it as the read found it, and the
+// write may have renamed it since, so that remedy is said again of the name the
+// file has now.
 func (r Result) ReasonAfter(b Beside) string {
 	reason := r.Reason
 	if r.read == nil {
@@ -535,10 +535,25 @@ func (r Result) ReasonAfter(b Beside) string {
 		name, now := path.Base(s.rel), path.Base(to)
 		reason = strings.Replace(reason, " For "+name+": "+repair(s)+".",
 			" For "+name+": it is now "+now+", unchanged, and an entry or a later state only it holds is not "+
-				"in the list: as its owner, chmod u+r "+now+" to read it, and check against it what the list "+
+				"in the list: as its owner, "+modeRemedy(s.why)+now+", and check against it what the list "+
 				"shows as done or dropped.", 1)
 	}
 	return reason
+}
+
+// modeRemedy is the chmod that mends the mode cause why names, up to the file's
+// name, and "" for a cause that is not one of mode. A person can act on such a
+// text after a write has put the folder at the old name, so it names the bits
+// to change and never a whole mode: each of these leaves a folder of mode 700
+// as it is, where a mode of 600 would leave one nobody can enter.
+func modeRemedy(why string) string {
+	switch why {
+	case clauseShared:
+		return "chmod u+r,go-rwx "
+	case clauseDenied:
+		return "chmod u+r "
+	}
+	return ""
 }
 
 // repair is what puts one failed file right, by the clause load gave.
@@ -548,7 +563,15 @@ func repair(s source) string {
 	case s.why == clauseFolder:
 		return "move that folder away; nothing in it is touched"
 	case s.why == clauseShared:
-		return "as its owner, chmod 600 " + name
+		how := "as its owner, " + modeRemedy(s.why) + name
+		// A write refuses over a list or a tips' file with this cause, and
+		// sets only a last good copy aside.
+		if s.rel != LastGoodRelPath {
+			return how
+		}
+		return how + ". A write made before that renames it, unchanged, to a checklist.unreadable- file " +
+			"beside it, and says which; an entry or a later state only it holds is then not in the list: " +
+			modeRemedy(s.why) + "that file instead, and check against it what the list shows as done or dropped"
 	case s.why == clauseOwner:
 		return "its owner, or an administrator, gives it to this account (chown)"
 	case s.why == clauseLinked:
@@ -558,18 +581,15 @@ func repair(s source) string {
 	case s.why == scannerDown:
 		return "repair what `abcd lint` names"
 	case s.why == clauseDenied:
-		// The remedy adds a bit and takes none, so it is harmless on whatever
-		// is at the name when a person gets to it: a write puts the folder at
-		// the old name, and a folder set to 600 cannot be entered.
-		how := "as its owner, chmod u+r " + name
+		how := "as its owner, " + modeRemedy(s.why) + name
 		// No write sets the drop tips' file aside.
 		if s.rel == DroppedHeadsRelPath {
 			return how
 		}
 		return how + " so that it is read. A write made before that renames it, unchanged, to a " +
 			"checklist.unreadable- file beside it, and says which; an entry or a later state only it holds " +
-			"is then not in the list: chmod u+r that file instead, and check against it what the list shows " +
-			"as done or dropped"
+			"is then not in the list: " + modeRemedy(s.why) + "that file instead, and check against it what " +
+			"the list shows as done or dropped"
 	case strings.HasPrefix(s.why, trackedRespelt):
 		return respeltRepair
 	case strings.HasPrefix(s.why, "is tracked"):

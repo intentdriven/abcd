@@ -333,12 +333,17 @@ entry only it holds is then not in the list, and a later state only it holds
 does not count: an entry the other files show as `done` or `dropped` counts so,
 and a dropped branch still at its recorded commit is retired. A read answers
 from those files before any change does, and abcd cannot know what the unread
-file holds. The reader's reason says to chmod u+r the file. That remedy only
-adds the owner's read bit, because a person may act on it after a change has put
-the folder at the old name, and the folder has to stay one that can be entered
-([the old name](#the-old-name)). The change's notice says the remedy again of
-the name the file has been given, so that it opens the content, and both say to
-check against it what the list shows as done or dropped.
+file holds. The reader's reason says to chmod u+r the file, and the change's
+notice says the remedy again of the name the file has been given, so that it
+opens the content; both say to check against it what the list shows as done or
+dropped. A last good copy that others may read is set aside and spoken of the
+same way, with `chmod u+r,go-rwx`.
+
+Every remedy the list gives for a file's mode names the bits to change and never
+a whole mode. A person may act on one after a change has put the folder at the
+old name ([the old name](#the-old-name)): neither form changes a folder of the
+owner's alone, where setting such a folder to 600 would leave one nobody can
+enter.
 
 The reader takes only a file this working copy's own write could have made:
 it refuses a file git tracks, staged or committed, since that came with the
@@ -369,8 +374,8 @@ working copy in a fenced launch; it refuses a tier the reader
 refuses; and it refuses with exit 2 a list the reader refuses for its mode,
 its owner or a second name, and a working copy whose filesystem does not keep
 the owner-only mode or the owner, which a write shows. That refusal names
-which of the three failed and its own remedy (chmod 600 as the owner; the
-owning account's chown; a fresh copy renamed over the file, or the other
+which of the three failed and its own remedy (`chmod u+r,go-rwx` as the owner;
+the owning account's chown; a fresh copy renamed over the file, or the other
 name removed), says when the files were already written, and never says to
 delete the list. A write builds on the last good copy when the list is found bad
 or may not be read, first setting the file it replaces aside, unchanged, as

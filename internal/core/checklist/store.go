@@ -107,14 +107,14 @@ func (e *NotKeptError) Error() string {
 	var remedy string
 	switch e.Clause {
 	case clauseShared:
-		remedy = "as its owner, chmod 600 " + TierRelPath + "/" + name + " and add again, on a filesystem that keeps the owner-only mode"
+		remedy = "as its owner, " + modeRemedy(clauseShared) + TierRelPath + "/" + name + " and add again, on a filesystem that keeps the owner-only mode"
 	case clauseOwner:
 		remedy = "chmod from this account changes nothing: the account that owns it, or an administrator, gives it to this account (chown), on a filesystem that keeps owners, and then add again"
 	case clauseLinked:
 		remedy = "chmod changes nothing: copy it to a new file beside it and rename that over " + name + ", " +
 			"or remove the other name, and add again"
 	default:
-		remedy = "as its owner, chmod 600 " + TierRelPath + "/" + name + " and add again, on a filesystem that keeps the owner-only mode and the owner"
+		remedy = "as its owner, " + modeRemedy(clauseShared) + TierRelPath + "/" + name + " and add again, on a filesystem that keeps the owner-only mode and the owner"
 	}
 	head := "checklist: " + name + " " + e.Clause + ", and the reader refuses such a file, so the list cannot be kept in this working copy"
 	if e.Written {
