@@ -583,6 +583,28 @@ func TestPassingAuditsLeaveTheVerdictToTheWholeRun(t *testing.T) {
 	}
 }
 
+// TestAPassingRunsProtectionNoticeIsSaidOnce: the output of a run that passed
+// is dropped, and the gate's word that it ran without its write protection is
+// not, once however many runs say it.
+func TestAPassingRunsProtectionNoticeIsSaidOnce(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	const notice = "abcd implement load --wait: not protected by the gate: a stand-in reason"
+	plan := []auditRun{{packages: []string{"./a"}}, {packages: []string{"./b"}}}
+	gate := func(auditRun) []string {
+		return sh("echo '"+notice+"'; echo 'abcd implement load --wait: renewed nothing'; exit 0", "")
+	}
+	counted := filepath.Join(t.TempDir(), "counted")
+	whole := sh("i=0; while [ ! -e '"+counted+"' ] && [ $i -lt 1200 ]; do sleep 0.05; i=$((i+1)); done", "")
+	out := &markOnLine{line: "every audit run passed", mark: counted}
+	code := beside(context.Background(), plan, whole, out, out, besideOptions{gate: gate, goFlags: noGoFlags})
+	if code != 0 || strings.Count(out.String(), notice) != 1 {
+		t.Errorf("exit %d, want the notice once:\n%s", code, out.String())
+	}
+	if strings.Contains(out.String(), "renewed nothing") {
+		t.Errorf("another line of a passing run is printed:\n%s", out.String())
+	}
+}
+
 // TestAnEffectiveGoFlagsRunsTheWholeRunAlone: with a flag in GOFLAGS that no
 // narrow run may carry, each would wait as a whole run behind this one, so none
 // starts.

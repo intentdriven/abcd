@@ -466,6 +466,11 @@ var failed = regexp.MustCompile(`(?m)^(--- FAIL: |FAIL$|FAIL\s)`)
 // opened is the gate's line saying how a run's wait ended.
 var opened = regexp.MustCompile(`(?m)^[a-z]+ gate open[^\n]*`)
 
+// protection is a line of the gate's about its write protection: that a run has
+// none, or less than it asked for. A passing run's output is dropped, and such a
+// line is not: it is all that says so.
+var protection = regexp.MustCompile(`(?mi)^abcd implement load --wait: [^\n]*protect[^\n]*`)
+
 // besideOptions are what a test replaces: how an audit run and the go flags
 // probe are started.
 type besideOptions struct {
@@ -650,6 +655,9 @@ func beside(ctx context.Context, plan []auditRun, command []string, stdout, stde
 	fmt.Fprintf(stdout, "precheck-audits: %d audit runs beside the whole run, %d at a time; the first whose tests fail stops the preflight\n", len(plan), workers)
 
 	next, running, passed := 0, 0, 0
+	// noticed holds each of the gate's protection lines already printed, so
+	// that one which every run says is said once.
+	noticed := map[string]bool{}
 	launch := func() {
 		for running < workers && next < len(plan) {
 			if err := start(next, o.gate(plan[next]), nil); err != nil {
@@ -698,6 +706,12 @@ func beside(ctx context.Context, plan []auditRun, command []string, stdout, stde
 		fmt.Fprintf(stdout, "precheck-audits: passed %d of %d: %s\n", passed, len(plan), strings.Join(r.packages, " "))
 		if line := opened.Find(e.out); line != nil {
 			fmt.Fprintf(stdout, "precheck-audits:   %s\n", line)
+		}
+		for _, line := range protection.FindAll(e.out, -1) {
+			if !noticed[string(line)] {
+				noticed[string(line)] = true
+				fmt.Fprintf(stdout, "precheck-audits:   %s\n", line)
+			}
 		}
 		if passed == len(plan) {
 			fmt.Fprintln(stdout, "precheck-audits: every audit run passed; the preflight goes on")
