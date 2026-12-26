@@ -42,8 +42,8 @@ one block of text, open items first.
 
 ## The file
 
-The list is one JSON file per working copy, `.abcd/.work.local/checklist.json`,
-under the schema `abcd/checklist/v1`. Each item carries an id, a title of at
+The list is one JSON file per working copy,
+`.abcd/.work.local/checklist.live.json`, under the schema `abcd/checklist/v1`. Each item carries an id, a title of at
 most 200 characters, a state (working, waiting, done or dropped), what it waits
 on, when to look again, a promise, the references it is about, and an optional
 credential named by kind, scope and expiry only (brief invariant 24,
@@ -135,7 +135,86 @@ reader validates it and the list shows it, but no verb writes it until the
 remainder spec's item kinds and blocker sweep give it a writer
 (spc-2611251849050328, dcn-2611281556487425).
 
+## The old name
+
+Every release before the list moved knows it as
+`.abcd/.work.local/checklist.json`, and one that could not read it (a field a
+later abcd wrote) wrote a new list over it and then over the last good copy
+(iss-2612241040232726). Such a release replaces that file by a rename and
+writes the copy only once the rename succeeded, and a file cannot be renamed
+onto a folder. So the old name is a folder, made 0700 and holding one note, and
+the earlier release reads the last good copy while its writes fail and leave
+every file as it was. No message, refusal or note leads the reader to take the
+folder away.
+
+The folder is made before any change to the list is written. The first write
+that finds `checklist.json` still a file writes every entry it and the copy
+hold to the new name and to the copy, moves the old file out of the way and
+makes the folder. A symlink or a FIFO sitting at `checklist.json` is renamed to
+a `checklist.unreadable-` name, which the notice gives, rather than deleted to
+make room. A move that cannot be finished, or whose change cannot then
+be written, is taken back, so a refused write leaves every file as it was: a
+file set aside returns, a copy made beside goes, the list and the last good
+copy hold what they held, and `checklist.json` is a file again. Taking it back
+writes no bytes, since each file the move replaces is copied under a temporary
+name first, with its permissions. The old file is read once more after it is
+taken, so a save that landed since the last look refuses the move and is put
+back, and a file saved at the old name after that is never written over. A save
+through a handle opened before the file was taken can still land unread. Where
+taking it back fails too, the refusal names what is at each
+name and says to give this account write access, on a disk with room, and to
+run the command again, which finishes the move. A process killed part way takes
+nothing back, and each entry is still in at least one file the reader takes. A
+session start does the same where an earlier release could still write (a list
+not yet moved, or a folder taken away), and only where every file passes the
+reader's checks: a fault, passing or not, moves nothing. The lists it moves are
+the ones that check judged: each is read again just before the move, and where
+one no longer reads the same the start changes nothing. Where there is no
+checklist, nothing is made. A start that leaves the old name open over a file
+it could not take says so, in the session's context and on stderr, and names
+the file.
+
+Where the folder was away and an earlier release wrote there, one read takes
+the entries of the list, of the old name and of the copy. An entry the list and
+the old name hold differently is taken from the file written later, the list on
+a tie; the other file is copied beside as `checklist.kept-<UTC stamp>.json`,
+and the write's notice, or a line at the session start, names the entries: the
+first five by id and the rest as a count, with the kept files named (the
+newest five, and a count of any older ones). At a
+session start that line gives way to the open items and the reason, and where
+the context cannot carry it, it goes to stderr.
+
+Those entries and the copy are recorded in
+`.abcd/.work.local/checklist.untold.json` before any version is replaced, so a
+write that fails or is stopped part way still has them said: a failure after
+the list was written names them itself; every read ends its reason with them;
+and the next write or session start says them. The record is removed once a
+write's notice or a session start's context has carried it, and a line that
+reached stderr alone leaves it. It is read through the same gate as the list,
+and only ids the list holds and copies that are there are said from it. One
+id under two titles is two entries, the second under the id with a number that
+none of the three files uses. The copy gives only the entries neither file
+holds, so a copy a stopped write left behind brings no finished entry back.
+Where the copy holds a title under an id that the list has for another, and no
+list file holds that title, the copy is not merged in: it is copied beside and
+named in the same way before it is written over. A copy that reads is only ever
+overwritten by a list that has all of its ids, since a change that drops any id
+the read held is refused. A copy that fails the reader's checks while a list
+reads is named by the read with what puts it right, and a change sets it aside,
+unchanged, under the same kind of name as a list it could not use, before it
+writes a new one.
+
 ## The write and the read
+
+"No list was ever written" is said only where nothing speaks of one. Where the
+folder at the old name stands and neither the list nor its copy is there, the
+read says that a list may have been kept, and the session start and the bare
+verb show that. A look-up of one item refuses with that reason rather than
+answer that there is no such item, over this and over any list that could not be
+read, and a new item starts a new list, which the write says. Where a list was
+read beside a file that was passed over, an id that no item read has is
+answered with the chance that the file holds it, and with the reason the file
+was passed over.
 
 Every write validates the list and scans each field with the native secret
 scanner before anything reaches the disk. A refusal names the field and the
@@ -146,9 +225,23 @@ file is written atomically, and the same checked bytes are kept beside it as
 the last good copy, so a file changed by anything other than the verb never
 becomes the last good copy.
 
+Just before a change touches any file, each is judged again and held against
+the read the change was built on. The change is refused with exit 2, and every
+file left as it is, where a list or the copy is no longer as that read found
+it, or where one the read could not use now reads and holds an entry the change
+lacks; running it again reads the files as they are. One that reads again and
+holds no such entry is still set aside, as the read judged it.
+
 The reader takes only a file this working copy's own write could have made:
 it refuses a file git tracks, staged or committed, since that came with the
-checkout; a file group or others can read, or another account owns, since the
+checkout (abcd lists the index from the working tree's top and matches each
+path against a checklist path part by part; where two parts differ, the volume
+is asked to compare them, on what is on disk or, with neither there, on a
+throwaway file in the local tier, and a comparison that cannot be made counts
+as a match; two plain ASCII parts that differ by more than letter case, with no
+trailing dot or space and no `~`, are taken as two without asking; an index
+path that ends part way along a checklist path, or runs on beneath one, matches
+too); a file group or others can read, or another account owns, since the
 write makes it 0600 as the person; a file with a second name (a hard link),
 since the write makes it by a rename; a file under a local tier that is not a
 plain directory (a symlink, or a submodule's top, whose files the outer git
@@ -156,40 +249,50 @@ does not list); and, inside a git checkout, every file when git cannot say
 whether they are tracked, as it cannot for a working copy in a fenced launch,
 where abcd starts no git and the reason says so. The file it opens is checked the same way, not only
 its path, and must be the file the path named. Otherwise it validates and
-scans the file. When the
-file fails, the reader judges the last good copy the same way and says why it
-fell back; when both fail, it reads nothing and says so. A reason never
-quotes the file. A change is held to the same gate, so no item is written
+scans the file. When the list fails, the reader judges the last good copy the
+same way and says why it fell back; when both fail, it reads nothing and says
+so. A reason names each file passed over, its cause and what puts it right,
+and never quotes the file. A change is held to the same gate, so no item is written
 that the next read would drop: while git tracks the list it refuses with exit
-2 and says to untrack it with `git rm --cached`; it refuses with exit 2 a
+2, names the index entry (quoted, in ASCII and cut to a bound, since the
+repository supplied it) and says to untrack it with `git rm --cached`, while
+the reason a read or a session start gives carries no entry; it refuses with exit 2 a
 working copy in a fenced launch; it refuses a tier the reader
 refuses; and it refuses with exit 2 a list the reader refuses for its mode,
 its owner or a second name, and a working copy whose filesystem does not keep
 the owner-only mode or the owner, which a write shows. That refusal names
 which of the three failed and its own remedy (chmod 600 as the owner; the
-owning account's chown; a fresh copy renamed over checklist.json, or the other
+owning account's chown; a fresh copy renamed over the file, or the other
 name removed), says when the files were already written, and never says to
-delete the list. A write builds on the last good copy when only the file
-fails, first setting the checklist.json it replaces aside, unchanged, as
+delete the list. A write builds on the last good copy when the list
+fails, first setting the file it replaces aside, unchanged, as
 `checklist.unreadable-<UTC stamp>.json`: the name is moved by a hard link and
 an unlink, not the bytes copied, so nothing is read, no space is needed, no
 partial file is left, a name already there is never replaced, and a retry
-after a failed write finds nothing left to set aside. The notice names the
-file, and says when it still holds a secret the reader found; a file that
-cannot be set aside refuses the write with nothing written. A write starts a
+after a failed write finds nothing left to set aside, except that a write still
+moving the list puts the file back with the rest
+([the old name](#the-old-name)). The notice names the
+file, and names each one that still holds a secret the reader found; a file that
+cannot be set aside refuses the write with nothing written. A folder where the
+list or its last good copy goes refuses the write before anything is written,
+and both that refusal and the read say to move that folder away. A write starts a
 new list only where no checklist file exists, and an existence check that
-fails for any cause but absence counts as a file there: when a file exists
-and the reader can use neither, a write refuses with exit 2
+fails for any cause but absence counts as a file there, the folder at the old
+name aside: when a file exists
+and the reader can use none, a write refuses with exit 2
 (`checklist/unreadable`), changes nothing, and carries the reader's reason. A
 field a newer abcd wrote is one possible cause among several (a scanner that
 cannot run, a matched secret, a hard link, a git that did not answer); the
 refusal says to read the reason first, to update abcd if a newer one wrote
 the files, and only last, as the deliberate way to start a new list, to move
-the two files aside.
+the files the reason names aside; the folder stays.
 
-The guard refuses the host's own file tools any path ending in the local
-tier's two checklist files, wherever it is, in a working copy or not, whatever
-case the path is spelled in, and names the verbs to use instead. A path
+The guard refuses the host's own file tools any path ending in one of four
+names in a local tier: the list, its last good copy, the old name and the
+record of entries still to be told of, wherever it is, in a working copy or
+not, whatever case the path is spelled in, and names the verbs to use instead.
+Git is asked about the same four: while it tracks the record, the record is not
+read and a change is refused. A path
 beginning with `~` or `~/` is judged both as written and with the home
 directory in place of the tilde, as a shell expands it. It reads each
 path as written, cleaned and then through the links of the folders on it that
@@ -218,15 +321,24 @@ the host's cap of 10,000 characters on the start's whole output with the away
 block and the update notices the same start prints: those stay whole, and the
 list gets what they leave, less a margin of 500. Past that, it keeps the open
 items, newest first, and says how many it left out and how to see them all.
-When the file fails the reader, the last good copy is added with one line
-saying why; when both fail, that line alone. A working copy that never had a
+That count is kept whatever else is said: a reason too long to stand beside it
+is cut, then left out, and where not even the count fits, the hook's error
+stream says the items were not shown.
+When the list fails the reader, the last good copy is added with one line
+saying why; when both fail, that line alone. The start also
+[blocks the old name](#the-old-name) where an earlier release could still write
+over the list, and adds a line naming the entries the files held differently. A working copy that never had a
 list is given nothing, and the list never fails a start. The start sets a
 deadline of one minute at its own start, and these reads of the list's part
 run within it: finding the checkout, the checklist read's tracked check and
-the secret scanner's reading of the person's git identity. The start's other
+the secret scanner's reading of the person's git identity, and every scan and
+merge of the files, whether to read the list or to move it. The start's other
 reads are not yet bound to it (iss-2611100548341325). A deadline spent before
-or during the list's part runs none of those reads and adds nothing; where the checkout holds abcd's folder it says so in one line on the
-hook's error stream, and the start goes on.
+the list's part runs none of those reads; one spent during it ends the part
+there. Either way nothing is added and no file is moved after it. Where the
+checkout holds abcd's folder the start says on the hook's error stream that the
+list was not read, and, where a move was cut off, that nothing was moved; the
+start goes on.
 
 ## At every compaction
 

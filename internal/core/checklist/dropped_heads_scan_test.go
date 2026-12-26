@@ -45,7 +45,7 @@ func TestAnErrorFromTheAugmenterOverTheTipsLeavesTheListReadable(t *testing.T) {
 // write's read passes that file over and the next scan of it would succeed.
 func TestAWriteOverATipsFileItsReadPassedOverKeepsTheListsCommit(t *testing.T) {
 	root := newRepo(t)
-	plant(t, abs(root, checklist.FileRelPath), marshal(t, droppedList(checklist.Dropped, tipA)))
+	plant(t, abs(root, checklist.OldFileRelPath), marshal(t, droppedList(checklist.Dropped, tipA)))
 	plant(t, abs(root, headsRel), []byte(`{"schema":"abcd/checklist-dropped-heads/v1","items":{"elsewhere":{"feat/only-in-the-tips":"`+tipB+`"}}}`+"\n"))
 	failed := false
 	t.Cleanup(scanner.SetDefaultAugmenter(func(string) scanner.Augmenter {

@@ -1802,16 +1802,18 @@ worktree keeps its own, and it is **never committed**:
 
 ```
 .abcd/.work.local/
-  checklist.json             the list, written only by the checklist verbs
+  checklist.live.json        the list, written only by the checklist verbs
   checklist.last-good.json   the same checked bytes, kept as the fallback
+  checklist.json/            a folder that keeps an earlier abcd off the list
   checklist.lock             held across each read-change-write cycle
   checklist.dropped-heads.json
                              the tip each dropped item's branch had at the drop,
                              or when it was added to the dropped item
   checklist.events.jsonl     one line per compaction, appended by the hook
+  checklist.untold.json      entries a write took one version of, until said
 ```
 
-`checklist.json` is one JSON document under the schema `abcd/checklist/v1`:
+`checklist.live.json` is one JSON document under the schema `abcd/checklist/v1`:
 `schema`, `updated_at` (RFC 3339), `updated_by` (the last writer's session id,
 or the name the away record gives it where the host exports none) and `items`. An item carries `id` (a short slug, stable once minted), `title` (one
 line of at most 200 characters), `state` (`working`, `waiting`, `done` or
@@ -1825,13 +1827,20 @@ document or a field the schema does not name refuses the file. Each line of
 `schema`, `at`, `event` (`compact`) and `trigger` (`manual`, `auto` or
 `other`).
 
-Three properties are load-bearing:
+Four properties are load-bearing:
 
+- **An earlier abcd cannot write over the list.** Every released abcd with the
+  verbs replaces `checklist.json` by a rename and writes the last good copy only
+  once that succeeded, so a list it could not read it replaced, copy and all.
+  A rename of a file onto a folder fails, so `checklist.json` is a folder and
+  the list is `checklist.live.json`; the earlier release reads the last good
+  copy and its writes change nothing
+  ([the old name](../04-surfaces/40-checklist.md#the-old-name)).
 - **The reader is the enforcement.** A file written past the verbs reaches the
   reader unchecked, so the reader takes only a file a checked write in this
-  working copy could have made, validates and scans it, and falls back to the
-  last good copy judged the same way, then to nothing; it never writes, so a
-  read never promotes a file to last good.
+  working copy could have made, validates and scans it, and answers every entry
+  the files that pass hold, the last good copy ranking last, then nothing; it
+  never writes, so a read never promotes a file to last good.
 - **Every write is checked whole and lands atomically.** A write validates and
   scans every field before any byte reaches the disk, writes the file 0600
   through an atomic replace, and writes the same bytes as the last good copy; a

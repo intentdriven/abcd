@@ -113,7 +113,7 @@ var olderShapes = []struct {
 func itemHeldCommit(t *testing.T, heads string) string {
 	t.Helper()
 	root := newRepo(t)
-	plant(t, abs(root, checklist.FileRelPath), marshal(t, droppedList(checklist.Dropped, tipA)))
+	plant(t, abs(root, checklist.OldFileRelPath), marshal(t, droppedList(checklist.Dropped, tipA)))
 	if heads != "" {
 		plant(t, abs(root, headsRel), []byte(heads))
 	}
@@ -218,6 +218,10 @@ func TestEveryFileHoldingCommitsIsRefusedToTheFileTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range found {
+		// The folder at the old name is no file of commits.
+		if fi, err := os.Lstat(path); err == nil && fi.IsDir() {
+			continue
+		}
 		if strings.Contains(string(readFile(t, path)), tipA) && !guard.ChecklistStorePath(path) {
 			t.Errorf("%s holds a commit and the file tools may write it", filepath.Base(path))
 		}
@@ -245,6 +249,19 @@ func heldAt(t *testing.T, root, tip string) {
 	}
 }
 
+// releasedLater is an earlier release writing c after this build moved the
+// list: possible only once the folder at its name is gone, and stamped later.
+func releasedLater(t *testing.T, root string, c checklist.Checklist) {
+	t.Helper()
+	c.UpdatedAt = "2027-01-01T00:00:00Z"
+	if err := os.RemoveAll(abs(root, checklist.OldFileRelPath)); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{checklist.OldFileRelPath, checklist.LastGoodRelPath} {
+		plant(t, abs(root, rel), marshal(t, c))
+	}
+}
+
 // TestAnItemThatTakesAnOldIDIsRetiredOnlyWhereThatIDWasDropped: an earlier item
 // of the same id was dropped at tipA. The new one is retired at the commit its
 // own drop reads, and otherwise at that earlier drop's.
@@ -268,10 +285,10 @@ func TestAnItemThatTakesAnOldIDIsRetiredOnlyWhereThatIDWasDropped(t *testing.T) 
 		{"dropped with its branch here", func(t *testing.T, root string) { heldAt(t, root, tipB) }, tipB},
 		{"dropped with its branch gone", func(t *testing.T, root string) { heldAt(t, root, "") }, tipA},
 		{"dropped by v0.19.0, which records nothing", func(t *testing.T, root string) {
-			plant(t, abs(root, checklist.FileRelPath), marshal(t, droppedList(checklist.Dropped, "")))
+			releasedLater(t, root, droppedList(checklist.Dropped, ""))
 		}, tipA},
 		{"dropped by v0.19.2, which records inside the item", func(t *testing.T, root string) {
-			plant(t, abs(root, checklist.FileRelPath), marshal(t, droppedList(checklist.Dropped, tipB)))
+			releasedLater(t, root, droppedList(checklist.Dropped, tipB))
 		}, tipA},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -31,7 +30,7 @@ const TierRelPath = ".abcd/.work.local"
 // (spc-2610230805429429, "The write"). The drop tips are kept beside them
 // (DroppedHeadsRelPath, heads.go).
 const (
-	FileRelPath     = TierRelPath + "/checklist.json"
+	FileRelPath     = TierRelPath + "/checklist.live.json"
 	LastGoodRelPath = TierRelPath + "/checklist.last-good.json"
 )
 
@@ -82,6 +81,7 @@ const (
 	clauseShared = "is readable by others than its owner, so a checked write did not make it"
 	clauseOwner  = "is owned by another account, or its owner could not be read"
 	clauseLinked = "has another name as well (a hard link), so a checked write did not make it"
+	clauseFolder = "is a folder"
 )
 
 // NotKeptError is ErrNotKept with the file gate's own clause, so the person
@@ -92,42 +92,50 @@ const (
 type NotKeptError struct {
 	Clause  string
 	Written bool
+	// File is the refused file, repo-relative.
+	File string
 }
 
 // Is matches ErrNotKept, so every caller that tests for it still does.
 func (e *NotKeptError) Is(target error) bool { return target == ErrNotKept }
 
 func (e *NotKeptError) Error() string {
+	name := path.Base(e.File)
+	if e.File == "" {
+		name = path.Base(FileRelPath)
+	}
 	var remedy string
 	switch e.Clause {
 	case clauseShared:
-		remedy = "as its owner, chmod 600 .abcd/.work.local/checklist.json and add again, on a filesystem that keeps the owner-only mode"
+		remedy = "as its owner, chmod 600 " + TierRelPath + "/" + name + " and add again, on a filesystem that keeps the owner-only mode"
 	case clauseOwner:
 		remedy = "chmod from this account changes nothing: the account that owns it, or an administrator, gives it to this account (chown), on a filesystem that keeps owners, and then add again"
 	case clauseLinked:
-		remedy = "chmod changes nothing: copy it to a new file beside it and rename that over checklist.json, " +
+		remedy = "chmod changes nothing: copy it to a new file beside it and rename that over " + name + ", " +
 			"or remove the other name, and add again"
 	default:
-		remedy = "as its owner, chmod 600 .abcd/.work.local/checklist.json and add again, on a filesystem that keeps the owner-only mode and the owner"
+		remedy = "as its owner, chmod 600 " + TierRelPath + "/" + name + " and add again, on a filesystem that keeps the owner-only mode and the owner"
 	}
-	head := "checklist: checklist.json " + e.Clause + ", and the reader refuses such a file, so the list cannot be kept in this working copy"
+	head := "checklist: " + name + " " + e.Clause + ", and the reader refuses such a file, so the list cannot be kept in this working copy"
 	if e.Written {
-		head = "checklist: checklist.json and its last good copy were written, but checklist.json now " + e.Clause +
+		head = "checklist: " + name + " and its last good copy were written, but " + name + " now " + e.Clause +
 			", which this filesystem imposed, so the next read refuses it"
 	}
 	return head + "; " + remedy + ". Its items are still in it, so do not delete it to get past this"
 }
 
-// ownerOf and gitRun are the owner lookup and the git runner Read and the
-// writes use, held as vars so a test can provoke another account's file and
-// a git that fails inside a checkout. The owner is read from the FileInfo of
-// the file being judged, never from a second lookup by path, so the file
-// judged is the file whose owner is read.
+// ownerOf, gitRun and gitList are the owner lookup, the git runner for one
+// short answer and the listing of git's index, held as vars so a test can
+// provoke another account's file and a git that fails inside a checkout. The
+// owner is read from the FileInfo of the file being judged, never from a second
+// lookup by path, so the file judged is the file whose owner is read. gitList
+// answers every entry or an error, never part of the index.
 var (
 	ownerOf = fsutil.InfoOwnerUID
 	gitRun  = func(ctx context.Context, root string, args ...string) (string, error) {
 		return gitutil.RunLimitedContext(ctx, root, 1<<20, args...)
 	}
+	gitList = gitutil.TrackedFilesContext
 )
 
 // ErrScannerUnavailable is the refusal when the native secret scanner cannot be
@@ -146,6 +154,15 @@ type SecretError struct {
 func (e *SecretError) Error() string {
 	return fmt.Sprintf("checklist: %s matches the secret pattern %s; nothing was written, and the match is not repeated here", e.Field, e.Kind)
 }
+
+// ErrChanged is a write's refusal when a list file is not what the change was
+// built on: it was altered since the read, or the read could not use it and it
+// now holds an entry the change lacks. The next run reads it as it is.
+var ErrChanged = errors.New("checklist: a list file is not as the change read it")
+
+// ErrFolder is a write's refusal while a folder stands where the list or its
+// last good copy goes.
+var ErrFolder = errors.New("checklist: a folder is in the way")
 
 // write validates c, scans every string field with the native secret scanner,
 // and writes it atomically under an already-resolved checkout root: first the
@@ -168,16 +185,17 @@ func (e *SecretError) Error() string {
 // anything other than this verb, and promoting it would let an unchecked edit
 // become the copy the reader falls back to.
 func write(repoRoot string, c Checklist) error {
-	_, err := writeKeeping(repoRoot, c, false, nil)
+	_, err := writeKeeping(repoRoot, c, nil, nil, nil)
 	return err
 }
 
-// writeKeeping is write, setting aside first, when keep is set, the
-// checklist.json the write replaces (keepUnreadable), after every refusal and
-// before the replacing rename; it answers the name it was set aside as, or "".
-// carried is the commits the items of the list the write starts from held,
-// which the tips' file takes over (heads.go).
-func writeKeeping(repoRoot string, c Checklist, keep bool, carried map[string]map[string]string) (string, error) {
+// writeKeeping is write, making way first (settle), after every refusal: it
+// records in beside what it kept, and answers the name a file the reader could
+// not use was set aside as, or "". seen is the read c was built on, which the
+// files are held against (confirm), or nil for a write built on no read.
+// carried is the commits the items of that read held, which the drop tips' file
+// takes over (heads.go).
+func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, carried map[string]map[string]string) (string, error) {
 	if err := c.Validate(); err != nil {
 		return "", err
 	}
@@ -192,12 +210,20 @@ func writeKeeping(repoRoot string, c Checklist, keep bool, carried map[string]ma
 		return "", fmt.Errorf("%w: %s/ is not a plain directory in this checkout, and it is never created on the way to a write",
 			ErrNoLocalTier, TierRelPath)
 	}
+	// No file can be written over a folder, and the list and its copy are
+	// written one after the other, so both are looked at before either.
+	for _, rel := range []string{FileRelPath, LastGoodRelPath} {
+		if isDir(root, rel) {
+			return "", fmt.Errorf("%w: %s is a folder; move that folder away (nothing in it is touched), then run the command again",
+				ErrFolder, rel)
+		}
+	}
 	if tracked, err := trackedFiles(context.Background(), repoRoot); err != nil {
 		return "", trackedRefusal(err)
 	} else if err := trackedTips(tracked); err != nil {
 		return "", err
 	} else if len(tracked) > 0 {
-		return "", ErrTracked
+		return "", trackedError(tracked)
 	}
 	sc, err := newScanner(repoRoot)
 	if err != nil {
@@ -216,35 +242,55 @@ func writeKeeping(repoRoot string, c Checklist, keep bool, carried map[string]ma
 	if err != nil {
 		return "", fmt.Errorf("checklist: encoding: %w", err)
 	}
-	removeTorn(root, time.Now())
-	kept := ""
-	if keep {
-		if kept, err = keepUnreadable(root, time.Now()); err != nil {
-			return "", err
-		}
+	judged, err := confirm(root, sc, seen, c)
+	if err != nil {
+		return "", err
 	}
+	removeTorn(root, time.Now())
+	if beside == nil {
+		beside = &Beside{}
+	}
+	kept, move, changed, err := settle(context.Background(), root, judged, beside)
 	// A refusal from here on names the file set aside, so it is not lost
 	// from sight, and is marked written when anything changed (Wrote), so a
 	// front door does not say nothing was written.
 	fail := func(err error, wrote bool) error {
 		if kept != "" {
-			err = fmt.Errorf("%w (the unreadable checklist.json was set aside as %s)", err, kept)
-			wrote = true
+			also := ""
+			for _, name := range beside.Aside {
+				also += ", and another file as " + name
+			}
+			err = fmt.Errorf("%w (the unreadable %s was set aside as %s%s)", err, path.Base(beside.Replaced), kept, also)
 		}
-		if wrote {
+		// A version replaced is named in the failure too.
+		if d := beside.Differed(); wrote && d != "" {
+			err = fmt.Errorf("%w. %s", err, strings.TrimSuffix(d, "."))
+		}
+		if wrote || changed {
 			return &writtenError{err: err}
 		}
 		return err
 	}
-	undoTips, err := saveTips()
 	if err != nil {
 		return "", fail(err, false)
 	}
-	if err := fsutil.WriteFileAtomicInRoot(root, FileRelPath, data, storePerm); err != nil {
-		changed, err := unsaveTips(undoTips, fmt.Errorf("checklist: writing %s: %w", FileRelPath, err))
+	undoTips, err := saveTips()
+	if err != nil {
+		if move != nil {
+			return "", move.refused(err)
+		}
+		return "", fail(err, false)
+	}
+	if err := writeFile(root, "write-list", FileRelPath, data); err != nil {
+		changed, err := unsaveTips(undoTips, err)
+		// A move made for this change is reversed with it.
+		if move != nil && !changed {
+			return "", move.refused(err)
+		}
 		return "", fail(err, changed)
 	}
-	if err := fsutil.WriteFileAtomicInRoot(root, LastGoodRelPath, data, storePerm); err != nil {
+	move.done()
+	if err := writeFile(root, "write-list-mirror", LastGoodRelPath, data); err != nil {
 		return "", fail(fmt.Errorf("checklist: %s was written, but %s was not updated: %w", FileRelPath, LastGoodRelPath, err), true)
 	}
 	// A filesystem that does not keep the mode or the owner (a mount with
@@ -252,7 +298,7 @@ func writeKeeping(repoRoot string, c Checklist, keep bool, carried map[string]ma
 	// would refuse what was written, so the caller is told rather than every
 	// later change silently starting a new list.
 	if why := fileGate(root, FileRelPath); why != "" {
-		return "", fail(&NotKeptError{Clause: why, Written: true}, true)
+		return "", fail(&NotKeptError{Clause: why, File: FileRelPath, Written: true}, true)
 	}
 	return kept, nil
 }
@@ -300,10 +346,22 @@ type Result struct {
 	tipsWhy string
 	Source  Source
 	Reason  string
-	// FileSecret says checklist.json was passed over because it carries a
-	// secret, so a write that sets it aside keeps that secret on disk and
-	// must say so.
-	FileSecret bool
+	// Warn says a file was passed over or two were read as one, so Reason is
+	// worth showing though a list was read.
+	Warn bool
+	// PassedOver says the checklist answered may lack entries a file holds,
+	// because one was left out of it: a caller that looks for an id and misses
+	// must not answer that no item has it.
+	PassedOver bool
+	// Untold is the entries an earlier write took one version of and could
+	// not yet say so, which Reason ends by naming (Told).
+	Untold Beside
+	// plainReason and plainWarn are Reason and Warn without that sentence.
+	plainReason string
+	plainWarn   bool
+	// read is each file as this answer judged it, which a write built on the
+	// answer is held against; nil where no file was looked at.
+	read *lists
 }
 
 // TipsPassedOverLine is the sentence for the terminal and the session-start
@@ -317,13 +375,12 @@ const secretClause = "carries a secret in "
 // Read reads the checklist under an already-resolved checkout root. The reader
 // is the enforcement (the spec's "Settled here"): a file written past the verb,
 // by a shell or an editor, reaches it unchecked, so it validates and scans
-// FileRelPath, and on any failure validates and scans LastGoodRelPath, and on
-// a second failure answers FromNothing. A list that read is then joined with
-// the drop tips (heads.go), from DroppedHeadsRelPath judged the same way; a
-// tips' file that is there and fails leaves no tip on any item, one the list
-// carries included, and the result says so. It never writes, so a read never promotes a file to last-good. A
-// temp file a killed writer left is never read: only the three named paths
-// are.
+// each file it reads, and answers every entry that FileRelPath, OldFileRelPath
+// where it is still a file, and LastGoodRelPath hold (union.go); with none
+// that passes, FromNothing. A list that read is then joined with the drop tips
+// (heads.go), from DroppedHeadsRelPath judged the same way. It never writes, so
+// a read never promotes a file to last-good. A temp file a killed writer left
+// is never read: only the named paths are.
 func Read(repoRoot string) Result { return ReadContext(context.Background(), repoRoot) }
 
 // ReadContext is Read with its git calls bound to ctx, the tracked check and
@@ -353,32 +410,34 @@ func ReadContext(ctx context.Context, repoRoot string) (answered Result) {
 		}
 		return Result{Source: FromNothing, Reason: "No checklist to show: " + why}
 	}
-	sc, scanErr := newScannerContext(ctx, repoRoot)
-	// Every answer that holds a list is joined with its drop tips, which are read
-	// before the list (heads.go).
-	join := readDroppedHeads(root, sc, scanErr, tracked[DroppedHeadsRelPath])
-	defer func() { join(&answered) }()
-	judge := func(rel string) (Checklist, string) {
-		if tracked[rel] {
-			return Checklist{}, trackedClause
+	res, err := within(ctx, func() (Result, error) {
+		sc, scanErr := newScannerContext(ctx, repoRoot)
+		// The drop tips are read before the list (heads.go).
+		tipsTracked := ""
+		if entries := tracked[DroppedHeadsRelPath]; len(entries) > 0 {
+			tipsTracked = trackedReason(DroppedHeadsRelPath, entries)
 		}
-		return load(root, sc, scanErr, rel)
+		join := readDroppedHeads(root, sc, scanErr, tipsTracked)
+		judge := func(rel string) (Checklist, string) {
+			if entries := tracked[rel]; len(entries) > 0 {
+				return Checklist{}, trackedReason(rel, entries)
+			}
+			return load(root, sc, scanErr, rel)
+		}
+		l := readLists(root, judge)
+		res := answer(l)
+		join(&res)
+		res.read = &l
+		return res, nil
+	})
+	if err != nil {
+		return Result{Source: FromNothing, Reason: "No checklist to show: the time given ran out before it was read."}
 	}
-
-	c, why := judge(FileRelPath)
-	if why == "" {
-		return Result{Checklist: c, Source: FromFile, Reason: "Read checklist.json, which validated and scanned clean."}
+	// A record git tracks came with the checkout, so it is not read.
+	if res.Source != FromNothing && len(tracked[UntoldRelPath]) == 0 {
+		res.tell(pendingFor(root, res.Checklist))
 	}
-	lg, lgWhy := judge(LastGoodRelPath)
-	switch {
-	case lgWhy == "":
-		return Result{Checklist: lg, Source: FromLastGood, FileSecret: strings.HasPrefix(why, secretClause), Reason: "Showing the last good copy, because checklist.json " + why +
-			"; the copy was written by a checked write and validated and scanned clean again."}
-	case why == absent && lgWhy == absent:
-		return Result{Source: FromNothing, Reason: "No checklist has been written in this working copy yet."}
-	}
-	return Result{Source: FromNothing, Reason: "No checklist to show: checklist.json " + why +
-		", and checklist.last-good.json " + lgWhy + "."}
+	return res
 }
 
 // absent is load's answer for a file that is not there, compared by Read to
@@ -488,6 +547,8 @@ func readKeptOnce(root *os.Root, rel string) (data []byte, why string, replaced 
 		return nil, absent, false
 	case err != nil:
 		return nil, "could not be read", false
+	case fi.IsDir():
+		return nil, clauseFolder, false
 	}
 	if why := fileVerdict(fi); why != "" {
 		return nil, why, false
@@ -522,54 +583,6 @@ func readKeptOnce(root *os.Root, rel string) (data []byte, why string, replaced 
 		return nil, tooBig, false
 	}
 	return data, "", false
-}
-
-// trackedFiles is which of the three files git's index holds, staged or
-// committed, as paths relative to repoRoot. A file git tracks came with the
-// clone, written by whoever committed it, and Read injects nothing a
-// repository supplies. A directory with no .git at or above it has no index,
-// so it tracks nothing; inside a checkout, any failure of git (absent, or
-// refusing a checkout another account owns) is an error, since the files
-// cannot then be vouched for.
-func trackedFiles(ctx context.Context, repoRoot string) (map[string]bool, error) {
-	out, err := gitRun(ctx, repoRoot, "ls-files", "-z", "--cached", "--", FileRelPath, LastGoodRelPath, DroppedHeadsRelPath)
-	if err != nil {
-		if !underGit(repoRoot) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	tracked := map[string]bool{}
-	for _, rel := range strings.Split(out, "\x00") {
-		if rel != "" {
-			tracked[rel] = true
-		}
-	}
-	return tracked, nil
-}
-
-// trackedRefusal is a write's refusal when trackedFiles failed with err.
-func trackedRefusal(err error) error {
-	if errors.Is(err, gitutil.ErrLaneHeld) {
-		return fmt.Errorf("%w: %w", ErrLaneHeld, err)
-	}
-	return fmt.Errorf("checklist: asking git whether the checklist is tracked: %w", err)
-}
-
-// underGit is whether repoRoot or a directory above it holds a .git entry,
-// a directory or a gitfile alike.
-func underGit(repoRoot string) bool {
-	dir := filepath.Clean(repoRoot)
-	for {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
-			return true
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return false
-		}
-		dir = parent
-	}
 }
 
 // load reads one of the two files and answers the checklist, or why it cannot
@@ -649,7 +662,8 @@ func newScanner(repoRoot string) (*scanner.Scanner, error) {
 // ctx: a probe ctx cut short is a scanner that is unavailable, so the read
 // falls back as for any scanner that cannot run.
 func newScannerContext(ctx context.Context, repoRoot string) (*scanner.Scanner, error) {
-	sc, err := scanner.NewContext(ctx, repoRoot)
+	// An augmenter is a process of its own, so it is stopped with ctx too.
+	sc, err := scanner.NewContext(ctx, repoRoot, scanner.WithRunContext(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrScannerUnavailable, err)
 	}
@@ -780,8 +794,10 @@ var ErrLockHeld = errors.New("checklist: another writer holds the checklist's lo
 // UpdateKept is the one read-change-write cycle: it reads the checklist as Read
 // does, hands the result to change, and writes what change returns, holding the
 // checklist's lock across all three. Every writer that builds on what is there
-// goes through it. It answers the repo-relative path a checklist.json the
-// reader could not use was set aside as, or "" when none was.
+// goes through it. It answers the repo-relative path a list the reader could
+// not use was set aside as, or "" when none was, and fills beside, when given,
+// with what else it kept. A change that drops an entry the read held is
+// refused.
 //
 // WHY a lock: a session's verb, its stop hook and sub-agents sharing the
 // worktree write one checklist, and two unlocked cycles that read the same
@@ -790,15 +806,14 @@ var ErrLockHeld = errors.New("checklist: another writer holds the checklist's lo
 // one inter-process primitive (iss-129), the one `abcd decide` and the memory
 // store take, never a lock of this package's own.
 //
-// WHY keep it: when checklist.json fails and the last good copy reads, the
-// write builds on that copy and replaces checklist.json, and whatever
-// checklist.json held past it (a newer abcd's items, a write cut off before
-// its last-good rename) would go with no trace (iss-2612210147010741). So
-// before the replacing rename the file is set aside, unchanged, as
-// checklist.unreadable-<UTC stamp>.json beside it (keepUnreadable), never
-// over a name already there; a file that cannot be set aside refuses the
-// write.
-func UpdateKept(repoRoot string, change func(Result) (Checklist, error)) (string, error) {
+// WHY keep it: when the list fails and the last good copy reads, the write
+// builds on that copy and replaces the list, and whatever the list held past it
+// (a newer abcd's items, a write cut off before its last-good rename) would go
+// with no trace (iss-2612210147010741). So before the replacing rename the file
+// is set aside, unchanged, as checklist.unreadable-<UTC stamp>.json beside it
+// (keepUnreadable), never over a name already there; a file that cannot be set
+// aside refuses the write.
+func UpdateKept(repoRoot string, change func(Result) (Checklist, error), beside ...*Beside) (string, error) {
 	root, err := os.OpenRoot(repoRoot)
 	if err != nil {
 		return "", fmt.Errorf("checklist: opening the checkout to write: %w", err)
@@ -817,18 +832,24 @@ func UpdateKept(repoRoot string, change func(Result) (Checklist, error)) (string
 	} else if err := trackedTips(tracked); err != nil {
 		return "", err
 	} else if len(tracked) > 0 {
-		return "", ErrTracked
+		return "", trackedError(tracked)
 	}
 	ran := false
 	kept := ""
+	out := &Beside{}
+	if len(beside) > 0 && beside[0] != nil {
+		out = beside[0]
+	}
 	err = fsutil.WithFileLockIn(root, LockRelPath, lockTimeout, func() error {
 		ran = true
 		// A checklist the reader refuses for its mode or owner is not
 		// changed: a new list written over it would hide what it holds, and
 		// on a filesystem that does not keep the mode the next read would
 		// refuse the new one too.
-		if why := fileGate(root, FileRelPath); why != "" {
-			return &NotKeptError{Clause: why}
+		for _, rel := range []string{FileRelPath, OldFileRelPath} {
+			if why := fileGate(root, rel); why != "" {
+				return &NotKeptError{Clause: why, File: rel}
+			}
 		}
 		res := Read(repoRoot)
 		// The items of this answer hold no commit, the ones only the list
@@ -837,13 +858,21 @@ func UpdateKept(repoRoot string, change func(Result) (Checklist, error)) (string
 		if res.TipsPassedOver {
 			return &DroppedHeadsError{Why: res.tipsWhy}
 		}
+		// A read that stopped before it looked at the files saw none.
+		seen := res.read
+		if seen == nil {
+			seen = &lists{old: source{why: absent}, live: source{why: absent}, mirror: source{why: absent}}
+		}
 		// Taken before change, which edits the items in place.
-		carried := carriedCommits(res.Checklist)
+		had, carried := itemIDs(res.Checklist), carriedCommits(res.Checklist)
 		c, err := change(res)
 		if err != nil {
 			return err
 		}
-		kept, err = writeKeeping(repoRoot, c, res.Source == FromLastGood, carried)
+		if id := lacking(c, had); id != "" {
+			return fmt.Errorf("checklist: the list to write lacks the entry %s, which this working copy's list holds; nothing was written", id)
+		}
+		kept, err = writeKeeping(repoRoot, c, out, seen, carried)
 		return err
 	})
 	// fn's own error comes back unwrapped, so only an error before fn ran is
@@ -857,50 +886,52 @@ func UpdateKept(repoRoot string, change func(Result) (Checklist, error)) (string
 	return kept, nil
 }
 
-// unreadablePrefix starts the name of a checklist.json the reader could not
-// use, set aside before a write replaced it.
+// unreadablePrefix starts the name of a list the reader could not use, set
+// aside before a write replaced it.
 const unreadablePrefix = "checklist.unreadable-"
 
 // writtenError marks a refusal raised after the write changed a file or set
-// checklist.json aside, so a front door does not say nothing was written.
+// one aside, so a front door does not say nothing was written.
 type writtenError struct{ err error }
 
 func (e *writtenError) Error() string { return e.err.Error() }
 func (e *writtenError) Unwrap() error { return e.err }
 
 // Wrote reports whether err was raised after the write had changed a
-// checklist file or set checklist.json aside.
+// checklist file or set one aside.
 func Wrote(err error) bool {
 	var w *writtenError
 	return errors.As(err, &w)
 }
 
-// keepUnreadable sets the checklist.json the reader could not use aside as
+// keepUnreadable sets from, a list the reader could not use, aside as
 // checklist.unreadable-<UTC stamp>.json beside it and answers the new name's
-// repo-relative path. An absent checklist.json, or one that is not a regular
+// repo-relative path. An absent file, or one that is not a regular
 // file, holds no list the write would destroy (a rename over a link replaces
-// the link, not its target), so nothing is set aside and "" is answered.
+// the link, not its target), so nothing is set aside and "" is answered. At
+// the old name a link or another such thing is set aside too: the write
+// removes it to make the folder, and abcd never put it there.
 //
 // WHY a hard link and an unlink rather than a copy: the write replaces
-// checklist.json anyway, and moving the name keeps the exact bytes, needs no
+// the file anyway, and moving the name keeps the exact bytes, needs no
 // disk space for a second copy, cannot leave a truncated file when the disk
 // is full, never opens the file (so a FIFO cannot hold the lock and a file
-// past the read cap is not read), and is safe to retry: once checklist.json
+// past the read cap is not read), and is safe to retry: once the file
 // is gone, a write that failed after it finds only the last good copy and
 // sets nothing aside again. The link, not a rename, is what creates the new
 // name: it fails on a name already there, a planted file or link included,
 // where a rename would replace it. Should the process die between the link
-// and the unlink, checklist.json is left with two names and nothing is lost;
-// the next write refuses it as a hard link and says how to clear that.
-func keepUnreadable(root *os.Root, now time.Time) (string, error) {
-	fi, err := root.Lstat(FileRelPath)
+// and the unlink, the file is left with two names and nothing is lost; the
+// next write refuses it as a hard link and says how to clear that.
+func keepUnreadable(root *os.Root, from string, now time.Time) (string, error) {
+	fi, err := root.Lstat(from)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("checklist: setting the unreadable %s aside: %w", FileRelPath, err)
+		return "", fmt.Errorf("checklist: setting the unreadable %s aside: %w", from, err)
 	}
-	if !fi.Mode().IsRegular() {
+	if fi.IsDir() || (!fi.Mode().IsRegular() && from != OldFileRelPath) {
 		return "", nil
 	}
 	stamp := now.UTC().Format("20060102T150405Z")
@@ -910,27 +941,27 @@ func keepUnreadable(root *os.Root, now time.Time) (string, error) {
 			name += fmt.Sprintf("-%d", n)
 		}
 		rel := TierRelPath + "/" + name + ".json"
-		err := root.Link(FileRelPath, rel)
+		err := root.Link(from, rel)
 		if errors.Is(err, fs.ErrExist) {
 			continue
 		}
 		if err != nil {
 			return "", fmt.Errorf("checklist: %s could not be set aside before the write replaced it, so nothing was written: %w; "+
 				"this account must be able to add a name in %s/ (chmod u+w on it, on a filesystem that keeps hard links), then add again",
-				FileRelPath, err, TierRelPath)
+				from, err, TierRelPath)
 		}
-		if err := root.Remove(FileRelPath); err != nil {
-			// Take the new name back, so checklist.json is left with the one
+		if err := root.Remove(from); err != nil {
+			// Take the new name back, so the file is left with the one
 			// name it had and the next read judges it as before.
 			if uerr := root.Remove(rel); uerr != nil {
 				return "", fmt.Errorf("checklist: %s was linked as %s but neither name could be removed, so nothing was written: %w; "+
-					"the two names hold one file, so remove %s and add again", FileRelPath, rel, err, rel)
+					"the two names hold one file, so remove %s and add again", from, rel, err, rel)
 			}
 			return "", fmt.Errorf("checklist: %s could not be set aside before the write replaced it, so nothing was written: %w; "+
 				"this account must be able to remove a name in %s/ (chmod u+w on it), then add again",
-				FileRelPath, err, TierRelPath)
+				from, err, TierRelPath)
 		}
 		return rel, nil
 	}
-	return "", fmt.Errorf("checklist: setting the unreadable %s aside: every name for this second is taken", FileRelPath)
+	return "", fmt.Errorf("checklist: setting the unreadable %s aside: every name for this second is taken", from)
 }

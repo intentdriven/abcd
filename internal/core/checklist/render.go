@@ -3,6 +3,7 @@ package checklist
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 // render.go — the injection text (spc-2610230805429429 step 3, "Re-injection"):
@@ -13,8 +14,8 @@ import (
 const renderIntro = "This working copy's checklist (`abcd checklist` lists every field):"
 
 // Render is the checklist as the text a session's context is given, within
-// budget bytes: the reader's reason first when it did not read checklist.json
-// clean, then the open items (working, waiting), then the done and dropped
+// budget bytes: the reader's reason first when it did not read the list clean,
+// or read two files as one, then the open items (working, waiting), then the done and dropped
 // ones, each group newest first, one line an item.
 //
 // "Newest" is file order read backwards: an item carries no time of its own,
@@ -23,10 +24,12 @@ const renderIntro = "This working copy's checklist (`abcd checklist` lists every
 // Over budget, the render keeps the reason and the newest open items, drops
 // the rest from the end (the closed items before any open one), and ends with
 // a line saying how many it left out and that `abcd checklist` shows them all.
-// The budget is in bytes, which never undercounts a host that measures in
-// characters. An empty list that does not fit renders as the reason alone. When
-// not even the reason fits, the render is empty; a FromNothing result renders
-// as the reason line alone.
+// Each item is shown or counted: where the reason leaves no room for the
+// count, the reason is cut, and then left out, before the count is. The render
+// is empty only where not even the count fits. The budget is in bytes, which
+// never undercounts a host that measures in characters. An empty list that does
+// not fit renders as the reason alone, or as nothing; a FromNothing result
+// renders as the reason line alone.
 //
 // Every field the reader passed is one line with no control character
 // (Validate), so each prints as it stands.
@@ -35,7 +38,7 @@ const renderIntro = "This working copy's checklist (`abcd checklist` lists every
 // shown, TipsPassedOverLine stands before the items.
 func Render(res Result, budget int) string {
 	var head []string
-	if res.Source != FromFile {
+	if res.Source != FromFile || res.Warn {
 		head = append(head, res.Reason)
 	}
 	if res.Source == FromNothing {
@@ -102,8 +105,58 @@ func Render(res Result, budget int) string {
 		}
 		return strings.Join(lines, "\n") + "\n"
 	}
-	// Not even the head and the count fit: the reason alone, or nothing.
-	return fit(budget, head[:len(head)-1])
+	// Not even the head and the count fit. The count is kept whatever else is
+	// said: the intro goes, then the reason is cut to what the count leaves,
+	// and where that is next to nothing it goes too.
+	count := omission(len(ordered))
+	if len(head) > 1 {
+		reason := head[0]
+		if room := budget - len(count) - 2; len(reason) > room {
+			reason = ""
+			if room >= minReason {
+				reason = cut(head[0], room)
+			}
+		}
+		if reason != "" {
+			return reason + "\n" + count + "\n"
+		}
+	}
+	return fit(budget, []string{count})
+}
+
+// minReason is the fewest bytes of a reason worth printing cut.
+const minReason = 24
+
+// cut is s shortened to at most n bytes, between characters, its end marked.
+func cut(s string, n int) string {
+	const more = "..."
+	n -= len(more)
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + more
+}
+
+// RenderWith is Render with line, which ends in a line break, after it, where
+// that takes nothing but done and dropped items from what Render alone says:
+// no open item, not the count of those left out, and not the reason. placed
+// says whether the line is in the text.
+func RenderWith(res Result, budget int, line string) (text string, placed bool) {
+	text = Render(res, budget)
+	if len(text)+len(line) <= budget {
+		return text + line, true
+	}
+	with := Render(res, budget-len(line))
+	if with == "" || openLines(with) != openLines(text) ||
+		(strings.Contains(text, res.Reason) && !strings.Contains(with, res.Reason)) {
+		return text, false
+	}
+	return with + line, true
+}
+
+// openLines is how many open items a render shows.
+func openLines(text string) int {
+	return strings.Count(text, "\n- ["+string(Working)+"] ") + strings.Count(text, "\n- ["+string(Waiting)+"] ")
 }
 
 // itemLine is one item's line: its state, id and title, and what it waits on.

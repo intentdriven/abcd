@@ -3,6 +3,7 @@ package checklist
 import (
 	"context"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -31,9 +32,16 @@ func SwapOwnerForTest(fn func(os.FileInfo) (uint32, error)) (restore func()) {
 // SwapGitForTest substitutes the git runner the tracked check uses, so a git
 // that fails inside a checkout can be provoked, and returns the restore.
 func SwapGitForTest(fn func(string, ...string) (string, error)) (restore func()) {
-	was := gitRun
+	wasRun, wasList := gitRun, gitList
 	gitRun = func(_ context.Context, root string, args ...string) (string, error) { return fn(root, args...) }
-	return func() { gitRun = was }
+	gitList = func(_ context.Context, root string) ([]string, error) {
+		out, err := fn(root, "ls-files", "-z")
+		if err != nil {
+			return nil, err
+		}
+		return strings.Split(out, "\x00"), nil
+	}
+	return func() { gitRun, gitList = wasRun, wasList }
 }
 
 // SetAfterDroppedHeadsForTest substitutes what a write runs between the drop
@@ -69,8 +77,16 @@ func KeepUnreadableForTest(repoRoot string, now time.Time) (string, error) {
 		return "", err
 	}
 	defer root.Close()
-	return keepUnreadable(root, now)
+	return keepUnreadable(root, FileRelPath, now)
 }
 
 // Decode is decode, for the schema tests.
 var Decode = decode
+
+// SwapSameNameForTest stands in a volume of either kind for the one under the
+// test, by its answer for two spellings, and returns the restore.
+func SwapSameNameForTest(same func(spelling, name string) bool) (restore func()) {
+	was := sameName
+	sameName = func(_, _, _, spelling, name string) bool { return same(spelling, name) }
+	return func() { sameName = was }
+}

@@ -10,7 +10,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/checklist"
 )
 
-// not_kept_test.go — the refusal for a checklist.json the reader refuses for
+// not_kept_test.go — the refusal for a list the reader refuses for
 // its mode, its owner or a second name names that cause and the one step
 // that clears it, and never says to delete the list (iss-2612210147010741).
 
@@ -46,7 +46,7 @@ func TestTheNotKeptRefusalNamesItsCauseAndRemedy(t *testing.T) {
 					t.Skipf("no hard link here: %v", err)
 				}
 			},
-			want: []string{"has another name as well", "chmod changes nothing", "rename that over checklist.json", "remove the other name"},
+			want: []string{"has another name as well", "chmod changes nothing", "rename that over checklist.live.json", "remove the other name"},
 			deny: []string{"chmod 600", "chown"},
 		},
 	} {
@@ -71,11 +71,11 @@ func TestTheNotKeptRefusalNamesItsCauseAndRemedy(t *testing.T) {
 					t.Errorf("the refusal says %q, a remedy for another cause:\n%s", d, msg)
 				}
 			}
-			if strings.Contains(msg, "remove checklist.json") {
+			if strings.Contains(msg, "remove checklist.") {
 				t.Errorf("the refusal says to remove the list:\n%s", msg)
 			}
 			if got := readFile(t, p); string(got) != string(before) {
-				t.Errorf("a refused write changed checklist.json")
+				t.Errorf("a refused write changed the list")
 			}
 		})
 	}

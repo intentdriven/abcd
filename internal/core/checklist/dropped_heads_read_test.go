@@ -39,7 +39,7 @@ func TestABranchAlreadyNamedWithNoTipCountsAsOwedUntilDroppedAgain(t *testing.T)
 			}
 		}},
 		{"after a drop by v0.19.0, which records none", func(t *testing.T, root string) {
-			plant(t, abs(root, checklist.FileRelPath), marshal(t, droppedList(checklist.Dropped, "")))
+			plant(t, abs(root, checklist.OldFileRelPath), marshal(t, droppedList(checklist.Dropped, "")))
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -66,7 +66,7 @@ func TestABranchAlreadyNamedWithNoTipCountsAsOwedUntilDroppedAgain(t *testing.T)
 // read, and it reads that name alone.
 func TestABranchNewlyNamedOnADroppedItemGetsItsPresentTip(t *testing.T) {
 	root := newRepo(t)
-	plant(t, abs(root, checklist.FileRelPath), marshal(t, droppedList(checklist.Dropped, "")))
+	plant(t, abs(root, checklist.OldFileRelPath), marshal(t, droppedList(checklist.Dropped, "")))
 	presentTip(t, tipB)
 	if err := checklist.Update(root, asSet(false, "branch:feat/held", "branch:feat/new")); err != nil {
 		t.Fatal(err)

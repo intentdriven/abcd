@@ -13,12 +13,40 @@ Before you fill in an input for this command, run `"${CLAUDE_PLUGIN_ROOT}/abcd" 
 <!-- /generated -->
 
 The working copy's checklist: what this session is working on, what it waits
-on and what it has promised. It lives in `.abcd/.work.local/checklist.json`,
-one file per working copy, so a resumed or a fresh session in the same copy
-reads the same list, and every session start, after a compaction too, adds it
-back to the session's context. Keep it current
-as you work, through these verbs only: the file is checked when it is read,
-and a hand edit the reader cannot vouch for is passed over.
+on and what it has promised. It lives in
+`.abcd/.work.local/checklist.live.json`, one list per working copy, so a
+resumed or a fresh session in the same copy reads the same list, and every
+session start, after a compaction too, adds it back to the session's context.
+Keep it current as you work, through these verbs only: the file is checked when
+it is read, and a hand edit the reader cannot vouch for is passed over.
+
+## An earlier abcd beside this one
+
+An earlier abcd knows the list as `.abcd/.work.local/checklist.json`, and one
+that could not read it wrote a new list over it and over its copy. That name is
+therefore a folder, holding one note: an earlier abcd reads the last good copy
+and its `add` and `set` fail, leaving every file as it was. Leave the folder
+where it is, and update the earlier copy of abcd (`abcd update`).
+
+The first write moves a list still at `checklist.json` to the new name and
+makes the folder (a link or other non-file found there is set aside and named), and so does a session start where every file passes the
+reader's checks. Where the folder was taken away and an earlier abcd wrote
+there, the next read shows the entries of both files. The next write, or a
+session start where every file passes, puts the folder back (a start that
+leaves the old name open over a file it could not take says so, naming the
+file); where the two held
+one entry differently, the version written later is kept in the list, the other
+file is copied beside it as `checklist.kept-<UTC stamp>.json`, and the notice
+or a line at the session start names the entries (five by id, the rest as a
+count), or that line is on stderr where the context has no room for it beside
+the open items. A write that fails or is stopped part way loses none of this:
+the entries and the copy are recorded in
+`.abcd/.work.local/checklist.untold.json`, and each read's `reason` ends by
+naming them until a write's notice or a session start has said them. Two titles
+under one id are
+two entries, the second under the id with `-2`, or the next number that none
+of the files uses. A title only the last good copy holds under an id the list
+uses for another is not merged in; the copy is kept beside and named.
 
 The tips a drop records are kept beside the list, in
 `.abcd/.work.local/checklist.dropped-heads.json`, and never in the list, which an
@@ -33,11 +61,12 @@ Bare invocation is read-only. Run:
 ```
 
 The payload carries `source` (`checklist`, `last-good` or `nothing`),
-`reason` (one sentence saying which file was read and why) and `checklist`,
-absent when there is none. The reader validates and scans checklist.json;
-when it fails, it shows the last copy a checked write produced, and when both
-fail it shows nothing. Tell the user the `reason` whenever `source` is not
-`checklist`.
+`reason` (which files were read, which were passed over, why, and what puts
+each right) and `checklist`, absent when there is none. The reader validates
+and scans each file; when the list fails, it shows the last copy a checked
+write produced, and when both fail it shows nothing. Tell the user the
+`reason` whenever `source` is not `checklist`, or it says a file was passed
+over or two were read as one.
 
 In a terminal, bare `abcd checklist` counts the open and closed items by
 state and names, by id, the items whose next look has passed and the oldest
@@ -111,8 +140,7 @@ is the `text` field.
 
 Every write validates the whole checklist against its schema and scans every
 field for secrets before anything is written. A refusal names the field and
-the rule or the pattern kind, never the value, exits 2, and leaves both files
-as they were. Never paste a credential into the checklist. The schema can
+the rule or the pattern kind, never the value, exits 2, and writes no change. Never paste a credential into the checklist. The schema can
 name one an item needs by its kind, scope and expiry only, but no verb writes
 that field yet: it is schema-only until one does (dcn-2611281556487425). An
 unknown id, an unknown state, a reference that is not `branch:<name>`,
@@ -120,11 +148,14 @@ unknown id, an unknown state, a reference that is not `branch:<name>`,
 `--promise` without `=>`, no local tier and no checkout are refused the same
 way. So is a working copy in a fenced launch, whose list is neither shown nor
 changed from outside it until the launch ends, because abcd starts no git
-there to ask whether the list is tracked. Relay the refusal to the user as it
-is.
+there to ask whether the list is tracked. Where the list could not be read,
+`show` and `set` say so, with the reason, rather than that there is no such
+item; where it was read but a file was passed over, they say that the file may
+hold the item, with the reason. Relay the refusal to the user as it is.
 
 Write the checklist only through these verbs. The host's own file tools are
-refused `checklist.json` and `checklist.last-good.json`, and the refusal names
+refused `checklist.live.json`, `checklist.last-good.json`, `checklist.json` and
+`checklist.untold.json`, and the refusal names
 the verb to run instead; a path beginning with `~/` is judged with the home
 directory in its place too. They are also refused a path the guard cannot finish
 reading, since it cannot tell whether the write reaches the checklist: a path,
@@ -180,26 +211,39 @@ message saying what was not read, and leaves no note. A stop that runs out of
 time at the list's own read says so in one line on stderr, adds no block for
 the list and leaves no note. Run the bare verb to see the list then.
 
-A write starts from what the reader returns: when checklist.json fails its
-checks it builds on the last good copy, first setting the checklist.json it
-replaces aside, unchanged, as `checklist.unreadable-<UTC stamp>.json` (the same
-file under a new name, never over a name already there), and says both (on
-stderr, or as `notice` with `--json`); relay that line too. When the reader
-passed checklist.json over because it carries a secret, the file set aside
-still holds it, and the notice says reading and removing it are the person's
-to do. When checklist.json cannot be set aside, the write is refused and
-nothing is written; the refusal says what this account needs. A refusal for
+A write starts from what the reader returns: when the list fails its
+checks it builds on the last good copy, first setting the file it replaces
+aside, unchanged, as `checklist.unreadable-<UTC stamp>.json` (the same file
+under a new name, never over a name already there), and says both (on stderr,
+or as `notice` with `--json`); relay that line too. Where the list reads
+but the last good copy does not pass, the copy is set aside in the same way
+before a new one is written, and until then the read names it. When the reader passed a
+file over because it carries a secret, the file set aside still holds it, and
+the notice names that file and says reading and removing it are the person's to
+do. The files are
+judged once more just before the change touches them: where one was altered
+since the read, or could not be read then and now holds an entry the change
+lacks, the change is refused at exit 2 with every file left as it is, so run it
+again. A folder where the
+list or its last good copy goes refuses the change before anything is written,
+and the refusal says to move that folder away. When a file
+cannot be set aside, or the folder at `checklist.json` cannot be made, the
+change is not written and the refusal says what this account needs. A change
+refused while the list is still being moved off its old name leaves every file
+as it was; where putting the files back fails too, the refusal names what is at
+each name and what to do, so relay it whole. A refusal for
 the file's mode, owner or a second name names which, with its own remedy
 (chmod 600, the owning account's chown, or a fresh copy renamed over it), and
 never says to delete the list. A new list starts only where no checklist file
-exists. When a checklist file exists and neither it nor the last good copy can
-be read, `add` and `set` refuse at exit 2 (`checklist/unreadable`), change
+exists, the folder aside. When a checklist file exists and no list, nor the
+last good copy, can be read, `add` and `set` refuse at exit 2 (`checklist/unreadable`), change
 nothing, and carry the reader's reason. A field a newer abcd wrote is one cause;
 a secret scanner that cannot run, a matched secret, a hard link and a git that
 did not answer are others. Relay the reason, which `abcd checklist --json` also
 shows, and help fix what it names; suggest updating abcd if a newer one wrote
-the files. Moving the two files aside comes last, and only as the person's
-deliberate choice to start a new list.
+the files. Moving the files the reason names aside comes last, and only as the
+person's deliberate choice to start a new list; the folder at `checklist.json`
+stays.
 
 The drop tips' file passes the list's checks. One that fails them is passed
 over: the list still reads, no tip holds, one the list itself still carries

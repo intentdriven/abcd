@@ -95,12 +95,16 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 // trackedClause is a reader's clause for a file git's index holds.
-const trackedClause = "is tracked by git, so it came with the checkout rather than from a checked write in it"
+const trackedClause = "is tracked by git" + cameWithCheckout
 
-// trackedTips is a write's refusal where git tracks the tips' file and neither
-// list file. It names that file, which the list's own refusal would not.
-func trackedTips(tracked map[string]bool) error {
-	if len(tracked) == 1 && tracked[DroppedHeadsRelPath] {
+// cameWithCheckout ends the reader's clause for a file git's index holds.
+const cameWithCheckout = ", so it came with the checkout rather than from a checked write in it"
+
+// trackedTips is a write's refusal where the tips' file is the one file git
+// tracks, under its own path. It names that path, which the list's own refusal
+// would not; an entry spelt another way is named by that refusal.
+func trackedTips(tracked map[string][]string) error {
+	if entries := tracked[DroppedHeadsRelPath]; len(tracked) == 1 && len(entries) > 0 && !respelt(DroppedHeadsRelPath, entries) {
 		return &DroppedHeadsError{Why: trackedClause}
 	}
 	return nil
@@ -119,11 +123,11 @@ func trackedTips(tracked map[string]bool) error {
 // Both files share one scanner, and once an augmenter run has errored it vouches
 // for no further text: trouble met on the tips first would turn a good list into
 // one that cannot be checked.
-func readDroppedHeads(root *os.Root, sc *scanner.Scanner, scanErr error, tracked bool) func(res *Result) {
+func readDroppedHeads(root *os.Root, sc *scanner.Scanner, scanErr error, tracked string) func(res *Result) {
 	var tips map[string]map[string]string
 	var fields []field
-	why := trackedClause
-	if !tracked {
+	why := tracked
+	if why == "" {
 		tips, fields, _, why = readHeads(root)
 	}
 	betweenReads()

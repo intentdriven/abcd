@@ -1226,8 +1226,10 @@ Count this working copy's checklist items by state, rows with --list: Writes not
 **Usage:** `abcd checklist [flags]`
 
 The working copy's checklist: what the session is working on, what it waits on
-and what it has promised, kept in .abcd/.work.local/checklist.json so it
-survives compaction and crashes. One file per working copy.
+and what it has promised, kept in .abcd/.work.local/checklist.live.json so it
+survives compaction and crashes. One list per working copy. An earlier abcd
+knows the list as checklist.json beside it, where a folder keeps it from
+writing over the list; a list such a release wrote there is read too.
 
 Bare `abcd checklist` counts the items by state and names the few whose next
 look has passed or that have been working longest; --list lists every item,
@@ -1262,7 +1264,7 @@ abcd checklist
 
 #### `abcd checklist add`
 
-Add an item under a new stable id: Writes checklist.json, its last-good copy and checklist.dropped-heads.json; refuses a schema violation or a secret.
+Add one item to the checklist under a new stable id: Writes the list, its last-good copy and checklist.dropped-heads.json; refuses a schema violation or a secret, naming the field.
 
 **Usage:** `abcd checklist add "<title>" [flags]`
 
@@ -1309,7 +1311,7 @@ abcd checklist render
 
 #### `abcd checklist set`
 
-Change an item's state or owner refs by its id: Writes checklist.json, its last-good copy and checklist.dropped-heads.json; refuses an unknown id, state or ref.
+Change one checklist item's state or owner refs by its id: Writes the list, its last-good copy and checklist.dropped-heads.json; refuses an unknown id, state or ref.
 
 **Usage:** `abcd checklist set <id> [--state <state>] [--owner-ref <ref>]... [--clear-owner-refs] [flags]`
 

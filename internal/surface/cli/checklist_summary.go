@@ -24,14 +24,18 @@ const checklistNoteworthy = 3
 
 // checklistWarnings is the reader's notice as a short warning, with the
 // command whose payload carries its reason in full: a file read that was not
-// clean (the last good copy shown, or nothing to show for a reason other than
-// a checklist never written).
+// clean (the last good copy shown, nothing to show for a reason other than a
+// checklist never written, or a file merged or passed over).
 func checklistWarnings(res checklist.Result) []summary.Warning {
 	switch {
 	case res.Source == checklist.FromLastGood:
 		return []summary.Warning{{Text: "Showing the last good copy", Sub: "abcd checklist --json"}}
 	case res.Source == checklist.FromNothing && !checklistNeverWritten(res):
 		return []summary.Warning{{Text: "No checklist to show", Sub: "abcd checklist --json"}}
+	case res.Untold.Differed() != "":
+		return []summary.Warning{{Text: "Two checklist files differed", Sub: "abcd checklist --json"}}
+	case res.Warn:
+		return []summary.Warning{{Text: "A checklist file was merged or passed over", Sub: "abcd checklist --json"}}
 	}
 	return nil
 }

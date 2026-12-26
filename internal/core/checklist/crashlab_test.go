@@ -64,7 +64,8 @@ const (
 )
 
 // crashVersion is version n of the writer's checklist. Its size changes with
-// n, so a file torn at any length could not pass for a whole version.
+// n, so a file torn at any length could not pass for a whole version. Every
+// version holds the same ids, since no write drops an entry.
 func crashVersion(n int) checklist.Checklist {
 	c := checklist.Checklist{
 		Schema:    checklist.Schema,
@@ -72,10 +73,10 @@ func crashVersion(n int) checklist.Checklist {
 		UpdatedBy: fmt.Sprintf("crash-lab-%d", n),
 	}
 	states := checklist.States()
-	for k := range 20 + n%60 {
+	for k := range 50 {
 		c.Items = append(c.Items, checklist.Item{
-			ID:    fmt.Sprintf("v%d-item-%d", n, k),
-			Title: fmt.Sprintf("Version %d, item %d: %s", n, k, strings.Repeat("padding ", 15)),
+			ID:    fmt.Sprintf("item-%d", k),
+			Title: fmt.Sprintf("Version %d, item %d: %s", n, k, strings.Repeat("padding ", 5+n%15)),
 			State: states[k%len(states)],
 		})
 	}

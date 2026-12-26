@@ -54,7 +54,7 @@ func TestChecklistUnreadableExplainsTheTipsFileApartFromTheList(t *testing.T) {
 	for _, want := range []string{
 		"If the list cannot be read",
 		"If only the drop tips",
-		"leave checklist.json and checklist.last-good.json where they are",
+		"leave the list and checklist.last-good.json where they are",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the explanation does not say %q:\n%s", want, e.Explanation)
