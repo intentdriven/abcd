@@ -6,10 +6,8 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"slices"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
@@ -30,22 +28,14 @@ import (
 // included, and a write refuses it rather than replace it. A write checks what
 // it encoded as a read would before it writes a byte.
 //
-// Since a write saves the tips first, removal follows a single rule: keepNamed
-// lets an entry go only if the saved list a write starts from no longer has
-// the branch, however capitalised, on that item as a dropped one. Whether the
-// item leaves dropped or lets the branch go, a writer killed before the list
-// lands leaves the drop holding the file's tip, never a later one the list
-// carries. The next write removes the entry, as it removes one an older
-// release's write left behind. One entry is removed at once. When a drop knows
-// the branch only by a new spelling, that spelling's tip replaces the old
-// entry, since one JSON object cannot carry both; if the writer dies before
-// saving the list, the old spelling is left owed.
-//
-// Removing an entry is ordinary only where the write starts from checklist.json
-// and that list holds the item. A list that has been displaced may be restored
-// later and would want its commits again. A write that would lose one in any
-// less ordinary way therefore copies the tips' file next to itself beforehand
-// (keepTips) and reports the copy's name to the caller.
+// No write takes an entry out. A read honours one only on a dropped item that
+// names the branch, so an entry that has stopped applying retires nothing, and a
+// list that returns, put back by hand or written from an older copy, finds its
+// commits. An item dropped again has each commit read anew; where a branch
+// cannot be found then, the earlier commit stands. One entry does give way:
+// when a drop knows the branch only by a new spelling, that spelling's commit
+// takes the old entry's place, since one JSON object cannot carry both, and if
+// the writer dies before saving the list, the old spelling is left owed.
 //
 // Two spellings of one branch are one branch where case does not count, so a
 // read passes over the list's tip for a name the file holds under another
@@ -124,7 +114,7 @@ func readDroppedHeads(root *os.Root, sc *scanner.Scanner, scanErr error, tracked
 	var tips map[string]map[string]string
 	why := trackedClause
 	if !tracked {
-		tips, why = loadHeads(root, sc, scanErr)
+		tips, _, why = loadHeads(root, sc, scanErr)
 	}
 	betweenReads()
 	return func(res *Result) { joinRead(tips, why, res) }
@@ -156,10 +146,10 @@ func joinRead(tips map[string]map[string]string, why string, res *Result) {
 // planDroppedHeads is the write's side of the tips' file, run before any byte
 // is written: it answers c with no tip in it, as the list is saved, and a save
 // for the tips. The save answers how to take itself back (unsaveTips), nil when
-// it wrote nothing. from is the list the write starts from, whose dropped items'
-// tips stay (keepNamed). It refuses over a file the reader cannot use, and a
-// file the reader would refuse.
-func planDroppedHeads(root *os.Root, sc *scanner.Scanner, c Checklist, from savedList) (Checklist, func() (func() error, error), error) {
+// it wrote nothing. carried is the commits the items of the list the write
+// starts from held (carriedCommits). It refuses over a file the reader cannot
+// use, and a file the reader would refuse.
+func planDroppedHeads(root *os.Root, sc *scanner.Scanner, c Checklist, carried map[string]map[string]string) (Checklist, func() (func() error, error), error) {
 	// A tips' file the reader cannot use is never replaced: what it holds, a
 	// newer abcd's fields among it, would go with no trace.
 	present := headsPresent(root)
@@ -167,15 +157,12 @@ func planDroppedHeads(root *os.Root, sc *scanner.Scanner, c Checklist, from save
 	var was []byte
 	if present {
 		var why string
-		if old, why = loadHeads(root, sc, nil); why != "" && why != absent {
-			return Checklist{}, nil, &DroppedHeadsError{Why: why}
-		}
-		if was, why = readKept(root, DroppedHeadsRelPath); why != "" && why != absent {
+		if old, was, why = loadHeads(root, sc, nil); why != "" && why != absent {
 			return Checklist{}, nil, &DroppedHeadsError{Why: why}
 		}
 	}
 	list, tips := partHeads(c)
-	keepNamed(tips, old, from.dropped)
+	keepRecorded(tips, old, carried)
 	// The items the caller holds are left as the two files will read back, so
 	// what it answers is what is stored. list has its own items.
 	for i := range c.Items {
@@ -195,29 +182,13 @@ func planDroppedHeads(root *os.Root, sc *scanner.Scanner, c Checklist, from save
 	}
 	// The tips go to disk before the list, so a writer killed between the two
 	// never takes a tip out of the list before the file holds it.
-	kept := ""
 	undo := func() error {
 		if was == nil {
 			return root.Remove(DroppedHeadsRelPath)
 		}
-		if err := fsutil.WriteFileAtomicInRoot(root, DroppedHeadsRelPath, was, storePerm); err != nil {
-			return err
-		}
-		// The file is as it was, so its copy has nothing more to hold.
-		if kept != "" && root.Remove(kept) == nil {
-			from.tellKept("")
-		}
-		return nil
+		return fsutil.WriteFileAtomicInRoot(root, DroppedHeadsRelPath, was, storePerm)
 	}
 	save := func() (func() error, error) {
-		if was != nil && forgets(old, tips, from) {
-			name, err := keepTips(root, was, time.Now())
-			if err != nil {
-				return nil, err
-			}
-			kept = name
-			from.tellKept(kept)
-		}
 		if err := fsutil.WriteFileAtomicInRoot(root, DroppedHeadsRelPath, data, storePerm); err != nil {
 			return nil, fmt.Errorf("checklist: writing %s: %w", DroppedHeadsRelPath, err)
 		}
@@ -225,102 +196,6 @@ func planDroppedHeads(root *os.Root, sc *scanner.Scanner, c Checklist, from save
 		return undo, nil
 	}
 	return list, save, nil
-}
-
-// TipsKept is the copy of the tips' file that the write starting from r made,
-// as a path relative to the checkout, or "". UpdateKept's caller asks it of the
-// result its change was handed, once UpdateKept has returned.
-func (r Result) TipsKept() string {
-	if r.tipsKept == nil {
-		return ""
-	}
-	return *r.tipsKept
-}
-
-// savedList is what a write knows of the list it starts from, for the tips'
-// file.
-type savedList struct {
-	// dropped is the branches each dropped item names, by item id.
-	dropped map[string][]string
-	// ids is the items the list holds.
-	ids map[string]bool
-	// fromList says the write starts from checklist.json itself.
-	fromList bool
-	// kept receives the name of the copy of the tips' file the write made.
-	kept *string
-}
-
-// savedFrom is res as a write starts from it, taken before the items change.
-func savedFrom(res Result) savedList {
-	ids := map[string]bool{}
-	for _, it := range res.Checklist.Items {
-		ids[it.ID] = true
-	}
-	return savedList{dropped: droppedNames(res.Checklist), ids: ids,
-		fromList: res.Source == FromFile, kept: new(string)}
-}
-
-// tellKept records name as the copy of the tips' file.
-func (s savedList) tellKept(name string) {
-	if s.kept != nil {
-		*s.kept = name
-	}
-}
-
-// forgets says tips lacks a commit old holds, other than by an ordinary
-// removal: one from an item of the list the write starts from, that list being
-// checklist.json.
-func forgets(old map[string]map[string]string, tips droppedHeadsFile, from savedList) bool {
-	for id, heads := range old {
-		if from.fromList && from.ids[id] {
-			continue
-		}
-		for name, sha := range heads {
-			held := false
-			for other, now := range tips.Items[id] {
-				held = held || now == sha && strings.EqualFold(other, name)
-			}
-			if !held {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// keepTips writes data, the tips' file as it stands, beside it under a name no
-// file holds, and answers that name. A write it cannot do this for writes
-// nothing.
-func keepTips(root *os.Root, data []byte, now time.Time) (string, error) {
-	stem := TierRelPath + "/checklist.dropped-heads.replaced-" + now.UTC().Format("20060102T150405Z")
-	var err error
-	for n := 1; n <= 100; n++ {
-		name := stem + ".json"
-		if n > 1 {
-			name = fmt.Sprintf("%s-%d.json", stem, n)
-		}
-		var f *os.File
-		f, err = root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, storePerm)
-		if errors.Is(err, fs.ErrExist) {
-			continue
-		}
-		if err != nil {
-			break
-		}
-		_, err = f.Write(data)
-		if err == nil {
-			err = fsutil.Flush(f)
-		}
-		if cerr := f.Close(); err == nil {
-			err = cerr
-		}
-		if err == nil {
-			return name, nil
-		}
-		_ = root.Remove(name)
-		break
-	}
-	return "", fmt.Errorf("checklist: %s could not be copied before the write, so nothing was written: %w", DroppedHeadsRelPath, err)
 }
 
 // unsaveTips takes a saved tips' file back after the list's write failed with
@@ -339,20 +214,21 @@ func unsaveTips(undo func() error, cause error) (changed bool, err error) {
 
 // loadHeads reads the tips' file as load reads the list: the same file gate,
 // strict decode, schema and secret scan. why is "" for a file that passed,
-// absent for none, and otherwise the clause that follows the file's name.
-func loadHeads(root *os.Root, sc *scanner.Scanner, scanErr error) (map[string]map[string]string, string) {
+// absent for none, and otherwise the clause that follows the file's name. It
+// answers the bytes it checked as well, which a write puts back if it must.
+func loadHeads(root *os.Root, sc *scanner.Scanner, scanErr error) (map[string]map[string]string, []byte, string) {
 	data, why := readKept(root, DroppedHeadsRelPath)
 	if why != "" {
-		return nil, why
+		return nil, nil, why
 	}
 	tips, fields, why := decodeHeads(data)
 	if why != "" {
-		return nil, why
+		return nil, nil, why
 	}
 	if clause := scanClause(sc, scanErr, fields); clause != "" {
-		return nil, clause
+		return nil, nil, clause
 	}
-	return tips, ""
+	return tips, data, ""
 }
 
 // decodeHeads checks the tips' bytes as a reader must (length limit, then
@@ -423,39 +299,34 @@ func branchNames(it Item) []string {
 	return names
 }
 
-// droppedNames is the branches each dropped item of c names, by item id.
-func droppedNames(c Checklist) map[string][]string {
-	names := map[string][]string{}
+// carriedCommits is the commits the dropped items of c hold, taken before a
+// change edits the items in place.
+func carriedCommits(c Checklist) map[string]map[string]string {
+	carried := map[string]map[string]string{}
 	for _, it := range c.Items {
-		if it.State == Dropped {
-			names[it.ID] = branchNames(it)
+		if it.State == Dropped && len(it.DroppedHeads) > 0 {
+			carried[it.ID] = maps.Clone(it.DroppedHeads)
 		}
 	}
-	return names
+	return carried
 }
 
-// keepNamed puts back into tips each entry old holds for a branch the list on
-// disk names on a dropped item (onDisk), under any spelling: another release
-// may have replaced the name and written the new spelling's tip into the list,
-// and the entry is what keeps that tip from counting (joinHeads). An entry the
-// write holds a tip for, under any spelling, is not put back. A write that
-// holds a tip for another capitalisation of a listed branch can have got it
-// only from a drop, since no other change looks up a second spelling of a
-// branch the item already listed, and a read skips the list's tip wherever the
-// file has the branch. That tip therefore wins.
-func keepNamed(tips droppedHeadsFile, old map[string]map[string]string, onDisk map[string][]string) {
-	for id, names := range onDisk {
-		for name, sha := range old[id] {
-			if !slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, name) }) {
-				continue
+// keepRecorded gives tips every commit recorded before the write that it has
+// none for: first those of old, the file, then those of carried, which the list
+// held in its items. An entry whose branch tips holds under another spelling is
+// not put back.
+func keepRecorded(tips droppedHeadsFile, old, carried map[string]map[string]string) {
+	for _, recorded := range []map[string]map[string]string{old, carried} {
+		for id, heads := range recorded {
+			for name, sha := range heads {
+				if _, held := tips.Items[id][name]; held || respells(tips.Items[id], name) {
+					continue
+				}
+				if tips.Items[id] == nil {
+					tips.Items[id] = map[string]string{}
+				}
+				tips.Items[id][name] = sha
 			}
-			if _, written := tips.Items[id][name]; written || respells(tips.Items[id], name) {
-				continue
-			}
-			if tips.Items[id] == nil {
-				tips.Items[id] = map[string]string{}
-			}
-			tips.Items[id][name] = sha
 		}
 	}
 }

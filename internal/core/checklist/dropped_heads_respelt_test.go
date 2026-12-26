@@ -94,10 +94,10 @@ func TestAKilledWriteOverAnotherReleasesRespellingLeavesTheBranchOwed(t *testing
 	owed("after the kill")
 }
 
-// TestARespeltBranchKeepsItsEntryUntilNoSpellingIsNamed: the entry counts for
-// nothing under the other spelling, counts again once the recorded name is put
-// back, and goes once the list has let both go.
-func TestARespeltBranchKeepsItsEntryUntilNoSpellingIsNamed(t *testing.T) {
+// TestARespeltBranchKeepsItsEntry: the entry counts for nothing under the
+// other spelling, counts again once the recorded name is put back, and stays
+// when the list names neither.
+func TestARespeltBranchKeepsItsEntry(t *testing.T) {
 	root := newRepo(t)
 	if err := checklist.WriteForTest(root, droppedList(checklist.Dropped, tipA)); err != nil {
 		t.Fatal(err)
@@ -114,7 +114,7 @@ func TestARespeltBranchKeepsItsEntryUntilNoSpellingIsNamed(t *testing.T) {
 		{"a later write", keepAsItIs, kept, ""},
 		{"the recorded name put back", asSet(false, "branch:feat/held"), kept, tipA},
 		{"the references cleared", asSet(false), kept, ""},
-		{"the write after", keepAsItIs, map[string]map[string]string{}, ""},
+		{"the write after", keepAsItIs, kept, ""},
 	} {
 		if err := checklist.Update(root, step.change); err != nil {
 			t.Fatal(err)

@@ -342,11 +342,10 @@ func RecordDroppedHeads(ctx context.Context, repoRoot string, it *Item, refsBefo
 		}
 	}
 	// Of the names read here, those that differ only in case get no tip
-	// (unclashed). The file can hold one not read here, since a write keeps the
-	// entry of a branch the list on disk still names on a dropped item
-	// (keepNamed): re-dropping an item whose recorded branch has since been
-	// deleted here is such a case. The write puts that one back into the item
-	// before the verb answers (planDroppedHeads).
+	// (unclashed). The file can hold one not read here, since a write takes no
+	// entry out (keepRecorded): re-dropping an item whose recorded branch has
+	// since been deleted here is such a case. The write puts that one back into
+	// the item before the verb answers (planDroppedHeads).
 	it.DroppedHeads = unclashed(heads)
 }
 

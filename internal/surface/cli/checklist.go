@@ -347,10 +347,9 @@ func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(ro
 		i      int
 		notice string
 		secret bool
-		read   checklist.Result
 	)
 	kept, err := checklist.UpdateKept(root, func(res checklist.Result) (checklist.Checklist, error) {
-		c, notice, secret, read = res.Checklist, "", res.FileSecret, res
+		c, notice, secret = res.Checklist, "", res.FileSecret
 		switch {
 		case res.Source == checklist.FromLastGood:
 			notice = res.Reason + " The write builds on that copy."
@@ -379,11 +378,6 @@ func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(ro
 		if secret {
 			notice += " That file still holds the secret the reader found; reading it and removing it are the person's to do."
 		}
-	}
-	if copied := read.TipsKept(); copied != "" {
-		notice = strings.TrimSpace(notice + " This write took recorded commits out of the drop tips file, so the file was first kept, " +
-			"as it was, as " + copied + ". To bring them back with the list they belong to, rename that copy over " +
-			"checklist.dropped-heads.json.")
 	}
 	out := checklistItemOutput{ID: c.Items[i].ID, Item: c.Items[i], Notice: notice}
 	if !asJSON && notice != "" {

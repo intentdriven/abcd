@@ -472,10 +472,10 @@ func TestChecklistSetDroppedRecordsTheBranchTips(t *testing.T) {
 	if h := heads("--state", "working"); len(h) != 0 {
 		t.Errorf("an item set back to working keeps dropped_heads %v", h)
 	}
-	// The entry goes with the write after the one that left dropped.
+	// No later write takes the entry out.
 	mustChecklist(t, "add", "Another item")
-	if raw := onFile(headsRel); strings.Contains(raw, tip) {
-		t.Errorf("the write after leaving dropped kept the tip:\n%s", raw)
+	if raw := onFile(headsRel); !strings.Contains(raw, tip) {
+		t.Errorf("the write after leaving dropped took the entry out:\n%s", raw)
 	}
 }
 

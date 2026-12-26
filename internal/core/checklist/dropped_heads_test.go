@@ -183,10 +183,10 @@ func TestATipAlreadyInTheFileIsNeverReplacedByOneFromTheList(t *testing.T) {
 	}
 }
 
-// TestATipWhoseItemLeftDroppedIsIgnoredAndRemoved: an older release can change
-// an item's state and leave its entry behind. The list is not thrown out for
-// that, and the next write here deletes the entry.
-func TestATipWhoseItemLeftDroppedIsIgnoredAndRemoved(t *testing.T) {
+// TestATipWhoseItemLeftDroppedIsIgnored: an older release can change an item's
+// state and leave its entry behind. The list is not thrown out for that, and
+// the entry, which counts for nothing, stays through the next write.
+func TestATipWhoseItemLeftDroppedIsIgnored(t *testing.T) {
 	root := newRepo(t)
 	plant(t, abs(root, checklist.FileRelPath), marshal(t, droppedList(checklist.Done, "")))
 	plantHeads(t, root, tipA)
@@ -196,8 +196,11 @@ func TestATipWhoseItemLeftDroppedIsIgnoredAndRemoved(t *testing.T) {
 	if err := checklist.Update(root, keepAsItIs); err != nil {
 		t.Fatal(err)
 	}
-	if got := headsOnDisk(t, root); len(got) != 0 {
-		t.Errorf("the next write kept a tip that counts for nothing: %v", got)
+	if got := headsOnDisk(t, root)["superseded"]["feat/held"]; got != tipA {
+		t.Errorf("the next write left commit %q, want the entry as it was, %s", got, tipA)
+	}
+	if got := tipRead(t, root); got != "" {
+		t.Errorf("after the write an item that is not dropped reads with tip %q", got)
 	}
 	fieldFreeLists(t, root)
 }
@@ -456,10 +459,9 @@ func TestAWriterKilledBetweenTheTwoFilesNeverRetiresNorLosesByIt(t *testing.T) {
 	}
 }
 
-// TestATipLeavesTheFileOnlyOnceTheListHasLetTheBranchGo: the write that takes a
-// branch off a dropped item keeps its entry, which counts for nothing once the
-// list lands; the next write removes it.
-func TestATipLeavesTheFileOnlyOnceTheListHasLetTheBranchGo(t *testing.T) {
+// TestABranchTakenOffADroppedItemKeepsItsEntry: the entry counts for nothing
+// once the list no longer names the branch, and no later write takes it out.
+func TestABranchTakenOffADroppedItemKeepsItsEntry(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		refs []string
@@ -473,61 +475,22 @@ func TestATipLeavesTheFileOnlyOnceTheListHasLetTheBranchGo(t *testing.T) {
 				t.Fatal(err)
 			}
 			presentTip(t, tipB)
-			if err := checklist.Update(root, asSet(false, tc.refs...)); err != nil {
-				t.Fatal(err)
-			}
-			newly := map[string]string{}
-			for _, ref := range tc.refs {
-				newly[strings.TrimPrefix(ref, "branch:")] = tipB
-			}
 			want := map[string]string{"feat/held": tipA}
-			for name, sha := range newly {
-				want[name] = sha
+			for _, ref := range tc.refs {
+				want[strings.TrimPrefix(ref, "branch:")] = tipB
 			}
-			if got := headsOnDisk(t, root)["superseded"]; !reflect.DeepEqual(got, want) {
-				t.Errorf("the write that let the branch go left %v, want %v", got, want)
-			}
-			if got := checklist.Read(root).Checklist.Items[0].DroppedHeads["feat/held"]; got != "" {
-				t.Errorf("a branch the item no longer names reads with tip %q", got)
-			}
-			if err := checklist.Update(root, keepAsItIs); err != nil {
-				t.Fatal(err)
-			}
-			if got := headsOnDisk(t, root)["superseded"]; got["feat/held"] != "" || len(got) != len(newly) {
-				t.Errorf("the next write left %v, want the let-go branch's entry removed", got)
+			for _, change := range []func(checklist.Result) (checklist.Checklist, error){asSet(false, tc.refs...), keepAsItIs} {
+				if err := checklist.Update(root, change); err != nil {
+					t.Fatal(err)
+				}
+				if got := headsOnDisk(t, root)["superseded"]; !reflect.DeepEqual(got, want) {
+					t.Errorf("the tips file holds %v, want %v", got, want)
+				}
+				if got := checklist.Read(root).Checklist.Items[0].DroppedHeads["feat/held"]; got != "" {
+					t.Errorf("a branch the item no longer names reads with tip %q", got)
+				}
 			}
 		})
-	}
-}
-
-// TestATipIsRemovedByTheWriteAfterItsItemLeftDropped: an entry outlives the
-// write that changes its item's state, because that write may die before saving
-// the list, with the item still dropped. The following write deletes it.
-func TestATipIsRemovedByTheWriteAfterItsItemLeftDropped(t *testing.T) {
-	root := newRepo(t)
-	if err := checklist.WriteForTest(root, droppedList(checklist.Dropped, tipA)); err != nil {
-		t.Fatal(err)
-	}
-	// The change is made in place on what was read, as the verbs make it.
-	leave := func(res checklist.Result) (checklist.Checklist, error) {
-		res.Checklist.Items[0].State = checklist.Working
-		res.Checklist.Items[0].DroppedHeads = nil
-		return res.Checklist, nil
-	}
-	if err := checklist.Update(root, leave); err != nil {
-		t.Fatal(err)
-	}
-	if got := headsOnDisk(t, root)["superseded"]["feat/held"]; got != tipA {
-		t.Errorf("the write that left dropped holds tip %q, want it kept at %s", got, tipA)
-	}
-	if got := tipRead(t, root); got != "" {
-		t.Errorf("an item that is not dropped reads with tip %q", got)
-	}
-	if err := checklist.Update(root, keepAsItIs); err != nil {
-		t.Fatal(err)
-	}
-	if got := headsOnDisk(t, root); len(got) != 0 {
-		t.Errorf("the next write kept the tip: %v", got)
 	}
 }
 

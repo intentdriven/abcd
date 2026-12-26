@@ -168,15 +168,16 @@ func (e *SecretError) Error() string {
 // anything other than this verb, and promoting it would let an unchecked edit
 // become the copy the reader falls back to.
 func write(repoRoot string, c Checklist) error {
-	_, err := writeKeeping(repoRoot, c, false, savedList{})
+	_, err := writeKeeping(repoRoot, c, false, nil)
 	return err
 }
 
 // writeKeeping is write, setting aside first, when keep is set, the
 // checklist.json the write replaces (keepUnreadable), after every refusal and
 // before the replacing rename; it answers the name it was set aside as, or "".
-// from is the list the write starts from, for the tips' file (heads.go).
-func writeKeeping(repoRoot string, c Checklist, keep bool, from savedList) (string, error) {
+// carried is the commits the items of the list the write starts from held,
+// which the tips' file takes over (heads.go).
+func writeKeeping(repoRoot string, c Checklist, keep bool, carried map[string]map[string]string) (string, error) {
 	if err := c.Validate(); err != nil {
 		return "", err
 	}
@@ -207,7 +208,7 @@ func writeKeeping(repoRoot string, c Checklist, keep bool, from savedList) (stri
 	} else if field != "" {
 		return "", &SecretError{Field: field, Kind: kind}
 	}
-	c, saveTips, err := planDroppedHeads(root, sc, c, from)
+	c, saveTips, err := planDroppedHeads(root, sc, c, carried)
 	if err != nil {
 		return "", err
 	}
@@ -300,9 +301,6 @@ type Result struct {
 	// secret, so a write that sets it aside keeps that secret on disk and
 	// must say so.
 	FileSecret bool
-	// tipsKept is where a write that starts from this result records the copy
-	// of the tips' file it made (TipsKept).
-	tipsKept *string
 }
 
 // TipsPassedOverLine is the sentence for the terminal and the session-start
@@ -831,13 +829,12 @@ func UpdateKept(repoRoot string, change func(Result) (Checklist, error)) (string
 		}
 		res := Read(repoRoot)
 		// Taken before change, which edits the items in place.
-		from := savedFrom(res)
-		res.tipsKept = from.kept
+		carried := carriedCommits(res.Checklist)
 		c, err := change(res)
 		if err != nil {
 			return err
 		}
-		kept, err = writeKeeping(repoRoot, c, res.Source == FromLastGood, from)
+		kept, err = writeKeeping(repoRoot, c, res.Source == FromLastGood, carried)
 		return err
 	})
 	// fn's own error comes back unwrapped, so only an error before fn ran is
