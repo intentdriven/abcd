@@ -354,3 +354,34 @@ func TestRulingTextsCountsOnlyTheVerbsMark(t *testing.T) {
 		})
 	}
 }
+
+// A file whose name dates it by no day is record_schema's to report, once: this
+// rule cannot place it before or after its start.
+func TestRulingTextsLeavesAnUndatableRecordToRecordSchema(t *testing.T) {
+	body := "---\nid: dcn-12\nslug: a-ruling\ndate: " + silentDecisionDate + "\n---\n" + silentDecisionDate + " — A ruling.\n"
+	config := strings.Replace(rulingTextsRuleArmed, `{"rules": {`,
+		`{"rules": {"record_schema": {"enabled": true, "severity": "blocker", "record_stores": {"dcn": ".abcd/work/decisions"}}, `, 1)
+	for _, name := range []string{"notes.md", "dcn-12-a-ruling.md", "dcn-2612161202217130-Not_A_Slug.md"} {
+		t.Run(name, func(t *testing.T) {
+			rel := ".abcd/work/decisions/" + name
+			root := rulingTextsRepo(t, map[string]string{rel: body})
+			cfg, err := ParseConfig([]byte(config))
+			if err != nil {
+				t.Fatal(err)
+			}
+			all, err := LintAt(cfg, root, time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var rules []string
+			for _, f := range all {
+				if f.File == rel {
+					rules = append(rules, f.RuleID)
+				}
+			}
+			if len(rules) != 1 || rules[0] != "record_schema" {
+				t.Errorf("want one record_schema finding, got %v: %+v", rules, all)
+			}
+		})
+	}
+}

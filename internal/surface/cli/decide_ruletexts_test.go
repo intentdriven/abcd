@@ -290,7 +290,8 @@ func TestDecideHeldIsAskedOnlyForTheIssue(t *testing.T) {
 	root := heldRepo(t)
 	msg := refusedNothing(t, root, "usage/missing-required-flag", []string{"held for the facilitator", "--rule-issue <iss-N>", ruleTextPath},
 		heldRecording(ruleTextPath)...)
-	if strings.Contains(msg, "edit them") || strings.Contains(msg, "edit the text") {
+	// No form of the word: a held refusal has no cause to speak of editing.
+	if strings.Contains(msg, "edit") {
 		t.Errorf("a held decision is told to edit: %s", msg)
 	}
 	// Beside --json a held door is also said on stderr, so the two are read apart.
