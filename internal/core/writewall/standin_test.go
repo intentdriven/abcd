@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 func TestStandInsAreMadeOutsideTheHomeTheBackstopRefuses(t *testing.T) {
@@ -20,7 +22,7 @@ func TestStandInsAreMadeOutsideTheHomeTheBackstopRefuses(t *testing.T) {
 			t.Setenv("TMPDIR", elsewhere)
 			t.Setenv("GOTMPDIR", "")
 			t.Setenv(variable, inside)
-			outsideTheHome(t, home, func() (string, error) { return elsewhere, nil })
+			gittest.TempOutside(t, home, func() (string, error) { return elsewhere, nil })
 			made, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
 				t.Fatal(err)

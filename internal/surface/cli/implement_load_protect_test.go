@@ -407,12 +407,17 @@ func TestTheReceiptSaysHowTheRunWasProtected(t *testing.T) {
 // realWallShielded is realWallHere with the account's own home refused too.
 func realWallShielded(t *testing.T) writewall.Wall {
 	t.Helper()
-	wall := realWallHere(t)
+	return shieldedWall{wall: realWallHere(t), account: ownHome(t)}
+}
+
+// ownHome is the home the account database names for this account.
+func ownHome(t *testing.T) string {
+	t.Helper()
 	u, err := user.Current()
 	if err != nil || u.HomeDir == "" {
 		t.Fatalf("the account's home is not known, so nothing is run: %v", err)
 	}
-	return shieldedWall{wall: wall, account: u.HomeDir}
+	return u.HomeDir
 }
 
 // realWallHere skips, or fails where the run requires it, where no sandbox can
@@ -422,14 +427,51 @@ func realWallHere(t *testing.T) writewall.Wall {
 	if runtime.GOOS != "darwin" {
 		t.Skip("abcd has no write wall on " + runtime.GOOS)
 	}
-	wall := writewall.Here()
+	return startedWall(t, writewall.Here(), ownHome(t), gittest.SystemTemp)
+}
+
+// startedWall is wall once a trial shows it starts here, with the folders the
+// test is yet to make moved out of home, which the tests under it refuse whole.
+func startedWall(t *testing.T, wall writewall.Wall, home string, elsewhere func() (string, error)) writewall.Wall {
+	t.Helper()
 	if _, err := wall.Wrap(context.Background(), writewall.Protection{}, []string{"/usr/bin/true"}); err != nil {
 		if os.Getenv("ABCD_REQUIRE_REAL_WALL") == "1" {
 			t.Fatalf("this run requires the real wall and cannot start one: %v", err)
 		}
 		t.Skipf("no wall can be started here: %v", err)
 	}
+	gittest.TempOutside(t, home, elsewhere)
 	return wall
+}
+
+// TestTheCLIWallTestsMakeStandInsOutsideTheHome: a stand-in made below the home
+// those tests refuse whole would be refused with nothing listed. The wall is a
+// fake one and every folder a stand-in.
+func TestTheCLIWallTestsMakeStandInsOutsideTheHome(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, elsewhere := filepath.Join(base, "home"), filepath.Join(base, "elsewhere")
+	for _, dir := range []string{filepath.Join(home, "tmp"), elsewhere} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("TMPDIR", filepath.Join(home, "tmp"))
+	t.Setenv("GOTMPDIR", "")
+	// A subtest, since a test's folders all lie below the first one it made.
+	t.Run("under the wall", func(t *testing.T) {
+		startedWall(t, &fakeWall{}, home, func() (string, error) { return elsewhere, nil })
+		made, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(made, elsewhere+string(filepath.Separator)) {
+			t.Errorf("a test's folder is made at %s, below the home it refuses", made)
+		}
+	})
 }
 
 // TestRealWallTheGateRefusesAWriteBelowTheHome: a command the gate starts
