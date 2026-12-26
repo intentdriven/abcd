@@ -640,6 +640,11 @@ func TestTheGatePutsNothingAroundAPreflightThatGatesItself(t *testing.T) {
 		{[]string{"make", "--jobs", "4", "preflight"}, false},
 		{[]string{"make", "--jobs", "preflight"}, false},
 		{[]string{"make", "--jobs", "4", "other"}, true},
+		{[]string{"make", "-l", "4", "preflight"}, false},
+		{[]string{"make", "-kj", "4", "preflight"}, false},
+		{[]string{"make", "-sl", "2.5", "preflight"}, false},
+		{[]string{"make", "-sC", ".", "preflight"}, false},
+		{[]string{"make", "-kj", "4", "other"}, true},
 		{[]string{"make", "-C", ".", "other"}, true},
 		{[]string{"make", "-j", "4", "other"}, true},
 	} {
@@ -698,6 +703,29 @@ func TestAMakeMovedByItsOptionsIsReadWhereItRuns(t *testing.T) {
 		{[]string{"make", "-C"}, ""},
 		{[]string{"make", "-C", repo, "-f", "other.mk", "preflight"}, ""},
 		{[]string{"make", "-C", repo, "-n", "preflight"}, ""},
+		// A load limit is no goal either, and make reads short options from one
+		// word, the first that takes a word taking the rest of it or the next.
+		{[]string{"make", "-C", repo, "-l", "4", "preflight"}, "preflight"},
+		{[]string{"make", "-C", repo, "-l", ".5", "preflight"}, "preflight"},
+		{[]string{"make", "-C", repo, "-l4", "preflight"}, "preflight"},
+		{[]string{"make", "-C", repo, "-l", "preflight"}, "preflight"},
+		{[]string{"make", "-C", repo, "-kj", "4", "preflight"}, "preflight"},
+		{[]string{"make", "-C", repo, "-skj4", "preflight"}, "preflight"},
+		{[]string{"make", "-C", repo, "-kl", "2.5", "preflight"}, "preflight"},
+		{[]string{"make", "-C", repo, "--load-average", "4", "preflight"}, "preflight"},
+		{[]string{"make", "-C", repo, "--max-load", "2.5", "preflight"}, "preflight"},
+		{[]string{"make", "-C", repo, "--load-average=4", "preflight"}, "preflight"},
+		{[]string{"make", "-C", repo, "--max-load=4", "preflight"}, "preflight"},
+		{[]string{"make", "-sC", repo, "preflight"}, "preflight"},
+		{[]string{"make", "-kCrepo", "preflight"}, "preflight"},
+		{[]string{"make", "-sC"}, ""},
+		// A word make takes for a second goal, and options that are not read,
+		// bundled with ones that are.
+		{[]string{"make", "-C", repo, "-j", "2.5", "preflight"}, ""},
+		{[]string{"make", "-C", repo, "-l", "other", "preflight"}, ""},
+		{[]string{"make", "-C", repo, "-lj", "4", "preflight"}, ""},
+		{[]string{"make", "-C", repo, "-kn", "preflight"}, ""},
+		{[]string{"make", "-C", repo, "-kf", "other.mk", "preflight"}, ""},
 	} {
 		if got := selfGatedTarget(c.argv); got != c.want {
 			t.Errorf("selfGatedTarget(%q) = %q, want %q", c.argv, got, c.want)

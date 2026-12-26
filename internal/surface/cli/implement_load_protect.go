@@ -204,32 +204,42 @@ func selfGatedTarget(argv []string) string {
 // makeAsked reads the words given to make: its one goal, and the folder -C
 // moves it to ("" for none). The target is "" for more than one goal, or none,
 // and for any option but those that leave the Makefile read and its recipes run
-// as they are.
+// as they are: the directory, silence, keeping going, and a limit on jobs or
+// load.
 func makeAsked(words []string) (target, dir string) {
 	for i := 0; i < len(words); i++ {
-		word := words[i]
+		word, next := words[i], ""
+		if i+1 < len(words) {
+			next = words[i+1]
+		}
 		to, moves := "", false
 		switch {
-		case word == "--no-print-directory", word == "-s", word == "-k", strings.HasPrefix(word, "--jobs="):
-		case word == "-j", word == "--jobs":
-			// The number of jobs may stand as the next word: make takes a
-			// whole number there for the count, and any other word for a goal.
-			if i+1 < len(words) && isNumber(words[i+1]) {
+		case word == "--no-print-directory", strings.HasPrefix(word, "--jobs="),
+			strings.HasPrefix(word, "--load-average="), strings.HasPrefix(word, "--max-load="):
+		// A limit may stand as the next word, which make takes for it only
+		// where it reads as a number, and for a goal otherwise.
+		case word == "--jobs":
+			if isNumber(next) {
 				i++
 			}
-		case strings.HasPrefix(word, "-j") && isNumber(word[2:]):
-		case word == "-C" || word == "--directory":
-			if i+1 == len(words) {
-				return "", ""
+		case word == "--load-average", word == "--max-load":
+			if startsANumber(next) {
+				i++
 			}
+		case word == "--directory":
+			to, moves = next, true
 			i++
-			to, moves = words[i], true
 		case strings.HasPrefix(word, "--directory="):
 			to, moves = strings.TrimPrefix(word, "--directory="), true
-		case strings.HasPrefix(word, "-C"):
-			to, moves = word[2:], true
 		case strings.HasPrefix(word, "-"):
-			return "", ""
+			o, ok := shortOptions(word[1:], next)
+			if !ok {
+				return "", ""
+			}
+			to, moves = o.dir, o.moves
+			if o.tookNext {
+				i++
+			}
 		case strings.Contains(word, "="):
 		case target != "":
 			return "", ""
@@ -252,9 +262,54 @@ func makeAsked(words []string) (target, dir string) {
 	return target, dir
 }
 
-// isNumber reports whether word is digits and nothing else.
+// makeShort is what one word of make's short options asks: whether it took the
+// word after it, and whether it moves make, to dir.
+type makeShort struct {
+	dir             string
+	moves, tookNext bool
+}
+
+// shortOptions reads word, make's short options without their dash, with the
+// word after it, as make does: letter by letter, the first letter that takes a
+// word of its own taking the rest of this one, or else the next. ok is false
+// for a letter makeAsked does not admit, and for a limit that is no number.
+func shortOptions(word, next string) (o makeShort, ok bool) {
+	for i := 0; i < len(word); i++ {
+		rest := word[i+1:]
+		switch word[i] {
+		case 's', 'k':
+			continue
+		case 'C':
+			if rest != "" {
+				return makeShort{dir: rest, moves: true}, true
+			}
+			return makeShort{dir: next, moves: true, tookNext: true}, true
+		case 'j':
+			if rest != "" {
+				return o, isNumber(rest)
+			}
+			return makeShort{tookNext: isNumber(next)}, true
+		case 'l':
+			if rest != "" {
+				return o, startsANumber(rest)
+			}
+			return makeShort{tookNext: startsANumber(next)}, true
+		}
+		return o, false
+	}
+	return o, word != ""
+}
+
+// isNumber reports whether word is digits and nothing else: what make takes for
+// a job count in the next word.
 func isNumber(word string) bool {
 	return word != "" && strings.Trim(word, "0123456789") == ""
+}
+
+// startsANumber reports whether word begins with a digit or a point: what make
+// takes for a load limit.
+func startsANumber(word string) bool {
+	return word != "" && strings.ContainsRune("0123456789.", rune(word[0]))
 }
 
 // handsTheGate reports whether a recipe line of target in makefile holds
