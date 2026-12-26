@@ -256,7 +256,6 @@ not auto. The close verb does not check the mode, so this rule is yours to keep.
   verdict rules under Triage: what a person decided stands unless they agree to a
   change, and `not-a-vulnerability` is never picked for a report that fits a
   different verdict, just to get it closed.
-
   The reporter gets `text`, so reading it includes looking for the other reports
   in it. Run `abcd embargo intake` and give no digest for the close while
   anything is `unread`. Then hold `text` against each other advisory that is
