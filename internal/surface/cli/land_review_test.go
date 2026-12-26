@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -31,6 +32,8 @@ type reviewFake struct {
 	body   string
 	answer func() string
 	fail   atomic.Bool
+	// finish is the finish reason the answer ends with, "" for STOP.
+	finish string
 }
 
 func newReviewFake(t *testing.T, answer func() string) *reviewFake {
@@ -48,7 +51,7 @@ func newReviewFake(t *testing.T, answer func() string) *reviewFake {
 		}
 		ev, _ := json.Marshal(map[string]any{
 			"candidates": []any{map[string]any{"content": map[string]any{"role": "model",
-				"parts": []any{map[string]any{"text": f.answer()}}}, "finishReason": "STOP"}},
+				"parts": []any{map[string]any{"text": f.answer()}}}, "finishReason": cmp.Or(f.finish, "STOP")}},
 			"modelVersion":  "gemini-2.5-flash-001",
 			"usageMetadata": map[string]any{"promptTokenCount": 40, "candidatesTokenCount": 6, "totalTokenCount": 46},
 		})
@@ -183,21 +186,45 @@ func TestLandReviewRefusesAnAnswerThatDoesNotJudgeTheHead(t *testing.T) {
 	}
 }
 
-// Material over the cap is refused, exit 2, before any request.
+// Material over the cap is refused, exit 2, before any request: where it is
+// still over it with every touched file that can be cut sent in part, and where
+// the diff alone is over it.
 func TestLandReviewRefusesMaterialOverTheCap(t *testing.T) {
 	dir, _ := landWorld(t)
-	line := strings.Repeat("0123456789abcdef ", 12) + "\n"
-	big := strings.Repeat(line, 190*1024/len(line))
-	for _, n := range []string{"a.txt", "b.txt", "c.txt"} {
-		writeRel(t, dir, n, big)
+	line := strings.Repeat("0123456789abcdef ", 12)
+	n := 190 * 1024 / (len(line) + 1)
+	lines := make([]string, n)
+	for i := range lines {
+		lines[i] = line
 	}
-	gitCmd(t, dir, "add", "-A")
-	gitCommit(t, dir, "commit", "-q", "-m", "big")
+	base, change := map[string]string{}, map[string]string{}
+	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
+		base[name] = joined(lines)
+		every := append([]string(nil), lines...)
+		// Far enough apart that the diff leaves lines out, close enough that
+		// the parts of the file are all of it.
+		for i := 0; i < n; i += 10 {
+			every[i] = "changed"
+		}
+		change[name] = joined(every)
+	}
+	onMain(t, dir, base)
+	onBranch(t, dir, change)
 	f := newReviewFake(t, func() string { return "" })
 	reviewHome(t, f, false)
 	code, _, stderr := reserveRun(t, dir, "land", "review", "work-gemini")
-	if code != 2 || !strings.Contains(stderr, "over the cap of 900000") || !strings.Contains(stderr, "nothing was sent") {
+	if code != 2 || !strings.Contains(stderr, "over the cap of 900000, even with every touched file") || !strings.Contains(stderr, "nothing was sent") {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+
+	for _, name := range []string{"d.txt", "e.txt", "f.txt"} {
+		writeRel(t, dir, name, joined(lines))
+	}
+	gitCmd(t, dir, "add", "-A")
+	gitCommit(t, dir, "commit", "-q", "-m", "more")
+	code, _, stderr = reserveRun(t, dir, "land", "review", "work-gemini")
+	if code != 2 || !strings.Contains(stderr, "over the cap of 900000") || !strings.Contains(stderr, "nothing was sent") {
+		t.Fatalf("a diff over the cap: exit %d, stderr %q", code, stderr)
 	}
 	if f.calls.Load() != 0 {
 		t.Fatalf("%d requests reached the provider", f.calls.Load())

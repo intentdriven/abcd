@@ -38,6 +38,8 @@ var delimiterSites = map[string]delimiterSite{
 	"internal/core/source/add.go":                {2, "a WRITER: a source entry's two delimiters"},
 	"internal/core/lab/record.go":                {2, "a WRITER: a probe record's two delimiters"},
 	"internal/core/lab/mint.go":                  {1, "a WRITER: the lab entry's block, both delimiters in one format string"},
+	"internal/core/landreview/material.go":       {1, "a WRITER: the heading above an excerpt in a review request, naming its line numbers behind the run's token; not frontmatter"},
+	"internal/core/landreview/landreview.go":     {1, "reads back only that excerpt heading, the run's token included, to give a refusal the file's own line number; not frontmatter"},
 	"internal/core/runner/session_start.go":      {2, "a WRITER: a planted page's two delimiters; it judges none"},
 	"internal/core/reflect/write.go":             {2, "a WRITER: the retrospective's two delimiters"},
 	"internal/core/memory/schema.go":             {2, "a WRITER: rebuilds a region as a block to hand parseFrontmatter; it judges no delimiter"},
