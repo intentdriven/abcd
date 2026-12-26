@@ -413,7 +413,10 @@ mode points at them) is refused under `auto-facilitator` unless its question
 text holds a line `Only you: <class>, <reason>` with a reason of at least
 three words. The class is an act reserved to the person, `asked-for`, or
 `critical`, whose reason names the harm in that word. A `Setup` or `Product`
-tab is not judged. The check sees the line's form only, never whether its
+tab is not judged, and neither is one under any other header. Choosing a header
+so that a technical question goes unjudged breaks the rule on technical
+questions: whom the question is for decides, whatever its chip says. The check
+sees the line's form only, never whether its
 class or reason is true: a false class breaks the rule. A refusal lists which
 tabs are for you to decide and gives the ref the mode came from. If nothing
 then remains to ask while the mode still names the facilitator, you are also

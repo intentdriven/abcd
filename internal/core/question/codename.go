@@ -11,7 +11,8 @@ import (
 // word, a camelCase word with at least two inner capitals, a name written as
 // a call, or a source path. Their question names products and files too, so
 // what a person writes for those passes: a name with one inner capital
-// (iPhone, eBay, GitHub) or ending in OS (macOS), a web address, a social
+// (iPhone, eBay, GitHub), with a bracket run on after it or not, or ending in
+// OS (macOS), a camera's file name (IMG_4032), a web address, a social
 // handle, a picture or a document (report.pdf), and whatever stands in
 // quotation marks or on a quoted line, which are the words of their own
 // product. Where a pattern cannot tell, the word passes: turning away an
@@ -44,6 +45,12 @@ var (
 	callRe = regexp.MustCompile(`\b[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*\(\)`)
 	// tokenRe is one word of letters, digits and underscores.
 	tokenRe = regexp.MustCompile(`[\p{L}\p{N}_]+`)
+	// cameraFileRe is a camera's name for a picture or a film, written without
+	// its ending: three or four capitals, one underscore, four digits or more.
+	cameraFileRe = regexp.MustCompile(`^[A-Z]{3,4}_[0-9]{4,}$`)
+	// prefixedNameRe opens on one small letter and then a capital, as iPhone
+	// and eBay do: a bracket run on after such a name makes no call of it.
+	prefixedNameRe = regexp.MustCompile(`^[a-z][A-Z]`)
 	// ownFileRe follows a name that is a picture, a document or another file
 	// of the person's own.
 	ownFileRe = regexp.MustCompile(`(?i)^\.(?:pdf|docx?|dotx|xlsx?|pptx?|pages|numbers|key|od[tsp]|rtf|txt|md|csv|tsv|epub|ics|vcf|eml|msg|png|jpe?g|gif|webp|avif|svg|bmp|tiff?|heic|heif|ico|psd|ai|eps|raw|mp3|m4a|wav|mp4|m4v|mov|webm|zip)\b`)
@@ -96,7 +103,8 @@ func codeName(s string) (string, bool) {
 		// A camelCase word with a web address's ending is an address.
 		e := endingRe.FindStringSubmatch(rest)
 		address := !called && e != nil && !sourceEndingRe.MatchString(e[1])
-		if snakeCase(word) || !address && camelCase(word, called) {
+		if snakeCase(word) && !cameraFileRe.MatchString(word) ||
+			!address && camelCase(word, called && !prefixedNameRe.MatchString(word)) {
 			found(m)
 			break
 		}

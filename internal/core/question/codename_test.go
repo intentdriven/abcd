@@ -81,6 +81,33 @@ func TestProductAndFileNamesPassForTheProductThinker(t *testing.T) {
 	}
 }
 
+// TestACameraFileAndABracketedProductNamePass: a camera's file name written
+// without its ending, and a product's name run into a bracket, are the person's
+// own words. Each shape is narrow, so the names beside it are refused as before.
+func TestACameraFileAndABracketedProductNamePass(t *testing.T) {
+	for _, text := range []string{
+		"The photo IMG_4032 is blurred.",
+		"Keep DSC_00417 and MVI_1234 for the listing.",
+		"Your iPhone(the older one) shows it.",
+		"The listing on eBay(UK shop) is out of date.",
+	} {
+		if fs := asksOfProductThinker(text); len(fs) != 0 {
+			t.Errorf("%q is refused:\n%s", text, render(fs))
+		}
+	}
+	for text, want := range map[string]string{
+		"The IMG_name step fails.":        "IMG_name",
+		"Set SHA_256 for it.":             "SHA_256",
+		"The LIMIT_ROWS_5000 is reached.": "LIMIT_ROWS_5000",
+		"The step isReady(user) fails.":   "isReady",
+		"The step iPhoneName() fails.":    "iPhoneName()",
+	} {
+		if got := valuesOf(asksOfProductThinker(text)); !slices.Equal(got, []string{want}) {
+			t.Errorf("%q: words named %q, want %q", text, got, want)
+		}
+	}
+}
+
 // TestACodeNamePassesForTheTechnicalFacilitator: the rule is the product
 // thinker's register alone.
 func TestACodeNamePassesForTheTechnicalFacilitator(t *testing.T) {

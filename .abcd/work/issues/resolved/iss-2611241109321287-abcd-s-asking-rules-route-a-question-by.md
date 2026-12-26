@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/question"
 remedy: "Have abcd's question check, in the hook and in `abcd guard question`, read facilitator.mode as the default branch holds it. On auto, refuse a tab for the technical facilitator unless one line of its text names an act reserved to the person, the person's own wish to be asked, or a critical matter and its harm, and tell the asker to decide and record the question otherwise. In any mode, refuse a question to the product thinker that uses code names or technical words, counting gate, queue and advisory only in their two-word forms."
-resolution: "On auto the question check now refuses a technical question that names no reserved act, wish to be asked or harm, and says to decide and record it; in every mode it refuses code names and the technical words in a question to the product thinker."
+resolution: "On auto the question check now refuses a tab headed for the technical facilitator (a Tech header, or a number header while the mode names them) that names no reserved act, wish to be asked or harm, and says to decide and record it. A tab headed Setup, Product or anything else is not judged by that rule, so the header still decides what it sees. In every mode the check refuses code names and the technical words in a question to the product thinker."
 impact: additive
 resolved_by:
   commit: "c421a723b5"
