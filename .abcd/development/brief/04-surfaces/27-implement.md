@@ -668,7 +668,10 @@ resolved as far as they exist, a link refused both as itself and as what it lead
 to, and every folder above a listed path kept from a rename or a removal. A
 device and a folder holding a home, or leading to one, are never refused: the
 gate and the proof both leave such a folder off and say so. Where git cannot read
-its settings, not every file they name is listed, and that is said. The profile
+its settings, not every file they name is listed, and that is said. The worktree
+store stays writable, since a run works in it, but each embargo store in it that
+is there when the list is built is refused whole
+([`37-embargo.md`](37-embargo.md)); one first made after that is not. The profile
 leaves setuid programs unable to run, all but `/bin/ps`, which it lets out
 because the gate reads processes with it.
 

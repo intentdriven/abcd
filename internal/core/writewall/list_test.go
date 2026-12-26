@@ -27,6 +27,7 @@ var leftOutOfTheList = map[string]string{
 	"go-cache-trim.json":          "when the build cache was last trimmed, asked for by the gate",
 	"go-cache-trim.d":             "the folder a trim runs from",
 	// What a run works in or downloads.
+	// An embargo store below it is listed by itself (embargoStores).
 	"worktrees":           "the worktrees a run works in",
 	"preflight-checkouts": "the checkouts a drive's preflight runs in",
 	"tests":               "the folder the preflight's test stages run from",
@@ -199,6 +200,54 @@ func TestTheListFollowsEveryVariableThatMovesAListedPath(t *testing.T) {
 		if !filepath.IsAbs(path) || strings.HasSuffix(path, "relative") {
 			t.Errorf("a relative value was listed: %s", path)
 		}
+	}
+}
+
+// TestTheListHoldsEachEmbargoStore: the worktree store stays writable, and an
+// embargo store below it holds what git keeps no second copy of, so each one
+// that is there is listed, under whatever key, and nothing beside it is.
+func TestTheListHoldsEachEmbargoStore(t *testing.T) {
+	home := standIn(t)
+	worktrees := filepath.Join(home, ".abcd.noindex", "worktrees")
+	at := func(leaf ...string) string { return filepath.Join(append([]string{worktrees}, leaf...)...) }
+	mkdir(t, at("one", "embargo"))
+	mkdir(t, at("two", "embargo"))
+	mkdir(t, at("two", "lane"))
+	mkdir(t, at("three", "lane"))
+	put(t, at("a-file"), "")
+	r := Request{Homes: []string{home}, Note: func(n string, _ bool) { t.Errorf("told %q", n) }}
+	_, folders := listedByKind(r)
+	wantAll(t, "folders", folders, at("one", "embargo"), at("two", "embargo"))
+	for _, l := range protectedList(r) {
+		if within(l.Path, worktrees) && filepath.Base(l.Path) != "embargo" {
+			t.Errorf("listed beside a store: %s", l.Path)
+		}
+	}
+	// Neither folder above a store may be moved from under its rule.
+	wantAll(t, "anchors", Protect(r).Anchors, worktrees, at("one"), at("two"))
+}
+
+// TestAWorktreeStoreThatCannotBeListedIsSaid: which embargo stores are there
+// cannot be told then, and whoever builds the list is told.
+func TestAWorktreeStoreThatCannotBeListedIsSaid(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root lists a folder whatever its mode")
+	}
+	home := standIn(t)
+	worktrees := filepath.Join(home, ".abcd.noindex", "worktrees")
+	mkdir(t, worktrees)
+	if err := os.Chmod(worktrees, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(worktrees, 0o700) })
+	var said []string
+	listedByKind(Request{Homes: []string{home}, Note: func(n string, unread bool) {
+		if unread {
+			said = append(said, n)
+		}
+	}})
+	if len(said) != 1 || !strings.Contains(said[0], "embargo") {
+		t.Errorf("told %q, want one note of the embargo stores", said)
 	}
 }
 

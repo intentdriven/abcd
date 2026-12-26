@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/embargo/storepath"
 )
 
 // Kind is what a listed path is, and so how far its refusal reaches.
@@ -66,7 +67,8 @@ var listedPersonal = []string{
 // abcd's own files and folders, by name: what the person chose or wrote, and
 // what abcd reads to decide what it trusts or runs. The folder itself holds the
 // holds, the logs and the worktrees a run writes, so it is never listed whole,
-// and what abcd writes as it works is left off.
+// and what abcd writes as it works is left off. The embargo stores among the
+// worktrees are listed one by one (embargoStores).
 // TestEveryNameTheRecordGivesAbcdsHomeIsListedOrLeftOut holds each name the
 // record gives the folder to one side or the other.
 var (
@@ -88,6 +90,29 @@ var (
 		// the runs a drive stopped on, and the ledger of what was spent.
 		"run", "drive-stops", "spend"}
 )
+
+// embargoStores are the embargo stores under home that are there now, one
+// below each key of the worktree store that has one. The worktree store stays
+// writable, since a run works in it; no run writes in a store, and what a store
+// holds, private advisory records, git keeps no second copy of. A store that is
+// not there yet is not among them. An error comes with the stores that were
+// found.
+func embargoStores(home string) ([]string, error) {
+	worktrees := abcdhome.Path(home, "worktrees")
+	keys, err := os.ReadDir(worktrees)
+	if notThere(err) {
+		return nil, nil
+	}
+	var out []string
+	for _, key := range keys {
+		store := filepath.Join(worktrees, key.Name(), storepath.Name)
+		// One that cannot be looked at is listed, so that the proof says so.
+		if _, look := os.Lstat(store); !notThere(look) {
+			out = append(out, store)
+		}
+	}
+	return out, err
+}
 
 // movedBy is a variable that moves a listed path. What it names is protected as
 // well as the usual place: each of below under the folder it names, or, with no
@@ -223,6 +248,13 @@ func protectedList(r Request) []Listed {
 		}
 		for _, name := range abcdFolders {
 			add(abcdhome.Path(home, name), Folder)
+		}
+		stores, err := embargoStores(home)
+		if err != nil {
+			r.note(true, "the worktree store under %s could not be listed (%s), so not every embargo store in it is protected", home, reason(err))
+		}
+		for _, store := range stores {
+			add(store, Folder)
 		}
 		for _, rel := range listedPersonal {
 			add(filepath.Join(home, rel), Personal)

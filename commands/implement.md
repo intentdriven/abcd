@@ -2926,6 +2926,12 @@ where the secrets check downloads its scanner and checks it against a pinned sum
 before each use, and `landing-reports/`, copies that nothing reads back as an
 instruction.
 
+An embargo store of `/abcd:embargo`, at `worktrees/<root-sha>/embargo/`, is
+refused with everything below it, though the worktrees around it stay writable:
+it holds private advisory records that git keeps no second copy of. Every store
+that is there when the gate builds its list is covered, whichever repository it
+belongs to. A store first made after that is not refused to that run.
+
 A variable in the run's environment that moves a listed path is followed, where
 it names an absolute path: `XDG_CONFIG_HOME` (the listed folders under
 `.config`), `ZDOTDIR` (zsh's start files), `XDG_DATA_HOME`, `CLAUDE_CONFIG_DIR`,
