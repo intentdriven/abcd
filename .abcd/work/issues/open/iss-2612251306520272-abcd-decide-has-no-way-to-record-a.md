@@ -14,7 +14,7 @@ remedy: "A decision can say who ruled, by a flag such as --ruled-by person. Whic
 
 A ruling the person has already given has no form in abcd decide.
 
-The instance, 25 December 2026: in a session of their own the person chose between two rules about publishing private reports. The session wrote the choice down with `--door one-way`, the facilitator being on auto, and abcd marked it held for the facilitator (`held_for: facilitator` on dcn-2612251306097571), telling the agent to wait for an answer in that person's session. That answer had only just been given. What holds a decision is the door its recorder states: dcn-2612111025096591 and dcn-2612161202217130, earlier rulings on this subject, state none and are not held. The person is thereby open to a second asking of a settled question.
+The instance, 25 December 2026: in a session of their own the person chose between two rules about publishing private reports. The session wrote the choice down with `--door one-way`, the facilitator being on auto, and abcd marked it held for the facilitator (`held_for: facilitator` on dcn-2612251306097571), telling the agent to wait for an answer in that person's session. That answer had only just been given. What holds a decision is the door its recorder states: dcn-2612111025096591 and dcn-2612161202217130, earlier rulings on this subject, state none and are not held. The person is thereby open to a second asking of a question they have answered.
 
 ## Note, 25 December 2026, twenty-second round
 
