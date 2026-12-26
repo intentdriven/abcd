@@ -254,8 +254,10 @@ it is copied beside and named in the same way before it is written over. A
 copy that reads is only ever overwritten by a list that has all of its ids,
 since a change that drops any id the read held is refused. A copy that fails
 the reader's checks while a list reads is named by the read with what puts it
-right, and a change sets it aside, unchanged, under the same kind of name as a
-list it could not use, before it writes a new one.
+right. Where the copy was checked and found bad, a change sets it aside,
+unchanged, under the same kind of name as a list it could not use, before it
+writes a new one; where the check gave no answer, the change is refused
+([the write and the read](#the-write-and-the-read)).
 
 No list abcd writes holds a commit inside an item, so what the copy holds
 stays readable by every release that reads it. A move takes the commits of an
@@ -306,6 +308,19 @@ file left as it is, where a list or the copy is no longer as that read found
 it, or where one the read could not use now reads and holds an entry the change
 lacks; running it again reads the files as they are. One that reads again and
 holds no such entry is still set aside, as the read judged it.
+
+A secret scanner that is unavailable gives no verdict on a file. A change whose
+read could not check a list or the copy for that reason is refused with exit 2
+and leaves every file where it is, whatever a later look finds, so no file is
+set aside or written over, and no commit that only one of them holds is lost, on
+a check that gave no answer. That holds with a drop tips file or without one,
+and whether or not the change would move the list. Where a list still reads, the
+refusal names the drop tips file if the same fault kept the read from using it,
+and otherwise the first list file it did not check; where none reads, it is the
+`checklist/unreadable` refusal with the reader's reason. A fault that passes is
+cleared by running the command again. One that stays is cleared by repairing
+what `abcd lint` names, or by the person moving the named file out of the way,
+after which what only that file holds no longer counts.
 
 The reader takes only a file this working copy's own write could have made:
 it refuses a file git tracks, staged or committed, since that came with the

@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/checklist/store.go"
 remedy: "Let the first read of a change decide: when it went without the drop tips file, refuse before anything is saved."
-resolution: "A change whose first read passed checklist.dropped-heads.json over is refused with that read's reason, and nothing is saved, whatever a later look at the file finds; running the command again reads afresh. The commit this protects is one recorded only inside a list file that the same read could not use either, such as the last good copy: a write would set that file aside without taking the commit from it. A commit in a list file the read did use is carried over without the refusal, since a write takes those from disk. Where there is no drop tips file the refusal does not arise: a list file the read could not use is set aside and named, and no commit is taken from it."
+resolution: "A change whose first read passed checklist.dropped-heads.json over is refused with that read's reason, and nothing is saved, whatever a later look at the file finds; running the command again reads afresh. The commit this protects is one recorded only inside a list file that the same read could not use either, such as the last good copy: a write would set that file aside without taking the commit from it. A commit in a list file the read did use is carried over without the refusal, since a write takes those from disk. Where there is no drop tips file this refusal does not arise. A list file the read could not check for secrets then has its own refusal (iss-2612261451484667), and one checked and found bad is set aside and named, with no commit taken from it."
 impact: fix
 ---
 

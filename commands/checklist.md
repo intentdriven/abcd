@@ -231,8 +231,8 @@ message saying what was not read, and leaves no note. A stop that runs out of
 time at the list's own read says so in one line on stderr, adds no block for
 the list and leaves no note. Run the bare verb to see the list then.
 
-A write starts from what the reader returns: when the list fails its checks it
-builds on the last good copy, first setting the file it replaces aside,
+A write starts from what the reader returns: when the list is checked and found
+bad it builds on the last good copy, first setting the file it replaces aside,
 unchanged, as `checklist.unreadable-<UTC stamp>.json` (the same file under a
 new name, never over a name already there), and says both (on stderr, or as
 `notice` with `--json`); relay that line too. Where the list reads but the
@@ -243,7 +243,14 @@ the notice names that file and says reading and removing it are the person's
 to do. The files are judged once more just before the change touches them:
 where one was altered since the read, or could not be read then and now holds
 an entry the change lacks, the change is refused at exit 2 with every file
-left as it is, so run it again. If a directory occupies the path of
+left as it is, so run it again. A secret scanner that was unavailable for the
+list or the copy has judged nothing: `add` and `set` refuse at exit 2 and leave
+every file where it is. Where a list still reads, the refusal names the drop
+tips file if the same fault left that out, and otherwise the file that was not
+checked; where none reads, it is `checklist/unreadable` with the reader's
+reason. Relay it, and run the command again. If it is refused again, help repair what `abcd lint`
+names; moving the named file out of the way is the person's choice, and what
+only it holds then no longer counts. If a directory occupies the path of
 `checklist.live.json` or of `checklist.last-good.json`, not a byte is written:
 abcd turns the change down and asks for the directory to be moved elsewhere.
 When a file cannot be set aside, or the folder at `checklist.json` cannot be

@@ -6,10 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
+	"github.com/intentdriven/abcd/internal/adapter/scanner/augmenttest"
 	"github.com/intentdriven/abcd/internal/core/checklist"
 )
 
@@ -116,6 +119,143 @@ func TestAListThatFailedTheReadIsKeptThoughItReadsAgain(t *testing.T) {
 	}
 	if !bytes.Equal(readFile(t, abs(root, kept)), saved) {
 		t.Errorf("%s does not hold the list that was replaced", kept)
+	}
+}
+
+// failOver registers, for the test, a scanner augmenter that errors on a text
+// holding mark, the first times it meets one, and answers how often it did.
+// Each scanner gets its own, as the registered one does.
+func failOver(t *testing.T, mark string, times int) *int {
+	t.Helper()
+	failed := new(int)
+	t.Cleanup(scanner.SetDefaultAugmenter(func(string) scanner.Augmenter {
+		return &augmenttest.Func{F: func(text, _ string) ([]scanner.Finding, error) {
+			if *failed < times && strings.Contains(text, mark) {
+				*failed++
+				return nil, errors.New("the run did not finish")
+			}
+			return nil, nil
+		}}
+	}))
+	return failed
+}
+
+// onlyTheCopyRecords is a list of one dropped item whose commit, tipA, is in
+// the last good copy and nowhere else, with no drop tips' file. moved says the
+// list has left its old name.
+func onlyTheCopyRecords(t *testing.T, moved bool) string {
+	t.Helper()
+	root := newRepo(t)
+	bare := droppedList(checklist.Dropped, "")
+	if !moved {
+		plant(t, abs(root, oldRel), marshal(t, bare))
+	} else if err := checklist.WriteForTest(root, bare); err != nil {
+		t.Fatal(err)
+	}
+	plant(t, abs(root, mirrorRel), marshal(t, droppedList(checklist.Dropped, tipA)))
+	return root
+}
+
+// refusedUnchecked fails unless err is the refusal over the last good copy the
+// read could not check, with every file of the tier as it was.
+func refusedUnchecked(t *testing.T, root string, before map[string]string, err error) {
+	t.Helper()
+	if !errors.Is(err, checklist.ErrScannerUnavailable) || checklist.Wrote(err) ||
+		!strings.Contains(err.Error(), "checklist.last-good.json could not be checked") {
+		t.Errorf("the write = %v, want a refusal naming the copy, with nothing written", err)
+	}
+	if after := tierFiles(t, root); !maps.Equal(before, after) {
+		t.Errorf("files changed\nbefore: %q\nafter:  %q", before, after)
+	}
+}
+
+// TestAWriteActsOnNoFileItsReadCouldNotCheck: the scanner errors once, on the
+// copy's text. The write is refused, and run again it goes through with the
+// copy's commit kept.
+func TestAWriteActsOnNoFileItsReadCouldNotCheck(t *testing.T) {
+	for name, moved := range map[string]bool{"a write that moves the list": false, "a write to a moved list": true} {
+		t.Run(name, func(t *testing.T) {
+			root := onlyTheCopyRecords(t, moved)
+			before := tierFiles(t, root)
+			failed := failOver(t, tipA, 1)
+			err := rewrite(root)
+			if *failed != 1 {
+				t.Fatal("the scan of the copy never failed")
+			}
+			refusedUnchecked(t, root, before, err)
+			if err := rewrite(root); err != nil {
+				t.Fatalf("the same change again: %v", err)
+			}
+			if got := tipRead(t, root); got != tipA {
+				t.Errorf("the commit reads %q, want %s", got, tipA)
+			}
+		})
+	}
+}
+
+// TestACheckThatKeepsFailingIsClearedByMovingTheNamedFileAside: the scanner
+// errors on the copy's text every time, so each try is refused over it, until
+// a person takes that file out of the way.
+func TestACheckThatKeepsFailingIsClearedByMovingTheNamedFileAside(t *testing.T) {
+	root := onlyTheCopyRecords(t, true)
+	before := tierFiles(t, root)
+	failOver(t, tipA, 1<<30)
+	for range 2 {
+		refusedUnchecked(t, root, before, rewrite(root))
+	}
+	if err := os.Rename(abs(root, mirrorRel), filepath.Join(t.TempDir(), "moved-aside.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := rewrite(root); err != nil {
+		t.Fatalf("with the named file out of the way: %v", err)
+	}
+}
+
+// TestASessionStartMovesNothingOverAFileItCouldNotCheck: the move answers with
+// the file and the cause, and the next start makes it, commit and all.
+func TestASessionStartMovesNothingOverAFileItCouldNotCheck(t *testing.T) {
+	root := onlyTheCopyRecords(t, false)
+	before := tierFiles(t, root)
+	failed := failOver(t, tipA, 1)
+	_, err := checklist.Protect(context.Background(), root)
+	if *failed != 1 {
+		t.Fatal("the scan of the copy never failed")
+	}
+	var open *checklist.OpenError
+	if !errors.As(err, &open) || open.File != "checklist.last-good.json" ||
+		!strings.Contains(open.Why, "could not be checked for secrets") {
+		t.Errorf("Protect = %v, want the list left where it is over the copy", err)
+	}
+	if after := tierFiles(t, root); !maps.Equal(before, after) {
+		t.Errorf("files changed\nbefore: %q\nafter:  %q", before, after)
+	}
+	if _, err := checklist.Protect(context.Background(), root); err != nil || !blocked(root) {
+		t.Fatalf("the next start: %v; blocked %v", err, blocked(root))
+	}
+	if got := tipRead(t, root); got != tipA {
+		t.Errorf("the commit reads %q, want %s", got, tipA)
+	}
+}
+
+// A file that was checked and found bad is still set aside by the write that
+// replaces it, unchanged.
+func TestAWriteStillSetsAsideAFileJudgedBad(t *testing.T) {
+	leaking := listAt("10", entry("first", "paste "+token(), checklist.Working))
+	for name, bad := range map[string][]byte{"does not decode": []byte("{"), "holds a secret": marshal(t, leaking)} {
+		t.Run(name, func(t *testing.T) {
+			root := newRepo(t)
+			if err := checklist.WriteForTest(root, listAt("10", entry("first", "First", checklist.Working))); err != nil {
+				t.Fatal(err)
+			}
+			plant(t, abs(root, mirrorRel), bad)
+			kept, err := checklist.UpdateKept(root, keepAsItIs)
+			if err != nil || kept == "" {
+				t.Fatalf("the write = %q, %v; want the copy set aside", kept, err)
+			}
+			if !bytes.Equal(readFile(t, abs(root, kept)), bad) {
+				t.Errorf("%s does not hold the copy that was replaced", kept)
+			}
+		})
 	}
 }
 

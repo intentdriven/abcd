@@ -76,10 +76,11 @@ func TestAWriteOverATipsFileItsReadPassedOverKeepsTheListsCommit(t *testing.T) {
 // TestAFailedScanOfTheCopyDoesNotLetAWriteDropTheCopysCommit: only
 // checklist.last-good.json records tipA. The augmenter errors once, on that
 // file's text. One scanner serves a whole read and is unusable after an error,
-// so the read gets nothing from the copy or from the drop tips file. At the
-// write the copy loads, but confirm keeps the first verdict on it: going ahead
-// would set it aside with tipA never entered in the tips file. UpdateKept
-// prevents that by returning early when TipsPassedOver is set.
+// so the read gets nothing from the copy or from the drop tips file. Setting
+// the copy aside then would leave tipA entered nowhere that counts. Two
+// refusals stand in the way, and the commit goes only without both: UpdateKept
+// returns early when TipsPassedOver is set, which is the answer this test
+// holds it to, and confirm refuses over a copy the read could not check.
 func TestAFailedScanOfTheCopyDoesNotLetAWriteDropTheCopysCommit(t *testing.T) {
 	for name, lay := range map[string]func(t *testing.T) string{
 		"list at the old name": func(t *testing.T) string {

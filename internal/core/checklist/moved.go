@@ -195,8 +195,10 @@ var protectWait = time.Second
 // built on. A file that read then must read the same now. One the read could
 // not use keeps that verdict, so it is set aside whatever it reads as now, and
 // refuses the write where it now holds an entry c lacks; where this look finds
-// a secret in it, that finding is the verdict, so it is said. With no seen, the
-// files are judged and nothing is compared.
+// a secret in it, that finding is the verdict, so it is said. One the read
+// could not check for secrets (scannerDown) has no verdict to keep, so it
+// refuses the write, whatever it reads as now. With no seen, the files are
+// judged and nothing is compared.
 func confirm(root *os.Root, sc *scanner.Scanner, seen *lists, c Checklist) (lists, error) {
 	now := readLists(root, func(rel string) (Checklist, string) { return load(root, sc, nil, rel) })
 	if seen == nil {
@@ -206,6 +208,14 @@ func confirm(root *os.Root, sc *scanner.Scanner, seen *lists, c Checklist) (list
 		was source
 		is  *source
 	}{{seen.old, &now.old}, {seen.live, &now.live}, {seen.mirror, &now.mirror}} {
+		// The files come in the order the read took them, and its scanner
+		// checked nothing after its first error, so the first one unchecked
+		// is where the check failed and the one to name.
+		if f.was.why == scannerDown {
+			return now, fmt.Errorf("%w: %s could not be checked, so no file was set aside and nothing was written. "+
+				"Run the command again; if it is refused again, repair what `abcd lint` names, or move that one file aside "+
+				"yourself, and what only it holds is then no longer in the list", ErrScannerUnavailable, path.Base(f.was.rel))
+		}
 		var differs bool
 		if f.was.failed() {
 			differs = f.is.read() && lacking(c, itemIDs(f.is.list)) != ""

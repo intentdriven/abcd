@@ -859,7 +859,8 @@ var ErrLockHeld = errors.New("checklist: another writer holds the checklist's lo
 // with no trace (iss-2612210147010741). So before the replacing rename the file
 // is set aside, unchanged, as checklist.unreadable-<UTC stamp>.json beside it
 // (asideTo), never over a name already there; a file that cannot be set
-// aside refuses the write.
+// aside refuses the write. A file the read could not check for secrets has not
+// failed in this sense: the write is refused and it stays where it is (confirm).
 func UpdateKept(repoRoot string, change func(Result) (Checklist, error), beside ...*Beside) (string, error) {
 	root, err := os.OpenRoot(repoRoot)
 	if err != nil {
@@ -899,14 +900,12 @@ func UpdateKept(repoRoot string, change func(Result) (Checklist, error), beside 
 			}
 		}
 		res := Read(repoRoot)
-		// A read that left the tips' file out gave every item no commit. The
-		// write takes commits from the list files on disk again (merged.commits),
-		// but none from a file this read could not use, which it sets aside on
-		// the read's finding. The files share one scanner, so one failed scan of
-		// the last good copy leaves out both that copy and the tips' file, and a
-		// save would set aside a commit that only the copy holds, leaving its
-		// branch owed. Refuse on the read's own finding: a check made afterwards
-		// may find every file sound and let the save through.
+		// A read that left the tips' file out gave every item no commit, so a
+		// change made from it would start short of what is recorded. Refuse on
+		// the read's own finding, before the change is made: a check made
+		// afterwards may find every file sound and let the save through. A list
+		// file that same read could not check is refused again by confirm,
+		// which also covers a working copy with no tips' file.
 		if res.TipsPassedOver {
 			return &DroppedHeadsError{Why: res.tipsWhy}
 		}
