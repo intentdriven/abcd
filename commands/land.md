@@ -621,6 +621,8 @@ Where the repository arms gitleaks, it runs here with `--ignore-gitleaks-allow`,
 ends the run with nothing sent. Where either settings file stands on disk otherwise than the
 base commit holds it, byte for byte, an untracked or ignored copy included, the run ends
 (exit 1) naming it, with nothing sent: have that branch reviewed on your own machine. The
+folders on that path, `.abcd` and `.abcd/config`, must be folders: where one is a symbolic
+link, on disk or in the base commit, the run ends the same way, naming the folder. The
 private names list and the embargo check read the request, the touched paths and each touched
 file whole, one text at a time. In an
 excerpted file, a secret on a line that is not printed ends the review with exit 1, and so

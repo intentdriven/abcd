@@ -334,7 +334,8 @@ looked over once: a reported value, or a line of a private key's body, that the
 scanner does not know where it still stands cannot be masked there, so it stops the
 review and the text it was found in is named. Short pieces are not searched for. A
 private key's opening line whose block does not run to its end stops the review, as
-does a scan setting on disk that is not what the base commit holds, a secret on an
+does a scan setting on disk that is not what the base commit holds, a symbolic link
+in place of a folder above one, on disk or in that commit, a secret on an
 omitted line, or a private key anywhere in an excerpted file. The model and the
 return are both told, place by place, how many findings were masked, which need not
 equal the number of marks. A file the diff shows nothing of, although it changed, is
