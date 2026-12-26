@@ -2,6 +2,7 @@ package checklist_test
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -67,5 +68,23 @@ func TestASecondSpellingOfABranchTakesNoTipFromTheFirst(t *testing.T) {
 			}
 			check("the correction", tc.want)
 		})
+	}
+}
+
+// TestTwoSpellingsWithNoRecordedCommitStayOwedWhereOneBranchExists: where
+// letter case is kept apart, git finds only the branch that is there. Which of
+// the two the item meant is in doubt, so neither gets a commit.
+func TestTwoSpellingsWithNoRecordedCommitStayOwedWhereOneBranchExists(t *testing.T) {
+	t.Cleanup(checklist.SwapGitForTest(func(_ string, args ...string) (string, error) {
+		if args[len(args)-1] == "refs/heads/feat/held^{commit}" {
+			return tipA + "\n", nil
+		}
+		return "", errors.New("no such branch")
+	}))
+	it := droppedList(checklist.Dropped, "").Items[0]
+	it.OwnerRefs = []string{"branch:feat/held", "branch:feat/Held"}
+	checklist.RecordDroppedHeads(context.Background(), t.TempDir(), &it, nil, true)
+	if len(it.DroppedHeads) != 0 {
+		t.Errorf("recorded %v, want none for either spelling", it.DroppedHeads)
 	}
 }

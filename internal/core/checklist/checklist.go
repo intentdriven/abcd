@@ -299,7 +299,7 @@ func droppedHeadNames(heads map[string]string) []string {
 // stays and no missing one is filled in, so such a branch remains owed up to
 // the item's next drop (iss-2612242127518998). A second spelling of a branch
 // the item still lists with a tip is given none, and the first spelling's tip
-// stays.
+// stays. Two spellings with none recorded get none.
 func RecordDroppedHeads(ctx context.Context, repoRoot string, it *Item, refsBefore []string, drop bool) {
 	if it.State != Dropped {
 		it.DroppedHeads = nil
@@ -328,7 +328,12 @@ func RecordDroppedHeads(ctx context.Context, repoRoot string, it *Item, refsBefo
 				continue
 			}
 		}
-		if respells(still, name) {
+		// Another spelling among the item's references, with no commit recorded
+		// for this one, leaves which branch is meant in doubt, whether or not
+		// git finds both here. It stays owed.
+		if _, held := still[name]; !held && slices.ContainsFunc(names, func(other string) bool {
+			return other != name && strings.EqualFold(other, name)
+		}) {
 			continue
 		}
 		out, err := gitRun(ctx, repoRoot, "rev-parse", "--verify", "--quiet", "refs/heads/"+name+"^{commit}")
