@@ -295,6 +295,20 @@ func (p ProofRun) Run() int {
 var recordShape = regexp.MustCompile(`\Acommit [^\n]*\nprotection (` +
 	strings.Join([]string{RecordProven, RecordPartial, RecordUnprotected, RecordSkipped, RecordNone}, "|") + `)\n\z`)
 
+// Recorded is the protection the record at path holds for the commit head, ""
+// where there is no such record to read.
+func Recorded(path, head string) string {
+	raw, err := fsutil.ReadGuarded(path, 256)
+	if err != nil {
+		return ""
+	}
+	m := recordShape.FindSubmatch(raw)
+	if m == nil || string(raw) != "commit "+head+"\nprotection "+string(m[1])+"\n" {
+		return ""
+	}
+	return string(m[1])
+}
+
 // removeRecord removes an earlier record at path, and nothing else: whoever
 // runs the proof names path, and another file there is left as it is.
 func removeRecord(path string) error {

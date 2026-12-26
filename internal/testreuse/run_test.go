@@ -464,6 +464,38 @@ func TestAFixedTimeoutKeepsAResultReusableUnderLoad(t *testing.T) {
 	}
 }
 
+// TestAProtectedRunTakesOverNoPassMadeWithoutProtection: go test's cache holds
+// nothing of whether a test ran under a write refusal, so a run its proof
+// recorded as proven, or partly so, reuses only what a run recorded the same
+// passed.
+func TestAProtectedRunTakesOverNoPassMadeWithoutProtection(t *testing.T) {
+	w := newWorld(t)
+	head := runGit(t, w.repo, "rev-parse", "HEAD")
+	const record = ".abcd/.work.local/preflight-protection/1-2"
+	for _, run := range []struct {
+		name, state string
+		reused      bool
+	}{
+		{"unprotected", "", false},
+		{"unprotected again", "unprotected", true},
+		{"the first proven run", "proven", false},
+		{"the next proven run", "proven", true},
+		{"the first partly proven run", "partial", false},
+		{"the next partly proven run", "partial", true},
+	} {
+		if run.state != "" {
+			w.write(record, "commit "+head+"\nprotection "+run.state+"\n")
+		}
+		r := w.stage(w.repo, func(c *Config) { c.ProofRecord, c.CachedTimeout = record, "20m" }, allPackages...)
+		if r.code != 0 {
+			t.Fatalf("%s: %s", run.name, r)
+		}
+		if r.cached("pure") != run.reused {
+			t.Errorf("%s: reused = %v, want %v:\n%s", run.name, r.cached("pure"), run.reused, r)
+		}
+	}
+}
+
 // TestASecondCheckWaitsOrRefuses: one check at a time. A second waits for the
 // lock, and past its bound refuses with exit 3 having run nothing.
 func TestASecondCheckWaitsOrRefuses(t *testing.T) {

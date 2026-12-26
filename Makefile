@@ -587,10 +587,15 @@ preflight:
 # `make preflight PREFLIGHT_FRESH=1` reuses nothing, for a person who wants that: it
 # takes the full rule whatever the change, a records-only one included, and the
 # receipt says `tests cut`. No cut requires it; the hosted release run reuses nothing.
+# Nothing in go test's cache key says whether a test ran under the write
+# protection, so a run whose proof recorded `proven` or `partial` reads that
+# record (-protection-record) and keeps its reused results apart from every other
+# run's: its first preflight takes over nothing an unprotected run passed.
+#
 # The results to be reused run under one fixed -timeout, the larger of the two the
 # budget below takes, because go test's cache key holds the timeout and a result must
 # not stop being reusable when the load crosses the line.
-CHECK_TESTS_FLAGS = -cached-timeout 1h20m -budget 40m$(if $(PREFLIGHT_FRESH), -fresh,)
+CHECK_TESTS_FLAGS = -cached-timeout 1h20m -budget 40m$(if $(PREFLIGHT_FRESH), -fresh,) -protection-record "$${ABCD_PREFLIGHT_CLOCK:+$(PROTECTION_RECORDS)/$${ABCD_PREFLIGHT_CLOCK##*/}}"
 
 # The flags of CI's "Test (plain-only guards)" step: the -run naming the tests
 # that assert only without the race detector, and the packages that hold them.

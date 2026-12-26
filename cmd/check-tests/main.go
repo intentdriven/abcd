@@ -3,7 +3,7 @@
 // unchanged inputs, rerunning what is declared or found reading past it, and
 // reporting how many it reused (internal/testreuse, itd-2611011325421304).
 //
-// Usage: check-tests [-fresh] [-cached-timeout <d>] [-budget <d>] [-lock-wait <d>] <stage> go test <flags> <packages>
+// Usage: check-tests [-fresh] [-cached-timeout <d>] [-protection-record <file>] [-budget <d>] [-lock-wait <d>] <stage> go test <flags> <packages>
 //
 // The recipe's go test command is written out after the stage, whole, so the
 // recipe still says what the stage runs. It exits with go test's result, 2 for a
@@ -57,6 +57,7 @@ func run(ctx context.Context, args []string, wd, home string, stdout, stderr io.
 	fs.SetOutput(stderr)
 	fresh := fs.Bool("fresh", false, "reuse nothing, as a release cut does")
 	cachedTimeout := fs.String("cached-timeout", "", "the -timeout of a line whose results are to be reused")
+	proofRecord := fs.String("protection-record", "", "this run's record of the write proof; a run it calls proven, or partly proven, reuses only results of a run called the same")
 	lockWait := fs.Duration("lock-wait", 4*time.Hour, "how long to wait for another check of this directory")
 	budget := fs.Duration("budget", 0, "the stage's base package budget, to scale again after a wait")
 	if err := fs.Parse(args); err != nil {
@@ -64,7 +65,7 @@ func run(ctx context.Context, args []string, wd, home string, stdout, stderr io.
 	}
 	rest := fs.Args()
 	if len(rest) < 3 || !slices.Equal(rest[1:3], []string{"go", "test"}) {
-		fmt.Fprintln(stderr, "usage: check-tests [-fresh] [-cached-timeout <d>] [-budget <d>] [-lock-wait <d>] <stage> go test <flags> <packages>")
+		fmt.Fprintln(stderr, "usage: check-tests [-fresh] [-cached-timeout <d>] [-protection-record <file>] [-budget <d>] [-lock-wait <d>] <stage> go test <flags> <packages>")
 		return testreuse.ExitUsage
 	}
 	var afterWait func() (string, string, error)
@@ -101,6 +102,7 @@ func run(ctx context.Context, args []string, wd, home string, stdout, stderr io.
 		Stderr:        stderr,
 		Fresh:         *fresh,
 		CachedTimeout: *cachedTimeout,
+		ProofRecord:   *proofRecord,
 		LockWait:      *lockWait,
 		AfterWait:     afterWait,
 		RaceGate:      raceGate,
