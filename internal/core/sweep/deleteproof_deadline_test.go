@@ -21,6 +21,8 @@ func refsProver(t *testing.T, seam func()) (deleteProver, guard.DeleteTarget) {
 			seam()
 			return map[string]string{}, nil
 		}}).(deleteProver)
+	// A short budget can end before the seam, leaving a proof behind.
+	pinHere(t, p, repo.Root())
 	return p, guard.DeleteTarget{Kind: guard.DeleteRemoteBranch, Dir: repo.Root(), Remote: "origin", Branch: "feat"}
 }
 
