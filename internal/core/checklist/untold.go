@@ -74,6 +74,8 @@ type keptFile struct {
 	Kind string   `json:"kind"`
 	IDs  []string `json:"ids,omitempty"`
 	More int      `json:"more,omitempty"`
+	// found marks a file met in the tier while the record could not be read.
+	found bool
 }
 
 func (f keptFile) rel() string { return TierRelPath + "/" + f.Name }
@@ -250,16 +252,51 @@ type ledger struct {
 
 // openLedger reads the record for a write. It leaves behind a name with no file
 // and a file git tracks; where git cannot say which files those are, the write
-// is not to go on, since it would rewrite the record without them.
+// is not to go on, since it would rewrite the record without them. Where there
+// is a record the reader will not take, what a move may still have to judge is
+// looked for in the tier, and held to the same conditions.
 func openLedger(ctx context.Context, root *os.Root) (ledger, error) {
 	r, prev, why := loadUntold(root)
 	l := ledger{prev: prev, why: why}
-	if why != "" {
+	from, older := r.Files, r.Older
+	switch {
+	case why == absent:
 		return l, nil
+	case why != "":
+		from, older = takenThere(root)
 	}
-	files, err := oursThere(ctx, root, r.Files)
-	l.files, l.older = files, r.Older
+	files, err := oursThere(ctx, root, from)
+	l.files, l.older = files, older
 	return l, err
+}
+
+// namesLike is the names in the tier of the shape given, in order.
+func namesLike(root *os.Root, shape *regexp.Regexp) []string {
+	// A tier that cannot be listed shows no file.
+	entries, _ := fs.ReadDir(root.FS(), TierRelPath)
+	var names []string
+	for _, e := range entries {
+		if shape.MatchString(e.Name()) {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
+// takenThere is the files under a name a move gives what it takes, the latest
+// of them up to the record's bound, each as not yet judged, and whether there
+// were more.
+func takenThere(root *os.Root) ([]keptFile, bool) {
+	names := namesLike(root, kindName[kindTaken])
+	older := len(names) > maxRecordFiles
+	if older {
+		names = names[len(names)-maxRecordFiles:]
+	}
+	var files []keptFile
+	for _, name := range names {
+		files = append(files, keptFile{Name: name, Kind: kindTaken, found: true})
+	}
+	return files, older
 }
 
 // spoiled says something is at the record's name that is not a record.

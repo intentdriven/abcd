@@ -356,7 +356,9 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 	// named in the one that replaces it.
 	spoiledAs, onlyRecord := "", false
 	if rec.spoiled() {
-		onlyRecord = len(rec.files) == 0
+		// A file found in the tier will be found again, so it alone is no
+		// reason to need a record.
+		onlyRecord = !slices.ContainsFunc(rec.files, func(f keptFile) bool { return !f.found })
 		switch {
 		case !isDir(root, UntoldRelPath):
 			if spoiledAs = aliasOf(root, UntoldRelPath); spoiledAs == "" {
