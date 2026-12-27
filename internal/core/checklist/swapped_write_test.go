@@ -49,12 +49,16 @@ func TestAFileRenamedInBeforeItIsWrittenOverIsKept(t *testing.T) {
 		name, step, rel string
 		// gone is a file removed before the write, so it finds no file there.
 		gone string
+		// keeps says the list keeps the change: what it was made from is the
+		// file saved over.
+		keeps bool
 	}{
 		{name: "the tips' file", step: "write-tips", rel: checklist.DroppedHeadsRelPath},
 		{name: "the list", step: "write-list", rel: checklist.FileRelPath},
 		{name: "the copy", step: "write-list-mirror", rel: checklist.LastGoodRelPath},
 		{name: "a list saved where there was none", step: "write-list", rel: checklist.FileRelPath, gone: checklist.FileRelPath},
-		{name: "the copy, with no list before", step: "write-list-mirror", rel: checklist.LastGoodRelPath, gone: checklist.FileRelPath},
+		{name: "the copy, with no list before", step: "write-list-mirror", rel: checklist.LastGoodRelPath, gone: checklist.FileRelPath,
+			keeps: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			root := droppedRepo(t)
@@ -88,15 +92,26 @@ func TestAFileRenamedInBeforeItIsWrittenOverIsKept(t *testing.T) {
 			if !errors.Is(err, checklist.ErrChanged) {
 				t.Fatalf("the write answered %v, want the refusal of a changed file", err)
 			}
-			for _, say := range []string{filepath.Base(c.rel), "nothing was written"} {
+			says := []string{filepath.Base(c.rel), "nothing was written"}
+			if c.keeps {
+				says[1] = filepath.Base(checklist.FileRelPath) + " keeps this change"
+			}
+			for _, say := range says {
 				if !strings.Contains(err.Error(), say) {
 					t.Errorf("the refusal does not say %q: %v", say, err)
 				}
 			}
-			if checklist.Wrote(err) {
-				t.Errorf("the refusal is marked as having written: %v", err)
+			if checklist.Wrote(err) != c.keeps {
+				t.Errorf("the refusal is marked as having written: %v, want %v: %v", !c.keeps, c.keeps, err)
 			}
-			for rel, data := range onDisk(t, root) {
+			got := onDisk(t, root)
+			if c.keeps {
+				if !bytes.Contains(got[checklist.FileRelPath], []byte("superseded")) {
+					t.Errorf("the list did not keep what the copy held: %q", got[checklist.FileRelPath])
+				}
+				delete(got, checklist.FileRelPath)
+			}
+			for rel, data := range got {
 				if !bytes.Equal(data, want[rel]) {
 					t.Errorf("%s holds %q, want %q", rel, data, want[rel])
 				}

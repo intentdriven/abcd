@@ -60,7 +60,7 @@ func readLists(root *os.Root, judge func(rel string) (Checklist, string)) lists 
 			l.old, l.blocked = source{rel: OldFileRelPath, why: absent}, true
 		}
 	}
-	_ = step("read-between")
+	_ = step(root.Name(), "read-between")
 	l.live, l.mirror = one(FileRelPath), one(LastGoodRelPath)
 	return l
 }
@@ -184,6 +184,12 @@ func merge(l lists) merged {
 				if m.list.Items[i].Title != it.Title {
 					copied = append(copied, it)
 				} else {
+					// A stopped write leaves the copy older than the list.
+					// One stamped later holds a version of its own, so it is
+					// kept beside before it is written over.
+					if l.live.read() && stamped(s.list).After(stamped(l.live.list)) {
+						differ(it.ID, s.rel)
+					}
 					claim(s.rel, i)
 				}
 			case m.list.Items[i].Title != it.Title && s.rel == FileRelPath:

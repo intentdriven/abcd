@@ -1,7 +1,6 @@
 package checklist
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -9,165 +8,173 @@ import (
 	"path"
 	"slices"
 	"strings"
-
-	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // takeback.go — undoing the move of the list off the old name. A change that is
 // refused leaves every file as it was, so each step of the move records how to
 // reverse it, and a failure reverses them. The move still writes the list
 // before any file leaves its name, so a process killed part way, which undoes
-// nothing, keeps every entry where the reader looks. No step reverses what the
-// move did not do, at the old name above all.
+// nothing, keeps every entry where the reader looks. Each reversal is told what
+// it expects at a name (gate.go), so what another program has saved since stays.
 
-// The names the move copies a file to until the change is written. They carry
-// the atomic writer's temp prefix, so a later write, this release's or an
-// earlier one's, removes a copy left behind: each holds only what was judged,
-// which the list or a kept copy has too.
-const (
-	heldLive   = TierRelPath + "/" + tempPrefix + "held-list"
-	heldMirror = TierRelPath + "/" + tempPrefix + "held-last-good"
-	heldTips   = TierRelPath + "/" + tempPrefix + "held-drop-tips"
-)
-
-// moving is one move of the list: what reverses each step taken, oldest first,
-// and what it kept beside, the names files were set aside as among it.
+// moving is one move of the list: what reverses each step taken, and what it
+// kept beside.
 type moving struct {
 	root   *os.Root
 	beside *Beside
-	aside  []string
-	back   []func() error
-	// copies is the temporary names in use, each with the file it stands for.
-	copies []heldCopy
+	// back reverses the steps taken, oldest first, and unrecord puts the note of
+	// what is kept back, once every step has been reversed.
+	back     []func() error
+	unrecord func() error
+	// files is that record as the move wrote it, recorded its bytes, and
+	// older and list are what a sentence about the files needs.
+	files    []keptFile
+	recorded []byte
+	older    bool
+	list     Checklist
+	// names is the kept name each file the move replaces is copied under,
+	// chosen and on record before anything is made there, held the copies
+	// made, and now what each of those files holds, as judged or last written.
+	names map[string]string
+	held  []heldCopy
+	now   map[string][]byte
+	// aside is the names files were set aside as.
+	aside []string
 	// takenAs is the kept name what is at the old name goes to, on record
 	// before it goes, and took is the file as the last look read it.
 	takenAs string
 	took    []byte
+	// redundant is what an earlier move took and the list holds all of.
+	redundant []redundant
+	// read is the lists the move was made from.
+	read []source
 }
 
-type heldCopy struct{ at, of string }
+type heldCopy struct {
+	at, of string
+	as     want
+}
 
 func (m *moving) did(undo func() error) { m.back = append(m.back, undo) }
 
-// spare is held, or held with a number after it where something is at it, a
-// folder among the things that can be.
-func (m *moving) spare(held string) string {
-	for n := 0; n < 100; n++ {
-		name := held
-		if n > 0 {
-			name += fmt.Sprintf("-%d", n)
-		}
-		if _, err := m.root.Lstat(name); errors.Is(err, fs.ErrNotExist) {
-			return name
-		}
-	}
-	return held
-}
-
-// hold moves rel, the list, its copy or the tips' file, out of the way, and puts
-// it back with a rename, which needs no room on the disk. Where nothing is at
-// rel, what the move writes there later is removed.
-func (m *moving) hold(rel, held string) error {
-	fi, err := m.root.Lstat(rel)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		m.did(func() error { return removeIfThere(m.root, rel) })
+// hold keeps what is at rel, which must be as w says, before the move first
+// writes there. The way back renames the kept copy, which needs no room on the
+// disk; where it cannot, the copy stays under its name, which is on record.
+func (m *moving) hold(rel string, w want) error {
+	if _, done := m.now[rel]; done {
 		return nil
-	case err != nil:
-		return fmt.Errorf("checklist: moving %s aside: %w", rel, err)
-	case fi.IsDir():
+	}
+	if isDir(m.root, rel) {
 		return fmt.Errorf("checklist: %s is a folder, so nothing can be written there", rel)
 	}
-	to := m.spare(held)
-	if err := m.root.Rename(rel, to); err != nil {
-		return fmt.Errorf("checklist: moving %s aside: %w", rel, err)
-	}
-	m.copies = append(m.copies, heldCopy{to, rel})
-	m.did(func() error { return m.root.Rename(to, rel) })
-	return nil
-}
-
-// remember is hold for a file the move writes over. It copies the file, at the
-// same permissions, so the name is never empty and what goes back is what was
-// there, and takes the room the copy needs before anything is replaced. A file
-// that no longer reads as same judged it refuses the move: replacing it would
-// leave what it holds in a temporary copy alone.
-func (m *moving) remember(rel, held string, same func([]byte) bool) error {
-	fi, err := m.root.Lstat(rel)
-	if err != nil || !fi.Mode().IsRegular() {
-		return m.hold(rel, held)
-	}
-	data, why := readKept(m.root, rel)
-	if why != "" {
-		return fmt.Errorf("checklist: %s %s, so it could not be copied before it is replaced", rel, why)
-	}
-	if !same(data) {
-		return &changedError{file: path.Base(rel)}
-	}
-	to := m.spare(held)
-	if err := fsutil.CreateExclusiveIn(m.root, to, data, fi.Mode().Perm()); err != nil {
-		return fmt.Errorf("checklist: copying %s before it is replaced: %w", rel, err)
-	}
-	m.copies = append(m.copies, heldCopy{to, rel})
-	m.did(func() error { return m.root.Rename(to, rel) })
-	return nil
-}
-
-// take moves what is at the old name to the name it is on record under; putBack
-// reverses it.
-func (m *moving) take() error {
-	if _, err := m.root.Lstat(m.takenAs); !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("checklist: %s is in the way of what is taken from %s", m.takenAs, path.Base(OldFileRelPath))
-	}
-	if err := m.root.Rename(OldFileRelPath, m.takenAs); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return &changedError{file: path.Base(OldFileRelPath)}
+	data, fi, err := look(m.root, rel, w)
+	if err != nil {
+		if _, why := readKept(m.root, rel); why != "" && why != absent {
+			return fmt.Errorf("checklist: %s %s, so it could not be copied before it is replaced", rel, why)
 		}
-		return fmt.Errorf("checklist: moving %s aside: %w", OldFileRelPath, err)
+		return err
 	}
-	m.did(func() error { return m.putBack(m.takenAs, OldFileRelPath) })
+	to := m.names[rel]
+	// written is what the way back takes off rel: what the move wrote there,
+	// and from a list only while what it was made from is still held.
+	written := func() want {
+		w := holding(m.now[rel])
+		if rel == FileRelPath || rel == LastGoodRelPath {
+			places := []string{m.takenAs}
+			for _, copy := range m.names {
+				places = append(places, copy)
+			}
+			w = w.while(madeFrom(m.root, rel, m.read, nil, places...))
+		}
+		return w
+	}
+	var as want
+	switch {
+	case fi == nil:
+		m.now[rel] = nil
+		m.did(func() error {
+			if m.now[rel] == nil {
+				return nil
+			}
+			return remove(m.root, "put-back", rel, written())
+		})
+		return nil
+	case fi.Mode().IsRegular():
+		why := ""
+		if data == nil {
+			data, why = readKept(m.root, rel)
+		}
+		if why != "" {
+			return fmt.Errorf("checklist: %s %s, so it could not be copied before it is replaced", rel, why)
+		}
+		if err := create(m.root, "hold", to, data, fi.Mode().Perm()); err != nil {
+			return fmt.Errorf("checklist: copying %s before it is replaced: %w", rel, err)
+		}
+		m.now[rel], as = data, holding(data)
+	default:
+		if err := rename(m.root, "hold", rel, to, w, want{}); err != nil {
+			return fmt.Errorf("checklist: moving %s aside: %w", rel, err)
+		}
+		m.now[rel], as = nil, want{moved: fi}
+	}
+	m.held = append(m.held, heldCopy{to, rel, as})
+	m.did(func() error { return rename(m.root, "put-back", to, rel, as, written()) })
 	return nil
 }
 
-// putBack renames from back to rel. A file saved at the old name since is newer
-// than the one that left it, so it is left as it is. The look and the rename
-// are two steps, and a save landing at the old name between them is written
-// over: a link would refuse it, but a process killed between that link and the
-// unlink would leave the old name a file with two names, which every later
-// write refuses until a person clears it.
-func (m *moving) putBack(from, rel string) error {
-	if rel == OldFileRelPath && present(m.root, rel) {
-		return fmt.Errorf("a new file was saved at %s meanwhile", path.Base(rel))
+// write puts data at rel under the move: over what w says was judged there, and
+// afterwards over what the move itself wrote.
+func (m *moving) write(at, rel string, data []byte, w want) error {
+	if err := m.hold(rel, w); err != nil {
+		return err
 	}
-	return m.root.Rename(from, rel)
+	if _, err := put(m.root, at, rel, data, holding(m.now[rel]).while(m.beside.relies(m.root))); err != nil {
+		return err
+	}
+	m.now[rel] = data
+	return nil
 }
 
-// errStays is takeBack's answer for a name that is not known to be the write's.
+// take moves the old name's file, which must be as w says, to the name it
+// is on record under.
+func (m *moving) take(w want) error {
+	err := rename(m.root, "remove-old", OldFileRelPath, m.takenAs, w.while(m.beside.relies(m.root)), want{})
+	if errors.Is(err, ErrChanged) {
+		return err
+	}
+	if err != nil {
+		return blockRefusal(err)
+	}
+	// Whatever is written to it from now on, it is this file that goes back.
+	fi, _ := m.root.Lstat(m.takenAs)
+	m.did(func() error {
+		return rename(m.root, "put-back", m.takenAs, OldFileRelPath, want{moved: fi}, want{})
+	})
+	return nil
+}
+
+// errStays is takeBack's answer for a name it leaves as it is.
 var errStays = errors.New("is not known to hold what this change saved there, so it stays as it is")
 
-// takeBack puts rel back as a write found it, was, nil for nothing there. It
-// replaces or removes only what reads as put, what the write saved: anything
-// else, a file that cannot be judged among it, can be another program's, and
-// stays (errStays). A name found free takes was back.
-func takeBack(root *os.Root, rel string, put, was []byte) error {
-	ours := standing{holds: func(now []byte) bool { return bytes.Equal(now, put) }}
-	stays := fmt.Errorf("%s %w", path.Base(rel), errStays)
-	if was == nil {
-		now, err := ours.look(root, rel)
-		switch {
-		case err != nil:
-			return stays
-		case now == nil:
-			return nil
-		}
-		return removeIfThere(root, rel)
+// takeBack puts rel back as a write with no move found it, was, nil for nothing
+// there. It replaces or removes only what reads as saved, what the write put:
+// anything else, a file that cannot be judged among it, can be another
+// program's, and stays (errStays). A name found free takes was back.
+func takeBack(root *os.Root, rel string, saved, was []byte, while ...func() error) error {
+	w := holding(saved)
+	for _, still := range while {
+		w = w.while(still)
 	}
-	return fsutil.WriteFileAtomicCheckedInRoot(root, rel, was, storePerm, func() error {
-		if _, err := ours.look(root, rel); err != nil {
-			return stays
-		}
-		return nil
-	})
+	var err error
+	if was == nil {
+		err = remove(root, "put-back", rel, w)
+	} else {
+		_, err = put(root, "put-back", rel, was, w)
+	}
+	if errors.Is(err, ErrChanged) {
+		return fmt.Errorf("%s %w", path.Base(rel), errStays)
+	}
+	return err
 }
 
 // alsoStays is cause saying too what the write saved and could not take back as
@@ -181,75 +188,138 @@ func alsoStays(cause, stays error) error {
 	return fmt.Errorf("%w; %w", cause, stays)
 }
 
-func removeIfThere(root *os.Root, rel string) error {
-	if err := root.Remove(rel); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return nil
-}
-
-// done drops the temporary copies once the change is written; one that cannot
-// be removed now is removed by a later write. The file taken from the old name
-// is read once more: what was written to it since the last look stays under its
-// kept name, on record and said.
+// done drops the copies the move held once the change is written, and what was
+// taken from the old name, now or by an earlier move, unless it was written to
+// since it was read. What does not go stays under its kept name, on record and
+// said.
 func (m *moving) done() {
 	if m == nil {
 		return
 	}
-	for _, c := range m.copies {
-		_ = m.root.Remove(c.at)
+	// Nothing goes unless what took its place is still where the move put it.
+	replaced := func() error {
+		for rel, data := range m.now {
+			if data == nil {
+				continue
+			}
+			if err := holds(m.root, redundant{rel, data}); err != nil {
+				return err
+			}
+		}
+		return holds(m.root, m.beside.relied...)
 	}
-	if m.took == nil {
-		return
+	for _, h := range m.held {
+		if remove(m.root, "drop-held", h.at, h.as.while(replaced)) != nil && !gone(m.root, h.at) {
+			m.beside.Before = append(m.beside.Before, h.at)
+		}
 	}
-	saved := true
-	if data, why := readKept(m.root, m.takenAs); why == absent || why == "" && bytes.Equal(data, m.took) {
-		_ = m.root.Remove(m.takenAs)
-		saved = false
-	} else {
-		m.beside.Held = append(m.beside.Held, m.takenAs)
+	taken := m.redundant
+	if m.took != nil {
+		taken = append(taken, redundant{m.takenAs, m.took})
+	}
+	// Each taken name, and whether its file stays.
+	stays := map[string]bool{}
+	for _, r := range taken {
+		kept := remove(m.root, "drop-taken", r.rel, holding(r.data).while(replaced)) != nil && !gone(m.root, r.rel)
+		if kept {
+			m.beside.Held = append(m.beside.Held, r.rel)
+		}
+		stays[path.Base(r.rel)] = kept
 	}
 	// If updating the record fails at this point, nothing in it changes, and
-	// whichever write follows examines the file again.
-	r, _, why := loadUntold(m.root)
+	// whichever write follows examines the files again.
+	r, data, why := loadUntold(m.root)
 	if why != "" {
 		return
 	}
-	name := path.Base(m.takenAs)
-	files := slices.DeleteFunc(r.Files, func(f keptFile) bool { return !saved && f.Name == name })
+	files := slices.DeleteFunc(slices.Clone(r.Files), func(f keptFile) bool {
+		kept, was := stays[f.Name]
+		return f.Kind == kindBefore && gone(m.root, f.rel()) || was && !kept
+	})
 	for i := range files {
-		if files[i].Name == name {
+		if stays[files[i].Name] {
 			files[i].Kind = kindSaved
 		}
 	}
-	_ = storeUntold(m.root, files, r.Older)
+	_ = storeUntold(m.root, files, r.Older, holding(data))
 }
 
-// refused reverses the move after cause, newest step first, and stops at the
-// first that cannot be reversed: every step before it left the entries where
-// the reader looks, and reversing further could not be relied on.
+// refused reverses the move after cause, newest step first. A name that holds
+// something else than the move left there stays as it is, and the rest go back.
+// Any other failure stops the reversal: every step before it left the entries
+// where the reader looks, and reversing further could not be relied on.
 func (m *moving) refused(cause error) error {
-	for i := len(m.back) - 1; i >= 0; i-- {
-		err := step("put-back")
-		if err == nil {
-			err = m.back[i]()
+	// stays is the names that hold another's file, kept the lists that keep
+	// the change.
+	var stays, kept []string
+	reverse := func(undo func() error) error {
+		err := undo()
+		var changed *changedError
+		var from *madeFromError
+		switch {
+		case errors.As(err, &changed):
+			stays = append(stays, changed.file)
+		case errors.As(err, &from):
+			kept = append(kept, from.Error())
+		default:
+			return err
 		}
-		if err != nil {
-			// The message, and the caller's own telling, name only what the
-			// undo has left.
-			*m.beside = m.beside.onlyThere(m.root)
-			said := ""
-			if d := m.beside.Differed(); d != "" {
-				said = ". " + strings.TrimSuffix(d, ".")
-			}
-			return &writtenError{err: fmt.Errorf("%w; the change was not written, and putting the files back failed as well (%v). "+
-				"In %s/ now: %s. Every entry is in these files, so move none by hand: give this account write access there, "+
-				"on a disk with room, and run the command again%s", cause, err, TierRelPath, m.stands(), said)}
-		}
+		return nil
+	}
+	var err error
+	for i := len(m.back) - 1; i >= 0 && err == nil; i-- {
+		err = reverse(m.back[i])
+	}
+	whole := len(stays) == 0 && len(kept) == 0
+	if err == nil && whole && m.unrecord != nil {
+		err = reverse(m.unrecord)
 	}
 	m.back = nil
-	*m.beside = Beside{}
-	return fmt.Errorf("%w; every file is as it was", cause)
+	whole = len(stays) == 0 && len(kept) == 0
+	if err == nil && whole && Wrote(cause) {
+		// The cause names what it could not leave as it was.
+		return cause
+	}
+	if err == nil && whole {
+		*m.beside = Beside{}
+		return fmt.Errorf("%w; every file is as it was", cause)
+	}
+	// The message, and the caller's own telling, name only what the undo has
+	// left.
+	now := m.beside.onlyThere(m.root)
+	if err == nil {
+		now = m.left(now)
+	}
+	*m.beside = now
+	said := ""
+	if d := now.Differed(); d != "" {
+		said = ". " + strings.TrimSuffix(d, ".")
+	}
+	if err == nil {
+		if len(stays) > 0 {
+			kept = append(kept, strings.Join(stays, ", ")+" no longer held what this write left there, so it stays as it is now")
+		}
+		return &writtenError{err: fmt.Errorf("%w; the change was not written, and not every file is as it was: %s%s",
+			cause, strings.Join(kept, "; "), said)}
+	}
+	return &writtenError{err: fmt.Errorf("%w; the change was not written, and putting the files back failed as well (%v). "+
+		"In %s/ now: %s. Every entry is in these files, so move none by hand: give this account write access there, "+
+		"on a disk with room, and run the command again%s", cause, err, TierRelPath, m.stands(), said)}
+}
+
+// left is b with the files a reversal that could not finish leaves kept, which
+// stay on record.
+func (m *moving) left(b Beside) Beside {
+	files := slices.DeleteFunc(slices.Clone(m.files), func(f keptFile) bool { return gone(m.root, f.rel()) })
+	for i := range files {
+		if files[i].Kind == kindTaken {
+			files[i].Kind = kindSaved
+		}
+	}
+	if m.recorded != nil {
+		_ = storeUntold(m.root, files, m.older, holding(m.recorded))
+	}
+	return b.And(besideOf(files, m.list, m.older))
 }
 
 // stands is what is at each name the move touches, for the message of a move
@@ -283,8 +353,8 @@ func (m *moving) stands() string {
 	if m.takenAs != "" {
 		say(m.takenAs, "is what was taken from "+path.Base(OldFileRelPath)+", which the next write keeps where the list lacks any of it")
 	}
-	for _, c := range m.copies {
-		say(c.at, "is "+path.Base(c.of)+" as it was")
+	for _, h := range m.held {
+		say(h.at, "is "+path.Base(h.of)+" as it was")
 	}
 	for _, rel := range m.aside {
 		say(rel, "is a file that could not be read, set aside")
@@ -297,6 +367,9 @@ func (m *moving) stands() string {
 	}
 	for _, rel := range m.beside.Held {
 		say(rel, "is what an earlier move left behind")
+	}
+	for _, rel := range m.beside.Before {
+		say(rel, "is a file as it was before an earlier change")
 	}
 	for _, rel := range m.beside.Earlier {
 		say(rel, "is a file an earlier write set aside")

@@ -14,4 +14,4 @@ remedy: "On each write, keep the version it replaces outside the checkout (the l
 
 abcd keeps a single checklist file plus a last good copy of it and stores no older states. A person therefore cannot return to how the list once was, and abcd offers no verb for doing so. iss-2612241040232726 was answered by renaming the list's file; retaining past versions, and getting one back, were put off.
 
-That record was graded major and asked for both. The part left here ranks as minor for this reason: what has destroyed entries to date is an old binary saving over the shared file name, and after the move that save has nowhere to land. Nothing found in the present code puts a shorter list in place of a longer one. Should such a path turn up, grade this again.
+That record was graded major and asked for both. The part left here ranks as minor for this reason: what has destroyed entries to date is an old binary saving over the shared file name, and after the move that save has nowhere to land. Should a write be found that puts a shorter list in place of a longer one, grade this again.

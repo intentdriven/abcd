@@ -281,7 +281,7 @@ func TestAMoveCutShortAtAnyStepKeepsTheDropsCommit(t *testing.T) {
 				})
 				err := move(root)
 				restore()
-				if err == nil {
+				if written := slices.Index(steps, "drop-held"); err == nil && (written < 0 || stop < written) {
 					t.Fatalf("the move was not stopped before %s", steps[stop])
 				}
 				if got := tipRead(t, root); got != tipA {
@@ -495,8 +495,12 @@ func TestARefusedMoveLeavesTheTipsFileAsItWas(t *testing.T) {
 		root := releasedDropBesideTips(t)
 		before := tierFiles(t, root)
 		n, stopped := 0, ""
+		written := false
 		restore := checklist.SwapStepForTest(func(name string) error {
-			if name == "read-between" || name == "note" || name == "put-back" || strings.HasPrefix(name, "write-list") {
+			// From the first copy dropped the list is written, and a stop
+			// refuses nothing.
+			written = written || strings.HasPrefix(name, "drop-")
+			if written || name == "read-between" || name == "note" || name == "put-back" || strings.HasPrefix(name, "write-list") {
 				return nil
 			}
 			if n++; n == stop {

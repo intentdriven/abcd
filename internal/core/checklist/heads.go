@@ -1,7 +1,6 @@
 package checklist
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -266,25 +265,16 @@ func planDroppedHeads(root *os.Root, sc *scanner.Scanner, held merged, c *Checkl
 // saveTips writes the planned tips' file. Under a move, the move takes it back
 // with its other steps; with none, the answer takes it back, nil where nothing
 // was written.
-func saveTips(root *os.Root, m *moving, p tipsPlan) (undo func() error, err error) {
+func saveTips(root *os.Root, m *moving, b *Beside, p tipsPlan) (undo func() error, err error) {
 	if p.data == nil {
 		return nil, nil
 	}
 	if m != nil {
-		same := func(data []byte) bool { return bytes.Equal(data, p.was) }
-		if err := m.remember(DroppedHeadsRelPath, heldTips, same); err != nil {
-			return nil, err
-		}
+		err = m.write("write-tips", DroppedHeadsRelPath, p.data, holding(p.was))
+	} else {
+		_, err = put(root, "write-tips", DroppedHeadsRelPath, p.data, holding(p.was).while(b.relies(root)))
 	}
-	// A move looked as it copied the file; with none, the write looks.
-	var over *standing
-	if m == nil {
-		over = &standing{}
-		if p.was != nil {
-			over.holds = func(data []byte) bool { return bytes.Equal(data, p.was) }
-		}
-	}
-	if _, err := writeFile(root, "write-tips", DroppedHeadsRelPath, p.data, over); err != nil {
+	if err != nil {
 		return nil, err
 	}
 	afterDroppedHeads()

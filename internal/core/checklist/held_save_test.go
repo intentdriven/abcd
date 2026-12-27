@@ -47,8 +47,13 @@ func savedAsTheMoveTakesIt(t *testing.T) string {
 	backs := 0
 	restore := checklist.SwapStepForTest(func(name string) error {
 		switch name {
-		case "remove-old":
-			plant(t, abs(root, oldRel), marshal(t, saved))
+		case checklist.TakenStepForTest:
+			// Written through a handle held since before the file was taken.
+			into := abs(root, oldRel)
+			if got, err := filepath.Glob(abs(root, checklist.TierRelPath+"/checklist.taken-*.json")); err == nil && len(got) == 1 {
+				into = got[0]
+			}
+			plant(t, into, marshal(t, saved))
 		case "put-back":
 			backs++
 			if backs == 1 {

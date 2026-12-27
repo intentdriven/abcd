@@ -9,15 +9,11 @@ import "os"
 // removed only where the list holds all of it; a move that stopped leaves the
 // next write to judge it (iss-2612241040232726).
 
-// listsAll says the list has every entry of the file at rel, each at a place of
+// listsAll says the list has every entry of the file data was read from, each at a place of
 // its own, under its id or a second one for it, and every commit the file
 // records is one the list's files or the drop tips' file hold. A file that
 // cannot be read as a list holds more than the list, for all anyone knows.
-func listsAll(root *os.Root, rel string, all merged) bool {
-	data, why := readKept(root, rel)
-	if why != "" {
-		return false
-	}
+func listsAll(root *os.Root, data []byte, all merged) bool {
 	c, err := decode(data)
 	if err != nil {
 		return false

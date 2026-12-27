@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path"
 	"reflect"
@@ -63,6 +62,9 @@ type Beside struct {
 	// Held is the kept names of what a move took from the old name and the list
 	// does not hold all of.
 	Held []string
+	// Before is the kept names of files as they were before a change that did
+	// not finish.
+	Before []string
 	// Records is the names a record of what was still to be told was set aside
 	// under, where the reader would not take it.
 	Records []string
@@ -83,6 +85,9 @@ type Beside struct {
 	// renamed is, by the name it had, the name of each file set aside over its
 	// mode (modeRemedy, Result.ReasonAfter).
 	renamed map[string]string
+	// relied is the files this write counts on to hold what it replaces: the
+	// copies it keeps and the drop tips' file.
+	relied []redundant
 }
 
 // SecretHeld is a sentence for each file set aside that still holds a secret,
@@ -152,6 +157,10 @@ func (b Beside) Differed() string {
 		says = append(says, "A move of the list left behind what it had taken from checklist.json, and the list "+
 			"does not hold all of it; it is kept as "+copyList(b.Held)+".")
 	}
+	if len(b.Before) > 0 {
+		says = append(says, "A change to the list did not finish, and what a file held before it is kept as "+
+			copyList(b.Before)+".")
+	}
 	if len(b.Earlier) > 0 {
 		says = append(says, "An earlier write set aside, unchanged, what it could not use; it is kept as "+
 			copyList(b.Earlier)+".")
@@ -186,10 +195,6 @@ func copyList(files []string) string {
 	return strings.Join(files, " and ") + more
 }
 
-// step runs before each change a write makes on disk, so a test can stop a
-// write there as a kill, a full disk or a refused permission would.
-var step = func(string) error { return nil }
-
 // protectWait bounds Protect's wait for a writer, which blocks the old name
 // itself. A var only so a test can shorten it.
 var protectWait = time.Second
@@ -197,8 +202,9 @@ var protectWait = time.Second
 // confirm judges the files again, under the lock and before any of them is
 // touched, and answers the judgement the write acts on. seen is the read c was
 // built on. A file that read then must read the same now. One the read could
-// not use keeps that verdict, so it is set aside whatever it reads as now, and
-// refuses the write where it now holds an entry c lacks; where this look finds
+// not use keeps that verdict while it is the very file judged, so it is set
+// aside whatever it reads as now, and refuses the write where another file
+// stands at its name or it now holds an entry c lacks; where this look finds
 // a secret in it, that finding is the verdict, so it is said. A transient
 // cause (scannerDown, clauseUnread, clauseSwapped) left the read without any
 // verdict on the file, so there is none to hold it to: the write is refused
@@ -226,7 +232,11 @@ func confirm(root *os.Root, sc *scanner.Scanner, seen *lists, c Checklist) (list
 		}
 		var differs bool
 		if f.was.failed() {
-			differs = f.is.read() && lacking(c, itemIDs(f.is.list)) != ""
+			// The verdict is on the file the read judged, and on no other. A
+			// secret this look finds in another is that file's own verdict.
+			another := f.is.why != absent && f.was.seen != f.is.seen && !unchanged(f.was.seen, f.is.seen)
+			differs = another && !strings.HasPrefix(f.is.why, secretClause) ||
+				f.is.read() && lacking(c, itemIDs(f.is.list)) != ""
 		} else {
 			differs = f.is.why != f.was.why || !reflect.DeepEqual(f.is.list, f.was.list)
 		}
@@ -246,7 +256,13 @@ type prepared struct {
 	rec    ledger
 	copies []wanted
 	// redundant is the taken files the list holds all of.
-	redundant []string
+	redundant []redundant
+}
+
+// redundant is a taken file with the bytes it was judged by.
+type redundant struct {
+	rel  string
+	data []byte
 }
 
 // wanted is a copy the write is to have beside the list: of these bytes, about
@@ -269,10 +285,14 @@ func prepare(ctx context.Context, root *os.Root, l lists, tips tipsPlan) (prepar
 	}
 	// What a move that stopped took from the old name is judged now.
 	p.rec.files = slices.DeleteFunc(p.rec.files, func(f keptFile) bool {
-		if f.Kind != kindTaken || !listsAll(root, f.rel(), p.all) {
+		if f.Kind != kindTaken {
 			return false
 		}
-		p.redundant = append(p.redundant, f.rel())
+		data, why := readKept(root, f.rel())
+		if why != "" || !listsAll(root, data, p.all) {
+			return false
+		}
+		p.redundant = append(p.redundant, redundant{f.rel(), data})
 		return true
 	})
 	want := func(kind string, ids []string, data []byte) error {
@@ -320,7 +340,7 @@ func prepare(ctx context.Context, root *os.Root, l lists, tips tipsPlan) (prepar
 // written. Where ctx ends before the first change, nothing is changed.
 func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips tipsPlan) (kept string, m *moving, untip func() error, changed bool, err error) {
 	if !l.blocked {
-		m = &moving{root: root, beside: beside}
+		m = &moving{root: root, beside: beside, names: map[string]string{}, now: map[string][]byte{}}
 		defer func() {
 			if err == nil || m == nil {
 				return
@@ -340,6 +360,29 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		return kept, m, nil, changed, err
 	}
 	all, rec := p.all, p.rec
+	// With no move, what the list holds all of goes first: a name with no file
+	// under it says nothing, so a write stopped here leaves nothing unsaid. One
+	// that cannot go, or holds something else by now, stays on record and is
+	// said. A move takes these only once it is done.
+	if m == nil {
+		for _, r := range p.redundant {
+			// Only while the lists that held all of it still read so.
+			lists := func() error {
+				for _, s := range []source{l.live, l.old, l.mirror} {
+					if !s.read() {
+						continue
+					}
+					if _, fi, err := look(root, s.rel, asJudged(s)); err != nil || fi == nil {
+						return changedAt(s.rel)
+					}
+				}
+				return nil
+			}
+			if remove(root, "remove-redundant", r.rel, holding(r.data).while(lists)) != nil && !gone(root, r.rel) {
+				rec.files = append(rec.files, keptFile{Name: path.Base(r.rel), Kind: kindTaken})
+			}
+		}
+	}
 	// What an earlier write could not say is said with this one's.
 	*beside = besideOf(rec.files, all.list, rec.older).And(*beside)
 	beside.IDs, beside.Taken = union(beside.IDs, all.differed), union(beside.Taken, tips.replaced)
@@ -348,6 +391,13 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		if f.Kind == kindTaken {
 			rec.files[i].Kind = kindSaved
 			beside.Held = append(beside.Held, f.rel())
+		}
+	}
+	// What a move is to take away stays on record, not yet judged, until then.
+	if m != nil {
+		m.redundant = p.redundant
+		for _, r := range p.redundant {
+			rec.files = append(rec.files, keptFile{Name: path.Base(r.rel), Kind: kindTaken})
 		}
 	}
 
@@ -423,13 +473,30 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		}
 	}
 
+	// What the move replaces is copied under a kept name too.
+	if m != nil {
+		replaced := []string{FileRelPath, LastGoodRelPath}
+		if tips.data != nil {
+			replaced = append(replaced, DroppedHeadsRelPath)
+		}
+		for _, rel := range replaced {
+			if m.names[rel], err = record(keptPrefix, kindBefore, nil); err != nil {
+				return kept, m, nil, changed, err
+			}
+		}
+	}
+
 	// A record the reader will not take is given a set-aside name first, and
 	// named in the one that replaces it.
 	spoiledAs, onlyRecord := "", false
 	if rec.spoiled() {
 		// A file found in the tier will be found again, so it alone is no
 		// reason to need a record.
-		onlyRecord = !slices.ContainsFunc(rec.files, func(f keptFile) bool { return !f.found })
+		// Nor are the copies a move would hold.
+		onlyRecord = !slices.ContainsFunc(rec.files, func(f keptFile) bool {
+			return !f.found && f.Kind != kindBefore &&
+				!slices.ContainsFunc(p.redundant, func(r redundant) bool { return r.rel == f.rel() })
+		})
 		switch {
 		case !isDir(root, UntoldRelPath):
 			if spoiledAs = aliasOf(root, UntoldRelPath); spoiledAs == "" {
@@ -443,15 +510,17 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 				"recorded; move that folder away (nothing in it is touched), then run the command again", UntoldRelPath)
 		}
 	}
-	undoRecord := func() error { return nil }
+	var undoRecord func() error
+	var recorded []byte
 	if !rec.spoiled() || spoiledAs != "" {
-		undoRecord, err = rec.save(root, spoiledAs)
+		undoRecord, recorded, err = rec.save(root, spoiledAs)
 	}
 	switch {
+	case errors.Is(err, ErrChanged):
+		return kept, m, nil, changed, err
 	case onlyRecord && (spoiledAs == "" || errors.Is(err, errNotSetAside)):
 		// Nothing needs recording, so what is there is left and said.
 		beside.Unread, err = rec.why, nil
-		undoRecord = func() error { return nil }
 	case err != nil && len(asides) > 0:
 		// Nothing has been touched: what cannot be done is setting aside.
 		s := asides[0].from
@@ -468,49 +537,30 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		beside.Older = true
 	}
 	if m != nil {
-		m.did(undoRecord)
+		m.unrecord, m.files, m.recorded, m.older, m.list = undoRecord, rec.files, recorded, rec.older, all.list
+		m.read = []source{l.live, l.old, l.mirror}
 	} else {
 		defer func() {
-			if err != nil && !changed {
+			if err != nil && !changed && undoRecord != nil {
 				_ = undoRecord()
 			}
 		}()
 	}
 
-	for _, rel := range p.redundant {
-		if err := removeIfThere(root, rel); err != nil {
-			return kept, m, nil, changed, fmt.Errorf("checklist: removing %s: %w", rel, err)
-		}
-	}
 	for _, a := range asides {
-		err := step("set-aside")
-		// The verdict is on the file the read judged: one renamed over the
-		// name since has had none, so it is not set aside.
-		was, lerr := root.Lstat(a.from.rel)
-		if err == nil && (lerr != nil || !os.SameFile(a.from.seen, was)) {
-			return kept, m, nil, changed, &changedError{file: path.Base(a.from.rel)}
-		}
-		if err == nil {
-			err = step("aside-rename")
-		}
-		if err == nil {
-			err = asideTo(root, a.from.rel, a.to)
-		}
+		there, err := asideTo(root, a.from, a.to)
 		if err != nil {
-			return kept, m, nil, changed, fmt.Errorf("%w; for %s: %s", err, path.Base(a.from.rel), repair(a.from, goesAhead(l)))
-		}
-		// Another file than the one looked at was saved there just before the
-		// rename, which took it: the write is refused. A move puts it back with
-		// the rest; with no move it goes back now, where its name is still free.
-		now, nerr := root.Lstat(a.to)
-		swapped := nerr != nil || !os.SameFile(was, now)
-		if swapped && m == nil && !present(root, a.from.rel) && root.Rename(a.to, a.from.rel) == nil {
-			return kept, m, nil, changed, &changedError{file: path.Base(a.from.rel)}
+			if !errors.Is(err, ErrChanged) {
+				err = fmt.Errorf("%w; for %s: %s", err, path.Base(a.from.rel), repair(a.from, goesAhead(l)))
+			}
+			if !there {
+				return kept, m, nil, changed, err
+			}
 		}
 		changed = true
 		if m != nil {
 			m.aside = append(m.aside, a.to)
-			m.did(func() error { return m.putBack(a.to, a.from.rel) })
+			m.did(func() error { return rename(root, "put-back", a.to, a.from.rel, want{moved: a.from.seen}, want{}) })
 		}
 		if kept == "" {
 			kept, beside.Replaced = a.to, a.from.rel
@@ -527,33 +577,41 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 			}
 			beside.renamed[a.from.rel] = a.to
 		}
-		if swapped {
-			return kept, m, nil, changed, &changedError{file: path.Base(a.from.rel)}
+		if err != nil {
+			return kept, m, nil, changed, err
 		}
 	}
 	for _, c := range copies {
-		err := step("keep")
-		if err == nil {
-			err = fsutil.CreateExclusiveIn(root, c.to, c.data, storePerm)
-		}
-		if err != nil {
+		if err := create(root, "keep", c.to, c.data, storePerm); err != nil {
 			return kept, m, nil, changed, fmt.Errorf("checklist: keeping the losing list beside: %w", err)
 		}
 		changed = true
 		if m != nil {
-			m.did(func() error { return removeIfThere(root, c.to) })
+			m.did(func() error {
+				return remove(root, "put-back", c.to, holding(c.data).while(somewhere(root, c.data, m.takenAs)(c.to)))
+			})
 		}
 		*c.list = append(*c.list, c.to)
+		beside.relied = append(beside.relied, redundant{c.to, c.data})
 	}
-	untip, err = saveTips(root, m, tips)
+	// A copy an earlier write made is relied on as one made now.
+	for _, c := range p.copies {
+		if c.have != "" {
+			beside.relied = append(beside.relied, redundant{c.have, c.data})
+		}
+	}
+	untip, err = saveTips(root, m, beside, tips)
 	if err != nil {
 		return kept, m, nil, changed, err
+	}
+	if tips.data != nil {
+		beside.relied = append(beside.relied, redundant{DroppedHeadsRelPath, tips.data})
 	}
 	if l.blocked {
 		return kept, nil, untip, changed, nil
 	}
 
-	if err := step("block"); err != nil {
+	if err := step(root.Name(), "block"); err != nil {
 		return kept, m, nil, changed, err
 	}
 	// A failed old name is set aside by now, so a regular file here reads.
@@ -567,36 +625,27 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 			if err != nil {
 				return kept, m, nil, changed, fmt.Errorf("checklist: encoding: %w", err)
 			}
-			if err := m.remember(FileRelPath, heldLive, listIs(l.live.list)); err != nil {
-				return kept, m, nil, changed, err
-			}
-			if _, err := writeFile(root, "write-live", FileRelPath, data, nil); err != nil {
+			if err := m.write("write-live", FileRelPath, data, asJudged(l.live)); err != nil {
 				return kept, m, nil, changed, err
 			}
 			changed = true
-			if err := m.remember(LastGoodRelPath, heldMirror, listIs(l.mirror.list)); err != nil {
-				return kept, m, nil, changed, err
-			}
-			if _, err := writeFile(root, "write-mirror", LastGoodRelPath, data, nil); err != nil {
+			if err := m.write("write-mirror", LastGoodRelPath, data, asJudged(l.mirror)); err != nil {
 				return kept, m, nil, changed, err
 			}
 			if why := fileGate(root, FileRelPath); why != "" {
 				return kept, m, nil, changed, &NotKeptError{Clause: why, File: FileRelPath}
 			}
 		}
-		if err := step("remove-old"); err != nil {
+		if err := m.take(listing(l.old.list)); err != nil {
 			return kept, m, nil, changed, err
-		}
-		if err := m.take(); err != nil {
-			if errors.Is(err, ErrChanged) {
-				return kept, m, nil, changed, err
-			}
-			return kept, m, nil, changed, blockRefusal(err)
 		}
 		changed = true
 		// A save that landed since the last look is in the file just taken,
 		// which done removes: it is read there, and a change refuses the move,
 		// which puts the file back.
+		if err := step(root.Name(), "read-taken"); err != nil {
+			return kept, m, nil, changed, err
+		}
 		data, why := readKept(root, m.takenAs)
 		if why != "" || !listIs(l.old.list)(data) {
 			return kept, m, nil, changed, &changedError{file: path.Base(OldFileRelPath)}
@@ -609,12 +658,12 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 	m.did(func() error {
 		// Only the folder this move made is taken away.
 		if !isDir(root, OldFileRelPath) {
-			return fmt.Errorf("something else was put at %s meanwhile", path.Base(OldFileRelPath))
+			return changedAt(OldFileRelPath)
 		}
-		if err := removeIfThere(root, OldFileRelPath+"/"+noteName); err != nil {
+		if err := remove(root, "put-back", OldFileRelPath+"/"+noteName, holding([]byte(note))); err != nil {
 			return err
 		}
-		return root.Remove(OldFileRelPath)
+		return remove(root, "put-back", OldFileRelPath, want{folder: true})
 	})
 	return kept, m, nil, true, nil
 }
@@ -627,77 +676,13 @@ func listIs(c Checklist) func([]byte) bool {
 	}
 }
 
-// standing is what a write may find at a name it is about to write over: the
-// bytes it judged or wrote there, or, for a file it did not read, that very
-// file. The zero value is a name it found free.
-type standing struct {
-	seen  fs.FileInfo
-	holds func([]byte) bool
-}
-
-// standingAs is s as the write judged it.
-func standingAs(s source) *standing {
-	if s.read() {
-		return &standing{holds: listIs(s.list)}
-	}
-	return &standing{seen: s.seen}
-}
-
-// look is the last look at rel before a rename puts a file over it. Nothing
-// there is free to write. Anything else than over allows was saved since the
-// write judged the name, so the write is refused. was is the bytes found.
-func (over standing) look(root *os.Root, rel string) (was []byte, err error) {
-	fi, err := root.Lstat(rel)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return nil, nil
-	case err != nil:
-	case over.holds != nil:
-		if data, why := readKept(root, rel); why == "" && over.holds(data) {
-			return data, nil
-		}
-	case over.seen != nil && os.SameFile(over.seen, fi):
-		return nil, nil
-	}
-	return nil, &changedError{file: path.Base(rel)}
-}
-
-// writeFile puts data at rel. With over, the name is looked at once the new
-// file is on the disk and only the rename is left, and was is what that look
-// read, for takeBack. A move passes none: it looks as it copies each file
-// (remember).
-func writeFile(root *os.Root, name, rel string, data []byte, over *standing) (was []byte, err error) {
-	if err := step(name); err != nil {
-		return nil, err
-	}
-	var check func() error
-	if over != nil {
-		check = func() error {
-			was, err = over.look(root, rel)
-			return err
-		}
-	}
-	if werr := fsutil.WriteFileAtomicCheckedInRoot(root, rel, data, storePerm, check); werr != nil {
-		if errors.Is(werr, ErrChanged) {
-			return nil, werr
-		}
-		return nil, fmt.Errorf("checklist: writing %s: %w", rel, werr)
-	}
-	return was, nil
-}
-
 // block makes the old name the folder and writes the note into it. The note is
 // for a reader of the folder, so a note that cannot be written fails nothing.
 func block(root *os.Root) error {
-	if err := step("mkdir"); err != nil {
+	if err := mkdir(root, "mkdir", OldFileRelPath); err != nil {
 		return blockRefusal(err)
 	}
-	if err := root.Mkdir(OldFileRelPath, 0o700); err != nil {
-		return blockRefusal(err)
-	}
-	if step("note") == nil {
-		_ = fsutil.CreateExclusiveIn(root, OldFileRelPath+"/"+noteName, []byte(note), storePerm)
-	}
+	_ = create(root, "note", OldFileRelPath+"/"+noteName, []byte(note), storePerm)
 	return nil
 }
 

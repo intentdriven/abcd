@@ -290,11 +290,14 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 	}
 	// Where the list has moved, each name is looked at once more as it is
 	// written over, against the files as they were last judged.
-	var overList, overCopy *standing
-	if move == nil {
-		overList, overCopy = standingAs(judged.live), standingAs(judged.mirror)
+	// A move looks as it does so too, and holds what it replaces.
+	save := func(at, rel string, s source) (was []byte, err error) {
+		if move != nil {
+			return nil, move.write(at, rel, data, asJudged(s))
+		}
+		return put(root, at, rel, data, asJudged(s).while(beside.relies(root)))
 	}
-	wasList, err := writeFile(root, "write-list", FileRelPath, data, overList)
+	wasList, err := save("write-list", FileRelPath, judged.live)
 	if err != nil {
 		// A move made for this change is reversed with it, the tips included.
 		if move != nil {
@@ -303,12 +306,16 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 		tipsStay, err := unsaveTips(untip, err)
 		return "", fail(err, tipsStay)
 	}
-	_, err = writeFile(root, "write-list-mirror", LastGoodRelPath, data, overCopy)
-	// Another program saved over the copy, which only a look finds, so there
-	// is no move: the list goes back too, and nothing of this write stays.
+	_, err = save("write-list-mirror", LastGoodRelPath, judged.mirror)
+	// Another program saved over the copy: the list goes back too, and nothing
+	// of this write stays.
 	if errors.Is(err, ErrChanged) {
+		if move != nil {
+			return "", secretsSaid(root, move.refused(err), *beside)
+		}
 		listStays := false
-		if berr := takeBack(root, FileRelPath, data, wasList); errors.Is(berr, errStays) {
+		from := madeFrom(root, FileRelPath, []source{judged.live, judged.old, judged.mirror}, wasList)
+		if berr := takeBack(root, FileRelPath, data, wasList, from); errors.Is(berr, errStays) {
 			err, listStays = alsoStays(err, berr), true
 		} else if berr != nil {
 			return "", fail(fmt.Errorf("%w; %s holds this change although its copy does not, and could not be put back: %w",
@@ -1006,10 +1013,6 @@ func Wrote(err error) bool {
 	return errors.As(err, &w)
 }
 
-// linkIn gives a file a second name inside root, held as a var so a test can
-// stand in a volume that has no hard links.
-var linkIn = (*os.Root).Link
-
 // settable says from is there and is something to set aside. An absent file,
 // or one that is not a regular file, holds no list the write would destroy (a
 // rename over a link replaces the link, not its target). At the old name a
@@ -1045,26 +1048,45 @@ func settable(root *os.Root, from string) (bool, error) {
 // there would delete such a save. So once the link has shown that rel is free
 // and that the volume can set a file aside, rel is given up again and the name
 // renamed to it, which keeps whatever is there.
-func asideTo(root *os.Root, from, rel string) error {
-	if err := linkIn(root, from, rel); err != nil {
-		return asideError(from, err)
-	}
-	err := root.Remove(rel)
-	if err == nil {
-		err = root.Rename(from, rel)
-	}
-	if err != nil {
-		// Take the new name back, so the file is left with the one name it
-		// had and the next read judges it as before.
-		if uerr := removeIfThere(root, rel); uerr != nil {
-			return fmt.Errorf("checklist: %s was linked as %s but neither name could be removed, so nothing was written: %w; "+
-				"the two names hold one file, so remove %s and add again", from, rel, err, rel)
+//
+// there says a file is left at rel, whatever err says.
+func asideTo(root *os.Root, from source, rel string) (there bool, err error) {
+	seen := want{file: from.seen}
+	if err := link(root, "set-aside", from.rel, rel, seen); err != nil {
+		if errors.Is(err, ErrChanged) {
+			return false, err
 		}
-		return fmt.Errorf("checklist: %s could not be set aside before the write replaced it, so nothing was written: %w; "+
-			"this account must be able to remove a name in %s/ (chmod u+w on it), then add again",
-			from, err, TierRelPath)
+		return false, asideError(from.rel, err)
 	}
-	return nil
+	// rel is taken away only while from still names the file.
+	spare := want{moved: from.seen}.while(func() error {
+		if !sameFile(root, from.rel, rel) {
+			return changedAt(from.rel)
+		}
+		return nil
+	})
+	err = remove(root, "aside-unlink", rel, spare)
+	if err == nil {
+		err = rename(root, "aside-rename", from.rel, rel, seen, want{})
+	}
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, ErrChanged):
+		return present(root, rel), err
+	}
+	// Take the new name back, so the file is left with the one name it had and
+	// the next read judges it as before.
+	switch uerr := remove(root, "aside-unlink", rel, spare); {
+	case errors.Is(uerr, ErrChanged):
+		return present(root, rel), uerr
+	case uerr != nil:
+		return true, fmt.Errorf("checklist: %s was linked as %s but neither name could be removed, so nothing was written: %w; "+
+			"the two names hold one file, so remove %s and add again", from.rel, rel, err, rel)
+	}
+	return false, fmt.Errorf("checklist: %s could not be set aside before the write replaced it, so nothing was written: %w; "+
+		"this account must be able to remove a name in %s/ (chmod u+w on it), then add again",
+		from.rel, err, TierRelPath)
 }
 
 // errNotSetAside is a file that could not be given a second name.

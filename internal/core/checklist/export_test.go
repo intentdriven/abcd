@@ -112,7 +112,12 @@ func KeepUnreadableForTest(repoRoot string, now time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return rel, asideTo(root, FileRelPath, rel)
+	seen, err := root.Lstat(FileRelPath)
+	if err != nil {
+		return "", err
+	}
+	_, err = asideTo(root, source{rel: FileRelPath, seen: seen}, rel)
+	return rel, err
 }
 
 // Decode is decode, for the schema tests.

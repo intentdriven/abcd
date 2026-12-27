@@ -1,6 +1,8 @@
 package checklist_test
 
 import (
+	"context"
+	"errors"
 	"io/fs"
 	"maps"
 	"os"
@@ -257,5 +259,50 @@ func TestARefusedMoveLeavesEachFilesModeAndNames(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestAMoveThatSucceedsKeepsNoCopyOfWhatItReplaced: the copies a move holds of
+// the files it replaces go once it is done, from the folder and from the
+// record, whether a write makes the move or a session start does.
+func TestAMoveThatSucceedsKeepsNoCopyOfWhatItReplaced(t *testing.T) {
+	states := movingFixtures()
+	states["a list to move with drop tips"] = func(t *testing.T) string {
+		return unmoved(t, droppedList(checklist.Dropped, tipA))
+	}
+	for what, lay := range states {
+		for _, by := range []string{"a write", "a session start"} {
+			t.Run(what+"/"+by, func(t *testing.T) {
+				root := lay(t)
+				var beside checklist.Beside
+				var err error
+				if by == "a write" {
+					err = addEntry(root, "added", &beside)
+				} else {
+					beside, err = checklist.Protect(context.Background(), root)
+				}
+				// A session start moves nothing over a file it cannot use.
+				var open *checklist.OpenError
+				if by == "a session start" && errors.As(err, &open) {
+					t.Skip(open.Error())
+				}
+				if err != nil || !blocked(root) {
+					t.Fatalf("moved %v: %v", blocked(root), err)
+				}
+				said := append(slices.Clone(beside.Files), beside.TipCopies...)
+				for name := range tierFiles(t, root) {
+					if strings.HasPrefix(name, "checklist.kept-") && !slices.Contains(said, checklist.TierRelPath+"/"+name) {
+						t.Errorf("%s is left and is no copy of a list or tips that differed (%q)", name, said)
+					}
+				}
+				record, err := os.ReadFile(abs(root, checklist.UntoldRelPath))
+				if err != nil && !errors.Is(err, fs.ErrNotExist) {
+					t.Fatal(err)
+				}
+				if strings.Contains(string(record), `"kind":"before"`) || len(beside.Before) > 0 {
+					t.Errorf("a copy of what was replaced stays on record: %s (notice: %q)", record, beside.Before)
+				}
+			})
+		}
 	}
 }

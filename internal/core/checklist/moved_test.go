@@ -237,7 +237,9 @@ func TestAWriteStoppedAtAnyStepLosesAndRevivesNothing(t *testing.T) {
 			})
 			err := finish(root)
 			restore()
-			if err == nil && steps[stop] != "note" {
+			// From the first copy dropped the list is written.
+			written := slices.IndexFunc(steps, func(n string) bool { return strings.HasPrefix(n, "drop-") })
+			if err == nil && steps[stop] != "note" && (written < 0 || stop < written) {
 				t.Fatalf("the write was not stopped before %s", steps[stop])
 			}
 			after := checklist.Read(root)

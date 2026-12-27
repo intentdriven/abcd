@@ -53,7 +53,12 @@ name is one to move away. Two titles under one id are two entries: where
 goes under the id with `-2`, or the next number that none of the files uses;
 where an earlier release has changed that second entry since, it is listed once
 more rather than left out. A title only the last good copy holds under an id the list uses for another is
-not merged in; the copy is kept beside and named.
+not merged in; the copy is kept beside and named. So is a copy whose own
+`updated_at` is later than the list's and which holds an entry differently.
+Before a change takes anything away it looks that what is to hold it still
+does. Where another program has written over that, the thing stays, under its
+kept name or as the list with the change in it, and the message says so; relay
+it whole.
 
 The tips a drop records are kept beside the list, in
 `.abcd/.work.local/checklist.dropped-heads.json`, and never in the list or its
@@ -236,22 +241,24 @@ lasting cause (a refused permission) hides it, it builds on the last good copy,
 first setting the file it replaces aside, unchanged, as
 `checklist.unreadable-<UTC stamp>.json` (the same file under a new name, never
 over a name already there), and says both (on stderr, or as `notice` with
-`--json`); relay that line too. Where the list reads but the last good copy does
-not pass, the copy is set aside in the same way before a new one is written, and
-until then the read names it. When the reader passed a file over because it
-carries a secret, the file set aside still holds it, and the notice names that
-file and says reading and removing it are the person's to do. The files are
-judged once more just before the change touches them: where one was altered
-since the read, or could not be read then and now holds an entry the change
-lacks, the change is refused at exit 2 with every file left as it is, so run it
-again. So is one where another program saves the list, its copy or the drop tips
-file before the change writes over it: only a save landing between abcd's last
-look and its rename is written over, a moment that is longer in the change that
-moves the list. `add` and `set` also exit 2, altering no file, when a transient cause
-cost the read a list or the copy: an open or read that failed though permission
-was not at fault, a file replaced at every look, or an unavailable secret
-scanner. While some list reads, the error names that file (under a scanner
-fault, the drop tips file if it was lost too); otherwise it is
+`--json`); relay that line too. Where the list reads but the last good copy
+does not pass, the copy is set aside in the same way before a new one is
+written, and until then the read names it. When the reader passed a file over
+because it carries a secret, the file set aside still holds it, and the notice
+names that file and says reading and removing it are the person's to do. The
+files are judged once more just before the change touches them: where one was
+altered since the read, or could not be read then and is another file by now or
+holds an entry the change lacks, the change is refused at exit 2 with every
+file left as it is, so run it again. So is one where another program saves a
+file at a name before the change writes over, renames or removes what is there:
+that save stays. Only one landing between abcd's last look and the act that
+follows it is written over, moved or removed. A refusal that could not take a
+change to the list back in full names what stays and the files kept beside, so
+relay all of it. `add` and `set` also exit 2, altering no file, when a
+transient cause cost the read a list or the copy: an open or read that failed
+though permission was not at fault, a file replaced at every look, or an
+unavailable secret scanner. While some list reads, the error names that file
+(under a scanner fault, the drop tips file if it was lost too); otherwise it is
 `checklist/unreadable` with the reader's reason. Relay it and run the command
 once more. A second refusal means the cause is still there: help find the
 program that keeps writing the file, or fix what `abcd lint` reports. Only the
@@ -260,29 +267,29 @@ stop counting if they do. A lasting cause is handled the other way, as no rerun
 gets past it: the file is set aside. Any entry or newer state found only there
 is then missing from the list, and the notice says to chmod u+r the renamed
 file: relay that with the name it gives, and help the person compare what is
-marked `done` or `dropped` with it. A last good copy that others may read is set
-aside too, and its notice says `chmod u+r,go-rwx` of the new name. Relay a mode
-remedy as written: do not turn it into a mode set outright, which on the folder
-at `checklist.json` would shut it. If a directory occupies the path of
-`checklist.live.json` or of
-`checklist.last-good.json`, not a byte is written: abcd turns the change down
-and asks for the directory to be moved elsewhere. When a file cannot be set
-aside, or the folder at `checklist.json` cannot be made, the change is not
-written and the refusal says what this account needs. A change refused while the
-list is still being moved off its old name leaves every file as it was; where
-putting the files back fails too, the refusal names what is at each name and
-what to do, so relay it whole. A refusal for the file's mode, owner or a second
-name names which, with its own remedy (`chmod u+r,go-rwx`, the owning account's
-chown, or a fresh copy renamed over it), and never says to delete the list. A new list
-starts only where no checklist file exists, the folder aside. When a checklist
-file exists and no list, nor the last good copy, can be read, `add` and `set`
-refuse at exit 2 (`checklist/unreadable`), change nothing, and carry the
-reader's reason. A field a newer abcd wrote is one cause; a secret scanner that
-cannot run, a matched secret, a hard link and a git that did not answer are
-others. Relay the reason, which `abcd checklist --json` also shows, and help fix
-what it names; suggest updating abcd if a newer one wrote the files. Moving the
-files the reason names aside comes last, and only as the person's deliberate
-choice to start a new list; the folder at `checklist.json` stays.
+marked `done` or `dropped` with it. A last good copy that others may read is
+set aside too, and its notice says `chmod u+r,go-rwx` of the new name. Relay a
+mode remedy as written: do not turn it into a mode set outright, which on the
+folder at `checklist.json` would shut it. If a directory occupies the path of
+`checklist.live.json` or of `checklist.last-good.json`, not a byte is written:
+abcd turns the change down and asks for the directory to be moved elsewhere.
+When a file cannot be set aside, or the folder at `checklist.json` cannot be
+made, the change is not written and the refusal says what this account needs. A
+change refused while the list is still being moved off its old name leaves
+every file as it was; where putting the files back fails too, the refusal names
+what is at each name and what to do, so relay it whole. A refusal for the
+file's mode, owner or a second name names which, with its own remedy (`chmod
+u+r,go-rwx`, the owning account's chown, or a fresh copy renamed over it), and
+never says to delete the list. A new list starts only where no checklist file
+exists, the folder aside. When a checklist file exists and no list, nor the
+last good copy, can be read, `add` and `set` refuse at exit 2
+(`checklist/unreadable`), change nothing, and carry the reader's reason. A
+field a newer abcd wrote is one cause; a secret scanner that cannot run, a
+matched secret, a hard link and a git that did not answer are others. Relay the
+reason, which `abcd checklist --json` also shows, and help fix what it names;
+suggest updating abcd if a newer one wrote the files. Moving the files the
+reason names aside comes last, and only as the person's deliberate choice to
+start a new list; the folder at `checklist.json` stays.
 
 The drop tips' file passes the list's checks. One that fails them is passed
 over: the list still reads, no tip holds, one the list itself still carries

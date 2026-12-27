@@ -42,6 +42,7 @@ const (
 // What a file on record is.
 const (
 	kindDiffered = "differed" // a list whose version of an entry was not taken
+	kindBefore   = "before"   // a file a move replaced, as it was
 	kindTips     = "tips"     // the drop tips' file as it was
 	kindTaken    = "taken"    // what a move took from the old name, not yet judged
 	kindSaved    = "saved"    // what a move took that holds more than the list
@@ -65,7 +66,7 @@ func nameShape(prefix string) *regexp.Regexp {
 // kindName is the whole of a name abcd gives a file of each kind.
 var kindName = func() map[string]*regexp.Regexp {
 	kept, taken, unreadable := nameShape(keptPrefix), nameShape(takenPrefix), nameShape(unreadablePrefix)
-	return map[string]*regexp.Regexp{kindDiffered: kept, kindTips: kept, kindTaken: taken, kindSaved: taken,
+	return map[string]*regexp.Regexp{kindDiffered: kept, kindBefore: kept, kindTips: kept, kindTaken: taken, kindSaved: taken,
 		kindAside: unreadable, kindSecret: unreadable, kindRecord: unreadable}
 }()
 
@@ -247,6 +248,8 @@ func besideOf(files []keptFile, c Checklist, older bool) Beside {
 			b.TipCopies, b.Taken = union(b.TipCopies, rel), union(b.Taken, ids)
 		case kindSaved:
 			b.Held = union(b.Held, rel)
+		case kindBefore:
+			b.Before = union(b.Before, rel)
 		case kindAside:
 			b.Earlier = union(b.Earlier, rel)
 		case kindSecret:
@@ -307,6 +310,7 @@ func (b Beside) And(o Beside) Beside {
 	b.IDs, b.Files = union(b.IDs, o.IDs), union(b.Files, o.Files)
 	b.Taken, b.TipCopies = union(b.Taken, o.Taken), union(b.TipCopies, o.TipCopies)
 	b.Held, b.Records = union(b.Held, o.Held), union(b.Records, o.Records)
+	b.Before = union(b.Before, o.Before)
 	b.Earlier, b.EarlierSecrets = union(b.Earlier, o.Earlier), union(b.EarlierSecrets, o.EarlierSecrets)
 	b.asided = union(b.asided, o.asided)
 	b.MoreIDs, b.Older = max(b.MoreIDs, o.MoreIDs), b.Older || o.Older
@@ -320,7 +324,7 @@ func (b Beside) And(o Beside) Beside {
 // away copies and renames set-aside files, so what follows one is filtered.
 func (b Beside) onlyThere(root *os.Root) Beside {
 	none := func(name string) bool { return gone(root, name) }
-	for _, names := range []*[]string{&b.Aside, &b.Files, &b.TipCopies, &b.Held, &b.Records,
+	for _, names := range []*[]string{&b.Aside, &b.Files, &b.TipCopies, &b.Held, &b.Before, &b.Records,
 		&b.Secrets, &b.Earlier, &b.EarlierSecrets, &b.asided} {
 		*names = slices.DeleteFunc(slices.Clone(*names), none)
 	}
@@ -329,7 +333,7 @@ func (b Beside) onlyThere(root *os.Root) Beside {
 
 // named is every file b names, which is what telling b tells of.
 func (b Beside) named() []string {
-	return slices.Concat(b.Files, b.TipCopies, b.Held, b.Records, b.Earlier, b.asided)
+	return slices.Concat(b.Files, b.TipCopies, b.Held, b.Before, b.Records, b.Earlier, b.asided)
 }
 
 // ledger is the record as one write holds it, under the lock: the files still to
@@ -337,9 +341,11 @@ func (b Beside) named() []string {
 type ledger struct {
 	files []keptFile
 	older bool
-	// prev is the record's bytes, and why is why they were not taken.
+	// prev is the record's bytes, why is why they were not taken, and seen is
+	// what was at the record's name.
 	prev []byte
 	why  string
+	seen fs.FileInfo
 }
 
 // openLedger reads the record for a write. It leaves behind a name with no file
@@ -349,8 +355,9 @@ type ledger struct {
 // Where there is a record the reader will not take, what a move may still have
 // to judge is looked for in the tier, and held to the same conditions.
 func openLedger(ctx context.Context, root *os.Root) (ledger, error) {
+	seen, _ := root.Lstat(UntoldRelPath)
 	r, prev, why := loadUntold(root)
-	l := ledger{prev: prev, why: why}
+	l := ledger{prev: prev, why: why, seen: seen}
 	from, older := r.Files, r.Older
 	switch {
 	case why == absent:
@@ -435,65 +442,75 @@ func encodeUntold(files []keptFile, older bool) ([]byte, error) {
 }
 
 // storeUntold writes the record holding files, or removes it when there is
-// nothing left to hold.
-func storeUntold(root *os.Root, files []keptFile, older bool) error {
+// nothing left to hold. w is what was read at its name.
+func storeUntold(root *os.Root, files []keptFile, older bool, w want) error {
 	if len(files) == 0 && !older {
-		return removeIfThere(root, UntoldRelPath)
+		return remove(root, "write-untold", UntoldRelPath, w)
 	}
 	data, err := encodeUntold(files, older)
 	if err != nil {
 		return err
 	}
-	if err := fsutil.WriteFileAtomicInRoot(root, UntoldRelPath, data, storePerm); err != nil {
-		return fmt.Errorf("checklist: writing %s: %w", UntoldRelPath, err)
-	}
-	return nil
+	_, err = put(root, "write-untold", UntoldRelPath, data, w)
+	return err
 }
 
 // save writes l as the record, before anything it names is made. spoiledAs is
 // the name a record the reader would not take is given first, so it is never
-// without one. The answer puts the record's name back as it was.
-func (l ledger) save(root *os.Root, spoiledAs string) (undo func() error, err error) {
-	none := func() error { return nil }
+// without one. written is the bytes now there, nil where nothing was written,
+// and undo, nil then too, puts the record's name back as it was.
+func (l ledger) save(root *os.Root, spoiledAs string) (undo func() error, written []byte, err error) {
 	if l.why == absent && len(l.files) == 0 && !l.older {
-		return none, nil
+		return nil, nil, nil
 	}
-	if l.why == "" {
-		data, err := encodeUntold(l.files, l.older)
-		if err != nil || len(l.files) > 0 && string(data) == string(l.prev) {
-			return none, err
-		}
+	written, err = encodeUntold(l.files, l.older)
+	if err != nil || l.why == "" && len(l.files) > 0 && string(written) == string(l.prev) {
+		return nil, nil, err
+	}
+	if len(l.files) == 0 && !l.older {
+		written = nil
+	}
+	var read want
+	switch {
+	case l.spoiled():
+		read = want{file: l.seen}
+	case l.why == "":
+		read = holding(l.prev)
 	}
 	linked := false
 	if spoiledAs != "" && !sameFile(root, UntoldRelPath, spoiledAs) {
-		err := step("set-aside-record")
-		if err == nil {
-			err = linkIn(root, UntoldRelPath, spoiledAs)
-		}
-		if err != nil {
-			return none, asideError(UntoldRelPath, err)
+		if err := link(root, "set-aside-record", UntoldRelPath, spoiledAs, read); err != nil {
+			if errors.Is(err, ErrChanged) {
+				return nil, nil, err
+			}
+			return nil, nil, asideError(UntoldRelPath, err)
 		}
 		linked = true
 	}
-	err = step("write-untold")
-	if err == nil {
-		err = storeUntold(root, l.files, l.older)
-	}
-	if err != nil {
-		if linked {
-			_ = root.Remove(spoiledAs)
+	if err := storeUntold(root, l.files, l.older, read); err != nil {
+		// The new name goes only while the record still has the file; another
+		// saved over the record leaves spoiledAs the only name it has.
+		if linked && remove(root, "aside-unlink", spoiledAs, want{moved: l.seen}.while(func() error {
+			if !sameFile(root, UntoldRelPath, spoiledAs) {
+				return changedAt(UntoldRelPath)
+			}
+			return nil
+		})) != nil && !gone(root, spoiledAs) {
+			err = &writtenError{err: fmt.Errorf("%w; the record as it was is kept as %s", err, spoiledAs)}
 		}
-		return none, err
+		return nil, nil, err
 	}
+	ours := holding(written)
 	return func() error {
 		switch {
 		case spoiledAs != "":
-			return root.Rename(spoiledAs, UntoldRelPath)
+			return rename(root, "put-back", spoiledAs, UntoldRelPath, want{moved: l.seen}, ours)
 		case l.why == absent:
-			return removeIfThere(root, UntoldRelPath)
+			return remove(root, "put-back", UntoldRelPath, ours)
 		}
-		return fsutil.WriteFileAtomicInRoot(root, UntoldRelPath, l.prev, storePerm)
-	}, nil
+		_, err := put(root, "put-back", UntoldRelPath, l.prev, ours)
+		return err
+	}, written, nil
 }
 
 func sameFile(root *os.Root, a, b string) bool {
@@ -579,7 +596,7 @@ func Told(repoRoot string, b Beside) {
 	}
 	_ = fsutil.WithFileLockIn(root, LockRelPath, protectWait, func() error {
 		// What a record the reader will not take holds has not been told.
-		r, _, why := loadUntold(root)
+		r, data, why := loadUntold(root)
 		if why != "" {
 			return nil
 		}
@@ -591,7 +608,7 @@ func Told(repoRoot string, b Beside) {
 		if len(rest) == len(r.Files) && older == r.Older {
 			return nil
 		}
-		return storeUntold(root, rest, older)
+		return storeUntold(root, rest, older, holding(data))
 	})
 }
 

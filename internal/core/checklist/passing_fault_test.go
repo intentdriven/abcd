@@ -103,8 +103,9 @@ func TestAWriteNeverReplacesAListThatReadsMoreThanTheChangeWasBuiltOn(t *testing
 }
 
 // The file that reads again holds no entry the change lacks, but other values
-// for them, so the write goes through and the file is kept.
-func TestAListThatFailedTheReadIsKeptThoughItReadsAgain(t *testing.T) {
+// for them. The read's finding was on another file, so the write is refused,
+// and run again it builds on what the file holds.
+func TestAListThatReadsAgainAsAnotherFileRefusesTheWrite(t *testing.T) {
 	root := newRepo(t)
 	if err := checklist.WriteForTest(root, listAt("10", entry("first", "First", checklist.Working))); err != nil {
 		t.Fatal(err)
@@ -112,15 +113,17 @@ func TestAListThatFailedTheReadIsKeptThoughItReadsAgain(t *testing.T) {
 	plant(t, abs(root, liveRel), []byte("{"))
 	saved := marshal(t, listAt("30", entry("first", "First", checklist.Done)))
 	var beside checklist.Beside
-	kept, err := checklist.UpdateKept(root, heal(t, root, liveRel, saved), &beside)
-	if err != nil {
+	if _, err := checklist.UpdateKept(root, heal(t, root, liveRel, saved), &beside); !errors.Is(err, checklist.ErrChanged) {
+		t.Fatalf("the write answered %v, want the refusal of a changed file", err)
+	}
+	if !bytes.Equal(readFile(t, abs(root, liveRel)), saved) {
+		t.Errorf("the saved list was not left as it was")
+	}
+	if err := addEntry(root, "added"); err != nil {
 		t.Fatal(err)
 	}
-	if kept == "" || beside.Replaced != liveRel {
-		t.Fatalf("nothing was kept: %q %+v; set aside: %v", kept, beside, setAside(t, root))
-	}
-	if !bytes.Equal(readFile(t, abs(root, kept)), saved) {
-		t.Errorf("%s does not hold the list that was replaced", kept)
+	if got := stateOf(checklist.Read(root).Checklist, "first"); got != checklist.Done {
+		t.Errorf("first reads %q, want the saved state", got)
 	}
 }
 

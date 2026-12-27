@@ -9,6 +9,14 @@ import (
 // returns the restore.
 func SwapStepForTest(fn func(string) error) (restore func()) {
 	prev := step
+	step = func(_, name string) error { return fn(name) }
+	return func() { step = prev }
+}
+
+// SwapStepAtForTest is SwapStepForTest told the checkout as well, for writes
+// that run side by side.
+func SwapStepAtForTest(fn func(root, name string) error) (restore func()) {
+	prev := step
 	step = fn
 	return func() { step = prev }
 }
@@ -28,6 +36,14 @@ func SwapLinkForTest(fn func(*os.Root, string, string) error) (restore func()) {
 	linkIn = fn
 	return func() { linkIn = prev }
 }
+
+// TakenStepForTest is the step before which a move reads the file it has taken,
+// where a write through a handle opened earlier can still land.
+const TakenStepForTest = "read-taken"
+
+// DropTakenStepForTest is the step before which a move still holds, under its
+// kept name, the file it took.
+const DropTakenStepForTest = "drop-taken"
 
 // LiveRelPathForTest is the list's own name.
 const LiveRelPathForTest = FileRelPath
