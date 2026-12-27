@@ -155,6 +155,54 @@ func (e *SecretError) Error() string {
 	return fmt.Sprintf("checklist: %s matches the secret pattern %s; nothing was written, and the match is not repeated here", e.Field, e.Kind)
 }
 
+// JoinError is the refusal where the files that read make, joined, a list the
+// reader would refuse. Nothing is saved: each file stays, and a read shows what
+// they hold.
+type JoinError struct{ Cause error }
+
+// joinClears is what a person does about a JoinError.
+const joinClears = "move one of checklist.json or checklist.live.json aside, or mend in it what is named"
+
+func (e *JoinError) Error() string {
+	return fmt.Sprintf("checklist: the lists the files hold cannot be saved as one: %s. Every file is as it was. "+
+		"To clear it, %s, then run the command again; what only a file moved aside holds is then no longer in the list",
+		strings.TrimPrefix(e.Cause.Error(), "checklist: "), joinClears)
+}
+
+func (e *JoinError) Unwrap() error { return e.Cause }
+
+// clause is why the joined list is refused, in abcd's own words and field
+// names, so a session's context can carry it.
+func (e *JoinError) clause() string {
+	var se *SecretError
+	var fe *FieldError
+	switch {
+	case errors.As(e.Cause, &se) && bundledKinds()[se.Kind]:
+		return secretClause + se.Field + " (" + se.Kind + ")"
+	case errors.As(e.Cause, &se):
+		return secretClause + se.Field + " (a pattern abcd does not ship)"
+	case errors.As(e.Cause, &fe):
+		return fe.Field + " " + fe.Problem
+	}
+	return "it could not be encoded"
+}
+
+// joinRefusal is err, a write's refusal of its own list, or a *JoinError where
+// the files of seen, joined, are already refused.
+func joinRefusal(sc *scanner.Scanner, seen *lists, err error) error {
+	if seen == nil {
+		return err
+	}
+	all := merge(*seen).list
+	if all.Schema == "" {
+		return err
+	}
+	if _, joined := listBytes(sc, all); joined != nil && !errors.Is(joined, ErrScannerUnavailable) {
+		return &JoinError{Cause: joined}
+	}
+	return err
+}
+
 // ErrChanged is a write's refusal when a list file is not what the change was
 // built on: it was altered since the read, or the read could not use it and it
 // now holds an entry the change lacks, or a transient cause hid it from the
@@ -233,7 +281,7 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 	if field, kind, err := scan(sc, c); err != nil {
 		return "", err
 	} else if field != "" {
-		return "", &SecretError{Field: field, Kind: kind}
+		return "", joinRefusal(sc, seen, &SecretError{Field: field, Kind: kind})
 	}
 	judged, err := confirm(root, sc, seen, c)
 	if err != nil {
@@ -248,9 +296,9 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 	if err != nil {
 		return "", err
 	}
-	data, err := encode(parted)
+	data, err := listBytes(sc, parted)
 	if err != nil {
-		return "", fmt.Errorf("checklist: encoding: %w", err)
+		return "", joinRefusal(sc, seen, err)
 	}
 	removeTorn(root, time.Now())
 	if beside == nil {
@@ -263,13 +311,19 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 	fail := func(err error, wrote bool) error {
 		// A file put back since it was set aside is not named as set aside.
 		now := beside.onlyThere(root)
-		if kept != "" && !gone(root, kept) {
-			// Something did change, so no refusal goes on to say that nothing
-			// was written.
-			var moved *changedError
-			if errors.As(err, &moved) {
+		aside := kept != "" && !gone(root, kept)
+		// Something did change, so no refusal goes on to say that nothing was
+		// written. It is said before err is wrapped, which fixes its words.
+		var moved *changedError
+		if errors.As(err, &moved) {
+			switch {
+			case aside:
 				moved.left = append(moved.left, "What was set aside stays so")
+			case changed && len(moved.left) == 0:
+				moved.left = append(moved.left, "What was kept beside stays so")
 			}
+		}
+		if aside {
 			also := ""
 			for _, name := range now.Aside {
 				also += ", and another file as " + name
@@ -483,7 +537,7 @@ func ReadContext(ctx context.Context, repoRoot string) (answered Result) {
 		// that straddle one are read again.
 		for attempt := 1; ; attempt++ {
 			join, replaced := readDroppedHeads(root, sc, scanErr, tipsTracked)
-			l := readLists(root, judge)
+			l := readLists(root, sc, judge)
 			res := answer(l)
 			switch {
 			case !replaced():
@@ -821,6 +875,44 @@ func isSecret(f scanner.Finding) bool {
 	return (f.Severity == scanner.SeverityHardFail || scanner.IsTokenKind(f.Kind)) && !scanner.IsIdentityKind(f.Kind)
 }
 
+// listBytes is the one way a list is made into the bytes a write, or a move,
+// puts at a list's names. It refuses a list the reader would refuse: one that
+// fails the schema, one the secret scan matches or cannot check, and one of
+// more bytes than the reader takes.
+func listBytes(sc *scanner.Scanner, c Checklist) ([]byte, error) {
+	if err := c.Validate(); err != nil {
+		return nil, err
+	}
+	if field, kind, err := scan(sc, c); err != nil {
+		return nil, err
+	} else if field != "" {
+		return nil, &SecretError{Field: field, Kind: kind}
+	}
+	data, err := encode(c)
+	if err != nil {
+		return nil, fmt.Errorf("checklist: encoding: %w", err)
+	}
+	if int64(len(data)) > maxReadBytes {
+		return nil, refuse("items", fmt.Sprintf("would make a list larger than the %d-byte read cap", maxReadBytes))
+	}
+	return data, nil
+}
+
+// matched is the places of the values a secret pattern matches. It answers none
+// where the scanner cannot vouch for them: listBytes refuses then.
+func matched(sc *scanner.Scanner, values []string) []int {
+	if sc == nil || len(values) == 0 {
+		return nil
+	}
+	var at []int
+	for _, f := range sc.ScanText(strings.Join(values, "\n"), "checklist") {
+		if isSecret(f) && f.Line >= 1 && f.Line <= len(values) {
+			at = append(at, f.Line-1)
+		}
+	}
+	return at
+}
+
 // encode is the list's one spelling (encodeJSON), with no items as [].
 func encode(c Checklist) ([]byte, error) {
 	if c.Items == nil {
@@ -1089,10 +1181,10 @@ func asideTo(root *os.Root, from source, rel string) (there bool, err error) {
 	case errors.Is(uerr, ErrChanged):
 		return present(root, rel), uerr
 	case uerr != nil:
-		return true, fmt.Errorf("checklist: %s was linked as %s but neither name could be removed, so nothing was written: %w; "+
+		return true, fmt.Errorf("checklist: %s was linked as %s but neither name could be removed, so the list was not written: %w; "+
 			"the two names hold one file, so remove %s and add again", from.rel, rel, err, rel)
 	}
-	return false, fmt.Errorf("checklist: %s could not be set aside before the write replaced it, so nothing was written: %w; "+
+	return false, fmt.Errorf("checklist: %s could not be set aside before the write replaced it, so the list was not written: %w; "+
 		"this account must be able to remove a name in %s/ (chmod u+w on it), then add again",
 		from.rel, err, TierRelPath)
 }
@@ -1101,7 +1193,7 @@ func asideTo(root *os.Root, from source, rel string) (there bool, err error) {
 var errNotSetAside = errors.New("could not be set aside")
 
 func asideError(from string, cause error) error {
-	return fmt.Errorf("checklist: %s %w before the write replaced it, so nothing was written: %w; "+
+	return fmt.Errorf("checklist: %s %w before the write replaced it, so the list was not written: %w; "+
 		"this account must be able to add a name in %s/ (chmod u+w on it, on a filesystem that keeps hard links), "+
 		"then add again; where the filesystem keeps none, move it away yourself first", from, errNotSetAside, cause, TierRelPath)
 }

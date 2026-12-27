@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/adapter/scanner"
 )
 
 // union.go — one list out of the files a working copy can hold it in
@@ -41,18 +43,23 @@ func (s source) failed() bool { return s.why != "" && s.why != absent }
 type lists struct {
 	old, live, mirror source
 	blocked           bool
+	// sc judges the ids a join of these makes up; nil where none could be
+	// built, and then nothing read.
+	sc *scanner.Scanner
 }
 
 // readLists judges the three files. The old name is read first: a list being
 // moved is at its new name before it leaves the old one, so a read that misses
-// it there finds it at the new one.
-func readLists(root *os.Root, judge func(rel string) (Checklist, string)) lists {
+// it there finds it at the new one. A move taken back puts the old name's file
+// back before it takes the new one away, so where a read found none of the
+// three it looks at the old name once more.
+func readLists(root *os.Root, sc *scanner.Scanner, judge func(rel string) (Checklist, string)) lists {
 	one := func(rel string) source {
 		seen, _ := root.Lstat(rel)
 		c, why := judge(rel)
 		return source{rel: rel, list: c, why: why, seen: seen}
 	}
-	l := lists{old: source{rel: OldFileRelPath, why: absent}, blocked: isDir(root, OldFileRelPath)}
+	l := lists{old: source{rel: OldFileRelPath, why: absent}, blocked: isDir(root, OldFileRelPath), sc: sc}
 	if !l.blocked {
 		l.old = one(OldFileRelPath)
 		// The block can be made between the look and the read.
@@ -62,6 +69,9 @@ func readLists(root *os.Root, judge func(rel string) (Checklist, string)) lists 
 	}
 	_ = step(root.Name(), "read-between")
 	l.live, l.mirror = one(FileRelPath), one(LastGoodRelPath)
+	if l.old.why == absent && l.live.why == absent && l.mirror.why == absent && !isDir(root, OldFileRelPath) {
+		l.old, l.blocked = one(OldFileRelPath), false
+	}
 	return l
 }
 
@@ -86,6 +96,9 @@ type merged struct {
 	differed, losing []string
 	// carried is the drop commits of each entry of each file that read.
 	carried []fileCommits
+	// made is the ids this join made up, and madeFor the id each stands
+	// beside.
+	made, madeFor []string
 }
 
 // fileCommits is the drop commits an entry of the file rel carries, under the id
@@ -124,7 +137,24 @@ func sameBesidesCommits(a, b Item) bool {
 // Where the two hold one id under two titles, the new name's keeps the id
 // whichever was written later: the drop tips' file is keyed by id, and what it
 // holds was recorded for that list's work.
+//
+// An id it makes up that a secret pattern matches, as a longer id can where
+// neither file's own does, gives way to one built on spareWord.
 func merge(l lists) merged {
+	m := mergeOnce(l, nil)
+	barred := map[string]bool{}
+	for _, i := range matched(l.sc, m.made) {
+		barred[m.madeFor[i]] = true
+	}
+	if len(barred) > 0 {
+		m = mergeOnce(l, barred)
+	}
+	return m
+}
+
+// mergeOnce is merge's one pass. barred is the ids whose second id is built on
+// spareWord.
+func mergeOnce(l lists, barred map[string]bool) merged {
 	var ranked []source
 	for _, s := range []source{l.live, l.old} {
 		if s.read() {
@@ -232,7 +262,12 @@ func merge(l lists) merged {
 		was := it.ID
 		i, ok := listed.take(was, fingerprint(it), byOld, func(i int) bool { return agree(m.list.Items[i], it) })
 		if !ok {
-			it.ID = spare.free(was)
+			base := was
+			if barred[was] {
+				base = spareWord
+			}
+			it.ID = spare.free(base)
+			m.made, m.madeFor = append(m.made, it.ID), append(m.madeFor, was)
 			given[it.ID] = true
 			add(it, secondFrom[was])
 			i = at[it.ID]
@@ -353,6 +388,10 @@ func appendNew(to []string, s string) []string {
 	return append(to, s)
 }
 
+// spareWord is what a second id is built on where one built on the entry's
+// own id cannot be saved.
+const spareWord = "listed-again"
+
 // spareBase is what stands before the dash in a second id for id whose number
 // has so many digits, within the length bound.
 func spareBase(id string, digits int) string {
@@ -422,19 +461,22 @@ func indexSpares(items []Item, what func(Item) string) spareIndex {
 	return x
 }
 
-// take is a place holding what under a second id for id that taken does not
-// hold and ok accepts. A place once taken stays so, so it is passed only once.
+// take is a place holding what under a second id for id, or one built on
+// spareWord, that taken does not hold and ok accepts. A place once taken stays
+// so, so it is passed only once.
 func (x spareIndex) take(id, what string, taken map[int]bool, ok func(int) bool) (int, bool) {
-	for digits := 1; digits < maxIDLen-1; digits++ {
-		k := spareMatch{spareKey{spareBase(id, digits), digits}, what}
-		at := x[k]
-		for len(at) > 0 && taken[at[0]] {
-			at = at[1:]
-		}
-		x[k] = at
-		for _, i := range at {
-			if !taken[i] && ok(i) {
-				return i, true
+	for _, base := range []string{id, spareWord} {
+		for digits := 1; digits < maxIDLen-1; digits++ {
+			k := spareMatch{spareKey{spareBase(base, digits), digits}, what}
+			at := x[k]
+			for len(at) > 0 && taken[at[0]] {
+				at = at[1:]
+			}
+			x[k] = at
+			for _, i := range at {
+				if !taken[i] && ok(i) {
+					return i, true
+				}
 			}
 		}
 	}

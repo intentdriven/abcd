@@ -56,6 +56,41 @@ func closingDraft(verdict, reason, existsWithout, cannotHelp string) string {
 	return ""
 }
 
+// closingFixed is the parts of text that are abcd's own words alone: what
+// closingDraft writes around what varies, where text is the draft abcd
+// composes from the verdict and the reason the store keeps for advisory a. A
+// draft changed by hand has none, so it is held whole.
+func closingFixed(a Advisory, text string) []span {
+	if a.Verdict == nil || a.Reason == nil {
+		return nil
+	}
+	const slot = "\x00"
+	parts := strings.Split(closingDraft(*a.Verdict, slot, slot, slot), slot)
+	first, last := parts[0], parts[len(parts)-1]
+	if len(parts) < 2 || len(text) < len(first)+len(last) || !strings.HasPrefix(text, first) || !strings.HasSuffix(text, last) {
+		return nil
+	}
+	fixed := []span{{start: 0, end: len(first)}, {start: len(text) - len(last), end: len(text)}}
+	body := text[len(first) : len(text)-len(last)]
+	if len(parts) == 2 {
+		why := *a.Reason
+		if *a.Verdict == VerdictPublicTrack {
+			why = strings.TrimSpace(strings.TrimPrefix(why, publicTrackPrefix))
+		}
+		if body != why {
+			return nil
+		}
+		return fixed
+	}
+	mid := parts[1]
+	for i := 0; i+len(mid) <= len(body); i++ {
+		if strings.HasPrefix(body[i:], mid) && notAbcdsReason(body[:i], body[i+len(mid):]) == *a.Reason {
+			return append(fixed, span{start: len(first) + i, end: len(first) + i + len(mid)})
+		}
+	}
+	return nil
+}
+
 // closingText is the text close shows and posts for advisory a: its draft,
 // read back through readDraft. A public-track verdict recorded before triage
 // drafted one for it has none, so its text is drafted here from the reason

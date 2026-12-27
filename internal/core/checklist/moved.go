@@ -218,7 +218,7 @@ var protectWait = time.Second
 // even if the file is sound by now. With no seen, the files are judged and
 // nothing is compared.
 func confirm(root *os.Root, sc *scanner.Scanner, seen *lists, c Checklist) (lists, error) {
-	now := readLists(root, func(rel string) (Checklist, string) { return load(root, sc, nil, rel) })
+	now := readLists(root, sc, func(rel string) (Checklist, string) { return load(root, sc, nil, rel) })
 	if seen == nil {
 		return now, nil
 	}
@@ -267,6 +267,8 @@ type prepared struct {
 	redundant, relied []redundant
 	// unread is the names of the taken files that could not be judged.
 	unread []string
+	// joined is the list a move puts at both names, nil where it moves none.
+	joined []byte
 }
 
 // redundant is a file with the bytes it was judged by.
@@ -292,6 +294,15 @@ func prepare(ctx context.Context, root *os.Root, l lists, tips tipsPlan) (prepar
 	var err error
 	if p.rec, err = openLedger(ctx, root); err != nil {
 		return p, trackedRefusal(err)
+	}
+	// The list a move saves is held to what the reader takes before anything
+	// is changed.
+	if !l.blocked && l.old.read() {
+		if p.joined, err = listBytes(l.sc, p.all.list); errors.Is(err, ErrScannerUnavailable) {
+			return p, err
+		} else if err != nil {
+			return p, &JoinError{Cause: err}
+		}
 	}
 	// A list is saved with no drop's commit in it, so what holds one is the
 	// tips' file as this write leaves it.
@@ -651,14 +662,11 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 	// A failed old name is set aside by now, so a regular file here reads.
 	if fi, err := root.Lstat(OldFileRelPath); err == nil {
 		if fi.Mode().IsRegular() {
-			if m.takenAs == "" {
+			if m.takenAs == "" || p.joined == nil {
 				return kept, m, nil, nil, changed, &changedError{file: path.Base(OldFileRelPath)}
 			}
 			// The list holds every entry before the old name goes.
-			data, err := encode(all.list)
-			if err != nil {
-				return kept, m, nil, nil, changed, fmt.Errorf("checklist: encoding: %w", err)
-			}
+			data := p.joined
 			if err := m.write("write-live", FileRelPath, data, asJudged(l.live)); err != nil {
 				return kept, m, nil, nil, changed, err
 			}
@@ -830,6 +838,11 @@ func Protect(ctx context.Context, repoRoot string) (beside Beside, err error) {
 			return err
 		}
 		_, m, _, _, _, err := settle(ctx, root, judged.lists, &beside, judged.tips)
+		var unjoined *JoinError
+		if errors.As(err, &unjoined) && !Wrote(err) {
+			return &OpenError{File: path.Base(OldFileRelPath), Why: "and the files beside it make a list the reader refuses (" +
+				unjoined.clause() + "); " + joinClears}
+		}
 		var saved *changedError
 		if errors.As(err, &saved) && !Wrote(err) {
 			return &OpenError{File: saved.file, Why: "did not read the same a second time"}
@@ -863,7 +876,7 @@ func judgeForMove(ctx context.Context, root *os.Root, repoRoot string) (judgemen
 	if err != nil {
 		return none, err
 	}
-	l := readLists(root, func(rel string) (Checklist, string) { return load(root, sc, nil, rel) })
+	l := readLists(root, sc, func(rel string) (Checklist, string) { return load(root, sc, nil, rel) })
 	for _, s := range []source{l.old, l.live, l.mirror} {
 		if s.failed() {
 			return none, &OpenError{File: path.Base(s.rel), Why: s.why + "; " + repair(s, goesAhead(l))}

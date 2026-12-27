@@ -132,7 +132,7 @@ func TestUpdateThatCannotSetTheFileAsideChangesNothing(t *testing.T) {
 	if err == nil {
 		t.Fatal("a write that could not set checklist.json aside went through")
 	}
-	for _, want := range []string{"could not be set aside", "nothing was written", "chmod u+w"} {
+	for _, want := range []string{"could not be set aside", "the list was not written", "chmod u+w"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal does not say %q: %v", want, err)
 		}

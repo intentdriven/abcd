@@ -262,8 +262,13 @@ name the private-names layer bans, another advisory still under embargo
 (its id, reserved CVE id or title, a closed advisory's title included), the
 embargo store's location on this machine (absolute, home-relative or its
 worktree-store form), or any private record id the store holds, this
-advisory's own included; the refusal names the kind and the line, never the match, and the remedy is to
-record the verdict again with a reason that does not carry it.
+advisory's own included; the refusal names the kind and the line, never the
+match. In a draft nobody changed by hand, abcd's own fixed words around what
+varies are not read as another advisory. The remedy belongs to
+whoever gave the verdict: they record it again in words that do not carry what
+was found. Where a person gave it, change neither their verdict nor their
+reason: tell them what was found, or queue that step while they are away
+(`Only you: other-reserved, commands/embargo.md keeps your verdict yours`).
 
 **Approval, one per act.** Who passes `--approve <digest>` depends on
 `facilitator.mode`, read as Triage above reads it: a read that fails counts as

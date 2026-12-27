@@ -297,6 +297,12 @@ func (m *moving) refused(cause error) error {
 		*m.beside = Beside{}
 		return fmt.Errorf("%w; every file is as it was", cause)
 	}
+	// Something is left changed, so the cause does not go on to say that
+	// nothing was written.
+	var moved *changedError
+	if errors.As(cause, &moved) && len(moved.left) == 0 {
+		moved.left = []string{"This change was not saved"}
+	}
 	// The message, and the caller's own telling, name only what the undo has
 	// left.
 	now := m.beside.onlyThere(m.root)
@@ -325,7 +331,9 @@ func (m *moving) refused(cause error) error {
 func (m *moving) left(b Beside) Beside {
 	files := slices.DeleteFunc(slices.Clone(m.files), func(f keptFile) bool { return gone(m.root, f.rel()) })
 	for i := range files {
-		if files[i].Kind == kindTaken && !slices.Contains(m.unread, files[i].Name) {
+		// One the list was found to hold all of stays to be judged again.
+		held := slices.ContainsFunc(m.redundant, func(r redundant) bool { return r.rel == files[i].rel() })
+		if files[i].Kind == kindTaken && !held && !slices.Contains(m.unread, files[i].Name) {
 			files[i].Kind = kindSaved
 		}
 	}

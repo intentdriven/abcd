@@ -64,7 +64,7 @@ func RecordFix(req FixRequest) (FixResult, error) {
 			"what follows on GitHub is the person's")
 	case a.Verdict == nil || *a.Verdict != VerdictVulnerability:
 		return FixResult{}, refuse("only an advisory judged a vulnerability takes a fix commit; nothing was written",
-			"record the vulnerability verdict with `abcd embargo triage` first")
+			"an advisory with no verdict takes one with `abcd embargo triage`; a recorded verdict is changed only by whoever gave it")
 	}
 	var named []string
 	for _, c := range req.Commits {

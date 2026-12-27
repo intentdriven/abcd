@@ -167,8 +167,11 @@ included, tells the reader to remove the directory.
 The folder is made before any change to the list is written. The first write
 that finds `checklist.json` still a file writes every entry it and the copy
 hold to the new name and to the copy, renames the old file to
-`checklist.taken-<UTC stamp>.json` and makes the folder. A symlink or a FIFO
-sitting at `checklist.json` is renamed to a `checklist.unreadable-` name, which
+`checklist.taken-<UTC stamp>.json` and makes the folder. Where the files, made
+one, would be a list the reader refuses, no move is made and no write saves one:
+every file stays, a read shows what they hold, and the refusal says what clears
+it. A second id that would match a secret pattern is built on `listed-again`. A
+symlink or a FIFO sitting at `checklist.json` is renamed to a `checklist.unreadable-` name, which
 the notice gives, rather than deleted to make room. If abcd cannot complete the
 move, or cannot afterwards save the requested change, it reverses the move.
 Unless another program saved meanwhile, such a refusal alters no file: whatever

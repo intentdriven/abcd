@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -169,7 +170,7 @@ func Close(req CloseRequest) (CloseResult, error) {
 		return CloseResult{}, refuse("this advisory is already closed or published; nothing was sent", "there is nothing left to close")
 	case !endsPrivateTrack(a.Verdict):
 		return CloseResult{}, refuse("only an advisory whose verdict is not-abcds, not-a-vulnerability or public-track is closed, and this one's verdict is not; nothing was sent",
-			"record one of those verdicts with `abcd embargo triage` first")
+			"an advisory with no verdict takes one with `abcd embargo triage`; a recorded verdict is changed only by whoever gave it")
 	case st.Repo == "":
 		return CloseResult{}, refusal.Wrap(refusal.EmbargoMissingStore,
 			refuse("the embargo store does not name its repository; nothing was sent", "run `abcd embargo intake` once, then run it again"))
@@ -178,7 +179,7 @@ func Close(req CloseRequest) (CloseResult, error) {
 	if err != nil {
 		return CloseResult{}, err
 	}
-	if err := scanClosingText(s.Checkout, text, closingDenySet(st, a.GHSAID, s.Root)); err != nil {
+	if err := scanClosingText(s.Checkout, text, closingFixed(a, text), closingDenySet(st, a.GHSAID, s.Root)); err != nil {
 		return CloseResult{}, err
 	}
 
@@ -279,16 +280,21 @@ func forgeStateWord(state string) string {
 // not see (scanOutbound), or anything in deny (closingDenySet): another
 // advisory still under embargo, since the reporter of one advisory must not
 // learn of another, the store's location on this machine, or a private
-// record id the store holds. The refusal names the kind and the line, never
-// the match.
-func scanClosingText(checkout, text string, deny denySet) error {
+// record id the store holds. A match of deny that lies wholly within one of
+// fixed, abcd's own words (closingFixed), refuses nothing. The refusal names
+// the kind and the line, never the match.
+func scanClosingText(checkout, text string, fixed []span, deny denySet) error {
 	f, err := scanOutbound(checkout, "the closing text", text, false)
 	if err != nil {
 		return err
 	}
-	remedy := "record the verdict again with `abcd embargo triage`, with a reason that does not carry it"
+	remedy := "whoever gave the verdict records it again with `abcd embargo triage`, in words that do not carry it; " +
+		"where a person gave it, their verdict and reason stay as they are until they do"
 	if f == nil {
-		if m := deny.matches(text); len(m) > 0 {
+		m := slices.DeleteFunc(deny.matches(text), func(sp span) bool {
+			return slices.ContainsFunc(fixed, func(f span) bool { return f.start <= sp.start && sp.end <= f.end })
+		})
+		if len(m) > 0 {
 			what := "another advisory still under embargo"
 			switch m[0].kind {
 			case KindStorePath:

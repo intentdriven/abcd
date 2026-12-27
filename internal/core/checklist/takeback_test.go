@@ -31,6 +31,9 @@ func tierFiles(t *testing.T, root string) map[string]string {
 			to, err := os.Readlink(p)
 			files[name] = "a link to " + to
 			return err
+		case d.Type()&fs.ModeNamedPipe != 0:
+			// Reading one waits for a writer that never comes.
+			files[name] = "a pipe"
 		default:
 			files[name] = string(readFile(t, p))
 		}

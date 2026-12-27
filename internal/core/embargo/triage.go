@@ -114,6 +114,12 @@ func (s Store) recordStatus(issID string) string {
 	return ""
 }
 
+// notAbcdsReason is the reason the state keeps for a "not abcd's" verdict, its
+// two halves made one.
+func notAbcdsReason(exists, cannot string) string {
+	return "it would exist without abcd: " + exists + "; abcd cannot help without changing how the repository works: " + cannot
+}
+
 // triageFields validates a request against its verdict and returns the
 // reason the state keeps. It touches nothing, so every refusal it makes
 // writes nothing.
@@ -129,7 +135,7 @@ func triageFields(req TriageRequest) (reason string, err error) {
 				"and why abcd cannot help without changing how the repository works; nothing was written",
 				`pass --exists-without "<why>" and --cannot-help "<why>"`)
 		}
-		why = "it would exist without abcd: " + exists + "; abcd cannot help without changing how the repository works: " + cannot
+		why = notAbcdsReason(exists, cannot)
 	case VerdictNotAVulnerability, VerdictPublicTrack:
 		if why == "" {
 			return "", refuse("a "+req.Verdict+" verdict needs its reason; nothing was written", `pass --reason "<why>"`)
@@ -229,7 +235,7 @@ func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 			"restore the record into the store's ledger, then run it again")
 	case req.Verdict == VerdictVulnerability && status != string(capture.StateOpen):
 		return TriageResult{}, refuse("an earlier verdict moved this advisory's private record to "+status+"/, and the ledger has no reopen; nothing was written",
-			"move the record back to open/ in the store by hand, then run it again")
+			"where whoever gave that verdict wants it changed, move the record back to open/ in the store by hand, then run it again")
 	case req.Verdict != VerdictVulnerability && status == string(capture.StateResolved):
 		return TriageResult{}, refuse("this advisory's private record is resolved/; nothing was written", "its fix is recorded, so it takes no closing verdict")
 	}
@@ -309,7 +315,7 @@ func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 		if draft != "" {
 			if rerr := s.restoreDraft(a.GHSAID, prevDraft, hadDraft); rerr != nil {
 				return TriageResult{}, fmt.Errorf("embargo: the verdict could not be saved (%w), and the closing draft could not be put back as it was: "+
-					"record the verdict again with `abcd embargo triage` once the store is writable", err)
+					"once the store is writable, whoever gave the verdict records it again with `abcd embargo triage`", err)
 			}
 		}
 		return TriageResult{}, err

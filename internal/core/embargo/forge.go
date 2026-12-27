@@ -192,7 +192,7 @@ func endsPrivateTrack(verdict *string) bool {
 func closedUnjudged(verdict *string) string {
 	holds, settle := "untriaged", "record its verdict with `abcd embargo triage`; a closing or public-track verdict records the close"
 	if verdict != nil && *verdict == VerdictVulnerability {
-		holds, settle = "as a vulnerability", "the person reopens it on GitHub to publish it, or a closing verdict is recorded with `abcd embargo triage`"
+		holds, settle = "as a vulnerability", "the person reopens it on GitHub to publish it, or whoever gave the verdict records a closing one with `abcd embargo triage`"
 	}
 	return "it is closed on GitHub while the store holds it " + holds + ", so its close is not recorded and it stays under embargo; " +
 		"a person settles it: " + settle
