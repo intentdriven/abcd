@@ -223,10 +223,8 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 	}
 	if tracked, err := trackedFiles(context.Background(), repoRoot); err != nil {
 		return "", trackedRefusal(err)
-	} else if err := trackedTips(tracked); err != nil {
-		return "", err
 	} else if len(tracked) > 0 {
-		return "", trackedError(tracked)
+		return "", trackedError(repoRoot, tracked)
 	}
 	sc, err := newScanner(repoRoot)
 	if err != nil {
@@ -266,6 +264,12 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 		// A file put back since it was set aside is not named as set aside.
 		now := beside.onlyThere(root)
 		if kept != "" && !gone(root, kept) {
+			// Something did change, so no refusal goes on to say that nothing
+			// was written.
+			var moved *changedError
+			if errors.As(err, &moved) {
+				moved.left = append(moved.left, "What was set aside stays so")
+			}
 			also := ""
 			for _, name := range now.Aside {
 				also += ", and another file as " + name
@@ -323,11 +327,6 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 		} else if berr != nil {
 			return "", fail(fmt.Errorf("%w; %s holds this change although its copy does not, and could not be put back: %w",
 				err, FileRelPath, berr), true)
-		}
-		// A link at the list's name went with the rename and does not come
-		// back, so something did change.
-		if seen := judged.live.seen; seen != nil && seen.Mode()&fs.ModeSymlink != 0 {
-			err, listStays = alsoStays(err, fmt.Errorf("%s was a link, which is gone", path.Base(FileRelPath))), true
 		}
 		tipsStay, err := unsaveTips(untip, err)
 		return "", fail(err, listStays || tipsStay)
@@ -952,10 +951,8 @@ func UpdateKept(repoRoot string, change func(Result) (Checklist, error), beside 
 	}
 	if tracked, err := trackedFiles(context.Background(), repoRoot); err != nil {
 		return "", trackedRefusal(err)
-	} else if err := trackedTips(tracked); err != nil {
-		return "", err
 	} else if len(tracked) > 0 {
-		return "", trackedError(tracked)
+		return "", trackedError(repoRoot, tracked)
 	}
 	ran := false
 	kept := ""
@@ -1026,11 +1023,9 @@ func Wrote(err error) bool {
 	return errors.As(err, &w)
 }
 
-// settable says from is there and is something to set aside. An absent file,
-// or one that is not a regular file, holds no list the write would destroy (a
-// rename over a link replaces the link, not its target). At the old name a
-// link or another such thing is set aside too: the write removes it to make
-// the folder, and abcd never put it there.
+// settable says from is there and is something to set aside: anything but a
+// folder. A link or a pipe holds no list, but abcd never put it there, and a
+// write that takes the name keeps it and says where it went.
 func settable(root *os.Root, from string) (bool, error) {
 	fi, err := root.Lstat(from)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -1039,7 +1034,7 @@ func settable(root *os.Root, from string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("checklist: setting the unreadable %s aside: %w", from, err)
 	}
-	return !fi.IsDir() && (fi.Mode().IsRegular() || from == OldFileRelPath), nil
+	return !fi.IsDir(), nil
 }
 
 // asideTo sets from, a list the reader could not use, aside under rel, never

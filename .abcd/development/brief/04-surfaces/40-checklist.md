@@ -345,9 +345,7 @@ and its copy, the tips, `checklist.json`, the record and every kept file. It
 proceeds only over the content it read, over its own earlier save, or into a
 free name. A file another program saved under one of those names meanwhile
 is left in place and refuses the change, and the list and the drop tips go
-back to what they held, save that a link that stood at the list's name went with
-the write and does not come back, which the refusal says. Only what reads as the
-change saved it is taken back: a
+back to what they held. Only what reads as the change saved it is taken back: a
 file saved over it, or one that cannot be judged, stays, and the refusal names
 it. What the change had already set aside or copied and does not take back
 stays, and is named. The one thing no look can see is a save that lands in the
@@ -422,9 +420,11 @@ same way and says why it fell back; when both fail, it reads nothing and says
 so. A reason names each file passed over, its cause and what puts it right, and
 never quotes the file. A change is held to the same gate, so no item is written
 that the next read would drop: while git tracks the list it refuses with exit
-2, names the index entry (quoted, in ASCII and cut to a bound, since the
-repository supplied it) and says to untrack it with `git rm --cached`, while
-the reason a read or a session start gives carries no entry; it refuses with
+2 and prints one `git rm --cached` command that untracks what it found. The
+repository supplies those paths, so the command takes each only down to the
+checklist's own file, at most five at once, and spells them so that neither the
+shell nor git reads more into one than a path. The reason a read or a session
+start gives carries no path; it refuses with
 exit 2 a working copy in a fenced launch; it refuses a tier the reader refuses;
 and it refuses with exit 2 a list the reader refuses for its mode, its owner or
 a second name, and a working copy whose filesystem does not keep the owner-only
@@ -441,7 +441,8 @@ file renamed over the name since it was read is not set aside: the change is
 refused, to be run again. So nothing is read, no space is needed, no partial
 file is left, a name already there is never replaced, and a retry after a
 failed write finds nothing left to set aside, except that a write still moving
-the list puts the file back with the rest ([the old name](#the-old-name)). The
+the list puts the file back with the rest ([the old name](#the-old-name)). A
+link or a pipe at the list's name or its copy's is set aside the same way. The
 notice names the file, and names each one that still holds a secret the reader
 found; a file that cannot be set aside refuses the write with nothing written.
 A folder where the list or its last good copy goes refuses the write before

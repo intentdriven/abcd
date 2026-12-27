@@ -121,7 +121,7 @@ func TestChecklistWriteNamesTheTipsFileGitTracks(t *testing.T) {
 	if code != 2 {
 		t.Fatalf("add over a tracked tips file: exit %d\n%s", code, errOut)
 	}
-	if want := "git rm --cached " + rel; !strings.Contains(errOut, want) {
+	if want := "git rm --cached -r -f -- ':(top,literal)" + rel + "'"; !strings.Contains(errOut, want) {
 		t.Errorf("the refusal does not say %q:\n%s", want, errOut)
 	}
 }

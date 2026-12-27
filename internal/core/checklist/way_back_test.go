@@ -3,10 +3,10 @@ package checklist_test
 import (
 	"bytes"
 	"errors"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -253,10 +253,10 @@ func TestASaveOverTheRecordLeavesTheOneReplacedItsName(t *testing.T) {
 	}
 }
 
-// Where the list's name was a link, the way back after a refusal removes what
-// the write put there and cannot return the link, so the message reports the
-// link as gone and claims no untouched checkout.
-func TestARefusalAfterTheRenameSaysTheLinkAtTheListsNameIsGone(t *testing.T) {
+// Where the list's name was a link, the write renames it to a kept name, and a
+// refusal after that leaves it so: the message names it and claims no
+// untouched checkout.
+func TestARefusalAfterTheRenameSaysWhereTheLinkAtTheListsNameWent(t *testing.T) {
 	root := newRepo(t)
 	if err := os.Mkdir(abs(root, oldRel), 0o700); err != nil {
 		t.Fatal(err)
@@ -271,13 +271,17 @@ func TestARefusalAfterTheRenameSaysTheLinkAtTheListsNameIsGone(t *testing.T) {
 	if !errors.Is(err, checklist.ErrChanged) {
 		t.Fatalf("the write was not refused as changed: %v", err)
 	}
-	if _, lerr := os.Lstat(abs(root, liveRel)); !errors.Is(lerr, fs.ErrNotExist) {
-		t.Fatalf("the list's name is still taken: %v", lerr)
+	kept := slices.DeleteFunc(namesIn(t, root), func(n string) bool {
+		to, lerr := os.Readlink(abs(root, checklist.TierRelPath+"/"+n))
+		return lerr != nil || to != elsewhere
+	})
+	if len(kept) != 1 {
+		t.Fatalf("the link is not kept: %v", namesIn(t, root))
 	}
 	if !checklist.Wrote(err) || strings.Contains(err.Error(), "nothing was written") {
 		t.Errorf("the error claims no change: %v", err)
 	}
-	if !strings.Contains(err.Error(), "link") {
-		t.Errorf("the error leaves the lost link out: %v", err)
+	if !strings.Contains(err.Error(), kept[0]) {
+		t.Errorf("the error does not say where the link went: %v", err)
 	}
 }

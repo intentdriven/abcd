@@ -1,9 +1,12 @@
 package checklist_test
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -74,6 +77,73 @@ func TestWhatGivesWayAtTheOldNameIsKeptAndNamed(t *testing.T) {
 					t.Errorf("%s is %v, not what was at the old name", kept, is.Mode())
 				}
 			})
+		}
+	}
+}
+
+// A link or a pipe at the list's name, or at its copy's, is not written over
+// and lost: the write keeps it under another name and says which.
+func TestALinkOrPipeAtAListNameIsSetAsideAndNamed(t *testing.T) {
+	plants := map[string]struct {
+		lay  func(string) error
+		mode fs.FileMode
+	}{
+		"a link": {func(p string) error { return os.Symlink("elsewhere.json", p) }, fs.ModeSymlink},
+		"a pipe": {mkfifo, fs.ModeNamedPipe},
+	}
+	for what, tc := range plants {
+		for _, rel := range []string{liveRel, mirrorRel} {
+			for _, unmoved := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s at %s, not yet moved %v", what, shortName(rel), unmoved), func(t *testing.T) {
+					root := newRepo(t)
+					list := marshal(t, listAt("10", open("first", "First")))
+					other := liveRel
+					if rel == liveRel {
+						other = mirrorRel
+					}
+					plant(t, abs(root, other), list)
+					if unmoved {
+						plant(t, abs(root, oldRel), list)
+					} else if err := os.Mkdir(abs(root, oldRel), 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if err := tc.lay(abs(root, rel)); err != nil {
+						t.Skipf("not laid here: %v", err)
+					}
+					var beside checklist.Beside
+					if err := addEntry(root, "added", &beside); err != nil {
+						t.Fatal(err)
+					}
+					kept := slices.DeleteFunc(namesIn(t, root), func(n string) bool {
+						fi, err := os.Lstat(abs(root, checklist.TierRelPath+"/"+n))
+						return err != nil || !strings.HasPrefix(n, "checklist.unreadable-") || fi.Mode().Type() != tc.mode
+					})
+					if len(kept) != 1 {
+						t.Fatalf("what was there is not kept: %v", namesIn(t, root))
+					}
+					if said := beside.Differed(); !strings.Contains(said, kept[0]) {
+						t.Errorf("the write does not name %s: %q", kept[0], said)
+					}
+				})
+			}
+		}
+	}
+}
+
+// However many files set aside hold a secret, the sentences about them stay
+// short enough to be given to a session, which is what ends their telling.
+func TestSecretFilesAreSpokenOfWithinABound(t *testing.T) {
+	var names []string
+	for i := range 64 {
+		names = append(names, fmt.Sprintf("%s/checklist.unreadable-20260101T000000Z-%d.json", checklist.TierRelPath, i+2))
+	}
+	said := checklist.Beside{Earlier: names, EarlierSecrets: names}.Differed()
+	if len(said) > 2000 {
+		t.Errorf("%d bytes about 64 files", len(said))
+	}
+	for _, want := range []string{names[63], "59 more"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("it does not say %q: %s", want, said)
 		}
 	}
 }

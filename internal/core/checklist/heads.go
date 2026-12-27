@@ -83,8 +83,7 @@ func (e *DroppedHeadsError) Is(target error) bool {
 
 func (e *DroppedHeadsError) Error() string {
 	if e.Why == trackedClause {
-		return "checklist: git tracks checklist.dropped-heads.json in this checkout; " +
-			"untrack it with `git rm --cached " + DroppedHeadsRelPath + "` first"
+		return "checklist: git tracks checklist.dropped-heads.json in this checkout; " + trackedRepair
 	}
 	return "checklist: checklist.dropped-heads.json " + e.Why + ", so nothing was written"
 }
@@ -105,16 +104,6 @@ const trackedClause = "is tracked by git" + cameWithCheckout
 
 // cameWithCheckout ends the reader's clause for a file git's index holds.
 const cameWithCheckout = ", so it came with the checkout rather than from a checked write in it"
-
-// trackedTips is a write's refusal where the tips' file is the one file git
-// tracks, under its own path. It names that path, which the list's own refusal
-// would not; an entry spelt another way is named by that refusal.
-func trackedTips(tracked map[string][]string) error {
-	if entries := tracked[DroppedHeadsRelPath]; len(tracked) == 1 && len(entries) > 0 && !respelt(DroppedHeadsRelPath, entries) {
-		return &DroppedHeadsError{Why: trackedClause}
-	}
-	return nil
-}
 
 // readDroppedHeads reads the drop tips and answers the join of them onto a
 // result. A read takes them from disk before the list, and holds no lock: a write puts the

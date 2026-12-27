@@ -8,13 +8,16 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/shellquote"
 )
 
 // tracked.go — which of the checklist's files git's index holds. Git compares
@@ -43,16 +46,21 @@ func trackedFiles(ctx context.Context, repoRoot string) (map[string][]string, er
 	return trackedOf(ctx, repoRoot, askedPaths)
 }
 
-// trackedOf is trackedFiles for the files at rels.
-func trackedOf(ctx context.Context, repoRoot string, rels []string) (map[string][]string, error) {
-	// Git lists its index from the working tree's top, so a checkout root
-	// below the top is named from there.
-	top, above := repoRoot, ""
+// fromTop is git's top level for repoRoot, and the path from there down to it,
+// "" or ending in a slash. Git lists its index from the working tree's top, so
+// a checkout root below the top is named from there.
+func fromTop(repoRoot string) (top, above string) {
 	if t := gitutil.RepoShapedRoot(repoRoot); t != "" {
 		if r, err := filepath.Rel(t, repoRoot); err == nil && r != "." {
-			top, above = t, filepath.ToSlash(r)+"/"
+			return t, filepath.ToSlash(r) + "/"
 		}
 	}
+	return repoRoot, ""
+}
+
+// trackedOf is trackedFiles for the files at rels.
+func trackedOf(ctx context.Context, repoRoot string, rels []string) (map[string][]string, error) {
+	top, above := fromTop(repoRoot)
 	// The whole index, read to its end, so the answer is complete however
 	// long it is; which entries are the checklist's is decided here.
 	entries, err := gitList(ctx, top)
@@ -191,15 +199,16 @@ func probeSameName(dir, spelling, name string) bool {
 }
 
 // trackedRespelt starts the clause for a file tracked under an entry that is
-// not spelt as the file is, and respeltRepair says what to do about it.
+// not spelt as the file is. trackedRepair and respeltRepair say what to do
+// about a tracked file: a reason reaches a session's context, so it carries no
+// name, and the write's refusal is where the command is.
 const (
 	trackedRespelt = "is tracked by git under another index entry"
-	respeltRepair  = "untrack that entry, which `abcd checklist add` names, with `git rm --cached`"
+	trackedRepair  = "untrack it with the command `abcd checklist add` prints"
+	respeltRepair  = "untrack that entry with the command `abcd checklist add` prints"
 )
 
-// trackedReason is the reader's clause for a file git tracks as entries. It
-// reaches a session's context, so it carries no entry: the write's refusal is
-// where one is named.
+// trackedReason is the reader's clause for a file git tracks as entries.
 func trackedReason(rel string, entries []string) string {
 	how := "is tracked by git"
 	if respelt(rel, entries) {
@@ -213,36 +222,76 @@ func respelt(rel string, entries []string) bool {
 	return !slices.ContainsFunc(entries, func(e string) bool { return e == rel || strings.HasSuffix(e, "/"+rel) })
 }
 
-// TrackedError is ErrTracked naming the index entries to untrack.
-type TrackedError struct{ Entries []string }
+// TrackedError is ErrTracked with what to untrack: each path in git's index,
+// from the working tree's top, under which a checklist file is tracked.
+type TrackedError struct{ Paths []string }
 
 // Is matches ErrTracked, so a caller tests for that.
 func (e *TrackedError) Is(target error) bool { return target == ErrTracked }
 
-// maxNamedEntry bounds what a refusal prints of one index entry.
-const maxNamedEntry = 200
+// maxNamedPaths bounds how many paths one refusal's command takes; the next
+// write names what is left.
+const maxNamedPaths = 5
 
-// Error names the first entry. An entry is text the repository supplied, so it
-// is printed quoted, in ASCII, and cut to a bound.
 func (e *TrackedError) Error() string {
-	entry, more := e.Entries[0], ""
-	if len(entry) > maxNamedEntry {
-		entry, more = entry[:maxNamedEntry], " (cut)"
+	paths, more := e.Paths, ""
+	if n := len(paths) - maxNamedPaths; n > 0 {
+		paths, more = paths[:maxNamedPaths], fmt.Sprintf(". %d more are left, which the next write names", n)
 	}
-	if n := len(e.Entries) - 1; n > 0 {
-		more += fmt.Sprintf(" and %d more", n)
-	}
-	return fmt.Sprintf("checklist: git tracks the checklist in this checkout, as the index entry %+q%s; "+
-		"first run `git rm --cached` on it, standing at the top level of the working tree", entry, more)
+	return fmt.Sprintf("checklist: git tracks the checklist in this checkout, so nothing was written. "+
+		"Untrack it with `%s` in this working tree, then run the command again%s", untrackCommand(paths), more)
 }
 
-// trackedError is the refusal over what trackedFiles found.
-func trackedError(tracked map[string][]string) error {
+// plainPathRe is a path the command shows as it is.
+var plainPathRe = regexp.MustCompile(`\A[A-Za-z0-9._/ -]+\z`)
+
+// topLiteral is git's pathspec for a path taken from the top of the working
+// tree, with nothing in it read as a pattern.
+const topLiteral = ":(top,literal)"
+
+// untrackCommand is the command that takes paths out of git's index and leaves
+// the files. The paths are the repository's to spell. One that is all plain
+// bytes is a single-quoted word; where any is not, every byte outside a safe
+// few is written in octal for printf, which hands git the paths on its input,
+// so what is printed holds only printable ASCII and git reads no option in it.
+func untrackCommand(paths []string) string {
+	const remove = "git rm --cached -r -f"
+	if !slices.ContainsFunc(paths, func(p string) bool { return !plainPathRe.MatchString(p) }) {
+		words := make([]string, len(paths))
+		for i, p := range paths {
+			words[i] = shellquote.Single(topLiteral + p)
+		}
+		return remove + " -- " + strings.Join(words, " ")
+	}
+	var fed strings.Builder
+	for _, p := range paths {
+		fed.WriteString(topLiteral)
+		for _, c := range []byte(p) {
+			if c < utf8.RuneSelf && plainPathRe.Match([]byte{c}) && c != ' ' {
+				fed.WriteByte(c)
+				continue
+			}
+			fmt.Fprintf(&fed, "\\%03o", c)
+		}
+		fed.WriteString("\\000")
+	}
+	return "printf " + shellquote.Single(fed.String()) + " | " + remove + " --pathspec-from-file=- --pathspec-file-nul"
+}
+
+// trackedError is the refusal over what trackedFiles found in the checkout at
+// repoRoot. An entry is cut at the depth of the checklist's own file, so what
+// lies below it is not named and goes with it.
+func trackedError(repoRoot string, tracked map[string][]string) error {
+	_, above := fromTop(repoRoot)
 	var all []string
 	for _, rel := range askedPaths {
-		all = union(all, tracked[rel])
+		depth := strings.Count(above+rel, "/") + 1
+		for _, entry := range tracked[rel] {
+			parts := strings.Split(entry, "/")
+			all = union(all, []string{strings.Join(parts[:min(depth, len(parts))], "/")})
+		}
 	}
-	return &TrackedError{Entries: all}
+	return &TrackedError{Paths: all}
 }
 
 // trackedRefusal is a write's refusal when trackedFiles failed with err.

@@ -184,11 +184,6 @@ func merge(l lists) merged {
 		m.losing = appendNew(m.losing, rel)
 	}
 	for _, s := range ranked[1:] {
-		// The copy's stamp stays its own: a move writes the result's, and a
-		// later copy is still later than what a stopped one wrote.
-		if s.rel != LastGoodRelPath && stamped(s.list).After(stamped(m.list)) {
-			m.list.UpdatedAt, m.list.UpdatedBy = s.list.UpdatedAt, s.list.UpdatedBy
-		}
 		for _, it := range s.list.Items {
 			i, held := at[it.ID]
 			switch {
@@ -645,7 +640,7 @@ func repair(s source, ahead bool) string {
 	case strings.HasPrefix(s.why, trackedRespelt):
 		return respeltRepair
 	case strings.HasPrefix(s.why, "is tracked"):
-		return "untrack it with `git rm --cached`"
+		return trackedRepair
 	case strings.HasPrefix(s.why, "does not decode"), strings.HasPrefix(s.why, "fails the schema"):
 		return "repair it, or update abcd if a newer abcd wrote it"
 	}

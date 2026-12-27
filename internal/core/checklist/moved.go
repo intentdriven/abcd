@@ -97,10 +97,16 @@ func (b Beside) SecretHeld() string {
 	return secretSentences(b.Secrets)
 }
 
+// secretSentences is bounded as copyList is, so that a session
+// start can carry the whole line, and carrying it is what ends the telling.
 func secretSentences(names []string) string {
-	says := make([]string, 0, len(names))
-	for _, name := range names {
+	older := max(len(names)-namedIDs, 0)
+	says := make([]string, 0, len(names)-older)
+	for _, name := range names[older:] {
 		says = append(says, name+" still holds the secret the reader found; reading it and removing it are the person's to do.")
+	}
+	if older > 0 {
+		says = append(says, fmt.Sprintf("%d more files set aside beside them hold one too, and are as much the person's.", older))
 	}
 	return strings.Join(says, " ")
 }
@@ -798,7 +804,7 @@ func Protect(ctx context.Context, repoRoot string) (beside Beside, err error) {
 	if len(tracked) > 0 {
 		for _, rel := range askedPaths {
 			if entries := tracked[rel]; len(entries) > 0 {
-				why := "is tracked by git; untrack it with `git rm --cached`"
+				why := "is tracked by git; " + trackedRepair
 				if respelt(rel, entries) {
 					why = trackedRespelt + "; " + respeltRepair
 				}

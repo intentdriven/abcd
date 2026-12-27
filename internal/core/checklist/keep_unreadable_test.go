@@ -210,7 +210,7 @@ func TestSettingAsideNeverReplacesANameAlreadyThere(t *testing.T) {
 	}
 }
 
-func TestSettingAsideLeavesAnAbsentOrIrregularFile(t *testing.T) {
+func TestSettingAsideLeavesAnAbsentFileAndTakesAPipe(t *testing.T) {
 	t.Run("absent", func(t *testing.T) {
 		root := newRepo(t)
 		kept, err := checklist.KeepUnreadableForTest(root, time.Now())
@@ -226,15 +226,15 @@ func TestSettingAsideLeavesAnAbsentOrIrregularFile(t *testing.T) {
 		done := make(chan error, 1)
 		go func() {
 			kept, err := checklist.KeepUnreadableForTest(root, time.Now())
-			if err == nil && kept != "" {
-				err = os.ErrExist
+			if err == nil && kept == "" {
+				err = os.ErrNotExist
 			}
 			done <- err
 		}()
 		select {
 		case err := <-done:
 			if err != nil {
-				t.Fatalf("setting a FIFO aside = %v; want nothing set aside", err)
+				t.Fatalf("setting a FIFO aside = %v; want it set aside", err)
 			}
 		case <-time.After(5 * time.Second):
 			t.Fatal("setting a FIFO aside waited on it")
