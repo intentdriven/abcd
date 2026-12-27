@@ -309,9 +309,11 @@ other notes and where they fit, since a branch dropped on the list counts as
 owed again. Until a list exists, the fault is named only when `add` or `set`
 refuses. `add` and `set` then refuse at exit 2
 (`checklist/unreadable`) and change nothing, rather than replace a file they
-cannot read. One that git tracks is refused differently while no other
-checklist file is tracked: exit 2 names the tips file and says to untrack it
-with `git rm --cached`. Fix what the reason names, or update abcd if a newer
+cannot read. A tips file that git tracks is refused as any tracked checklist
+file is: exit 2, with a `git rm --cached` command that untracks what was found.
+What is tracked arrived by git and may be someone else's, and once untracked it
+is taken as written here: relay that, and leave the command until a person has
+read the file and decided. Fix what the reason names, or update abcd if a newer
 one wrote it, and leave the list and its copy where they are. Moving the tips
 file aside comes last: the list stays; a tip the list itself still carries, as
 v0.19.2 wrote one into a list not yet moved, then counts, and every other

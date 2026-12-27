@@ -239,7 +239,9 @@ func (e *TrackedError) Error() string {
 		paths, more = paths[:maxNamedPaths], fmt.Sprintf(". %d more are left, which the next write names", n)
 	}
 	return fmt.Sprintf("checklist: git tracks the checklist in this checkout, so nothing was written. "+
-		"Untrack it with `%s` in this working tree, then run the command again%s", untrackCommand(paths), more)
+		"Git brought what is tracked here, and it need not be of your making. Once untracked, a file is "+
+		"taken as one written here, so a person reads it and decides before anyone runs `%s` in "+
+		"this working tree. Then run the command again%s", untrackCommand(paths), more)
 }
 
 // plainPathRe is a path the command shows as it is.

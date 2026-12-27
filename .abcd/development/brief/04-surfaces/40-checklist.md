@@ -131,9 +131,9 @@ for that line or the reason, the line goes to stderr. A stop check that reads
 the list notes it too, since no branch is then retired: the note goes with the
 reading's other notes into the text for owed work. A write refuses with
 `checklist/unreadable`, its refusal carrying the reason, and changes nothing.
-Where git tracks the tips' file and no other checklist file, a write's refusal
-is the tracked one instead: exit 2, naming the tips' file and saying to
-untrack it with `git rm --cached`. Releases that store the tip inside the item
+Where git tracks the tips' file, a write's refusal is the one every tracked
+checklist file gets: exit 2, with a `git rm --cached` command for what was
+found, after the words that say what running it does. Releases that store the tip inside the item
 ignore this file. For them a branch you dropped is owed work once more, and
 until the list is moved they may store a tip in the item again.
 
@@ -404,7 +404,8 @@ enter.
 
 The reader takes only a file this working copy's own write could have made: it
 refuses a file git tracks, staged or committed, since that came with the
-checkout (abcd lists the index from the working tree's top and matches each
+checkout and need not be this person's, as a write's refusal says ahead of its
+command (abcd lists the index from the working tree's top and matches each
 path against a checklist path part by part; where two parts differ, the volume
 is asked to compare them, on what is on disk or, with neither there, on a
 throwaway file in the local tier, and a comparison that cannot be made counts
@@ -427,8 +428,11 @@ scans the file. When the list fails, the reader judges the last good copy the
 same way and says why it fell back; when both fail, it reads nothing and says
 so. A reason names each file passed over, its cause and what puts it right, and
 never quotes the file. A change is held to the same gate, so no item is written
-that the next read would drop: while git tracks the list it refuses with exit
-2 and prints one `git rm --cached` command that untracks what it found. The
+that the next read would drop: while git tracks a checklist file it refuses with
+exit 2 and prints one `git rm --cached` command that untracks what it found.
+The command is printed after a warning: the tracked content arrived by git, so
+it may be someone else's; untracked, it is read as written here; so a person
+looks through it and chooses before the command runs. The
 repository supplies those paths, so the command takes each only down to the
 checklist's own file, at most five at once, and spells them so that neither the
 shell nor git reads more into one than a path. The reason a read or a session
@@ -452,7 +456,9 @@ failed write finds nothing left to set aside, except that a write still moving
 the list puts the file back with the rest ([the old name](#the-old-name)). A
 link or a pipe at the list's name or its copy's is set aside the same way. The
 notice names the file, and gives the reason for each one that the reader found
-a secret in; a file that cannot be set aside refuses the write with nothing written.
+a secret in; a file abcd cannot rename out of the way stops the write before the
+list is saved, and a file handled earlier in that write can already carry its new
+name.
 A folder where the list or its last good copy goes refuses the write before
 anything is written, and both that refusal and the read say to move that folder
 away. A write starts a new list only where no checklist file exists, and an
