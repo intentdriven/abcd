@@ -229,15 +229,20 @@ func (m *moving) done() {
 		taken = append(taken, redundant{rel: m.takenAs, data: m.took})
 		read = slices.DeleteFunc(slices.Clone(read), func(s source) bool { return s.rel == OldFileRelPath })
 	}
-	// Each taken name, and whether its file stays.
+	// Each taken name that is settled now, and whether its file stays as one
+	// the list may be short of. A removal that did not go through, with nothing
+	// seen to be missing, settles nothing: the name stays on record, to be
+	// looked at afresh.
 	stays := map[string]bool{}
 	for _, r := range taken {
 		still := holding(r.data).while(replaced).while(heldStill(m.root, read, m.now))
-		kept := remove(m.root, "drop-taken", r.rel, still) != nil && !gone(m.root, r.rel)
-		if kept {
+		switch {
+		case remove(m.root, "drop-taken", r.rel, still) == nil || gone(m.root, r.rel):
+			stays[path.Base(r.rel)] = false
+		case m.short(r, read):
 			m.beside.Held = append(m.beside.Held, r.rel)
+			stays[path.Base(r.rel)] = true
 		}
-		stays[path.Base(r.rel)] = kept
 	}
 	// If updating the record fails at this point, nothing in it changes, and
 	// whichever write follows examines the files again.
@@ -255,6 +260,36 @@ func (m *moving) done() {
 		}
 	}
 	_ = storeUntold(m.root, files, r.Older, holding(data))
+}
+
+// short says a look showed that something of the taken file r may be held no
+// longer: r, or a file counted as holding it, was read and reads otherwise than
+// it did when judged, or has no file at its name. A look or a read that failed
+// shows neither.
+func (m *moving) short(r redundant, read []source) bool {
+	counted := append([]redundant{r}, m.beside.relied...)
+	for rel, data := range m.now {
+		if data != nil {
+			counted = append(counted, redundant{rel: rel, data: data})
+		}
+	}
+	for _, f := range counted {
+		if differs(m.root, f.rel, holding(f.data).holds) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(read, func(s source) bool {
+		return s.read() && m.now[s.rel] == nil && differs(m.root, s.rel, listIs(s.list))
+	})
+}
+
+// differs says rel was read and does not pass same, or holds no file.
+func differs(root *os.Root, rel string, same func([]byte) bool) bool {
+	data, why := readKept(root, rel)
+	if why == "" {
+		return !same(data)
+	}
+	return why == absent || why == clauseFolder
 }
 
 // refused reverses the move after cause, newest step first. A name that holds
@@ -340,7 +375,10 @@ func (m *moving) left(b Beside) Beside {
 	if m.recorded != nil {
 		_ = storeUntold(m.root, files, m.older, holding(m.recorded))
 	}
-	return b.And(besideOf(files, m.list, m.older))
+	// What this write set aside is no earlier write's, and the refusal names it
+	// for itself.
+	others := slices.DeleteFunc(slices.Clone(files), func(f keptFile) bool { return slices.Contains(m.aside, f.rel()) })
+	return b.And(besideOf(others, m.list, m.older))
 }
 
 // stands is what is at each name the move touches, for the message of a move
@@ -378,7 +416,7 @@ func (m *moving) stands() string {
 		say(h.at, "is "+path.Base(h.of)+" as it was")
 	}
 	for _, rel := range m.aside {
-		say(rel, "is a file that could not be read, set aside")
+		say(rel, "is a file that could not be used, set aside")
 	}
 	for _, rel := range m.beside.Files {
 		say(rel, "is a copy of a list that differed")
@@ -387,13 +425,13 @@ func (m *moving) stands() string {
 		say(rel, "is a copy of the drop tips as they were")
 	}
 	for _, rel := range m.beside.Held {
-		say(rel, "is what an earlier move left behind")
+		say(rel, "is what a move took and kept")
 	}
 	for _, rel := range m.beside.Before {
-		say(rel, "is a file as it was before an earlier change")
+		say(rel, "is a file as it was before a change")
 	}
 	for _, rel := range m.beside.Earlier {
-		say(rel, "is a file an earlier write set aside")
+		say(rel, "is a file a write set aside")
 	}
 	for _, rel := range m.beside.Records {
 		say(rel, "is an earlier record of what was still to be told, which could not be read")

@@ -63,8 +63,8 @@ type Beside struct {
 	// Held is the kept names of what a move took from the old name and the list
 	// does not hold all of.
 	Held []string
-	// Before is the kept names of files as they were before a change that did
-	// not finish.
+	// Before is the kept names of files as they were before a change, whether or
+	// not that change was saved.
 	Before []string
 	// Records is the names a record of what was still to be told was set aside
 	// under, where the reader would not take it.
@@ -161,12 +161,11 @@ func (b Beside) Differed() string {
 		says = append(says, s+".")
 	}
 	if len(b.Held) > 0 {
-		says = append(says, "A move of the list left behind what it had taken from checklist.json, and the list "+
-			"does not hold all of it; it is kept as "+copyList(b.Held)+".")
+		says = append(says, "A move of the list kept what it had taken from checklist.json, which the list "+
+			"may not hold all of, as "+copyList(b.Held)+".")
 	}
 	if len(b.Before) > 0 {
-		says = append(says, "A change to the list did not finish, and what a file held before it is kept as "+
-			copyList(b.Before)+".")
+		says = append(says, "What a file held before a change to the list is kept as "+copyList(b.Before)+".")
 	}
 	if len(b.Earlier) > 0 {
 		says = append(says, "An earlier write set aside, unchanged, what it could not use; it is kept as "+
@@ -577,7 +576,7 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 	}
 	// Past its bound the record names fewer files than this write has to say.
 	// The write says that too, so that telling it clears the note with the rest.
-	if len(rec.files) > maxRecordFiles {
+	if toSay(rec.files) > maxRecordFiles {
 		beside.Older = true
 	}
 	if m != nil {

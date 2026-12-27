@@ -51,7 +51,8 @@ session start has said it. Where the list, the drop tips' file and the copies
 kept beside do not hold all of what a move had taken from `checklist.json`, that
 file stays as `checklist.taken-<UTC stamp>.json` and is said the same way, as is
 a `checklist.untold.json` that cannot be read; a folder at that name is one to
-move away. Two titles under one id are two entries: where
+move away. Where removing that file does not go through and nothing is seen to
+be missing, nothing is said and a later write looks at it afresh. Two titles under one id are two entries: where
 `checklist.live.json` is one of the two, its entry keeps the id, and the other
 goes under the id with `-2`, or the next number that none of the files uses;
 where an earlier release has changed that second entry since, it is listed once

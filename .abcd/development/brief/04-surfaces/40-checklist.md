@@ -238,11 +238,15 @@ every read ends its reason with it, and the next write or session start says
 it. The record gives each its kind: a copy of a list whose version of an entry
 was not taken; a copy of the drop tips' file as it was; a copy of a file a move
 replaces, as it was before; the file a move takes from the old name, not yet
-judged, and then, where it holds more than the list, what was saved there
-meanwhile; a file set aside, and one set aside for a secret; and an earlier
-record that could not be read. A copy of what a move replaces is removed once
-the change is written, from the folder and from the record, so it is said only
-after a move that did not finish. A copy already beside the list that holds the
+judged, and then, where the list may not hold all of it, the same file as
+one to be said; a file set aside, and one set aside for a secret; and an
+earlier record that could not be read. A copy of what a move replaces is removed
+once the change is written, from the folder and from the record, so it is said
+only where it stayed, after a move cut short or where removing it did not go
+through, and the sentence about it leaves open whether the change was saved. What a move
+took is removed once a look shows the list holds it, and is named where a look
+showed something missing; a removal that fails otherwise leaves it not yet
+judged, for a later write. A copy already beside the list that holds the
 same bytes is used again, so a write tried again over unchanged files adds
 none, the copies a killed move had made apart. What a move has taken and not
 yet judged is the one thing on record that no read says. A file leaves the
@@ -250,9 +254,10 @@ record once a write's notice or a session start's context has carried it, and a
 line that reached stderr alone leaves it there. The record is read through the
 same gate as the list, and git is asked about the files it names: only a whole
 name abcd gives, of a file that is there and that git does not track, and only
-ids the list holds, are said or acted on. It holds 64 files and 128 KiB at
-most: past 64 the oldest leave it, a sentence says that more is kept than is on
-record, and a larger file is not read. A record that fails the gate or does not
+ids the list holds, are said or acted on. Besides what a move has still to
+judge, which is outside this count, it holds 64 files at most, and 128 KiB in
+all: past either bound the oldest leave it, a sentence says that more is kept
+than is on record, and a larger file is not read. A record that fails the gate or does not
 decode is said by every read, and the next write gives it a set-aside name
 before writing a new one, and says so; no telling removes it. While there is
 such a record, a write judges the files under a `checklist.taken-` name, the

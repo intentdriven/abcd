@@ -157,7 +157,7 @@ func loadUntold(root *os.Root) (untoldRecord, []byte, string) {
 		return none, nil, why
 	}
 	var r untoldRecord
-	if len(data) > maxRecordBytes || jsonstrict.Decode(data, &r) != nil || r.Schema != untoldSchema || len(r.Files) > maxRecordFiles {
+	if len(data) > maxRecordBytes || jsonstrict.Decode(data, &r) != nil || r.Schema != untoldSchema || toSay(r.Files) > maxRecordFiles {
 		return none, nil, "does not decode as one v1 record"
 	}
 	return r, data, ""
@@ -415,12 +415,26 @@ func takenThere(root *os.Root) ([]keptFile, bool, error) {
 // spoiled says something is at the record's name that is not a record.
 func (l ledger) spoiled() bool { return l.why != "" && l.why != absent }
 
-// encodeUntold is the record holding files, kept within its bounds: the oldest go
-// first, never what a move has still to judge, and ids past the room for them
-// are counted.
+// toSay is how many of files there is something to say of, which is what the
+// record's bound on files counts. What a move has still to judge is outside it:
+// no write may drop one to make room, so there can be more than the bound.
+func toSay(files []keptFile) int {
+	n := 0
+	for _, f := range files {
+		if f.Kind != kindTaken {
+			n++
+		}
+	}
+	return n
+}
+
+// encodeUntold is the record holding files, kept within what a read takes: of
+// those there is something to say of the oldest go first, and ids past the room
+// for them are counted. Where the whole is then still too long for a read, the
+// oldest leave it, judged or not.
 func encodeUntold(files []keptFile, older bool) ([]byte, error) {
 	files = slices.Clone(files)
-	for i := 0; len(files) > maxRecordFiles && i < len(files); {
+	for i := 0; toSay(files) > maxRecordFiles; {
 		if files[i].Kind == kindTaken {
 			i++
 			continue
@@ -434,11 +448,19 @@ func encodeUntold(files []keptFile, older bool) ([]byte, error) {
 		}
 		room -= len(files[i].IDs)
 	}
-	data, err := json.Marshal(untoldRecord{Schema: untoldSchema, Files: files, Older: older})
-	if err != nil {
-		return nil, fmt.Errorf("checklist: encoding: %w", err)
+	for {
+		data, err := json.Marshal(untoldRecord{Schema: untoldSchema, Files: files, Older: older})
+		if err != nil {
+			return nil, fmt.Errorf("checklist: encoding: %w", err)
+		}
+		data = append(data, '\n')
+		if len(data) <= maxRecordBytes || len(files) == 0 {
+			return data, nil
+		}
+		// As many as the excess is worth at the files' average length.
+		n := min((len(data)-maxRecordBytes)*len(files)/len(data)+1, len(files))
+		files, older = files[n:], true
 	}
-	return append(data, '\n'), nil
 }
 
 // storeUntold writes the record holding files, or removes it when there is

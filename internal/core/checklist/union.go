@@ -468,7 +468,12 @@ func (x spareIndex) take(id, what string, taken map[int]bool, ok func(int) bool)
 	for _, base := range []string{id, spareWord} {
 		for digits := 1; digits < maxIDLen-1; digits++ {
 			k := spareMatch{spareKey{spareBase(base, digits), digits}, what}
-			at := x[k]
+			// A key looked for and not there is not put there: a join asks for
+			// far more keys than it has entries.
+			at, there := x[k]
+			if !there {
+				continue
+			}
 			for len(at) > 0 && taken[at[0]] {
 				at = at[1:]
 			}
