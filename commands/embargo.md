@@ -294,7 +294,9 @@ not auto. The close verb does not check the mode, so this rule is yours to keep.
   be made: keep the digest back. The close can still be approved from a
   session: when no away record holds and a message the person typed there asks
   for it, show `text` and take the steps of the first bullet, as while it is
-  not auto.
+  not auto. Where that yes is asked of the technical facilitator, the question
+  carries this line:
+  `Only you: embargo-approve, only you may approve this close`.
 - How the person learns of a close, or of a digest kept back, turns first on the
   away record, which `abcd mode` shows. Your sense that someone is there counts
   for nothing: a wake you set yourself can read like a person typing. The away
@@ -515,7 +517,9 @@ depends on `facilitator.mode`, and the publish verb does not check it.
   open, and one digest covers every advisory in a plan. Tell the person, or
   queue the step as below. They can still publish from a session: where the rule
   at the head of this section lets you make the plan, take the steps of the
-  bullet above, as while it is not auto.
+  bullet above, as while it is not auto. Where that yes is
+  asked of the technical facilitator, the question carries this line:
+  `Only you: embargo-approve, only you may approve this publication`.
   Otherwise, there is no taking a published advisory back, so first:
   - pass no digest while anything is `unread`, whether the plan says so or
     the intake does, and to learn that, run `abcd embargo intake` first: there

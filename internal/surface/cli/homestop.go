@@ -142,7 +142,7 @@ func renderHomeStop(root *cobra.Command, args []string, stop *abcdhome.Stop, std
 	}
 	fmt.Fprintln(stderr, "abcd:", stop.Line)
 	if rule != "" {
-		fmt.Fprintln(stderr, "abcd:", rule)
+		fmt.Fprintln(stderr, "abcd:", wholeField(summaryFrame(stderr, false), rule))
 	}
 	return 1
 }
