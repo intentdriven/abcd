@@ -470,8 +470,10 @@ intake refuses it.
 The security rule keeps a security record out of every committed tree until
 its advisory is published, so the release usually carries no public record of
 it. Then the fix itself is the evidence: the private record resolved in the
-store's own ledger, naming its fix commit. While the mode is not auto, resolve
-it there once the fix has landed, from the store's folder, naming the commit by its full id:
+store's own ledger, naming its fix commit. While the mode is not auto, and for a
+report from outside the project in either mode, the person resolves it there
+once the fix has landed, from the store's folder, naming the commit by its full
+id:
 
 ```bash
 cd ~/.abcd.noindex/worktrees/<root-sha>/embargo

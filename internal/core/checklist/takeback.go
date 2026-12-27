@@ -76,15 +76,20 @@ func (m *moving) hold(rel string, w want) error {
 	}
 	to := m.names[rel]
 	// written is what the way back takes off rel: what the move wrote there,
-	// and from a list only while what it was made from is still held.
+	// from a list only while what it was made from is still held, and from the
+	// drop tips' file only while the lists that carried commits still hold them.
 	written := func() want {
 		w := holding(m.now[rel])
-		if rel == FileRelPath || rel == LastGoodRelPath {
-			places := []string{m.takenAs}
+		read := m.read
+		if rel == DroppedHeadsRelPath {
+			read = withCommits(read)
+		}
+		if rel == FileRelPath || rel == LastGoodRelPath || rel == DroppedHeadsRelPath {
+			places := []string{m.takenAs, OldFileRelPath, FileRelPath, LastGoodRelPath}
 			for _, copy := range m.names {
 				places = append(places, copy)
 			}
-			w = w.while(madeFrom(m.root, rel, m.read, nil, places...))
+			w = w.while(madeFrom(m.root, rel, read, nil, places...))
 		}
 		return w
 	}
@@ -190,8 +195,9 @@ func alsoStays(cause, stays error) error {
 
 // done drops the copies the move held once the change is written, and what was
 // taken from the old name, now or by an earlier move, unless it was written to
-// since it was read. What does not go stays under its kept name, on record and
-// said.
+// since it was read, or a list or tips' file that had some of it has been. What
+// does not go stays under its kept name, on record and said. A write that makes
+// no move calls it for an earlier move's file alone.
 func (m *moving) done() {
 	if m == nil {
 		return
@@ -202,7 +208,7 @@ func (m *moving) done() {
 			if data == nil {
 				continue
 			}
-			if err := holds(m.root, redundant{rel, data}); err != nil {
+			if err := holds(m.root, redundant{rel: rel, data: data}); err != nil {
 				return err
 			}
 		}
@@ -213,14 +219,19 @@ func (m *moving) done() {
 			m.beside.Before = append(m.beside.Before, h.at)
 		}
 	}
-	taken := m.redundant
+	// What an earlier move took was counted as held by the lists this move
+	// read, so those it wrote nothing over are looked at again too. The old
+	// list, once taken, is in the two it wrote.
+	taken, read := slices.Clone(m.redundant), m.read
 	if m.took != nil {
-		taken = append(taken, redundant{m.takenAs, m.took})
+		taken = append(taken, redundant{rel: m.takenAs, data: m.took})
+		read = slices.DeleteFunc(slices.Clone(read), func(s source) bool { return s.rel == OldFileRelPath })
 	}
 	// Each taken name, and whether its file stays.
 	stays := map[string]bool{}
 	for _, r := range taken {
-		kept := remove(m.root, "drop-taken", r.rel, holding(r.data).while(replaced)) != nil && !gone(m.root, r.rel)
+		still := holding(r.data).while(replaced).while(heldStill(m.root, r, read, m.now))
+		kept := remove(m.root, "drop-taken", r.rel, still) != nil && !gone(m.root, r.rel)
 		if kept {
 			m.beside.Held = append(m.beside.Held, r.rel)
 		}

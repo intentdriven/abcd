@@ -265,7 +265,7 @@ func planDroppedHeads(root *os.Root, sc *scanner.Scanner, held merged, c *Checkl
 // saveTips writes the planned tips' file. Under a move, the move takes it back
 // with its other steps; with none, the answer takes it back, nil where nothing
 // was written.
-func saveTips(root *os.Root, m *moving, b *Beside, p tipsPlan) (undo func() error, err error) {
+func saveTips(root *os.Root, m *moving, b *Beside, p tipsPlan, read []source) (undo func() error, err error) {
 	if p.data == nil {
 		return nil, nil
 	}
@@ -281,7 +281,9 @@ func saveTips(root *os.Root, m *moving, b *Beside, p tipsPlan) (undo func() erro
 	if m != nil {
 		return nil, nil
 	}
-	return func() error { return takeBack(root, DroppedHeadsRelPath, p.data, p.was) }, nil
+	// It goes back only while each list that carried commits still holds them.
+	carried := madeFrom(root, DroppedHeadsRelPath, withCommits(read), nil)
+	return func() error { return takeBack(root, DroppedHeadsRelPath, p.data, p.was, carried) }, nil
 }
 
 // unsaveTips takes a saved tips' file back after the list's write failed with

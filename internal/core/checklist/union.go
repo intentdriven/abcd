@@ -132,13 +132,18 @@ func merge(l lists) merged {
 	}
 	m.list = ranked[0].list
 	m.list.Items = slices.Clone(m.list.Items)
-	at := map[string]int{}
+	// from is, for each entry of the result, the stamp of the file it came
+	// from. Where the copy's is the newer of the two, the copy was not left by a
+	// stopped write, which leaves it no newer than its list, so what the result
+	// does not take from it is kept beside before it is written over.
+	at, from := map[string]int{}, make([]time.Time, len(m.list.Items))
 	for i, it := range m.list.Items {
-		at[it.ID] = i
+		at[it.ID], from[i] = i, stamped(ranked[0].list)
 	}
-	add := func(it Item) {
+	later := func(i int) bool { return l.mirror.read() && stamped(l.mirror.list).After(from[i]) }
+	add := func(it Item, stamp time.Time) {
 		at[it.ID] = len(m.list.Items)
-		m.list.Items = append(m.list.Items, it)
+		m.list.Items, from = append(m.list.Items, it), append(from, stamp)
 	}
 	// One entry of the result stands for at most one entry of any one file, or a
 	// file with two entries of one title would have both taken for one and the
@@ -159,6 +164,7 @@ func merge(l lists) merged {
 	// second is the old name's entries under another title than the one their id
 	// has, and copied the same as the copy holds them.
 	var second, copied []Item
+	secondFrom := map[string]time.Time{}
 	// A list may hold any number of entries, so every lookup below is by key.
 	differed := map[string]bool{}
 	differ := func(id, rel string) {
@@ -169,14 +175,16 @@ func merge(l lists) merged {
 		m.losing = appendNew(m.losing, rel)
 	}
 	for _, s := range ranked[1:] {
-		if stamped(s.list).After(stamped(m.list)) {
+		// The copy's stamp stays its own: a move writes the result's, and a
+		// later copy is still later than what a stopped one wrote.
+		if s.rel != LastGoodRelPath && stamped(s.list).After(stamped(m.list)) {
 			m.list.UpdatedAt, m.list.UpdatedBy = s.list.UpdatedAt, s.list.UpdatedBy
 		}
 		for _, it := range s.list.Items {
 			i, held := at[it.ID]
 			switch {
 			case !held:
-				add(it)
+				add(it, stamped(s.list))
 				claim(s.rel, at[it.ID])
 			case sameBesidesCommits(m.list.Items[i], it):
 				claim(s.rel, i)
@@ -184,10 +192,7 @@ func merge(l lists) merged {
 				if m.list.Items[i].Title != it.Title {
 					copied = append(copied, it)
 				} else {
-					// A stopped write leaves the copy older than the list.
-					// One stamped later holds a version of its own, so it is
-					// kept beside before it is written over.
-					if l.live.read() && stamped(s.list).After(stamped(l.live.list)) {
+					if later(i) {
 						differ(it.ID, s.rel)
 					}
 					claim(s.rel, i)
@@ -197,12 +202,14 @@ func merge(l lists) merged {
 				// that moves to another id.
 				differ(it.ID, OldFileRelPath)
 				second = append(second, m.list.Items[i])
+				secondFrom[it.ID] = from[i]
 				delete(byOld, i)
-				m.list.Items[i] = it
+				m.list.Items[i], from[i] = it, stamped(s.list)
 			default:
 				differ(it.ID, s.rel)
 				if m.list.Items[i].Title != it.Title {
 					second = append(second, it)
+					secondFrom[it.ID] = stamped(s.list)
 				} else {
 					claim(s.rel, i)
 				}
@@ -223,7 +230,7 @@ func merge(l lists) merged {
 		if !ok {
 			it.ID = spare.free(was)
 			given[it.ID] = true
-			add(it)
+			add(it, secondFrom[was])
 			i = at[it.ID]
 		}
 		byOld[i] = true
@@ -236,8 +243,10 @@ func merge(l lists) merged {
 	copyAt := map[string]string{}
 	for _, it := range copied {
 		i, ok := titled.take(it.ID, it.Title, byCopy, func(int) bool { return true })
-		if !ok {
+		if !ok || later(i) && fingerprint(m.list.Items[i]) != fingerprint(it) {
 			differ(it.ID, LastGoodRelPath)
+		}
+		if !ok {
 			continue
 		}
 		byCopy[i] = true
@@ -264,7 +273,7 @@ func merge(l lists) merged {
 			}
 			// Of two lists' commits for one branch only the higher ranked
 			// stands, so the other file is kept and the entry named.
-			if m.record(id, it.DroppedHeads) && s.rel != LastGoodRelPath {
+			if m.record(id, it.DroppedHeads) && (s.rel != LastGoodRelPath || later(at[id])) {
 				differ(id, s.rel)
 			}
 		}

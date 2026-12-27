@@ -15,8 +15,10 @@ var ErrLate = errors.New("checklist: the time given ran out before the list was 
 
 // within answers f's result, or ctx's error once ctx ends, whichever comes
 // first. A scan and a merge cannot be told to stop, so f runs beside the
-// caller and may run on after it has been answered: it must only read. A panic
-// in f is raised in the caller.
+// caller and may run on after it has been answered: it must change nothing that
+// is kept. The one file it may make, and takes away again, is the probe of how
+// the volume compares names (tracked.go), under the temp name a later write
+// clears where a process ends first. A panic in f is raised in the caller.
 func within[T any](ctx context.Context, f func() (T, error)) (T, error) {
 	if ctx.Done() == nil {
 		return f()

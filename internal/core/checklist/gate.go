@@ -172,13 +172,24 @@ func madeFrom(root *os.Root, list string, read []source, back []byte, places ...
 	}
 }
 
+// withCommits is the read lists that carry a drop's commit inside an item.
+func withCommits(read []source) []source {
+	var out []source
+	for _, s := range read {
+		if s.read() && slices.ContainsFunc(s.list.Items, func(it Item) bool { return len(it.DroppedHeads) > 0 }) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // somewhere says one of the list's own files, or the old name as the move took
 // it, holds these bytes, so a copy of them is not the last.
 func somewhere(root *os.Root, data []byte, taken string) func(string) func() error {
 	return func(copy string) func() error {
 		return func() error {
 			for _, rel := range []string{FileRelPath, LastGoodRelPath, OldFileRelPath, DroppedHeadsRelPath, taken} {
-				if rel != "" && holds(root, redundant{rel, data}) == nil {
+				if rel != "" && holds(root, redundant{rel: rel, data: data}) == nil {
 					return nil
 				}
 			}

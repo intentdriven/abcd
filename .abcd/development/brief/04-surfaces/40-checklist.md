@@ -192,11 +192,15 @@ to run the command again, which finishes the move. A process killed part way,
 on the way there or back, takes nothing further back, and what it copied or set
 aside is on record for the next read or write to name. Each entry is then in a
 file the reader takes, save one in a late save the move had already taken,
-which the reader does not look at. So the taken file is removed only where the
-list holds every entry and commit of it. Otherwise it stays under its name and
-is said, as is one written through a handle opened before the file was taken
-and found changed once the change is written. A write through such a handle
-after that last read is lost. A session start does the same where an earlier
+which the reader does not look at. So the taken file is removed only once a
+change is written, by the move that took it or by a later write that makes no
+move, and only where the list and the drop tips' file hold every entry and
+commit of it, each file counted looked at again as it goes. Until then it stays
+on record, so a write that fails or is stopped leaves it for the next to judge.
+Otherwise it stays under its name and is said, as is one written through a
+handle opened before the file was taken and found changed once the change is
+written. A write through such a handle after that last read is lost. A session
+start does the same where an earlier
 release could still write (a list not yet moved, or a folder taken away), and
 only where every file passes the reader's checks: a fault, passing or not,
 moves nothing. The lists it moves are the ones that check judged: each is read
@@ -207,9 +211,11 @@ session's context and on stderr, and names the file.
 
 Where the folder was away and an earlier release wrote there, one read takes
 the entries of the list, of the old name and of the copy. The copy ranks last
-and supplies only what neither has. Where the time written inside the copy is
-later than the one inside the list, which no write that stops between the two
-leaves, an entry the copy holds differently is copied beside and named too. An
+and supplies only what neither has, and the list so made is dated by the later
+of the two list files, never by the copy. Where the time written inside the copy is later than the one inside the file an entry
+is taken from, under either name, which no write that stops between the list
+and its copy leaves, that entry or its drop's commit, where the copy holds it
+differently, has the copy kept beside and is named too. An
 entry the list and the old name hold differently is taken from the file written
 later, the list on a tie; the other file is copied beside as
 `checklist.kept-<UTC stamp>.json`, and the write's notice, or a line at the
@@ -341,10 +347,11 @@ written over, moved or removed.
 
 Taking something away also asks whether what holds it still does: the copies
 kept beside and the drop tips' file before a file is replaced or a move's own
-copies are dropped, and on the way back every list the change was made from, at
-its name or in its copy. Where one has been written over since, what was to go
-stays, under its kept name or as the list with the change in it, and the
-message says so. Once a change is written and its copies are dropped, a save
+copies are dropped, the files a taken file was counted in before it is removed,
+and on the way back every list the change was made from, at its name or in its
+copy, those that carried commits before the drop tips' file goes back. Where one
+has been written over since, what was to go stays, under its kept name, or as
+the list or the tips' file with the change in it, and the message says so. Once a change is written and its copies are dropped, a save
 over the file that then holds something alone takes it, as a save over any file
 does.
 

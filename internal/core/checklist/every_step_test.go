@@ -27,7 +27,7 @@ import (
 // The package's tests run a selection: every starting state, every step of its
 // write by name, every put-back of its longest way back, and every name before
 // each of them, with one ending apiece, the endings taken in turn.
-// ABCD_CHECKLIST_SWEEP=full runs the whole product instead, which takes over ten
+// ABCD_CHECKLIST_SWEEP=full runs the whole product instead, which takes several
 // minutes.
 //
 // What it leaves out, so that a clean run is not taken for more than it is: it
@@ -56,6 +56,13 @@ func sweepStates() map[string]func(*testing.T) string {
 		"a move killed after it took the old file": killedMove("mkdir"),
 		// The folder stands, and what was taken is all in the list.
 		"a move killed before it dropped what it took": killedMove(checklist.DropTakenStepForTest),
+		"a move of drop tips killed before it dropped what it took": killedMoveOf(
+			droppedList(checklist.Dropped, tipA), checklist.DropTakenStepForTest),
+		"an old list with a copy stamped later": func(t *testing.T) string {
+			root := unmoved(t, listAt("10", open("first", "First")))
+			plant(t, abs(root, mirrorRel), marshal(t, listAt("30", entry("first", "First", checklist.Done))))
+			return root
+		},
 	}
 	maps.Copy(states, movingFixtures())
 	maps.Copy(states, stopFixtures())
@@ -64,8 +71,13 @@ func sweepStates() map[string]func(*testing.T) string {
 
 // killedMove is what a move killed before the step at leaves.
 func killedMove(at string) func(*testing.T) string {
+	return killedMoveOf(listAt("10", entry("first", "First", checklist.Working)), at)
+}
+
+// killedMoveOf is killedMove of the list c.
+func killedMoveOf(c checklist.Checklist, at string) func(*testing.T) string {
 	return func(t *testing.T) (root string) {
-		root = unmoved(t, listAt("10", entry("first", "First", checklist.Working)))
+		root = unmoved(t, c)
 		restore := checklist.SwapStepAtForTest(func(_, name string) error {
 			if name == at {
 				panic(killed{name})

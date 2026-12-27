@@ -258,7 +258,7 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 	if beside == nil {
 		beside = &Beside{}
 	}
-	kept, move, untip, changed, err := settle(context.Background(), root, judged, beside, tips)
+	kept, move, late, untip, changed, err := settle(context.Background(), root, judged, beside, tips)
 	// A refusal from here on names the file set aside, so it is not lost
 	// from sight, and is marked written when anything changed (Wrote), so a
 	// front door does not say nothing was written.
@@ -306,6 +306,9 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 		tipsStay, err := unsaveTips(untip, err)
 		return "", fail(err, tipsStay)
 	}
+	if late != nil {
+		late.now[FileRelPath], late.now[DroppedHeadsRelPath] = data, tips.data
+	}
 	_, err = save("write-list-mirror", LastGoodRelPath, judged.mirror)
 	// Another program saved over the copy: the list goes back too, and nothing
 	// of this write stays.
@@ -325,6 +328,10 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 		return "", fail(err, listStays || tipsStay)
 	}
 	move.done()
+	if late != nil && err == nil {
+		late.now[LastGoodRelPath] = data
+	}
+	late.done()
 	if err != nil {
 		return "", fail(fmt.Errorf("checklist: %s was written, but %s was not updated: %w", FileRelPath, LastGoodRelPath, err), true)
 	}

@@ -54,11 +54,11 @@ goes under the id with `-2`, or the next number that none of the files uses;
 where an earlier release has changed that second entry since, it is listed once
 more rather than left out. A title only the last good copy holds under an id the list uses for another is
 not merged in; the copy is kept beside and named. So is a copy whose own
-`updated_at` is later than the list's and which holds an entry differently.
-Before a change takes anything away it looks that what is to hold it still
-does. Where another program has written over that, the thing stays, under its
-kept name or as the list with the change in it, and the message says so; relay
-it whole.
+`updated_at` is later than the list's, under the new name or the old, and which
+holds an entry or a drop's tip differently. Before a change takes anything away
+it looks that what is to hold it still does. Where another program has written
+over that, the thing stays, under its kept name, or in the list or the tips'
+file with the change in it, and the message says so; relay it whole.
 
 The tips a drop records are kept beside the list, in
 `.abcd/.work.local/checklist.dropped-heads.json`, and never in the list or its
@@ -186,8 +186,7 @@ parts, and a path the guard cannot read, because a lookup fails for any reason
 but a part that does not exist yet. Name such a file by a shorter, plainer
 path. A path whose readings take longer than twenty seconds is refused too:
 the machine is slow or busy, so try the call again. A file changed any other way is judged when it is read: one that fails
-its checks is set aside for the last good copy. Those tools are refused
-`checklist.dropped-heads.json` in the same way.
+its checks is set aside for the last good copy.
 
 Before each compaction the host's hook appends the compaction's time and
 trigger to `.abcd/.work.local/checklist.events.jsonl`, beside the list; leave
