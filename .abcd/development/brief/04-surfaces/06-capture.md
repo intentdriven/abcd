@@ -412,8 +412,9 @@ writes. A folder it creates a record in or moves one to refuses it on its own;
 where it changes records where they stand, it is refused only when git ignores
 every folder they may lie in. A rule for the files alone counts as one for
 their folder, and the refusal then names the file. The question is asked of the
-person's own git, their own ignore file included, and only in a linked worktree
-or on a refusal.
+person's own git, their own ignore file included. For a record verb it is put only in
+a linked worktree, or once a write is being refused; a build or a drain that
+opens lanes puts it each time it starts, a main checkout included.
 
 **Resolving** marks an issue resolved and moves it to
 `resolved/`. Impact is required, and resolving without it is refused with

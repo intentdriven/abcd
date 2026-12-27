@@ -557,11 +557,14 @@ alone to judge: the returns themselves, and whether the head already has a full
 pair on record.
 
 The brief is built from the rule `--record-review` reads a return by, below, so
-the two cannot drift: a brief filled in with a passing verdict is recorded. A head
+the two cannot drift: a brief filled in with a passing verdict reads as passing.
+Recording can still refuse for another reason, as it turns down a delta where a
+full pair is already on record for the head. A head
 or base that is not a commit the repository holds, an abbreviated base, a head
 resting on itself, and a branch given beside `--review-brief=<commit>` are each
-refused with exit 2. It takes no `--no-push`, `--no-enqueue`, `--approve`,
-`--record-review`, `--record-round` or recording flag. `--json` carries the
+refused with exit 2. It takes no `--no-push`, `--no-enqueue`,
+`--ignore-checks`, `--approve`, `--record-review`, `--record-round` or recording
+flag. `--json` carries the
 `commit`, `rests_on` and the `brief`.
 
 ## Have a provider review the branch
@@ -589,8 +592,9 @@ adds counts for nothing), the provider gets excerpts of it: each changed stretch
 with its neighbouring lines, labelled with line numbers. If the request would still
 be larger than 900,000 bytes, abcd swaps further files for their excerpts, starting
 from the biggest, and gives up (exit 2, nothing sent) only when no swap is left
-that could bring it under. A file the diff already contains line for line is
-mentioned by name instead of being printed a second time. The model reads in each
+that could bring it under. Where a file that has to
+be cut has every line in the diff already, it is mentioned by name instead of
+being printed a second time. The model reads in each
 excerpt's heading that it is one, and the return lists those files on its
 `Files sent to the reviewer in part:` line, which `--record-review` carries into the
 receipt. Running the command twice on one head cuts the same files the same way.
@@ -602,9 +606,10 @@ A file whose content changed while the diff shows none of its lines, as one that
 binary before the change, is never excerpted: it goes whole, or the run ends because the
 request cannot hold it.
 
-Excerpting does not narrow what is inspected. The scanner reads both versions of
-every touched file, the messages of the commits, the diff and the request as put
-together, none of them altered. **A private key is never masked and sent: wherever
+Excerpting does not narrow what is inspected. The scanner goes over each
+touched file as it now stands, and as it stood before wherever the diff quotes any
+of it, then the messages of the commits, the diff and the request as put together,
+none of them altered. **A private key is never masked and sent: wherever
 in those texts the scanner finds one, the run exits 1 before any provider is
 called**, and an armed gitleaks's `private-key` finding is enough. The message says
 where to look and quotes nothing it saw there; give such a branch to a reviewer that
@@ -805,7 +810,7 @@ does not state this head, has no verdict or more than one line opening a verdict
 abbreviated, says `FIX FIRST`, `BLOCK` or `NEEDS-INPUT`, or is the
 same text as another return is refused with exit 2, naming the return, and
 nothing is written. The receipt is written only inside the checkout.
-`--record-review` takes no `--no-push` or `--no-enqueue`.
+`--record-review` takes no `--no-push`, `--no-enqueue` or `--ignore-checks`.
 
 A receipt says which reading of a verdict it was recorded under. One recorded before a
 verdict named its head does not count at the merge gate or as a delta's base, whichever
