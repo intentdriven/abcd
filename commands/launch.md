@@ -36,8 +36,12 @@ Two flows over the abcd binary, kept apart on purpose:
   release's archive, which exists.
   It **never publishes**.
 
-Neither flow publishes. Tagging is `.github/workflows/auto-release.yml`'s job, and
-it reads the dated heading `ship` writes. A third verb, **archive**, is the release
+Neither flow publishes. Where the repository has the
+`.github/workflows/auto-release.yml` abcd writes, tagging is that workflow's job:
+it reads the dated heading `ship` writes once that reaches the default branch. A
+repository that keeps its own `release.yml` or `release.yaml` is written no such
+workflow (*Scaffold*, below), and nothing tags the merge there: you tag the
+merged commit and push the tag. A third verb, **archive**, is the release
 workflow's half: it renders the plugin archive from a commit and proves the
 committed pin names either the previous release's archive or exactly this one.
 A fourth, **pin**, moves the marketplace entry to the new release's archive
@@ -110,13 +114,15 @@ runs in. Without one, the run publishes as soon as it reaches that step.
 | 1 | Run the two semantic passes; record their receipts | you, with the agent |
 | 2 | Prove the release gate locally | you, one command |
 | 3 | Open the release PR, wait for green, merge | you, in GitHub |
-| 4 | Tag the release | automatic |
+| 4 | Tag the release | automatic with `auto-release.yml`; otherwise you |
 | 5 | Build, checksum, attest, create the Release as a draft | automatic, or **stops and waits for your approval** when the `release` environment carries a reviewer |
 | 6 | Attach the website, publish the Release, deploy the website | automatic, after step 5 |
 | 7 | Update your plugin and check what you got | you, locally |
 | 8 | Run the release's retrospective and file it | you, with the agent |
 
-Steps 4-6 are one GitHub Actions run. You do not visit Cloudflare: the site
+Where `auto-release.yml` tags the merge, steps 4-6 are one GitHub Actions run.
+Where the repository has no such workflow, step 4 is yours, and what the pushed
+tag then starts is the repository's own. You do not visit Cloudflare: the site
 deploy is invoked by the release workflow, so step 6 follows step 5 in the
 same run, and an approval of step 5, where one is required, releases step 6
 with it. The Release stays an unpublished draft until step 6 has attached the
@@ -873,8 +879,9 @@ at `ahoy install`. A repository that declares `kind: plugin` with no
 `.abcd/config/launch-payload.json` has no plugin payload to preview: the preview
 says so and names the release path a repository that ships no plugin has —
 declaring its kind as `binary` or `application`, `launch scaffold`, `launch ship`
-writing the dated CHANGELOG heading, and the auto-release workflow. Relay that;
-it is not a misconfiguration.
+writing the dated CHANGELOG heading, and the auto-release workflow (a repository
+that keeps its own release workflow is written none, and tags the merge by
+hand). Relay that; it is not a misconfiguration.
 
 The include set and the pinned scripts closure
 (`.abcd/config/scripts-closure.json`) are read only as regular files inside the
@@ -1273,8 +1280,12 @@ cut exactly as the real ingest does: it prints each file the cut would write
 target moves to `next`) with its size, and, where the ship renders the plugin
 archive, that it renders it to report its digest; the catalog and the surface
 snapshot are not listed, because the ship writes neither and `launch pin` moves
-them once the release is published. Then it names the tag, push and release the
-release workflow makes once the heading reaches the default branch. A refused payload
+them once the release is published. Then it names the tag, push and release that
+follow once the heading reaches the default branch, none of them made by this
+command, and who makes each: the `auto-release.yml` workflow where the
+repository has the one abcd writes, and otherwise you, who tag the merged commit
+and push the tag, with publishing left to whatever the repository itself runs. A
+refused payload
 gives the real run's refusal, its reasons and exit 2. Where the ship renders a
 payload the pre-flight gates run as well, and the report they would leave is
 named, not written. Nothing is written: no release record, pre-flight report,

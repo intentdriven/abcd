@@ -28,7 +28,8 @@ launch payload (`.abcd/config/launch-payload.json`) has nothing to preview, and
 the preview says so and names the release path a repository that ships no plugin
 has: declaring its kind as `binary` or `application`, the scaffolded release
 workflows, the dated CHANGELOG heading the cut writes, and the auto-release
-workflow that tags it.
+workflow that tags it (a repository that keeps its own release workflow is
+written none, and the person tags the merge).
 
 **Every verb runs against a declared artefact kind** (itd-2609150819432059). A
 managed repository says once what it ships, in `.abcd/config/artefact.json`:

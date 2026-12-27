@@ -7080,9 +7080,10 @@ configuration names runs; a submodule moved to a different commit still does.
 With --changelog-json, --dry-run is a practice run: the composed changelog is judged against
 the cut exactly as the real ingest judges it, the pre-flight gates run when the ship renders a
 payload, and the report names every file the cut would write and the tag, push and release
-the release workflow makes after it. Nothing is written: no pre-flight report, no release
-record, no rendered archive and no staged payload. It reads the parity baseline already in the
-checkout, so --fetch-baseline is refused beside it.
+that follow it, with who makes each: the auto-release workflow where the repository has the
+one abcd writes, and otherwise you for the tag and the push. Nothing is written: no
+pre-flight report, no release record, no rendered archive and no staged payload. It reads the
+parity baseline already in the checkout, so --fetch-baseline is refused beside it.
 
 A release reserved with `abcd reserve rel-<tag>` has a freeze: origin's default branch when the
 reservation was made, noted in that copy's local tier. The emit step names it and the time since

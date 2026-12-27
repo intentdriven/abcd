@@ -487,8 +487,14 @@ beside the number (`your holds: <holder> 7 of 10 (repository) (this copy 2,
 fifths of it that the total is shared with every session and account whose holds
 are the reader's. A sibling worktree is told apart by the copy key kept in its
 local tier, read without minting one and only for the reader's own holds; the
-key itself is never shown. The worktrees are listed only by those two readers,
-never by the view every other surface shares.
+key itself is never shown. Those two are not the only answers that list the
+worktrees. Others that have to name or reach another copy of the reader's own do
+too: an overlap's words about their own reservations, a refusal or a report
+about a record another of their copies holds (a take-over among them), a
+session's renewal of what sibling worktrees hold, and the words for a release
+reservation of their own that holds merges. The view every other surface shares
+lists none by itself, and the stop check's read of the release holds lists none
+at all.
 
 An act the judgement finds reserves afresh, a reservation over no tip or a
 released one, or a take-over, then asks the forge whether origin is a fork,
