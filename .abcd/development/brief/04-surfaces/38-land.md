@@ -332,9 +332,10 @@ versions of a touched file, the messages of the commits, the diff, and the reque
 put together. A private key found in any of these ends the run before a provider is
 called, whether the built-in rule or an armed outside scanner found it. The message
 says where to look, quotes nothing it saw there, and sends the person to a reviewer
-that runs locally. Masking is not offered for a key: which bytes around a
-marker belong to it cannot be settled reliably, and so a marker that prose merely
-mentions is treated like a key.
+that runs locally. No provider's opinion is worth putting a private key at risk, and
+going without it still leaves the branch open to a reviewer on the person's own
+machine. The rule follows the finding, so a marker that prose merely mentions is
+treated like a key.
 
 Otherwise the request is masked finding by finding, as a record is, and looked over
 once: a reported value that the scanner does not know where it still stands cannot be

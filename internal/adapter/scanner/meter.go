@@ -50,9 +50,8 @@ const (
 	stageEXIF = "exif"
 	// stagePDFLiteral is the byte scan's decode of PDF literal strings.
 	stagePDFLiteral = "pdf_literal"
-	// stagePEM is what reading a private-key block past the pattern's match
-	// reads: each line searched for a marker, and each stretch searched for a
-	// key run.
+	// stagePEM counts two searches for private keys: lines searched for armour
+	// markers, and the text between markers searched for key material.
 	stagePEM = "pem"
 )
 

@@ -5,12 +5,13 @@ import (
 	"testing"
 )
 
-// pem_cost_test.go — the work of reading private-key blocks grows in
-// proportion to the text. It counts what the scan meter is charged, not time,
-// so it asserts the same under the race detector.
+// pem_cost_test.go — the search for armour markers, and for key material
+// between them, grows in proportion to the text. It counts what the scan meter
+// is charged for the two, not time, so it asserts the same under the race
+// detector.
 
-// pemDoublingBar is the most that doubling a text may multiply the work of
-// reading its blocks: two, with room for what does not scale.
+// pemDoublingBar is the most that doubling a text may multiply that count: two,
+// with room for what does not scale.
 const pemDoublingBar = 2.5
 
 func TestPEMBlockWorkIsLinear(t *testing.T) {
@@ -59,7 +60,8 @@ func TestPEMBlockWorkIsLinear(t *testing.T) {
 		shapes["short lines, then "+name] = long(tail, "\n")
 		shapes["one line of short pieces, then "+name] = long(tail, `\n`)
 	}
-	// work is what reading every block of text is charged.
+	// work is the sum the two searches tally under stagePEM while text is
+	// scanned and redacted.
 	work := func(text string) int {
 		total := 0
 		scanMeter.tally = func(stage string, n int) {
