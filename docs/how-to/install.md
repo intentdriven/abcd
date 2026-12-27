@@ -731,7 +731,8 @@ tier is created with one starter file, because git keeps no empty folder and
 the tier would otherwise be missing from every clone: `.abcd/development/`
 gets a `README.md` saying what the tier holds, and `.abcd/work/` a
 `decisions/` folder whose `README.md` says how a decision is recorded. Each
-decision is a file of its own there, written by `abcd decide "<text>"`, so two
+decision is a file of its own there, written by
+`abcd decide "<text>" --no-rule-text`, so two
 branches that each record one merge without a conflict, and the install adds
 no merge attribute or driver for it. A starter file already there is left as
 it is, and so is a single `DECISIONS.md` log a repository already keeps: the

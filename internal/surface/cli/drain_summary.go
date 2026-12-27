@@ -66,7 +66,7 @@ func drainGroups(auto bool) []drainGroup {
 		{key: drainNotes, label: "Notes and ideas", command: "abcd capture promote <id>"},
 		{key: drainPlanned, label: "Planned", command: drainBuildCmd},
 		{key: drainSerious, label: "Serious", command: serious},
-		{key: drainRuling, label: "Waiting on a ruling", command: `abcd decide "<ruling>"`},
+		{key: drainRuling, label: "Waiting on a ruling", command: `abcd decide "<ruling>" --no-rule-text`},
 		{key: drainDecision, label: "Needs a decision", command: `abcd decide --adr "<title>"`},
 		{key: drainNotReady, label: "Not ready yet", command: "abcd capture remedy <id>"},
 		{key: drainDeferred, label: "Deferred"},

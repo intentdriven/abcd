@@ -48,7 +48,7 @@ func init() {
 			Explanation: "A decision's or an ADR's file is named from its text, and the text given is\n" +
 				"empty or holds no letter or digit, or the record could not be minted from it:\n" +
 				"the refusal says which. Nothing was recorded.",
-			Next:     `abcd decide "<text>"`,
+			Next:     `abcd decide "<text>" --no-rule-text`,
 			RaisedBy: []string{"abcd decide"},
 		},
 		Entry{

@@ -227,13 +227,12 @@ Development material lives under `.abcd/`; `docs/` is user-facing only.
 - `.abcd/development/` — **durable record** (committed): brief, intents, ADRs,
   plans, research. In every repository checkout; not in the released binaries.
 - `.abcd/work/` — **shared working** (committed): `CONTEXT.md` (current
-  orientation) and `decisions/` (one record per decision, `dcn-<id>-<slug>.md`,
-  recorded with `abcd decide "<text>"` and listed by a bare `abcd decide`;
-  architecture-shaping decisions graduate to ADRs under
-  `.abcd/development/decisions/adrs/`), plus the
-  issue ledger `issues/` (working-tier data per adr-32), the reviews charter
-  `reviews/`, the branch-ruleset mirror `rulesets/`, and `intake.md`, the
-  external-contribution runbook.
+  orientation) and `decisions/` (one `dcn-<id>-<slug>.md` each, from
+  `abcd decide "<text>" --no-rule-text`, or `--rule-text <path>` per changed
+  text on who may act; bare `abcd decide` lists; architecture-shaping
+  ones become ADRs in `.abcd/development/decisions/adrs/`), the ledger
+  `issues/` (working-tier per adr-32), the reviews charter `reviews/`,
+  branch-ruleset mirror `rulesets/` and `intake.md` (external-contribution runbook).
 - `.abcd/.work.local/` — **local ephemeral** (gitignored): `NEXT.md` handover,
   `scratch/`, `logs/`, `reviews/` (intent-audit receipts), `private-names.txt`
   (per-machine banlist layer), and `transcripts/` when this checkout is declared

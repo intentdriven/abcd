@@ -1607,7 +1607,7 @@ abcd dashboard stop
 
 Record a decision, list them bare, or mint an ADR with --adr: Writes one decision record or one proposed ADR; refuses a text with nothing slug-able.
 
-**Usage:** `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id> [--keep]] [flags]`
+**Usage:** `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... [--rule-text <path>]... [--rule-issue <iss-N>] [--no-rule-text] | --adr "<title>" | --list [--all] | --reviewed <dcn-id> [--keep]] [flags]`
 
 Record a decision, list the decisions recorded, or mint an architecture decision record.
 
@@ -1638,11 +1638,20 @@ inside a run in progress is stamped with the run, its intent and the agent; one 
 while facilitator.mode is auto is marked as taken on auto, and on auto a one-way door is
 held for the technical facilitator rather than acted on.
 
+Where the repository arms record-lint's ruling_texts rule, a recording also says which texts on
+who approves or does an act the decision changes: --rule-text <path> for each (repeatable), or
+--no-rule-text for none. A named text this branch leaves as it was, or one git cannot say it
+edits, needs --rule-issue <iss-N>, the open issue that lists it and will reword it. A decision
+held for the facilitator changes no text: it names the issue, and is refused while this branch
+changes a named text or git cannot say that it leaves one as it was. Elsewhere the three flags
+may be given.
+
 abcd decide --reviewed <dcn-id> marks a decision reviewed. It is a person's act, typed at a
 terminal: it refuses while the away record holds or cannot be read, inside a run, an agent
 abcd launched or an agent host's session, and when standard input or output is not a
 terminal; it shows the decision's line and writes the mark only once its id is typed back.
-No flag answers for the person. The mark records the fixed words the person, the instant and the
+No flag answers for the person. Lines record-lint reports as not the mark are written over.
+The mark records the fixed words the person, the instant and the
 verdict, accepted. With --keep the answer is keep instead, behind the same checks and the
 same typed id: the verdict is kept, the decision is withdrawn and the earlier rule it would
 have changed stands. An intent or open spec still citing it is named as needing rework, and
@@ -1652,21 +1661,24 @@ abcd intent ready and the build refuse it until each mention is reworked or writ
 **Flags:**
 
 ```
-      --adr[=true|false]    mint an architecture decision record from the operand as its title, instead of recording a decision
-      --all[=true|false]    with --list, or alone, list every decision, newest first, one row each; writes nothing
-      --door string         whether the decision can be undone: one-way | two-way; on auto a one-way door is held for the technical facilitator
-      --file stringArray    a file the decision touched, a path relative to the repository's root (repeatable)
-      --keep[=true|false]   with --reviewed, answer keep: the decision is withdrawn and the earlier rule stands; plans citing it owe rework
-      --list[=true|false]   count the decisions and list the newest 20, one row each; writes nothing
-      --reverse string      the steps that reverse the decision, in one line
-      --reviewed string     mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's
-      --risk string         the decision's risk: high | low
+      --adr[=true|false]            mint an architecture decision record from the operand as its title, instead of recording a decision
+      --all[=true|false]            with --list, or alone, list every decision, newest first, one row each; writes nothing
+      --door string                 whether the decision can be undone: one-way | two-way; on auto a one-way door is held for the technical facilitator
+      --file stringArray            a file the decision touched, a path relative to the repository's root (repeatable)
+      --keep[=true|false]           with --reviewed, answer keep: the decision is withdrawn and the earlier rule stands; plans citing it owe rework
+      --list[=true|false]           count the decisions and list the newest 20, one row each; writes nothing
+      --no-rule-text[=true|false]   the decision changes no text on who approves or does an act
+      --reverse string              the steps that reverse the decision, in one line
+      --reviewed string             mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's
+      --risk string                 the decision's risk: high | low
+      --rule-issue string           the open issue that rewords the named rule texts, where this branch is not shown to edit one
+      --rule-text stringArray       a text on who approves or does an act that the decision changes, a path relative to the repository's root (repeatable)
 ```
 
 **Example:**
 
 ```
-abcd decide "Decisions are one flat file each"
+abcd decide "Decisions are one flat file each" --no-rule-text
 ```
 
 #### `abcd decide accept`

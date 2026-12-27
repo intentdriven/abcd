@@ -1,0 +1,11 @@
+---
+id: dcn-2612260957088294
+slug: the-product-thinker-ruled-on-26-december
+date: 2026-12-26
+door: two-way
+risk: low
+reverse: "Show every open item at a session start again, newest first, as the intent first had it."
+files: [".abcd/work/issues/open/iss-2612241257577277-at-a-session-s-start-the-checklist-shows.md", ".abcd/development/intents/planned/itd-2610170638184486-every-abcd-session-keeps-a-checklist-on.md"]
+on_auto: true
+---
+2026-12-26 — The product thinker ruled on 26 December 2026 on what a session is shown of the checklist when it starts, the question held in iss-2612241257577277. Its own open items come first and in full. The items of other running sessions, those waiting and those at work alike, are only counted: they appear as a short reference, a number, next to the command for listing them. The items of ended sessions are still shown whole, and so is any item whose writer is unknown, and any item where it cannot be told whether the writer still runs. The option offered to the product thinker would have kept every item at work shown in full. Their answer was broader than that option, and this record holds the answer. Only what a session is handed gets shorter: the file keeps every entry, and any session may still ask to read them all. This narrows itd-2610170638184486 as signed off in dcn-2610230805325396. Its second acceptance criterion gives a session the last complete checklist at a start and after a compaction, through one hook; what that hook adds now holds the items of other running sessions only as the reference. Its fifth criterion promises that same whole list to whichever session starts after a crash during a write, or after a reboot; if some other session has stayed alive through the crash, the newcomer is now told of its entries by the reference alone, while the promise that damage never reaches a reader holds as before. Its scope condition for a list past the host limit, which keeps open items newest first, now has to put the session's own items ahead of that order and leave those of other running sessions to the reference. What prompted the question: a session picked up again that morning received not one of its own four entries, because age alone had chosen which 20 there was room for. Open entries then totalled 112, split into 35 under way and 77 waiting.
