@@ -839,9 +839,9 @@ The two forge badges go by what you declared in abcd's settings
 (`repo.visibility` in `.abcd/config.json`, which `--visibility public` sets):
 abcd reads no visibility from the forge, and a project not declared public is
 not offered them. That declaration does more than offer badges.
-`abcd ahoy install` writes an ignore rule for it, so that git ignores `/.abcd/`
-and `/memory/`: abcd's records stay out of your commits, and then agents' record
-commands, builds and drains are refused. A setting you type by hand writes no
+`'<plugin-root>/abcd' ahoy install` writes an ignore rule for it, so that git
+ignores `/.abcd/` and `/memory/`: abcd's records stay out of your commits, and
+then agents' record commands, builds and drains are refused. A setting you type by hand writes no
 ignore rule until you run the install again. Where git already tracks files
 under `.abcd/`, only the local folder `.abcd/.work.local/` is ignored inside it,
 the records are committed as before and nothing is refused on their account.
