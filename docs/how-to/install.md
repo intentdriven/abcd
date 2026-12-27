@@ -726,7 +726,10 @@ Running the `install` sub-verb of `abcd ahoy` inside a repository adopts it,
 and it is how you prepare, onboard or bootstrap a repository for agent work:
 it lays down the `.abcd/` layout and the commit gates. The layout is the three
 tiers `abcd lint` checks for: `.abcd/development/` and `.abcd/work/`, the
-shared tiers, and `.abcd/.work.local/`, which stays on this machine. A missing
+shared tiers, and `.abcd/.work.local/`, which stays on this machine. The two
+shared tiers reach a clone only where git carries them: after a public setup of
+a repository that tracked nothing under `.abcd/`, git ignores the whole of
+`.abcd/`, both of them included, and no clone gets them. A missing
 tier is created with one starter file, because git keeps no empty folder and
 the tier would otherwise be missing from every clone: `.abcd/development/`
 gets a `README.md` saying what the tier holds, and `.abcd/work/` a

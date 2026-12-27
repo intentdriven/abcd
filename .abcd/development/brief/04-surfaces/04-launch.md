@@ -177,8 +177,9 @@ renders the plugin archive, that render, which reports the archive's digest. It
 lists neither the catalog nor the surface snapshot, because the ship writes
 neither: the post-publish move shifts them once the release is published. Beside them it names the report
 the gates would leave and what follows that the cut does not do itself: the tag,
-the push and the release the workflow makes once the heading reaches the default
-branch. A refused payload gives the real run's reasons and exit 2, so a host
+the push and the release once the heading reaches the default branch, each with
+who makes it, which is the `auto-release.yml` workflow where the repository has
+the one abcd writes, and otherwise the person for the tag and the push. A refused payload gives the real run's reasons and exit 2, so a host
 recomposes before anything counts, and a refused cut exits 1 as the real run's
 does. Nothing is written: no
 release record, pre-flight report, rendered archive or staged payload, and neither the
@@ -1143,9 +1144,10 @@ The cutting session takes the hold itself, with `abcd reserve rel-vX.Y.Z`,
 before the cut's first step, and the ship sub-verb neither takes nor releases it.
 Three facts decided that, with the least change:
 
-- The tag is not pushed by abcd: the release workflow pushes it after the
-  release pull request merges, when no abcd verb is running, so there is no
-  moment in the ship sub-verb to release the hold "at the tag". The hold ends by
+- The tag is not pushed by abcd: it is pushed after the release pull request
+  merges, by the `auto-release.yml` workflow where the repository has the one
+  abcd writes and otherwise by the person, when no abcd verb is running, so
+  there is no moment in the ship sub-verb to release the hold "at the tag". The hold ends by
   itself instead, once the tag is on origin as last fetched, so no step has to
   remember to release it.
 - The ship sub-verb's emit step writes only its timing line and its ingest step writes the
@@ -1263,7 +1265,8 @@ it.
 
 `commands/launch.md` documents the publishing chain rather than deferring it.
 Its release-day runbook walks the two semantic passes, the local gate proof, the
-release pull request and its merge, the automatic tag, the
+release pull request and its merge, the tag (automatic where `auto-release.yml`
+is there), the
 build-checksum-attest-publish step, which pauses for an approval only when the
 repository's `release` environment carries a reviewer (abcd's own is set to
 carry none, adr-2610281718537125), the site deploy that follows it in the same run, and the

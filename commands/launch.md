@@ -148,11 +148,13 @@ are cutting release vX.Y.Z from this copy: every other session's merges are
 held". It takes no footprint and holds for a day. If the cut runs longer,
 run the same command again from the same copy to renew it for another day.
 Unrenewed, it lapses at that time: from then no merge is held, and other
-sessions land without waiting for anyone to say so. It ends by itself once the release workflow pushes the tag `vX.Y.Z`; if you
+sessions land without waiting for anyone to say so. It ends by itself once the
+tag `vX.Y.Z` is on `origin`, pushed by the `auto-release.yml` workflow where the
+repository has the one abcd writes and otherwise by you; if you
 abandon the cut before then, release it with
 `"${CLAUDE_PLUGIN_ROOT}/abcd" reserve rel-vX.Y.Z --release --json`. `launch
-ship` does not take or release it for you: the tag is pushed by the release
-workflow, not by abcd, and the ship steps run many times in one cut. The hold
+ship` does not take or release it for you: it pushes no tag, and the ship steps
+run many times in one cut. The hold
 binds abcd's own land steps, the implement loop's and `abcd land`; a person merging by hand on the forge is not
 stopped by it, which is why step 3 still says to tell people.
 
@@ -316,8 +318,12 @@ button (or the merge queue if the repository uses one).
 release day with a trap in it. The release workflow works out which commit the
 reviewers actually read by walking back from the merge, so another PR landing in
 the gap makes it read the wrong commit, and the receipts you just recorded no
-longer match. The window lasts until the `tag` job runs, which waits for
+longer match. Where `auto-release.yml` tags, the window lasts until the `tag`
+job runs, which waits for
 `verify` (and, in abcd's own workflow, the macOS suite's `macos-gate`) to pass.
+Where you tag by hand, tag the release pull request's own merge commit, not
+whatever is newest on the branch, and the window lasts until that tag is on
+`origin`.
 The release reservation you took
 before step 1 holds every other session's land step until the tag exists, and
 withdrew every merge armed or queued before it. Right before you merge the
@@ -1444,8 +1450,9 @@ On success it writes, in this order, only after every check has passed:
 4. **the changelog** — the dated section, spliced directly beneath
    `## [Unreleased]`, the insertion anchor, which must **exist** and be **empty**
    (a derived cut never folds hand-written prose into a generated section). It is
-   written last, so the file the tagging workflow reads lands only after the page
-   did.
+   written last, so the file that names the version to tag (the one
+   `auto-release.yml` reads, where the repository has it) lands only after the
+   page did.
 
 **The reporter's acknowledgement is the binary's, not the composer's.** Where a
 record a changelog line cites holds `reported_in` with an address in `origin`'s

@@ -613,8 +613,9 @@ unreadable, which holds every merge. It differs from a record's reservation in f
   cap nor refused by it, and the live counts a listing shows leave it out.
 - It holds for 24 hours unless a shorter lease is named, where a record holds
   for two. A cut waits on its checks, on a reviewer and on an approval, and
-  the release tag is pushed by the release workflow after the merge, so a
-  two-hour hold could lapse in the middle of a cut. A slower cut renews it by
+  the release tag is pushed only after the merge (by the `auto-release.yml`
+  workflow where the repository has the one abcd writes, otherwise by the
+  person), so a two-hour hold could lapse in the middle of a cut. A slower cut renews it by
   reserving it again from the same copy, which pushes a fresh day; without a
   renewal nothing holds past 24 hours from its claim, or from this copy's
   first fetch of one claimed ahead, the one bound every reservation has.
