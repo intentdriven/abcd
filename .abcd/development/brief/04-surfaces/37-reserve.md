@@ -634,9 +634,8 @@ say on what merges before its tag, and its own landing is that ruling; the
 release pull request itself is merged by a person and meets no land fence.
 Every other copy is held, the same person's other copy included, since the
 hazard the hold guards (a merge between the release merge and its tag, which
-makes the release workflow read the wrong commit) is the same whoever's
-session merges, and its pull request is handed to the cutting session to merge
-or hold. An unreadable release branch holds every merge for the default
+the release can then carry unreviewed) is the same whoever's session merges,
+and its pull request is handed to the cutting session to merge or hold. An unreadable release branch holds every merge for the default
 two-hour hold from its commit date, as an unreadable reservation holds its
 record, named as unreadable and never by its writer's text.
 

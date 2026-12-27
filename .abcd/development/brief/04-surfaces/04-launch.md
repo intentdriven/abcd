@@ -1010,8 +1010,9 @@ version-writing refuses and the escalation stands. Concretely, the cut:
 2. Leaves the **working-tree** manifests unversioned. The version is
    single-sourced in the cut artefact, so the repo's committed manifests carry
    no version and there is nothing to keep in sync on the working-tree side.
-3. Records the version and changelog entry in the marketplace metadata at the one
-   canonical `.claude-plugin/marketplace.json`, never a root-level copy. **Later
+3. Records the version and changelog entry in the artefact's copy of the
+   marketplace metadata, at the one canonical `.claude-plugin/marketplace.json`,
+   never a root-level copy; the committed catalog is not written. **Later
    phase** ([adr-20](../../decisions/adrs/0020-manifest-version-lockstep.md)):
    that entry conforms to a schema, validated programmatically by this step.
 4. Stamps nothing else. Those two locations are the whole of it, and the render
@@ -1107,9 +1108,10 @@ use hand-written prose.
 ### Release cut and retention
 
 Every cut is designed to make one released snapshot: the release
-commit, the `v<version>` tag on it, the marketplace changelog entry, and, on the
-tag, a published GitHub Release with SLSA provenance attached to the artefact
-(adr-28). The version lives only on the tag and in the cut artefact.
+commit, the `v<version>` tag on it and, on the tag, a published GitHub Release
+with SLSA provenance attached to the artefact (adr-28). The version lives only
+on the tag and in the cut artefact, and the marketplace changelog entry only in
+the staged payload's copy of the catalog.
 
 Retention is **newest-per-line**: each `MAJOR.MINOR` line keeps only its newest
 release, so shipping a patch removes the superseded patch and its Release
@@ -1138,7 +1140,9 @@ C7 and C8, spc-2610150728396006 step 4, resolving iss-2609091037191879; the
 subject is in [`37-reserve.md`](37-reserve.md), the fence in
 [`27-implement.md`](27-implement.md)). It guards the one hazard of release day:
 a change merging between the release pull request's merge and its tag, which
-makes the release workflow read the wrong commit.
+can then be published without a reviewer having read it. The release job judges
+the receipts by the commit they name, and a release run that fails or is
+replaced before it tags leaves a later push's run to tag the newer commit.
 
 The cutting session takes the hold itself, with `abcd reserve rel-vX.Y.Z`,
 before the cut's first step, and the ship sub-verb neither takes nor releases it.
@@ -1294,9 +1298,9 @@ performed by a human and by CI.
   with no surprises, and no artefact is written.
 - **Given** only fix-impact intents shipped since the last release, **when**
   the cut runs, **then** the bump tier is patch and the next patch version is
-  written into the selected version location in the **release artefact** only,
-  the working-tree manifests staying unversioned, plus the canonical marketplace
-  manifest.
+  written into the **release artefact** only, at the selected version location
+  and in the artefact's copy of the canonical marketplace manifest, the
+  working-tree manifests staying unversioned.
 - **Given** a repository whose version-location contract declares
   `"publishes_plugin_archive": true` and a clean payload, **when** the cut writes
   the dated heading, **then** the catalog still names the previous release's

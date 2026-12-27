@@ -315,12 +315,14 @@ Merge the release PR the normal way, from the PR page's **Merge pull request**
 button (or the merge queue if the repository uses one).
 
 **Then let nothing else merge until the tag exists.** This is the only part of
-release day with a trap in it. The release workflow works out which commit the
-reviewers actually read by walking back from the merge, so another PR landing in
-the gap makes it read the wrong commit, and the receipts you just recorded no
-longer match. Where `auto-release.yml` tags, the window lasts until the `tag`
-job runs, which waits for
-`verify` (and, in abcd's own workflow, the macOS suite's `macos-gate`) to pass.
+release day with a trap in it. A change that merges in the gap can be published
+with no reviewer having read it: the release job judges the receipts you just
+recorded by the commit they name, not by what merged afterwards, and if the
+release run fails or is replaced before it tags, the next push's run tags the
+newer commit, that change with it. The changelog does not list it either. Where
+`auto-release.yml` tags, the window lasts until the `tag` job runs, which waits
+for `verify` (and, in abcd's own workflow, the macOS suite's `macos-gate`) to
+pass.
 Where you tag by hand, tag the release pull request's own merge commit, not
 whatever is newest on the branch, and the window lasts until that tag is on
 `origin`.
@@ -542,11 +544,15 @@ These failures are worth recognising, because each looks like something else.
 - **A test fails after the ship pull request merged.** The commonest
   failure: in abcd's own workflow `macos-gate` stops the run when a macOS
   suite shard's tests fail, as on a test that lapsed the morning of a cut, and
-  a scaffolded `verify` stops it the same way on its own test step. Either
-  runs before the tag, so nothing was tagged and the version is still free.
-  Re-run the failed jobs of the same run (`gh run rerun <run-id> --failed`);
-  if the test fails again, land a pull request that fixes `main`, and its
-  merge re-runs `auto-release`, which tags once the tests pass. Meanwhile the
+  a scaffolded `verify` stops it the same way on its own test step. On the
+  `auto-release` path either runs before the tag, so nothing was tagged and the
+  version is still free. Re-run the failed jobs of the same run
+  (`gh run rerun <run-id> --failed`); if the test fails again, land a pull
+  request that fixes `main`, and its merge re-runs `auto-release`, which tags
+  once the tests pass. Where a pushed tag is what started `verify` (a tag pushed
+  by hand, or the repository's own release workflow calling abcd's gate), the
+  tag already exists: re-run the failed jobs the same way, and if the test fails
+  again the version is consumed, so fix `main` and cut a new one. Meanwhile the
   catalog still names the previous release (**No install window**, above), so
   installs and updates get that release, not a 404.
 - **The first release of a plugin archive.** A repository that has just
@@ -947,7 +953,9 @@ otherwise asks for a release tag, tag the commit your last release was made
 from; if nothing has been released yet, tag the commit before your first
 finished record, for example `v0.0.0`, not the commit you are on, because what
 is finished before the tag is never listed. Pushing the tag starts a release
-where the tagged commit carries the release workflow. Only tags that start with
+where the tagged commit carries a release workflow that a pushed tag starts and
+that does not refuse it: abcd's own, and a scaffolded plugin workflow with
+semantic gates, refuse such a run and release nothing. Only tags that start with
 `v` are read, so a release tagged `1.4.0` needs a `v1.4.0` beside it.
 
 **The emit names the freeze it cuts from.** When `abcd reserve rel-<next_tag>`
