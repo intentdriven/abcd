@@ -79,7 +79,7 @@ func TestAMoveThatCannotLookAtWhatItTookPutsItBack(t *testing.T) {
 			})()
 			err := addEntry(root, "added")
 			if !errors.Is(err, checklist.ErrChanged) || checklist.Wrote(err) {
-				t.Fatalf("want a refusal to be run again, nothing written: %v", err)
+				t.Fatalf("want a passing refusal with nothing written: %v", err)
 			}
 			if strings.Contains(err.Error(), "is not as the change read it") ||
 				!strings.Contains(err.Error(), "could not be examined") {
@@ -168,7 +168,7 @@ func TestTheListStaysWhereTheOldFileCannotGoBack(t *testing.T) {
 	shows(t, root, err, "First", "Theirs")
 }
 
-// Another program saves over the copy as the move is taken back: what only the
+// Another program saves over the copy while the reversal runs: what only the
 // copy held stays where a read finds it.
 func TestTheListStaysWhereTheCopyCannotGoBack(t *testing.T) {
 	root := unmoved(t, listAt("10", open("first", "First")))
@@ -194,8 +194,8 @@ func TestTheListStaysWhereTheCopyCannotGoBack(t *testing.T) {
 	shows(t, root, err, "First", "Live", "Only the copy")
 }
 
-// A move refused because the joined list cannot be saved says once that every
-// file is as it was.
+// Where the join itself stops a move, the news that nothing was altered comes
+// one time.
 func TestAMoveRefusedOverTheJoinSaysSoOnce(t *testing.T) {
 	root := newRepo(t)
 	one := listAt("20", open("one", strings.Repeat("a", 150)))

@@ -185,9 +185,10 @@ was judged refuses the move instead. Reversing writes just one file from
 scratch: `checklist.untold.json`, where the move found it already present. That
 write needs free space; on a full disk the move stays half done, a case covered
 further on. Taking it back replaces and removes only what the move itself put
-at a name. A file another program has saved at one of them stays as it is while
-the others go back, and the refusal names it, names the copy that could not go
-back, and makes no claim that nothing changed. The old file is read once more
+at a name. A file another program has put under a name the move holds, whether
+the move had written there yet or not, stays as it is while the others go back.
+The refusal names it, names the copy that could not go back, and makes no claim
+that nothing changed. The old file is read once more
 after it is taken, so a save that landed since the last look refuses the move
 and is put back. Where taking it back fails too, the refusal names what is at
 each name and says to give this account write access, on a disk with room, and

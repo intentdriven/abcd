@@ -111,7 +111,7 @@ func TestALinkOrPipeAtAListNameIsSetAsideAndNamed(t *testing.T) {
 							t.Fatal(err)
 						}
 						if err := tc.lay(abs(root, rel)); err != nil {
-							t.Skipf("not laid here: %v", err)
+							t.Fatalf("what the case is about could not be laid: %v", err)
 						}
 						if refused {
 							full := errors.New("no room")

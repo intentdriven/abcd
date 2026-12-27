@@ -106,7 +106,7 @@ func TestEveryStopLeavesNothingKeptUnsaid(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/killed before %d %s", what, stop, name), func(t *testing.T) {
 				root := lay(t)
 				if !stoppedBefore(t, stop, func() error { return addEntry(root, "added") }) {
-					t.Skip("the write ended first")
+					t.Fatal("the write ended before it reached the step to be killed at")
 				}
 				nothingUnsaid(t, root, "")
 			})

@@ -84,9 +84,15 @@ func (m *moving) hold(rel string, w want) error {
 	// written is what the way back takes off rel, putting back there: what the
 	// move wrote, from a list only while what it was made from is still read,
 	// and from the drop tips' file only while the lists that carried commits
-	// are. The copy goes back too while the list holds the very same bytes.
+	// are. Bytes the move did not put at rel are bound by neither. The copy
+	// also goes back while the list holds what the move last wrote to it,
+	// which has every entry the copy then does.
 	written := func(back []byte) want {
 		w := holding(m.now[rel])
+		// A copy with the very bytes the name already has takes nothing off.
+		if back != nil && bytes.Equal(m.now[rel], back) {
+			return w
+		}
 		switch rel {
 		case FileRelPath:
 			w = w.while(madeFrom(m.root, rel, m.read, back))
@@ -94,7 +100,7 @@ func (m *moving) hold(rel string, w want) error {
 			from := madeFrom(m.root, rel, m.read, back)
 			w = w.while(func() error {
 				listed := changedAt(FileRelPath)
-				if list := m.now[FileRelPath]; list != nil && bytes.Equal(list, m.now[rel]) {
+				if list := m.now[FileRelPath]; list != nil {
 					listed = holds(m.root, redundant{rel: FileRelPath, data: list})
 				}
 				if listed == nil {
@@ -203,8 +209,12 @@ var errStays = errors.New("is not known to hold what this change saved there, so
 // program's, and stays (errStays). A name found free takes was back.
 func takeBack(root *os.Root, rel string, saved, was []byte, while ...func() error) error {
 	w := holding(saved)
-	for _, still := range while {
-		w = w.while(still)
+	// Where the change left the bytes as they were, putting them back takes
+	// nothing off, so nothing else is asked of the other files.
+	if was == nil || !bytes.Equal(saved, was) {
+		for _, still := range while {
+			w = w.while(still)
+		}
 	}
 	var err error
 	if was == nil {
@@ -332,8 +342,8 @@ func differs(root *os.Root, rel string, same func([]byte) bool) bool {
 	return why == absent || why == clauseFolder
 }
 
-// refused reverses the move after cause, newest step first. A name seen to hold
-// something else than the move left there stays as it is, and the rest go back.
+// refused reverses the move after cause, newest step first. A name seen not to
+// be as its step expects stays as it is, and the rest go back.
 // Any other failure stops the reversal, a look that did not go through among
 // them: every step before it left the entries where the reader looks, and
 // reversing further could not be relied on.
@@ -397,7 +407,8 @@ func (m *moving) refused(cause error) error {
 	}
 	if err == nil {
 		if len(stays) > 0 {
-			kept = append(kept, strings.Join(stays, ", ")+" no longer held what this write left there, so it stays as it is now")
+			// True of a name this write had written and of one it had not.
+			kept = append(kept, "not as this write expected, so left alone: "+strings.Join(stays, ", "))
 		}
 		return &writtenError{err: fmt.Errorf("%w; the change was not written, and not every file is as it was: %s%s",
 			cause, strings.Join(kept, "; "), said)}

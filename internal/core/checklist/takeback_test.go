@@ -284,10 +284,15 @@ func TestAMoveThatSucceedsKeepsNoCopyOfWhatItReplaced(t *testing.T) {
 				} else {
 					beside, err = checklist.Protect(context.Background(), root)
 				}
-				// A session start moves nothing over a file it cannot use.
-				var open *checklist.OpenError
-				if by == "a session start" && errors.As(err, &open) {
-					t.Skip(open.Error())
+				// A session start moves nothing over a file it cannot use,
+				// and these are the states that hold one.
+				if by == "a session start" && slices.Contains([]string{"an old list that cannot be read",
+					"a new list that cannot be read", "a link at the old name"}, what) {
+					var open *checklist.OpenError
+					if !errors.As(err, &open) || blocked(root) {
+						t.Fatalf("want the move left undone and the file named: %v", err)
+					}
+					return
 				}
 				if err != nil || !blocked(root) {
 					t.Fatalf("moved %v: %v", blocked(root), err)

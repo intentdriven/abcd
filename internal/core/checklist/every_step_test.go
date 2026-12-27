@@ -552,7 +552,7 @@ func (s sweep) run(t *testing.T, r sweptRun) (seen sweptSeen, wrong []string) {
 		if r.fail < 0 && !r.dark && !checklist.Wrote(err) && !maps.Equal(same(asLaid), same(now)) {
 			wrong = append(wrong, fmt.Sprintf("changed files and does not say so: %v\nbefore: %q\nafter: %q", err, same(asLaid), same(now)))
 		}
-		for _, of := range []string{"no longer held", "written over since", "is not as the change read it"} {
+		for _, of := range []string{"not as this write expected", "written over since", "is not as the change read it"} {
 			if strings.Contains(said, of) && !strings.Contains(r.unblinded, of) {
 				wrong = append(wrong, fmt.Sprintf("speaks of another program's save over a failed look: %s", said))
 			}
