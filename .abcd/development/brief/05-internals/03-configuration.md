@@ -1818,16 +1818,21 @@ worktree keeps its own, and it is **never committed**:
 
 ```
 .abcd/.work.local/
-  checklist.json             the list, written only by the checklist verbs
+  checklist.live.json        the list, written only by the checklist verbs
   checklist.last-good.json   the same checked bytes, kept as the fallback
+  checklist.json/            a folder that keeps an earlier abcd off the list
   checklist.lock             held across each read-change-write cycle
   checklist.dropped-heads.json
                              the tip each dropped item's branch had at the drop,
                              or when it was added to the dropped item
   checklist.events.jsonl     one line per compaction, appended by the hook
+  checklist.untold.json      the files kept beside the list that nobody has
+                             been told of yet
+  checklist.taken-*.json     what a move took from checklist.json, while the
+                             list does not hold all of it
 ```
 
-`checklist.json` is one JSON document under the schema `abcd/checklist/v1`:
+`checklist.live.json` is one JSON document under the schema `abcd/checklist/v1`:
 `schema`, `updated_at` (RFC 3339), `updated_by` (the last writer's session id,
 or the name the away record gives it where the host exports none) and `items`. An item carries `id` (a short slug, stable once minted), `title` (one
 line of at most 200 characters), `state` (`working`, `waiting`, `done` or
@@ -1841,13 +1846,24 @@ document or a field the schema does not name refuses the file. Each line of
 `schema`, `at`, `event` (`compact`) and `trigger` (`manual`, `auto` or
 `other`).
 
-Three properties are load-bearing:
+Five properties are load-bearing:
 
+- **Earlier releases are kept off the list.** A release from before the move
+  saves twice, onto `checklist.json` and then, if that worked, onto the last
+  good copy, each time by renaming a new file into place. It did so even after
+  failing to make sense of the list already there (iss-2612241040232726). So
+  the list is now `checklist.live.json`, and a directory sits at
+  `checklist.json`. The operating system will not rename a file onto a
+  directory: such a release errors at its first step, leaves the copy alone,
+  and can still show what the copy holds
+  ([the old name](../04-surfaces/40-checklist.md#the-old-name)).
 - **The reader is the enforcement.** A file written past the verbs reaches the
   reader unchecked, so the reader takes only a file a checked write in this
-  working copy could have made, validates and scans it, and falls back to the
-  last good copy judged the same way, then to nothing; it never writes, so a
-  read never promotes a file to last good.
+  working copy could have made, validates and scans it, and answers every entry
+  the files that pass hold, the last good copy ranking last, then nothing; it
+  writes none of these files, so a read never promotes a file to last good,
+  though to ask the volume about two spellings of a name it may make a file in
+  the local tier and remove it.
 - **Every write is checked whole and lands atomically.** A write validates and
   scans every field before any byte reaches the disk, writes the file 0600
   through an atomic replace, and writes the same bytes as the last good copy; a
@@ -1911,12 +1927,17 @@ Three properties are load-bearing:
 `abcd/checklist-dropped-heads/v1`: `schema` and `items`, which maps a dropped
 item's `id` to its branch names, each to the full object name of one commit:
 where the branch pointed at the drop, or, for a branch that joined a dropped
-item afterwards, at the moment it joined. No write takes an entry out, so one
-can outlast the item's time as dropped, and it is heeded only where its item
-has the state dropped and lists the entry's branch. It is decoded, validated
+item afterwards, at the moment it joined. A write keeps the entries it finds,
+save in the two cases below, so one can outlast the item's time as dropped, and
+it is heeded only where its item has the state dropped and lists the entry's
+branch. The two cases: a commit read under a new spelling of the branch takes
+the old entry's place, and an id that a join of list files gives to another
+piece of work loses the entries recorded under it, after the file is copied
+beside. It is decoded, validated
 and scanned as the list is. It is a file of its own because a release that
-does not know a key refuses the whole list (iss-2612241552008275); a list that still holds
-`dropped_heads` in an item is read, and the next write moves them here.
+does not know a key refuses the whole list (iss-2612241552008275); a list that
+still holds `dropped_heads` in an item is read, and the next write, or the
+session start that moves the list, takes them here.
 
 ## The two `.abcd/` scopes
 

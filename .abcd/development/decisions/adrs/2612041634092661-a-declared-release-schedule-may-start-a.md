@@ -52,4 +52,5 @@ The cut still publishes no security advisory. Where `facilitator.mode` is auto,
 a session gives the yes that publishes each advisory whose fix the release holds,
 after the checks [`commands/embargo.md`](../../../../commands/embargo.md) names
 (dcn-2612111025096591, dcn-2612251306097571). While it is not auto, the yes
-stays a person's.
+stays a person's, as it does where a check would mean opening a report from
+outside the project (adr-2612241302351648).

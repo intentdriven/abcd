@@ -537,7 +537,7 @@ func TestEmbargoPageAsksNoYesUnderAuto(t *testing.T) {
 		"to make it closable",
 		"that report is not ready to be public",
 		"While the mode is not auto, run it once the fix lands",
-		"While the mode is not auto, resolve it there once the fix has landed",
+		"While the mode is not auto, and for a report from outside the project in either mode, the person resolves it there once the fix has landed",
 	} {
 		if !strings.Contains(folded, want) {
 			t.Errorf("the page does not say %q", want)

@@ -24,20 +24,28 @@ const checklistNoteworthy = 3
 
 // checklistWarnings is the reader's notice as a short warning, with the
 // command whose payload carries its reason in full: a file read that was not
-// clean (the last good copy shown, or nothing to show for a reason other than
-// a checklist never written).
+// clean (the last good copy shown, nothing to show for a reason other than a
+// checklist never written, or a file merged or passed over).
 func checklistWarnings(res checklist.Result) []summary.Warning {
 	switch {
 	case res.Source == checklist.FromLastGood:
 		return []summary.Warning{{Text: "Showing the last good copy", Sub: "abcd checklist --json"}}
 	case res.Source == checklist.FromNothing && !checklistNeverWritten(res):
 		return []summary.Warning{{Text: "No checklist to show", Sub: "abcd checklist --json"}}
+	case len(res.Untold.IDs) > 0:
+		return []summary.Warning{{Text: "Two checklist files differed", Sub: "abcd checklist --json"}}
+	case res.Untold.Differed() != "":
+		return []summary.Warning{{Text: "Something kept beside the checklist is still to be read", Sub: "abcd checklist --json"}}
+	case res.Warn:
+		return []summary.Warning{{Text: "A checklist file was merged or passed over", Sub: "abcd checklist --json"}}
 	}
 	return nil
 }
 
 // checklistNeverWritten reports whether the reader found no checklist because
-// none was ever written, which is no fault.
+// none was ever written, which is no fault. It goes by the reader's own mark
+// (checklist.Result.Unread) and never by the reason's text, which may go on to
+// speak of kept files.
 func checklistNeverWritten(res checklist.Result) bool {
 	return res.Source == checklist.FromNothing && !res.Unread
 }

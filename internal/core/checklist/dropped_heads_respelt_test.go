@@ -34,7 +34,7 @@ func TestTheFilesTipOutranksTheListsUnderAnotherSpelling(t *testing.T) {
 	c := droppedList(checklist.Dropped, "")
 	c.Items[0].OwnerRefs = []string{"branch:feat/held", "branch:feat/Held"}
 	c.Items[0].DroppedHeads = map[string]string{"feat/Held": tipB}
-	plant(t, abs(root, checklist.FileRelPath), marshal(t, c))
+	plant(t, abs(root, checklist.OldFileRelPath), marshal(t, c))
 	plantHeads(t, root, tipA)
 	presentTip(t, tipB)
 	if got, want := checklist.Read(root).Checklist.Items[0].DroppedHeads, (map[string]string{"feat/held": tipA}); !reflect.DeepEqual(got, want) {
@@ -58,7 +58,7 @@ func TestTheFilesTipOutranksTheListsUnderAnotherSpelling(t *testing.T) {
 // tip for it must not then stand in.
 func TestADropUnderARespeltNameKilledBetweenTheTwoFilesCountsAsOwed(t *testing.T) {
 	root := newRepo(t)
-	plant(t, abs(root, checklist.FileRelPath), marshal(t, droppedList(checklist.Dropped, tipB)))
+	plant(t, abs(root, checklist.OldFileRelPath), marshal(t, droppedList(checklist.Dropped, tipB)))
 	plantHeads(t, root, tipA)
 	next := droppedList(checklist.Dropped, "")
 	next.Items[0].OwnerRefs = []string{"branch:feat/Held"}
@@ -78,7 +78,7 @@ func TestAKilledWriteOverAnotherReleasesRespellingLeavesTheBranchOwed(t *testing
 	c := droppedList(checklist.Dropped, "")
 	c.Items[0].OwnerRefs = []string{"branch:feat/Held"}
 	c.Items[0].DroppedHeads = map[string]string{"feat/Held": tipB}
-	plant(t, abs(root, checklist.FileRelPath), marshal(t, c))
+	plant(t, abs(root, checklist.OldFileRelPath), marshal(t, c))
 	plantHeads(t, root, tipA)
 	owed := func(when string) {
 		t.Helper()
@@ -101,7 +101,7 @@ func TestACutOffDropOverARespeltListAppliesItsOwnCommit(t *testing.T) {
 	root := newRepo(t)
 	c := droppedList(checklist.Dropped, "")
 	c.Items[0].OwnerRefs = []string{"branch:feat/Held"}
-	plant(t, abs(root, checklist.FileRelPath), marshal(t, c))
+	plant(t, abs(root, checklist.OldFileRelPath), marshal(t, c))
 	plantHeads(t, root, tipA)
 	next := c
 	next.Items = []checklist.Item{c.Items[0]}

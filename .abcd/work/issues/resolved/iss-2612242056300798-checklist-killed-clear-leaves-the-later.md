@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/checklist/heads.go"
 remedy: "Before a write that removes a file entry for a name the list on disk still holds a tip for, land the list without that field while the file keeps its entry, then apply the change; test a writer killed at each step"
-resolution: "writes delete no entry from the tips file, so neither the ordered removal that the remedy describes nor its write in two steps is needed. Should a drop stop once the tips are on disk with the list still unwritten, the commit it read stays in the file. It is honoured if the list on disk has the item dropped and spells the branch as the drop did; under an earlier spelling in that list, the branch is owed. A newer tip inside the list does not take over from a commit the file holds"
+resolution: "changing an item's state or references deletes nothing from the tips file, so neither the ordered removal that the remedy describes nor its write in two steps is needed (the removals a write does make are of a respelt entry, replaced by the new one, and of entries under an id that has gone to other work). Should a drop stop once the tips are on disk with the list still unwritten, the commit it read stays in the file. It is honoured if the list on disk has the item dropped and spells the branch as the drop did; under an earlier spelling in that list, the branch is owed. A newer tip inside the list does not take over from a commit the file holds"
 impact: fix
 ---
 

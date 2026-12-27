@@ -85,3 +85,32 @@ func TestADroppedChecklistBranchIsNotOwed(t *testing.T) {
 		t.Errorf("an item still in work keeps its branch owed: %s", describe(owed))
 	}
 }
+
+// TestAnItemInWorkUnderOtherCapitalsKeepsTheBranchOwed: two spellings that
+// differ only in capitals may be one branch, so an item in work that names one
+// keeps the other owed, though a dropped item recorded its tip.
+func TestAnItemInWorkUnderOtherCapitalsKeepsTheBranchOwed(t *testing.T) {
+	for _, state := range []checklist.State{checklist.Working, checklist.Waiting} {
+		t.Run(string(state), func(t *testing.T) {
+			f := newFx(t)
+			f.worktreeWith("feat/superseded")
+			f.recordCreated("feat/superseded", sessMe)
+			item := checklist.Item{ID: "superseded-stack", Title: "the stack a re-cut superseded", State: checklist.Dropped,
+				OwnerRefs:    []string{"branch:feat/superseded"},
+				DroppedHeads: map[string]string{"feat/superseded": f.head("feat/superseded")}}
+			other := checklist.Item{ID: "still-in-work", Title: "the same branch, typed with capitals", State: state,
+				OwnerRefs: []string{"branch:Feat/Superseded"}}
+			if state == checklist.Waiting {
+				other.WaitsOn = "person:facilitator"
+			}
+			c := checklist.Checklist{Schema: checklist.Schema, UpdatedAt: f.now.UTC().Format(time.RFC3339),
+				UpdatedBy: sessMe, Items: []checklist.Item{item, other}}
+			if err := checklist.WriteForTest(f.root, c); err != nil {
+				t.Fatal(err)
+			}
+			if owed, _ := f.readAway(); !has(owed, OwedUnpushed, "feat/superseded") {
+				t.Errorf("the branch is not owed: %s", describe(owed))
+			}
+		})
+	}
+}

@@ -443,21 +443,25 @@ branch's committed `.abcd/config.json` and the machine layer resolve it, the
 list drops the landing line and says that auto grants landing the agent's own
 finished work (push, open, arm and merge) once the landing gates pass: the
 review receipts and a passing preflight. It drops the embargo triage verdict
-and the drain's hand-back too, and says auto grants both: the triage verdict is
-recorded with `--by technical-facilitator` and a hand-back's question answered
-with `/abcd:decide` (dcn-2612111730178396). It drops the embargo close's
-`--approve` digest as well, and says auto grants two acts on a private
-advisory: publishing one once a published release holds its fix, and closing
-one whose verdict is `not-a-vulnerability`, each only with every step
+and the drain's hand-back too, and says auto grants both: the triage verdict
+is recorded with `--by technical-facilitator` and a hand-back's question
+answered with `/abcd:decide` (dcn-2612111730178396). The verdict on a report
+from outside the project is not granted, and a report whose author is not known
+counts as outside: it stays the person's, and the same line says so
+(adr-2612241302351648). It drops the embargo close's `--approve`
+digest as well, and says auto grants two acts on a private advisory:
+publishing one once a published release holds its fix, and closing one whose
+verdict is `not-a-vulnerability`, each only with every step
 `commands/embargo.md` gives for it, under Publish or Close there
-(dcn-2612251306097571). It grants no other publication or
-outward message. The list is chosen from this copy's
-last fetch, while the guard and `abcd land` judge the mode as origin's default
+(dcn-2612251306097571). Neither is granted where a step would mean opening a
+report from outside the project. It grants no other publication or outward
+message. The list is chosen from this copy's last
+fetch, while the guard and `abcd land` judge the mode as origin's default
 branch holds it, and the grant line says so: where they refuse a landing,
-their reading stands and the step is queued. Nothing detects the act: the agent classifies its own
-question from the reason's list. An away record that cannot be read safely
-reads as not away, and the hook says so on stderr, with the warning status
-only where it would otherwise admit the question silently.
+their reading stands and the step is queued. Nothing detects the act: the
+agent classifies its own question from the reason's list. An away record that
+cannot be read safely reads as not away, and the hook says so on stderr, with
+the warning status only where it would otherwise admit the question silently.
 
 A session the person is talking to is the exception: for 15 minutes after a
 prompt they typed in it, its questions are checked as when they are present
@@ -505,8 +509,10 @@ those tools writes is not held to the registry. It is **denied**, wherever it
 stands, when it is one of the stop's files or the setting naming where a stop is
 read, `~/.abcd.noindex/config.json`, the person's tool registrations,
 `~/.abcd.noindex/needs.json`, or a working copy's
-`.abcd/.work.local/checklist.json` or `checklist.last-good.json` (only the
-`abcd checklist` verbs write those); on a drive's stage, when it lies outside
+`.abcd/.work.local/checklist.live.json`, `checklist.last-good.json`,
+`checklist.json`, `checklist.untold.json` or `checklist.dropped-heads.json`
+(only abcd's checklist verbs and
+session start write those); on a drive's stage, when it lies outside
 what the stage may write; when the guard cannot read its path to the end; and
 when it is a record, under a record family's folder (`.abcd/work/issues/`,
 `.abcd/work/decisions/`, `.abcd/development/intents/`, `.abcd/development/specs/`

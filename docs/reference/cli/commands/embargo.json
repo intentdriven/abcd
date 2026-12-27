@@ -29,7 +29,7 @@
         },
         {
           "command": "abcd embargo publish",
-          "when": "to see the publication plan for those ready"
+          "when": "to see the publication plan for those ready, and only with no away record and the person's own request in this session while an open report may be from outside the project or of an unknown writer"
         }
       ]
     },
@@ -94,7 +94,7 @@
       "next": [
         {
           "command": "abcd embargo publish",
-          "when": "to see the publication plan the fix makes ready"
+          "when": "to see the publication plan the fix makes ready, and only with no away record and the person's own request in this session while an open report may be from outside the project or of an unknown writer"
         }
       ]
     },
@@ -108,7 +108,7 @@
       "next": [
         {
           "command": "abcd embargo triage <GHSA-id> <verdict> --dry-run",
-          "when": "to see what recording a verdict on an advisory taken in would move and write; then the same call without --dry-run"
+          "when": "to see what a verdict would move and write, for an agent only on a report known to be the project's own; an outsider's or unknown author's is the person's"
         }
       ]
     },
@@ -131,7 +131,7 @@
       "next": [
         {
           "command": "abcd embargo close <GHSA-id>",
-          "when": "to close an advisory once it is published"
+          "when": "to close an advisory whose verdict ends its private track, its text shown first"
         }
       ]
     },
@@ -180,7 +180,7 @@
       "next": [
         {
           "command": "abcd embargo fixed <GHSA-id> <commit>",
-          "when": "once the commits that fix the advisory exist"
+          "when": "once the commits that fix the advisory exist; the person records them for a report from outside or of an unknown writer"
         }
       ]
     }

@@ -56,6 +56,41 @@ func closingDraft(verdict, reason, existsWithout, cannotHelp string) string {
 	return ""
 }
 
+// closingFixed is the boilerplate of text: what closingDraft writes around the
+// variable parts, where text is still exactly the draft composed for advisory
+// a from what the store holds. An edited draft has none, so all of it is
+// scanned.
+func closingFixed(a Advisory, text string) []span {
+	if a.Verdict == nil || a.Reason == nil {
+		return nil
+	}
+	const slot = "\x00"
+	parts := strings.Split(closingDraft(*a.Verdict, slot, slot, slot), slot)
+	first, last := parts[0], parts[len(parts)-1]
+	if len(parts) < 2 || len(text) < len(first)+len(last) || !strings.HasPrefix(text, first) || !strings.HasSuffix(text, last) {
+		return nil
+	}
+	fixed := []span{{start: 0, end: len(first)}, {start: len(text) - len(last), end: len(text)}}
+	body := text[len(first) : len(text)-len(last)]
+	if len(parts) == 2 {
+		why := *a.Reason
+		if *a.Verdict == VerdictPublicTrack {
+			why = strings.TrimSpace(strings.TrimPrefix(why, publicTrackPrefix))
+		}
+		if body != why {
+			return nil
+		}
+		return fixed
+	}
+	mid := parts[1]
+	for i := 0; i+len(mid) <= len(body); i++ {
+		if strings.HasPrefix(body[i:], mid) && notAbcdsReason(body[:i], body[i+len(mid):]) == *a.Reason {
+			return append(fixed, span{start: len(first) + i, end: len(first) + i + len(mid)})
+		}
+	}
+	return nil
+}
+
 // closingText is the text close shows and posts for advisory a: its draft,
 // read back through readDraft. A public-track verdict recorded before triage
 // drafted one for it has none, so its text is drafted here from the reason
@@ -70,7 +105,7 @@ func (s Store) closingText(a Advisory) (string, error) {
 			}
 			if why == "" {
 				return "", refuse("there is no closing draft for this advisory, and the store keeps no reason to draft one from",
-					"record its verdict again with `abcd embargo triage` to draft one")
+					"whoever gave the verdict records it again with `abcd embargo triage`, which drafts one")
 			}
 			return closingDraft(VerdictPublicTrack, why, "", ""), nil
 		}
@@ -133,20 +168,20 @@ func (s Store) readDraft(ghsa string) (string, error) {
 	p := s.draftPath(ghsa)
 	fi, err := os.Lstat(p)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", refuse("there is no closing draft for this advisory", "record its verdict again with `abcd embargo triage` to draft one")
+		return "", refuse("there is no closing draft for this advisory", "whoever gave the verdict records it again with `abcd embargo triage`, which drafts one")
 	}
 	if err != nil || !fi.Mode().IsRegular() || fsutil.CallersAlone(p, fi) != nil {
-		return "", refuse("the closing draft is not a regular file this account alone can write", "record its verdict again with `abcd embargo triage` to redraft it")
+		return "", refuse("the closing draft is not a regular file this account alone can write", "whoever gave the verdict records it again with `abcd embargo triage`, which drafts it afresh")
 	}
 	if err := untracked(s.Root, DraftDirRel+"/"+ghsa+".md", "the closing draft"); err != nil {
 		return "", err
 	}
 	data, err := fsutil.ReadGuarded(p, maxDraftBytes)
 	if err != nil {
-		return "", refuse("the closing draft could not be read within its size limit", "record its verdict again with `abcd embargo triage` to redraft it")
+		return "", refuse("the closing draft could not be read within its size limit", "whoever gave the verdict records it again with `abcd embargo triage`, which drafts it afresh")
 	}
 	if strings.TrimSpace(string(data)) == "" {
-		return "", refuse("the closing draft is empty", "record its verdict again with `abcd embargo triage` to redraft it")
+		return "", refuse("the closing draft is empty", "whoever gave the verdict records it again with `abcd embargo triage`, which drafts it afresh")
 	}
 	return string(data), nil
 }

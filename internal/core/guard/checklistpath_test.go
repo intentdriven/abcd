@@ -5,14 +5,19 @@ import (
 	"testing"
 )
 
-// TestChecklistStorePathNamesTheTwoFilesTheVerbsWrite is spc-2610230805429429
-// step 5: the host's own file tools are refused the checklist and its last good
-// copy in any working copy's local tier, whatever case the volume folds and
-// however the path is spelled, and nothing else is caught: a file of that name
-// outside the tier, the tier's other files, and the shared working tier.
-func TestChecklistStorePathNamesTheTwoFilesTheVerbsWrite(t *testing.T) {
+// TestChecklistStorePathNamesTheFilesTheVerbsWrite is spc-2610230805429429
+// step 5: the host's own file tools are refused the checklist, its last good
+// copy and the record of untold entries in any working copy's local tier,
+// whatever case the volume folds and however the path is spelled, and nothing
+// else is caught: a file of that name outside the tier, the tier's other files,
+// and the shared working tier.
+func TestChecklistStorePathNamesTheFilesTheVerbsWrite(t *testing.T) {
 	for p, want := range map[string]bool{
+		"/home/x/repo/.abcd/.work.local/checklist.untold.json":            true,
+		"/home/x/repo/.abcd/.work.local/Checklist.Untold.JSON":            true,
+		"/home/x/repo/.abcd/work/checklist.untold.json":                   false,
 		"/home/x/repo/.abcd/.work.local/checklist.json":                   true,
+		"/home/x/repo/.abcd/.work.local/checklist.live.json":              true,
 		"/home/x/repo/.abcd/.work.local/checklist.last-good.json":         true,
 		"/home/x/repo/sub/../.abcd/.work.local/checklist.json":            true,
 		"/home/x/repo/.abcd/.work.local/./checklist.json":                 true,
@@ -37,7 +42,7 @@ func TestChecklistStorePathNamesTheTwoFilesTheVerbsWrite(t *testing.T) {
 // verbs' alone and what to run instead, so a refused session moves on.
 func TestChecklistStoreRefusalNamesTheVerbs(t *testing.T) {
 	r := ChecklistStoreRefusal()
-	for _, want := range []string{"checklist.json", "abcd checklist add", "abcd checklist set", "secret"} {
+	for _, want := range []string{"checklist.live.json", "checklist.untold.json", "abcd checklist add", "abcd checklist set", "secret"} {
 		if !strings.Contains(r, want) {
 			t.Errorf("the refusal must say %q; got %q", want, r)
 		}

@@ -1,13 +1,42 @@
 package checklist_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/checklist"
 )
+
+// endingScan is a scanner augmenter whose run ends the caller's context.
+type endingScan func()
+
+func (endingScan) Available() error { return nil }
+
+func (s endingScan) Scan(string, string) []scanner.Finding {
+	s()
+	return nil
+}
+
+// TestAReadTheTimeRanOutOnIsAnUnreadList: the time given ends after git has
+// answered and while the files are being read, so a list is there and was not
+// read.
+func TestAReadTheTimeRanOutOnIsAnUnreadList(t *testing.T) {
+	root := unmoved(t, sample())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	t.Cleanup(scanner.SetDefaultAugmenter(func(string) scanner.Augmenter { return endingScan(cancel) }))
+	got := checklist.ReadContext(ctx, root)
+	if got.Source != checklist.FromNothing || !strings.Contains(got.Reason, "ran out before it was read") {
+		t.Fatalf("a read cut off = %s %q", got.Source, got.Reason)
+	}
+	if !got.Unread {
+		t.Errorf("a read cut off is not marked unread: %+v", got)
+	}
+}
 
 // TestReadMarksACheckoutOrGitThatGaveNothing: where the checkout cannot be
 // opened, or git cannot say whether the files are tracked, the list is unread.

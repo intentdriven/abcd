@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -66,10 +68,13 @@ var sessionStartBudget = time.Minute
 // the model, beside the same text as the additional context.
 func emitSessionStart(ctx context.Context, cmd *cobra.Command, composed, person, cwd string) {
 	budget := checklistRenderBudget - len(composed) - len(person)
-	text := composed + sessionStartChecklist(ctx, cmd.ErrOrStderr(), cwd, budget)
+	part, told := sessionStartChecklist(ctx, cmd.ErrOrStderr(), cwd, budget)
+	text := composed + part
 	if person == "" {
 		if text != "" {
-			io.WriteString(cmd.OutOrStdout(), text)
+			if _, err := io.WriteString(cmd.OutOrStdout(), text); err == nil {
+				told()
+			}
 		}
 		return
 	}
@@ -82,6 +87,9 @@ func emitSessionStart(ctx context.Context, cmd *cobra.Command, composed, person,
 	})
 	if err == nil {
 		_, err = io.Copy(cmd.OutOrStdout(), &b)
+	}
+	if err == nil {
+		told()
 	}
 	if err != nil {
 		diagnosticLine(cmd.ErrOrStderr(), "abcd: the session-start output was not written (%s)", err.Error())
@@ -119,28 +127,41 @@ var sessionStartCopiesLine = func(ctx context.Context, cwd string) (line string)
 	return copies.StartLine(inv, heldRelease(inv), time.Now())
 }
 
+// protectList is the session start's move of a list left in the open, held as
+// a var so a test can stand in a move that could not be reversed.
+var protectList = checklist.Protect
+
 // sessionStartChecklist is the checklist's render for the managed checkout at
 // cwd within budget bytes: nothing outside a managed checkout, nothing for a
 // working copy that has never had a checklist (the intent re-injects "a
 // session with a checklist"), and otherwise checklist.Render of what the
 // reader returns, which carries its own line when it fell back or found
-// nothing usable. It reads no network and writes nothing. Its git calls, the
-// root's lookup and the read's (the tracked check and the scanner's identity
+// nothing usable. It reads no network. It writes only where an earlier abcd
+// could still write over the list (checklist.Protect), and then says which
+// entries the files held differently. told records that, once the caller has
+// written text out; where the line is not in text, a later read says it again.
+// Its git calls, the
+// root's lookup, the move's and the read's (the tracked check and the scanner's identity
 // probe), run under the hook's deadline (ctx): a
 // deadline spent before or during them leaves the checklist out and says so on
 // stderr, so a checklist git did not answer for in time is never shown as one
 // git could not judge, and a spent deadline runs no git at all.
-func sessionStartChecklist(ctx context.Context, stderr io.Writer, cwd string, budget int) (text string) {
+func sessionStartChecklist(ctx context.Context, stderr io.Writer, cwd string, budget int) (text string, told func()) {
+	told = func() {}
 	// A start is never failed for the checklist: a panic in the read or the
 	// render is the line, not a crash of the hook.
 	defer func() {
 		if recover() != nil {
-			text = checklist.Render(checklist.Result{Source: checklist.FromNothing, Unread: true,
-				Reason: "No checklist to show: it could not be read at this start; `abcd checklist` says why."}, budget)
+			failed := checklist.Result{Source: checklist.FromNothing, Unread: true,
+				Reason: "No checklist to show: it could not be read at this start; `abcd checklist` says why."}
+			text, told = checklist.Render(failed, budget), func() {}
+			if reason := checklist.Unsaid(failed, text); reason != "" {
+				diagnosticLine(stderr, "abcd checklist: %s", reason)
+			}
 		}
 	}()
 	if stageActive() {
-		return ""
+		return "", told
 	}
 	// A spent deadline is named only where abcd manages the checkout, asked
 	// with no git (looksManaged): any other checkout hears nothing.
@@ -155,21 +176,88 @@ func sessionStartChecklist(ctx context.Context, stderr io.Writer, cwd string, bu
 	}
 	// A deadline already spent runs no git at all, not even the root's.
 	if spent() {
-		return ""
+		return "", told
 	}
 	root, ok := managedRootContext(ctx, cwd)
 	if !ok {
 		spent()
-		return ""
+		return "", told
 	}
-	if !checklistFilesExist(root) {
-		return ""
+	// The folder under the old name outlives the files, and the reader says
+	// what it can of a list they no longer hold.
+	old, oldErr := os.Lstat(filepath.Join(root, filepath.FromSlash(checklist.OldFileRelPath)))
+	if !checklistFilesExist(root) && (oldErr != nil || !old.IsDir()) {
+		return "", told
 	}
+	beside, err := protectList(ctx, root)
+	// A move the deadline stopped is named too: the list is still in the open.
+	if err != nil && (ctx.Err() == nil || errors.Is(err, checklist.ErrLate)) {
+		why := err.Error()
+		// A move that could not be reversed names the kept files itself. They
+		// are told once, below.
+		if kept := strings.TrimSuffix(beside.Differed(), "."); kept != "" {
+			why = strings.Replace(why, ". "+kept, "", 1)
+		}
+		diagnosticLine(stderr, "abcd checklist: the list is still where an earlier abcd can write over it (%s)",
+			fsutil.RedactHome(strings.ReplaceAll(why, root, "<checkout>")))
+	}
+	differed, leftOpen := beside, ""
+	var open *checklist.OpenError
+	if errors.As(err, &open) {
+		leftOpen = open.Sentence()
+	}
+	// What the move has to say, and what an earlier write could not, is said
+	// once, somewhere: where the context does not carry it, stderr does.
+	said := false
+	reported := open != nil && ctx.Err() == nil
+	defer func() {
+		if said {
+			return
+		}
+		rest := []string{differed.Differed()}
+		if !reported {
+			rest = append([]string{leftOpen}, rest...)
+		}
+		if line := strings.TrimSpace(strings.Join(rest, " ")); line != "" {
+			diagnosticLine(stderr, "abcd checklist: %s", line)
+		}
+	}()
 	res := checklist.ReadContext(ctx, root)
 	if spent() {
-		return ""
+		return "", told
 	}
-	return checklist.Render(res, budget)
+	res, untold := res.Apart()
+	differed = differed.And(untold)
+	// Where the start's output leaves no room for either the line on passed-over
+	// drop tips or the reason that carries it, stderr says it.
+	if res.TipsPassedOver {
+		reason := res.Reason
+		defer func() {
+			if checklist.Unsaid(res, text) == "" && !strings.Contains(text, checklist.TipsPassedOverLine) && !strings.Contains(text, reason) {
+				diagnosticLine(stderr, "abcd checklist: %s", checklist.TipsPassedOverLine)
+			}
+		}()
+	}
+	text = checklist.Render(res, budget)
+	// A list that fell back, or did not read, is never passed over in silence.
+	if reason := checklist.Unsaid(res, text); reason != "" {
+		diagnosticLine(stderr, "abcd checklist: %s", reason)
+	}
+	// Where the rest of the start's output leaves no room even to count the
+	// items, stderr says they were not shown.
+	if text == "" && len(res.Checklist.Items) > 0 {
+		diagnosticLine(stderr, "abcd checklist: none of the %d items fits this start's output; `abcd checklist` shows them", len(res.Checklist.Items))
+	}
+	line := strings.TrimSpace(leftOpen+" "+differed.Differed()) + "\n"
+	if line == "\n" {
+		return text, told
+	}
+	with, placed := checklist.RenderWith(res, budget, line)
+	if !placed {
+		return with, told
+	}
+	said = true
+	return with, func() { checklist.Told(root, differed) }
 }
 
 // recordCompaction is the PreCompact event sidecar (spc-2610230805429429

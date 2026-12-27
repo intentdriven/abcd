@@ -273,5 +273,6 @@ The Context's sentence that publishing an advisory keeps one yes from a person
 per release holds while `facilitator.mode` is not auto. Under auto a session
 gives that yes, after the checks
 [`commands/embargo.md`](../../../../commands/embargo.md) names
-(dcn-2612111025096591, dcn-2612251306097571). Who may clear a block on a release
-cut is unchanged.
+(dcn-2612111025096591, dcn-2612251306097571), and none where a check would mean
+opening a report from outside the project (adr-2612241302351648). Who may
+clear a block on a release cut is unchanged.

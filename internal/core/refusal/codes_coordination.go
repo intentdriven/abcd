@@ -248,10 +248,11 @@ func init() {
 			Code:    EmbargoNotOnAuto,
 			Summary: "a verdict recorded as the technical facilitator's needs facilitator.mode auto, and it is not",
 			Explanation: "Under facilitator.mode auto an agent records the triage verdict as the technical\n" +
-				"facilitator's (--by technical-facilitator). The mode, as the default branch's\n" +
-				"committed .abcd/config.json and the machine's settings resolve it, is not auto,\n" +
-				"so the verdict is the person's: ask them, and pass --by with their name. Nothing\n" +
-				"was written.",
+				"facilitator's (--by technical-facilitator), save on a report from outside the project,\n" +
+				"an unknown author included, which is the person's to judge in either mode. The mode,\n" +
+				"as the default branch's committed .abcd/config.json and the machine's settings\n" +
+				"resolve it, is not auto, so the verdict is the person's: ask them, and pass --by\n" +
+				"with their name. Nothing was written.",
 			Next:     NoNext,
 			RaisedBy: []string{"abcd embargo triage"},
 		},

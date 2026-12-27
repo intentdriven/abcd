@@ -578,14 +578,18 @@ func TestDecideCommandsShownElsewhereAreAccepted(t *testing.T) {
 			shown = append(shown, g.command)
 		}
 	}
+	if len(shown) == 0 {
+		t.Fatal("the drain shows no recording command")
+	}
 	quoted := regexp.MustCompile("`(abcd decide \"<[^`]+)`")
 	for _, auto := range []bool{false, true} {
-		for _, m := range quoted.FindAllStringSubmatch(autonomy.QuestionRoute(auto), -1) {
+		route := quoted.FindAllStringSubmatch(autonomy.QuestionRoute(auto), -1)
+		if len(route) == 0 {
+			t.Fatalf("the route %s shows no recording command", map[bool]string{false: "not on auto", true: "on auto"}[auto])
+		}
+		for _, m := range route {
 			shown = append(shown, m[1])
 		}
-	}
-	if len(shown) < 4 {
-		t.Fatalf("want the drain's command and the route's, got %q", shown)
 	}
 	given := quoted.FindAllStringSubmatch(string(agents), -1)
 	if len(given) == 0 {

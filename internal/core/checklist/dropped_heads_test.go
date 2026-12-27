@@ -151,7 +151,7 @@ func TestAListWithNoDropMakesNoTipsFile(t *testing.T) {
 func TestAListThatHoldsTheFieldIsMovedByTheNextWrite(t *testing.T) {
 	root := newRepo(t)
 	// What v0.19.2 leaves: the tip in the item, and no file of its own.
-	plant(t, abs(root, checklist.FileRelPath), marshal(t, droppedList(checklist.Dropped, tipA)))
+	plant(t, abs(root, checklist.OldFileRelPath), marshal(t, droppedList(checklist.Dropped, tipA)))
 	if got := tipRead(t, root); got != tipA {
 		t.Fatalf("the reader answers tip %q for a list that holds the field, want %s", got, tipA)
 	}
@@ -169,7 +169,7 @@ func TestAListThatHoldsTheFieldIsMovedByTheNextWrite(t *testing.T) {
 
 func TestATipAlreadyInTheFileIsNeverReplacedByOneFromTheList(t *testing.T) {
 	root := newRepo(t)
-	plant(t, abs(root, checklist.FileRelPath), marshal(t, droppedList(checklist.Dropped, tipB)))
+	plant(t, abs(root, checklist.OldFileRelPath), marshal(t, droppedList(checklist.Dropped, tipB)))
 	plantHeads(t, root, tipA)
 	if got := tipRead(t, root); got != tipA {
 		t.Errorf("the two disagree and the reader answers %q, want the file's %s", got, tipA)
@@ -188,7 +188,7 @@ func TestATipAlreadyInTheFileIsNeverReplacedByOneFromTheList(t *testing.T) {
 // the entry, which counts for nothing, stays through the next write.
 func TestATipWhoseItemLeftDroppedIsIgnored(t *testing.T) {
 	root := newRepo(t)
-	plant(t, abs(root, checklist.FileRelPath), marshal(t, droppedList(checklist.Done, "")))
+	plant(t, abs(root, checklist.OldFileRelPath), marshal(t, droppedList(checklist.Done, "")))
 	plantHeads(t, root, tipA)
 	if got := tipRead(t, root); got != "" {
 		t.Errorf("an item that is not dropped reads with tip %q", got)
@@ -237,10 +237,10 @@ func TestATipsFileThatFailsTheChecksRetiresNothingAndIsNeverReplaced(t *testing.
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := newRepo(t)
-			plant(t, abs(root, checklist.FileRelPath), marshal(t, droppedList(checklist.Dropped, tipB)))
+			plant(t, abs(root, checklist.OldFileRelPath), marshal(t, droppedList(checklist.Dropped, tipB)))
 			plantHeads(t, root, tipA)
 			tc.arrange(t, root)
-			file, heads := readFile(t, abs(root, checklist.FileRelPath)), readFile(t, abs(root, headsRel))
+			file, heads := readFile(t, abs(root, checklist.OldFileRelPath)), readFile(t, abs(root, headsRel))
 
 			res := checklist.Read(root)
 			if res.Source != checklist.FromFile {
@@ -260,7 +260,7 @@ func TestATipsFileThatFailsTheChecksRetiresNothingAndIsNeverReplaced(t *testing.
 			if err == nil || !strings.Contains(err.Error(), tc.why) {
 				t.Errorf("a write over it = %v, want a refusal that says %q", err, tc.why)
 			}
-			if !bytes.Equal(readFile(t, abs(root, headsRel)), heads) || !bytes.Equal(readFile(t, abs(root, checklist.FileRelPath)), file) {
+			if !bytes.Equal(readFile(t, abs(root, headsRel)), heads) || !bytes.Equal(readFile(t, abs(root, checklist.OldFileRelPath)), file) {
 				t.Error("the refused write changed a file")
 			}
 		})
@@ -310,7 +310,7 @@ func TestTheReaderPassesOverATipsFileItMustNotRead(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := newRepo(t)
-			plant(t, abs(root, checklist.FileRelPath), marshal(t, droppedList(checklist.Dropped, tipB)))
+			plant(t, abs(root, checklist.OldFileRelPath), marshal(t, droppedList(checklist.Dropped, tipB)))
 			plantHeads(t, root, tipA)
 			if got := tipRead(t, root); got != tipA {
 				t.Fatalf("before the arrangement the reader answers %q, want %s", got, tipA)
@@ -339,7 +339,7 @@ func TestATrackedTipsFileIsNotTheCheckoutsToSupply(t *testing.T) {
 	if err := os.MkdirAll(abs(root, checklist.TierRelPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	plant(t, abs(root, checklist.FileRelPath), marshal(t, droppedList(checklist.Dropped, tipB)))
+	plant(t, abs(root, checklist.OldFileRelPath), marshal(t, droppedList(checklist.Dropped, tipB)))
 	plantHeads(t, root, tipA)
 	repo.Git("add", "-f", headsRel)
 	res := checklist.Read(root)
@@ -416,7 +416,7 @@ func TestAWriterKilledBetweenTheTwoFilesNeverRetiresNorLosesByIt(t *testing.T) {
 	})
 	t.Run("on a move of the field, the tip is in both", func(t *testing.T) {
 		root := newRepo(t)
-		plant(t, abs(root, checklist.FileRelPath), marshal(t, droppedList(checklist.Dropped, tipA)))
+		plant(t, abs(root, checklist.OldFileRelPath), marshal(t, droppedList(checklist.Dropped, tipA)))
 		killedWriting(t, root, droppedList(checklist.Dropped, tipA))
 		if got := headsOnDisk(t, root)["superseded"]["feat/held"]; got != tipA {
 			t.Errorf("tips file = %q, want the field's tip written before the list lost it", got)
@@ -428,7 +428,7 @@ func TestAWriterKilledBetweenTheTwoFilesNeverRetiresNorLosesByIt(t *testing.T) {
 	t.Run("on leaving dropped, the drop keeps the tip it had", func(t *testing.T) {
 		root := newRepo(t)
 		// The list still carries the field, at another tip than the file's.
-		plant(t, abs(root, checklist.FileRelPath), marshal(t, droppedList(checklist.Dropped, tipB)))
+		plant(t, abs(root, checklist.OldFileRelPath), marshal(t, droppedList(checklist.Dropped, tipB)))
 		plantHeads(t, root, tipA)
 		killedWriting(t, root, droppedList(checklist.Working, ""))
 		if got := tipRead(t, root); got != tipA {
@@ -447,7 +447,7 @@ func TestAWriterKilledBetweenTheTwoFilesNeverRetiresNorLosesByIt(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := newRepo(t)
-			plant(t, abs(root, checklist.FileRelPath), marshal(t, droppedList(checklist.Dropped, tipB)))
+			plant(t, abs(root, checklist.OldFileRelPath), marshal(t, droppedList(checklist.Dropped, tipB)))
 			plantHeads(t, root, tipA)
 			next := droppedList(checklist.Dropped, "")
 			next.Items[0].OwnerRefs = tc.refs

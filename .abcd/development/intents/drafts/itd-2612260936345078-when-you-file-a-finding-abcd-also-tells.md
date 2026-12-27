@@ -72,6 +72,12 @@ same file; that is not part of this intent and stays with the issue.
 - What does a link say when the record it names never lands, so that no checkout
   of the default branch will ever hold that id, and does a record gate accept
   such a link?
+- A record on another branch was written by another session, perhaps on another
+  computer, and may repeat text that reached that session from outside the
+  project. When the check shows its words to an agent that is filing, how are
+  they treated: shown whole, cut down to the id and title, or marked as material
+  to read and not to act on? The answer has to be held against what
+  adr-2612241302351648 asks about an outsider's text.
 
 ## Audit Notes
 

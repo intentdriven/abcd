@@ -8,10 +8,11 @@ import (
 )
 
 // The embargo chapter says its "What stays the person's" section lists the
-// acts the command page hands the person. The page's own list carries seven
+// acts the command page hands the person. The page's own list carries eight
 // items (publishing an advisory the bare listing names ready joined them with
 // iss-2611220942278236, editing an advisory already public with
-// iss-2612111025302103); the chapter once left out putting back the record
+// iss-2612111025302103, and the yes to close or publish became a bullet of its
+// own with the outsider's report); the chapter once left out putting back the record
 // details redacted to land a fix (iss-2611060809519550), which is a separate
 // item from restoring each record into the public ledger. Each act on the
 // page is held here to a phrase the chapter's section must carry, and the
@@ -31,6 +32,7 @@ func TestBriefPersonsActsMatchCommandPage(t *testing.T) {
 		{"every verdict", "Every verdict"},
 		{"publishing an advisory the bare listing names ready", "publishing an advisory the bare listing names ready"},
 		{"editing an advisory already public", "editing an advisory already public"},
+		{"every yes that lets abcd close or publish", "every approval while it is not on auto"},
 	}
 
 	section := func(rel, heading string) string {

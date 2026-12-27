@@ -16,7 +16,7 @@ import (
 // the drop tips' file (iss-2612241552008275).
 
 // TestChecklistSaysAtTheTerminalThatTheTipsFileWasPassedOver: the list reads
-// from checklist.json, so only a line of its own tells anyone.
+// clean, so only a line of its own tells anyone.
 func TestChecklistSaysAtTheTerminalThatTheTipsFileWasPassedOver(t *testing.T) {
 	root := checklistCheckout(t)
 	mustChecklist(t, "add", "Build the verbs")
@@ -54,7 +54,7 @@ func TestChecklistUnreadableExplainsTheTipsFileApartFromTheList(t *testing.T) {
 	for _, want := range []string{
 		"If the list cannot be read",
 		"If only the drop tips",
-		"leave checklist.json and checklist.last-good.json where they are",
+		"leave the list and checklist.last-good.json where they are",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the explanation does not say %q:\n%s", want, e.Explanation)
@@ -121,7 +121,7 @@ func TestChecklistWriteNamesTheTipsFileGitTracks(t *testing.T) {
 	if code != 2 {
 		t.Fatalf("add over a tracked tips file: exit %d\n%s", code, errOut)
 	}
-	if want := "git rm --cached " + rel; !strings.Contains(errOut, want) {
+	if want := "git rm --cached -r -f -- ':(top,literal)" + rel + "'"; !strings.Contains(errOut, want) {
 		t.Errorf("the refusal does not say %q:\n%s", want, errOut)
 	}
 }
@@ -140,5 +140,33 @@ func TestChecklistSetAnswersTheCommitsTheFileHolds(t *testing.T) {
 	show := decodeJSON[checklistItemOutput](t, mustChecklist(t, "show", "superseded", "--json")).Item.DroppedHeads
 	if len(show) != 1 || !maps.Equal(set, show) {
 		t.Errorf("set answered %v and show gives %v", set, show)
+	}
+}
+
+// TestASessionStartSaysTheTipsFileWasPassedOverWhateverElseFits: at every size
+// of the checklist's part, the sentence is in the context or on stderr.
+func TestASessionStartSaysTheTipsFileWasPassedOverWhateverElseFits(t *testing.T) {
+	const inReason = "so no tip holds, one the list itself carries included."
+	for name, lay := range map[string]func(t *testing.T) string{
+		"one clean list": func(t *testing.T) string {
+			root := checklistCheckout(t)
+			mustChecklist(t, "add", "Build the verbs")
+			return root
+		},
+		"two lists and a move not made": func(t *testing.T) string { return differing(t, 8, 8) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := lay(t)
+			if err := os.WriteFile(checklistPath(root, ".abcd/.work.local/checklist.dropped-heads.json"), []byte("{"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			full, _ := startPart(root, 1<<20)
+			for budget := 0; budget <= len(full)+10; budget += 7 {
+				text, errs := startPart(root, budget)
+				if !strings.Contains(text, inReason) && !strings.Contains(text+errs, checklist.TipsPassedOverLine) {
+					t.Fatalf("within %d bytes nothing says the drop tips were passed over\ncontext: %q\nstderr: %q", budget, text, errs)
+				}
+			}
+		})
 	}
 }
