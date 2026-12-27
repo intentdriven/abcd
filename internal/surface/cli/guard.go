@@ -99,8 +99,6 @@ func newGuardCommand(asJSON *bool) *cobra.Command {
 			"A parameter expansion (`$VAR`, `${VAR:-git}`) is read by the same rule,\n" +
 			"as the program's name, as a flag (`--$VAR`) and in a string handed to a\n" +
 			"shell, and a value the line assigns before it uses it is read in place.\n" +
-			"A project's own wrapper runs, and a script that spells out a dangerous\n" +
-			"command is still refused.\n" +
 			"Text beside one in the same word is also read as bash\n" +
 			"leaves it when the output is empty. One nested more than eight\n" +
 			"double-quoted substitutions deep, holding a case command, or more than\n" +
@@ -135,6 +133,10 @@ func newGuardCommand(asJSON *bool) *cobra.Command {
 			"`$(( … ))` is an expression, not commands. A shell reading\n" +
 			"its script from a pipe, a here-document, a here-string, the stdin device\n" +
 			"or a process substitution is blocked, and so is a line over 64 KiB.\n" +
+			"A shell script that a command runs is read and judged as well: a project's\n" +
+			"own wrapper runs, and a script that spells out a dangerous command is still\n" +
+			"refused. Some harmless wrappers may yet be turned away, one handing a\n" +
+			"here-string to `read` to set its variables among them.\n" +
 			"An unquoted brace group IS\n" +
 			"expanded as bash expands it, and one past 4096 words is blocked. What an\n" +
 			"allow still does not see is a hazard that never reaches command position at\n" +

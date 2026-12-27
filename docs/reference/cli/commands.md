@@ -1250,8 +1250,8 @@ knows the list as checklist.json beside it, where a folder keeps it from
 writing over the list; a list such a release wrote there is read too.
 
 Bare `abcd checklist` counts the items by state and names the few whose next
-look has passed or that have been working longest; --list lists every item,
-its id, state and title, --state <state> those in one state, and `show <id>`
+look has passed or that have been working longest; --list lists every item
+by id and state, --state <state> the ids in one state, and `show <id>`
 every field of one. None of them writes anything.
 The reader validates and scans the file; one that fails is passed over for the
 last copy a checked write produced, and the first line says why. `add`, `set`
@@ -1270,7 +1270,7 @@ the writer. No verb makes a network request.
 **Flags:**
 
 ```
-      --list[=true|false]   list every item, its id, state and title, one row each; writes nothing
+      --list[=true|false]   list every item by id and state, one row each; writes nothing
       --state string        list only the items in one state: working | waiting | done | dropped
 ```
 
@@ -2250,12 +2250,14 @@ last, a quiet of more than fifteen minutes starting the time afresh
 hands the lane back as stuck, releases its reservation with a tombstone marking it
 stuck, and takes up the next issue. At a lane's preflight every refusal counts as
 the same way, whatever it says: a preflight that failed, one that was not run, and a
-check after one that passed. A refusal that cannot change (the issue
+check after one that passed. Where a drive's preflight fails on a short disk, the drive
+waits for room instead of counting it, until make itself has failed twice running on
+that head, or a fourth such ending comes in a row. A refusal that cannot change (the issue
 finished at the lane's base or on origin's default branch, the reservation now
 another person's, the sync's merge conflicting in a file not declared generated)
-hands it back at once; the wait for a preflight receipt, an outage's wait, a land
-fence that cannot read origin and a release being cut that holds merges are never
-counted, and a
+hands it back at once; the wait for a preflight receipt, an outage's wait, a drive's
+wait for free disk space, a land fence that cannot read origin and a release being cut
+that holds merges are never counted, and a
 step that succeeds as the move hands the lane back keeps it. `abcd implement step
 --run <run-id> --discard <lane-id>` removes a stuck lane's worktree and branch, closes
 its pull request and ends its run. Every move
@@ -3211,8 +3213,6 @@ gives IFS a value other than blanks holds every such word.
 A parameter expansion (`$VAR`, `${VAR:-git}`) is read by the same rule,
 as the program's name, as a flag (`--$VAR`) and in a string handed to a
 shell, and a value the line assigns before it uses it is read in place.
-A project's own wrapper runs, and a script that spells out a dangerous
-command is still refused.
 Text beside one in the same word is also read as bash
 leaves it when the output is empty. One nested more than eight
 double-quoted substitutions deep, holding a case command, or more than
@@ -3247,6 +3247,10 @@ the line, runs `functions -c` or `-M`, defines several names with one
 `$(( … ))` is an expression, not commands. A shell reading
 its script from a pipe, a here-document, a here-string, the stdin device
 or a process substitution is blocked, and so is a line over 64 KiB.
+A shell script that a command runs is read and judged as well: a project's
+own wrapper runs, and a script that spells out a dangerous command is still
+refused. Some harmless wrappers may yet be turned away, one handing a
+here-string to `read` to set its variables among them.
 An unquoted brace group IS
 expanded as bash expands it, and one past 4096 words is blocked. What an
 allow still does not see is a hazard that never reaches command position at
@@ -4244,9 +4248,9 @@ that renew its reservations, and `go env GOCACHE` or `GOFLAGS`, told by its
 arguments. A records-only
 preflight, `preflight` its make's only goal, is told by the
 `make preflight-records` directly beneath it, and a waiter whose only command it
-is counts at no gate of whole runs either. The waiting line says which of the
-waiters ahead are queued and which run their command. A waiter ahead of yours
-still delays
+is counts at no gate of whole runs either. At the gate of whole runs alone, the
+waiting line sorts the waiters ahead into those queued and those running their
+command. A waiter ahead of yours still delays
 yours until it opens or reaches its own --timeout, whatever account it runs
 under and whatever its own account's wait limit is, with one exception: a
 waiter ahead with a higher pid, as after the process ids wrap, may run an abcd
@@ -6503,10 +6507,10 @@ its full object name (**SHIP** <full name>, or a Head: <full name> line directly
 under the heading), it writes the head's review receipt in
 .abcd/.work.local/review-receipts/ when every verdict passes the stop rule
 (SHIP or APPROVE: no critical or major finding). A return that does not pass is
-refused naming it, exit 2, and nothing is written. It takes no --no-push or
---no-enqueue. A receipt recorded before a verdict named its head does not count at
-the merge gate or as a delta's base: its returns are not kept, so it cannot be read
-again, and the head records its pair again.
+refused naming it, exit 2, and nothing is written. It takes no --no-push,
+--no-enqueue or --ignore-checks. A receipt recorded before a verdict named its
+head does not count at the merge gate or as a delta's base: its returns are not
+kept, so it cannot be read again, and the head records its pair again.
 
 --record-review also writes the round to the review fact sheet, kept under your
 abcd home and never committed; a sheet that cannot be written does not stop the
@@ -6546,8 +6550,10 @@ brief: the Reviewed head line naming it in full, a place for the findings, the
 ### Verdict heading and the verdict line naming it in full, its word left to the
 reviewer. With --rests-on <base> the first line is the delta's, Reviewed delta:
 <base>..<head>. It is built from the rule --record-review reads a return by, so a
-brief filled in with a passing verdict is recorded. A delta's is refused, in the
-recording's words, where the delta does not stand as recording it would judge
+brief filled in with a passing verdict reads as passing. Recording can still
+refuse for another reason, as it turns down a delta where a full pair is already
+on record for the head. A delta's brief is refused, in the recording's words,
+where the delta does not stand as recording it would judge
 it: the base's full pair, the paths and what the change does to each file. It
 writes and lands nothing, and takes no --no-push, --no-enqueue,
 --ignore-checks, --approve, --record-review, --record-round or recording flag;
@@ -6616,12 +6622,14 @@ a demanding review that ends in a ### Verdict section naming the head.
 A file larger than 200 KB, or marked linguist-generated in the base commit's .gitattributes, goes
 as excerpts: its changed stretches and their neighbouring lines. A request stops at 900000 bytes:
 to get under that, further files are excerpted from the biggest down, and where no excerpting is
-enough the command exits 2 having sent nothing. Text the diff already carries line for line is not
-printed again. Excerpted files, a moved one among them, are listed in the input and in the return's header.
+enough the command exits 2 having sent nothing. A file that has to be cut, where the diff already
+shows all of it, is only named, not printed again. Excerpted files are listed in the input and in
+the return's header, a moved one only where it was excerpted itself.
 The checks still read each from end to end, and a secret on a line left out ends the review, exit 1.
 A file that changed while the diff shows none of its lines goes whole.
-Before anything leaves the machine the secret scanner abcd capture uses reads both versions of each
-touched file, the commit messages, the diff and the request. A private key is never masked and sent:
+Before anything leaves the machine the secret scanner abcd capture uses reads each touched file as
+it now stands, and as it stood before wherever the diff quotes any of it, with the commit messages,
+the diff and the request. A private key is never masked and sent:
 where the scanner finds one anywhere in those, the command exits 1 without calling the provider, and
 an opening marker written on its own in prose or code counts as one. The message says where to look
 and quotes nothing found there; such a branch needs a reviewer that runs locally. With no
