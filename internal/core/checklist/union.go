@@ -138,8 +138,8 @@ func sameBesidesCommits(a, b Item) bool {
 // whichever was written later: the drop tips' file is keyed by id, and what it
 // holds was recorded for that list's work.
 //
-// An id it makes up that a secret pattern matches, as a longer id can where
-// neither file's own does, gives way to one built on spareWord.
+// A second id built here can be caught by a secret pattern although neither
+// source id is; it is then built on spareWord instead.
 func merge(l lists) merged {
 	m := mergeOnce(l, nil)
 	barred := map[string]bool{}

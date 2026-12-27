@@ -10,8 +10,8 @@ import (
 	"github.com/intentdriven/abcd/internal/core/checklist"
 )
 
-// join_refused_test.go — no write and no move puts a list the reader refuses at
-// a list's names, the join of two files among them.
+// join_refused_test.go — whatever a write or a move saves under a list's names,
+// a later read accepts, a join of two files included.
 
 // patterned is a repository scanner config with one hard-fail pattern.
 func patterned(t *testing.T, root, expr string) {
@@ -69,8 +69,8 @@ func TestAMadeUpIDThatMatchesASecretPatternGivesWay(t *testing.T) {
 	}
 }
 
-// refusedJoin checks what a join no write may save leaves: every file as it
-// was, the entries still shown, and a refusal that says what clears it.
+// refusedJoin checks what an unsaveable join leaves behind: each file
+// untouched, both entries on show, and a message naming the way out.
 func refusedJoin(t *testing.T, root, clears string) {
 	t.Helper()
 	files := func() map[string]string {
@@ -95,7 +95,7 @@ func refusedJoin(t *testing.T, root, clears string) {
 	}
 	err := addEntry(root, "added")
 	if err == nil || checklist.Wrote(err) || !strings.Contains(err.Error(), clears) {
-		t.Fatalf("the write is not refused saying what clears it: %v", err)
+		t.Fatalf("the write gave no refusal naming the way out: %v", err)
 	}
 	same("the write")
 }

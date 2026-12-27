@@ -280,8 +280,8 @@ func forgeStateWord(state string) string {
 // not see (scanOutbound), or anything in deny (closingDenySet): another
 // advisory still under embargo, since the reporter of one advisory must not
 // learn of another, the store's location on this machine, or a private
-// record id the store holds. A match of deny that lies wholly within one of
-// fixed, abcd's own words (closingFixed), refuses nothing. The refusal names
+// record id the store holds. A match of deny wholly inside one of the
+// fixed passages (closingFixed) is passed over. The refusal names
 // the kind and the line, never the match.
 func scanClosingText(checkout, text string, fixed []span, deny denySet) error {
 	f, err := scanOutbound(checkout, "the closing text", text, false)

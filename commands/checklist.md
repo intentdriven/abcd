@@ -55,10 +55,11 @@ move away. Two titles under one id are two entries: where
 `checklist.live.json` is one of the two, its entry keeps the id, and the other
 goes under the id with `-2`, or the next number that none of the files uses;
 where an earlier release has changed that second entry since, it is listed once
-more rather than left out. Where such an id would match a secret pattern, it is
-built on `listed-again` instead. Where the files, made one, would still be a
-list the reader refuses, neither a write nor a session start saves it: each file
-stays, the entries are shown, and the refusal says what clears it. A title only
+more rather than left out. Should a secret pattern catch an id made that way,
+`listed-again` takes its place as the stem. Where joining the files would give
+something no later read accepts, the join is saved by neither a write nor a
+session start: the files are left as they are and their entries shown, with a
+note of what to do. A title only
 the last good copy holds under an id the list uses for another is
 not merged in; the copy is kept beside and named. So is a copy whose own
 `updated_at` is later than the list's, under the new name or the old, and which

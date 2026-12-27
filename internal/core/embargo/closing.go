@@ -56,10 +56,10 @@ func closingDraft(verdict, reason, existsWithout, cannotHelp string) string {
 	return ""
 }
 
-// closingFixed is the parts of text that are abcd's own words alone: what
-// closingDraft writes around what varies, where text is the draft abcd
-// composes from the verdict and the reason the store keeps for advisory a. A
-// draft changed by hand has none, so it is held whole.
+// closingFixed is the boilerplate of text: what closingDraft writes around the
+// variable parts, where text is still exactly the draft composed for advisory
+// a from what the store holds. An edited draft has none, so all of it is
+// scanned.
 func closingFixed(a Advisory, text string) []span {
 	if a.Verdict == nil || a.Reason == nil {
 		return nil

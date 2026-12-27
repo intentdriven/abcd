@@ -263,11 +263,11 @@ name the private-names layer bans, another advisory still under embargo
 embargo store's location on this machine (absolute, home-relative or its
 worktree-store form), or any private record id the store holds, this
 advisory's own included; the refusal names the kind and the line, never the
-match. In a draft nobody changed by hand, abcd's own fixed words around what
-varies are not read as another advisory. The remedy belongs to
-whoever gave the verdict: they record it again in words that do not carry what
-was found. Where a person gave it, change neither their verdict nor their
-reason: tell them what was found, or queue that step while they are away
+match. In an unedited draft, the sentences abcd itself writes
+around the variable parts are never taken for a mention of another advisory.
+The remedy is for the verdict's author, who records it again, leaving
+out what was found. A verdict and reason that came from a person are not yours
+to change: report the finding to them, or queue that step while they are away
 (`Only you: other-reserved, commands/embargo.md keeps your verdict yours`).
 
 **Approval, one per act.** Who passes `--approve <digest>` depends on

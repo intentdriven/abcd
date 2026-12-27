@@ -155,9 +155,9 @@ func (e *SecretError) Error() string {
 	return fmt.Sprintf("checklist: %s matches the secret pattern %s; nothing was written, and the match is not repeated here", e.Field, e.Kind)
 }
 
-// JoinError is the refusal where the files that read make, joined, a list the
-// reader would refuse. Nothing is saved: each file stays, and a read shows what
-// they hold.
+// JoinError is the refusal where joining what was read would give something no
+// later read accepts. Nothing is saved: each file stays and its entries are
+// still shown.
 type JoinError struct{ Cause error }
 
 // joinClears is what a person does about a JoinError.
@@ -312,8 +312,8 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 		// A file put back since it was set aside is not named as set aside.
 		now := beside.onlyThere(root)
 		aside := kept != "" && !gone(root, kept)
-		// Something did change, so no refusal goes on to say that nothing was
-		// written. It is said before err is wrapped, which fixes its words.
+		// Something did change, so no refusal goes on to claim an untouched
+		// disk. This comes before err is wrapped, which fixes its words.
 		var moved *changedError
 		if errors.As(err, &moved) {
 			switch {
@@ -875,10 +875,10 @@ func isSecret(f scanner.Finding) bool {
 	return (f.Severity == scanner.SeverityHardFail || scanner.IsTokenKind(f.Kind)) && !scanner.IsIdentityKind(f.Kind)
 }
 
-// listBytes is the one way a list is made into the bytes a write, or a move,
-// puts at a list's names. It refuses a list the reader would refuse: one that
-// fails the schema, one the secret scan matches or cannot check, and one of
-// more bytes than the reader takes.
+// listBytes is the one way a list becomes the bytes a write, or a move, puts
+// under a list's names. It turns down whatever a later read would not accept: a
+// schema failure, a match of the secret scan or a scan that cannot run, and
+// more bytes than a read takes.
 func listBytes(sc *scanner.Scanner, c Checklist) ([]byte, error) {
 	if err := c.Validate(); err != nil {
 		return nil, err

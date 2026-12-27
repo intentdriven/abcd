@@ -7,11 +7,11 @@ import (
 	"testing"
 )
 
-// verdict_kept_test.go — no refusal leads a reader to replace a verdict another
-// gave, and abcd's own words in a closing text refuse no close.
+// verdict_kept_test.go — a refusal asks no session to overrule what somebody
+// else decided, and the boilerplate of a closing text is no reason to stop it.
 
-// wantLeftToItsGiver checks that a refusal leaves a recorded verdict to
-// whoever gave it.
+// wantLeftToItsGiver checks that a refusal keeps the recorded verdict with
+// its author.
 func wantLeftToItsGiver(t *testing.T, err error) {
 	t.Helper()
 	var r *RefusalError
@@ -105,7 +105,7 @@ func TestAbcdsOwnWordsRefuseNoClose(t *testing.T) {
 			}
 			mustRefuse(t, show(t, tc.spanning, ""), "another advisory still under embargo")
 			mustRefuse(t, show(t, "zebra crossing is the", ""), "another advisory still under embargo")
-			// A draft changed by hand is held whole.
+			// An edited draft is scanned in full.
 			mustRefuse(t, show(t, tc.fixed, "one more line\n"), "another advisory still under embargo")
 		})
 	}

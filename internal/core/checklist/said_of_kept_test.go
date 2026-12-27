@@ -45,7 +45,7 @@ func TestARefusalThatNamesACopyItMadeSaysNothingElse(t *testing.T) {
 	}
 }
 
-// The same of a move taken back only in part.
+// So too where a move cannot be wholly reversed.
 func TestAMoveTakenBackInPartDoesNotSayNothingWasWritten(t *testing.T) {
 	root := unmoved(t, listAt("10", open("first", "First")))
 	savedBeforeTheList(t, root)
@@ -58,8 +58,8 @@ func TestAMoveTakenBackInPartDoesNotSayNothingWasWritten(t *testing.T) {
 	}
 }
 
-// A move taken back in part does not report an earlier taken file the list
-// held all of as holding more, and the file stays on record to be judged.
+// Where a reversal stops short, an earlier taken file with nothing the list
+// lacks draws no notice and stays pending on the record.
 func TestAMoveTakenBackInPartLeavesAHeldTakenFileToGo(t *testing.T) {
 	root := unmoved(t, listAt("10", open("first", "First")))
 	killedAt(t, root, checklist.DropTakenStepForTest)
@@ -109,7 +109,7 @@ func TestAReadThatMissedTheOldNameLooksAgain(t *testing.T) {
 	}))
 	res := checklist.Read(root)
 	if res.Source != checklist.FromFile {
-		t.Fatalf("the list there during the read is not shown: %s", res.Reason)
+		t.Fatalf("the list present at the second look is not shown: %s", res.Reason)
 	}
 	wantTitles(t, "the read", res.Checklist, map[string]string{"first": "First"})
 }
