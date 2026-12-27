@@ -76,7 +76,8 @@ func unchanged(a, b fs.FileInfo) bool {
 
 // look is the last look at rel. Nothing there is nil and no error, since no
 // change takes anything from a free name. Anything w does not allow was not
-// put there by this write nor judged by it, and is changedError. data is what
+// put there by this write nor judged by it, and is changedError; where the look
+// or the read did not go through, that error says so (unlookedAt). data is what
 // a w that reads the file found.
 func look(root *os.Root, rel string, w want) (data []byte, fi fs.FileInfo, err error) {
 	data, fi, err = lookAt(root, rel, w)
@@ -93,13 +94,18 @@ func look(root *os.Root, rel string, w want) (data []byte, fi fs.FileInfo, err e
 
 // lookAt is look's answer about rel itself.
 func lookAt(root *os.Root, rel string, w want) (data []byte, fi fs.FileInfo, err error) {
-	fi, err = root.Lstat(rel)
+	fi, err = lookKept(root, rel)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, nil, nil
 	case err != nil:
+		return nil, nil, unlookedAt(rel)
 	case w.holds != nil:
-		if data, why := readKept(root, rel); why == "" && w.holds(data) {
+		data, why := readKept(root, rel)
+		if failedRead(why) {
+			return nil, nil, unlookedAt(rel)
+		}
+		if why == "" && w.holds(data) {
 			return data, fi, nil
 		}
 	case w.file != nil:
@@ -120,10 +126,49 @@ func lookAt(root *os.Root, rel string, w want) (data []byte, fi fs.FileInfo, err
 
 func changedAt(rel string) error { return &changedError{file: path.Base(rel)} }
 
+// unlookedAt is changedAt's counterpart for a look or a read that did not go
+// through: nothing is known of what is at rel, so nothing is said of it.
+func unlookedAt(rel string) error { return &changedError{file: path.Base(rel), unlooked: true} }
+
+// isUnlooked says err is of a look or a read that did not go through.
+func isUnlooked(err error) bool {
+	var changed *changedError
+	return errors.As(err, &changed) && changed.unlooked
+}
+
+// failedRead says why, a clause of readKept's, is of a read that did not go
+// through, not of what the file holds.
+func failedRead(why string) bool {
+	return why == clauseUnread || why == clauseSwapped || why == clauseDenied
+}
+
+// stillOne says the two names hold one file.
+func stillOne(root *os.Root, a, b string) error {
+	var found [2]fs.FileInfo
+	for i, rel := range []string{a, b} {
+		fi, err := lookKept(root, rel)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return changedAt(rel)
+		case err != nil:
+			return unlookedAt(rel)
+		}
+		found[i] = fi
+	}
+	if !os.SameFile(found[0], found[1]) {
+		return changedAt(a)
+	}
+	return nil
+}
+
 // holds says each of files still reads as these bytes.
 func holds(root *os.Root, files ...redundant) error {
 	for _, f := range files {
-		if data, why := readKept(root, f.rel); why != "" || !bytes.Equal(data, f.data) {
+		data, why := readKept(root, f.rel)
+		if failedRead(why) {
+			return unlookedAt(f.rel)
+		}
+		if why != "" || !bytes.Equal(data, f.data) {
 			return changedAt(f.rel)
 		}
 	}
@@ -146,25 +191,31 @@ func (e *madeFromError) Error() string {
 func (e *madeFromError) Is(target error) bool { return target == errStays }
 
 // madeFrom is the condition for taking off list what a write put there: every
-// list the write read is still held somewhere else, as it was read. back is
-// what the way back puts at list, nil where it puts nothing; places are where
-// else than at the read names a list may be held.
-func madeFrom(root *os.Root, list string, read []source, back []byte, places ...string) func() error {
-	for _, s := range read {
-		places = append(places, s.rel)
-	}
+// list the write read is still, as it was read, in one of the three files a
+// read takes entries from. A kept copy is none of them. back is what the way
+// back puts at list, nil where it puts nothing.
+func madeFrom(root *os.Root, list string, read []source, back []byte) func() error {
 	return func() error {
 		for _, s := range read {
 			if !s.read() || s.rel == list || back != nil && listIs(s.list)(back) {
 				continue
 			}
-			if !slices.ContainsFunc(places, func(at string) bool {
-				if at == "" || at == list {
+			var failed error
+			found := slices.ContainsFunc([]string{OldFileRelPath, FileRelPath, LastGoodRelPath}, func(at string) bool {
+				if at == list {
 					return false
 				}
 				_, fi, err := look(root, at, listing(s.list))
+				if isUnlooked(err) {
+					failed = err
+				}
 				return err == nil && fi != nil
-			}) {
+			})
+			switch {
+			case found:
+			case failed != nil:
+				return failed
+			default:
 				return &madeFromError{path.Base(list), path.Base(s.rel)}
 			}
 		}
@@ -188,10 +239,21 @@ func withCommits(read []source) []source {
 func somewhere(root *os.Root, data []byte, taken string) func(string) func() error {
 	return func(copy string) func() error {
 		return func() error {
+			var failed error
 			for _, rel := range []string{FileRelPath, LastGoodRelPath, OldFileRelPath, DroppedHeadsRelPath, taken} {
-				if rel != "" && holds(root, redundant{rel: rel, data: data}) == nil {
+				if rel == "" {
+					continue
+				}
+				err := holds(root, redundant{rel: rel, data: data})
+				if err == nil {
 					return nil
 				}
+				if isUnlooked(err) {
+					failed = err
+				}
+			}
+			if failed != nil {
+				return failed
 			}
 			return changedAt(copy)
 		}
@@ -238,14 +300,23 @@ func mkdir(root *os.Root, at, rel string) error {
 // stand in a volume that has no hard links.
 var linkIn = (*os.Root).Link
 
+// mustBe says there is a file at rel and it is as w says.
+func mustBe(root *os.Root, rel string, w want) error {
+	_, fi, err := look(root, rel, w)
+	if err == nil && fi == nil {
+		return changedAt(rel)
+	}
+	return err
+}
+
 // link gives the file at from, which must be as w says, the second name to. It
 // refuses a name already there.
 func link(root *os.Root, at, from, to string, w want) error {
 	if err := step(root.Name(), at); err != nil {
 		return err
 	}
-	if _, fi, err := look(root, from, w); err != nil || fi == nil {
-		return changedAt(from)
+	if err := mustBe(root, from, w); err != nil {
+		return err
 	}
 	return linkIn(root, from, to)
 }
@@ -256,8 +327,8 @@ func rename(root *os.Root, at, from, to string, w, over want) error {
 	if err := step(root.Name(), at); err != nil {
 		return err
 	}
-	if _, fi, err := look(root, from, w); err != nil || fi == nil {
-		return changedAt(from)
+	if err := mustBe(root, from, w); err != nil {
+		return err
 	}
 	if _, _, err := look(root, to, over); err != nil {
 		return err

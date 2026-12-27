@@ -60,8 +60,8 @@ func heldStill(root *os.Root, read []source, wrote map[string][]byte) func() err
 			if !s.read() || wrote[s.rel] != nil {
 				continue
 			}
-			if _, fi, err := look(root, s.rel, asJudged(s)); err != nil || fi == nil {
-				return changedAt(s.rel)
+			if err := mustBe(root, s.rel, asJudged(s)); err != nil {
+				return err
 			}
 		}
 		return nil

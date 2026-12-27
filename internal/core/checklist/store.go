@@ -695,7 +695,7 @@ func readKept(root *os.Root, rel string) ([]byte, string) {
 // handle that is not the file the Lstat judged, or a look at a file with no
 // name left.
 func readKeptOnce(root *os.Root, rel string) (data []byte, why string, replaced bool) {
-	fi, err := root.Lstat(rel)
+	fi, err := lookKept(root, rel)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, absent, false
@@ -1159,12 +1159,7 @@ func asideTo(root *os.Root, from source, rel string) (there bool, err error) {
 		return false, asideError(from.rel, err)
 	}
 	// rel is taken away only while from still names the file.
-	spare := want{moved: from.seen}.while(func() error {
-		if !sameFile(root, from.rel, rel) {
-			return changedAt(from.rel)
-		}
-		return nil
-	})
+	spare := want{moved: from.seen}.while(func() error { return stillOne(root, from.rel, rel) })
 	err = remove(root, "aside-unlink", rel, spare)
 	if err == nil {
 		err = rename(root, "aside-rename", from.rel, rel, seen, want{})
@@ -1172,7 +1167,7 @@ func asideTo(root *os.Root, from source, rel string) (there bool, err error) {
 	switch {
 	case err == nil:
 		return true, nil
-	case errors.Is(err, ErrChanged):
+	case errors.Is(err, ErrChanged) && !isUnlooked(err):
 		return present(root, rel), err
 	}
 	// Take the new name back, so the file is left with the one name it had and
@@ -1183,6 +1178,9 @@ func asideTo(root *os.Root, from source, rel string) (there bool, err error) {
 	case uerr != nil:
 		return true, fmt.Errorf("checklist: %s was linked as %s but neither name could be removed, so the list was not written: %w; "+
 			"the two names hold one file, so remove %s and add again", from.rel, rel, err, rel)
+	}
+	if isUnlooked(err) {
+		return false, err
 	}
 	return false, fmt.Errorf("checklist: %s could not be set aside before the write replaced it, so the list was not written: %w; "+
 		"this account must be able to remove a name in %s/ (chmod u+w on it), then add again",

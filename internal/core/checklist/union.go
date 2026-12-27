@@ -55,8 +55,13 @@ type lists struct {
 // three it looks at the old name once more.
 func readLists(root *os.Root, sc *scanner.Scanner, judge func(rel string) (Checklist, string)) lists {
 	one := func(rel string) source {
-		seen, _ := root.Lstat(rel)
+		seen, err := lookKept(root, rel)
 		c, why := judge(rel)
+		// A file judged unusable with no look at which file it is gives a
+		// write nothing to hold it to.
+		if err != nil && !errors.Is(err, fs.ErrNotExist) && why != "" && why != absent {
+			why = clauseUnread
+		}
 		return source{rel: rel, list: c, why: why, seen: seen}
 	}
 	l := lists{old: source{rel: OldFileRelPath, why: absent}, blocked: isDir(root, OldFileRelPath), sc: sc}

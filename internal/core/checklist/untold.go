@@ -355,9 +355,12 @@ type ledger struct {
 // Where there is a record the reader will not take, what a move may still have
 // to judge is looked for in the tier, and held to the same conditions.
 func openLedger(ctx context.Context, root *os.Root) (ledger, error) {
-	seen, _ := root.Lstat(UntoldRelPath)
+	seen, serr := lookKept(root, UntoldRelPath)
 	r, prev, why := loadUntold(root)
 	l := ledger{prev: prev, why: why, seen: seen}
+	if serr != nil && !errors.Is(serr, fs.ErrNotExist) {
+		return l, unseen(serr)
+	}
 	from, older := r.Files, r.Older
 	switch {
 	case why == absent:
@@ -500,23 +503,27 @@ func (l ledger) save(root *os.Root, spoiledAs string) (undo func() error, writte
 		read = holding(l.prev)
 	}
 	linked := false
-	if spoiledAs != "" && !sameFile(root, UntoldRelPath, spoiledAs) {
-		if err := link(root, "set-aside-record", UntoldRelPath, spoiledAs, read); err != nil {
-			if errors.Is(err, ErrChanged) {
-				return nil, nil, err
+	if spoiledAs != "" {
+		// An earlier write may have given the record that name already.
+		switch err := stillOne(root, UntoldRelPath, spoiledAs); {
+		case err == nil:
+		case isUnlooked(err):
+			return nil, nil, err
+		default:
+			if err := link(root, "set-aside-record", UntoldRelPath, spoiledAs, read); err != nil {
+				if errors.Is(err, ErrChanged) {
+					return nil, nil, err
+				}
+				return nil, nil, asideError(UntoldRelPath, err)
 			}
-			return nil, nil, asideError(UntoldRelPath, err)
+			linked = true
 		}
-		linked = true
 	}
 	if err := storeUntold(root, l.files, l.older, read); err != nil {
 		// The new name goes only while the record still has the file; another
 		// saved over the record leaves spoiledAs the only name it has.
 		if linked && remove(root, "aside-unlink", spoiledAs, want{moved: l.seen}.while(func() error {
-			if !sameFile(root, UntoldRelPath, spoiledAs) {
-				return changedAt(UntoldRelPath)
-			}
-			return nil
+			return stillOne(root, UntoldRelPath, spoiledAs)
 		})) != nil && !gone(root, spoiledAs) {
 			err = &writtenError{err: fmt.Errorf("%w; the record as it was is kept as %s", err, spoiledAs)}
 		}

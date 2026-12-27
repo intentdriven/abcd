@@ -363,12 +363,20 @@ written over, moved or removed.
 Taking something away also asks whether what holds it still does: the copies
 kept beside and the drop tips' file before a file is replaced or a move's own
 copies are dropped, the files a taken file was counted in before it is removed,
-and on the way back every list the change was made from, at its name or in its
-copy, those that carried commits before the drop tips' file goes back. Where one
-has been written over since, what was to go stays, under its kept name, or as
-the list or the tips' file with the change in it, and the message says so. Once a change is written and its copies are dropped, a save
+and on the way back every list the change was made from, before a list or the
+drop tips' file with the change in it goes. Each must then still be in one of
+the three files a read takes entries from: the old name, the list and its last
+good copy. A kept copy is none of these. The last good copy also goes back while the list
+holds the very same bytes. Where that is not so, the old file not having gone
+back among the causes, what was to go stays, under its kept name, or as the
+list or the tips' file with the change in it, and the message says so. Once a change is written and its copies are dropped, a save
 over the file that then holds something alone takes it, as a save over any file
 does.
+
+When abcd's examining or reading of a file fails, it has learned nothing about
+that file, and does not say that anything else wrote it. Such a failure during
+a change refuses it, and the command can simply be repeated. During a reversal it ends the
+reversing at that step, and the refusal names the file abcd could not examine.
 
 A transient cause stops the change. If the read the change is built on lost a
 list's or the copy's content to one, or could not run the secret check over it,

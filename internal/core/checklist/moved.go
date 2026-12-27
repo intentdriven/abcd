@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"reflect"
@@ -248,6 +249,15 @@ func confirm(root *os.Root, sc *scanner.Scanner, seen *lists, c Checklist) (list
 			differs = f.is.why != f.was.why || !reflect.DeepEqual(f.is.list, f.was.list)
 		}
 		if differs {
+			// A second read that did not go through shows no change.
+			switch {
+			case f.is.why == f.was.why:
+			case failedRead(f.is.why):
+				return now, &unreadError{file: path.Base(f.is.rel), why: f.is.why}
+			case f.is.why == scannerDown:
+				return now, fmt.Errorf("%w: %s could not be checked, so no file was set aside and nothing was written. "+
+					"Run the command again", ErrScannerUnavailable, path.Base(f.is.rel))
+			}
 			return now, &changedError{file: path.Base(f.is.rel)}
 		}
 		if f.was.failed() && f.is.why != absent && !strings.HasPrefix(f.is.why, secretClause) {
@@ -359,6 +369,9 @@ func prepare(ctx context.Context, root *os.Root, l lists, tips tipsPlan) (prepar
 	}
 	for _, rel := range p.all.losing {
 		data, why := readKept(root, rel)
+		if failedRead(why) {
+			return p, unlookedAt(rel)
+		}
 		if why != "" {
 			return p, fmt.Errorf("checklist: %s %s, so it could not be copied before the write", rel, why)
 		}
@@ -510,7 +523,11 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		*list = union(*list, []string{c.have})
 	}
 	if m != nil && !l.old.failed() {
-		if fi, err := root.Lstat(OldFileRelPath); err == nil && fi.Mode().IsRegular() {
+		fi, lerr := lookKept(root, OldFileRelPath)
+		if lerr != nil && !errors.Is(lerr, fs.ErrNotExist) {
+			return kept, m, nil, nil, changed, unlookedAt(OldFileRelPath)
+		}
+		if lerr == nil && fi.Mode().IsRegular() {
 			if m.takenAs, err = record(takenPrefix, kindTaken, nil); err != nil {
 				return kept, m, nil, nil, changed, err
 			}
@@ -604,7 +621,17 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		changed = true
 		if m != nil {
 			m.aside = append(m.aside, a.to)
-			m.did(func() error { return rename(root, "put-back", a.to, a.from.rel, want{moved: a.from.seen}, want{}) })
+			m.did(func() error {
+				// Where both names still hold it, the second one is all there is
+				// to take back.
+				switch err := stillOne(root, a.from.rel, a.to); {
+				case err == nil:
+					return remove(root, "put-back", a.to, want{moved: a.from.seen})
+				case isUnlooked(err):
+					return err
+				}
+				return rename(root, "put-back", a.to, a.from.rel, want{moved: a.from.seen}, want{})
+			})
 		}
 		if kept == "" {
 			kept, beside.Replaced = a.to, a.from.rel
@@ -660,7 +687,11 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		return kept, m, nil, nil, changed, err
 	}
 	// A failed old name is set aside by now, so a regular file here reads.
-	if fi, err := root.Lstat(OldFileRelPath); err == nil {
+	fi, lerr := lookKept(root, OldFileRelPath)
+	if lerr != nil && !errors.Is(lerr, fs.ErrNotExist) {
+		return kept, m, nil, nil, changed, unlookedAt(OldFileRelPath)
+	}
+	if lerr == nil {
 		if fi.Mode().IsRegular() {
 			if m.takenAs == "" || p.joined == nil {
 				return kept, m, nil, nil, changed, &changedError{file: path.Base(OldFileRelPath)}
@@ -689,6 +720,9 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 			return kept, m, nil, nil, changed, err
 		}
 		data, why := readKept(root, m.takenAs)
+		if failedRead(why) {
+			return kept, m, nil, nil, changed, unlookedAt(OldFileRelPath)
+		}
 		if why != "" || !listIs(l.old.list)(data) {
 			return kept, m, nil, nil, changed, &changedError{file: path.Base(OldFileRelPath)}
 		}
@@ -699,7 +733,10 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 	}
 	m.did(func() error {
 		// Only the folder this move made is taken away.
-		if !isDir(root, OldFileRelPath) {
+		switch fi, err := lookKept(root, OldFileRelPath); {
+		case err != nil && !errors.Is(err, fs.ErrNotExist):
+			return unlookedAt(OldFileRelPath)
+		case err != nil || !fi.IsDir():
 			return changedAt(OldFileRelPath)
 		}
 		if err := remove(root, "put-back", OldFileRelPath+"/"+noteName, holding([]byte(note))); err != nil {
@@ -748,20 +785,28 @@ func (e *OpenError) Sentence() string {
 // changedError is ErrChanged naming the file.
 type changedError struct {
 	file string
+	// unlooked says a look or a read of the file did not go through, so
+	// nothing is known of what is there: it is no other program's save, and a
+	// way back stops at it.
+	unlooked bool
 	// left is what the write saved and did not take back (alsoStays), so it
 	// cannot say that nothing was written.
 	left []string
 }
 
 func (e *changedError) Error() string {
-	if len(e.left) > 0 {
-		return fmt.Sprintf("%v (%s). %s. Look at what is there, then run the command again",
-			ErrChanged, e.file, strings.Join(e.left, ". "))
+	what := fmt.Sprintf("%v (%s)", ErrChanged, e.file)
+	if e.unlooked {
+		what = fmt.Sprintf("checklist: %s could not be examined", e.file)
 	}
-	return fmt.Sprintf("%v (%s), so nothing was written; run the command again", ErrChanged, e.file)
+	if len(e.left) > 0 {
+		return fmt.Sprintf("%s. %s. Look at what is there, then run the command again", what, strings.Join(e.left, ". "))
+	}
+	return what + ", so nothing was written; run the command again"
 }
 
-// Is matches ErrChanged, so a caller tests for that.
+// Is matches ErrChanged, so a caller tests for that: a failed look too is one
+// the command run again settles.
 func (e *changedError) Is(target error) bool { return target == ErrChanged }
 
 // unreadError is ErrChanged for a list file that a transient cause hid from
@@ -845,7 +890,11 @@ func Protect(ctx context.Context, repoRoot string) (beside Beside, err error) {
 		}
 		var saved *changedError
 		if errors.As(err, &saved) && !Wrote(err) {
-			return &OpenError{File: saved.file, Why: "did not read the same a second time"}
+			why := "did not read the same a second time"
+			if saved.unlooked {
+				why = "could not be examined"
+			}
+			return &OpenError{File: saved.file, Why: why}
 		}
 		if err != nil {
 			return secretsSaid(root, err, beside)

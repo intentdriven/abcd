@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/checklist"
@@ -23,6 +24,11 @@ import (
 // or during its undo. It then asks whether each entry anyone saved can still be
 // found on disk, and whether each file that is not at its own name is named, by
 // this run or, being on record, by what comes next.
+//
+// It also fails looks and reads: each one the write makes, and each one made
+// from the failing step of those ways back on, once and then from there to the
+// end. Such a run has no other program in it, so nothing it says may be of one,
+// and where it is refused a read still lists what it listed before.
 //
 // The package's tests run a selection: every starting state, every step of its
 // write by name, every put-back of its longest way back, and every name before
@@ -106,6 +112,13 @@ type sweptRun struct {
 	target string
 	// fail is the step that fails, kill the step the process dies before.
 	fail, kill int
+	// blind is the look or read of a tier file that fails, counted from 1
+	// among those made once the failing step has failed, or among all where
+	// no step does; dark has every later one fail too.
+	blind int
+	dark  bool
+	// unblinded is what the same run says with no look failed.
+	unblinded string
 }
 
 func (r sweptRun) String() string {
@@ -119,6 +132,12 @@ func (r sweptRun) String() string {
 	if r.kill >= 0 {
 		s += fmt.Sprintf(", killed before step %d", r.kill)
 	}
+	if r.blind > 0 {
+		s += fmt.Sprintf(", look %d fails", r.blind)
+		if r.dark {
+			s += " and every later one"
+		}
+	}
 	return s
 }
 
@@ -126,6 +145,10 @@ func (r sweptRun) String() string {
 type sweptSeen struct {
 	steps []string
 	kept  [][]string
+	// looks is how many looks and reads there were to fail, and said what the
+	// run said.
+	looks int
+	said  string
 }
 
 // hooks routes the one step hook to the run of each checkout, so runs can go
@@ -300,9 +323,60 @@ func writeMore(t *testing.T, root, id, stamp string) string {
 	return saidBy(kept, beside, err) + " " + checklist.Read(root).Reason
 }
 
+// eyes routes the looks and reads of each checkout to its run, which says
+// whether one fails.
+type eyes struct {
+	mu sync.Mutex
+	of map[string]func() bool
+}
+
+func (e *eyes) fails(root string) bool {
+	e.mu.Lock()
+	fn := e.of[root]
+	e.mu.Unlock()
+	return fn != nil && fn()
+}
+
+func (e *eyes) set(root string, fn func() bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if fn == nil {
+		delete(e.of, root)
+		return
+	}
+	e.of[root] = fn
+}
+
+// route puts e between the writes and the disk, and returns the restore.
+func (e *eyes) route() (restore func()) {
+	looks := checklist.SwapLookForTest(func(r *os.Root, name string) (os.FileInfo, error) {
+		if e.fails(r.Name()) {
+			return nil, &os.PathError{Op: "lstat", Path: name, Err: syscall.EIO}
+		}
+		return r.Lstat(name)
+	})
+	reads := checklist.SwapOpenForTest(func(r *os.Root, name string, flag int, perm os.FileMode) (*os.File, error) {
+		if e.fails(r.Name()) {
+			return nil, &os.PathError{Op: "open", Path: name, Err: syscall.EMFILE}
+		}
+		return r.OpenFile(name, flag, perm)
+	})
+	return func() { looks(); reads() }
+}
+
+// listed is each entry a read of root lists.
+func listed(root string) []string {
+	var out []string
+	for _, it := range checklist.Read(root).Checklist.Items {
+		out = append(out, "entry "+it.Title+" "+string(it.State))
+	}
+	return out
+}
+
 // sweep is one starting state's runs, each in a copy of the state as laid.
 type sweep struct {
 	hooks *hooks
+	eyes  *eyes
 	laid  string
 }
 
@@ -370,6 +444,20 @@ func (s sweep) run(t *testing.T, r sweptRun) (seen sweptSeen, wrong []string) {
 	// then is still owed.
 	theirToDrop := map[string]bool{}
 	laid := maps.Clone(before)
+	var readBefore []string
+	if r.blind > 0 {
+		readBefore = listed(root)
+	}
+	// Looks are counted over the whole write, or from the failing step where
+	// there is one.
+	counting := r.fail < 0
+	s.eyes.set(root, func() bool {
+		if !counting {
+			return false
+		}
+		seen.looks++
+		return r.blind > 0 && (seen.looks == r.blind || r.dark && seen.looks > r.blind)
+	})
 	n := 0
 	s.hooks.set(root, func(name string) error {
 		i := n
@@ -416,6 +504,7 @@ func (s sweep) run(t *testing.T, r sweptRun) (seen sweptSeen, wrong []string) {
 			panic(killed{name})
 		}
 		if i == r.fail {
+			counting = true
 			return errStop
 		}
 		return nil
@@ -443,19 +532,39 @@ func (s sweep) run(t *testing.T, r sweptRun) (seen sweptSeen, wrong []string) {
 		}, &beside)
 	}()
 	s.hooks.set(root, nil)
+	s.eyes.set(root, nil)
 
 	said := saidBy(kept, beside, err)
+	seen.said = said
 	claim := err != nil && strings.Contains(err.Error(), "every file is as it was") &&
 		!strings.Contains(err.Error(), "not every file is as it was")
 	now := tierFiles(t, root)
-	if claim {
-		same := func(files map[string]string) map[string]string {
-			out := maps.Clone(files)
-			maps.DeleteFunc(out, func(name, _ string) bool {
-				return strings.HasPrefix(name, ".abcd-tmp-") || name == shortName(untoldRel)
-			})
-			return out
+	same := func(files map[string]string) map[string]string {
+		out := maps.Clone(files)
+		maps.DeleteFunc(out, func(name, _ string) bool {
+			return strings.HasPrefix(name, ".abcd-tmp-") || name == shortName(untoldRel)
+		})
+		return out
+	}
+	if r.blind > 0 && err != nil {
+		// Where no step fails, a single failed look refuses with nothing
+		// changed, or says that something was.
+		if r.fail < 0 && !r.dark && !checklist.Wrote(err) && !maps.Equal(same(asLaid), same(now)) {
+			wrong = append(wrong, fmt.Sprintf("changed files and does not say so: %v\nbefore: %q\nafter: %q", err, same(asLaid), same(now)))
 		}
+		for _, of := range []string{"no longer held", "written over since", "is not as the change read it"} {
+			if strings.Contains(said, of) && !strings.Contains(r.unblinded, of) {
+				wrong = append(wrong, fmt.Sprintf("speaks of another program's save over a failed look: %s", said))
+			}
+		}
+		readNow := listed(root)
+		for _, e := range readBefore {
+			if !slices.Contains(readNow, e) {
+				wrong = append(wrong, fmt.Sprintf("a read no longer lists %q\nsaid: %s\nnow: %q", e, said, now))
+			}
+		}
+	}
+	if claim {
 		if !maps.Equal(same(asLaid), same(now)) {
 			wrong = append(wrong, fmt.Sprintf("says every file is as it was: %v\nbefore: %q\nafter: %q", err, same(asLaid), same(now)))
 		}
@@ -554,10 +663,12 @@ func TestEveryStepWithAnotherProgramSaving(t *testing.T) {
 	}
 	h := &hooks{of: map[string]func(string) error{}}
 	t.Cleanup(checklist.SwapStepAtForTest(h.step))
+	e := &eyes{of: map[string]func() bool{}}
+	t.Cleanup(e.route())
 	for _, what := range slices.Sorted(maps.Keys(states)) {
 		t.Run(what, func(t *testing.T) {
 			t.Parallel()
-			s := sweep{hooks: h, laid: laid[what]}
+			s := sweep{hooks: h, eyes: e, laid: laid[what]}
 			runs, failed := 0, 0
 			var keys, first []string
 			do := func(r sweptRun) sweptSeen {
@@ -576,6 +687,12 @@ func TestEveryStepWithAnotherProgramSaving(t *testing.T) {
 					key = name + " saved before " + seen.steps[r.at]
 				}
 				switch {
+				case r.blind > 0:
+					from := "the write itself"
+					if r.fail >= 0 && r.fail < len(seen.steps) {
+						from = "failing at " + seen.steps[r.fail]
+					}
+					key = fmt.Sprintf("a look fails, %s, on every later one %v", from, r.dark)
 				case r.kill >= 0:
 					key += ", killed"
 				case r.fail >= 0:
@@ -701,6 +818,26 @@ func TestEveryStepWithAnotherProgramSaving(t *testing.T) {
 							each(k, target, j)
 						}
 					}
+				}
+			}
+			// blinds fails each look and read there is from one failing step
+			// on, -1 for none.
+			blinds := func(from int) {
+				base := do(sweptRun{at: -1, fail: from, kill: -1})
+				for n := 1; n <= base.looks; n++ {
+					for _, dark := range []bool{false, true} {
+						do(sweptRun{at: -1, fail: from, kill: -1, blind: n, dark: dark, unblinded: base.said})
+					}
+				}
+			}
+			blinds(-1)
+			if os.Getenv("ABCD_CHECKLIST_SWEEP") != "full" {
+				for _, j := range froms {
+					blinds(j)
+				}
+			} else {
+				for j := range clean.steps {
+					blinds(j)
 				}
 			}
 			t.Logf("%d runs, %d failed", runs, failed)

@@ -260,7 +260,9 @@ holds an entry the change lacks, the change is refused at exit 2 with every
 file left as it is, so run it again. So is one where another program saves a
 file at a name before the change writes over, renames or removes what is there:
 that save stays. Only one landing between abcd's last look and the act that
-follows it is written over, moved or removed. A refusal that could not take a
+follows it is written over, moved or removed. A failure to examine or read a file
+during the change refuses it too: the message says that file could not be
+examined, and does not call it changed. A refusal that could not take a
 change to the list back in full names what stays and the files kept beside, so
 relay all of it. `add` and `set` also exit 2, altering no file, when a
 transient cause cost the read a list or the copy: an open or read that failed
