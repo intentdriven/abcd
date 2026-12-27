@@ -96,7 +96,10 @@ and a total cap (thirty minutes), which a caller of the adapter may set for one
 call and no route setting carries. A stream is also bounded between its events
 (ten minutes, the window the record saw a gateway hold a request that had sent
 nothing): a keep-alive is a read but not an answer, so a server that sends only
-keep-alives is refused at that limit and the refusal says so. A failed status is
+keep-alives is refused at that limit and the refusal says so. A call whose
+caller holds it for its answer, as `abcd land review` does, gives the first event
+what remains of its first-byte wait where that is longer: ten minutes by default
+and up to thirty when the run asks for it, the total cap. A failed status is
 reported on the status, its body waited for half a minute at most and quoted
 only when it arrived whole: a body cut off by that wait or by its size bound
 can end inside an echoed key the scrub cannot recognise, so it is named as cut

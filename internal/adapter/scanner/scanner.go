@@ -1167,6 +1167,7 @@ func scanText(text string, id Identity, patterns []Pattern, id2sev map[string]Se
 		line = strings.TrimRight(line, "\r")
 		lineno++
 		findings = append(findings, matchers.findings(line, lineno, id2sev, file)...)
+		var keys *pemLine // the line markers, found once where a key matches
 		for _, m := range scanAllPatterns(patterns, probes, junctions, line) {
 			cp := patterns[m.patIdx]
 			matched := line[m.start:m.end]
@@ -1177,10 +1178,20 @@ func scanText(text string, id Identity, patterns []Pattern, id2sev map[string]Se
 			if cp.SkipAt != nil && cp.SkipAt(line, m.start, m.end) {
 				continue
 			}
+			lengthened := false
+			if cp.Kind == kindPEMPrivateKey {
+				// pem.go reads how far a key written into one line reaches.
+				if keys == nil {
+					keys = newPEMLine(line)
+				}
+				to := keys.reach(m.start, m.end)
+				lengthened = to > m.end && !pemEndRe.MatchString(matched)
+				matched = line[m.start:to]
+			}
 			findings = append(findings, Finding{
 				File: file, Line: lineno, Column: m.start + 1, Kind: cp.Kind,
 				Severity: cp.Severity, Snippet: snippet(line), Matched: matched,
-				Suggested: cp.Suggestion, line: line,
+				Suggested: cp.Suggestion, line: line, lengthened: lengthened,
 			})
 		}
 		// The glued sweep (glued.go, iss-2609290541525428): a secret token right

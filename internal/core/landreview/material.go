@@ -160,6 +160,28 @@ var scanSettings = []string{".abcd/config/pii.json", ".abcd/config/gitleaks.json
 
 const maxSettingBytes = 256 * 1024
 
+// linkedSettingFolder is the first folder above one of scanSettings that is a
+// symbolic link, on disk or in the base commit, or "". A setting is compared by
+// its path, so each folder on that path must be a folder.
+func linkedSettingFolder(ctx context.Context, root, base string) string {
+	for _, setting := range scanSettings {
+		parts := strings.Split(setting, "/")
+		for i := 1; i < len(parts); i++ {
+			folder := strings.Join(parts[:i], "/")
+			if info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(folder))); err == nil && info.Mode()&os.ModeSymlink != 0 {
+				return folder
+			}
+			// A read that fails here fails for the setting itself too, which
+			// changedSetting refuses.
+			entry, _ := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", maxSettingBytes, "ls-tree", "--full-tree", base, "--", folder)
+			if bytes.HasPrefix(entry, []byte("120000 ")) {
+				return folder
+			}
+		}
+	}
+	return ""
+}
+
 // changedSetting is the first of scanSettings that does not stand on disk,
 // under the name the scan opens, byte for byte as the base commit holds it, or
 // "". Absent from both is equal; one that cannot be read to compare differs.
@@ -385,6 +407,10 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	}
 	slices.Sort(m.names)
 	// What is scanned for is not for the branch under review to say.
+	if folder := linkedSettingFolder(ctx, root, base); folder != "" {
+		return m, refuse(1, "%s, a folder of the scan settings, is a symbolic link in this checkout or in the branch's base commit, "+
+			"so the settings cannot be compared; nothing was sent", folder)
+	}
 	if path := changedSetting(ctx, root, base); path != "" {
 		if ctx.Err() != nil {
 			return m, stopped(ctx.Err())

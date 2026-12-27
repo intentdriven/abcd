@@ -576,11 +576,12 @@ checkout's branch in one call, and writes the answer as a review return for
 (iss-2612181439175637). The head is the branch's head; the base is its merge base
 with origin's default branch. The material is the commit messages, the full diff
 (a text file is diffed as text whatever `.gitattributes` says of it, so no removed line goes unseen)
-and the current text of every file the diff touches (a deleted file is not sent; a binary file
-refuses the review), with a fixed instruction asking for a
-demanding review of correctness, error handling, security and tests, each finding
-naming `file:line` and a failure scenario, ending in a `### Verdict` section whose
-next line is `**SHIP** <full sha>` or `**FIX FIRST** <full sha>`.
+and the current text of every file the diff touches. A deleted file has no current text: what
+is sent of it is its part of the diff, which shows every line removed where the file is text and
+none where it is binary. A binary file the change adds or keeps refuses the review. The request
+also holds a fixed instruction asking for a demanding review of correctness, error handling,
+security and tests, each finding naming `file:line` and a failure scenario, ending in a
+`### Verdict` section whose next line is `**SHIP** <full sha>` or `**FIX FIRST** <full sha>`.
 
 Not every file travels in full. Where one is larger than 200 KB, or carries
 `linguist-generated` in the `.gitattributes` of the base commit (a mark the branch
@@ -601,26 +602,36 @@ A file whose content changed while the diff shows none of its lines, as one that
 binary before the change, is never excerpted: it goes whole, or the run ends because the
 request cannot hold it.
 
-Excerpting does not narrow what is inspected. The scanner reads both versions of every
-touched file, the messages of the commits, the diff and the request as put together, none
-of them altered. The request is then masked as `capture` masks a record: each finding in it,
-where it stands and no wider. The model is told what the marks look like and, for each
-place, how many findings the scanner had there, which is not a count of marks: a private
-key's block is one finding that leaves two. A scan can
-report something that the masked request still shows, at a spot where the scanner would not
-know it unaided; the run then ends and names the text it was reported in (exit 1). That
-search covers a reported value of 8 characters or more and a line of 16 or more from a
-private key's body, and nothing shorter. So a change that edits only the inside of a key
-block, and so shows its lines without the line that opens it, is not reviewed here; nor is
-one where any of those texts holds a private key's opening line whose block does not run to
-its END line, a line of prose or code that only names the marker included. The scanner takes
-its settings from `.abcd/config/pii.json` and `.abcd/config/gitleaks.json`. Where either
-stands on disk otherwise than the base commit holds it, byte for byte, an untracked or
-ignored copy included, the run ends
-(exit 1) naming it, with nothing sent: have that branch reviewed on your own machine. The private names list and the embargo check
-read the request, the touched paths and each touched file whole, one text at a time. In an
-excerpted file, a secret on a line that is not printed ends the review with exit 1, and so
-does a private key anywhere in such a file. A refusal does not print a path the private
+Excerpting does not narrow what is inspected. The scanner reads both versions of
+every touched file, the messages of the commits, the diff and the request as put
+together, none of them altered. **A private key is never masked and sent: wherever
+in those texts the scanner finds one, the run exits 1 before any provider is
+called**, and an armed gitleaks's `private-key` finding is enough. The message says
+where to look and quotes nothing it saw there; give such a branch to a reviewer that
+runs locally. Expect this more often than a real key would warrant. An opening
+marker merely mentioned in prose or code is enough, as is a key that only the old
+version of a file holds, one the change takes out, or one sitting far from the edit
+in a file the change touches.
+
+A branch with no key in it is masked as `capture` masks a record: each finding in
+the request, where it stands and no wider. The model is told what the marks look
+like and, for each place, how many findings the scanner had there, which is not a
+count of marks. A scan can report something that the masked request still shows, at
+a spot where the scanner would not know it unaided; the run then ends and names the
+text it was reported in (exit 1). That search covers secrets, not names, addresses
+or logins: a reported value of 8 characters or more, and nothing shorter.
+
+The scanner takes its settings from `.abcd/config/pii.json` and `.abcd/config/gitleaks.json`.
+Where the repository arms gitleaks, it runs here with `--ignore-gitleaks-allow`, so a
+`gitleaks:allow` comment in the branch's text exempts nothing; a gitleaks that cannot run so
+ends the run with nothing sent. Where either settings file stands on disk otherwise than the
+base commit holds it, byte for byte, an untracked or ignored copy included, the run ends
+(exit 1) naming it, with nothing sent: have that branch reviewed on your own machine. The
+folders on that path, `.abcd` and `.abcd/config`, must be folders: where one is a symbolic
+link, on disk or in the base commit, the run ends the same way, naming the folder. The
+private names list and the embargo check read the request, the touched paths and each touched
+file whole, one text at a time. In an
+excerpted file, a secret on a line that is not printed ends the review with exit 1. A refusal does not print a path the private
 names list matches.
 
 Before anything leaves the machine the material passes the secret scanner `capture`
@@ -634,7 +645,7 @@ used (a repository's is refused). The model is the block's first listed one, or
 The return's first line, `Reviewed head: <full sha>`, is written by abcd, not taken
 from the model; a header names the provider, the model asked and the one reported,
 and the tokens. An answer without the verdict section, one whose verdict names
-another commit, or one the provider does not report as finished (any finish reason but
+another commit, one with text after its verdict line, or one the provider does not report as finished (any finish reason but
 `stop` on the chat protocol or `STOP` on Vertex, or none at all, whatever verdict it
 holds; the refusal gives the reason and the answer's token count where one is reported),
 exits 1 and writes no return; the answer is kept beside the target

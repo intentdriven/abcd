@@ -35,8 +35,8 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"for review, in one call, and write its answer as a review return for\n" +
 			"`abcd land --record-review`.\n\n" +
 			"The material is the commit messages since the merge base with origin's default branch,\n" +
-			"the full diff (a text file is diffed as text whatever .gitattributes says of it), and the current text of every file the diff touches (a deleted file is not sent;\n" +
-			"a binary file refuses the review), with a fixed instruction asking for\n" +
+			"the full diff (a text file is diffed as text whatever .gitattributes says of it), and the current text of every file the diff touches (of a deleted file only the diff\n" +
+			"is sent; a binary file the change adds or keeps refuses the review), with a fixed instruction asking for\n" +
 			"a demanding review that ends in a ### Verdict section naming the head.\n\n" +
 			"A file larger than 200 KB, or marked linguist-generated in the base commit's .gitattributes, goes\n" +
 			"as excerpts: its changed stretches and their neighbouring lines. A request stops at " + fmt.Sprint(landreview.MaxMaterialBytes) + " bytes:\n" +
@@ -46,12 +46,17 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"The checks still read each from end to end, and a secret on a line left out ends the review, exit 1.\n" +
 			"A file that changed while the diff shows none of its lines goes whole.\n" +
 			"Before anything leaves the machine the secret scanner abcd capture uses reads both versions of each\n" +
-			"touched file, the commit messages, the diff and the request, then masks in the request what it finds\n" +
-			"there, where it stands. A reported value (8 characters or more) or private-key line (16 or more) still\n" +
-			"standing after that ends the run, exit 1, as do a private key's opening line with no END to its block\n" +
-			"and a scan setting on disk (.abcd/config/pii.json or .abcd/config/gitleaks.json, ignored copies\n" +
-			"included) that is not what the base commit holds. The count of redacted spans is reported, and the\n" +
-			"model and the return are told where the findings stand.\n\n" +
+			"touched file, the commit messages, the diff and the request. A private key is never masked and sent:\n" +
+			"where the scanner finds one anywhere in those, the command exits 1 without calling the provider, and\n" +
+			"an opening marker written on its own in prose or code counts as one. The message says where to look\n" +
+			"and quotes nothing found there; such a branch needs a reviewer that runs locally. With no\n" +
+			"key found, what the scanner reports in the request is masked where it stands.\n" +
+			"Where the repository arms gitleaks, it honours no gitleaks:allow comment here, and one that cannot\n" +
+			"run so ends the run. A reported value (8 characters or more) still standing after masking ends the\n" +
+			"run, exit 1, as do a scan setting on disk (.abcd/config/pii.json or .abcd/config/gitleaks.json,\n" +
+			"ignored copies included) that is not what the base commit holds, and a folder above one that is a\n" +
+			"symbolic link, on disk or in that commit. The count of redacted spans is reported, and the model\n" +
+			"and the return are told where the findings stand.\n\n" +
 			"The call goes through the oracle seam: the key is resolved by name from your credential\n" +
 			"store and sent only to the provider block's own address, and only a block declared in the\n" +
 			"machine's configuration is used (a repository's is refused). The model is the block's\n" +
@@ -59,8 +64,8 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"The return's first line, Reviewed head: <full sha>, is written by abcd, not taken from the\n" +
 			"model; a header names the provider, the model asked and reported, and tokens. The answer\n" +
 			"must end under one ### Verdict heading with **SHIP** <full sha> or **FIX FIRST** <full\n" +
-			"sha> naming the head, from a model the provider says finished (not cut at a token limit or ended\n" +
-			"for another cause); otherwise exit 1, no return is written and the answer is kept\n" +
+			"sha> naming the head, with nothing after that line, from a model the provider says finished\n" +
+			"(not cut at a token limit or ended for another cause); otherwise exit 1, no return is written and the answer is kept\n" +
 			"beside the target as <name>.unusable.md (then <name>-2.unusable.md), an answer over the\n" +
 			"size a return may hold cut there and saying so at its top. Where the return would go is\n" +
 			"proven writable before anything is sent; a write that fails after all keeps the answer\n" +

@@ -41,19 +41,18 @@ func TestMaskingManyStringsStaysSmall(t *testing.T) {
 // that reported it; one too short to be told from a word is not sought.
 func TestMaskingSeeksWhatCanBeASecret(t *testing.T) {
 	var found secrets
-	if err := found.note(capture.Secrets{Values: []string{"pw123456", "seven77", "redacted"},
-		KeyLines: []string{"Zm9vYmFyZm9vYmFy", "shortKeyLine123"}}, textName("first")); err != nil {
+	if err := found.note(capture.Secrets{Values: []string{"pw123456", "seven77", "redacted"}}, textName("first")); err != nil {
 		t.Fatal(err)
 	}
 	if err := found.note(capture.Secrets{Values: []string{"pw123456", "another1"}}, textName("second")); err != nil {
 		t.Fatal(err)
 	}
 	for text, want := range map[string]string{
-		"the pw123456 here":       "first",
-		"+Zm9vYmFyZm9vYmFy":       "first",
-		"and another1":            "second",
-		"seven77 shortKeyLine123": "",
-		"redacted alone":          "first",
+		"the pw123456 here": "first",
+		"+pw123456":         "first",
+		"and another1":      "second",
+		"seven77 alone":     "",
+		"redacted alone":    "first",
 	} {
 		from, err := found.standing(context.Background(), text)
 		if err != nil {

@@ -122,12 +122,23 @@ type Config struct {
 	SchemaVersion int    `json:"schema_version"`
 	Enabled       bool   `json:"enabled"`
 	Path          string `json:"path,omitempty"` // optional explicit binary path
+
+	// ignoreAllow has a run honour no gitleaks:allow comment. A caller sets
+	// it (Augmenter.WithoutExemptions); the repository's file cannot.
+	ignoreAllow bool
 }
 
 // Runner executes gitleaks over text and returns its raw JSON report bytes. It
 // is the single seam that touches a process, injected so tests need no binary.
 type Runner interface {
 	Run(ctx context.Context, binPath, text string) ([]byte, error)
+}
+
+// AllowIgnorer is a Runner that can also run gitleaks honouring no
+// gitleaks:allow comment in the text. A binary that does not know how to
+// fails the run.
+type AllowIgnorer interface {
+	RunIgnoringAllow(ctx context.Context, binPath, text string) ([]byte, error)
 }
 
 // Adapter augments native redaction with gitleaks findings. Construct it with
@@ -195,7 +206,15 @@ func (a *Adapter) Augment(ctx context.Context, repoRoot string, cfg Config, text
 	if err != nil {
 		return nil, err
 	}
-	raw, err := a.Runner.Run(ctx, bin, text)
+	run := a.Runner.Run
+	if cfg.ignoreAllow {
+		strict, ok := a.Runner.(AllowIgnorer)
+		if !ok {
+			return nil, errors.New("gitleaks: the run cannot be told to honour no gitleaks:allow comment")
+		}
+		run = strict.RunIgnoringAllow
+	}
+	raw, err := run(ctx, bin, text)
 	if err != nil {
 		return nil, fmt.Errorf("gitleaks: scan failed: %w", err)
 	}
