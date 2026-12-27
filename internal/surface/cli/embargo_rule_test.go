@@ -308,3 +308,22 @@ func TestAStopForAnOldHomeFolderCarriesTheEmbargoRule(t *testing.T) {
 		}
 	}
 }
+
+// The closing line of the embargo's commands gives the person the steps on a
+// report from outside, so it also names the one close the page grants a
+// session on auto for such a report.
+func TestTheOutsiderLineNamesTheOneCloseAutoMakes(t *testing.T) {
+	page, err := os.ReadFile(filepath.Join(repoRootFromTest(t), "commands", "embargo.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant := "A report from outside the project is closed this way only on a verdict the person recorded."
+	if !strings.Contains(strings.Join(strings.Fields(string(page)), " "), grant) {
+		t.Fatalf("commands/embargo.md no longer holds the grant %q, so the line's exception needs another look", grant)
+	}
+	for _, words := range []string{"on auto", "may close", "judged not a vulnerability"} {
+		if !strings.Contains(embargoOutsiderRule, words) {
+			t.Errorf("the line does not say %q: %s", words, embargoOutsiderRule)
+		}
+	}
+}

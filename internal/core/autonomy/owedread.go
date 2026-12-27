@@ -293,7 +293,7 @@ func (r *owedReader) dropChecklisted() {
 	if res.TipsPassedOver {
 		r.note("the checklist's drop tips were passed over, so any branch it dropped counts as owed again")
 	}
-	dropped, kept := map[string]bool{}, map[string]bool{}
+	dropped, kept := map[string]bool{}, []string{}
 	for _, it := range res.Checklist.Items {
 		for _, ref := range it.OwnerRefs {
 			name, ok := strings.CutPrefix(ref, "branch:")
@@ -303,7 +303,7 @@ func (r *owedReader) dropChecklisted() {
 			b := r.branches[name]
 			switch {
 			case it.State == checklist.Working || it.State == checklist.Waiting:
-				kept[strings.ToLower(name)] = true
+				kept = append(kept, name)
 			case b != nil && b.head != "" && it.DroppedHeads[name] == b.head:
 				dropped[name] = true
 			}
@@ -311,7 +311,7 @@ func (r *owedReader) dropChecklisted() {
 	}
 	r.checklistDropped = map[string]bool{}
 	for name := range dropped {
-		if !kept[strings.ToLower(name)] {
+		if !slices.ContainsFunc(kept, func(k string) bool { return strings.EqualFold(k, name) }) {
 			r.checklistDropped[name] = true
 		}
 	}

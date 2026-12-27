@@ -199,7 +199,8 @@ beside, or the list for each entry and the drop tips' file for each drop's
 commit. A list is saved with no commit inside an item, so writing it again holds
 none. Each file counted is looked at again as the taken one goes. Until then it
 stays on record, so a write that fails or is stopped leaves it for the next to
-judge.
+judge. So does a write that cannot read it: it goes on, says nothing of the
+file and leaves it for a later one.
 Otherwise it stays under its name and is said, as is one written through a
 handle opened before the file was taken and found changed once the change is
 written. A write through such a handle after that last read is lost. A session
@@ -344,7 +345,9 @@ and its copy, the tips, `checklist.json`, the record and every kept file. It
 proceeds only over the content it read, over its own earlier save, or into a
 free name. A file another program saved under one of those names meanwhile
 is left in place and refuses the change, and the list and the drop tips go
-back to what they held. Only what reads as the change saved it is taken back: a
+back to what they held, save that a link that stood at the list's name went with
+the write and does not come back, which the refusal says. Only what reads as the
+change saved it is taken back: a
 file saved over it, or one that cannot be judged, stays, and the refusal names
 it. What the change had already set aside or copied and does not take back
 stays, and is named. The one thing no look can see is a save that lands in the

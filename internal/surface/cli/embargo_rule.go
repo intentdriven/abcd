@@ -17,8 +17,8 @@ import (
 // name in a --json document.
 const (
 	embargoOutsiderRule = "A report from outside the project, or of a writer you cannot name, is the person's " +
-		"to read, judge, fix, close and publish, and making its publication plan already shows the reporter's words: " +
-		"commands/embargo.md."
+		"to read, judge, fix, close and publish (though a session on auto may close one the person judged not a vulnerability), " +
+		"and making its publication plan already shows the reporter's words: commands/embargo.md."
 	outsiderRuleKey = "outsider_rule"
 )
 

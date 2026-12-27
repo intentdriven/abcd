@@ -3,6 +3,7 @@ package checklist_test
 import (
 	"bytes"
 	"errors"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -249,5 +250,34 @@ func TestASaveOverTheRecordLeavesTheOneReplacedItsName(t *testing.T) {
 	}
 	if got := readFile(t, record); !bytes.Equal(got, theirs) {
 		t.Errorf("what was saved over the record reads %q", got)
+	}
+}
+
+// Where the list's name was a link, the way back after a refusal removes what
+// the write put there and cannot return the link, so the message reports the
+// link as gone and claims no untouched checkout.
+func TestARefusalAfterTheRenameSaysTheLinkAtTheListsNameIsGone(t *testing.T) {
+	root := newRepo(t)
+	if err := os.Mkdir(abs(root, oldRel), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	elsewhere := filepath.Join(t.TempDir(), "elsewhere")
+	plant(t, elsewhere, []byte("not a list\n"))
+	if err := os.Symlink(elsewhere, abs(root, liveRel)); err != nil {
+		t.Fatal(err)
+	}
+	saveAt(t, root, "write-list-mirror", mirrorRel, saidByAnother(t))
+	err := addEntry(root, "added")
+	if !errors.Is(err, checklist.ErrChanged) {
+		t.Fatalf("the write was not refused as changed: %v", err)
+	}
+	if _, lerr := os.Lstat(abs(root, liveRel)); !errors.Is(lerr, fs.ErrNotExist) {
+		t.Fatalf("the list's name is still taken: %v", lerr)
+	}
+	if !checklist.Wrote(err) || strings.Contains(err.Error(), "nothing was written") {
+		t.Errorf("the error claims no change: %v", err)
+	}
+	if !strings.Contains(err.Error(), "link") {
+		t.Errorf("the error leaves the lost link out: %v", err)
 	}
 }

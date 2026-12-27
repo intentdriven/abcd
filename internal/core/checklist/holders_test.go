@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/checklist"
@@ -616,5 +617,104 @@ func TestATakenFileACopyHoldsGoes(t *testing.T) {
 				t.Errorf("named as left behind: %v", beside.Held)
 			}
 		})
+	}
+}
+
+// takenName is the one file a move took from the old name and left.
+func takenName(t *testing.T, root string) string {
+	t.Helper()
+	taken := slices.DeleteFunc(namesIn(t, root), func(n string) bool { return !strings.HasPrefix(n, "checklist.taken-") })
+	if len(taken) != 1 {
+		t.Fatalf("want one taken file: %v", namesIn(t, root))
+	}
+	return taken[0]
+}
+
+// noOpening fails every open of the file name, for a cause that may pass.
+func noOpening(t *testing.T, name string) (restore func()) {
+	t.Helper()
+	restore = checklist.SwapOpenForTest(func(r *os.Root, rel string, flag int, perm fs.FileMode) (*os.File, error) {
+		if shortName(rel) == name {
+			return nil, syscall.EIO
+		}
+		return r.OpenFile(rel, flag, perm)
+	})
+	t.Cleanup(restore)
+	return restore
+}
+
+// A taken file a write cannot read is not judged: the write goes on, says
+// nothing of it and leaves it on record, and the first write that reads it
+// judges it.
+func TestATakenFileNotReadIsNotJudged(t *testing.T) {
+	for name, c := range map[string]struct {
+		savedOver bool
+		held      int
+	}{"the list holds all of it": {false, 0}, "the list does not": {true, 1}} {
+		t.Run(name, func(t *testing.T) {
+			root := unmoved(t, listAt("10", open("first", "First")))
+			killedAt(t, root, checklist.DropTakenStepForTest)
+			taken := takenName(t, root)
+			if c.savedOver {
+				plant(t, abs(root, checklist.TierRelPath+"/"+taken), marshal(t, listAt("10", open("other", "Other"))))
+			}
+			restore := noOpening(t, taken)
+			for i := range 3 {
+				beside := written(fmt.Sprintf("added-%d", i))(t, root)
+				if len(beside.Held) > 0 {
+					t.Errorf("write %d says of a file it did not read: %s", i, beside.Differed())
+				}
+			}
+			if reason := checklist.Read(root).Reason; strings.Contains(reason, taken) {
+				t.Errorf("a read names a file nothing read: %s", reason)
+			}
+			restore()
+			if takenName(t, root) != taken {
+				t.Fatalf("the file not read went: %v", namesIn(t, root))
+			}
+			if beside := written("read-again")(t, root); len(beside.Held) != c.held {
+				t.Errorf("once read, held %v, want %d", beside.Held, c.held)
+			}
+			if stays := slices.Contains(namesIn(t, root), taken); stays != c.savedOver {
+				t.Errorf("once judged, the file is there: %v, want %v", stays, c.savedOver)
+			}
+		})
+	}
+}
+
+// A move taken back in part says nothing of an earlier taken file it did not
+// read either.
+func TestAMoveTakenBackInPartLeavesAnUnreadTakenFileUnjudged(t *testing.T) {
+	root := unmoved(t, listAt("10", open("first", "First")))
+	killedAt(t, root, checklist.DropTakenStepForTest)
+	taken := takenName(t, root)
+	if err := os.RemoveAll(abs(root, oldRel)); err != nil {
+		t.Fatal(err)
+	}
+	plant(t, abs(root, oldRel), marshal(t, listAt("20", open("first", "First"), open("later", "Later"))))
+	noOpening(t, taken)
+	full, saved := errors.New("no room"), false
+	foreign := saidByAnother(t)
+	t.Cleanup(checklist.SwapStepForTest(func(name string) error {
+		switch {
+		case name == "write-list":
+			return full
+		case name == "put-back" && !saved:
+			saved = true
+			renameOver(t, root, liveRel, foreign)
+		}
+		return nil
+	}))
+	var beside checklist.Beside
+	err := addEntry(root, "added", &beside)
+	if !errors.Is(err, full) || !saved || !checklist.Wrote(err) {
+		t.Fatalf("the move was not taken back in part: %v, saved %v", err, saved)
+	}
+	if slices.ContainsFunc(beside.Held, func(rel string) bool { return shortName(rel) == taken }) {
+		t.Errorf("says of a file it did not read: %s", beside.Differed())
+	}
+	record := tierFiles(t, root)[shortName(untoldRel)]
+	if !strings.Contains(record, `{"name":"`+taken+`","kind":"taken"}`) {
+		t.Errorf("the record no longer says it is to be judged: %s", record)
 	}
 }

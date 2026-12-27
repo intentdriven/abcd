@@ -324,6 +324,11 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 			return "", fail(fmt.Errorf("%w; %s holds this change although its copy does not, and could not be put back: %w",
 				err, FileRelPath, berr), true)
 		}
+		// A link at the list's name went with the rename and does not come
+		// back, so something did change.
+		if seen := judged.live.seen; seen != nil && seen.Mode()&fs.ModeSymlink != 0 {
+			err, listStays = alsoStays(err, fmt.Errorf("%s was a link, which is gone", path.Base(FileRelPath))), true
+		}
 		tipsStay, err := unsaveTips(untip, err)
 		return "", fail(err, listStays || tipsStay)
 	}
@@ -497,8 +502,9 @@ func ReadContext(ctx context.Context, repoRoot string) (answered Result) {
 		return Result{Source: FromNothing, Unread: true, Reason: "No checklist to show: the time given ran out before it was read."}
 	}
 	// What is on record is asked about on its own, so that an answer that does
-	// not come in time costs the sentence and not the list. A record git tracks
-	// is the repository's, so it is not read.
+	// not come in time leaves this result its list and costs it the sentence. A
+	// caller that then finds its own time spent may show neither, as a session
+	// start does. A record git tracks is the repository's, so it is not read.
 	if len(tracked[UntoldRelPath]) == 0 {
 		pending, err := within(ctx, func() (Beside, error) { return pendingFor(ctx, root, res.Checklist), nil })
 		if err == nil {

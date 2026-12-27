@@ -46,6 +46,8 @@ type moving struct {
 	took    []byte
 	// redundant is what an earlier move took and the list holds all of.
 	redundant []redundant
+	// unread is the names of the taken files the move could not judge.
+	unread []string
 	// read is the lists the move was made from.
 	read []source
 }
@@ -323,7 +325,7 @@ func (m *moving) refused(cause error) error {
 func (m *moving) left(b Beside) Beside {
 	files := slices.DeleteFunc(slices.Clone(m.files), func(f keptFile) bool { return gone(m.root, f.rel()) })
 	for i := range files {
-		if files[i].Kind == kindTaken {
+		if files[i].Kind == kindTaken && !slices.Contains(m.unread, files[i].Name) {
 			files[i].Kind = kindSaved
 		}
 	}

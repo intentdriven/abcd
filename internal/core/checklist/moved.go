@@ -259,6 +259,8 @@ type prepared struct {
 	// redundant is the taken files the list or a copy holds all of, and relied
 	// the copies counted for one.
 	redundant, relied []redundant
+	// unread is the names of the taken files that could not be judged.
+	unread []string
 }
 
 // redundant is a file with the bytes it was judged by.
@@ -296,13 +298,19 @@ func prepare(ctx context.Context, root *os.Root, l lists, tips tipsPlan) (prepar
 		if f.Kind != kindTaken {
 			return false
 		}
+		// One this write cannot read, or cannot look for a copy of, is not
+		// judged: it stays on record as it is, for a later write.
 		data, why := readKept(root, f.rel())
 		if why != "" {
+			p.unread = append(p.unread, f.Name)
 			return false
 		}
 		if !listsAll(data, p.all.list, planned) {
 			// A copy of the whole file holds it as well as the list would.
 			have, err := keptAlready(ctx, root, data)
+			if err != nil {
+				p.unread = append(p.unread, f.Name)
+			}
 			if err != nil || have == "" {
 				return false
 			}
@@ -402,7 +410,7 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 	beside.IDs, beside.Taken = union(beside.IDs, all.differed), union(beside.Taken, tips.replaced)
 
 	for i, f := range rec.files {
-		if f.Kind == kindTaken {
+		if f.Kind == kindTaken && !slices.Contains(p.unread, f.Name) {
 			rec.files[i].Kind = kindSaved
 			beside.Held = append(beside.Held, f.rel())
 		}
@@ -414,7 +422,7 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		rec.files = append(rec.files, keptFile{Name: path.Base(r.rel), Kind: kindTaken})
 	}
 	if m != nil {
-		m.redundant = p.redundant
+		m.redundant, m.unread = p.redundant, p.unread
 	} else if len(p.redundant) > 0 {
 		late = &moving{root: root, beside: beside, now: map[string][]byte{}, redundant: p.redundant,
 			read: []source{l.live, l.old, l.mirror}}
