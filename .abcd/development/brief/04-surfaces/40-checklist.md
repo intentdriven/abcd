@@ -451,8 +451,8 @@ file is left, a name already there is never replaced, and a retry after a
 failed write finds nothing left to set aside, except that a write still moving
 the list puts the file back with the rest ([the old name](#the-old-name)). A
 link or a pipe at the list's name or its copy's is set aside the same way. The
-notice names the file, and names each one that still holds a secret the reader
-found; a file that cannot be set aside refuses the write with nothing written.
+notice names the file, and gives the reason for each one that the reader found
+a secret in; a file that cannot be set aside refuses the write with nothing written.
 A folder where the list or its last good copy goes refuses the write before
 anything is written, and both that refusal and the read say to move that folder
 away. A write starts a new list only where no checklist file exists, and an

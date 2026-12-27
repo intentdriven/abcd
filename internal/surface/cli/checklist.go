@@ -337,7 +337,7 @@ func checklistRoot(verb string) (string, error) {
 // the reader returns the last good copy, and the write builds on that, setting
 // the file it replaces aside, unchanged, as
 // checklist.unreadable-<UTC stamp>.json (checklist.UpdateKept). The notice says
-// both, that the file still holds any secret the reader found, and what is
+// both, which file a secret got renamed, and what is
 // kept beside the list that nobody has been told of (checklist.Beside), on
 // stderr in text form and as a field with --json. Only a file judged bad, or
 // one under a lasting cause, gets that far; a transient cause refuses the

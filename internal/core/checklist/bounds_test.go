@@ -32,7 +32,7 @@ func TestTheNoteStaysWithinTheSizeARead(t *testing.T) {
 	}
 }
 
-// Asking for an entry that is not there leaves the index as large as it was.
+// A search that misses adds nothing to what is searched.
 func TestLookingForNothingDoesNotGrowTheIndex(t *testing.T) {
 	x := indexSpares([]Item{{ID: "first-2", Title: "First"}}, func(it Item) string { return it.Title })
 	size := len(x)

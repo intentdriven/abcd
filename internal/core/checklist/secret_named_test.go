@@ -52,7 +52,7 @@ func TestTheSecretSentenceNamesTheFileThatHoldsIt(t *testing.T) {
 				if holds {
 					found++
 				}
-				if named := strings.Contains(said, rel+" still holds"); named != holds {
+				if named := strings.Contains(said, "A secret is why "+rel+" was set aside"); named != holds {
 					t.Errorf("%s holds the secret: %t, named: %t in %q", rel, holds, named, said)
 				}
 			}

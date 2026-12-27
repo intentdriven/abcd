@@ -252,8 +252,8 @@ over a name already there), and says both (on stderr, or as `notice` with
 `--json`); relay that line too. Where the list reads but the last good copy
 does not pass, the copy is set aside in the same way before a new one is
 written, and until then the read names it. When the reader passed a file over
-because it carries a secret, the file set aside still holds it, and the notice
-names that file and says reading and removing it are the person's to do. The
+because it carries a secret, the notice names the file it became, gives the
+secret as the reason, and leaves reading and removing it to the person. The
 files are judged once more just before the change touches them: where one was
 altered since the read, or could not be read then and is another file by now or
 holds an entry the change lacks, the change is refused at exit 2 with every

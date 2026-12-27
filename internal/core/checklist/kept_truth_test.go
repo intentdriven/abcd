@@ -46,14 +46,14 @@ func atRemoval(fault func() (unopened string, err error)) (restore func()) {
 }
 
 // What a move took stays where its removal did not go through, and is spoken of
-// only where a look showed that something is not held. Where none did, a later
-// write judges the file again.
+// only where a look showed that something is not held. Otherwise the question is
+// still open, for the next write to settle.
 func TestARemovalThatFailedIsSpokenOfOnlyWhereSomethingIsNotHeld(t *testing.T) {
 	cases := map[string]struct {
 		fault func(t *testing.T, root string) (string, error)
 		held  bool
 	}{
-		"the removal itself fails": {fault: func(*testing.T, string) (string, error) { return "", errors.New("busy") }},
+		"removing it does not go through": {fault: func(*testing.T, string) (string, error) { return "", errors.New("busy") }},
 		"the list cannot be opened": {fault: func(*testing.T, string) (string, error) {
 			return "checklist.live.json", nil
 		}},
@@ -114,8 +114,8 @@ func TestARemovalThatFailedIsSpokenOfOnlyWhereSomethingIsNotHeld(t *testing.T) {
 	}
 }
 
-// The copy of a file as it was stays where it cannot be removed after a change
-// that was saved, and what is said of it does not say the change was not.
+// A copy of a file as it was that outlives a successful change, its removal
+// having failed, is named without any claim about how that change ended.
 func TestACopyThatStaysAfterASavedChangeIsNotCalledUnfinished(t *testing.T) {
 	root := unmoved(t, listAt("10", open("first", "First")))
 	restore := checklist.SwapStepForTest(func(step string) error {
@@ -189,8 +189,8 @@ func TestTheNoteOfKeptFilesStaysReadableWithManyTaken(t *testing.T) {
 	}
 }
 
-// A file set aside by a write that could then not be taken back whole is not
-// said to be an earlier write's.
+// What a write renamed out of the way is not put down to an earlier write where
+// that write could then not be taken back whole.
 func TestAFileThisWriteSetAsideIsNotCalledAnEarlierOne(t *testing.T) {
 	root := unmoved(t, listAt("10", open("first", "First")))
 	plant(t, abs(root, liveRel), []byte("{"))
@@ -212,5 +212,32 @@ func TestAFileThisWriteSetAsideIsNotCalledAnEarlierOne(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "An earlier write set aside") {
 		t.Errorf("this write's own file is called an earlier one's: %v", err)
+	}
+}
+
+// What is said of such a file stays true once the secret has been edited out of
+// it: nothing looks in it again.
+func TestWhatIsSaidOfASecretFileHoldsAfterItIsEdited(t *testing.T) {
+	root := newRepo(t)
+	if err := checklist.WriteForTest(root, sample()); err != nil {
+		t.Fatal(err)
+	}
+	plant(t, abs(root, liveRel), marshal(t, listAt("30", open("first", token()))))
+	var beside checklist.Beside
+	if err := addEntry(root, "added", &beside); err != nil {
+		t.Fatal(err)
+	}
+	if len(beside.Secrets) != 1 {
+		t.Fatalf("no file is named for its secret: %q", beside.Differed())
+	}
+	plant(t, abs(root, beside.Secrets[0]), []byte("{}"))
+	said := checklist.Read(root).Reason
+	for _, want := range []string{"A secret is why " + beside.Secrets[0], "the person's"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("a later read does not say %q: %s", want, said)
+		}
+	}
+	if strings.Contains(said, "still holds") {
+		t.Errorf("a later read says what the file holds now: %s", said)
 	}
 }

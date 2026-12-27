@@ -94,7 +94,7 @@ func nothingUnsaid(t *testing.T, root, said string) {
 		}
 		secretKept = secretKept || strings.HasPrefix(name, "checklist.unreadable-") && strings.Contains(data, token())
 	}
-	if secretKept && !strings.Contains(said, "still holds the secret") {
+	if secretKept && !strings.Contains(said, "A secret is why ") {
 		t.Errorf("a file kept for its secret is not said to hold one\nsaid: %s", said)
 	}
 }

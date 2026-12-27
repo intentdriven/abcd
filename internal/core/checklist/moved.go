@@ -91,8 +91,9 @@ type Beside struct {
 	relied []redundant
 }
 
-// SecretHeld is a sentence for each file set aside that still holds a secret,
-// by name, and "" when none does.
+// SecretHeld is a sentence for each file a secret caused to be set aside, by
+// name, and "" when there is none. It gives the reason and says nothing of the
+// bytes there now, which a person may since have changed.
 func (b Beside) SecretHeld() string {
 	return secretSentences(b.Secrets)
 }
@@ -103,10 +104,10 @@ func secretSentences(names []string) string {
 	older := max(len(names)-namedIDs, 0)
 	says := make([]string, 0, len(names)-older)
 	for _, name := range names[older:] {
-		says = append(says, name+" still holds the secret the reader found; reading it and removing it are the person's to do.")
+		says = append(says, "A secret is why "+name+" was set aside; the file is the person's to read and remove.")
 	}
 	if older > 0 {
-		says = append(says, fmt.Sprintf("%d more files set aside beside them hold one too, and are as much the person's.", older))
+		says = append(says, fmt.Sprintf("A secret is why %d more files beside them were set aside too, and they are as much the person's.", older))
 	}
 	return strings.Join(says, " ")
 }
@@ -123,8 +124,8 @@ func idList(ids []string, more int) string {
 	return strings.Join(shown, ", ")
 }
 
-// secretsSaid is err naming each file the write set aside that holds a secret
-// and is still there: no later read mentions one.
+// secretsSaid is err naming each file a secret made the write set aside that is
+// still there: no later read mentions one.
 func secretsSaid(root *os.Root, err error, b Beside) error {
 	b.Secrets = slices.DeleteFunc(slices.Clone(b.Secrets), func(name string) bool { return gone(root, name) })
 	if said := b.SecretHeld(); said != "" {

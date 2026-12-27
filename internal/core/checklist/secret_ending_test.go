@@ -71,8 +71,8 @@ func TestAFileSetAsideForASecretIsNamedHoweverTheWriteEnds(t *testing.T) {
 			if err == nil || !checklist.Wrote(err) {
 				t.Fatalf("the write did not leave a change behind: %v", err)
 			}
-			if got := strings.Count(err.Error(), "still holds the secret"); got != 1 {
-				t.Errorf("the failure says %d times that a file still holds a secret: %v", got, err)
+			if got := strings.Count(err.Error(), "A secret is why "); got != 1 {
+				t.Errorf("the failure says %d times why a file was set aside: %v", got, err)
 			}
 		})
 	}

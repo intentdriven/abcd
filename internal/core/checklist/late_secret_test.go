@@ -36,7 +36,7 @@ func TestASecretFoundAtTheSecondLookIsSaid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if said := beside.SecretHeld(); !strings.Contains(said, "still holds the secret") {
+	if said := beside.SecretHeld(); !strings.Contains(said, "A secret is why ") {
 		t.Errorf("the write says %q of %v", said, setAside(t, root))
 	}
 }

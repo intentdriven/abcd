@@ -216,7 +216,7 @@ func TestChecklistWriteBuildsOnLastGoodWhenOnlyTheFileIsBad(t *testing.T) {
 			t.Errorf("the notice does not say %q:\n%s", want, errOut)
 		}
 	}
-	if strings.Contains(errOut, "still holds the secret") {
+	if strings.Contains(errOut, "A secret is why ") {
 		t.Errorf("the notice names a secret the file does not hold:\n%s", errOut)
 	}
 }
@@ -241,7 +241,7 @@ func TestChecklistWriteSaysTheFileSetAsideStillHoldsItsSecret(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("add: exit %d\n%s%s", code, out, errOut)
 	}
-	for _, want := range []string{"carries a secret", "set aside, unchanged, as", "still holds the secret", "the person's to do"} {
+	for _, want := range []string{"carries a secret", "set aside, unchanged, as", "A secret is why ", "the person's to read and remove"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("the notice does not say %q:\n%s", want, errOut)
 		}
