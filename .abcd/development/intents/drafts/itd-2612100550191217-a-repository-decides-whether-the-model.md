@@ -17,6 +17,8 @@ production_mode: hand-written
 
 > A repository decides whether the model that wrote a change may review it. A setting in its .abcd/config.json, the self-review rule, replaces abcd's fixed rule: when it is on, the writer's model may not review its own change. It is off by default, and abcd's own repository turns it on. Where the rule is on and the repository's model floor leaves no other model at the reviewer's tier, a second setting, the self-review fallback (on by default), lets the writer's model review but holds the change from landing, shown as waiting for review, until another account re-reviews it through the hand-over of itd-2612100555112643; with the fallback off, the run stops with one line naming the floor and both settings, rather than searching for a reviewer it can never have. Today the fixed rule and a repository floor can together make every review impossible, as happened on 10 December when the only other top-tier model ran out of credit. Ruled in dcn-2612100550191154 and dcn-2612100557383103.
 
+A head made by merging several reviewed branches is read whole under the rule: whoever's model wrote any part of it reviews none of it, and a change the fallback holds keeps every such head held (dcn-2612261032264373; see [itd-2612231738137389](itd-2612231738137389-a-merge-that-writes-nothing-of-its-own.md)).
+
 ## Why This Matters
 
 > _Why this matters to the user — replace before planning._

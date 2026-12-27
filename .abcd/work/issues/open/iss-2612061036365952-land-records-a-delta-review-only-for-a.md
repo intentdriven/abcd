@@ -13,3 +13,5 @@ remedy: "Let land record a code delta resting on recorded pairs: the return name
 ---
 
 land records a delta review only for a change confined to docs and record paths, so every code follow-up to a reviewed head (a merge with the default branch, a one-line fix of a review finding, the merge of two reviewed branches into a bundle) needs a pair whose return names the new head as reviewed whole. In the 5-6 December cut every such pair was briefed as a delta, read only the delta, and was then labelled as a head review so land would record it, which makes the receipt claim more coverage than the reviewers gave. A bundle of two reviewed branches has two bases, which --rests-on cannot name at all.
+
+2026-12-26: itd-2612231738137389 (draft) takes one part of this: a reviewed head that merged the default branch, and a bundle of two reviewed branches where at most one holds code, armed by `abcd land` without a return being relabelled (adr-2612261029461163). Two parts stay open here: recording a small code fix that is read on its own, and a bundle of two branches that both hold code.
