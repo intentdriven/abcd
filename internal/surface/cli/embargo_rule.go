@@ -17,24 +17,31 @@ import (
 // name in a --json document.
 const (
 	embargoOutsiderRule = "A report from outside the project, or of a writer you cannot name, is the person's " +
-		"to read, judge, fix, close and publish: commands/embargo.md."
+		"to read, judge, fix, close and publish, and making its publication plan already shows the reporter's words: " +
+		"commands/embargo.md."
 	outsiderRuleKey = "outsider_rule"
 )
 
 // outsiderRuleFor is embargoOutsiderRule where cmd is `abcd embargo` or one of
-// its sub-verbs and was asked to run, and "" otherwise: help is no output of a
-// run.
+// its sub-verbs, and "" otherwise.
 func outsiderRuleFor(cmd *cobra.Command) string {
 	if cmd == nil {
-		return ""
-	}
-	if f := cmd.Flags().Lookup("help"); f != nil && f.Changed {
 		return ""
 	}
 	if path := cmd.CommandPath(); path != "abcd embargo" && !strings.HasPrefix(path, "abcd embargo ") {
 		return ""
 	}
 	return embargoOutsiderRule
+}
+
+// helpPrinted says the run that ended in err printed cmd's help in place of
+// running it, which is no output of a run.
+func helpPrinted(cmd *cobra.Command, err error) bool {
+	if cmd == nil || err != nil {
+		return false
+	}
+	f := cmd.Flags().Lookup("help")
+	return f != nil && f.Value.String() == "true"
 }
 
 // ruleNotYetWritten is rule, or "" where the run's own document carried it, so

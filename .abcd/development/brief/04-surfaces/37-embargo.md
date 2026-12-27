@@ -200,7 +200,8 @@ account's alone. `abcd peers` skips the store, counting it without its path.
 ## What stays the person's
 
 Each run of a sub-verb ends by saying who may act on a report from outside the
-project: one line on the terminal, or `outsider_rule` in its machine-readable document.
+project, and that making a publication plan already shows the reporter's words:
+one line on the terminal, or `outsider_rule` in its machine-readable document.
 It is added where the run's output leaves the program, so a refusal, a failure and a
 sub-verb added later carry it without a text of their own.
 

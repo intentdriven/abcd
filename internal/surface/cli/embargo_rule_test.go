@@ -260,6 +260,11 @@ func TestEveryEmbargoOutputSaysWhoseAnOutsidersReportIs(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A flag that asks for no help, and help asked beside a flag there is not,
+	// run or refuse like any other call.
+	refusal(2, "", "embargo", "publish", "--help=false", "--release", "v1")
+	refusal(2, "", "embargo", "--help", "--no-such-flag")
+
 	// Help is no output of a run.
 	var so, se bytes.Buffer
 	if code := run([]string{"embargo", "publish", "--help"}, strings.NewReader(""), &so, &se); code != 0 || ruleTimes(t, false, so.String(), se.String()) != 0 {
@@ -284,6 +289,22 @@ func TestEveryEmbargoOutputSaysWhoseAnOutsidersReportIs(t *testing.T) {
 			if !held[verb][kind] {
 				t.Errorf("abcd embargo %s has no %s case here: add one, so what it prints is held to carry the rule", verb, kind)
 			}
+		}
+	}
+}
+
+// TestAStopForAnOldHomeFolderCarriesTheEmbargoRule: the stop returns before any
+// command runs, and an embargo command's still says the rule.
+func TestAStopForAnOldHomeFolderCarriesTheEmbargoRule(t *testing.T) {
+	stoppedHome(t, false)
+	for _, asJSON := range []bool{false, true} {
+		args := []string{"embargo"}
+		if asJSON {
+			args = append(args, "--json")
+		}
+		code, out, errs := runEmbargo(t, "", args...)
+		if n := ruleTimes(t, asJSON, out, errs); code != 1 || n != 1 {
+			t.Errorf("%v: exit %d, the rule stands %d times\nstdout: %s\nstderr: %s", args, code, n, out, errs)
 		}
 	}
 }

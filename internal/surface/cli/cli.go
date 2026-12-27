@@ -8224,6 +8224,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// The embargo's rule for outsiders' reports goes out with every run of its
 	// commands (embargo_rule.go). On the terminal it is said once, last.
 	rule := outsiderRuleFor(called)
+	if helpPrinted(called, err) {
+		rule = ""
+	}
 	if rule != "" {
 		asJSON, _ := root.PersistentFlags().GetBool("json")
 		var parseErr *flagParseError

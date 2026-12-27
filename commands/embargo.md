@@ -613,9 +613,10 @@ see. The person then lands the record in a change of its own.
   holds the digest back.
 
 Whatever these sub-verbs print ends in one line on who acts for a report from
-outside the project or of an unknown writer: the person. It is there on success
-and when a run refuses or fails, last on the terminal and as `outsider_rule`
-in the `--json` document.
+outside the project or of an unknown writer: the person. The same line says that
+making a publication plan already shows the reporter's words. It is there on
+success and when a run refuses or fails, last on the terminal and as
+`outsider_rule` in the `--json` document; `--help` prints help alone.
 
 While the technical facilitator is not on auto, abcd closes or publishes an
 advisory only on the person's own approval of what it showed them. Under auto

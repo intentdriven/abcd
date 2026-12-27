@@ -180,7 +180,8 @@ func queuedSoFar(ids []string) string {
 // never the advisory's id or title, and leaves the publication to the person.
 func embargoPublishStep(r embargo.ReadyAdvisory) string {
 	return "Publish the advisory held under embargo as " + r.IssueID + ": its fix is in the published release " + r.Release +
-		". For the person: run `" + r.PublishWith + "`, read the plan, and approve it if it is right."
+		". For the person: run `" + r.PublishWith + "`, which already shows the reporters' words, read the plan, " +
+		"and approve it if it is right."
 }
 
 func newEmbargoFixedCommand(asJSON *bool) *cobra.Command {
