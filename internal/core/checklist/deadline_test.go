@@ -13,6 +13,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/checklist"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // deadline_test.go — a caller with a deadline is answered within it and
@@ -45,12 +46,9 @@ func (s slowScan) Scan(string, string) []scanner.Finding {
 	return nil
 }
 
-// slowRun is how long a slow scan lasts, and late the bound an answer under a
-// deadline of a second must come within.
-const (
-	slowRun = 20 * time.Second
-	late    = 10 * time.Second
-)
+// slowRun is how long a slow scan lasts. An answer under a deadline of a second
+// has to cut it short (testtiming.CutShort).
+const slowRun = 20 * time.Second
 
 func slowFrom(t *testing.T, nth int32) {
 	t.Helper()
@@ -79,8 +77,8 @@ func TestAMoveEndsWithinItsDeadline(t *testing.T) {
 			defer cancel()
 			started := time.Now()
 			_, err := checklist.Protect(ctx, root)
-			if took := time.Since(started); took > late {
-				t.Errorf("the move took %v under a deadline of a second", took)
+			if err := testtiming.CutShort.Check("the move under a deadline of a second", time.Since(started), slowRun); err != nil {
+				t.Error(err)
 			}
 			if !errors.Is(err, checklist.ErrLate) || !errors.Is(err, context.DeadlineExceeded) {
 				t.Errorf("err = %v, want ErrLate", err)
@@ -105,8 +103,8 @@ func TestAReadEndsWithinItsDeadline(t *testing.T) {
 	defer cancel()
 	started := time.Now()
 	res := checklist.ReadContext(ctx, root)
-	if took := time.Since(started); took > late {
-		t.Errorf("the read took %v under a deadline of a second", took)
+	if err := testtiming.CutShort.Check("the read under a deadline of a second", time.Since(started), slowRun); err != nil {
+		t.Error(err)
 	}
 	if res.Source != checklist.FromNothing || !strings.Contains(res.Reason, "time") {
 		t.Errorf("a read cut off = %s %q", res.Source, res.Reason)
@@ -115,30 +113,46 @@ func TestAReadEndsWithinItsDeadline(t *testing.T) {
 
 // Two lists whose many ids are alike up to the length bound, each under
 // another title, are merged in a time that grows with their number and not
-// with its square or its cube.
+// with its square or its cube: many times the ids may take no more than twice
+// as many times as long, where a cost in the square would take far more.
 func TestManyLongIdsAlikeAreMergedQuickly(t *testing.T) {
-	const n = 5000
-	list := func(title string) checklist.Checklist {
-		c := sample()
-		c.Items = make([]checklist.Item, n)
-		for i := range c.Items {
-			c.Items[i] = checklist.Item{
-				ID:    fmt.Sprintf("%s%06d", strings.Repeat("a", 58), i),
-				Title: fmt.Sprintf("%s %d", title, i),
-				State: checklist.Working,
+	const small, big = 1000, 16000
+	planted := func(n int) string {
+		list := func(title string) checklist.Checklist {
+			c := sample()
+			c.Items = make([]checklist.Item, n)
+			for i := range c.Items {
+				c.Items[i] = checklist.Item{
+					ID:    fmt.Sprintf("%s%06d", strings.Repeat("a", 58), i),
+					Title: fmt.Sprintf("%s %d", title, i),
+					State: checklist.Working,
+				}
 			}
+			return c
 		}
-		return c
+		root := newRepo(t)
+		plant(t, abs(root, oldRel), marshal(t, list("one")))
+		plant(t, abs(root, liveRel), marshal(t, list("the other")))
+		return root
 	}
-	root := newRepo(t)
-	plant(t, abs(root, oldRel), marshal(t, list("one")))
-	plant(t, abs(root, liveRel), marshal(t, list("the other")))
-	started := time.Now()
-	res := checklist.Read(root)
-	if took := time.Since(started); took > 30*time.Second {
-		t.Errorf("the read took %v", took)
+	cost := func(n int, root string) time.Duration {
+		started := testtiming.CPU()
+		res := checklist.Read(root)
+		took := testtiming.CPU() - started
+		if got := len(res.Checklist.Items); got != 2*n {
+			t.Fatalf("%d items, want %d: %s", got, 2*n, res.Reason)
+		}
+		return took
 	}
-	if got := len(res.Checklist.Items); got != 2*n {
-		t.Errorf("%d items, want %d: %s", got, 2*n, res.Reason)
+	root := planted(small)
+	reference := cost(small, root)
+	for range 4 {
+		reference = min(reference, cost(small, root))
+	}
+	took := cost(big, planted(big))
+	testtiming.Report(t, "%d ids took %v, %d ids %v", small, reference, big, took)
+	bound := testtiming.Bound{Ratio: 2 * big / small, Floor: time.Second}
+	if err := bound.Check("the read of the many", took, reference); err != nil {
+		t.Error(err)
 	}
 }

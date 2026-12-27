@@ -15,6 +15,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/checklist"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // The files of the list, spelt out: a released abcd knows oldRel and mirrorRel
@@ -607,8 +608,10 @@ func TestASessionStartLeavesTheListToAWriterHoldingTheLock(t *testing.T) {
 		if _, err := checklist.Protect(context.Background(), root); err != nil {
 			t.Errorf("Protect = %v, want no fault", err)
 		}
-		if waited := time.Since(start); waited > 500*time.Millisecond {
-			t.Errorf("Protect waited %s, past the wait it was given", waited)
+		// Against the wait one writer gives another: a session start that took
+		// that wait for its own would be far over the bound.
+		if err := testtiming.CutShort.Check("the session start under a writer's lock", time.Since(start), checklist.WriterWaitForTest()); err != nil {
+			t.Error(err)
 		}
 		if !maps.Equal(before, tierFiles(t, root)) {
 			t.Error("Protect changed a file under a writer's lock")

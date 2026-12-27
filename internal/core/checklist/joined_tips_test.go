@@ -19,6 +19,7 @@ import (
 	"github.com/intentdriven/abcd/internal/adapter/scanner/augmenttest"
 	"github.com/intentdriven/abcd/internal/core/checklist"
 	"github.com/intentdriven/abcd/internal/core/guard"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // joined_tips_test.go — a drop's commit through everything that moves and joins
@@ -431,8 +432,8 @@ func TestTheScanOfTheTipsFileEndsWithinTheDeadline(t *testing.T) {
 			defer cancel()
 			started := time.Now()
 			call(t, ctx, root)
-			if took := time.Since(started); took > late {
-				t.Errorf("answered after %s", took)
+			if err := testtiming.CutShort.Check("the answer under a deadline of a second", time.Since(started), slowRun); err != nil {
+				t.Error(err)
 			}
 			if after := tierFiles(t, root); !reflect.DeepEqual(before, after) {
 				t.Errorf("files changed: %q", after)

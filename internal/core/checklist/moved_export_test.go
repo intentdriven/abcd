@@ -21,6 +21,9 @@ func SwapStepAtForTest(fn func(root, name string) error) (restore func()) {
 	return func() { step = prev }
 }
 
+// WriterWaitForTest is how long one writer waits for another's lock.
+func WriterWaitForTest() time.Duration { return lockTimeout }
+
 // SwapProtectWaitForTest shortens a session start's wait for a writer and
 // returns the restore.
 func SwapProtectWaitForTest(d time.Duration) (restore func()) {

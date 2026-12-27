@@ -29,6 +29,14 @@ import (
 // each of them, with one ending apiece, the endings taken in turn.
 // ABCD_CHECKLIST_SWEEP=full runs the whole product instead, which takes over ten
 // minutes.
+//
+// What it leaves out, so that a clean run is not taken for more than it is: it
+// never saves over a folder or into the note inside one; it saves after a step
+// has failed only before a put-back, and no step fails twice; it puts no link
+// where a write would set one aside; it does not ask where a move's file
+// stands before a stopped run is read again; and once another program has saved
+// over the record, the files that were already there need not be named.
+// way_back_test.go saves at moments of those kinds.
 
 // sweepStates are the states the sweep writes from.
 func sweepStates() map[string]func(*testing.T) string {
@@ -201,7 +209,8 @@ func entriesIn(data string) []string {
 }
 
 // lost is each file of before whose content no file of after still has, but for
-// the entries excused.
+// the entries excused. Of the record it asks only after what another program
+// saved there: its own bytes are rewritten as the writes go.
 func lost(before, after map[string]string, excused map[string]bool) []string {
 	whole, entries := map[string]bool{}, map[string]bool{}
 	for name, data := range after {
@@ -216,7 +225,7 @@ func lost(before, after map[string]string, excused map[string]bool) []string {
 	var out []string
 	for name, data := range before {
 		of := strings.TrimSuffix(name, " (theirs)")
-		if strings.HasPrefix(of, ".abcd-tmp-") || of == shortName(untoldRel) || of == shortName(noteRel) || whole[data] {
+		if strings.HasPrefix(of, ".abcd-tmp-") || of == shortName(untoldRel) && name == of || of == shortName(noteRel) || whole[data] {
 			continue
 		}
 		held := entriesIn(data)
