@@ -3247,10 +3247,14 @@ the line, runs `functions -c` or `-M`, defines several names with one
 `$(( … ))` is an expression, not commands. A shell reading
 its script from a pipe, a here-document, a here-string, the stdin device
 or a process substitution is blocked, and so is a line over 64 KiB.
-A shell script that a command runs is read and judged as well: a project's
-own wrapper runs, and a script that spells out a dangerous command is still
-refused. Some harmless wrappers may yet be turned away, one handing a
-here-string to `read` to set its variables among them.
+A shell script that a command runs is read and judged as well, where the
+guard can tell from the line which file runs: a project's own wrapper runs,
+and a hazard the registry blocks, run by a script read this way, is
+refused. A script file the guard finds and cannot read, one over 256 KiB,
+and whatever is past 16 files or 1 MiB in one check draw a warn instead. A
+script run by a script counts against the same two layers, and one past
+them is blocked. Some harmless wrappers may yet be turned away, one
+handing a here-string to `read` to set its variables among them.
 An unquoted brace group IS
 expanded as bash expands it, and one past 4096 words is blocked. What an
 allow still does not see is a hazard that never reaches command position at
@@ -3276,6 +3280,12 @@ an execute-a-string payload IS read, `sh -c` and `env -S`, and one the guard
 cannot read is warned or, for `env -S`, blocked) —
 one opaque token the tokenizer cannot read, today a silent allow (a warn for
 it is a recorded design target, not yet raised),
+a script file the guard does not read (another interpreter's file, a
+program that is no shell script, a command found through `PATH`, the
+startup files a shell loads by itself from the account's own home, a path
+held in a variable or a substitution, a relative path after a `cd` the
+guard does not resolve, and a script changed between the check and the
+run),
 or a dangerous form no entry describes. Coverage is what the registry
 names.
 
