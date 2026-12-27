@@ -672,7 +672,7 @@ var leadingFlagGroup = regexp.MustCompile(`^\(\?[a-zA-Z]+\)`)
 // asset, a base64 blob) can turn into a multi-second hang per call.
 func adjacencyProbe(re *regexp.Regexp) *regexp.Regexp {
 	flags, body := probeParts(re)
-	anchored, err := regexp.Compile(flags + `\A(?:` + body + `)`)
+	anchored, err := compileRegexp(flags + `\A(?:` + body + `)`)
 	if err != nil {
 		return re
 	}
@@ -708,7 +708,7 @@ func junctionProbe(patterns []Pattern) matcher {
 		}
 		alts = append(alts, `(?:`+body+`)`)
 	}
-	combined, err := regexp.Compile(strings.Join(alts, `|`))
+	combined, err := compileRegexp(strings.Join(alts, `|`))
 	if err != nil {
 		return junctionUnion(patterns, alts)
 	}
@@ -735,7 +735,7 @@ func junctionProbe(patterns []Pattern) matcher {
 func junctionUnion(patterns []Pattern, alts []string) matcher {
 	u := make(unionMatcher, len(patterns))
 	for i, cp := range patterns {
-		re, err := regexp.Compile(alts[i])
+		re, err := compileRegexp(alts[i])
 		if err != nil {
 			re = boundaryFreeBody(cp.Re)
 		}
@@ -766,7 +766,7 @@ func boundaryFreeBody(re *regexp.Regexp) *regexp.Regexp {
 	if isBoundaryAssertion(t) {
 		return everyOffset
 	}
-	body, err := regexp.Compile(t.String())
+	body, err := compileRegexp(t.String())
 	if err != nil {
 		return everyOffset
 	}
