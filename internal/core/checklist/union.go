@@ -84,6 +84,15 @@ type merged struct {
 	// differed is the ids two files hold differently, and losing the files
 	// whose version of one of them the result does not take.
 	differed, losing []string
+	// carried is the drop commits of each entry of each file that read.
+	carried []fileCommits
+}
+
+// fileCommits is the drop commits an entry of the file rel carries, under the id
+// the result lists its work under.
+type fileCommits struct {
+	rel, id string
+	heads   map[string]string
 }
 
 // carrying is the list with each dropped item's commits back on it.
@@ -271,6 +280,7 @@ func merge(l lists) merged {
 				}
 				id = to
 			}
+			m.carried = append(m.carried, fileCommits{s.rel, id, it.DroppedHeads})
 			// Of two lists' commits for one branch only the higher ranked
 			// stands, so the other file is kept and the entry named.
 			if m.record(id, it.DroppedHeads) && (s.rel != LastGoodRelPath || later(at[id])) {

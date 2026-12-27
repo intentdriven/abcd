@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -211,26 +210,29 @@ func TestATakenFileStaysOnceAFileCountedForItIsSavedOver(t *testing.T) {
 		}
 		wantHeld(t, root, "entry First "+string(checklist.Working))
 	})
-	// The tips' file the commit is counted in was not there when the write
-	// planned its own, so the write neither writes nor relies on it.
+	// A tips' file that was not there when the write planned its own is not one
+	// it leaves, whatever it holds by the time the taken file is judged.
 	t.Run("drop tips the write does not write", func(t *testing.T) {
-		root := unmoved(t, droppedList(checklist.Dropped, tipA))
-		killedAt(t, root, checklist.DropTakenStepForTest)
-		tips := readFile(t, abs(root, headsRel))
-		if err := os.Remove(abs(root, headsRel)); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(checklist.SwapOpenForTest(func(r *os.Root, rel string, flag int, perm fs.FileMode) (*os.File, error) {
-			if strings.Contains(rel, "checklist.taken-") && calledFrom(".prepare") {
-				plant(t, abs(root, headsRel), tips)
+		var tips []byte
+		lay := func(t *testing.T) string {
+			root := unmoved(t, droppedList(checklist.Dropped, tipA))
+			killedAt(t, root, checklist.DropTakenStepForTest)
+			tips = readFile(t, abs(root, headsRel))
+			if err := os.Remove(abs(root, headsRel)); err != nil {
+				t.Fatal(err)
 			}
-			return r.OpenFile(rel, flag, perm)
-		}))
-		saveAt(t, root, checklist.DropTakenStepForTest, headsRel, none)
+			return root
+		}
+		taken := func(rel string) bool { return strings.Contains(rel, "checklist.taken-") }
+		judging := opensBeforeAStep(t, lay, taken)
+		root := lay(t)
+		atOpen(t, taken, judging, func() { plant(t, abs(root, headsRel), tips) })
 		if err := addEntry(root, "added"); err != nil {
 			t.Fatal(err)
 		}
-		wantHeld(t, root, heldCommit)
+		if in := heldIn(t, root, heldCommit); !slices.ContainsFunc(in, taken) {
+			t.Errorf("the taken file did not stay: %v holds the commit", in)
+		}
 	})
 	// The old name is gone again by the time the move would take it, so the
 	// move writes no list of its own.
@@ -407,15 +409,16 @@ func TestTheTipsStayWhileAListTheyCameFromIsSavedOver(t *testing.T) {
 
 // A file copied because it loses is copied as it was judged, or not at all.
 func TestALosingFileIsCopiedOnlyAsItWasJudged(t *testing.T) {
-	root := moved(t, listAt("10", open("first", "First")), listAt("00", open("first", "Another")))
-	saved := false
-	t.Cleanup(checklist.SwapOpenForTest(func(r *os.Root, rel string, flag int, perm fs.FileMode) (*os.File, error) {
-		if rel == mirrorRel && !saved && calledFrom(".prepare") {
-			saved = true
-			renameOver(t, root, mirrorRel, saidByAnother(t))
-		}
-		return r.OpenFile(rel, flag, perm)
-	}))
+	lay := func(t *testing.T) string {
+		return moved(t, listAt("10", open("first", "First")), listAt("00", open("first", "Another")))
+	}
+	mirror := func(rel string) bool { return rel == mirrorRel }
+	copying := opensBeforeAStep(t, lay, mirror)
+	root, saved := lay(t), false
+	atOpen(t, mirror, copying, func() {
+		saved = true
+		renameOver(t, root, mirrorRel, saidByAnother(t))
+	})
 	err := addEntry(root, "added")
 	if !saved {
 		t.Fatal("the copy was never read to be kept")
@@ -430,17 +433,188 @@ func TestALosingFileIsCopiedOnlyAsItWasJudged(t *testing.T) {
 	}
 }
 
-// calledFrom says a function whose name ends in suffix is on the stack.
-func calledFrom(suffix string) bool {
-	pcs := make([]uintptr, 40)
-	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs)])
-	for {
-		f, more := frames.Next()
-		if strings.HasSuffix(f.Function, suffix) {
-			return true
+// opensBeforeAStep counts the opens of a name match takes that a write of what
+// lay lays out makes before the first step of its writing. The last of them is
+// the read that judges the file, or copies it, ahead of any change.
+func opensBeforeAStep(t *testing.T, lay func(*testing.T) string, match func(string) bool) int {
+	t.Helper()
+	root := lay(t)
+	n, stepped := 0, false
+	defer checklist.SwapStepForTest(func(name string) error {
+		// The read the write starts from has a step of its own.
+		stepped = stepped || name != "read-between"
+		return nil
+	})()
+	defer checklist.SwapOpenForTest(func(r *os.Root, rel string, flag int, perm fs.FileMode) (*os.File, error) {
+		if !stepped && match(rel) {
+			n++
 		}
-		if !more {
-			return false
+		return r.OpenFile(rel, flag, perm)
+	})()
+	if err := addEntry(root, "counted"); err != nil {
+		t.Fatal(err)
+	}
+	if n == 0 {
+		t.Fatal("no such name was opened before the first step")
+	}
+	return n
+}
+
+// atOpen runs act as the nth open of a name match takes is made.
+func atOpen(t *testing.T, match func(string) bool, nth int, act func()) {
+	t.Helper()
+	n := 0
+	t.Cleanup(checklist.SwapOpenForTest(func(r *os.Root, rel string, flag int, perm fs.FileMode) (*os.File, error) {
+		if match(rel) {
+			if n++; n == nth {
+				act()
+			}
 		}
+		return r.OpenFile(rel, flag, perm)
+	}))
+}
+
+// droppedAnew is a list whose drop is on record in the tips' file, with the old
+// name and its copy written by 0.19.2 since: alike but for the commit of the
+// drop it made anew in them.
+func droppedAnew(t *testing.T) string {
+	t.Helper()
+	root := unmoved(t, droppedList(checklist.Dropped, tipB))
+	plant(t, abs(root, liveRel), marshal(t, droppedList(checklist.Dropped, "")))
+	plantHeads(t, root, tipA)
+	return root
+}
+
+// started is what a session start says.
+func started(t *testing.T, root string) checklist.Beside {
+	t.Helper()
+	beside, err := checklist.Protect(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return beside
+}
+
+// written is what a write that adds id says.
+func written(id string) func(*testing.T, string) checklist.Beside {
+	return func(t *testing.T, root string) checklist.Beside {
+		t.Helper()
+		var beside checklist.Beside
+		if err := addEntry(root, id, &beside); err != nil {
+			t.Fatal(err)
+		}
+		return beside
+	}
+}
+
+func keptOnes(t *testing.T, root string) []string {
+	t.Helper()
+	return slices.DeleteFunc(namesIn(t, root), func(n string) bool { return !keptBeside(n) })
+}
+
+// A list's file with a drop's commit the tips' file will not hold is copied
+// beside and named once, whether it is taken or written over. The tips' file
+// still says which commit the branch is owed from.
+func TestACommitTheTipsFileWillNotHoldIsKeptAndNamedOnce(t *testing.T) {
+	only := "commit superseded feat/held " + tipB
+	copyAlone := func(t *testing.T) string {
+		root := moved(t, droppedList(checklist.Dropped, ""), droppedList(checklist.Dropped, tipB))
+		plantHeads(t, root, tipA)
+		return root
+	}
+	stop := func(t *testing.T, root string) { killedAt(t, root, checklist.DropTakenStepForTest) }
+	for name, tc := range map[string]struct {
+		lay    func(*testing.T) string
+		before func(*testing.T, string)
+		act    func(*testing.T, string) checklist.Beside
+	}{
+		"moved by a session start": {droppedAnew, nil, started},
+		"moved by a write":         {droppedAnew, nil, written("added")},
+		"after a stop":             {droppedAnew, stop, written("added")},
+		"found by a later write": {droppedAnew, func(t *testing.T, root string) {
+			stop(t, root)
+			plant(t, abs(root, mirrorRel), marshal(t, droppedList(checklist.Dropped, tipB)))
+		}, written("added")},
+		"in the copy alone": {copyAlone, nil, written("added")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := tc.lay(t)
+			if tc.before != nil {
+				tc.before(t, root)
+			}
+			beside := tc.act(t, root)
+			in := heldIn(t, root, only)
+			if len(in) != 1 || !strings.HasPrefix(in[0], "checklist.kept-") {
+				t.Fatalf("the commit is in %v: %v", in, namesIn(t, root))
+			}
+			if want := checklist.TierRelPath + "/" + in[0]; !slices.Contains(beside.Files, want) || !slices.Contains(beside.IDs, "superseded") {
+				t.Errorf("named %v about %v, want %s about superseded", beside.Files, beside.IDs, want)
+			}
+			if got := headsOnDisk(t, root)["superseded"]["feat/held"]; got != tipA {
+				t.Errorf("the tips' file holds %q for feat/held, want %s", got, tipA)
+			}
+			for _, it := range checklist.Read(root).Checklist.Items {
+				if it.ID == "superseded" && (it.State != checklist.Dropped || it.DroppedHeads["feat/held"] != tipA) {
+					t.Errorf("the branch no longer reads as owed from %s: %s %v", tipA, it.State, it.DroppedHeads)
+				}
+			}
+			checklist.Told(root, beside)
+			once := keptOnes(t, root)
+			for _, again := range []func(*testing.T, string) checklist.Beside{written("again"), started} {
+				said := again(t, root)
+				checklist.Told(root, said)
+				if len(said.Files) > 0 || len(said.Held) > 0 || len(said.IDs) > 0 || !slices.Equal(keptOnes(t, root), once) {
+					t.Errorf("named again %v %v %v, with %v kept after %v", said.Files, said.Held, said.IDs, keptOnes(t, root), once)
+				}
+			}
+		})
+	}
+}
+
+// Commits the tips' file takes in cost no kept file: a first move of a list with
+// them in its items, and one where the tips' file has the same.
+func TestCommitsTheTipsFileTakesCostNoKeptFile(t *testing.T) {
+	for name, known := range map[string]bool{"a first move": false, "the tips' file has it": true} {
+		t.Run(name, func(t *testing.T) {
+			root := unmoved(t, droppedList(checklist.Dropped, tipA))
+			if known {
+				plantHeads(t, root, tipA)
+			}
+			beside := started(t, root)
+			if got := keptOnes(t, root); len(got) > 0 || len(beside.Files) > 0 || len(beside.IDs) > 0 {
+				t.Errorf("kept %v, named %v about %v", got, beside.Files, beside.IDs)
+			}
+			if got := headsOnDisk(t, root)["superseded"]["feat/held"]; got != tipA {
+				t.Errorf("the tips' file holds %q", got)
+			}
+		})
+	}
+}
+
+// The list holds one entry otherwise than the old name did, so the old file is
+// copied beside, whole. That copy holds the taken file, which goes, at once or
+// at the write after a stop.
+func TestATakenFileACopyHoldsGoes(t *testing.T) {
+	for name, stopped := range map[string]bool{"a move that finished": false, "a move that stopped": true} {
+		t.Run(name, func(t *testing.T) {
+			root := unmoved(t, listAt("10", open("first", "First")))
+			newer := marshal(t, listAt("20", entry("first", "First", checklist.Done)))
+			plant(t, abs(root, liveRel), newer)
+			plant(t, abs(root, mirrorRel), newer)
+			var beside checklist.Beside
+			if stopped {
+				killedAt(t, root, checklist.DropTakenStepForTest)
+				beside = written("added")(t, root)
+			} else {
+				beside = started(t, root)
+			}
+			in := heldIn(t, root, "entry First "+string(checklist.Working))
+			if len(in) != 1 || !strings.HasPrefix(in[0], "checklist.kept-") {
+				t.Errorf("the old name's version is in %v: %v", in, namesIn(t, root))
+			}
+			if len(beside.Held) > 0 {
+				t.Errorf("named as left behind: %v", beside.Held)
+			}
+		})
 	}
 }

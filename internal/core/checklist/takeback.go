@@ -230,7 +230,7 @@ func (m *moving) done() {
 	// Each taken name, and whether its file stays.
 	stays := map[string]bool{}
 	for _, r := range taken {
-		still := holding(r.data).while(replaced).while(heldStill(m.root, r, read, m.now))
+		still := holding(r.data).while(replaced).while(heldStill(m.root, read, m.now))
 		kept := remove(m.root, "drop-taken", r.rel, still) != nil && !gone(m.root, r.rel)
 		if kept {
 			m.beside.Held = append(m.beside.Held, r.rel)

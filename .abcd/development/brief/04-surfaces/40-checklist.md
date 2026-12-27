@@ -194,9 +194,12 @@ aside is on record for the next read or write to name. Each entry is then in a
 file the reader takes, save one in a late save the move had already taken,
 which the reader does not look at. So the taken file is removed only once a
 change is written, by the move that took it or by a later write that makes no
-move, and only where the list and the drop tips' file hold every entry and
-commit of it, each file counted looked at again as it goes. Until then it stays
-on record, so a write that fails or is stopped leaves it for the next to judge.
+move, and only where what is left holds all of it: a copy of the whole file made
+beside, or the list for each entry and the drop tips' file for each drop's
+commit. A list is saved with no commit inside an item, so writing it again holds
+none. Each file counted is looked at again as the taken one goes. Until then it
+stays on record, so a write that fails or is stopped leaves it for the next to
+judge.
 Otherwise it stays under its name and is said, as is one written through a
 handle opened before the file was taken and found changed once the change is
 written. A write through such a handle after that last read is lost. A session
@@ -293,7 +296,10 @@ with the work that file holds them on, under whatever id the join gives it,
 and a commit that one file holds and the other lacks is no difference between
 them. Where the list and the old name hold different commits for one branch of
 one work, the file that ranks higher supplies it, and the other is copied
-beside and named as for any entry the two hold differently. The tips' file
+beside and named as for any entry the two hold differently. The same is done
+for any of the three, the copy alone among them, that holds a commit the tips'
+file will not hold once the write has made it, since no list written keeps
+one. Files of the same bytes get one copy. The tips' file
 knows an id by the work the list has under it, or else the copy, or else the
 old name. If joining hands an id to different work, or invents a fresh one,
 whatever `checklist.dropped-heads.json` stores for that id is ignored. Before

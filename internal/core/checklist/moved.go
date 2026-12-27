@@ -1,6 +1,7 @@
 package checklist
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -255,16 +256,15 @@ type prepared struct {
 	all    merged
 	rec    ledger
 	copies []wanted
-	// redundant is the taken files the list holds all of.
-	redundant []redundant
+	// redundant is the taken files the list or a copy holds all of, and relied
+	// the copies counted for one.
+	redundant, relied []redundant
 }
 
-// redundant is a taken file with the bytes it was judged by, and the drop
-// tips' file where that holds a commit of it that no list does.
+// redundant is a file with the bytes it was judged by.
 type redundant struct {
 	rel  string
 	data []byte
-	tips []byte
 }
 
 // wanted is a copy the write is to have beside the list: of these bytes, about
@@ -285,6 +285,12 @@ func prepare(ctx context.Context, root *os.Root, l lists, tips tipsPlan) (prepar
 	if p.rec, err = openLedger(ctx, root); err != nil {
 		return p, trackedRefusal(err)
 	}
+	// A list is saved with no drop's commit in it, so what holds one is the
+	// tips' file as this write leaves it.
+	var planned map[string]map[string]string
+	if tips.data != nil {
+		planned, _, _ = decodeHeads(tips.data)
+	}
 	// What a move that stopped took from the old name is judged now.
 	p.rec.files = slices.DeleteFunc(p.rec.files, func(f keptFile) bool {
 		if f.Kind != kindTaken {
@@ -294,20 +300,37 @@ func prepare(ctx context.Context, root *os.Root, l lists, tips tipsPlan) (prepar
 		if why != "" {
 			return false
 		}
-		held, tips := listsAll(root, data, p.all)
-		if !held {
-			return false
+		if !listsAll(data, p.all.list, planned) {
+			// A copy of the whole file holds it as well as the list would.
+			have, err := keptAlready(ctx, root, data)
+			if err != nil || have == "" {
+				return false
+			}
+			p.relied = append(p.relied, redundant{have, data})
 		}
-		p.redundant = append(p.redundant, redundant{f.rel(), data, tips})
+		p.redundant = append(p.redundant, redundant{f.rel(), data})
 		return true
 	})
 	want := func(kind string, ids []string, data []byte) error {
+		// Two files of the same bytes need one copy.
+		if slices.ContainsFunc(p.copies, func(w wanted) bool { return w.kind == kind && bytes.Equal(w.data, data) }) {
+			return nil
+		}
 		have, err := keptAlready(ctx, root, data)
 		if err != nil {
 			return trackedRefusal(err)
 		}
 		p.copies = append(p.copies, wanted{kind, ids, data, have})
 		return nil
+	}
+	// A file written over or taken away that has a commit the tips' file will not
+	// hold is copied too.
+	for _, f := range p.all.carried {
+		for name, sha := range f.heads {
+			if held, _ := commitFor(planned[f.id], name); held != sha {
+				p.all.losing, p.all.differed = appendNew(p.all.losing, f.rel), appendNew(p.all.differed, f.id)
+			}
+		}
 	}
 	for _, rel := range p.all.losing {
 		data, why := readKept(root, rel)
@@ -596,6 +619,7 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 			beside.relied = append(beside.relied, redundant{rel: c.have, data: c.data})
 		}
 	}
+	beside.relied = append(beside.relied, p.relied...)
 	untip, err = saveTips(root, m, beside, tips, []source{l.live, l.old, l.mirror})
 	if err != nil {
 		return kept, m, nil, nil, changed, err

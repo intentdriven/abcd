@@ -41,14 +41,17 @@ naming the file); where the two held one entry differently, the version
 written later is kept in the list, the other file is copied beside it as
 `checklist.kept-<UTC stamp>.json`, and the notice or a line at the session
 start names the entries (five by id, the rest as a count), or that line is on
-stderr where the context has no room for it beside the open items. A write
+stderr where the context has no room for it beside the open items. A file of
+the list that has a drop's commit which `checklist.dropped-heads.json` will not
+hold is copied beside and its entry named in the same way. A write
 that fails or is stopped part way loses none of this: every file kept beside
 the list is recorded in `.abcd/.work.local/checklist.untold.json` before it is
 made, and each read's `reason` ends by naming it until a write's notice or a
-session start has said it. What a move had taken from `checklist.json` that the
-list does not hold stays as `checklist.taken-<UTC stamp>.json` and is said the
-same way, as is a `checklist.untold.json` that cannot be read; a folder at that
-name is one to move away. Two titles under one id are two entries: where
+session start has said it. Where the list, the drop tips' file and the copies
+kept beside do not hold all of what a move had taken from `checklist.json`, that
+file stays as `checklist.taken-<UTC stamp>.json` and is said the same way, as is
+a `checklist.untold.json` that cannot be read; a folder at that name is one to
+move away. Two titles under one id are two entries: where
 `checklist.live.json` is one of the two, its entry keeps the id, and the other
 goes under the id with `-2`, or the next number that none of the files uses;
 where an earlier release has changed that second entry since, it is listed once

@@ -58,6 +58,7 @@ func sweepStates() map[string]func(*testing.T) string {
 		"a move killed before it dropped what it took": killedMove(checklist.DropTakenStepForTest),
 		"a move of drop tips killed before it dropped what it took": killedMoveOf(
 			droppedList(checklist.Dropped, tipA), checklist.DropTakenStepForTest),
+		"a drop made anew in the old name and its copy": droppedAnew,
 		"an old list with a copy stamped later": func(t *testing.T) string {
 			root := unmoved(t, listAt("10", open("first", "First")))
 			plant(t, abs(root, mirrorRel), marshal(t, listAt("30", entry("first", "First", checklist.Done))))
