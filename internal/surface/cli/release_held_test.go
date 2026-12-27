@@ -392,11 +392,15 @@ func heldRead(at time.Time) string {
 	return "release_tag=v0.19.1\ncatalogue_names=v0.19.0\nread_at=" + at.UTC().Format(time.RFC3339) + "\n"
 }
 
-// otherRecords are the records that change no surface.
-var otherRecords = map[string]string{
-	"stale":      heldRead(time.Now().Add(-25 * time.Hour)),
-	"future":     heldRead(time.Now().Add(time.Hour)),
-	"unreadable": "release_tag=v0.19.1\nread_at=yesterday\n",
+// otherRecords are the records that change no surface, dated from the moment of
+// the call. Dated once as the package loaded, the future one was in the past for
+// a test that ran more than an hour later.
+func otherRecords() map[string]string {
+	return map[string]string{
+		"stale":      heldRead(time.Now().Add(-25 * time.Hour)),
+		"future":     heldRead(time.Now().Add(time.Hour)),
+		"unreadable": "release_tag=v0.19.1\nread_at=yesterday\n",
+	}
 }
 
 // TestEverySurfaceSaysWhatTheCopiesWaitFor: while the hold stands each surface
@@ -425,7 +429,7 @@ func TestEverySurfaceSaysWhatTheCopiesWaitFor(t *testing.T) {
 					t.Errorf("held, the surface still gives the step alone:\n%s", held)
 				}
 			}
-			for name, body := range otherRecords {
+			for name, body := range otherRecords() {
 				layHeld(t, body)
 				if got := string(runCLI(t, s.args...)); got != plain {
 					t.Errorf("a %s record changed the surface:\n%s\nwant\n%s", name, got, plain)
@@ -484,7 +488,7 @@ func TestSessionStartSaysWhatTheCopiesWaitFor(t *testing.T) {
 	if raw, err := os.ReadFile(abcdhome.Path(os.Getenv("HOME"), "release-held")); err != nil || string(raw) != body {
 		t.Errorf("the hook changed the record: %q (%v)", raw, err)
 	}
-	for name, body := range otherRecords {
+	for name, body := range otherRecords() {
 		layHeld(t, body)
 		if got := line(); got != plain {
 			t.Errorf("a %s record changed the line: %q", name, got)
