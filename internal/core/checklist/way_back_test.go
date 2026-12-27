@@ -83,36 +83,40 @@ func TestUndoingAMoveLeavesASaveAtTheFolderItMade(t *testing.T) {
 
 func TestAMoveSetsAsideOnlyTheLinkItJudged(t *testing.T) {
 	theirs := []byte("another program's own\n")
-	root := unmoved(t, listAt("10", entry("first", "First", checklist.Working)))
-	elsewhere := filepath.Join(t.TempDir(), "elsewhere")
-	plant(t, elsewhere, []byte("not a list\n"))
-	if err := os.Remove(abs(root, mirrorRel)); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(elsewhere, abs(root, mirrorRel)); err != nil {
-		t.Fatal(err)
-	}
-	saved := false
-	restore := checklist.SwapStepForTest(func(step string) error {
-		if fi, err := os.Lstat(abs(root, mirrorRel)); step == "hold" && !saved && err == nil && fi.Mode()&os.ModeSymlink != 0 {
+	for _, at := range []string{"set-aside", "aside-unlink"} {
+		t.Run(at, func(t *testing.T) {
+			root := unmoved(t, listAt("10", entry("first", "First", checklist.Working)))
+			elsewhere := filepath.Join(t.TempDir(), "elsewhere")
+			plant(t, elsewhere, []byte("not a list\n"))
 			if err := os.Remove(abs(root, mirrorRel)); err != nil {
 				t.Fatal(err)
 			}
-			plant(t, abs(root, mirrorRel), theirs)
-			saved = true
-		}
-		return nil
-	})
-	defer restore()
-	err := addEntry(root, "added")
-	if err == nil || !saved {
-		t.Fatalf("the write answered %v, saved over as the link was set aside: %v", err, saved)
-	}
-	if got, rerr := os.ReadFile(abs(root, mirrorRel)); rerr != nil || !bytes.Equal(got, theirs) {
-		t.Fatalf("what was saved at %s is gone: %q %v\nsaid: %v", mirrorRel, got, rerr, err)
-	}
-	if !strings.Contains(err.Error(), path.Base(mirrorRel)) {
-		t.Errorf("the refusal does not name %s: %v", path.Base(mirrorRel), err)
+			if err := os.Symlink(elsewhere, abs(root, mirrorRel)); err != nil {
+				t.Fatal(err)
+			}
+			saved := false
+			restore := checklist.SwapStepForTest(func(step string) error {
+				if fi, err := os.Lstat(abs(root, mirrorRel)); step == at && !saved && err == nil && fi.Mode()&os.ModeSymlink != 0 {
+					if err := os.Remove(abs(root, mirrorRel)); err != nil {
+						t.Fatal(err)
+					}
+					plant(t, abs(root, mirrorRel), theirs)
+					saved = true
+				}
+				return nil
+			})
+			defer restore()
+			err := addEntry(root, "added")
+			if err == nil || !saved {
+				t.Fatalf("the write answered %v, saved over as the link was set aside: %v", err, saved)
+			}
+			if got, rerr := os.ReadFile(abs(root, mirrorRel)); rerr != nil || !bytes.Equal(got, theirs) {
+				t.Fatalf("what was saved at %s is gone: %q %v\nsaid: %v", mirrorRel, got, rerr, err)
+			}
+			if !strings.Contains(err.Error(), path.Base(mirrorRel)) {
+				t.Errorf("the refusal does not name %s: %v", path.Base(mirrorRel), err)
+			}
+		})
 	}
 }
 

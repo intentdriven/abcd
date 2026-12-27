@@ -840,7 +840,7 @@ func Protect(ctx context.Context, repoRoot string) (beside Beside, err error) {
 		_, m, _, _, _, err := settle(ctx, root, judged.lists, &beside, judged.tips)
 		var unjoined *JoinError
 		if errors.As(err, &unjoined) && !Wrote(err) {
-			return &OpenError{File: path.Base(OldFileRelPath), Why: "and the files beside it make a list the reader refuses (" +
+			return &OpenError{File: path.Base(OldFileRelPath), Why: "and the files beside it, joined, would give what no later read accepts (" +
 				unjoined.clause() + "); " + joinClears}
 		}
 		var saved *changedError

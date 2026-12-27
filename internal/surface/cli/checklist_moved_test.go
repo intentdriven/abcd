@@ -342,3 +342,34 @@ func TestChecklistWriteNamesALinkItTookFromTheOldName(t *testing.T) {
 		t.Fatalf("add: exit %d\n%s", code, errOut)
 	}
 }
+
+// TestChecklistWriteNamesALinkItTookFromAListName: a link at the list's name,
+// or at its copy's, is kept under another name, and the write's answer says so
+// to the person, on stderr and in the JSON.
+func TestChecklistWriteNamesALinkItTookFromAListName(t *testing.T) {
+	for _, rel := range []string{checklist.FileRelPath, checklist.LastGoodRelPath} {
+		for _, asJSON := range []bool{false, true} {
+			root := checklistCheckout(t)
+			mustChecklist(t, "add", "Build the verbs")
+			if err := os.Remove(checklistPath(root, rel)); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("elsewhere.json", checklistPath(root, rel)); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"add", "Another"}
+			if asJSON {
+				args = append(args, "--json")
+			}
+			out, errOut, code := runChecklist(t, args...)
+			said := errOut
+			if asJSON {
+				said = out
+			}
+			want := filepath.Base(rel) + " it replaced was set aside, unchanged, as .abcd/.work.local/checklist.unreadable-"
+			if code != 0 || !strings.Contains(said, want) {
+				t.Errorf("add over a link at %s, json %v: exit %d\n%s%s", rel, asJSON, code, out, errOut)
+			}
+		}
+	}
+}

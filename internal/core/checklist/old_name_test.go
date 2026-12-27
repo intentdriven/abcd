@@ -1,6 +1,7 @@
 package checklist_test
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -82,7 +83,8 @@ func TestWhatGivesWayAtTheOldNameIsKeptAndNamed(t *testing.T) {
 }
 
 // A link or a pipe at the list's name, or at its copy's, is not written over
-// and lost: the write keeps it under another name and says which.
+// and lost: the write keeps it under another name and answers which, and a
+// write that is refused names it or leaves it where it was.
 func TestALinkOrPipeAtAListNameIsSetAsideAndNamed(t *testing.T) {
 	plants := map[string]struct {
 		lay  func(string) error
@@ -94,37 +96,66 @@ func TestALinkOrPipeAtAListNameIsSetAsideAndNamed(t *testing.T) {
 	for what, tc := range plants {
 		for _, rel := range []string{liveRel, mirrorRel} {
 			for _, unmoved := range []bool{false, true} {
-				t.Run(fmt.Sprintf("%s at %s, not yet moved %v", what, shortName(rel), unmoved), func(t *testing.T) {
-					root := newRepo(t)
-					list := marshal(t, listAt("10", open("first", "First")))
-					other := liveRel
-					if rel == liveRel {
-						other = mirrorRel
-					}
-					plant(t, abs(root, other), list)
-					if unmoved {
-						plant(t, abs(root, oldRel), list)
-					} else if err := os.Mkdir(abs(root, oldRel), 0o700); err != nil {
-						t.Fatal(err)
-					}
-					if err := tc.lay(abs(root, rel)); err != nil {
-						t.Skipf("not laid here: %v", err)
-					}
-					var beside checklist.Beside
-					if err := addEntry(root, "added", &beside); err != nil {
-						t.Fatal(err)
-					}
-					kept := slices.DeleteFunc(namesIn(t, root), func(n string) bool {
-						fi, err := os.Lstat(abs(root, checklist.TierRelPath+"/"+n))
-						return err != nil || !strings.HasPrefix(n, "checklist.unreadable-") || fi.Mode().Type() != tc.mode
+				for _, refused := range []bool{false, true} {
+					t.Run(fmt.Sprintf("%s at %s, not yet moved %v, refused %v", what, shortName(rel), unmoved, refused), func(t *testing.T) {
+						root := newRepo(t)
+						list := marshal(t, listAt("10", open("first", "First")))
+						other := liveRel
+						if rel == liveRel {
+							other = mirrorRel
+						}
+						plant(t, abs(root, other), list)
+						if unmoved {
+							plant(t, abs(root, oldRel), list)
+						} else if err := os.Mkdir(abs(root, oldRel), 0o700); err != nil {
+							t.Fatal(err)
+						}
+						if err := tc.lay(abs(root, rel)); err != nil {
+							t.Skipf("not laid here: %v", err)
+						}
+						if refused {
+							full := errors.New("no room")
+							defer checklist.SwapStepForTest(func(step string) error {
+								if step == "write-list" {
+									return full
+								}
+								return nil
+							})()
+						}
+						var beside checklist.Beside
+						kept, err := checklist.UpdateKept(root, func(res checklist.Result) (checklist.Checklist, error) {
+							c := res.Checklist
+							c.Items = append(c.Items, entry("added", "Title of added", checklist.Working))
+							return c, nil
+						}, &beside)
+						if (err != nil) != refused {
+							t.Fatalf("the write answered %v", err)
+						}
+						aside := slices.DeleteFunc(namesIn(t, root), func(n string) bool {
+							fi, err := os.Lstat(abs(root, checklist.TierRelPath+"/"+n))
+							return err != nil || !strings.HasPrefix(n, "checklist.unreadable-") || fi.Mode().Type() != tc.mode
+						})
+						if refused && len(aside) == 0 {
+							// Taken back: it is where it was.
+							if fi, lerr := os.Lstat(abs(root, rel)); lerr != nil || fi.Mode().Type() != tc.mode {
+								t.Fatalf("what was at %s is gone: %v\nsaid: %v", rel, namesIn(t, root), err)
+							}
+							return
+						}
+						if len(aside) != 1 {
+							t.Fatalf("what was there is not kept: %v", namesIn(t, root))
+						}
+						if refused {
+							if !strings.Contains(err.Error(), aside[0]) {
+								t.Errorf("the refusal does not name %s: %v", aside[0], err)
+							}
+							return
+						}
+						if kept != checklist.TierRelPath+"/"+aside[0] || beside.Replaced != rel {
+							t.Errorf("the write answers %q for %q, not %s for %s", kept, beside.Replaced, aside[0], rel)
+						}
 					})
-					if len(kept) != 1 {
-						t.Fatalf("what was there is not kept: %v", namesIn(t, root))
-					}
-					if said := beside.Differed(); !strings.Contains(said, kept[0]) {
-						t.Errorf("the write does not name %s: %q", kept[0], said)
-					}
-				})
+				}
 			}
 		}
 	}

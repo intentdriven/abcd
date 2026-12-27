@@ -289,7 +289,7 @@ func scanClosingText(checkout, text string, fixed []span, deny denySet) error {
 		return err
 	}
 	remedy := "whoever gave the verdict records it again with `abcd embargo triage`, in words that do not carry it; " +
-		"where a person gave it, their verdict and reason stay as they are until they do"
+		"a verdict and reason that a person decided are left standing until that person changes them"
 	if f == nil {
 		m := slices.DeleteFunc(deny.matches(text), func(sp span) bool {
 			return slices.ContainsFunc(fixed, func(f span) bool { return f.start <= sp.start && sp.end <= f.end })

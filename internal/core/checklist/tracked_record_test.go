@@ -41,8 +41,9 @@ func TestATrackedRecordIsNeitherReadNorWritten(t *testing.T) {
 				t.Errorf("a tracked record was read: %s", res.Reason)
 			}
 			err := addEntry(root, "added")
-			if !errors.Is(err, checklist.ErrTracked) || !strings.Contains(err.Error(), `"`+checklist.UntoldRelPath+`"`) {
-				t.Errorf("a write = %v, want ErrTracked naming the record", err)
+			if !errors.Is(err, checklist.ErrTracked) ||
+				!strings.Contains(err.Error(), "`git rm --cached -r -f -- ':(top,literal)"+checklist.UntoldRelPath+"'`") {
+				t.Errorf("a write = %v, want ErrTracked with a command that untracks the record alone", err)
 			}
 			_, err = checklist.Protect(context.Background(), root)
 			var open *checklist.OpenError

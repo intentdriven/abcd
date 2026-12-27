@@ -252,8 +252,11 @@ const topLiteral = ":(top,literal)"
 // untrackCommand is the command that takes paths out of git's index and leaves
 // the files. The paths are the repository's to spell. One that is all plain
 // bytes is a single-quoted word; where any is not, every byte outside a safe
-// few is written in octal for printf, which hands git the paths on its input,
-// so what is printed holds only printable ASCII and git reads no option in it.
+// few is written in octal for printf, and xargs passes what printf writes to
+// git as arguments, so what is printed holds only printable ASCII, and after
+// the -- git reads no option among the paths. git rm can read a list of paths
+// itself, but refuses to when run from a subdirectory of a working tree, which
+// a checkout's root may be, so that option is not used.
 func untrackCommand(paths []string) string {
 	const remove = "git rm --cached -r -f"
 	if !slices.ContainsFunc(paths, func(p string) bool { return !plainPathRe.MatchString(p) }) {
@@ -275,7 +278,7 @@ func untrackCommand(paths []string) string {
 		}
 		fed.WriteString("\\000")
 	}
-	return "printf " + shellquote.Single(fed.String()) + " | " + remove + " --pathspec-from-file=- --pathspec-file-nul"
+	return "printf " + shellquote.Single(fed.String()) + " | xargs -0 " + remove + " --"
 }
 
 // trackedError is the refusal over what trackedFiles found in the checkout at
