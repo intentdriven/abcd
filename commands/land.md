@@ -727,6 +727,13 @@ abcd deletes it when an answer comes back, when the material never went out, or 
 the request was turned down as it stood, by a check ahead of the call or with a 4xx
 status.
 
+A Gemini model's review can end with no return, seen mostly with material near the
+900,000-byte cap but possible below it, because no answer starts within the wait or
+because the model spends the provider's limit on answer tokens, largely on reasoning,
+before it finishes. The refusal says which and the run exits 1, so nothing counts as a
+review; `--first-byte-wait 30m` can help with the first, and for either you can have
+another reviewer read the change or make the change smaller.
+
 ## Report a pull request's state
 
 ```bash
