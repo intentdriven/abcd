@@ -1670,7 +1670,8 @@ line set none, and for `fpath+=(dir)`, that is the account's own directories:
 the search passes over them, the fixed directories around them are read, and
 a name only the account's directories hold stays unseen. A path run directly (`./deploy.sh`) has its first 8 KiB read only to
 classify it: a shell-family shebang, or no shebang and no NUL byte, makes it a
-shell script, read the same way; anything else is a program, allowed unread. A
+shell script, read the same way where the guard can open it and it is no larger
+than 256 KiB; anything else is allowed unread, as every program is. A
 relative path resolves against the working directory, and against a `cd` or
 `pushd` earlier on the line only when its target exists and the script is
 chained after it with `&&`; after any other `cd` the path is not resolved, and
@@ -1713,8 +1714,8 @@ a child it starts. The verdicts:
   and a speculative (Tier 2) hit, stay inside it, so running the script does
   not warn. A project's own wrapper runs, except that one handing a here-string
   to `read` to set its variables may yet be turned away
-  (iss-2612231632059983), and a script that spells out a dangerous command is
-  still refused;
+  (iss-2612231632059983), and a hazard the registry blocks, spelled out in a
+  script the guard reads, is still refused;
 - a script written earlier on the same line — by a redirection, or as the
   target of `tee`, `cp`, `mv`, `install`, `ln`, `dd of=`, `curl -o`/`-O`, `wget -O`,
   `sed -i`, `gsed -i`, `perl -i`, `ruby -i`, `gawk -i inplace`, `yq -i`,
@@ -1739,16 +1740,19 @@ a child it starts. The verdicts:
   it opens the file, so a substitution in it runs and the file it names is not
   one the guard can read;
 - a file a shell is handed that holds a NUL byte in its first 8 KiB is a
-  **block** (`script-unread`); one the guard cannot read, or a shell script over
-  256 KiB, is a **warn** (`script-unread`);
+  **block** (`script-unread`); a file handed to a shell or sourced that the guard
+  cannot read, or that is over 256 KiB, is a **warn** (`script-unread`). A
+  script run directly by its own path that is over that size, or that the guard
+  cannot open, is allowed unread, as every program is;
 - a script that runs a script is read in turn, sharing the two-layer depth with
   `sh -c`, and one past it is a **block**; one check reads at most 16 files and
   1 MiB, and past that it **warns** (`script-unread`).
 
 What the reading does not see: another interpreter's file (`python3 f.py`,
-`node f.js`, `ruby`, `perl`, a `Makefile`, `npm run`); a program run directly or
-found through `PATH`, including a `PATH` assignment on the line that changes
-which file a bare name finds; the files a shell loads from the account's real
+`node f.js`, `ruby`, `perl`, a `Makefile`, `npm run`); a shell script run
+directly by its own path that is over 256 KiB or that the guard cannot open; a
+program run directly or found through `PATH`, including a `PATH` assignment on
+the line that changes which file a bare name finds; the files a shell loads from the account's real
 `HOME` (`~/.bashrc`, `~/.zshenv`, `/etc/profile`), though a `source` naming one is
 read like any other; file text substituted into a command string (`eval "$(cat
 f)"`, `bash -c "$(<f)"`), which keeps its warn; a file changed between the

@@ -136,11 +136,14 @@ func newGuardCommand(asJSON *bool) *cobra.Command {
 			"A shell script that a command runs is read and judged as well, where the\n" +
 			"guard can tell from the line which file runs: a project's own wrapper runs,\n" +
 			"and a hazard the registry blocks, run by a script read this way, is\n" +
-			"refused. A script file the guard finds and cannot read, one over 256 KiB,\n" +
-			"and whatever is past 16 files or 1 MiB in one check draw a warn instead. A\n" +
-			"script run by a script counts against the same two layers, and one past\n" +
-			"them is blocked. Some harmless wrappers may yet be turned away, one\n" +
-			"handing a here-string to `read` to set its variables among them.\n" +
+			"refused. A script file handed to a shell or sourced that the guard finds\n" +
+			"and cannot read, or that is over 256 KiB, draws a warn instead. One run\n" +
+			"directly by its own path that is over that size, or that the guard cannot\n" +
+			"open, is allowed unread, as every program is. Whatever is past 16 files or\n" +
+			"1 MiB in one check draws a warn. A script run by a script counts against\n" +
+			"the same two layers, and one past them is blocked. Some harmless wrappers\n" +
+			"may yet be turned away, one handing a here-string to `read` to set its\n" +
+			"variables among them.\n" +
 			"An unquoted brace group IS\n" +
 			"expanded as bash expands it, and one past 4096 words is blocked. What an\n" +
 			"allow still does not see is a hazard that never reaches command position at\n" +
@@ -170,8 +173,9 @@ func newGuardCommand(asJSON *bool) *cobra.Command {
 			"program that is no shell script, a command found through `PATH`, the\n" +
 			"startup files a shell loads by itself from the account's own home, a path\n" +
 			"held in a variable or a substitution, a relative path after a `cd` the\n" +
-			"guard does not resolve, and a script changed between the check and the\n" +
-			"run),\n" +
+			"guard does not resolve, a script run directly by its own path that is over\n" +
+			"256 KiB or that the guard cannot open, and a script changed between the\n" +
+			"check and the run),\n" +
 			"or a dangerous form no entry describes. Coverage is what the registry\n" +
 			"names.\n\n" +
 			"The candidate comes from --command, or from stdin when the flag is absent.\n" +

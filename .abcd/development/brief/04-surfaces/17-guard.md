@@ -1721,14 +1721,16 @@ checked, so `mkdir -p foo/{a,b}` passes and `git push {--force,} origin main`
 blocks; a group past the expansion cap is refused rather than read in part. A
 command string handed to a shell is opened and read, and so is a script file a
 shell runs: its script operand, a `source`d file, the file a redirection makes
-its standard input, a path run directly that its first bytes show is a shell
-script, and the startup files the line selects (`BASH_ENV`, `ENV`,
+its standard input, a path run directly that the guard can open, is no larger
+than 256 KiB and shows by its first bytes that it is a shell script, and the
+startup files the line selects (`BASH_ENV`, `ENV`,
 `--rcfile`/`--init-file`, and the zsh and bash startup files under an assigned
 `ZDOTDIR` or `HOME`). It is judged by the registry's command-position matches,
 which are carried out naming the script, the line and the entry (a project's
 own wrapper runs, except that one handing a here-string to `read` to set its
-variables may yet be turned away (iss-2612231632059983), and a script that spells
-out a dangerous command is still refused); a script
+variables may yet be turned away (iss-2612231632059983), and a hazard the
+registry blocks, spelled out in a script the guard reads, is still refused); a
+script
 written earlier on the same line is refused, because the file read at check
 time is not the one that runs, and a write the guard cannot place before it
 warns, every `git -C <dir>` among them, whatever its subcommand
@@ -1915,9 +1917,12 @@ body the next pass reaches, or one made after a function or a `trap` action is
 defined and before it runs); a pid list a kill reads through a variable or a file;
 a payload inside a non-shell interpreter such as `python -c`, which is
 one opaque token and today a silent allow; another interpreter's file, a
-program, the account's own startup files, file text substituted into a command
-string, and a script changed between the check and the run; and any dangerous
-form no entry describes. Nor does an allow see what a variable carries in from an earlier
+program that is no shell script, a command found through `PATH`, the account's
+own startup files, file text substituted into a command string, a path held in a
+variable or a substitution, a relative path after a `cd` the guard does not
+resolve, a shell script run directly by its own path that is over 256 KiB or
+that the guard cannot open, and a script changed between the check and the run;
+and any dangerous form no entry describes. Nor does an allow see what a variable carries in from an earlier
 command: a pid list (`p=$(pgrep make); kill $p`), a stream path handed to a
 shell, shell text run through `eval "$X"` or placed in a string a shell runs,
 or `pkill` or `killall` as a variable's value standing as the program with an
