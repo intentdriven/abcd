@@ -6,8 +6,9 @@
 // is resolved by name, goes only to the provider block's own address in its
 // own header, and a block the person did not declare on their own machine is
 // refused when the configuration is read. Everything that leaves the machine
-// first passes the ledger's scanner (capture.TextRedactor). It never prints
-// and never knows a transport; the front door formats a Refusal.
+// first passes the ledger's scanner (capture.TextRedactor), its augmenter
+// honouring no exemption written in what it reads. It never prints and never
+// knows a transport; the front door formats a Refusal.
 package landreview
 
 import (
@@ -181,6 +182,8 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	if err != nil {
 		return res, refuse(2, "the scanner that clears what leaves this machine cannot run (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
+	// The text is the branch's, so an exemption written in it counts for nothing.
+	red.IgnoreExemptions()
 	unclear := func(err error) *Refusal {
 		return refuse(2, "the material could not be cleared of secrets (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
@@ -197,9 +200,9 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		if err != nil {
 			return s, unclear(err)
 		}
-		if s.Open > 0 {
-			return s, refuse(1, "a private key's block that begins at line %d of %s is not read through to its END line, "+
-				"so what in it is key cannot be told; nothing was sent; the matched text is not shown", s.Open, name())
+		if s.Key > 0 {
+			return s, refuse(1, "the scanner finds a private key at line %d of %s, and a branch holding one goes to no provider; "+
+				"nothing was sent, and the line is not quoted here; have the branch read by a reviewer that runs locally", s.Key, name())
 		}
 		if err := found.note(s, name); err != nil {
 			return s, refuse(1, "%s; nothing was sent", err)
@@ -230,12 +233,7 @@ func Run(ctx context.Context, o Options) (Result, error) {
 			continue
 		}
 		// A secret on a line that is left out cannot be masked, being absent
-		// from the request, so the run stops. A private key stops it wherever
-		// it sits in such a file.
-		if here.KeyBlock > 0 {
-			return res, refuse(1, "the scanner finds a secret, a private key, at line %d of %s, a file sent in part; "+
-				"nothing was sent; the matched text is not shown", here.KeyBlock, named(root, p.path))
-		}
+		// from the request, so the run stops.
 		if i := slices.IndexFunc(here.At, func(n int) bool { return !p.sends(n) }); i >= 0 {
 			return res, refuse(1, "the scanner finds a secret at line %d of %s, a file sent in part, in a part that is not sent; "+
 				"nothing was sent; the matched text is not shown", here.At[i], named(root, p.path))
@@ -648,8 +646,8 @@ func instructions(head, tok string) string {
 		"at its ends, a bracketed word beginning redacted-, or a ~ in place of a home folder's path then stands where the " +
 		"file holds something else. Only the places named in a last section headed MASKED BY ABCD were masked. The number " +
 		"beside each is how many findings the scanner had there, the diff and the file's own section counted together. It is " +
-		"not a count of marks: one finding can leave two, as a private key's block does, and overlapping findings can leave " +
-		"one. Do not judge those marks as code, and where one sits somewhere that has no reason to hold a credential or an " +
+		"not a count of marks: overlapping findings can leave one. " +
+		"Do not judge those marks as code, and where one sits somewhere that has no reason to hold a credential or an " +
 		"identity, raise that as a finding. In a place that is not named those shapes are what the file really says, so " +
 		"judge them as any other line.\n\n" +
 		"Judge, in this order: correctness; error handling (every failure path, what is swallowed, what is left half done); " +
@@ -861,7 +859,9 @@ func returnText(res Result, unusable, answer string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Reviewed head: %s\n\n", res.Head)
 	if unusable != "" {
-		fmt.Fprintf(&b, "%s%s\n\n", landing.UnusableLabel, unusable)
+		// The label opens the header rather than standing apart from it, so the
+		// header is still read once a person takes the label's line out.
+		fmt.Fprintf(&b, "%s%s\n", landing.UnusableLabel, unusable)
 	}
 	fmt.Fprintf(&b, "%sprovider %s\n", landing.ReviewerLabel, res.Provider)
 	fmt.Fprintf(&b, "%s%s\n", landing.ModelAskedLabel, res.Model)
@@ -892,7 +892,8 @@ func clip(s string) string {
 }
 
 // checkReturn judges a whole return: the answer's ending names the head and
-// SHIP or FIX FIRST under one exact `### Verdict` heading, and the file reads
+// SHIP or FIX FIRST under one exact `### Verdict` heading, nothing but blank
+// lines follows that verdict line, and the file reads
 // as `abcd land --record-review` reads one (the first line, the one verdict
 // section, the head in full). It returns the verdict word.
 func checkReturn(text, head string) (string, error) {
@@ -909,10 +910,10 @@ func checkReturn(text, head string) (string, error) {
 	if heading < 0 {
 		return "", errors.New("it has no ### Verdict heading")
 	}
-	next := ""
-	for _, ln := range lines[heading+1:] {
+	next, after := "", []string(nil)
+	for i, ln := range lines[heading+1:] {
 		if t := strings.TrimSpace(ln); t != "" {
-			next = t
+			next, after = t, lines[heading+2+i:]
 			break
 		}
 	}
@@ -922,6 +923,9 @@ func checkReturn(text, head string) (string, error) {
 	}
 	if m[2] != head {
 		return "", fmt.Errorf("the verdict names %s, and the head is %s", m[2], head)
+	}
+	if strings.TrimSpace(strings.Join(after, "")) != "" {
+		return "", errors.New("it has text after the verdict line")
 	}
 	if err := landing.StatesFullPair(text, head); err != nil {
 		return "", err

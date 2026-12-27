@@ -253,6 +253,11 @@ func NewTextRedactor(ctx context.Context, repoRoot string) (*TextRedactor, error
 	return &TextRedactor{sc: sc}, nil
 }
 
+// IgnoreExemptions has the repository's augmenter honour no exemption written
+// in the text read from now on (scanner.Scanner.IgnoreExemptions), for text
+// that leaves this machine and whose author does not decide what is masked.
+func (r *TextRedactor) IgnoreExemptions() { r.sc.IgnoreExemptions() }
+
 // Redact is text with every span the scanner finds rewritten, or
 // ErrScannerUnavailable where the scan degraded during this text (an
 // augmenter's run failing degrades the scanner from that call on, so
@@ -291,13 +296,10 @@ type Secrets struct {
 	// entry each. At is the lines that carry a secret: a hard-fail or token
 	// finding that is not this machine's own identity.
 	Found, At []int
-	// KeyBlock is the first line marking a private-key block and Open the
-	// first whose block is not taken through to its END, each 0 where there
-	// is none.
-	KeyBlock, Open int
-	// Values is the secrets' matched bytes. KeyLines is the lines below a
-	// private-key header, which no finding's match names, trimmed.
-	Values, KeyLines []string
+	// Key is the lowest line carrying a private-key finding, 0 without one.
+	Key int
+	// Values is the secrets' matched bytes.
+	Values []string
 }
 
 // Secrets reads text as it stands.
@@ -307,24 +309,16 @@ func (r *TextRedactor) Secrets(text string) (Secrets, error) {
 		return Secrets{}, fmt.Errorf("%w: %s", ErrScannerUnavailable, reason)
 	}
 	var s Secrets
-	var blocks []scanner.Finding
 	for _, f := range findings {
 		s.Found = append(s.Found, f.Line)
-		if scanner.IsKeyBlockKind(f.Kind) {
-			blocks = append(blocks, f)
-			if s.KeyBlock == 0 || f.Line < s.KeyBlock {
-				s.KeyBlock = f.Line
-			}
+		if scanner.IsPrivateKeyKind(f.Kind) && (s.Key == 0 || f.Line < s.Key) {
+			s.Key = f.Line
 		}
 		if scanner.IsIdentityKind(f.Kind) || (f.Severity != scanner.SeverityHardFail && !scanner.IsTokenKind(f.Kind)) {
 			continue
 		}
 		s.At = append(s.At, f.Line)
-		if !scanner.IsKeyBlockKind(f.Kind) {
-			s.Values = append(s.Values, f.Matched)
-		}
+		s.Values = append(s.Values, f.Matched)
 	}
-	inline, body, open := scanner.KeyBlockBytes(text, blocks)
-	s.Values, s.KeyLines, s.Open = append(s.Values, inline...), body, open
 	return s, nil
 }

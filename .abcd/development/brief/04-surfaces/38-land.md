@@ -324,19 +324,29 @@ model, on the return and in the receipt, and a moved file counts as one, since t
 diff holds only its edits. Where the diff already carries a file line for line, it
 is named and not printed again.
 
+An exemption written in the text counts for nothing here: an armed outside scanner
+must honour none, and one that cannot run so stops the review.
+
 Every text the request is drawn from is read for secrets as it was written: both
-versions of a touched file, the messages of the commits, the diff, and the request
-as put together. The request is then masked finding by finding, as a record is, and
-looked over once: a reported value, or a line of a private key's body, that the
-scanner does not know where it still stands cannot be masked there, so it stops the
-review and the text it was found in is named. Short pieces are not searched for. A
-private key's opening line whose block does not run to its end stops the review, as
-does a scan setting on disk that is not what the base commit holds, a secret on an
-omitted line, or a private key anywhere in an excerpted file. The model and the
-return are both told, place by place, how many findings were masked, which need not
-equal the number of marks. A file the diff shows nothing of, although it changed, is
-sent whole. The private names list and the embargo check read the request, the touched
-paths and each touched file as separate texts.
+versions of a touched file, the messages of the commits, the diff, and the request as
+put together. A private key found in any of these ends the run before a provider is
+called, whether the built-in rule or an armed outside scanner found it. The message
+says where to look, quotes nothing it saw there, and sends the person to a reviewer
+that runs locally. No provider's opinion is worth putting a private key at risk, and
+going without it still leaves the branch open to a reviewer on the person's own
+machine. The rule follows the finding, so a marker that prose merely mentions is
+treated like a key.
+
+Otherwise the request is masked finding by finding, as a record is, and looked over
+once: a reported value that the scanner does not know where it still stands cannot be
+masked there, so it stops the review and the text it was found in is named. Short
+values are not searched for. A scan setting on disk that is not what the base commit
+holds stops the review, as does a symbolic link in place of a folder above one, on
+disk or in that commit, or a secret on an omitted line. The model and the return are
+both told, place by place, how many findings were masked, which need not equal the
+number of marks. A file the diff shows nothing of, although it changed, is sent whole.
+The private names list and the embargo check read the request, the touched paths and
+each touched file as separate texts.
 
 An answer has ten minutes to start, which one run may change within the thirty that
 any call gets. The first event of the answer's stream ends the wait, whatever that
@@ -345,7 +355,7 @@ request that went out unanswered and may be charged for is noted in the local ti
 with its provider, model, byte count, duration and kind of failure, and nothing the
 provider wrote. abcd writes the
 return's first line, which names the head, and the answer must end in one
-verdict section naming that head. An answer counts only where the provider says the
+verdict section naming that head, with nothing after the verdict line. An answer counts only where the provider says the
 model finished it: one cut at a limit, ended for another cause or given no cause at
 all is refused, whatever it holds. The return goes under the main checkout's
 local tier unless another path is named, and a return already there is never

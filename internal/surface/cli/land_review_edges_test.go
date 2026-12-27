@@ -147,32 +147,14 @@ func keyFile(body []string) string {
 	return "notes on setup\n-----BEGIN " + mark + "\n" + joined(body) + "-----END " + mark + "\nmore notes\n"
 }
 
-// A file carries a key block and the branch changes one line of it, so the diff
-// shows lines of the key without the line that opens it. No line of the key, as
-// it was or as it is now, may reach the provider: nothing does.
-func TestLandReviewSendsNoKeyLineFoundInAWholeText(t *testing.T) {
-	body := keyBody(2612261200, 24)
-	after := append([]string(nil), body...)
-	after[11] = testsecret.Synthetic(2612261300, 64)
-	dir, _ := landWorld(t)
-	onMain(t, dir, map[string]string{"notes/setup.txt": keyFile(body)})
-	onBranch(t, dir, map[string]string{"notes/setup.txt": keyFile(after)})
-	f, code, stdout, stderr := reviewParts(t, dir)
-	if code != 1 || f.calls.Load() != 0 || !strings.Contains(stderr, "still stands") || !strings.Contains(stderr, "notes/setup.txt") {
-		t.Fatalf("exit %d, %d call(s), stderr %q", code, f.calls.Load(), stderr)
-	}
-	for i, line := range append(append([]string(nil), body...), after[11]) {
-		if strings.Contains(stdout+stderr, line) {
-			t.Errorf("the refusal shows key line %d", i)
-		}
-	}
-}
-
 // pairAugmenter finds a value only where the line above it opens a login, and
 // then reports every place the value stands, as the external scanner does.
 type pairAugmenter struct{ value string }
 
 func (pairAugmenter) Available() error { return nil }
+
+// It reads no exemption written in the text.
+func (a pairAugmenter) WithoutExemptions() scanner.Augmenter { return a }
 
 func (a pairAugmenter) Scan(text, file string) []scanner.Finding {
 	lines := strings.Split(text, "\n")

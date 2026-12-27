@@ -16,11 +16,9 @@ import (
 // time that grows with the text and not with how many there are.
 
 const (
-	// minValue and minKeyLine are the shortest reported value and line of a
-	// private key's body that are sought, so that no short word refuses a
-	// review.
-	minValue   = 8
-	minKeyLine = 16
+	// minValue is the shortest reported value that is sought, so that no short
+	// word refuses a review.
+	minValue = 8
 	// maxSoughtBytes bounds the strings sought, all together.
 	maxSoughtBytes = 1 << 20
 )
@@ -45,23 +43,17 @@ func (s *secrets) note(found capture.Secrets, name func() string) error {
 		s.sought = map[string]int{}
 	}
 	s.names = append(s.names, name)
-	add := func(all []string, shortest int) error {
-		for _, v := range all {
-			v = strings.TrimSpace(v)
-			if _, ok := s.sought[v]; ok || utf8.RuneCountInString(v) < shortest {
-				continue
-			}
-			if s.size += len(v); s.size > maxSoughtBytes {
-				return fmt.Errorf("the scanner reports over %d KB of secrets, too much to check", maxSoughtBytes/1024)
-			}
-			s.sought[v], s.next = len(s.names)-1, nil
+	for _, v := range found.Values {
+		v = strings.TrimSpace(v)
+		if _, ok := s.sought[v]; ok || utf8.RuneCountInString(v) < minValue {
+			continue
 		}
-		return nil
+		if s.size += len(v); s.size > maxSoughtBytes {
+			return fmt.Errorf("the scanner reports over %d KB of secrets, too much to check", maxSoughtBytes/1024)
+		}
+		s.sought[v], s.next = len(s.names)-1, nil
 	}
-	if err := add(found.Values, minValue); err != nil {
-		return err
-	}
-	return add(found.KeyLines, minKeyLine)
+	return nil
 }
 
 func edge(node int32, b byte) uint64 { return uint64(node)<<8 | uint64(b) }
