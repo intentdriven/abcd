@@ -237,7 +237,7 @@ var nextSteps = map[string]Next{
 	"abcd dashboard stop": none("the dashboard is stopped, and nothing usually follows"),
 
 	"abcd decide": steps(
-		step("abcd decide \"<text>\"", "to record the next decision"),
+		step("abcd decide \"<text>\" --no-rule-text", "to record the next decision"),
 		step("abcd decide --adr \"<title>\"", "when a decision shapes the architecture and should be an ADR"),
 		step("abcd decide accept <adr-id>", "once a minted ADR's sections are written and the decision is in force"),
 	),

@@ -7,7 +7,7 @@
 // reconcile.
 //
 // This file is the READ side: the folder's path, the parse of one record, and
-// the listing of every record in id order. record.go is the WRITE side, Record,
+// the listing of every record in id order. record.go is the WRITE side, RecordWith,
 // and the verb's listing (spc-2610110931381316, step 2). The package is
 // transport-agnostic: it never writes to stdout and knows no front door.
 //
@@ -80,23 +80,37 @@ type Decision struct {
 
 	// The optional fields (fields.go), each omitted where the record does not
 	// carry it: the door, the risk, the steps that reverse it, the files it
-	// touched, the run, agent and intent it was taken in, whether it was taken
-	// on auto and held for the facilitator, and the review mark.
-	Door       string   `json:"door,omitempty"`
-	Risk       string   `json:"risk,omitempty"`
-	Reverse    string   `json:"reverse,omitempty"`
-	Files      []string `json:"files,omitempty"`
-	Run        string   `json:"run,omitempty"`
-	Agent      string   `json:"agent,omitempty"`
-	Intent     string   `json:"intent,omitempty"`
-	OnAuto     bool     `json:"on_auto,omitempty"`
-	HeldFor    string   `json:"held_for,omitempty"`
-	ReviewedBy string   `json:"reviewed_by,omitempty"`
-	ReviewedAt string   `json:"reviewed_at,omitempty"`
+	// touched, the texts it changes on who may do an act (ruletexts.go), the
+	// run, agent and intent it was taken in, whether it was taken on auto and
+	// held for the facilitator, and the review mark.
+	Door    string   `json:"door,omitempty"`
+	Risk    string   `json:"risk,omitempty"`
+	Reverse string   `json:"reverse,omitempty"`
+	Files   []string `json:"files,omitempty"`
+
+	NoRuleText      bool     `json:"no_rule_text,omitempty"`
+	RuleTexts       []string `json:"rule_texts,omitempty"`
+	RuleTextsEdited bool     `json:"rule_texts_edited,omitempty"`
+	RuleIssue       string   `json:"rule_issue,omitempty"`
+	// RefusedRuleFields names each declaration field the record holds with a
+	// value, or a list entry, that the reader leaves out. The value is not
+	// kept, for record-lint to report without repeating it.
+	RefusedRuleFields []string `json:"-"`
+
+	Run        string `json:"run,omitempty"`
+	Agent      string `json:"agent,omitempty"`
+	Intent     string `json:"intent,omitempty"`
+	OnAuto     bool   `json:"on_auto,omitempty"`
+	HeldFor    string `json:"held_for,omitempty"`
+	ReviewedBy string `json:"reviewed_by,omitempty"`
+	ReviewedAt string `json:"reviewed_at,omitempty"`
 	// Verdict is the review's answer, VerdictAccepted or VerdictKept, set
 	// only on a reviewed record; a mark written before the keep answer
 	// existed reads as accepted.
 	Verdict string `json:"verdict,omitempty"`
+	// verbMark is whether the mark has the form Review writes (MarkedVerdict),
+	// and strayMark whether there are lines of one that do not (StrayMark).
+	verbMark, strayMark bool
 }
 
 // Skipped is a file in the folder that List could not read as a record, and

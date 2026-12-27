@@ -2,7 +2,8 @@ package decisions
 
 // fields.go is what a decision keeps beyond its line (spc-2610040741034208,
 // step 6): its door, its risk and the steps that reverse it, the files it
-// touched, the run, agent and intent it was taken in, whether it was taken
+// touched, the texts it changes on who may do an act (ruletexts.go), the run,
+// agent and intent it was taken in, whether it was taken
 // while the technical facilitator was on auto and, on auto, a one-way door held
 // for the facilitator (decision 53), and the review mark a person makes at a
 // terminal (D39). Every field is optional: a record written before them reads as
@@ -16,6 +17,9 @@ package decisions
 //	risk: high | low
 //	reverse: "<the steps that reverse it, one line>"
 //	files: ["<repository-relative path>", ...]
+//	rule_texts: none | ["<repository-relative path>", ...]
+//	rule_texts_edited: true
+//	rule_issue: iss-<N>
 //	run: run-<16 digits>
 //	agent: <the agent that took it>
 //	intent: itd-<digits>
@@ -25,8 +29,10 @@ package decisions
 //	reviewed_at: <RFC 3339 instant, UTC>
 //	verdict: accepted | kept
 //
-// The review mark is the one edit a decision record takes after it is written:
-// three lines added before the frontmatter closes, and nothing else moved. The
+// A record takes two edits after it is written, both in its frontmatter: the
+// review mark, three lines added before the block closes, in place of any lines
+// of a mark record-lint reports as not one; and what record-lint asks of a
+// declaration of rule texts, or of the id and date of one dated after today. The
 // verdict is the person's answer (iss-2612162232239900): accepted puts the
 // decision in force; kept withdraws it, so the earlier rule it would have
 // changed stands, and a plan that cites it owes rework (the kept_decisions row,
@@ -117,6 +123,14 @@ type Meta struct {
 	Reverse string
 	// Files are the files it touched, each relative to the repository's root.
 	Files []string
+	// NoRuleText says it changes no text on who may do an act; RuleTexts are
+	// the texts it does change, each relative to the repository's root. The
+	// two are never both set. RuleTextsEdited says the change that recorded it
+	// edited every one, and RuleIssue names the open issue that rewords them.
+	NoRuleText      bool
+	RuleTexts       []string
+	RuleTextsEdited bool
+	RuleIssue       string
 	// Run, Agent and Intent are the run it was taken in, the agent that took
 	// it and the intent the run delivers.
 	Run, Agent, Intent string
@@ -219,28 +233,50 @@ func (m Meta) normalise(root string) (Meta, error) {
 		}
 		out.Reverse = red
 	}
-	out.Files = nil
-	for _, f := range m.Files {
-		c, err := ValidFile(f)
+	var err error
+	if out.Files, err = committedPaths(root, m.Files, "files"); err != nil {
+		return Meta{}, err
+	}
+	if out.RuleTexts, err = committedPaths(root, m.RuleTexts, "rule texts"); err != nil {
+		return Meta{}, err
+	}
+	switch {
+	case m.NoRuleText && len(out.RuleTexts) > 0:
+		return Meta{}, fmt.Errorf("%w: a decision names its rule texts or says there are none, not both", ErrInvalidField)
+	case len(out.RuleTexts) == 0 && (m.RuleIssue != "" || m.RuleTextsEdited):
+		return Meta{}, fmt.Errorf("%w: an issue or an edited mark goes with named rule texts", ErrInvalidField)
+	case m.RuleIssue != "" && !ruleIssueRe.MatchString(m.RuleIssue):
+		return Meta{}, fmt.Errorf("%w: the issue that rewords the rule texts is named iss-<N>", ErrInvalidField)
+	}
+	return out, nil
+}
+
+// committedPaths is paths as the record keeps them: each cleaned, kept once in
+// the order given, and refused where the secret scanner flags it. noun names
+// the field in a refusal.
+func committedPaths(root string, paths []string, noun string) ([]string, error) {
+	var out []string
+	for _, p := range paths {
+		c, err := ValidFile(p)
 		if err != nil {
-			return Meta{}, err
+			return nil, err
 		}
 		// A path is committed prose as the line is, so it passes the same
 		// scanner; one it flags is refused, since a redacted path names
 		// nothing.
 		red, err := redactText(root, c)
 		if err != nil {
-			return Meta{}, err
+			return nil, err
 		}
 		if red != c {
-			return Meta{}, fmt.Errorf("%w: the secret scanner flags a file's path, so it is not committed", ErrInvalidField)
+			return nil, fmt.Errorf("%w: the secret scanner flags a file's path, so it is not committed", ErrInvalidField)
 		}
-		if !slices.Contains(out.Files, c) {
-			out.Files = append(out.Files, c)
+		if !slices.Contains(out, c) {
+			out = append(out, c)
 		}
 	}
-	if len(out.Files) > maxFiles {
-		return Meta{}, fmt.Errorf("%w: a decision names at most %d files", ErrInvalidField, maxFiles)
+	if len(out) > maxFiles {
+		return nil, fmt.Errorf("%w: a decision names at most %d %s", ErrInvalidField, maxFiles, noun)
 	}
 	return out, nil
 }
@@ -259,13 +295,15 @@ func (m Meta) lines() string {
 	if m.Reverse != "" {
 		put("reverse", frontmatter.QuoteScalar(m.Reverse))
 	}
-	if len(m.Files) > 0 {
-		q := make([]string, len(m.Files))
-		for i, f := range m.Files {
-			q[i] = frontmatter.QuoteScalar(f)
-		}
-		put("files", "["+strings.Join(q, ", ")+"]")
+	put("files", quotedList(m.Files))
+	if m.NoRuleText {
+		put("rule_texts", noRuleTextsWord)
 	}
+	put("rule_texts", quotedList(m.RuleTexts))
+	if m.RuleTextsEdited {
+		put("rule_texts_edited", "true")
+	}
+	put("rule_issue", m.RuleIssue)
 	put("run", m.Run)
 	put("agent", m.Agent)
 	put("intent", m.Intent)
@@ -276,10 +314,57 @@ func (m Meta) lines() string {
 	return b.String()
 }
 
+// noRuleTextsWord is the value of rule_texts that says there are none.
+const noRuleTextsWord = "none"
+
+// quotedList is paths as a frontmatter list, "" for none.
+func quotedList(paths []string) string {
+	if len(paths) == 0 {
+		return ""
+	}
+	q := make([]string, len(paths))
+	for i, p := range paths {
+		q[i] = frontmatter.QuoteScalar(p)
+	}
+	return "[" + strings.Join(q, ", ") + "]"
+}
+
+// readList is the paths a frontmatter list names, one outside its shape left
+// out; a value that is not a list names none.
+func readList(raw string) []string {
+	var out []string
+	if raw = strings.TrimSpace(raw); strings.HasPrefix(raw, "[") {
+		for _, p := range frontmatter.StringList(raw) {
+			if c, err := ValidFile(p); err == nil {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
 // apply sets m's fields on d.
 func (m Meta) apply(d *Decision) {
 	d.Door, d.Risk, d.Reverse, d.Files = m.Door, m.Risk, m.Reverse, m.Files
+	d.NoRuleText, d.RuleTexts, d.RuleTextsEdited, d.RuleIssue = m.NoRuleText, m.RuleTexts, m.RuleTextsEdited, m.RuleIssue
 	d.Run, d.Agent, d.Intent, d.OnAuto, d.HeldFor = m.Run, m.Agent, m.Intent, m.OnAuto, m.HeldFor
+}
+
+// refusedRuleFields is each declaration field fields holds with something the
+// lenient read leaves out: a rule_texts that is neither the word for none nor
+// a list, a list entry ValidFile refuses, or a rule_issue that is no issue id.
+func refusedRuleFields(d *Decision, fields map[string]frontmatter.Field) []string {
+	var refused []string
+	if f, ok := fields["rule_texts"]; ok && !d.NoRuleText {
+		raw := strings.TrimSpace(f.Value)
+		if !strings.HasPrefix(raw, "[") || len(frontmatter.StringList(raw)) != len(d.RuleTexts) {
+			refused = append(refused, "rule_texts")
+		}
+	}
+	if _, ok := fields["rule_issue"]; ok && d.RuleIssue == "" {
+		refused = append(refused, "rule_issue")
+	}
+	return refused
 }
 
 // readFields reads the optional fields into d, leniently: a value outside its
@@ -299,13 +384,14 @@ func readFields(d *Decision, fields map[string]frontmatter.Field) {
 		d.Risk = v
 	}
 	d.Reverse = scalar("reverse")
-	if raw := strings.TrimSpace(fields["files"].Value); strings.HasPrefix(raw, "[") {
-		for _, f := range frontmatter.StringList(raw) {
-			if c, err := ValidFile(f); err == nil {
-				d.Files = append(d.Files, c)
-			}
-		}
+	d.Files = readList(fields["files"].Value)
+	d.NoRuleText = scalar("rule_texts") == noRuleTextsWord
+	d.RuleTexts = readList(fields["rule_texts"].Value)
+	d.RuleTextsEdited = scalar("rule_texts_edited") == "true"
+	if v := scalar("rule_issue"); ruleIssueRe.MatchString(v) {
+		d.RuleIssue = v
 	}
+	d.RefusedRuleFields = refusedRuleFields(d, fields)
 	if v := scalar("run"); runRe.MatchString(v) {
 		d.Run = v
 	}
@@ -333,6 +419,61 @@ func readFields(d *Decision, fields map[string]frontmatter.Field) {
 			d.Verdict = VerdictKept
 		}
 	}
+	// Review writes both fields, the fixed words and its own form of instant,
+	// with a verdict of the closed set; a mark made before the verdict existed
+	// has none.
+	_, named := fields["reviewed_by"]
+	_, dated := fields["reviewed_at"]
+	_, answered := fields["verdict"]
+	d.verbMark = d.ReviewedBy == ReviewedByWords && reviewStamp(d.ReviewedAt) &&
+		(!answered || slices.Contains(verdicts(), scalar("verdict")))
+	d.strayMark = !d.verbMark && (named || dated || answered)
+}
+
+// MarkedVerdict is the answer of a review mark in the form Review writes, and
+// "" for any other record. Verdict reads any mark, for a reader that shows the
+// record or must not write over it; record-lint's ruling_texts rule acts on
+// this one.
+func (d Decision) MarkedVerdict() string {
+	if !d.verbMark {
+		return ""
+	}
+	return d.Verdict
+}
+
+// StrayMark reports whether the record carries lines of a review mark that are
+// not the mark: MarkedVerdict answers nothing for them, and only
+// ReviewOverStray writes the mark in their place.
+func (d Decision) StrayMark() bool { return d.strayMark }
+
+// markKeys are the frontmatter keys of the review mark.
+var markKeys = []string{"reviewed_by", "reviewed_at", "verdict"}
+
+// dropMarkLines is a record's lines without the frontmatter's lines of a review
+// mark, each taken with the indented lines that continue it. lines open with a
+// frontmatter block that closes.
+func dropMarkLines(lines []string) []string {
+	closeAt := frontmatter.Close(lines)
+	out := []string{lines[0]}
+	dropping := false
+	for _, line := range lines[1:closeAt] {
+		if dropping && (strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")) {
+			continue
+		}
+		fields := frontmatter.Fields([]string{"---", line, "---"})
+		dropping = slices.ContainsFunc(markKeys, func(k string) bool { _, ok := fields[k]; return ok })
+		if !dropping {
+			out = append(out, line)
+		}
+	}
+	return append(out, lines[closeAt:]...)
+}
+
+// reviewStamp reports whether v is an instant as Review writes one: a real date
+// and time, in UTC.
+func reviewStamp(v string) bool {
+	at, err := time.Parse(time.RFC3339, v)
+	return err == nil && at.UTC().Format(time.RFC3339) == v
 }
 
 // citedRe is a decision id as another record's text cites it.
@@ -447,7 +588,7 @@ const ReviewedByWords = "the person"
 // earlier rule stands; the verdict is written as the mark's third line,
 // `verdict: <answer>`. shown is the line the person was shown: the mark is
 // bound to it, and a record whose line is no longer shown is refused
-// (ErrUnknownDecision). It refuses a record already marked
+// (ErrUnknownDecision). It refuses a record that carries any line of a mark
 // (ErrAlreadyReviewed), so a mark is never overwritten, an unknown id
 // (ErrUnknownDecision) and a verdict outside the closed set (ErrInvalidField);
 // nothing is written on any refusal.
@@ -455,6 +596,17 @@ const ReviewedByWords = "the person"
 // The core makes no judgement of who is acting: the front door runs D39's
 // checks before it calls this.
 func Review(dir, id, shown, verdict string, at time.Time) (Decision, error) {
+	return review(dir, id, shown, verdict, at, false)
+}
+
+// ReviewOverStray is Review for a record record-lint reports as carrying lines
+// that are not the mark (StrayMark): the mark is written in their place. A
+// record that carries the mark is refused as Review refuses it.
+func ReviewOverStray(dir, id, shown, verdict string, at time.Time) (Decision, error) {
+	return review(dir, id, shown, verdict, at, true)
+}
+
+func review(dir, id, shown, verdict string, at time.Time, overStray bool) (Decision, error) {
 	if !slices.Contains(verdicts(), verdict) {
 		return Decision{}, fmt.Errorf("%w: a review's verdict is one of %s", ErrInvalidField, strings.Join(verdicts(), ", "))
 	}
@@ -487,6 +639,9 @@ func Review(dir, id, shown, verdict string, at time.Time) (Decision, error) {
 			return fmt.Errorf("%w: %s changed after its line was shown, so the mark is not written; run it again to see the line it holds now", ErrUnknownDecision, id)
 		}
 		lines := strings.Split(string(raw), "\n")
+		if overStray && cur.StrayMark() {
+			lines = dropMarkLines(lines)
+		}
 		fields := frontmatter.Fields(lines)
 		if _, by := fields["reviewed_by"]; by {
 			return fmt.Errorf("%w: %s carries a review mark already", ErrAlreadyReviewed, id)
@@ -506,7 +661,7 @@ func Review(dir, id, shown, verdict string, at time.Time) (Decision, error) {
 		out := slices.Concat(lines[:closeAt], add, lines[closeAt:])
 		next := []byte(strings.Join(out, "\n"))
 		back, err := Parse(d.Path, next)
-		if err != nil || back.ReviewedBy != who || back.ReviewedAt != stamp || back.Verdict != verdict {
+		if err != nil || back.ReviewedBy != who || back.ReviewedAt != stamp || back.MarkedVerdict() != verdict {
 			return fmt.Errorf("decisions: the mark on %s would not read back, so it is not written", id)
 		}
 		if err := fsutil.WriteFileAtomicPreserveModeInRoot(r, d.Path, next); err != nil {

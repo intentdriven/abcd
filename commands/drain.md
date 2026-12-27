@@ -43,7 +43,7 @@ the one command to run next:
          ├─ Planned · serious      232
          │  abcd build <id>
          ├─ Waiting on a ruling     55
-         │  abcd decide "<ruling>"
+         │  abcd decide "<ruling>" --no-rule-text
          ├─ Needs a decision        24
          │  abcd decide --adr "<title>"
          └─ Not ready yet            6
@@ -60,11 +60,15 @@ table under "The rule" below), and `--show <kind>` lists the issues of one:
 | `notes` | Notes and ideas | `category` | `abcd capture promote <id>` |
 | `planned` | Planned | `promoted` | `abcd build <id>` |
 | `serious` | Serious | `severity`, `security` | `abcd capture resolve <id>` after a fix by hand; under `facilitator.mode` auto, `abcd build <id>`, so it shares the planned row as "Planned · serious" |
-| `ruling` | Waiting on a ruling | `waits-on-ruling` | `abcd decide "<ruling>"` |
+| `ruling` | Waiting on a ruling | `waits-on-ruling` | `abcd decide "<ruling>" --no-rule-text` |
 | `decision` | Needs a decision | `decision-needed` | `abcd decide --adr "<title>"` |
 | `not-ready` | Not ready yet | `blocked`, `remedy` | `abcd capture remedy <id>` |
 | `deferred` | Deferred | `deferred` | none: the deferral lapses at the next release |
 | `unreadable` | Unreadable | `unreadable`, `not-open` | `abcd lint` |
+
+Where the repository arms `ruling_texts`, a ruling that changes who approves or
+does an act takes `--rule-text <path>` for each such text in place of
+`--no-rule-text`, with `--rule-issue <iss-N>` for one it leaves as it was.
 
 Kinds that share a command share a row; a row counting nothing is left out, and
 with nothing to fix the Run line names the largest row's command. The
@@ -1346,7 +1350,8 @@ on, and for a `promoted` one, which intent it goes through; a person's own
 While the technical facilitator is not on auto, a hand-back is a person's
 decision: do not act on the list. Under `facilitator.mode` auto it is the
 technical facilitator's, and an agent takes it: answer a `decision-needed`
-question with `abcd decide "<text>"`, its grounds and how to reverse it, then
+question with `abcd decide "<text>" --no-rule-text` (`--rule-text <path>` in
+place of that flag for a text it changes on who approves or does an act), its grounds and how to reverse it, then
 take the `decision_needed:` field out of the issue; give a `waits-on-ruling`
 issue its ruling the same way and rewrite the remedy with `abcd capture remedy`.
 The rule's own floors, the `security`, `severity` and `category` hand-backs, are
