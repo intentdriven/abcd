@@ -43,6 +43,8 @@ func findingKeys(fs []Finding) []string {
 func TestScanBuildsItsSearchPatternsOnce(t *testing.T) {
 	patterns := compiledProbeSet("ONCE")
 	text := "ONCE12345678ONCE12345678 and " + compiledProbeToken()
+	// From nothing held, whatever ran before, a repeat of this test included.
+	forgetCompiled()
 
 	before := regexpBuilds.Load()
 	first := ScanText(text, Identity{}, patterns, nil, "f")
@@ -100,13 +102,54 @@ func TestChangedPatternsNeverUseTheOldBuild(t *testing.T) {
 	}
 }
 
-// TestConcurrentScansShareOneBuild: the race detector reads this too.
+// TestEachIdentityMatchesOnlyItsOwnValues: patterns are reused across callers,
+// so nothing built for one identity may answer for another, or for one that
+// changed back.
+func TestEachIdentityMatchesOnlyItsOwnValues(t *testing.T) {
+	patterns := DefaultPatterns()
+	var parts []string
+	for _, user := range []string{"firstwren", "secondwren"} {
+		id := compiledProbeIdentity(user)
+		parts = append(parts, id.GitUserEmail, id.GitUserName, id.HomePath+"/notes")
+	}
+	text := strings.Join(parts, " , ")
+	for _, user := range []string{"firstwren", "secondwren", "firstwren"} {
+		id := compiledProbeIdentity(user)
+		got := map[string]string{}
+		for _, f := range ScanText(text, id, patterns, nil, "f") {
+			switch f.Kind {
+			case kindRealEmail, kindRealName, kindHomeSelf:
+				got[f.Kind] += "[" + f.Matched + "]"
+			}
+		}
+		want := map[string]string{
+			kindRealEmail: "[" + id.GitUserEmail + "]",
+			kindRealName:  "[" + id.GitUserName + "]",
+			kindHomeSelf:  "[" + id.HomePath + "]",
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("identity %s matched %v, want %v", user, got, want)
+		}
+	}
+}
+
+// TestConcurrentScansShareOneBuild: eight scans at once, from nothing held,
+// compile what one scan does. The race detector reads this too.
 func TestConcurrentScansShareOneBuild(t *testing.T) {
 	patterns := compiledProbeSet("TOGETHER")
 	text := "TOGETHER12345678TOGETHER12345678"
+	forgetCompiled()
+	before := regexpBuilds.Load()
+	alone := findingKeys(ScanText(text, Identity{}, patterns, nil, "f"))
+	one := regexpBuilds.Load() - before
+	if one == 0 {
+		t.Fatal("a scan from nothing held counted no compile")
+	}
+
 	var wg sync.WaitGroup
 	got := make([][]string, 8)
-	before := regexpBuilds.Load()
+	forgetCompiled()
+	before = regexpBuilds.Load()
 	for i := range got {
 		wg.Add(1)
 		go func() {
@@ -115,16 +158,13 @@ func TestConcurrentScansShareOneBuild(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	concurrent := regexpBuilds.Load() - before
-	for _, g := range got[1:] {
-		if !reflect.DeepEqual(g, got[0]) {
-			t.Errorf("concurrent scans disagree:\n%v\n%v", got[0], g)
-		}
+	if n := regexpBuilds.Load() - before; n != one {
+		t.Errorf("eight concurrent scans compiled %d expressions, want the %d one scan compiles", n, one)
 	}
-	// The one new pattern derives an anchored probe, a glued form and its
-	// probe, and the joined generators; eight builders would make eight times it.
-	if concurrent == 0 || concurrent > 16 {
-		t.Errorf("eight concurrent scans compiled %d expressions, want one build's worth", concurrent)
+	for _, g := range got {
+		if !reflect.DeepEqual(g, alone) {
+			t.Errorf("a concurrent scan disagrees with a lone one:\n%v\n%v", alone, g)
+		}
 	}
 }
 
