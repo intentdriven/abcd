@@ -16,15 +16,54 @@ package site
 // path's directory last changed", and only `-M` can see that.
 
 import (
+	"context"
+	"fmt"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
-// maxLogBytes bounds the history read. The walk is one process over the whole
-// history, so it is bounded rather than trusted: a repository large enough to
-// exceed this deserves a refusal it can see, not an unbounded allocation.
-const maxLogBytes = 64 << 20
+// maxLogLine is the line length at which the history read gives up. git's log
+// is taken one line at a time and no line is kept (a date or a path the walk
+// stores is a copy), so the read has no limit on the log's total size. What the
+// walk stores has a limit of its own, maxHeldCharge.
+//
+// The longest line git writes here is a rename: a status such as R100, then a
+// tab and a path, twice over. core.quotePath=false leaves bytes above ASCII
+// alone, but git still puts double quotes round a path holding a control byte,
+// a quote or a backslash, and then writes a control byte as up to four
+// characters (\001). A path of 4096 bytes, Linux's PATH_MAX, can so take
+// 2 + 4*4096 = 16386 characters, and its rename line 4 + 2*(1+16386) = 32778.
+// 64 KiB is about twice that.
+//
+// A variable so a test can reach the limit with a short path.
+var maxLogLine = 64 << 10
+
+// maxHeldCharge is what the walk may hold, counted over paths. It keeps a
+// biography for every path the log names, a deleted one too (a moved one only
+// under its new name), so a history can make it hold far more than the
+// repository has at HEAD. Each path held is charged its length in bytes and
+// heldPathCharge, for what it costs beyond its name: its biography, its slot
+// in the walk's map, its slot in the answer and its dates.
+//
+// 2 GiB is some 6 million paths of 100 bytes, so a million of them are charged
+// a sixth of it. In abcd's own repository the walk holds about 20,000 paths,
+// 1.4 MB of names, charged under 7 MB: less than a 300th of it.
+//
+// The charge is a count, and the memory used is more. When measured, a million
+// paths of 100 bytes were charged 356 MB and held 414 MB of live heap, while the
+// process had taken 620 MB from the system, since Go's collector needs room
+// beyond what is live. At those ratios a history at the limit asks about 3.7 GB
+// of a machine, of which about 2.5 GB is live heap.
+//
+// A variable so a test can reach the limit with a few paths.
+var maxHeldCharge int64 = 2 << 30
+
+// heldPathCharge is the part of a path's charge that its length does not set.
+const heldPathCharge = 256
+
+// pathCharge is what holding a path counts towards maxHeldCharge.
+func pathCharge(path string) int64 { return int64(len(path)) + heldPathCharge }
 
 // FileDates is one file's biography, each date as YYYY-MM-DD.
 type FileDates struct {
@@ -76,47 +115,75 @@ func LoadHistory(repoRoot string) (History, error) {
 	// written on a branch keeps the day it was WRITTEN as its creation date; the
 	// merge then reads as the day it last changed, which is what landing on the
 	// trunk is.
-	out, err := gitutil.RunCapped(repoRoot, maxLogBytes,
-		"log", "--reverse", "--name-status", "-M", "--diff-merges=first-parent",
-		"--date=short", "--pretty=format:%x00%ad")
-	if err != nil {
-		return History{}, err
-	}
-
+	// The read is as stored: a replace ref, a graft or a commit-graph file
+	// does not change which commits and trees the dates come from.
 	live := map[string]*fileHist{}
 	date := ""
-	for _, line := range strings.Split(out, "\n") {
+	var held int64
+	// A refusal ends git by ending its context, since nothing it could still
+	// write would be used. Lines already on their way still arrive.
+	ctx, stopGit := context.WithCancel(context.Background())
+	defer stopGit()
+	var refused error
+	refuse := func(err error) {
+		refused = err
+		stopGit()
+	}
+	err := gitutil.EachAsStoredContext(ctx, repoRoot, maxLogLine, func(line string) {
+		if refused != nil {
+			return
+		}
+		// A longer line arrives cut to the limit with nothing to say so, which
+		// makes a line of exactly that length one that cannot be trusted.
+		if len(line) >= maxLogLine {
+			refuse(overlongLine(line))
+			return
+		}
 		if strings.HasPrefix(line, "\x00") {
-			date = strings.TrimSpace(line[1:])
+			date = strings.Clone(strings.TrimSpace(line[1:]))
 			if date == "" {
-				continue
+				return
 			}
 			if h.First == "" {
 				h.First = date
 			}
 			h.Last = date
 			h.Commits++
-			continue
+			return
 		}
 		if line == "" || date == "" {
-			continue
+			return
 		}
 		fields := strings.Split(line, "\t")
 		if len(fields) < 2 {
-			continue
+			return
 		}
 		status := fields[0]
 		switch {
 		case strings.HasPrefix(status, "R") && len(fields) >= 3:
-			rename(live, fields[1], fields[2], date)
+			held += rename(live, fields[1], fields[2], date)
 		case strings.HasPrefix(status, "D"):
 			if f, ok := live[fields[1]]; ok {
 				f.alive = false
 				f.touched = date
 			}
 		default:
-			touch(live, fields[1], date)
+			held += touch(live, fields[1], date)
 		}
+		if held > maxHeldCharge {
+			refuse(tooManyPaths(len(live), held))
+		}
+	},
+		"log", "--reverse", "--name-status", "-M", "--diff-merges=first-parent",
+		"--date=short", "--pretty=format:%x00%ad")
+	// The refusal comes first: ending git made err the context's, which says
+	// nothing of why. With no refusal a failed run gives no history, since what
+	// it handed over is only part of one.
+	if refused != nil {
+		return History{}, refused
+	}
+	if err != nil {
+		return History{}, err
 	}
 
 	for path, f := range live {
@@ -128,12 +195,31 @@ func LoadHistory(repoRoot string) (History, error) {
 	return h, nil
 }
 
-// touch records an add or a modification.
-func touch(live map[string]*fileHist, path, date string) {
+// overlongLine is the refusal of a log line at the limit. It shows where the
+// line's path begins, quoted with %q because the path is the repository's own
+// text and may hold bytes a terminal would act on.
+func overlongLine(line string) error {
+	_, path, _ := strings.Cut(line, "\t")
+	return fmt.Errorf("a line of git's history log reaches the %d-byte line limit, so its path may be cut short and no dates are given; the path begins %q",
+		maxLogLine, path[:min(len(path), 120)])
+}
+
+// tooManyPaths is the refusal of a history whose paths pass maxHeldCharge.
+func tooManyPaths(paths int, charge int64) error {
+	return fmt.Errorf("git's history log names too many paths to hold: %d so far, charged %d bytes (each its length and %d more) against a limit of %d, so no dates are given",
+		paths, charge, heldPathCharge, maxHeldCharge)
+}
+
+// touch records an add or a modification, and returns what it added to the
+// charge of the paths held. path is part of a log line, so a path not yet held
+// is stored as a copy.
+func touch(live map[string]*fileHist, path, date string) (added int64) {
 	f, ok := live[path]
 	if !ok {
+		path = strings.Clone(path)
 		f = &fileHist{created: date, entered: date, dir: dirOf(path)}
 		live[path] = f
+		added = pathCharge(path)
 	}
 	// A path deleted and later re-added keeps its original creation date — the
 	// record's own view is that the file came back, not that it was born twice —
@@ -143,17 +229,26 @@ func touch(live map[string]*fileHist, path, date string) {
 	}
 	f.alive = true
 	f.touched = date
+	return added
 }
 
 // rename moves a biography from one path to another, resetting the middle date
 // only when the DIRECTORY changed: a file renamed inside its lifecycle bucket
-// did not change lifecycle state.
-func rename(live map[string]*fileHist, from, to, date string) {
+// did not change lifecycle state. It returns the change in the charge of the
+// paths held. to is stored as a copy every time: assigning to a key a map
+// already has replaces the string it keeps.
+func rename(live map[string]*fileHist, from, to, date string) (change int64) {
 	f, ok := live[from]
-	if !ok {
+	if ok {
+		delete(live, from)
+		change -= pathCharge(from)
+	} else {
 		f = &fileHist{created: date, entered: date}
 	}
-	delete(live, from)
+	to = strings.Clone(to)
+	if _, held := live[to]; !held {
+		change += pathCharge(to)
+	}
 	if dirOf(to) != f.dir {
 		f.entered = date
 	}
@@ -161,6 +256,7 @@ func rename(live map[string]*fileHist, from, to, date string) {
 	f.touched = date
 	f.alive = true
 	live[to] = f
+	return change
 }
 
 // dirOf is the slash-separated parent directory of a repo-relative path.
