@@ -45,8 +45,14 @@ const (
 
 // Addressee is the check's input about whom a question is for. Verbs is the
 // binary's verb list, which the surface reads from its command tree and passes
-// in, so the core holds no copy of it (rule 9).
+// in, so the core holds no copy of it (rule 9). Auto is true while
+// facilitator.mode is auto, and Acts is the classes of act reserved to the
+// person, passed in as Verbs is, with ActsGloss the same classes glossed for a
+// remedy (rule 15).
 type Addressee struct {
-	Person Person
-	Verbs  []string
+	Person    Person
+	Verbs     []string
+	Auto      bool
+	Acts      []string
+	ActsGloss string
 }

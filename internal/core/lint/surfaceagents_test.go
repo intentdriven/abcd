@@ -260,7 +260,9 @@ func TestWriterPageStatesItsRefusalsAndFallbacks(t *testing.T) {
 		"the limits it reports are the check's":          {"`limits` is the check's `limits`", "never figures of your own or either file's"},
 		"a hand count is at abcd's defaults":             {"A hand count is made at abcd's defaults", "neither the repository's values nor the person's were read", "Say so in a `note` beside `checked_by`"},
 		"the floor, read before writing":                 {"Before you write for the product thinker, read the page", "`.abcd/development/brief/glossary/interview/knowledge-floor.md`", "under the plugin root"},
-		"the refusal of material below the floor":        {"You refuse for four causes only", "the material uses words below their knowledge floor", `"plain_words"`, "you never swap the words of material"},
+		"the refusal of material below the floor":        {"You refuse for five causes only", "Only the caller", "the material uses words below their knowledge floor", `"plain_words"`, "you never swap the words of material"},
+		"the refusal on auto with nothing reserved":      {"On auto with nothing reserved", "the check's own remedy", `"decide_tabs"`, "where one of the three does apply, add it to your brief and"},
+		"a page's chip is kept":                          {"caller's page puts the question under a `Setup` or `Product` chip", "`Setup Q1`", "`Product Q1`", "never the number alone"},
 		"a row limit in the brief is not used":           {"A row limit the brief names is not one of them: use the limit the check reports"},
 		"an unchecked pass is not done":                  {"exits 0 with a `ready` input and `abcds` `true`", "An exit 0 with `hook` `admit-unchecked` is not done", "`abcds` is `false`", "Fix the header to abcd's number"},
 	} {

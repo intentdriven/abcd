@@ -97,7 +97,8 @@ most valuable thing left. Reach that with an explicit flag on any of the three:
 **Offer it; never assume it.** Widening the scan is the technical facilitator's
 choice to make, not a default to infer from a repo looking abandoned. When a
 probe comes back thin over a repo that plainly had work in it, say the scan
-honoured `.gitignore`, and ask the technical facilitator, under a `Tech` chip,
+honoured `.gitignore`, and ask the technical facilitator, under a `Tech` chip
+(while the facilitator is on auto, with the line `Only you: other-reserved, commands/disembark.md leaves widening to you` in the question),
 whether to widen — do not re-run wide on your own judgement.
 
 The wide scan declares itself: the report carries `included_ignored: true`
@@ -171,7 +172,8 @@ remove what was named with `--replace`:
 ```
 
 **Never add `--replace` on your own.** Relay the list, and pass the flag only
-when the user says those files may go. It overrides this refusal and the one below,
+when the user says those files may go (to the technical facilitator on auto,
+with the line `Only you: delete, these files are written over`). It overrides this refusal and the one below,
 and no other.
 
 A pack stopped while it replaced a lifeboat can leave nothing at `<dest>` and the

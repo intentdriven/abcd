@@ -708,8 +708,8 @@ func TestTheModelsAreVersion27s(t *testing.T) {
 	data := stateBytes(t, repo.Root(), id)
 	path := filepath.Join(repo.Root(), filepath.FromSlash(StateRelPath(id)))
 	at := fmt.Sprintf(`"schema_version": %d,`, SchemaVersion)
-	if SchemaVersion != schemaVersionUnmodelled+9 || !strings.Contains(string(data), at) || !strings.Contains(string(data), `"writer_models"`) {
-		t.Fatalf("premise: the file is the current version, nine after version 26 (version 28 added the judge, 29 its kept strikes, 30 a run's members, 31 a return's digest, 32 a landing's re-arms, 33 an audit's unmeetable criteria, 34 a landing's failed preflight, 35 an adopted landing), and carries the fields: %s", data)
+	if SchemaVersion != schemaVersionUnmodelled+10 || !strings.Contains(string(data), at) || !strings.Contains(string(data), `"writer_models"`) {
+		t.Fatalf("premise: the file is the current version, ten after version 26 (version 28 added the judge, 29 its kept strikes, 30 a run's members, 31 a return's digest, 32 a landing's re-arms, 33 an audit's unmeetable criteria, 34 a landing's failed preflight, 35 an adopted landing, 36 a stuck queue mark), and carries the fields: %s", data)
 	}
 	older := strings.Replace(string(data), at, fmt.Sprintf(`"schema_version": %d,`, schemaVersionUnmodelled), 1)
 	if err := os.WriteFile(path, []byte(older), 0o600); err != nil {

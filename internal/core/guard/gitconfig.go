@@ -129,6 +129,7 @@ func (r Registry) expandGitAliasesAt(segs []segment, valueFlags []string, depth 
 					tokens: append(append([]string(nil), s.tokens[:ci+1]...), args...),
 					chain:  s.chain,
 					readOf: s.readOf,
+					read:   s.read,
 				}
 				if lead := globAtRange(s.globbed, 0, ci+1); globs != nil || anyGlob(lead) {
 					next.globbed = append(lead, globs...)
@@ -148,6 +149,7 @@ func (r Registry) expandGitAliasesAt(segs []segment, valueFlags []string, depth 
 					}
 					seen[rw.shell] = true
 					sig, psegs, inspectable := shellInspect(rw.shell)
+					r.marks.read(rw.shell, psegs)
 					if !inspectable {
 						// Warned, and what the body does spell is still read.
 						signals = append(signals, sig)

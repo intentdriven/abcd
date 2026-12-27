@@ -8,8 +8,15 @@
 // whose direction cannot be told stays the person's. Direction is known only
 // for the keys this package names; every other key's change is of unknown
 // direction, so the table can only ever hand a change back, never wave one
-// through. Rulesets and GitHub's own settings are not judged here: they stay
-// the person's.
+// through.
+//
+// Nothing here judges a ruleset or a GitHub setting. Changing one is the
+// person's act, and so is `abcd ahoy remote apply`, with a single opening
+// (dcn-2612251508296335): while facilitator.mode is auto, a repository whose
+// committed rules, in the copy on origin's default branch, carry the person's
+// grant lets a session tighten those settings by hand, and only tighten them.
+// The person alone writes such a grant or widens it. A session may cut it back
+// or delete it, and takes an edit it cannot judge as loosening.
 package settingsdir
 
 import (

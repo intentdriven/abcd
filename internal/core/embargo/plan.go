@@ -41,9 +41,12 @@ var commitRefRe = regexp.MustCompile(`\A[0-9a-f]{7,64}\z`)
 
 // PublishRequest asks for the publication plan of the release tag Release
 // (empty: the highest vMAJOR.MINOR.PATCH tag) and, with Approve equal to the
-// plan's digest, for its publication. A host passes Approve only after the
-// person, in that session, has seen the plan and said yes to it
-// (adr-2610120558328615, decision 4). Now is the clock; nil is the system clock.
+// plan's digest, for its publication. While facilitator.mode is not auto a
+// host passes Approve only after the person, in that session, has seen the
+// plan and said yes to it (adr-2610120558328615, decision 4). Under auto the
+// session passes it itself (dcn-2612111025096591, dcn-2612251306097571), with
+// the cares the embargo command page names. Nothing here reads the mode. Now
+// is the clock; nil is the system clock.
 type PublishRequest struct {
 	Home     string
 	RepoRoot string

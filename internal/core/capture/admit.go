@@ -60,8 +60,9 @@ type AdmitResult struct {
 // Admit records one admission as one act. It refuses, writing nothing: an item
 // that is not a widening item; an item already admitted; a standing disposition
 // in any state but `accepted`, or an `accepted` one stating another ground; a
-// contested or cyclic disposition set; a ground below the substance floor; and
-// any admission before a committed comparative run names the item's run.
+// contested or cyclic disposition set; a ground below the substance floor; any
+// admission before a committed comparative run names the item's run; and an
+// item whose own run has no commit marker.
 func Admit(req AdmitRequest) (AdmitResult, error) {
 	repoRoot, issuesRoot, err := resolveRoots(req.RepoRoot, req.IssuesRoot)
 	if err != nil {
@@ -136,7 +137,11 @@ func Admit(req AdmitRequest) (AdmitResult, error) {
 			if err != nil {
 				return err
 			}
-			// The admission-alone branch admits, so it meets the same gate.
+			// The admission-alone branch admits, so it meets the same gates: it
+			// writes no disposition, and names the item all the same.
+			if err := requireCommittedRun(repoRoot, head.item, head.run, "admit"); err != nil {
+				return err
+			}
 			if err := requireCharacterised(repoRoot, head); err != nil {
 				return err
 			}

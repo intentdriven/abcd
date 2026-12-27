@@ -4,7 +4,7 @@
   "domains": {
     "COMMITTING": {
       "state": "active",
-      "recall": ["commit", "push", "branch", "merge", "rebase"],
+      "recall": ["commit", "push", "branch", "merge", "rebase", "worktree"],
       "aliases": ["pull request", "pr", "git add", "conventional commit"],
       "rules": [
         "Conventional prefix (feat/fix/chore/refactor/docs/test, no scopes); small atomic commits, one purpose each.",
@@ -12,6 +12,8 @@
         "Commit as the human: an agent or autonomous run sets its git identity to the person responsible, never the tool's name or a bot address.",
         "Outward text (a pull-request body, an issue, a comment) carries no agent-session URL and no tool 'generated with' footer: after creating one, re-read what was posted and strip either shape the harness appended.",
         "Substantive work goes on a branch + PR; never force-push, never --no-verify.",
+        "After arming auto-merge on a merge queue, do not push to that branch: the queue merges the head it took, so a later push can be dropped while the pull request still reads merged. To push, disarm first (auto-merge off, out of the queue), push and re-arm, taking off only an arming you or your person made: ask before touching anyone else's. Where `abcd land` handles the branch, run it again instead: it withdraws the arming itself before it moves the head, another account's too where a receipt or approval held locally covers the head being replaced, so ask that account first. Before deleting the branch, confirm the merged commit contains your last local commit; after a squash or rebase your sha is gone, so compare the changes.",
+        "Name the tree in every command, by absolute path or `git -C <path>`: a shell may have dropped back into the main checkout with nothing said, and a relative command then reads or writes the wrong tree.",
         "Never commit or push unless asked."
       ]
     },
@@ -115,7 +117,7 @@
         "Loud staging: a stage that no-ops or degrades must say so; never manufacture a false green — see .abcd/development/principles/loud-staging.md.",
         "Script-first MVP: earn each tool rung; the smallest documented protocol is the MVP before automation — see .abcd/development/principles/script-first-mvp.md.",
         "Memory graduates to the record: a lesson whose 'why' is a correction any agent should receive belongs in the repo's committed record — the AGENTS.md conventions section, a custom domain in .abcd/rules.json, or a ledger capture — never only in one user's local agent memory, which is for facts about that user and machine; a memory item recalled twice is a graduation candidate — see .abcd/development/principles/memory-graduates-to-record.md.",
-        "Pre-existing is not a defence: a defect confirmed while doing other work is fixed, or deferred OUT LOUD as a recorded decision naming the finding and the reason — never filed and stepped over, and never carried past a release about that class of defect. The release cut refuses on a major/critical record captured since the anchor tag and still open; the recorded deferral (`deferred_after` + `deferral_reason` on the record) is the only way past — see .abcd/development/principles/pre-existing-is-not-a-defence.md.",
+        "Pre-existing is not a defence: a defect confirmed while doing other work is fixed, or deferred OUT LOUD as a recorded decision naming the finding and the reason — never filed and stepped over, and never carried past a release about that class of defect. The release cut refuses on a major/critical record captured, raised to that grade or reopened since the anchor tag and still open; the recorded deferral (`deferred_after` + `deferral_reason` on the record) is the only way past — see .abcd/development/principles/pre-existing-is-not-a-defence.md.",
         "The user's directory is theirs: a tool never creates directories beside the user's projects or anywhere the user did not hand over; a worktree goes under ~/.abcd.noindex/worktrees/ keyed on the root-commit SHA, and a verifier's copy goes outside every working tree, in a directory of its own under ~/.abcd.noindex/ keyed on the root-commit SHA that its agent makes for itself, never in the host's shared scratchpad, not even for one turn; other scratch, an export for instance, may go in the checkout's .abcd/.work.local/ tier — see .abcd/development/principles/the-users-directory-is-theirs.md.",
         "Every claim has one home: each fact, rule, behaviour and list in the record is written in one place, and every other place that needs it names that place instead of restating it; a one-line pointer, a generated copy with a matching check, and history kept in git and the ADRs are not second homes — see .abcd/development/principles/every-claim-has-one-home.md.",
         "The full set of opinionated conventions lives in .abcd/development/principles/ — read the relevant file rather than guessing the convention."

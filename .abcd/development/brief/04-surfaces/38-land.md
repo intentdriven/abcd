@@ -315,17 +315,48 @@ for the review act. It asks the first model the block lists unless another of
 them is named. It sends a fixed instruction, the commit messages since the
 merge base, the full diff and the current text of each touched file that is not
 deleted, 900,000 bytes at most, with what the secret scanner finds redacted
-first. abcd writes the
+first. A file too big to travel in full (over 200 KB), or one
+the base commit flags as generated, is excerpted: the changed stretches and their
+neighbouring lines go in its place. Should the request still top the cap, more
+files are excerpted, biggest first; the diff is never shortened, and only the base
+commit's own attributes decide what is generated. Excerpted files are named to the
+model, on the return and in the receipt, and a moved file counts as one, since the
+diff holds only its edits. Where the diff already carries a file line for line, it
+is named and not printed again.
+
+Every text the request is drawn from is read for secrets as it was written: both
+versions of a touched file, the messages of the commits, the diff, and the request
+as put together. The request is then masked finding by finding, as a record is, and
+looked over once: a reported value, or a line of a private key's body, that the
+scanner does not know where it still stands cannot be masked there, so it stops the
+review and the text it was found in is named. Short pieces are not searched for. A
+private key's opening line whose block does not run to its end stops the review, as
+does a scan setting on disk that is not what the base commit holds, a secret on an
+omitted line, or a private key anywhere in an excerpted file. The model and the
+return are both told, place by place, how many findings were masked, which need not
+equal the number of marks. A file the diff shows nothing of, although it changed, is
+sent whole. The private names list and the embargo check read the request, the touched
+paths and each touched file as separate texts.
+
+An answer has ten minutes to start, which one run may change within the thirty that
+any call gets. The first event of the answer's stream ends the wait, whatever that
+event carries; keep-alive comments do not. A
+request that went out unanswered and may be charged for is noted in the local tier
+with its provider, model, byte count, duration and kind of failure, and nothing the
+provider wrote. abcd writes the
 return's first line, which names the head, and the answer must end in one
-verdict section naming that head. The return goes under the main checkout's
+verdict section naming that head. An answer counts only where the provider says the
+model finished it: one cut at a limit, ended for another cause or given no cause at
+all is refused, whatever it holds. The return goes under the main checkout's
 local tier unless another path is named, and a return already there is never
 replaced.
 
 It exits 2, with nothing sent, on the default branch, a detached HEAD,
 uncommitted changes, a branch with no commits of its own, a provider, model or
-key this machine lacks, a return that cannot be written, material over the cap,
-and a scanner or embargo check that cannot run. It exits 1 on a touched file
-that is binary, over 200 KB or named like a secret (save a path the base
+key this machine lacks, a return that cannot be written, a wait out of bounds,
+material that sending files in part cannot bring under the cap, and a scanner or
+embargo check that cannot run. It exits 1 on a touched file
+that is binary, over 1 MB or named like a secret (save a path the base
 commit's `land_review.fixture_paths` lists), a private name or embargoed text,
 a provider failure, an answer with no usable verdict and a return that cannot
 be written after the call. An unusable answer is kept beside the return's path
@@ -818,6 +849,7 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--allow` | stringArray |
+| `--first-byte-wait` | duration |
 | `--model` | string |
 | `--out` | string |
 

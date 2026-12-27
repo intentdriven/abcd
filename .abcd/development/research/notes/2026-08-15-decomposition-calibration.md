@@ -3408,3 +3408,17 @@ The proposal: abcd stops offering managed repositories a way to put a person's n
 Verdict: SPLIT. Typed links: the ADR amends adr-2612162248157957, item 6; the intent reverses itd-2609221842494980. The reversal is the product thinker's own ruling (dcn-2612241036379340).
 
 Grade: the first routing expected a replacement declaration; the check of what a managed repository gets removed it. No person has confirmed the table beyond the ruling itself.
+
+## 2026-12-26: filing compares with unlanded issues too (the product thinker's ruling, routed by an agent on auto)
+
+The proposal: before abcd writes a new issue, let it compare that issue also with the ones other sessions have written and the default branch does not yet hold.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| the match at filing reads those issues and names the branch | capability | itd-2612260936345078 |
+| one reader of records on branches not yet landed | plumbing | that intent's planning, shared with iss-2612231150006766 |
+| the search a person or agent asks for, and the match by named file | capability | iss-2612231150006766, unchanged |
+
+Verdict: FILE-AS-IS. Typed links: refines itd-2609212137116617; takes its reader from itd-2609091416295622; answers iss-344.
+
+Grade: not yet graded. The ruling bears out that the first part gets a separate intent; no person has confirmed the rest of the table.

@@ -265,6 +265,9 @@ func TestAForgeAnsweringForAnotherRepositoryIsNeverAsked(t *testing.T) {
 	if !strings.Contains(res.ForgeNote, "could not be matched to origin") {
 		t.Errorf("forge note %q; want the mismatch", res.ForgeNote)
 	}
+	if !strings.Contains(res.ForgeNote, "open pull requests were not read") {
+		t.Errorf("forge note %q; want it to say the open pull requests were not read", res.ForgeNote)
+	}
 }
 
 // TestOriginChangedSinceTheForgeWasMatchedHoldsEveryDelete: the last check

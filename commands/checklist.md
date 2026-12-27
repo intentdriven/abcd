@@ -20,6 +20,10 @@ back to the session's context. Keep it current
 as you work, through these verbs only: the file is checked when it is read,
 and a hand edit the reader cannot vouch for is passed over.
 
+The tips a drop records are kept beside the list, in
+`.abcd/.work.local/checklist.dropped-heads.json`, and never in the list, which an
+older release would then refuse whole.
+
 ## List it
 
 Bare invocation is read-only. Run:
@@ -67,11 +71,25 @@ title is one line of at most 200 characters.
 
 `--state` sets the state: `working`, `waiting`, `done` or `dropped`.
 `--owner-ref` adds a reference after the ones the item holds, once per
-reference, a repeat kept once; `--clear-owner-refs` empties the list first,
-so with `--owner-ref` it replaces the list. Name at least one of the three;
-what you do not name stays as it was. `--state dropped` records the tip of
-each `branch:<name>` the item names, as `dropped_heads`; leaving `dropped`
-clears it.
+reference, a repeat kept once; `--clear-owner-refs` empties the list first, so
+with `--owner-ref` it replaces the list. Name at least one of the three; what
+you do not name stays as it was. `--state dropped` records the tip of each
+`branch:<name>` the item names, which the payload shows as `dropped_heads`;
+leaving `dropped` takes it off the item, and changing a dropped item's
+references leaves the tip of a branch it still names as it is. The item in the
+answer is as stored: a branch deleted here since its drop keeps the commit
+recorded then, also when you set `dropped` again. abcd looks a branch's tip up
+when you pass `--state dropped`, and when a change gives the item a branch it
+lacked. A branch that already stood on the item with no tip is left that way
+and stays owed work until abcd looks it up in one of those two ways. Whenever
+a look-up finds the branch, what it finds is what stays on record. So if one
+change removes a branch from a dropped item and a further change names it
+there again, abcd notes the branch's position at that second change, and even
+a copy of the list from before the removal is judged against that newer
+position. A name added beside one that differs only in case gets no tip, and
+the recorded name keeps its own. A recorded name respelt in one change without
+`--state dropped`, and restored the same way, gets the drop's tip back; it
+applies only while the branch points at that commit.
 
 ## Show one item
 
@@ -116,7 +134,8 @@ parts, and a path the guard cannot read, because a lookup fails for any reason
 but a part that does not exist yet. Name such a file by a shorter, plainer
 path. A path whose readings take longer than twenty seconds is refused too:
 the machine is slow or busy, so try the call again. A file changed any other way is judged when it is read: one that fails
-its checks is set aside for the last good copy.
+its checks is set aside for the last good copy. Those tools are refused
+`checklist.dropped-heads.json` in the same way.
 
 Before each compaction the host's hook appends the compaction's time and
 trigger to `.abcd/.work.local/checklist.events.jsonl`, beside the list; leave
@@ -139,7 +158,7 @@ note lists with `--owner-ref` on `add` or `set`.
 A branch of this session's that is superseded, which only the person may
 delete, is retired by setting the item that names it as `branch:<name>` to
 `dropped` with `set --state dropped`, which records the branch's tip in the
-item as `dropped_heads`. While that tip is still the branch's tip and no
+drop tips' file. While that tip is still the branch's tip and no
 `working` or `waiting` item names the branch, the stop check does not count it
 as owed or as owned work; a dropped item with no tip, or an older tip,
 recorded retires nothing and keeps nothing. A commit made on the branch after
@@ -185,6 +204,42 @@ did not answer are others. Relay the reason, which `abcd checklist --json` also
 shows, and help fix what it names; suggest updating abcd if a newer one wrote
 the files. Moving the two files aside comes last, and only as the person's
 deliberate choice to start a new list.
+
+The drop tips' file passes the list's checks. One that fails them is passed
+over: the list still reads, no tip holds, one the list itself still carries
+included, and where there is a list the `reason` says why, so tell the user
+that `reason`. The bare verb and `--list` warn that the drop tips were passed
+over, and `show`, `render` and the session-start text say it in one line. A
+stop that holds for owed work notes it as well, among its other notes and where
+they fit, since a branch dropped on the list counts as owed again. With
+no list yet none of them says anything of it, and only the refusal of `add` or
+`set` names the fault. `add` and `set` then refuse at exit 2
+(`checklist/unreadable`) and change nothing, rather than replace a file they
+cannot read. One that git tracks is refused differently while neither list
+file is tracked: exit 2 names the tips file and says to untrack it with `git
+rm --cached`. Fix what the reason names, or update abcd if a newer one wrote
+it, and leave the two list files where they are. Moving the tips file aside
+comes last: the list stays; a tip the list itself still carries, as an older
+release writes one, then counts, and every other dropped branch counts as owed
+until its item is set to `dropped` again. A tip whose item is no longer
+dropped, or no longer names the branch, counts for nothing and stays in the
+file: a write does not remove it, so a list that is put back finds what the
+file holds for its items by then, a later commit where abcd has read one
+since. A new item that takes the id of an earlier one, the same title in a new
+list for one, can find that item's tip there. Dropping it reads the branch
+afresh. Where the branch is gone, or an older release made the drop, the
+earlier tip stands, so the branch counts as dropped only while it is at that
+commit; drop the item again with this release to record where it is now. The
+same meets an item dropped with this release, reopened and later dropped with
+v0.19.2: the first drop's tip wins over the one that release wrote into the
+item, so the branch counts as owed unless it is still at that first commit.
+Setting the item to `dropped` again with this release records where it is now.
+A tip read under a new spelling of a branch takes the old entry's place. Two
+branches of one item that differ only in case, named at once with no tip
+recorded, get none, so both count as owed. Releases that store the tip inside
+the item ignore this file. To them your dropped branch is owed work once more,
+and they may store a tip in the item again. The next write by this release
+carries it over to the file, unless the file already has one for that branch.
 
 `updated_by` records the host's session id where the host exports one, and
 otherwise the name the away record would give the writer. No verb makes a

@@ -374,11 +374,13 @@
 //
 // An own branch this copy's checklist has dropped is then taken out again
 // (dropChecklisted): a dropped item names it as `branch:<name>` with the tip
-// it recorded at the drop still its tip (checklist.Item.DroppedHeads), and no
-// working or waiting item names it. It is neither owed nor in Owed.Owned, and
-// when it still holds commits not pushed it is in Owed.Dropped with their
-// count, which the stop names once whether or not anything else is owed. The
-// checklist read is kept in Owed.Checklist for the stop hook's behind check.
+// it recorded (at the drop, or as the branch was added) still its tip
+// (checklist.Item.DroppedHeads), and no working or waiting item names it. It is
+// neither owed nor in Owed.Owned, and when it still holds commits not pushed it
+// is in Owed.Dropped with their count, which the stop names once whether or not
+// anything else is owed. The checklist read is kept in Owed.Checklist for the
+// stop hook's behind check. A list that could not be read, or whose drop tips
+// were passed over, retires nothing, and a note in Owed.Notes says which.
 //
 // Several sessions can work from one copy, or from the worktrees beside it.
 // With o.SessionID set, what another live session holds is left out of the
@@ -464,11 +466,11 @@
 // through `r.git`. A reservations read the context
 // ended uses none of what it read: no reservation reads as live from it, and
 // none counts as this copy's. The pull-request listing and the landing
-// check's merge-driver, merge-tree and cherry reads are marked when the
-// reading runs out. Four of the reads owe nothing on their own account once
-// the context has ended: no preflight for a receipt it could not read, no
-// merge for an ancestry it could not ask, and no merge or arming for a merge
-// queue's rules or armed set it could not read. A branch with no upstream
+// check's merge-driver, merge-tree, cherry and worktree.Rebased reads are
+// marked when the reading runs out. Four of the reads owe nothing on their
+// own account once the context has ended: no preflight for a receipt it could
+// not read, no merge for an ancestry it could not ask, and no merge or arming
+// for a merge queue's rules or armed set it could not read. A branch with no upstream
 // and no commit in any remote branch is owed only when merging it into the
 // last-fetched default branch would change it; one squash- or rebase-merged
 // already is not, and one that cannot be told is a note. A listing at its

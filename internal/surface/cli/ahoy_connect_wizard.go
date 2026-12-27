@@ -509,9 +509,14 @@ func (w *connectWizard) text(step, title string) (string, error) {
 func (w *connectWizard) put(step string, a question.Ask) (string, error) {
 	cmd := w.r.cmd
 	in, _ := cmd.InOrStdin().(*os.File)
-	got, err := connectPut(ask.Terminal{In: in, Out: cmd.ErrOrStderr(), Getenv: os.Getenv,
+	t := ask.Terminal{In: in, Out: cmd.ErrOrStderr(), Getenv: os.Getenv,
 		Mode: summaryFrame(cmd.ErrOrStderr(), false).Mode, ASCII: !term.UTF8Locale(os.Getenv), Roots: w.r.req.Roots,
-		Above: w.above(step), Back: true, Erase: true}, a)
+		Above: w.above(step), Back: true, Erase: true}
+	if step == stepEnv {
+		// The list judges a typed value as checkAnswer does.
+		t.Withhold = func(typed string) bool { return !credential.ValidEnvName(typed) }
+	}
+	got, err := connectPut(t, a)
 	switch {
 	case errors.Is(err, ask.ErrInterrupted):
 		// Ctrl-C at a step's list is an interrupt, as at the paste and the
@@ -830,8 +835,8 @@ func checkAnswer(step, v string, w *connectWizard) string {
 			return "the address" + strings.TrimPrefix(err.Error(), "base_url")
 		}
 	case stepEnv:
-		if v == "" || strings.ContainsAny(v, " =") {
-			return "a variable name is letters, digits and _"
+		if !credential.ValidEnvName(v) {
+			return "a variable name is letters, digits and _, no leading digit, at most 128"
 		}
 	}
 	return ""

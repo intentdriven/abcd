@@ -120,8 +120,8 @@ const (
 	RefusalStaleIntent RefusalKind = "stale-intent"
 	// RefusalSurfaceGuard: the surface guardrail failed or could not compare.
 	RefusalSurfaceGuard RefusalKind = "surface-guard"
-	// RefusalUnfixedFinding: a consequential finding this cycle captured is
-	// still open, with no recorded decision to defer it; or an open issue
+	// RefusalUnfixedFinding: a consequential finding outside the standing
+	// backlog is still open, with no recorded decision to defer it; or an open issue
 	// record differs from HEAD, where the guard reads the ledger, at any
 	// severity (raised as its own entry, iss-2610090642371836).
 	RefusalUnfixedFinding RefusalKind = "unfixed-finding"
@@ -215,8 +215,8 @@ type Cut struct {
 	Removed []Entry `json:"removed"`
 	// Guard is the surface-break guardrail's verdict on this cut.
 	Guard changelog.SurfaceGuard `json:"guard"`
-	// Findings is the unfixed-findings guardrail's verdict: what this cycle
-	// captured and has not answered. It travels on a PASSING cut too, because a
+	// Findings is the unfixed-findings guardrail's verdict: the findings outside
+	// the standing backlog that are not answered. It travels on a PASSING cut too, because a
 	// waived finding is only consciously deferred if the release report says
 	// what was deferred and why.
 	Findings changelog.FindingGuard `json:"findings"`

@@ -36,6 +36,31 @@ func SwapGitForTest(fn func(string, ...string) (string, error)) (restore func())
 	return func() { gitRun = was }
 }
 
+// SetAfterDroppedHeadsForTest substitutes what a write runs between the drop
+// tips and the list, so a test can kill a writer there, and returns the
+// restore.
+func SetAfterDroppedHeadsForTest(fn func()) (restore func()) {
+	was := afterDroppedHeads
+	afterDroppedHeads = fn
+	return func() { afterDroppedHeads = was }
+}
+
+// SetBetweenReadsForTest substitutes what a read runs between the drop tips and
+// the list, so a test can write there, and returns the restore.
+func SetBetweenReadsForTest(fn func()) (restore func()) {
+	was := betweenReads
+	betweenReads = fn
+	return func() { betweenReads = was }
+}
+
+// SetReadCapForTest lowers the read cap, so a file over it can be provoked,
+// and returns the restore.
+func SetReadCapForTest(n int64) (restore func()) {
+	was := maxReadBytes
+	maxReadBytes = n
+	return func() { maxReadBytes = was }
+}
+
 // KeepUnreadableForTest is keepUnreadable under repoRoot at a fixed now, so a
 // test can make two copies in one second.
 func KeepUnreadableForTest(repoRoot string, now time.Time) (string, error) {

@@ -415,12 +415,6 @@ rather than skipped:
         "models": ["typesafe/jev-1.13"], // the allowlist: the only models it may serve
         "stream_usage": false,           // optional, default true: false stops asking for
                                          //   usage in the stream, for a server that refuses it
-        "weekly_limit_usd": 2.5,         // optional: the most it may spend in a week (UTC, Monday
-                                         //   00:00), a positive amount in US dollars; machine layer
-                                         //   only, set by `abcd ahoy connect`. Default 1 for a
-                                         //   Vertex block alone; any other metered block with none
-                                         //   is to be refused until one is set (adr-2611011231015519);
-                                         //   kept now, and no launch is refused on it yet
         "pins": {                        // optional, OpenRouter's base URL only: one per listed model
           "typesafe/jev-1.13": {
             "order": ["deepinfra"],      // exactly one provider
@@ -453,16 +447,38 @@ rather than skipped:
     "roles": { "scribe": "openrouter/typesafe/jev-1.13" },            // an agent in the roster; a keyed
     "judgements": { "duplicate-match": "shadow:openrouter/typesafe/jev-1.13" } // provider's routes: machine only;
                                          //   host | shadow:<provider>/<model> | <provider>/<model>
+  },
+  "spending": {                          // MACHINE LAYER ONLY, by provider block name; each figure
+    "openrouter": {                      //   optional, a positive amount in US dollars
+      "daily_limit_usd": 1,              // the most it may spend in a UTC day
+      "weekly_limit_usd": 2.5,           // in a UTC week from Monday; no default for any block
+      "monthly_limit_usd": 8,            // in a UTC month
+      "run_limit_usd": 1                 // the most one run may spend
+    }
   }
 }
 ```
+
+- **What a provider may spend stands outside its block.** A provider block admits
+  only the members abcd knows, so a figure inside it would make an abcd that does
+  not know the figure refuse every provider on the machine; a top-level block it
+  does not know it passes over. The adapter reads `spending` with `oracle.api`,
+  from the machine's file alone, and a repository's configuration that carries
+  the block refuses the read. A `weekly_limit_usd` that stands in a provider block
+  is read too: the lower of the two applies, and every write of the weekly figure
+  takes it out in the same locked write. A figure that is no positive amount, or an
+  entry with a member abcd does not know, is named as unusable in its place and
+  fails nothing else; such an entry is written to by nothing, and what the person
+  takes out by hand is named. `abcd ahoy connect` writes the figures, and sets a
+  new provider up over an entry of its name only once the person has seen it and
+  agreed. They are kept and no call is held to one yet.
 
 - **A provider block sits on the machine alone.** It names the address a key is
   sent to, so a repository's `.abcd/config.json` declaring `oracle.api` is
   refused: a checkout must never be able to aim the person's key at a server of
   its choosing. `abcd ahoy connect` writes the block once its verification
   succeeds (asked at most twice, below). It also writes the uses' routes and the
-  weekly limit, and is the one command that writes `~/.abcd.noindex/config.json`.
+  limits, and is the one command that writes `~/.abcd.noindex/config.json`.
 - **A block names its API kind** (adr-2612081302311943). With no `api` member a
   block is `openai`, the chat-completions kind above, and reads exactly as
   before; `"api": "openai"` is the same block. `"api": "vertex"` is Gemini on
@@ -491,7 +507,7 @@ rather than skipped:
   form, since the dialler maps any other form before it connects) and ends in
   at most one dot, so the read judges the host the call reaches.
   A model id is one path segment: letters, digits, `.`, `_` and `-`, at most
-  128. A vertex block reads `api`, `base_url`, `key`, `models` and `weekly_limit_usd` alone, and
+  128. A vertex block reads `api`, `base_url`, `key`, `models` and a `weekly_limit_usd` that stands there, and
   refuses each OpenAI-compatible member, naming it and why: `pins` (OpenRouter
   routing and local pins are chat-completions only), `read_generation`
   (OpenRouter's generation record), `stream_usage` (Vertex reports usage in
@@ -1805,6 +1821,9 @@ worktree keeps its own, and it is **never committed**:
   checklist.json             the list, written only by the checklist verbs
   checklist.last-good.json   the same checked bytes, kept as the fallback
   checklist.lock             held across each read-change-write cycle
+  checklist.dropped-heads.json
+                             the tip each dropped item's branch had at the drop,
+                             or when it was added to the dropped item
   checklist.events.jsonl     one line per compaction, appended by the hook
 ```
 
@@ -1888,6 +1907,17 @@ Three properties are load-bearing:
   is caught only by review of its diff. While the file lists any call, some
   hook git calls still run with no deadline.
 
+`checklist.dropped-heads.json` is one JSON document under the schema
+`abcd/checklist-dropped-heads/v1`: `schema` and `items`, which maps a dropped
+item's `id` to its branch names, each to the full object name of one commit:
+where the branch pointed at the drop, or, for a branch that joined a dropped
+item afterwards, at the moment it joined. No write takes an entry out, so one
+can outlast the item's time as dropped, and it is heeded only where its item
+has the state dropped and lists the entry's branch. It is decoded, validated
+and scanned as the list is. It is a file of its own because a release that
+does not know a key refuses the whole list (iss-2612241552008275); a list that still holds
+`dropped_heads` in an item is read, and the next write moves them here.
+
 ## The two `.abcd/` scopes
 
 abcd keeps **one namespace pattern instantiated at two scopes**, under two names:
@@ -1958,8 +1988,8 @@ machine figure lowers the reservation cap, which is the repository's
 line from `abcd reserve` and `abcd peers` says why; the load gate refuses such
 a home outright, before it creates anything under it, since a hold kept there
 would queue apart from the machine's. Its only
-writer is `ahoy connect` (the provider block, its uses' routes and its weekly
-limit), and every other config read
+writer is `ahoy connect` (the provider block, its uses' routes and its
+limits), and every other config read
 resolves the repo-scope `.abcd/config.json` alone), the machine layer of the
 model-tier routing table in `oracle-routing.json` (read beneath the
 repository's `.abcd/config/oracle-routing.json`, and written owner-only on the
@@ -2415,7 +2445,7 @@ session. It writes to two streams:
 
 | Stream | What it carries | Who reads it |
 |---|---|---|
-| **stdout** | the rendered block of the domains new this turn, followed by a `## MEMORY` block of the memory notes the prompt recalls that this session has not yet been given (from `.abcd/memory.json` and `~/.abcd.noindex/memory.json`, within what the rules leave of the turn's injection budget), then the status block and, while the away mode holds, the away block. A prompt that matches no domain and recalls no note, or matches only domains and notes already injected unchanged this session, with no status and no away block to show, writes zero bytes. The exceptions are the prompt that owes the session its name (itd-2610111707085098, usually its first) and a prompt carrying the away line: stdout is then one JSON object, `{"systemMessage":<the away line>,"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":<the block>,"sessionTitle":<the name>}}`, with `systemMessage` only for an away line and `sessionTitle` only when a title is owed, which the host reads as the same context plus the line and the title, the status block included | the host, which adds it to the model's context |
+| **stdout** | the rendered block of the domains new this turn, followed by a `## MEMORY` block of the memory notes the prompt recalls that this session has not yet been given (from `.abcd/memory.json` and `~/.abcd.noindex/memory.json`, within what the rules leave of the turn's injection budget), then the status block and, while the away mode holds, the away block. A prompt that matches no domain and recalls no note, or matches only domains and notes already injected unchanged this session, with no status and no away block to show, writes zero bytes. Two kinds of prompt are exceptions. One titles the session, either because the session is owed its name (itd-2610111707085098, usually on its first prompt) or because the version in its title has gone stale (dcn-2612250949558409); the other carries the away line. For both, stdout is one JSON object, `{"systemMessage":<the away line>,"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":<the block>,"sessionTitle":<the name>}}`, with `systemMessage` only for an away line and `sessionTitle` only when a title is owed, which the host reads as the same context plus the line and the title, the status block included | the host, which adds it to the model's context |
 | **stderr** | one diagnostic line per prompt — the turn, the labels of the injected domains, the byte count — and, on a turn that recalls or has to leave out a note, one line naming the notes recalled and any that did not fit the budget, plus the load's notes and refusals, a `memory.json` that cannot be read among them (it recalls nothing, and the rules still inject) | the operator, out of band |
 
 **The machine reader's envelope.** With `--json`, the flag every verb takes for
@@ -2448,8 +2478,8 @@ bracket.
 
 | Field | Meaning |
 |---|---|
-| `text` | the rendered rule block followed by the `## MEMORY` block and the status block, byte for byte what the plain form writes to stdout on every prompt but the one that sets the session's name, where the plain form wraps it in the titling object: empty on a turn with nothing new |
-| `session_title` | present only on the prompt that sets the session's name: the name the plain form sets as the title |
+| `text` | the rendered rule block followed by the `## MEMORY` block and the status block, byte for byte what the plain form writes to stdout except when the prompt titles the session, for which the plain form wraps it in the titling object: empty on a turn with nothing new |
+| `session_title` | present only when this prompt titles the session, and holds the title the plain form gives the host: for a name the session has just taken, or for the name it already has, brought up to the running version |
 | `injected` | the domains whose text `text` carries; an empty list when it carries none |
 | `recalled` | the ids of the memory notes and pages whose text `text` carries after the rules, a note by its id and a page as `page:<filename>`, beside `injected` for the domains; an empty list when it carries none |
 | `recalled_layers` | maps each id in `recalled` to its layer, `project` or `machine`, so a reader can tell the repository's committed note from the person's own; `{}` when nothing was recalled and on an envelope with `error` |

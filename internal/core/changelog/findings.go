@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/frontmatter"
@@ -23,10 +24,10 @@ const issuesLedgerDir = recordid.IssuesRelDir
 
 // FindingGuardStatus is the unfixed-findings guardrail's verdict on a cut.
 //
-//	FindingGuardPassed — every finding this cycle produced has been answered.
+//	FindingGuardPassed — every finding the cut answers for has been answered.
 //	FindingGuardFailed — any of the three lists GuardFindings fills is
-//	                     non-empty: Unfixed, a consequential finding this
-//	                     cycle produced that is still open and unwaived;
+//	                     non-empty: Unfixed, a consequential finding outside
+//	                     the standing backlog that is still open and unwaived;
 //	                     Deleted, a blocking record in open/ at the anchor
 //	                     that is gone from the ledger without a resolution;
 //	                     Uncommitted, an open/ record whose working-tree
@@ -64,8 +65,7 @@ var blockingSeverities = map[string]bool{
 	"critical": true,
 }
 
-// Finding is one ledger record the cut is answerable for: a record that entered
-// the ledger since the anchor and is still in open/.
+// Finding is one ledger record a half of the gate reports.
 type Finding struct {
 	// ID is the record id (iss-N), taken from the filename for the reason
 	// Record.ID is.
@@ -85,6 +85,10 @@ type Finding struct {
 	// parseShippedIn takes: a field whose job is to let a release through must
 	// never do it on a value nobody could read.
 	WaiverErr string `json:"waiver_err,omitempty"`
+	// note says how a record the anchor already knew comes to be this cut's:
+	// "raised from <grade>" or "reopened". It is empty for one first recorded
+	// since the anchor, and only the refusal's prose reads it.
+	note string
 }
 
 // FindingGuard is the outcome of the unfixed-findings guardrail at a release cut.
@@ -123,16 +127,19 @@ type FindingGuard struct {
 // GuardFindings runs the unfixed-findings guardrail over the repository at root
 // and writes nothing.
 //
-// It asks one question: of the findings THIS CYCLE produced, is any of them
-// consequential, still open, and unanswered? A release that steps over a defect
-// of its own making spends the credibility the release exists to build, and
-// "it was already there when I started" is not available as a defence for a
-// finding the cycle itself recorded.
+// It asks one question: of the open findings outside the STANDING BACKLOG, is any
+// of them consequential and unanswered? A release that steps over a defect of
+// its own making spends the credibility the release exists to build, and "it was
+// already there when I started" is not available as a defence for a finding the
+// cycle itself recorded, raised or reopened.
 //
-// WHAT COUNTS AS THIS CYCLE'S is the load-bearing decision, and it is a
-// set-difference of ledger membership between the anchor tag's tree and HEAD —
-// the same shape, and for the same reasons, as ShippedSince. Two alternatives
-// were considered and rejected:
+// WHAT IS STANDING BACKLOG is the load-bearing decision, and it is read from the
+// anchor tag's tree: a record that stood in open/ there under a grade that
+// already held a cut, and is not critical now where it was only major there (see
+// standing). Being somewhere in the ledger at the anchor is not enough
+// (iss-2612251647043819): a minor finding raised to major since, or a closed one
+// reopened, has never been put to a cut. Two other ways of dating a finding were
+// considered and rejected:
 //
 //   - The record id. Ids minted since 2026-08 are timestamp-numeric, so an id
 //     looks like a capture date. But the ledger's first ~380 records carry plain
@@ -147,10 +154,11 @@ type FindingGuard struct {
 //     the same tree yields different answers depending on how a branch happened
 //     to land — the caveat shipped.go's RecordSet doc comment already states.
 //
-// Membership is keyed on the record ID across ALL THREE status directories, not
-// on the path. A record's path changes when it is resolved or re-slugged, so a
-// path-keyed difference would report a standing backlog issue that merely moved
-// as newly captured. The id is what survives the move.
+// The anchor is asked by record ID, not by path. A record's path changes when it
+// is resolved or re-slugged, so a path-keyed question would report a standing
+// backlog issue that merely moved as newly captured. The id is what survives the
+// move. The grade at the anchor is what the record said there, so an edit since
+// that does not raise it changes nothing.
 //
 // resolved/ and wontfix/ both clear the gate, and wontfix does so without a
 // special case: the guardrail looks only at open/, so a record that reached
@@ -178,12 +186,18 @@ type FindingGuard struct {
 // captured AFTER the anchor and deleted before HEAD appears in neither tree, so
 // no set-difference between two trees can see it. The alternative is a git-log
 // walk of the range, which this package already refuses for deciding what a
-// cycle produced (see WHAT COUNTS AS THIS CYCLE'S above) and for the same reason
+// cycle produced (see the second of the two ways of dating a finding rejected
+// above) and for the same reason
 // — squash and rebase merges rewrite when a file appeared and vanished, so a
 // capture-and-delete inside one squashed branch leaves no add and no delete to
 // find. The sibling gate covers part of that window and not all of it: RS001
 // refuses a delete that a commit CLAIMS is a resolution, and a delete claiming
 // nothing is outside its question too.
+//
+// The deletion half has a second limit. It judges a removed record only by what
+// the anchor held in open/ under a grade that held, so a record closed there and
+// reopened since, or open there under a lower grade and raised since, passes
+// once it is deleted, although the anchor's tree still holds it.
 //
 // Both halves read the ledger at HEAD, so the third half refuses a working tree
 // whose open/ records differ from it (iss-2610050927169919): a finding captured
@@ -194,18 +208,29 @@ type FindingGuard struct {
 func GuardFindings(root string, baseTag string) (FindingGuard, error) {
 	g := FindingGuard{BaseTag: baseTag, Status: FindingGuardPassed}
 
-	// An empty baseTag is a first release's: there is no standing backlog, so
-	// every open finding was captured in the cycle being cut.
-	var atBase map[string]struct{}
-	if baseTag != "" {
-		var err error
-		if atBase, err = ledgerIDsAt(root, baseTag); err != nil {
-			return FindingGuard{}, err
-		}
-	}
-	stillOpen, err := openRecordsAt(root, "HEAD")
+	open, err := openRecordFieldsAt(context.Background(), root, "HEAD", nil)
 	if err != nil {
 		return FindingGuard{}, err
+	}
+	var holding []openRecord
+	ids := map[string]bool{}
+	for _, r := range open {
+		if gradeBlocks(scalar(r.fields["severity"].Value)) {
+			holding = append(holding, r)
+			ids[r.id] = true
+		}
+	}
+	// The anchor is read only for the records whose grade holds. An empty baseTag
+	// is a first release's: there is no standing backlog.
+	var atAnchor map[string]string
+	var known map[string]struct{}
+	if baseTag != "" && len(holding) > 0 {
+		if atAnchor, err = openGradesAt(context.Background(), root, baseTag, ids); err != nil {
+			return FindingGuard{}, err
+		}
+		if known, err = ledgerIDsAt(root, baseTag); err != nil {
+			return FindingGuard{}, err
+		}
 	}
 	var deleted []Finding
 	if baseTag != "" {
@@ -220,21 +245,16 @@ func GuardFindings(root string, baseTag string) (FindingGuard, error) {
 	}
 	g.Uncommitted = uncommitted
 
-	cut := CutHold{baseTag: baseTag, atBase: atBase}
-	paths := make([]string, 0, len(stillOpen))
-	for p := range stillOpen {
-		paths = append(paths, p)
-	}
-	sort.Strings(paths)
-
-	for _, p := range paths {
-		id := stillOpen[p]
-		if cut.backlog(id) {
+	for _, r := range holding {
+		then, wasOpen := atAnchor[r.id]
+		if wasOpen && standing(then, scalar(r.fields["severity"].Value)) {
 			continue
 		}
-		finding, blocks, err := judgeFinding(root, id, p, baseTag)
-		if err != nil {
-			return FindingGuard{}, err
+		finding, blocks := judgeFields(r.id, r.path, baseTag, r.fields)
+		if wasOpen {
+			finding.note = "raised from " + then
+		} else if _, ok := known[r.id]; ok {
+			finding.note = "reopened"
 		}
 		switch {
 		case blocks:
@@ -398,10 +418,10 @@ func recordSeverityAt(root, ref, relPath string) (string, error) {
 	return scalar(fields["severity"].Value), nil
 }
 
-// recordFieldsAt reads one record's frontmatter at ref. It is the single blob
-// read behind both halves of this gate, so the grade a deletion is judged on at
-// the anchor and the grade an open record is judged on at HEAD can never be read
-// two different ways. The blob is read as stored (RunCappedAsStored), so no
+// recordFieldsAt reads one record's frontmatter at ref, parsed as
+// openRecordFieldsAt parses the many it reads, so the grade a deletion is judged
+// on and the grade an open record is judged on are read one way. The blob is
+// read as stored (RunCappedAsStored), so no
 // refs/replace entry stands another record in for the one ref holds, and a
 // blob past maxRecordBytes is an error, never a truncated record.
 func recordFieldsAt(root, ref, relPath string) (map[string]frontmatter.Field, error) {
@@ -429,16 +449,6 @@ func deletedReason(baseTag string, deleted []Finding) string {
 		baseTag, strings.Join(lines, "\n"), deferredAfterField, baseTag, deferralReasonField)
 }
 
-// judgeFinding reads one open record and decides whether it blocks the cut.
-func judgeFinding(root, id, relPath, baseTag string) (Finding, bool, error) {
-	fields, err := recordFieldsAt(root, "HEAD", relPath)
-	if err != nil {
-		return Finding{}, false, err
-	}
-	f, blocks := judgeFields(id, relPath, baseTag, fields)
-	return f, blocks, nil
-}
-
 // judgeFields is the gate's grade and deferral rule over one open record's
 // frontmatter. It returns the finding as it will be reported either way,
 // because a waived finding is reported too.
@@ -463,43 +473,147 @@ func judgeFields(id, relPath, baseTag string, fields map[string]frontmatter.Fiel
 // record at a time: for a writer that must leave a finding that cut stops for.
 type CutHold struct {
 	baseTag string
-	atBase  map[string]struct{}
+	// atAnchor is the grade of each record the anchor held in open/.
+	atAnchor map[string]string
 }
 
 // NewCutHold reads the anchor of the next cut at root, the newest release tag,
-// and the ledger it holds. With no release tag every record is new. A tag or a
-// ledger that cannot be read is an error, never an answer.
+// and the records it held in open/. With no release tag there are none. A tag or
+// a ledger that cannot be read is an error, never an answer.
 // Its git reads end when ctx ends.
 func NewCutHold(ctx context.Context, root string) (CutHold, error) {
 	base, tagged, err := LatestReleaseTagContext(ctx, root)
 	if err != nil || !tagged {
 		return CutHold{}, err
 	}
-	atBase, err := ledgerIDsAtContext(ctx, root, base.Tag())
+	atAnchor, err := openGradesAt(ctx, root, base.Tag(), nil)
 	if err != nil {
 		return CutHold{}, err
 	}
-	return CutHold{baseTag: base.Tag(), atBase: atBase}, nil
+	return CutHold{baseTag: base.Tag(), atAnchor: atAnchor}, nil
 }
 
 // Holds reports whether the gate would stop the next cut for the open record at
-// relPath, judged on content as the cut will read it once committed.
-func (h CutHold) Holds(relPath, content string) bool {
-	id := recordID(relPath)
-	if h.backlog(id) {
-		return false
-	}
-	_, blocks := judgeFields(id, relPath, h.baseTag, frontmatter.Fields(strings.Split(content, "\n")))
-	return blocks
-}
-
-// backlog reports whether id was already in the ledger at the anchor. The
+// relPath, judged on content as the cut will read it once committed. The
 // standing backlog is not the cut's to answer: a gate that blocked on it would
 // refuse every release until the whole ledger was drained, which is how a gate
 // gets disabled rather than satisfied.
-func (h CutHold) backlog(id string) bool {
-	_, existed := h.atBase[id]
-	return existed
+func (h CutHold) Holds(relPath, content string) bool {
+	id := recordID(relPath)
+	fields := frontmatter.Fields(strings.Split(content, "\n"))
+	if then, ok := h.atAnchor[id]; ok && standing(then, scalar(fields["severity"].Value)) {
+		return false
+	}
+	_, blocks := judgeFields(id, relPath, h.baseTag, fields)
+	return blocks
+}
+
+// standing reports whether a record open at the anchor under the grade then,
+// and graded now at HEAD, is standing backlog. It is when then already held a
+// cut, except that a major which has become critical is judged again: the cut
+// it was carried past was asked about a lesser finding.
+func standing(then, now string) bool {
+	return gradeBlocks(then) && !(then == "major" && now == "critical")
+}
+
+// openGradesAt reads the grade of each record in open/ at ref, for those whose
+// id want names, or for all of them when want is nil.
+func openGradesAt(ctx context.Context, root, ref string, want map[string]bool) (map[string]string, error) {
+	records, err := openRecordFieldsAt(ctx, root, ref, want)
+	if err != nil {
+		return nil, err
+	}
+	grades := map[string]string{}
+	for _, r := range records {
+		grade := scalar(r.fields["severity"].Value)
+		// Two files under one id: one that holds a cut answers for both.
+		if prev, seen := grades[r.id]; !seen || !gradeBlocks(prev) || (prev == "major" && gradeBlocks(grade)) {
+			grades[r.id] = grade
+		}
+	}
+	return grades, nil
+}
+
+// openRecord is one record file under open/ in a tree.
+type openRecord struct {
+	id, path string
+	fields   map[string]frontmatter.Field
+}
+
+// maxOpenBytes bounds the one batch read of a tree's open records.
+const maxOpenBytes = 256 << 20
+
+// openRecordFieldsAt reads the frontmatter of the records in open/ at ref whose
+// id want names, or of all of them when want is nil, in path order. It costs one
+// listing and one batch read whatever their number, both as stored, so no
+// refs/replace entry stands another record in. A record past maxRecordBytes, one
+// whose content this clone does not hold, and an entry that is no blob are each
+// an error, never a partial read.
+func openRecordFieldsAt(ctx context.Context, root, ref string, want map[string]bool) ([]openRecord, error) {
+	out, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", maxLedgerListing,
+		"ls-tree", "-r", "-z", "-l", ref, "--", path.Join(issuesLedgerDir, "open"))
+	if err != nil {
+		return nil, fmt.Errorf("listing records at %s: %w", ref, err)
+	}
+	var (
+		records []openRecord
+		blobs   []string
+		total   int
+	)
+	// Each entry is "<mode> <type> <object> <size>\t<path>".
+	for _, entry := range strings.Split(string(out), "\x00") {
+		meta, p, listed := strings.Cut(entry, "\t")
+		if !listed || !recordFileRe.MatchString(path.Base(p)) {
+			continue
+		}
+		id := recordID(p)
+		if want != nil && !want[id] {
+			continue
+		}
+		words := strings.Fields(meta)
+		if len(words) != 4 || words[1] != "blob" {
+			return nil, fmt.Errorf("reading %s at %s: not a file", p, ref)
+		}
+		// git gives no size for an object it cannot read, and abcd's reads
+		// fetch none.
+		size, err := strconv.Atoi(words[3])
+		if err != nil || size < 0 {
+			return nil, fmt.Errorf("reading %s at %s: this clone does not hold the content of that file (object %s), "+
+				"as a partial clone may not; `git cat-file -p %s` fetches that one, and `git fetch --refetch --no-filter` "+
+				"every one the clone left out", p, ref, words[2], words[2])
+		}
+		if size > maxRecordBytes {
+			// Every other reader takes the records open at HEAD, or those among
+			// them, so closing this one takes it out of the read. NewCutHold
+			// takes all the tag's tree holds, which the checkout cannot change.
+			clears := "the cut reads only open records, so resolving or closing this one clears the refusal"
+			if want == nil && ref != "HEAD" {
+				clears = "every open record is read here as the release tag holds it, so nothing changed in the " +
+					"checkout clears this: it lasts until a newer release tag, cut after this record was resolved, " +
+					"closed or brought under the cap"
+			}
+			return nil, fmt.Errorf("reading %s at %s: the record is past the %d-byte cap; %s", p, ref, maxRecordBytes, clears)
+		}
+		// The answer's header line and newline are within 32 bytes of the name.
+		total += size + len(words[2]) + 32
+		if total > maxOpenBytes {
+			return nil, fmt.Errorf("reading the open records at %s: past the %d-byte cap", ref, maxOpenBytes)
+		}
+		records = append(records, openRecord{id: id, path: p})
+		blobs = append(blobs, words[2])
+	}
+	objects, err := gitutil.CatFileBatchContext(ctx, root, blobs, total)
+	if err != nil {
+		return nil, fmt.Errorf("reading the open records at %s: %w", ref, err)
+	}
+	for i, o := range objects {
+		if o.Missing || o.Type != "blob" {
+			return nil, fmt.Errorf("reading %s at %s: the repository holds no such file", records[i].path, ref)
+		}
+		records[i].fields = frontmatter.Fields(strings.Split(o.Content, "\n"))
+	}
+	sort.Slice(records, func(i, j int) bool { return records[i].path < records[j].path })
+	return records, nil
 }
 
 // BlockingSeverity reports whether a named grade is one that holds a release
@@ -512,10 +626,10 @@ func BlockingSeverity(severity string) bool { return blockingSeverities[severity
 // out of the enum has not been judged, and "not judged" must not read as "not
 // serious": the whole failure mode this gate exists to close is a finding
 // slipping past because nobody looked at it. The direction is safe in practice
-// as well as in principle — only records captured since the anchor reach this
-// test, so a legacy record with a malformed grade cannot suddenly block a
-// release, and a new one with a malformed grade is a defect record-lint would
-// refuse anyway.
+// as well as in principle — a record that stood open at the anchor with such a
+// grade is standing backlog by the same rule, so a legacy record with a
+// malformed grade cannot suddenly block a release, and a new one with a
+// malformed grade is a defect record-lint would refuse anyway.
 func gradeBlocks(severity string) bool {
 	if severity == "" {
 		return true
@@ -601,6 +715,9 @@ func unfixedReason(baseTag string, unfixed []Finding) string {
 	lines := make([]string, 0, len(unfixed))
 	for _, f := range unfixed {
 		line := fmt.Sprintf("  - %s [%s] %s", f.ID, gradeLabel(f.Severity), f.Path)
+		if f.note != "" {
+			line += fmt.Sprintf(" (%s since %s)", f.note, baseTag)
+		}
 		if f.WaiverErr != "" {
 			line += "\n      ! " + f.WaiverErr
 		}
@@ -614,11 +731,13 @@ func unfixedReason(baseTag string, unfixed []Finding) string {
 			"a first release takes no deferral",
 			strings.Join(lines, "\n"))
 	}
-	return fmt.Sprintf("this cycle captured findings it has not answered — each was recorded since %s "+
-		"and is still open:\n%s\nfix it and resolve the record in this cut, record the decision not to fix it "+
-		"(`abcd capture wontfix`), or defer it OUT LOUD by adding `%s: %s` and a `%s:` to the record. "+
-		"Pre-existing is not a defence here: every record listed was captured during this cycle",
-		baseTag, strings.Join(lines, "\n"), deferredAfterField, baseTag, deferralReasonField)
+	return fmt.Sprintf("open findings outside the standing backlog are unanswered — each was recorded, "+
+		"raised to a grade that holds a cut, or reopened since %s:\n%s\nfix it and resolve the record in this cut, "+
+		"record the decision not to fix it (`abcd capture wontfix`), or defer it OUT LOUD by adding `%s: %s` and "+
+		"a `%s:` to the record. A grade lowered only to get under the cut answers nothing: the fault is as it was. "+
+		"Pre-existing is not a defence here: where a line stops at its path, the record is new to the ledger since "+
+		"%s; otherwise the words after the path say it was raised or reopened",
+		baseTag, strings.Join(lines, "\n"), deferredAfterField, baseTag, deferralReasonField, baseTag)
 }
 
 // gradeLabel renders a grade for the refusal, naming the absent case rather than
@@ -637,13 +756,8 @@ func gradeLabel(severity string) string {
 // ref — all three status directories, because the question is whether the
 // finding EXISTED, not where it sat.
 func ledgerIDsAt(root string, ref string) (map[string]struct{}, error) {
-	return ledgerIDsAtContext(context.Background(), root, ref)
-}
-
-// ledgerIDsAtContext is ledgerIDsAt bound to ctx.
-func ledgerIDsAtContext(ctx context.Context, root string, ref string) (map[string]struct{}, error) {
 	ids := map[string]struct{}{}
-	paths, err := recordPathsInContext(ctx, root, ref, statusPathspecs()...)
+	paths, err := recordPathsIn(root, ref, statusPathspecs()...)
 	if err != nil {
 		return nil, err
 	}
@@ -691,13 +805,8 @@ func statusPathspecs() []string {
 // refs/replace entry or commit-graph stands another tree in for the one ref
 // holds.
 func recordPathsIn(root string, ref string, pathspecs ...string) (map[string]struct{}, error) {
-	return recordPathsInContext(context.Background(), root, ref, pathspecs...)
-}
-
-// recordPathsInContext is recordPathsIn bound to ctx.
-func recordPathsInContext(ctx context.Context, root string, ref string, pathspecs ...string) (map[string]struct{}, error) {
 	args := append([]string{"ls-tree", "-r", "-z", "--name-only", ref, "--"}, pathspecs...)
-	out, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", maxLedgerListing, args...)
+	out, err := gitutil.RunCappedBytesAsStoredContext(context.Background(), root, "", maxLedgerListing, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing records at %s: %w", ref, err)
 	}

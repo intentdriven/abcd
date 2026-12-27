@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/ahoy/worktree"
 	"github.com/intentdriven/abcd/internal/core/checklist"
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/identity"
@@ -285,6 +286,9 @@ func (r *owedReader) dropChecklisted() {
 	r.checklist = &res
 	if res.Unread {
 		r.note("the checklist could not be read, so any branch it dropped counts as owed again")
+	}
+	if res.TipsPassedOver {
+		r.note("the checklist's drop tips were passed over, so any branch it dropped counts as owed again")
 	}
 	dropped, kept := map[string]bool{}, map[string]bool{}
 	for _, it := range res.Checklist.Items {
@@ -588,8 +592,9 @@ func (r *owedReader) expired() bool { return r.ctx.Err() != nil }
 // first look at the deadline, before any marker is read.
 // TestLiveWorkDeadlineInTheTableRead holds the process table's read, and
 // TestLiveWorkDeadlineBeforeTheWorktreeListing the worktree listing. The
-// pull-request listing and landed's merge-driver, merge-tree and cherry reads
-// are marked by ranOut instead, and finding the checkout returns its error.
+// pull-request listing and landed's merge-driver, merge-tree, cherry and
+// worktree.Rebased reads are marked by ranOut instead, and finding the
+// checkout returns its error.
 func (r *owedReader) cutShort(failed bool) bool {
 	if failed && r.expired() {
 		r.cut = true
@@ -1930,13 +1935,17 @@ const maxLandedOutput = 1 << 20
 // branch has nonetheless landed in the default branch as last fetched: the
 // usual shape of a branch pushed without -u, squash- or rebase-merged, and
 // its remote branch deleted and pruned. Merging it into the default branch
-// (`merge-tree --write-tree`, writing nothing, with the repository's merge
-// drivers replaced by git's built-in merge, as the conflict probe pins them)
+// (`merge-tree --write-tree`, with the repository's merge drivers replaced by
+// git's built-in merge, as the conflict probe pins them; it moves no ref and no
+// file of a checkout, though git stores the objects the merge makes)
 // changing nothing is landed, which covers a squash of several commits; a
 // clean merge that changes the tree is not landed. A merge that conflicts,
 // or fails, falls to `git cherry`: every commit already upstream by patch id
-// ('-' lines only) is landed, which covers a single commit main has edited
-// over since; otherwise it cannot be told. No default branch to compare with
+// ('-' lines only), and each confirmed by worktree.Rebased, which replays it on
+// what the landed commit was made from and takes no range with a merge commit
+// in it and nothing in a shallow repository, is landed, which covers a single
+// commit main has edited over since; otherwise it cannot be told, as with a git
+// older than 2.40, which cannot replay. No default branch to compare with
 // cannot be told either.
 func (r *owedReader) landed(b *localBranch) landedness {
 	if r.defTip == "" || r.expired() {
@@ -1974,6 +1983,11 @@ func (r *owedReader) landed(b *localBranch) landedness {
 		}
 	}
 	if lines == 0 {
+		return landedUnknown
+	}
+	// `git cherry` takes an equal patch id for an equal change and names no
+	// merge commit, so its yes is confirmed by content.
+	if !worktree.Rebased(r.ctx, r.root, r.defTip, b.head) {
 		return landedUnknown
 	}
 	return landedYes

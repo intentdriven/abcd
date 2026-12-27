@@ -61,6 +61,10 @@ var heldRunners = map[string]heldRunner{
 		_, err := gitutil.CatFileBatchContext(context.Background(), d, []string{strings.Repeat("a", 40)}, 1<<10)
 		return err
 	}),
+	"ListIndex": runs(func(d string) error {
+		_, err := gitutil.ListIndex(context.Background(), d, 1<<10)
+		return err
+	}),
 	"TreePathTypes": runs(func(d string) error {
 		_, err := gitutil.TreePathTypes(d, strings.Repeat("a", 40), []string{"a"})
 		return err
@@ -100,8 +104,11 @@ var heldRunners = map[string]heldRunner{
 		_, err := gitutil.EmptyTreeNameContext(context.Background(), d)
 		return err
 	}),
-	"DefaultRef":           silently(func(d string) { gitutil.DefaultRef(d) }),
-	"DefaultRefContext":    silently(func(d string) { gitutil.DefaultRefContext(context.Background(), d) }),
+	"DefaultRef":        silently(func(d string) { gitutil.DefaultRef(d) }),
+	"DefaultRefContext": silently(func(d string) { gitutil.DefaultRefContext(context.Background(), d) }),
+	"DefaultRefFailureContext": runs(func(d string) error {
+		return gitutil.DefaultRefFailureContext(context.Background(), d)
+	}),
 	"TrackedDefaultBranch": silently(func(d string) { gitutil.TrackedDefaultBranch(d, "origin") }),
 	"TrackedDefaultBranchContext": silently(func(d string) {
 		gitutil.TrackedDefaultBranchContext(context.Background(), d, "origin")

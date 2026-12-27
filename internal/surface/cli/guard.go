@@ -381,8 +381,14 @@ func newGuardHookCommand() *cobra.Command {
 			"drafts a question to fit. The hook never\n" +
 			"rewrites a question. A number header names no person, so the agent sets\n" +
 			"`abcd mode` to the person before asking, and the product thinker's register\n" +
-			"rule (no record number, no command, and no word below their knowledge floor\n" +
-			"that the question does not introduce) follows that mode. In a checkout abcd\n" +
+			"rule (no record number, command or code name, and no word below their floor\n" +
+			"that the question does not introduce) follows that mode. While\n" +
+			"facilitator.mode is auto, a question to the technical facilitator (a Tech\n" +
+			"header, or a number header while the mode points at them) is refused unless\n" +
+			"its question text holds a line \"Only you: <class>, <reason>\" naming the act\n" +
+			"reserved to the person, asked-for, or critical with the harm named; the\n" +
+			"refusal names the tabs to decide and record with `abcd decide`, and says\n" +
+			"to ask the rest again without them. In a checkout abcd\n" +
 			"manages, an admitted question is\n" +
 			"never refused on the mode: an older-form header sets `abcd mode` from its\n" +
 			"role (Product to product-thinker, Tech and Setup to facilitator), a number\n" +

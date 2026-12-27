@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/core/layered"
@@ -74,6 +75,9 @@ type Terminal struct {
 	// instead of leaving its one-line record: the caller draws the next
 	// step where it stood.
 	Erase bool
+	// Withhold, where set, reports true for a typed value the caller refuses,
+	// which must not outlast its question.
+	Withhold func(typed string) bool
 	// Leaving, where set, runs when a signal from outside ends the process
 	// while a list is up: what the caller must clear away then, since nothing
 	// after the question runs. It runs on the session's signal goroutine,
@@ -236,6 +240,7 @@ type loop struct {
 // arrows runs the arrow-key list in raw mode.
 func (t Terminal) arrows(a question.Ask) ([]Answer, error) {
 	p := NewPicker(a)
+	p.withhold = t.Withhold
 	if t.Explain {
 		p.AllowExplain()
 	}
@@ -265,14 +270,17 @@ func (t Terminal) run(q asked) (Outcome, error) {
 	l := &loop{t: t, q: q}
 	// The session's goroutine may call a hook before s is set below, so mu is
 	// held until it is.
-	l.mu.Lock()
-	s, err := startSession(t.In, t.Out, term.Hooks{Resized: l.redrawAll, Continued: l.redrawFresh, Leaving: t.Leaving})
-	l.s = s
-	l.mu.Unlock()
+	var s *session
+	err := l.locked(func() (err error) {
+		s, err = startSession(t.In, t.Out, term.Hooks{Resized: l.redrawAll, Continued: l.redrawFresh, Leaving: l.leaving})
+		l.s = s
+		return err
+	})
 	if err != nil {
 		return Pending, &rawRefused{err: err}
 	}
 	defer s.guard()
+	defer l.end()
 	// Keys typed ahead (during a wait, left from the last answer, or while the
 	// question is drawn) never answer this question, and a moment passes after
 	// it appears before one does (answering), so one burst of ENTERs answers
@@ -282,9 +290,7 @@ func (t Terminal) run(q asked) (Outcome, error) {
 	}
 	var gate term.EnterGate
 
-	l.mu.Lock()
-	err = l.draw(false)
-	l.mu.Unlock()
+	err = l.locked(func() error { return l.draw(false) })
 	if err == nil {
 		err = discard(t.In)
 	}
@@ -333,12 +339,21 @@ func (l *loop) act(keys []Key, ready bool) (Outcome, error) {
 		switch out := l.q.Apply(k); out {
 		case Pending:
 		case Suspended:
+			if err := l.rest(); err != nil {
+				return Pending, err
+			}
 			if err := l.s.suspend(); err != nil {
 				return Pending, err
+			}
+			if p, ok := l.q.(*Picker); ok {
+				p.resting = false
 			}
 			// The shell has written since the stop: draw anew beneath it.
 			l.drawn = nil
 		default:
+			if err := l.rest(); err != nil {
+				return out, err
+			}
 			l.finished = true
 			return out, l.leave(out)
 		}
@@ -349,9 +364,79 @@ func (l *loop) act(keys []Key, ready bool) (Outcome, error) {
 	return Pending, l.draw(false)
 }
 
+// rest draws the question without a typed value it may not leave on screen
+// (Terminal.Withhold), before it ends or is paused. The caller holds mu.
+func (l *loop) rest() error {
+	p, ok := l.q.(*Picker)
+	if !ok || p.withhold == nil || l.finished || len(l.drawn) == 0 {
+		return nil
+	}
+	p.resting = true
+	return l.draw(false)
+}
+
+// locked runs f holding mu, which is released however f ends.
+func (l *loop) locked(f func() error) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return f()
+}
+
+// signalWait bounds a wait for mu on the session's signal goroutine, which a
+// signal's way out runs on. It is longer than a stop holds mu.
+const signalWait = time.Second
+
+// lockSoon takes mu for a hook on the session's signal goroutine, and reports
+// false where it is not free within signalWait.
+func (l *loop) lockSoon() bool {
+	for until := time.Now().Add(signalWait); !l.mu.TryLock(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(until) {
+			return false
+		}
+	}
+	return true
+}
+
+// end ends the drawing of a question on the way out of run. After a key has
+// ended the question, it does nothing.
+func (l *loop) end() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.close()
+}
+
+// close is end with mu held. A drawing that panics here goes no further: the
+// way out goes on, and a panic already under way is the one reported.
+func (l *loop) close() {
+	done := false
+	defer func() {
+		if !done {
+			_ = recover()
+		}
+	}()
+	_ = l.rest()
+	l.finished = true
+	done = true
+}
+
+// leaving is the hook for a way out the program does not take itself.
+func (l *loop) leaving() {
+	if l.lockSoon() {
+		func() {
+			defer l.mu.Unlock()
+			l.close()
+		}()
+	}
+	if l.t.Leaving != nil {
+		l.t.Leaving()
+	}
+}
+
 // redrawAll is the resize hook: the whole question at the new width.
 func (l *loop) redrawAll() {
-	l.mu.Lock()
+	if !l.lockSoon() {
+		return
+	}
 	defer l.mu.Unlock()
 	if l.finished || l.err != nil {
 		return
@@ -362,7 +447,9 @@ func (l *loop) redrawAll() {
 // redrawFresh is the continue hook after a stop from outside: the shell has
 // written since, so the question is drawn anew beneath, not over, it.
 func (l *loop) redrawFresh() {
-	l.mu.Lock()
+	if !l.lockSoon() {
+		return
+	}
 	defer l.mu.Unlock()
 	if l.finished || l.err != nil || l.s == nil {
 		return
@@ -376,8 +463,18 @@ func (l *loop) redrawFresh() {
 // never the alternate screen, so the Terminal's scrollback keeps the
 // interview. Only the lines from the first that changed are written, and where
 // none did, as after a key with no meaning, not one byte is; full writes every
-// line, as a new width does. The caller holds mu.
+// line, as a new width does. A drawing that does not return, as in a panic, is
+// the last one. The caller holds mu.
 func (l *loop) draw(full bool) error {
+	finished := l.finished
+	l.finished = true
+	err := l.render(full)
+	l.finished = finished
+	return err
+}
+
+// render is draw's work.
+func (l *loop) render(full bool) error {
 	cols, rows := term.Size(l.t.In, l.t.Getenv)
 	f := Frame{Width: cols, Mode: l.t.Mode, ASCII: l.t.ASCII}
 	lines := slices.Concat(l.t.Above, l.q.draw(f, rows, len(l.t.Above)))
