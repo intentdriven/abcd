@@ -4545,12 +4545,14 @@ code still shows it; with --json that line is the last on stderr.
 **Flags:**
 
 ```
+      --before-the-wall target           with --wait and a command, first run make on this target outside the write protection, in the same place at the gate; the command runs only if it passes
       --narrow[=true|false]              with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs
       --narrow-sequence string           with --narrow, and refused without it, one caller's token of 16 to 64 lowercase hex characters for a sequence of runs taken one at a time: the hold the run before took under the same token does not shut this one, and the runs stand aside for overdue whole runs for 5m0s in all; the load, memory and the narrow limit still decide each
       --preflight-state make preflight   with --wait or --race-gate, the state make preflight recorded as it began ("<HEAD> clean"): a preflight's waiter gives up its place, exiting 1, once its checkout's HEAD moves or its tree stops matching it
       --race-gate[=true|false]           wait at the race gate, before a race stage, instead of the first gate: open at once at one preflight at a time unless the disk is below the floor or memory pressure is at or above its floor, and above that shut by another go test -race run, a race waiter ahead, the load, memory pressure and the race gate's hold
       --site string                      where the check runs: preflight | eval-harness
       --timeout duration                 with --wait or --race-gate, give up after this long and exit 1; at the race gate only time the race queue ahead is not progressing counts, up to 6 times this in all (default 6h0m0s)
+      --unprotected[=true|false]         with --wait and a command, put no write protection of this gate's around it, and say so; a preflight's stages run as the command mint no receipt, while a gate the command starts itself protects and mints by its own flags
       --wait[=true|false]                wait at the first gate until the load, memory pressure, your account's hold and other go test -race runs, make preflights and waiters (any account) let it open, then run the command after -- if given; refuses while the disk is below its floor (the long help has the full rule)
 ```
 
@@ -7090,6 +7092,11 @@ waive that refusal.
 None of these comparisons looks inside a checked-out submodule, so uncommitted content
 inside one does not make the tree dirty and no program the submodule's own
 configuration names runs; a submodule moved to a different commit still does.
+
+Where the environment asks for the write protection (ABCD_PROTECT_RUNS=1, which a repository's
+own scripts set) and the person's own protect.off is set, on a system abcd can protect (macOS),
+every form of the verb is refused before anything is read or written (exit 2): a release is not
+cut from a computer whose test runs are not protected. No repository is read for the request.
 
 With --changelog-json, --dry-run is a practice run: the composed changelog is judged against
 the cut exactly as the real ingest judges it, the pre-flight gates run when the ship renders a

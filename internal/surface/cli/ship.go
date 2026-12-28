@@ -493,6 +493,10 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 			"None of these comparisons looks inside a checked-out submodule, so uncommitted content\n" +
 			"inside one does not make the tree dirty and no program the submodule's own\n" +
 			"configuration names runs; a submodule moved to a different commit still does.\n\n" +
+			"Where the environment asks for the write protection (ABCD_PROTECT_RUNS=1, which a repository's\n" +
+			"own scripts set) and the person's own protect.off is set, on a system abcd can protect (macOS),\n" +
+			"every form of the verb is refused before anything is read or written (exit 2): a release is not\n" +
+			"cut from a computer whose test runs are not protected. No repository is read for the request.\n\n" +
 			"With --changelog-json, --dry-run is a practice run: the composed changelog is judged against\n" +
 			"the cut exactly as the real ingest judges it, the pre-flight gates run when the ship renders a\n" +
 			"payload, and the report names every file the cut would write and the tag, push and release\n" +
@@ -515,6 +519,11 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 			"no line of its own; a pre-flight that ran before it keeps its line.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			// A release is not cut from a computer whose test runs are not
+			// protected (iss-2612241040255608).
+			if why := releaseUnprotected(); why != "" {
+				return &exitError{Code: 2, Msg: "abcd launch ship: " + why}
+			}
 			cwd, err := os.Getwd()
 			if err != nil {
 				return err

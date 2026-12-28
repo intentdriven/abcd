@@ -37,7 +37,11 @@ each read from the machine layer alone, a repository's key named as ignored
 (`internal/core/implement/load_memory.go`), the Go build cache's
 `load.go_cache_limit_gib`, read from the machine layer alone, 1 to 1048576 and 100
 by default, never from a repository, with no environment variable
-(`internal/core/ahoy/worktree/cachetrim.go`), the quiet window of `ahoy worktree
+(`internal/core/ahoy/worktree/cachetrim.go`), `protect.off`, read from the
+machine layer under the account's own home alone, false by default, which
+switches off the load gate's write protection on the person's computer
+(`internal/core/writewall`; see [`27-implement.md`](../04-surfaces/27-implement.md)),
+the quiet window of `ahoy worktree
 prune`, `worktrees.quiet_days` (how many days without activity make an
 unmerged worktree with no open pull request quiet: 1 to 36500 and 14 by
 default; `internal/core/ahoy/worktree/quiet.go`), the record slug cap
@@ -1949,16 +1953,21 @@ that is genuinely machine-wide. `/abcd:ahoy` classifies the folder it runs in an
 acts on the scope that applies.
 
 **User scope, `~/.abcd.noindex/`** — one per machine, machine-local shared state only: the
-history registry, the transcript corpus, the voyage operations namespace, the
-lab store, the worktree store (`ahoy worktree add`, `list` and `prune`, and the
-build loop's lanes) and its notes archive (`notes/<root-sha>/`, which `ahoy
+history registry in `history/`, the transcript corpus in
+`transcripts/<root-sha>/`, the voyage operations namespace in
+`voyage/<root-sha>/`, the lab store in `lab/<root-sha>/<lab-id>/`, the worktree
+store in `worktrees/<root-sha>/<name>/` (`ahoy worktree add`, `list` and `prune`,
+and the build loop's lanes) and its notes archive (`notes/<root-sha>/`, which `ahoy
 worktree prune` writes before it removes a worktree, and into which `abcd sweep
---apply` saves a dirty worktree's salvage), the run state an autonomous run's sessions share
-([`../04-surfaces/27-implement.md`](../04-surfaces/27-implement.md)), the inbox of reports managed repositories file back to abcd
+--apply` saves a dirty worktree's salvage), the run state an autonomous run's
+sessions share in `runs/<root-sha>/`
+([`../04-surfaces/27-implement.md`](../04-surfaces/27-implement.md)), the inbox
+of reports managed repositories file back to abcd in `inbox/`
 ([`../04-surfaces/29-report.md`](../04-surfaces/29-report.md)), the setup
 answers that change the machine in `interviews/` (one record per install run
-that asked them), the copies of the harness's settings file in `backups/`
-(taken before the status line changes it, the newest 10 kept), the machine layer of the layered configuration in `config.json`
+that asked them), the copies of the harness's settings file and of the shell
+startup file in `backups/` (taken before abcd changes either, the newest 10 of
+each kept), the machine layer of the layered configuration in `config.json`
 (its readers are every key read through the layered reader,
 `internal/core/layered`: the provider adapter's `oracle` keys, the reviewer
 route's `oracle.review`, the filing-time match's `match`, the
@@ -2008,9 +2017,14 @@ machine figure lowers the reservation cap, which is the repository's
 `reservation.max_live` at origin's default branch, else ten, and one stderr
 line from `abcd reserve` and `abcd peers` says why; the load gate refuses such
 a home outright, before it creates anything under it, since a hold kept there
-would queue apart from the machine's. Its only
-writer is `ahoy connect` (the provider block, its uses' routes and its
-limits), and every other config read
+would queue apart from the machine's. `protect.off` is honoured from the machine
+layer too, but under the home the account database names and never under `HOME`
+(`writewall.AccountHome`), so a drive's stage home and a `HOME` pointed elsewhere
+neither hide the person's setting nor stand in for it; a file it cannot read, a
+key under `protect` that nothing reads or a value that is not true or false
+leaves the protection on, with a note. The only
+writer of `config.json` is `ahoy connect` (the provider block, its uses' routes
+and its limits), and every other config read
 resolves the repo-scope `.abcd/config.json` alone), the machine layer of the
 model-tier routing table in `oracle-routing.json` (read beneath the
 repository's `.abcd/config/oracle-routing.json`, and written owner-only on the
@@ -2069,6 +2083,7 @@ holds in `load-wait.json`, `load-wait-race.json` and `load-wait-narrow.json` (ta
 `load-wait-narrow-carry.json`, its memory admission in `load-memory-admit.json`
 (under `load-memory-admit.lock`), when the Go build cache's trim last ran and
 what it answered in `go-cache-trim.json` (under `go-cache-trim.lock`), the
+empty directory a lane's detached trim runs from in `go-cache-trim.d/`, the
 markers of the preflights' test stages queued or running in `whole-runs/`, the
 check directory those stages run from in `tests/<root-sha>/` ([the check
 directory](#the-check-directory)), each landing's kept receipt in
@@ -2084,7 +2099,7 @@ launched copies' briefs and receipts in `matrix-handoff/<root-sha>/`, the
 checkouts a driver has worked in, listed in `run-checkouts`, a drive's stop on a run whose
 state changed or could not be read in `drive-stops/`, the drain's hand-back
 notes in `handbacks/<root-sha>/`, the spot-check's high-water mark in
-`spotcheck/<root-sha>/`, the status line's kept reading of `facilitator.mode`
+`spotcheck/<root-sha>/<origin>/`, the status line's kept reading of `facilitator.mode`
 in `facilitator-mode/`, the fact sheets of how each change was reviewed in
 `review-sheets/<root-sha>/<sheet>/` (one folder a sheet, one file a round,
 disposition set or event, kept 180 days from a sheet's last write, never
@@ -2094,11 +2109,18 @@ the copies of abcd an open session's hooks run in `session-bin/`, the copies of 
 the folder this account shares with another in `shared-folder.json`, the context
 fill the status line leaves in `fill/`, the record of the line install added to a shell startup
 file in `shell-path.json`, the installed-tools record in `tools.json`, the
-tool registrations in `needs.json`, and the
+tool registrations in `needs.json`, the
 person's commit identity in `identity/<root-sha>.json` for one repository and
-`identity.json` everywhere else. It also holds the owned PATH entry and the
-caller-controlled declarations: the trusted configuration roots, the
-checkouts whose transcripts are pulled in, the checkouts whose content filters
+`identity.json` everywhere else, the copies of abcd a drive runs from in
+`run/drive-bin/` and one record a running drive in `run/drives/`, the ledger of
+what each provider account has spent in `spend/`, a release a gate downloads
+where the computer lacks the pinned one in `gate-tools/<tool>/<version>/`, the
+folders of fenced launches in `fence/` (no command makes such a launch yet), and
+the receipts of dry runs of verbs that act on no checkout in `dry-runs/`. It
+also holds the owned PATH entry (`path-entry`) and the
+caller-controlled declarations: the trusted configuration roots
+(`trusted-roots`), the checkouts whose transcripts are pulled in
+(`local-transcript-roots`), the checkouts whose content filters
 are switched back on (`filter-roots`), the checkouts whose hooks run a build of
 the reviewed default branch (`dogfood-roots`), and the holder ids of the
 person's other machines and accounts (`holder-ids`).

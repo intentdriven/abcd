@@ -3122,6 +3122,13 @@
       "sentence": "Check the load before abcd's tests start, or wait for capacity: Writes a run-log event, the wait's hold and reservation renewals; refuses an unknown --site.",
       "flags": [
         {
+          "name": "before-the-wall",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "narrow",
           "shorthand": "",
           "type": "bool",
@@ -3160,6 +3167,13 @@
           "name": "timeout",
           "shorthand": "",
           "type": "duration",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "unprotected",
+          "shorthand": "",
+          "type": "bool",
           "required": false,
           "hidden": false
         },

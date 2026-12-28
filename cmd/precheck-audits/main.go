@@ -466,6 +466,11 @@ var failed = regexp.MustCompile(`(?m)^(--- FAIL: |FAIL$|FAIL\s)`)
 // opened is the gate's line saying how a run's wait ended.
 var opened = regexp.MustCompile(`(?m)^[a-z]+ gate open[^\n]*`)
 
+// protection is a line of the gate's about its write protection: that a run has
+// none, or less than it asked for. A passing run's output is dropped, and such a
+// line is not: it is all that says so.
+var protection = regexp.MustCompile(`(?mi)^abcd implement load --wait: [^\n]*protect[^\n]*`)
+
 // besideOptions are what a test replaces: how an audit run and the go flags
 // probe are started.
 type besideOptions struct {
@@ -650,6 +655,9 @@ func beside(ctx context.Context, plan []auditRun, command []string, stdout, stde
 	fmt.Fprintf(stdout, "precheck-audits: %d audit runs beside the whole run, %d at a time; the first whose tests fail stops the preflight\n", len(plan), workers)
 
 	next, running, passed := 0, 0, 0
+	// noticed holds each of the gate's protection lines already printed, so
+	// that one which every run says is said once.
+	noticed := map[string]bool{}
 	launch := func() {
 		for running < workers && next < len(plan) {
 			if err := start(next, o.gate(plan[next]), nil); err != nil {
@@ -688,8 +696,10 @@ func beside(ctx context.Context, plan []auditRun, command []string, stdout, stde
 		}
 		if e.code != 0 {
 			// The gate's refusal is no verdict on the tree, so the whole run,
-			// already admitted, is not stopped for it.
-			_, _ = stdout.Write(e.out)
+			// already admitted, is not stopped for it. Its words are quoted:
+			// a drive reads a gate's closing line at the start of a line as
+			// the preflight's own gate giving up, and this run is not that.
+			quote(stdout, e.out)
 			fmt.Fprintf(stdout, "precheck-audits: could not run %s: it ended (exit %d) without go test's verdict, for the reason above; the remaining audit runs stop and the whole run decides\n", strings.Join(r.packages, " "), e.code)
 			next = len(plan)
 			continue
@@ -699,10 +709,23 @@ func beside(ctx context.Context, plan []auditRun, command []string, stdout, stde
 		if line := opened.Find(e.out); line != nil {
 			fmt.Fprintf(stdout, "precheck-audits:   %s\n", line)
 		}
+		for _, line := range protection.FindAll(e.out, -1) {
+			if !noticed[string(line)] {
+				noticed[string(line)] = true
+				fmt.Fprintf(stdout, "precheck-audits:   %s\n", line)
+			}
+		}
 		if passed == len(plan) {
 			fmt.Fprintln(stdout, "precheck-audits: every audit run passed; the preflight goes on")
 		}
 		launch()
+	}
+}
+
+// quote writes a run's output with each line under this program's name.
+func quote(w io.Writer, out []byte) {
+	for line := range strings.Lines(string(out)) {
+		fmt.Fprintf(w, "precheck-audits:   %s\n", strings.TrimSuffix(line, "\n"))
 	}
 }
 

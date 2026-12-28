@@ -797,8 +797,26 @@ earlier version wrote wider is narrowed when abcd next writes it
                                  other than its own
   drive-stops/                   one file per run a drive stopped on, which holds
                                  that run until a person lifts it
+  run/                           drive-bin/, the copies of abcd a drive runs
+                                 from; drives/, one record a running drive; and
+                                 limits.json, the load limits an agent moved for
+                                 the run
+  spend/                         the ledger of what each provider account has
+                                 spent, which the day, week and month limits
+                                 are to be held against, and the date of the
+                                 newest rate table it was priced with
+  gate-tools/<tool>/<version>/   a release a gate downloads where the computer
+                                 lacks the pinned one, checked against its pinned
+                                 sum before each use
+  landing-reports/<root-sha>/    a copy of the receipt each landed head was
+                                 counted on, one file a head; nothing reads it
+                                 back as an instruction
   handbacks/<root-sha>/          a drive's hand-back notes, one <issue>.json each,
                                  which a later drain a person runs takes in
+  fence/                         the folders of fenced launches, their git
+                                 directories among them, which abcd looks for
+                                 before it starts git in a lane; no command
+                                 makes such a launch yet (spc-2610161751056096)
   agents/                        the launch ledger: one file per agent abcd starts,
                                  written before the harness starts and completed
                                  when it ends (itd-2611031342011261)
@@ -893,9 +911,10 @@ earlier version wrote wider is narrowed when abcd next writes it
                                  uninstall removes its PATH line; the newest 10
                                  of each are kept
   config.json                    the machine layer of the layered configuration,
-                                 read-only except for the provider blocks
-                                 (oracle.api.<provider>) the provider setup writes,
-                                 and the only file a provider block may sit in;
+                                 read-only except for what the provider setup
+                                 writes (the provider blocks,
+                                 oracle.api.<provider>, their uses' routes and their
+                                 limits), and the only file a provider block may sit in;
                                  that write holds .config.json.lock beside it
   memory.json                    the machine layer of the memory notes: the person's
                                  own notes, which agents write through the memory
@@ -965,6 +984,9 @@ earlier version wrote wider is narrowed when abcd next writes it
   tools.json                     the installed-tools record: the path and sha256 of
                                  each program abcd installed, which it runs or
                                  removes only while the bytes still match
+  needs.json                     where the needed tools live on this computer, and
+                                 which the person waived for a repository; the
+                                 person's to write (44-needs.md)
   identity.json                  the person's own commit identity on this machine,
                                  {"name", "email"}, written by ahoy and read by the
                                  committed pre-commit guard (itd-2610240918547728)

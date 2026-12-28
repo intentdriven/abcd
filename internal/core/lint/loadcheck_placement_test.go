@@ -424,9 +424,10 @@ func TestPreflightKeepsItsClock(t *testing.T) {
 			t.Errorf("the Makefile reads %q before it names the run's clock (line %d, clock at %d)", prefix, at+1, named+1)
 		}
 	}
-	// The gate's wait is noted only by the stages' make, the one the gate starts.
-	if at := slices.Index(lines, "PREFLIGHT_GATE_OPENED := $(shell scripts/preflight-receipt.sh clock opened)"); at < 1 || lines[at-1] != "ifneq ($(filter preflight-stages,$(MAKECMDGOALS)),)" {
-		t.Errorf("the load gate's wait is not noted by the stages' make alone")
+	// The gate's wait is noted only by the makes the gate starts, the wall
+	// tests' and the stages'.
+	if at := slices.Index(lines, "PREFLIGHT_GATE_OPENED := $(shell scripts/preflight-receipt.sh clock opened)"); at < 1 || lines[at-1] != "ifneq ($(filter preflight-wall-tests preflight-stages,$(MAKECMDGOALS)),)" {
+		t.Errorf("the load gate's wait is not noted by the gate's own makes alone")
 	}
 	recipe, ok := makeRecipe(makefile, preflightStages)
 	if !ok {

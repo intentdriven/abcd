@@ -916,6 +916,18 @@ release run is spent, and the fix is another pull request. The emit step ends
 with this protocol as a numbered checklist, so the report you read before
 composing already says what follows it.
 
+**A computer with the write protection off cuts no release.** Where the
+environment `abcd launch ship` starts in holds `ABCD_PROTECT_RUNS=1`, which a
+repository's own script sets, and the person's `protect.off` is set in
+`~/.abcd.noindex/config.json`, every form of the verb is refused on macOS before
+anything is read or written (exit 2), the dry run included. Tell the person;
+their setting is theirs to change, and no agent writes it. No repository is read
+for the request, so an installed `abcd` started by hand, without the variable,
+does not refuse, and nothing refuses on a system abcd cannot protect (Linux
+among them). Only `protect.off` refuses it: a cut goes on where only part of the
+list is protected, as where a listed folder holds the home, and a preflight
+receipt saying `protection partial` does not stop it.
+
 ### 1. Emit the cut (deterministic, writes only its timing line)
 
 ```bash

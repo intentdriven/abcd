@@ -50,6 +50,7 @@ var placesThatStartGit = map[string]string{
 	"internal/core/runner.run":                  "starts the agent's harness, which the fence itself holds: a git the agent runs is the launch's own",
 	"internal/core/source.corpusGit":            "runs in the sources corpus, a repository of its own that is refused inside any other checkout",
 	"internal/core/spotcheck.storeGit":          takesTheLook,
+	"internal/core/writewall.settingsGit":       "reads one settings file given by --file, has git expand one path value handed to it with -c, and asks where its system settings file is, all from the filesystem root with no inherited repository variable, so it reads no repository",
 	"internal/surface/cli.runHost":              takesTheLook,
 	"internal/testreuse.gitOutput":              takesTheLook,
 	"internal/testreuse.treeNotCommit":          takesTheLook,
