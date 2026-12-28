@@ -58,6 +58,8 @@ type material struct {
 	names []string
 	// places is where in sent each thing begins, in line order.
 	places []placed
+	// context is the caller's own texts, as sent holds them.
+	context []Part
 }
 
 // placed is the line of sent at which what name calls begins.
@@ -326,7 +328,14 @@ func borrowingRepository(root string) (string, error) {
 // is of history as stored, as the landing's own checks read it, so a replace
 // ref cannot send the reviewer other text than a push carries.
 func assemble(ctx context.Context, root, base, head, tok string) (material, error) {
+	return assembleWithin(ctx, root, base, head, tok, frame{})
+}
+
+// assembleWithin is assemble with the caller's context before the commit
+// messages, and held to the caller's size limit.
+func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame) (material, error) {
 	var m material
+	limit := fr.most()
 	// A read that ran past the cap is told by git's own overflow, never by the
 	// length of what was kept: a cut inside a run of blanks leaves text that
 	// looks small enough.
@@ -350,8 +359,17 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	}
 	var b strings.Builder
 	over := func(n int) *Refusal {
-		return refuse(2, "the review material is at least %d bytes, over the cap of %d; nothing was sent", n, MaxMaterialBytes)
+		return refuse(2, "the review material is at least %d bytes, over the cap of %d; nothing was sent", n, limit)
 	}
+	var places []placed
+	for _, p := range fr.context {
+		if strings.Contains(p.Name, tok) || strings.Contains(p.Text, tok) {
+			return m, forged()
+		}
+		places = append(places, placed{line: strings.Count(b.String(), "\n") + 1, name: p.Name})
+		fmt.Fprintf(&b, "=== %s CONTEXT: %s ===\n%s\n=== %s END CONTEXT: %s ===\n\n", tok, p.Name, p.Text, tok, p.Name)
+	}
+	m.context = fr.context
 	logOut, err := gitRead(root, "log", "--reverse", "--no-color", "--format=commit %H%n%n%B%n", base+".."+head)
 	if err != nil {
 		return m, failed(err, "the commit messages")
@@ -359,8 +377,9 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	if strings.Contains(logOut, tok) {
 		return m, forged()
 	}
+	places = append(places, placed{line: strings.Count(b.String(), "\n") + 1, name: "commit messages"})
 	fmt.Fprintf(&b, "=== %s COMMIT MESSAGES (%s..%s) ===\n%s\n\n", tok, base, head, logOut)
-	if b.Len() > MaxMaterialBytes {
+	if b.Len() > limit {
 		return m, over(b.Len())
 	}
 	// Each message again by itself, to be read for secrets one at a time.
@@ -383,7 +402,7 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	}
 	// The diff's entries, in the order git gave them, begin on the line after
 	// its marker.
-	m.places = []placed{{line: 1, name: "commit messages"}}
+	m.places = places
 	line := strings.Count(b.String(), "\n") + 2
 	for _, c := range changes {
 		m.places = append(m.places, placed{line: line, name: strconv.Quote(c.path)})
@@ -391,7 +410,7 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	}
 	fmt.Fprintf(&b, "=== %s DIFF (%s..%s) ===\n%s\n\n", tok, base, head, diff)
 	m.diff = diff
-	if b.Len() > MaxMaterialBytes {
+	if b.Len() > limit {
 		return m, over(b.Len())
 	}
 	// Every path the change touches, deleted ones and both ends of a move
@@ -408,15 +427,15 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	slices.Sort(m.names)
 	// What is scanned for is not for the branch under review to say.
 	if folder := linkedSettingFolder(ctx, root, base); folder != "" {
-		return m, refuse(1, "%s, a folder of the scan settings, is a symbolic link in this checkout or in the branch's base commit, "+
-			"so the settings cannot be compared; nothing was sent", folder)
+		return m, atHome(refuse(1, "%s, a folder of the scan settings, is a symbolic link in this checkout or in the branch's base commit, "+
+			"so the settings cannot be compared; nothing was sent", folder))
 	}
 	if path := changedSetting(ctx, root, base); path != "" {
 		if ctx.Err() != nil {
 			return m, stopped(ctx.Err())
 		}
-		return m, refuse(1, "the scan setting %s on disk in this checkout is not what the branch's base commit holds, "+
-			"an untracked or ignored copy included; nothing was sent", path)
+		return m, atHome(refuse(1, "the scan setting %s on disk in this checkout is not what the branch's base commit holds, "+
+			"an untracked or ignored copy included; nothing was sent", path))
 	}
 	for _, path := range m.names {
 		if secretName(path, fixtures) {
@@ -487,7 +506,7 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	}
 	b.WriteString("=== " + tok + " TOUCHED FILES, TEXT AT THE HEAD ===\n")
 	head0 := b.String()
-	room := MaxMaterialBytes - len(instructions(head, tok)) - len(head0)
+	room := limit - len(fr.instruct(head, tok)) - len(head0)
 
 	// The largest go first, a tie by path, so the same branch is cut the same
 	// way every time.
@@ -525,7 +544,7 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	}
 	if total > room {
 		return m, refuse(2, "the review material is %d bytes, over the cap of %d, even with every touched file that can be cut sent as its changed parts; nothing was sent",
-			MaxMaterialBytes-room+total, MaxMaterialBytes)
+			limit-room+total, limit)
 	}
 	if path := untold(tok, changes, files, sections); path != "" {
 		return m, refuse(2, "what is sent of %s cannot be said truly; nothing was sent", named(root, path))
