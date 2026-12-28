@@ -115,7 +115,7 @@ const maxToggles = 3
 
 // maxRearms bounds how many times the watch arms again, at one pushed head, a
 // pull request the merge queue removed: a check that goes on failing is
-// handed back to a person rather than queued into it without end.
+// refused for a person rather than queued into it without end.
 const maxRearms = 3
 
 // entryUnmergeable is the MergeQueueEntryState of an entry the queue cannot
@@ -131,8 +131,8 @@ const entryUnmergeable = "UNMERGEABLE"
 const stuckGrace = requeueGrace
 
 // maxRequeues bounds the kept tries at taking one lane's stuck entry out of the
-// queue at one pushed head: an entry that goes on sticking is handed
-// back to a person rather than queued again without end.
+// queue at one pushed head: an entry that goes on sticking is refused
+// for a person rather than queued again without end.
 const maxRequeues = 3
 
 // The merge queue as a removal's actor names it: the forge's own application,
@@ -467,7 +467,7 @@ func watchEntry(c Context, lane *Lane, def string, v queueView) (*Outcome, strin
 	}
 	then := "dequeues it and queues it anew"
 	if mark.Tries >= maxRequeues {
-		then = "hands it back"
+		then = "stops for a person"
 	}
 	entry, now := bounded(e.ID, maxQueueReason), c.Now
 	if mark.Since == nil || mark.Entry != entry {

@@ -125,8 +125,8 @@ func TestAStuckEntryIsRequeuedThreeTimesAtOneHeadThenHandedBack(t *testing.T) {
 		f.noted(t, at)
 		at = at.Add(time.Minute)
 	}
-	if note := f.noted(t, at); !strings.Contains(note, "hands it back") {
-		t.Fatalf("at the bound the first sight says it is handed back: %q", note)
+	if note := f.noted(t, at); !strings.Contains(note, "stops for a person") {
+		t.Fatalf("at the bound the first sight says the loop stops for a person: %q", note)
 	}
 	for range 2 {
 		at = at.Add(pastGrace)
@@ -134,7 +134,7 @@ func TestAStuckEntryIsRequeuedThreeTimesAtOneHeadThenHandedBack(t *testing.T) {
 		// It is still in the queue, so it is not reported as out of it.
 		if r.Contention || r.outOfQueue || !strings.Contains(r.Reason, "still UNMERGEABLE") || !strings.Contains(r.Reason, "3 tries") ||
 			!strings.Contains(r.Remedy, "take it out of the merge queue") {
-			t.Fatalf("past the bound it is handed back, saying what to do: %+v", r)
+			t.Fatalf("past the bound it is refused for a person, saying what to do: %+v", r)
 		}
 	}
 	if n := dequeues(f.ghLog(t)); n != 3 {
