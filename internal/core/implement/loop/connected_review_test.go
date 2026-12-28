@@ -48,8 +48,9 @@ type connectedStandIn struct {
 	model, finish string
 	body          func(head string) string
 	fail          func(w http.ResponseWriter)
-	// noUsage leaves the token counts out of the answer.
-	noUsage bool
+	// noUsage leaves the token counts out of the answer, and zeroInput counts no
+	// token in.
+	noUsage, zeroInput bool
 }
 
 var headUnderReview = regexp.MustCompile("which is `([0-9a-f]{40})`")
@@ -87,6 +88,9 @@ func newConnectedStandIn(t *testing.T) *connectedStandIn {
 		}
 		if s.noUsage {
 			delete(answer, "usageMetadata")
+		}
+		if s.zeroInput {
+			answer["usageMetadata"] = map[string]any{"promptTokenCount": 0, "candidatesTokenCount": 6, "totalTokenCount": 6}
 		}
 		ev, _ := json.Marshal(answer)
 		w.Header().Set("Content-Type", "text/event-stream")

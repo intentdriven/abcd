@@ -2,9 +2,13 @@ package loop
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
+	"log"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -13,7 +17,10 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/landreview"
+	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/machineload"
+	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/spendlimit"
 )
 
@@ -370,6 +377,7 @@ func TestEachEndingIsChargedAsTheLedgerSays(t *testing.T) {
 		"another model":        {func(in *connectedStandIn) { in.model = "gemini-9-other" }, whole},
 		"no model named":       {func(in *connectedStandIn) { in.model = "" }, whole},
 		"no counts":            {func(in *connectedStandIn) { in.noUsage = true }, whole},
+		"no token counted in":  {func(in *connectedStandIn) { in.zeroInput = true }, whole},
 		"an empty answer":      {func(in *connectedStandIn) { in.body = func(string) string { return "" } }, counted},
 		"a cut-off answer":     {func(in *connectedStandIn) { in.finish = "MAX_TOKENS" }, counted},
 		"an answer, no ruling": {func(in *connectedStandIn) { in.body = func(string) string { return "I could not say." } }, counted},
@@ -390,10 +398,10 @@ func TestEachEndingIsChargedAsTheLedgerSays(t *testing.T) {
 			if got, open := charged(lines); got != micro || open != 0 || len(lines) > 1 {
 				t.Fatalf("ledger = %+v, want %d settled", lines, micro)
 			}
-			// An answer that counted no tokens is still a review, so it is
-			// filed; every other ending here holds the place.
+			// An answer whose counts cannot be used is still a review, so it
+			// is filed; every other ending here holds the place.
 			wantStatus := ConnectedHeld
-			if c.in.noUsage {
+			if c.in.noUsage || c.in.zeroInput {
 				wantStatus = ConnectedFiled
 			}
 			if v := c.place(RoleRuthless, 0); v.Connected.Status != wantStatus {
@@ -402,6 +410,197 @@ func TestEachEndingIsChargedAsTheLedgerSays(t *testing.T) {
 			if !strings.Contains(c.record(), said) {
 				t.Fatalf("the record does not say %q:\n%s", said, c.record())
 			}
+		})
+	}
+}
+
+// TestACallThatEndsBeforeARequestArrivesIsChargedAsTheLedgerSays: what is free
+// is a closed list, a lookup or a connection that failed and a refusal made
+// before any request. Every other ending is charged the whole sum though the
+// provider was never reached, and the wait says so.
+func TestACallThatEndsBeforeARequestArrivesIsChargedAsTheLedgerSays(t *testing.T) {
+	at := func(c *connectedRun, base string) {
+		connectedMoneyConfig(c.t, `["top"]`, base, connectedKeyMember, connectedSpending)
+	}
+	for name, tc := range map[string]struct {
+		set  func(c *connectedRun) context.Context
+		free bool
+	}{
+		"a failed handshake": {func(c *connectedRun) context.Context {
+			srv := httptest.NewUnstartedServer(http.NotFoundHandler())
+			srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+			srv.StartTLS()
+			c.t.Cleanup(srv.Close)
+			at(c, srv.URL)
+			return context.Background()
+		}, false},
+		"a cancel while connecting": {func(c *connectedRun) context.Context {
+			ln, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				c.t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			held := make(chan net.Conn, 1)
+			go func() {
+				// Accepted and never answered, so the handshake is still under
+				// way when the call is cancelled.
+				if conn, err := ln.Accept(); err == nil {
+					held <- conn
+					cancel()
+				}
+			}()
+			c.t.Cleanup(func() {
+				cancel()
+				_ = ln.Close()
+				select {
+				case conn := <-held:
+					_ = conn.Close()
+				default:
+				}
+			})
+			at(c, "https://"+ln.Addr().String())
+			return ctx
+		}, false},
+		"a refused connection": {func(c *connectedRun) context.Context {
+			ln, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				c.t.Fatal(err)
+			}
+			dead := "http://" + ln.Addr().String()
+			_ = ln.Close()
+			at(c, dead)
+			return context.Background()
+		}, true},
+		"a setting the adapter cannot send": {func(c *connectedRun) context.Context {
+			old := connectedSettings
+			c.t.Cleanup(func() { connectedSettings = old })
+			connectedSettings = func(limit int64) oracle.Settings {
+				s := old(limit)
+				s["top_k"] = json.RawMessage("4")
+				return s
+			}
+			return context.Background()
+		}, true},
+		"a key gone before the adapter opens": {func(c *connectedRun) context.Context {
+			connectedAfterSetAside = func() {
+				if err := os.Remove(abcdhome.Path(c.home, "credentials.json")); err != nil {
+					c.t.Error(err)
+				}
+			}
+			return context.Background()
+		}, true},
+		"no record of the call can be written": {func(c *connectedRun) context.Context {
+			connectedAfterSetAside = func() {
+				at := filepath.Join(c.repo.Root(), filepath.FromSlash(landreview.CallTracesRelDir))
+				if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
+					c.t.Error(err)
+				}
+				if err := os.WriteFile(at, []byte("in the way\n"), 0o600); err != nil {
+					c.t.Error(err)
+				}
+			}
+			return context.Background()
+		}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newConnectedRun(t, `["top"]`, "code", "")
+			old := connectedAfterSetAside
+			t.Cleanup(func() { connectedAfterSetAside = old })
+			ctx := tc.set(c)
+			// The sum is read from the ledger while it is held.
+			var ceiling int64
+			then := connectedAfterSetAside
+			connectedAfterSetAside = func() {
+				ceiling, _ = charged(c.ledger())
+				then()
+			}
+			res, err := advance(c.repo.Root(), c.id, DefaultStages(), c.o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err = connectedReview(ctx, c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ceiling <= madeUpOutputCost {
+				t.Fatalf("held %d while the call was made", ceiling)
+			}
+			micro, said := ceiling, "cost not known, so the whole "+spendlimit.USD(ceiling)+" set aside is charged"
+			if tc.free {
+				micro, said = 0, "nothing charged"
+			}
+			lines := c.ledger()
+			if got, open := charged(lines); got != micro || open != 0 {
+				t.Fatalf("ledger = %+v, want %d settled", lines, micro)
+			}
+			v := c.place(RoleRuthless, 0)
+			if v.Connected.Status != ConnectedWaiting {
+				t.Fatalf("connected = %+v", v.Connected)
+			}
+			for where, text := range map[string]string{"the place": v.Connected.Why, "the step": res.Next, "the record": c.record()} {
+				if !strings.Contains(text, said) {
+					t.Errorf("%s does not say %q: %s", where, said, text)
+				}
+			}
+			if n := len(c.in.requests()); n != 0 {
+				t.Fatalf("requests = %d", n)
+			}
+			c.wantNoKey()
+		})
+	}
+}
+
+// TestAFigureOnABlockWithNoKeyIsNotPassedOver: a server that takes no key costs
+// nothing, unless the person gave its block a figure; that one is held as the
+// ledger holds it, and nothing is sent where it cannot be.
+func TestAFigureOnABlockWithNoKeyIsNotPassedOver(t *testing.T) {
+	for name, tc := range map[string]struct {
+		model, spending, why string
+		held                 bool
+	}{
+		"no figure":                      {model: "llama-3"},
+		"a day figure and no weekly one": {model: "llama-3", spending: `{"daily_limit_usd":1}`, why: "no weekly limit"},
+		"a figure that cannot be read":   {model: "llama-3", spending: `{"weekly_limit_usd":-1}`, why: "limit"},
+		"a week's figure and no price":   {model: "llama-3", spending: `{"weekly_limit_usd":100}`, why: "priced"},
+		"a week's figure and a price":    {model: "gemini-2.5-flash", spending: `{"weekly_limit_usd":100}`, held: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			madeUpPrices(t, 1)
+			spending := ""
+			if tc.spending != "" {
+				spending = `,"spending":{"local":` + tc.spending + `}`
+			}
+			machineConfig(t, `{"oracle":{"api":{"local":{"base_url":"http://127.0.0.1:1/v1","models":["`+tc.model+`"]}}}`+spending+`}`)
+			home, root := testHome(t), t.TempDir()
+			roots := layered.Roots{Repo: root, Home: home}
+			api, err := oracle.LoadAPI(roots)
+			if err != nil {
+				// The configuration itself turns the figure down, which holds
+				// the review before any sum is asked for.
+				if !strings.Contains(err.Error(), tc.why) || tc.why == "" {
+					t.Fatal(err)
+				}
+				return
+			}
+			provider, ok := api.Provider("local")
+			if !ok {
+				t.Fatal("no provider")
+			}
+			p := &placeCall{root: root, cr: ConnectedRoute{Roots: roots}}
+			sum, err := p.setAside(provider, tc.model, 1000, 1000)
+			if (tc.why == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), tc.why) {
+				t.Fatalf("err = %v, want %q", err, tc.why)
+			}
+			if (sum != nil) != tc.held {
+				t.Fatalf("sum = %+v, want one held: %v", sum, tc.held)
+			}
+			ledger := filepath.Join(abcdhome.Path(home), "spend", "local.jsonl")
+			raw, err := os.ReadFile(ledger)
+			if tc.held != (err == nil) || tc.held && !strings.Contains(string(raw), `"open":true`) {
+				t.Fatalf("ledger = %q, %v", raw, err)
+			}
+			sum.release()
 		})
 	}
 }
@@ -452,6 +651,32 @@ func TestAStepCutShortLeavesNoSumForEver(t *testing.T) {
 		}
 		if spent, err := c.spendLedger().Spent("work-gemini"); err != nil || spent != ceiling {
 			t.Fatalf("spent = %d, %v; want the whole %d once", spent, err, ceiling)
+		}
+		if n := len(c.in.requests()); n != 1 {
+			t.Fatalf("requests = %d", n)
+		}
+	})
+	t.Run("between keeping the reply and settling", func(t *testing.T) {
+		c := newConnectedRun(t, `["top"]`, "code", "")
+		c.killed(&connectedBeforeSettle)
+		got := c.in.requests()
+		if len(got) != 1 {
+			t.Fatalf("requests = %d", len(got))
+		}
+		ceiling := 2*sentSize(t, got[0]) + madeUpOutputCost
+		if lines := c.ledger(); len(lines) != 1 || !lines[0].Open || !lines[0].Released || lines[0].MicroUSD != ceiling {
+			t.Fatalf("ledger = %+v", lines)
+		}
+		c.ownerGone()
+		c.step()
+		if v := c.place(RoleRuthless, 0); v.Verdict != "SHIP" || v.Connected.Status != ConnectedFiled {
+			t.Fatalf("the kept answer is filed: %+v %+v", v, v.Connected)
+		}
+		if spent, err := c.spendLedger().Spent("work-gemini"); err != nil || spent != ceiling {
+			t.Fatalf("spent = %d, %v; want the whole %d", spent, err, ceiling)
+		}
+		if !strings.Contains(c.record(), "set aside stays charged where the step could not settle it") {
+			t.Fatalf("the record does not say the whole sum may stand:\n%s", c.record())
 		}
 		if n := len(c.in.requests()); n != 1 {
 			t.Fatalf("requests = %d", n)

@@ -41,10 +41,10 @@ import (
 // await stands for it, so no host, runner or collection sees it. connectedReview
 // then sends it, once. From the mark on, only that call fills the place: a
 // return handed in for it is refused, and a file standing at its path is set
-// aside unread. The reply is written to disk as it arrives, before the run's
-// lock is asked for, and then recorded with its digest under the lock, so
-// neither a busy lock nor a stopped step loses it: a later step files it and
-// asks nothing again.
+// aside unread. The reply is written to disk as it arrives, before any lock is
+// asked for, the spending ledger's and the run's, and then recorded with its
+// digest under the run's lock, so neither a busy lock nor a stopped step loses
+// it: a later step files it and asks nothing again.
 //
 // Only what the sending call wrote is taken. That call makes a key pair for its
 // one request: the public half is in the run state, written under the lock
@@ -135,13 +135,21 @@ var connectedLockPatience = 5 * time.Minute
 
 // connectedAfterSetAside stands between the setting aside of a request's cost
 // and the marking of its place, connectedAfterCall between the call's return and
-// the settling of its cost, connectedAfterKeep between the keeping of its reply
-// and the judging; a test stops a step there.
+// the keeping of its reply, connectedBeforeSettle between the keeping of the
+// reply and the settling of its cost, connectedAfterKeep between the recording of
+// the reply and the judging; a test stops a step there.
 var (
 	connectedAfterSetAside = func() {}
 	connectedAfterCall     = func() {}
+	connectedBeforeSettle  = func() {}
 	connectedAfterKeep     = func() {}
 )
+
+// connectedSettings is what a review's request asks of the call beside its text:
+// the output limit. A test adds a setting the adapter cannot send.
+var connectedSettings = func(limit int64) oracle.Settings {
+	return oracle.Settings{"max_tokens": json.RawMessage(strconv.FormatInt(limit, 10))}
+}
 
 // connectedReply is a reply as it is kept, without the key.
 type connectedReply struct {
@@ -553,15 +561,15 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	p.called = true
 	reply, sendErr := screened.Send(p.ctx, landreview.Dispatch{Config: api,
 		Target: oracle.Target{Provider: s.Provider, Model: s.Model}, Creds: creds, FirstByteWait: s.Wait,
-		Settings: oracle.Settings{"max_tokens": json.RawMessage(strconv.FormatInt(limit, 10))}})
+		Settings: connectedSettings(limit)})
 	connectedAfterCall()
-	// The cost is settled before anything is done with the answer, so no later
-	// step has it to settle again.
-	charge := p.reason(sum.settle(reply, sendErr))
 	if sendErr != nil {
+		charge := p.reason(sum.settle(reply, sendErr))
 		why := p.reason(sendErr.Error())
 		if !reply.Sent {
-			return p.settle(out, ConnectedSent, ConnectedWaiting, why)
+			// A call the ledger does not give free is charged though nothing
+			// was sent, and the wait says what.
+			return p.settle(out, ConnectedSent, ConnectedWaiting, joinNext(why, charge))
 		}
 		if reply.Trace != "" {
 			why += "; the call is recorded at " + fsutil.RedactHome(reply.Trace)
@@ -571,12 +579,20 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	kept := connectedReply{Answer: p.unkeyed(string(reply.Text)), Reported: p.unkeyed(reply.Record.ModelReported),
 		Unfinished: p.unkeyed(reply.Unfinished), Usage: reply.Record.Usage, Redacted: screened.Redacted(),
 		MaskedIn: screened.MaskedIn(), InPart: screened.InPart(),
-		Base: given.Base, Head: given.Head, Charge: charge}
+		Base: given.Base, Head: given.Head, Charge: sum.unsettled(reply)}
+	// The answer is on disk before any lock is asked for, the ledger's among
+	// them: a step stopped from here on keeps it, and a sum it left unsettled is
+	// charged whole.
 	rel, data, err := p.writeReply(kept, replyKey, signer)
+	connectedBeforeSettle()
+	charge := p.reason(sum.settle(reply, nil))
 	if err != nil {
 		return p.settle(out, ConnectedSent, ConnectedHeld,
 			joinNext("the reply could not be kept, so it is not judged: "+p.reason(err.Error()), charge))
 	}
+	// This step files what it settled; the file keeps what was so when it was
+	// written.
+	kept.Charge = charge
 	mine, err := p.recordReply(rel, answerDigest(data))
 	if err != nil {
 		// The answer is on disk, so the place stays as it is for a later step.

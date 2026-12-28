@@ -63,17 +63,21 @@ type connectedSum struct {
 // limit tokens of answer, can cost, against every day, week and month figure of
 // the person's. An error says why nothing may be sent.
 func (p *placeCall) setAside(provider oracle.Provider, model string, size int, limit int64) (*connectedSum, error) {
-	if !provider.Metered() {
-		return nil, nil
-	}
-	if provider.Key == "" {
+	ledger := &spendlimit.Ledger{Roots: p.cr.Roots, Now: p.o.now, Warn: func(w string) { p.warned = append(p.warned, p.reason(w)) }}
+	switch {
+	case !provider.Metered():
+		// A block with no key that is not a Vertex block takes no money, unless
+		// the person gave it a figure: the ledger says, and holds that one.
+		if held, err := ledger.Holds(provider.Name); err != nil || !held {
+			return nil, err
+		}
+	case provider.Key == "":
 		return nil, fmt.Errorf("provider %s names no key, so what the review costs cannot be held against a key's limits: name one in its block", provider.Name)
 	}
 	table, err := connectedRates()
 	if err != nil {
 		return nil, err
 	}
-	ledger := &spendlimit.Ledger{Roots: p.cr.Roots, Now: p.o.now, Warn: func(w string) { p.warned = append(p.warned, p.reason(w)) }}
 	ledger.UseTable(table)
 	rate, err := ledger.Rate(model)
 	if err != nil {
@@ -135,6 +139,11 @@ func (s *connectedSum) settle(reply landreview.Reply, sendErr error) string {
 		return fmt.Sprintf("the %s set aside could not be settled (%v), so it stays held and is charged whole once this step has ended",
 			spendlimit.USD(s.ceiling), err)
 	}
+	return s.said(cost, known)
+}
+
+// said is what the record says of a call charged cost.
+func (s *connectedSum) said(cost int64, known bool) string {
 	switch {
 	case !known:
 		return fmt.Sprintf("cost not known, so the whole %s set aside is charged (abcd's estimate)", spendlimit.USD(s.ceiling))
@@ -144,18 +153,35 @@ func (s *connectedSum) settle(reply landreview.Reply, sendErr error) string {
 	return fmt.Sprintf("cost %s (abcd's estimate)", spendlimit.USD(cost))
 }
 
+// unsettled is what an answer's reply says of its cost as it is kept, which is
+// before the sum is settled. A step that ends between the two leaves the whole
+// sum charged, so a later step that files the reply says that too.
+func (s *connectedSum) unsettled(reply landreview.Reply) string {
+	if s == nil {
+		return ""
+	}
+	cost, known := s.charge(reply, nil)
+	if !known {
+		return s.said(cost, known)
+	}
+	return fmt.Sprintf("%s; the whole %s set aside stays charged where the step could not settle it",
+		s.said(cost, known), spendlimit.USD(s.ceiling))
+}
+
 // charge is what a call that ended as reply and err say is charged, known false
-// where the whole sum stands. The rows are the ledger's: nothing where no
-// request left or a whole refusal reported no counts, the answer's own counts
-// where it arrived whole and names the model asked, and the whole sum for every
-// other ending.
+// where the whole sum stands. The rows are the ledger's, and what they give free
+// is a closed list: a call whose name lookup or connection failed, one refused
+// before any request, and a whole 4xx or 5xx reply with no usage. An answer
+// that arrived whole and names the model asked is charged its own counts, and
+// every other ending the whole sum, one where nothing was sent among them: a
+// failed handshake, or a cancel or a deadline while connecting.
 func (s *connectedSum) charge(reply landreview.Reply, err error) (micro int64, known bool) {
 	var status *modelapi.StatusError
 	var rejected *modelapi.RejectedAnswer
 	switch {
 	case err == nil:
 		return s.priced(reply.Record.ModelReported, reply.Record.Counts)
-	case !reply.Sent || errors.Is(err, modelapi.ErrUnreachable) || errors.Is(err, modelapi.ErrRefusedBeforeCall):
+	case errors.Is(err, modelapi.ErrUnreachable) || errors.Is(err, modelapi.ErrRefusedBeforeCall):
 		return 0, true
 	case errors.As(err, &status) && status.Code >= 400 && status.Whole && !status.Usage:
 		return 0, true
@@ -166,9 +192,10 @@ func (s *connectedSum) charge(reply landreview.Reply, err error) (micro int64, k
 }
 
 // priced is what an answer naming reported and counting usage cost, known false
-// where its counts cannot price it at the model asked.
+// where its counts cannot price it at the model asked. A request that was sent
+// had input, so a count of none in is no count.
 func (s *connectedSum) priced(reported string, usage *modelapi.Usage) (int64, bool) {
-	if usage == nil || !pricedAs(s.asked, reported) {
+	if usage == nil || usage.PromptTokens != nil && *usage.PromptTokens == 0 || !pricedAs(s.asked, reported) {
 		return 0, false
 	}
 	cost, err := s.rate.Cost(spendlimit.Reply{Usage: *usage, OutputLimit: s.limit, Gateway: s.gateway}, s.now())

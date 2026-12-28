@@ -106,6 +106,15 @@ func (l *Ledger) warn(s string) {
 	}
 }
 
+// Holds reports whether a call on block is held to a figure: every block that
+// can cost money, and one with no key that the person gave a figure. A figure
+// that cannot be read, and a held block with no weekly figure, are refused as
+// ReserveCall refuses them.
+func (l *Ledger) Holds(block string) (bool, error) {
+	_, p, err := l.capsToHold(block)
+	return p != nil, err
+}
+
 // UseTable makes l price from t in place of the table built into this abcd; nil
 // keeps the built-in one.
 func (l *Ledger) UseTable(t *RateTable) { l.rates = t }
