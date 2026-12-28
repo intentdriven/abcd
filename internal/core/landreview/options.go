@@ -41,6 +41,12 @@ type Given struct {
 	Limit int
 	// Allow names advisory ids of other projects, already public.
 	Allow []string
+	// Allowed, where set, is what of the change the person lets this provider
+	// have (allowed.go); nil is all of it.
+	Allowed *Allowed
+	// LeftOut names what the caller kept out of Context, for the model to be
+	// told.
+	LeftOut []string
 }
 
 // frame is what of a run its caller sets: nothing for `abcd land review`.
@@ -49,6 +55,8 @@ type frame struct {
 	instructions func(head, tok string) string
 	context      []Part
 	limit        int
+	allowed      *Allowed
+	leftOut      []string
 	// found, where set, asks for each refusal's kind (kinds.go), and spare is
 	// how far under the limit the files are cut, for what masking adds. It
 	// refuses nothing by itself.
@@ -97,7 +105,8 @@ func Screen(ctx context.Context, g Given) (*Screened, error) {
 		return nil, refuse(2, "no random token could be made for the section markers (%s); nothing was sent", termsafe.Sanitize(err.Error()))
 	}
 	res, err := fitted(ctx, Result{Head: g.Head, Base: g.Base}, g.Root, g.Allow, tok,
-		frame{trusted: g.Trusted, instructions: g.Instructions, context: g.Context, limit: g.Limit})
+		frame{trusted: g.Trusted, instructions: g.Instructions, context: g.Context, limit: g.Limit,
+			allowed: g.Allowed, leftOut: g.LeftOut})
 	if err != nil {
 		return nil, err
 	}

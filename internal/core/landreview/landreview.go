@@ -724,8 +724,8 @@ func headings(material, tok string, matched map[int]bool) []heading {
 			section = "the commit messages"
 		case strings.HasPrefix(rest, "DIFF"):
 			section = "the diff"
-		case strings.HasPrefix(rest, "FILE "), strings.HasPrefix(rest, "PART OF FILE "):
-			if name, ok := strings.CutPrefix(rest, "FILE "); ok {
+		case strings.HasPrefix(rest, "FILE "), strings.HasPrefix(rest, "UNCHANGED FILE "), strings.HasPrefix(rest, "PART OF FILE "):
+			if name, ok := strings.CutPrefix(strings.TrimPrefix(rest, "UNCHANGED "), "FILE "); ok {
 				section = strings.TrimSuffix(name, " ===")
 			} else {
 				section = strings.TrimPrefix(rest, "PART OF FILE ")

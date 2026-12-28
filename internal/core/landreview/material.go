@@ -323,6 +323,13 @@ func borrowingRepository(root string) (string, error) {
 	return dir, nil
 }
 
+// forged refuses material that holds this run's section-marker token: the
+// token is made for the run, so text that already holds it was made to forge a
+// marker, and none of it is sent.
+func forged() *Refusal {
+	return refuse(1, "the change holds this run's section-marker token, so its text cannot be told from the markers; nothing was sent; run the review again")
+}
+
 // assemble builds the review input: commit messages, the full diff and each
 // touched file, whole or in part. Past MaxMaterialBytes it says so. Every read
 // is of history as stored, as the landing's own checks read it, so a replace
@@ -357,11 +364,6 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 		}
 		return string(out), err
 	}
-	// The token is made for this run; material that already holds it was made
-	// to forge a marker, so none of it is sent.
-	forged := func() *Refusal {
-		return refuse(1, "the change holds this run's section-marker token, so its text cannot be told from the markers; nothing was sent; run the review again")
-	}
 	failed := func(err error, what string) error {
 		if r, ok := err.(*Refusal); ok {
 			return r
@@ -388,12 +390,19 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	if strings.Contains(logOut, tok) {
 		return m, forged()
 	}
-	places = append(places, placed{line: strings.Count(b.String(), "\n") + 1, name: "commit messages"})
-	fmt.Fprintf(&b, "=== %s COMMIT MESSAGES (%s..%s) ===\n%s\n\n", tok, base, head, logOut)
-	if b.Len() > limit {
-		if err := fr.pass(over(b.Len())); err != nil {
-			return m, err
+	// What the person's settings keep out, the caller's own texts first.
+	leftOut := slices.Clone(fr.leftOut)
+	if fr.allowed.commitMessages() {
+		places = append(places, placed{line: strings.Count(b.String(), "\n") + 1, name: "commit messages"})
+		fmt.Fprintf(&b, "=== %s COMMIT MESSAGES (%s..%s) ===\n%s\n\n", tok, base, head, logOut)
+		if b.Len() > limit {
+			if err := fr.pass(over(b.Len())); err != nil {
+				return m, err
+			}
 		}
+	} else {
+		leftOut = append(leftOut, "the commit messages")
+		places = append(places, placed{line: strings.Count(b.String(), "\n") + 1, name: "the diff"})
 	}
 	// Each message again by itself, to be read for secrets one at a time.
 	each, err := gitRead(root, "log", "--reverse", "--no-color", "--format=%B%x00", base+".."+head)
@@ -463,6 +472,11 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 			"a scanner catches only vendor-shaped tokens, so split it out of this branch or review it by hand; "+
 			"a test key passes only where the repository's base .abcd/config.json lists it under land_review.fixture_paths",
 			strings.Join(secret, ", ")))
+	}
+	if r := fr.allowed.withholds(root, m.names); r != nil {
+		if err := fr.pass(r); err != nil {
+			return m, err
+		}
 	}
 	// One file, one section: where a file gave way to a folder, two readings of
 	// the diff can each list the same entry.
@@ -540,7 +554,7 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	head0 := b.String()
 	// The files are cut to fit room, which leaves spare besides; only what
 	// does not fit in most is refused.
-	most := limit - len(fr.instruct(head, tok)) - len(head0)
+	most := limit - len(fr.instruct(head, tok)) - len(head0) - len(leftOutSection(tok, leftOut))
 	room := most - fr.spare
 
 	// The largest go first, a tie by path, so the same branch is cut the same
@@ -604,6 +618,28 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 		if s.part != nil {
 			m.parts = append(m.parts, *s.part)
 		}
+	}
+	// What the list adds takes only the room the change's own files left.
+	more, err := fr.allowed.addedFiles(ctx, root, head, tok, m.names, fixtures, room-total)
+	if err != nil {
+		if ctx.Err() != nil {
+			return m, stopped(ctx.Err())
+		}
+		if err := fr.pass(err.(*Refusal)); err != nil {
+			return m, err
+		}
+	}
+	for i, f := range more.files {
+		m.places = append(m.places, placed{line: line, name: strconv.Quote(f.path)})
+		line += strings.Count(more.sections[i], "\n")
+		sent.WriteString(more.sections[i])
+		m.files = append(m.files, f)
+		m.names = append(m.names, f.path)
+	}
+	left := leftOutSection(tok, append(leftOut, more.left...))
+	if left != "" {
+		m.places = append(m.places, placed{line: line, name: "what was left out"})
+		sent.WriteString(left)
 	}
 	m.sent = sent.String()
 	return m, nil
