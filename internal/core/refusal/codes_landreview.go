@@ -22,7 +22,8 @@ func init() {
 				"text, or is named like one that holds a secret; the material is over the cap or\n" +
 				"holds the run's section marker; a scan setting on disk is not what the branch's\n" +
 				"base commit holds, or a folder above one is a symbolic link; the secret scanner\n" +
-				"cannot run; it finds a private key, so only a local reviewer can take the branch;\n" +
+				"cannot run; it finds what looks like part of a private key, so only a local\n" +
+				"reviewer can take the branch;\n" +
 				"it finds what masking cannot clear, or a secret in a part that is not sent; the\n" +
 				"private names list or the embargo check refuses the change or cannot run; the\n" +
 				"record of the call cannot be written; or the run was stopped. Nothing was sent\n" +

@@ -88,3 +88,79 @@ func TestPEMBlockWorkIsLinear(t *testing.T) {
 		})
 	}
 }
+
+// The line a text holding part of a key is reported at is found in one walk of
+// the text, and one more for the whole blocks of other kinds.
+func TestKeyMaterialLineWorkIsLinear(t *testing.T) {
+	begin, end, wide, _, _ := pemKeyFixture()
+	cert := "-----BEGIN " + "CERTIFICATE-----"
+	certEnd := "-----END " + "CERTIFICATE-----"
+	shapes := map[string]func(n int) string{
+		"openings of another kind":     func(n int) string { return strings.Repeat(cert+"\n", n) + wide },
+		"one opening over a long body": func(n int) string { return cert + "\n" + strings.Repeat(wide+"\n", n) },
+		"whole blocks": func(n int) string {
+			return strings.Repeat(cert+"\n"+wide+"\n"+certEnd+"\n", n)
+		},
+		"body lines and no marker":         func(n int) string { return strings.Repeat(wide+"\n", n) },
+		"closing markers under one body":   func(n int) string { return wide + "\n" + strings.Repeat(end+"\n", n) },
+		"markers and runs on one line":     func(n int) string { return strings.Repeat(begin+" x "+wide+" "+end, n) },
+		"closing markers and then one run": func(n int) string { return strings.Repeat(end+" x ", n) + wide },
+		"openings written after code":      func(n int) string { return strings.Repeat(`x = "`+cert+"\n", n) + wide },
+		"long lines each with a short one": func(n int) string { return strings.Repeat(wide+"\nAwEH\n\n", n) },
+		"lines behind comment signs":       func(n int) string { return strings.Repeat("// "+wide+"\n", n) },
+		"many openings on one line":        func(n int) string { return strings.Repeat("-M", 20*n) },
+		// "LS0tLS1CRUdJTiBD" is how "-----BEGIN C" is written in base64.
+		"blocks in base64 in one run": func(n int) string { return strings.Repeat("/LS0tLS1CRUdJTiBD"+wide, n) },
+	}
+	work := func(text string) int {
+		total := 0
+		scanMeter.tally = func(stage string, n int) {
+			if stage == stagePEM {
+				total += n
+			}
+		}
+		defer func() { scanMeter.tally = nil }()
+		KeyMaterialLine(text)
+		return total
+	}
+	for name, build := range shapes {
+		t.Run(name, func(t *testing.T) {
+			small, large := build(200), build(400)
+			lo, hi := work(small), work(large)
+			if lo == 0 {
+				t.Fatal("the shape charged nothing; it pins nothing")
+			}
+			if growth := float64(hi) / float64(lo); growth > pemDoublingBar {
+				t.Errorf("doubling the text (%d -> %d bytes) took the charge %d -> %d (%.1fx), want at most %.1fx",
+					len(small), len(large), lo, hi, growth, pemDoublingBar)
+			}
+		})
+	}
+}
+
+// The loop that marks the lines of a whole block is counted: two texts of one
+// size, alike but for the kind the closing marker names, differ in the count by
+// the lines marked.
+func TestKeyMaterialLineCountsTheLinesItMarks(t *testing.T) {
+	const lines = 100
+	_, _, wide, _, _ := pemKeyFixture()
+	work := func(last string) int {
+		total := 0
+		scanMeter.tally = func(stage string, n int) {
+			if stage == stagePEM {
+				total += n
+			}
+		}
+		defer func() { scanMeter.tally = nil }()
+		text := []string{"-----BEGIN " + "CERTIFICATE-----"}
+		for range lines {
+			text = append(text, wide)
+		}
+		publicBlockLines(append(text, last))
+		return total
+	}
+	whole, unclosed := work("-----END "+"CERTIFICATE-----"), work("-----END "+"CERTIFICATF-----")
+	if whole-unclosed != lines {
+		t.Errorf("a whole block of %d lines is charged %d and an unclosed one %d, want %d between them", lines, whole, unclosed, lines)
+	}
+}
