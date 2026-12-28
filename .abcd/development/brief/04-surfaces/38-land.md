@@ -331,13 +331,17 @@ Every text the request is drawn from is read for secrets as it was written: each
 touched file as it now stands, and as it stood before wherever the diff quotes any
 of it, the messages of the commits, the diff, and the request as put together.
 Where any of these holds what looks like part of a private key, in the clear or
-encoded, the run ends before a provider is called. The message gives the line and the
-text, quotes nothing it saw there, and sends the person to a reviewer that runs
-locally. The rule errs on the side of refusing: a marker that prose merely mentions, a
-change in or next to a certificate block, and a file of encoded values written one to
-a line, such as a signed attestation, can each end the run. No provider's opinion is
-worth putting a private key at risk, and going without it still leaves the branch open
-to a reviewer on the person's own machine.
+encoded, the run ends before a provider is called. Text written with escapes or in
+base64 counts where what it decodes to holds a private key's opening marker. Base64
+counts on a closing marker too, and where it opens as a private key does; a marker
+cut into pieces over several lines of it may count as well.
+The message gives the line and the text, quotes nothing it saw there, and sends the
+person to a reviewer that runs locally. The rule errs on the side of refusing: an
+opening marker that prose merely mentions, either marker mentioned in text written in
+base64, a change in or next to a certificate block, and a file of encoded values
+written one to a line, such as a signed attestation, can each end the run. No
+provider's opinion is worth putting a private key at risk, and going without it still
+leaves the branch open to a reviewer on the person's own machine.
 
 Otherwise the request is masked finding by finding, as a record is, and looked over
 once: a reported value that the scanner does not know where it still stands cannot be
