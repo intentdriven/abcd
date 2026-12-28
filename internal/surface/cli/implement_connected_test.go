@@ -319,3 +319,35 @@ func TestADriveEndSaysWhichPassedLaneIsASessions(t *testing.T) {
 		t.Fatalf("the end does not say whose the lane is:\n%s", out)
 	}
 }
+
+// TestBuildIsRefusedByAConnectedReviewItCannotKeep: with the connected review in
+// use and a rule of its set-up not met, `abcd build` is refused at the review
+// stage, saying why and what to change, and no run is written. The second case
+// turns on the runner configuration the command hands its start.
+func TestBuildIsRefusedByAConnectedReviewItCannotKeep(t *testing.T) {
+	for name, tc := range map[string]struct{ top, model, key, want string }{
+		"a Vertex block with no key": {model: "gemini-2.5-flash", want: "names no key"},
+		"a model the implementer's runner runs": {
+			top:   `"roles":{"implementer":{"runner":"claude"}},"runner":{"claude":{"model":"anthropic/claude-sonnet-5"}},`,
+			model: "claude-sonnet-5", key: `"key":"work-gemini",`, want: "writes the change",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Cleanup(oracle.AdmitConnectedForTest(oracle.KindVertex))
+			repo := buildRepo(t)
+			conventions(repo)
+			writeMachineConfig(t, `{`+tc.top+`"review":{"reviewers":["top"]},"oracle":{`+
+				`"connected_review":{"role":"code","provider":"work-gemini","model":"`+tc.model+`"},`+
+				`"api":{"work-gemini":{"api":"vertex","base_url":"http://127.0.0.1:1/v1/projects/my-proj/locations/global",`+
+				tc.key+`"models":["`+tc.model+`"]}},"bundled_context_providers":["work-gemini"]}`+connectedCLISpending+`}`)
+			ref := refusalDocs(t, 2, "build", "itd-10", "--json")
+			reason, _ := ref["reason"].(string)
+			if ref["stage"] != "review" || !strings.Contains(reason, tc.want) {
+				t.Fatalf("refusal = %v, want %q at review", ref, tc.want)
+			}
+			if runs, err := loop.Runs(repo.Root()); err != nil || len(runs) != 0 {
+				t.Fatalf("a refused build left %d runs (%v)", len(runs), err)
+			}
+		})
+	}
+}
