@@ -796,6 +796,10 @@ func displacedRunnerRoute(lower []layered.Found) (Route, bool) {
 // (Override).
 func personal(l layered.Layer) bool { return l == layered.Machine }
 
+// TakesRole reports whether name is a value roles.<role>.runner takes: the
+// host, or a runner abcd ships.
+func TakesRole(name string) bool { return name == Host || isRunnerName(name) }
+
 func isRunnerName(n string) bool {
 	for _, r := range runnerNames {
 		if n == r {

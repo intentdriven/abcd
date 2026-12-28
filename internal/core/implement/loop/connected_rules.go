@@ -7,6 +7,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/landreview"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/runner"
 )
 
 // connected_rules.go holds what becomes of a connected review that is not sent
@@ -39,29 +40,42 @@ func reviewsKeptHome(r layered.Roots, role, trusted string) (string, error) {
 }
 
 // hostSetting is reviewsKeptHome's answer from one reading of the repository's
-// file.
+// file. A value the ordinary readers would refuse is an error, since what it
+// rules is not known, unless the other key keeps the review with the host.
 func hostSetting(r layered.Roots, role string) (string, error) {
+	unreadable := func(err error) error {
+		return fmt.Errorf("whether the repository keeps its reviews with the host cannot be read: %w", err)
+	}
 	s, err := layered.Load(layered.Config, r)
 	if err != nil {
-		return "", fmt.Errorf("whether the repository keeps its reviews with the host cannot be read: %w", err)
+		return "", unreadable(err)
 	}
-	for _, key := range []string{oracle.ReviewKey, "roles." + role + ".runner"} {
+	runnerKey := "roles." + role + ".runner"
+	takes := map[string]func(string) bool{
+		oracle.ReviewKey: func(v string) bool { return v == oracle.ReviewHost || v == oracle.ReviewRP },
+		runnerKey:        runner.TakesRole,
+	}
+	var unread error
+	for _, key := range []string{oracle.ReviewKey, runnerKey} {
 		found, err := s.Lookup(key)
 		if err != nil {
-			return "", fmt.Errorf("whether the repository keeps its reviews with the host cannot be read: %w", err)
+			unread = cmp.Or(unread, unreadable(err))
+			continue
 		}
 		for _, f := range found {
 			if f.Layer != layered.Repo {
 				continue
 			}
 			v, err := layered.Decode[string](f.Raw)
-			if err != nil {
-				return "", fmt.Errorf("%s: %s: %w", f.Origin, key, err)
-			}
-			if v == oracle.ReviewHost {
+			switch {
+			case err != nil:
+				unread = cmp.Or(unread, fmt.Errorf("%s: %s: %w", f.Origin, key, err))
+			case v == oracle.ReviewHost:
 				return fmt.Sprintf("the repository's own %s keeps this review with the host (%s is %s)", f.Origin, key, v), nil
+			case !takes[key](v):
+				unread = cmp.Or(unread, fmt.Errorf("%s: %s is %q, a value it does not take", f.Origin, key, layered.BoundKey(v)))
 			}
 		}
 	}
-	return "", nil
+	return "", unread
 }
