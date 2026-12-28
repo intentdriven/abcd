@@ -184,6 +184,10 @@ func refuseOneReviewer(returns []ReviewReturn) error {
 	return nil
 }
 
+// SameModelName reports whether two ids name one model, the spellings of one
+// folded together as the review pair's check folds them (normalModel).
+func SameModelName(a, b string) bool { return sameModel(normalModel(a), normalModel(b)) }
+
 // sameModel reports whether two normalised ids are one model: equal, or the
 // same family where one has no size tag (llama3.1 and llama3.1:8b), since a
 // size-less id names the family's default size. Two sizes stay two models.

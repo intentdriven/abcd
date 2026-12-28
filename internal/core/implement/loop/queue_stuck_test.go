@@ -450,8 +450,8 @@ func TestAStuckMarkIsTheVersionAfter35(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a version-35 file reads: %v", err)
 	}
-	if st.SchemaVersion != 36 || f.stuckMark(t) != nil {
-		t.Fatalf("it reads as version 36 with nothing marked: %d %v", st.SchemaVersion, f.stuckMark(t))
+	if st.SchemaVersion != SchemaVersion || f.stuckMark(t) != nil {
+		t.Fatalf("it reads as the current version with nothing marked: %d %v", st.SchemaVersion, f.stuckMark(t))
 	}
 	at35(map[string]any{"head": l.Landing.Pushed, "tries": 1})
 	_, err = ReadState(root, id)

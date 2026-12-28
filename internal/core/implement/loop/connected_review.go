@@ -1,0 +1,892 @@
+package loop
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/intentdriven/abcd/internal/adapter/scanner"
+	"github.com/intentdriven/abcd/internal/core/credential"
+	"github.com/intentdriven/abcd/internal/core/landing"
+	"github.com/intentdriven/abcd/internal/core/landreview"
+	"github.com/intentdriven/abcd/internal/core/layered"
+	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/core/spendlimit"
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/localtier"
+	"github.com/intentdriven/abcd/internal/termsafe"
+)
+
+// connected_review.go gives one reviewer's place of a build to the person's
+// connected model (itd-2612241131523235, spc-2612281014127771 step 1).
+//
+// The validate stage marks the place as that reviewer falls due, with the run's
+// ordinary class walk and writer check behind it, and hands it to nobody: no
+// await stands for it, so no host, runner or collection sees it. ConnectedReview
+// then sends it, once. From the mark on, only that call fills the place: a
+// return handed in for it is refused, and a file standing at its path is set
+// aside unread. The reply is kept, and its digest written under the run's lock,
+// before it is judged, so a step stopped in between files it at a later one and
+// asks nothing again.
+
+// The statuses of a connected review's place.
+const (
+	// ConnectedWaiting: nothing was sent; the next step sends.
+	ConnectedWaiting = "waiting"
+	// ConnectedSent: the request is on its way, or a step stopped with it out.
+	ConnectedSent = "sent"
+	// ConnectedHeld: it was sent and brought back no usable review, or the
+	// model may not judge this change; no ordinary step sends it again.
+	ConnectedHeld = "held"
+	// ConnectedFiled: the verdict is recorded.
+	ConnectedFiled = "filed"
+	// ConnectedHost: the place is given back to the host's reviewer.
+	ConnectedHost = "host"
+)
+
+var connectedStatuses = []string{ConnectedWaiting, ConnectedSent, ConnectedHeld, ConnectedFiled, ConnectedHost}
+
+// ConnectedPlace marks a validator's place as the connected model's and keeps
+// what came of its request.
+type ConnectedPlace struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	Status   string `json:"status"`
+	Why      string `json:"why,omitempty"`
+	// SentAt is when the request was marked as on its way.
+	SentAt *time.Time `json:"sent_at,omitempty"`
+	// Reply is where the model's reply is kept, and ReplySHA256 the digest of
+	// what abcd wrote there.
+	Reply       string `json:"reply,omitempty"`
+	ReplySHA256 string `json:"reply_sha256,omitempty"`
+	// Kept is where an answer that was no review is kept.
+	Kept string `json:"kept,omitempty"`
+}
+
+// ConnectedResult is what a step says of a connected review.
+type ConnectedResult struct {
+	Role     string `json:"role"`
+	Reviewer int    `json:"reviewer"`
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	Status   string `json:"status"`
+	Why      string `json:"why,omitempty"`
+	Verdict  string `json:"verdict,omitempty"`
+}
+
+// ConnectedRoute is what a connected review is sent with.
+type ConnectedRoute struct {
+	// Roots are where the provider blocks and the key are read.
+	Roots layered.Roots
+	// AgentPrompt is the reviewer's agent definition.
+	AgentPrompt func(role string) (string, error)
+}
+
+const (
+	// connectedRouteName names the connected call on a validator's route.
+	connectedRouteName = "connected"
+	// connectedOutputLimit is the output a review asks for, less where the
+	// model's largest listed output is less.
+	connectedOutputLimit = 65536
+	// connectedSentStale is past the longest one call lasts (the adapters'
+	// total limit, 30 minutes): a request marked as out for longer has no
+	// answer coming.
+	connectedSentStale = 35 * time.Minute
+	// connectedWhyBytes bounds the reason kept in the state and the record.
+	connectedWhyBytes = 600
+	// connectedReplyBytes bounds the kept reply: an answer over what a return
+	// may hold is held, and JSON escapes it at most sixfold.
+	connectedReplyBytes = 8 * 1024 * 1024
+)
+
+// connectedAfterCall stands between the call's return and the keeping of its
+// reply, connectedAfterKeep between the keeping and the judging; a test stops a
+// step there.
+var (
+	connectedAfterCall = func() {}
+	connectedAfterKeep = func() {}
+)
+
+// connectedReply is a reply as it is kept, without the key.
+type connectedReply struct {
+	Answer     string        `json:"answer"`
+	Reported   string        `json:"model_reported"`
+	Unfinished string        `json:"unfinished,omitempty"`
+	Usage      *oracle.Usage `json:"usage,omitempty"`
+	Redacted   int           `json:"redacted"`
+	Base       string        `json:"base"`
+	Head       string        `json:"head"`
+}
+
+// connectedModels reports whether the validator's place is the connected
+// model's, so that only its call fills it.
+func (v ValidatorRun) connectedModels() bool {
+	return v.Connected != nil && v.Connected.Status != ConnectedHost
+}
+
+// connectedNames reports whether the setting names validator i of a round's
+// vs. why says why it cannot be told: the setting names a place the run does
+// not run, or does not say which of two.
+func connectedNames(s *oracle.Connected, vs []ValidatorRun, i int) (named bool, why string) {
+	if s == nil {
+		return false, ""
+	}
+	role := RoleRuthless
+	if s.Role == oracle.ConnectedSecurity {
+		role = RoleSecurity
+	}
+	if vs[i].Role != role {
+		return false, ""
+	}
+	n := 0
+	for _, v := range vs {
+		if v.Role == role {
+			n++
+		}
+	}
+	switch {
+	case n == 1 && s.Place == oracle.ConnectedSecond:
+		return false, fmt.Sprintf("%s names the second %s, and this run runs one", oracle.ConnectedKey, role)
+	case n == 1:
+		return true, ""
+	case s.Place == "":
+		return false, fmt.Sprintf("this run runs %d %ss and %s names no place", n, role, oracle.ConnectedKey)
+	case s.Place == oracle.ConnectedFirst:
+		return vs[i].Reviewer == 0, ""
+	}
+	return vs[i].Reviewer == 1, ""
+}
+
+// takeConnectedPlace marks v as the connected model's: the lane stays at
+// validate and no agent is handed the place.
+func takeConnectedPlace(s *oracle.Connected, lane Lane, r ValidationRound, v *ValidatorRun) Outcome {
+	v.Connected = &ConnectedPlace{Provider: s.Provider, Model: s.Model, Status: ConnectedWaiting}
+	who := v.Role
+	if v.Class != "" {
+		who = fmt.Sprintf("%s (reviewer %d)", v.Role, v.Reviewer)
+	}
+	return Outcome{Stay: true, Note: fmt.Sprintf("round %d: the %s's place for %s's head %s is the connected model's (%s, %s)",
+		r.Round, who, lane.ID, shortSHA(r.HeadSHA), s.Provider, s.Model)}
+}
+
+// connectedAt names one connected place: its lane, round and return path.
+type connectedAt struct {
+	lane  string
+	round int
+	ret   string
+}
+
+// find is the place at in st: the lane's index and the validator's, while the
+// round is the lane's latest and at its head, and the place has no verdict.
+func (at connectedAt) find(st *State) (li, vi int, ok bool) {
+	for li, l := range st.Lanes {
+		if l.ID != at.lane || l.Stage != StageValidate || len(l.Validation) == 0 {
+			continue
+		}
+		r := l.Validation[len(l.Validation)-1]
+		if r.Round != at.round || r.HeadSHA != l.HeadSHA {
+			continue
+		}
+		for vi, v := range r.Validators {
+			if v.Return == at.ret && v.Verdict == "" && v.connectedModels() {
+				return li, vi, true
+			}
+		}
+	}
+	return 0, 0, false
+}
+
+// openConnectedPlaces are the connected places still without a verdict.
+func openConnectedPlaces(st State) []connectedAt {
+	var out []connectedAt
+	for _, l := range st.Lanes {
+		if l.Stage != StageValidate || len(l.Validation) == 0 {
+			continue
+		}
+		r := l.Validation[len(l.Validation)-1]
+		for _, v := range r.Validators {
+			at := connectedAt{lane: l.ID, round: r.Round, ret: v.Return}
+			if r.HeadSHA == l.HeadSHA && v.Verdict == "" && v.connectedModels() {
+				out = append(out, at)
+			}
+		}
+	}
+	return out
+}
+
+// ConnectedReview follows a step: it sets aside whatever stands at a connected
+// place's path, files a reply kept by a step that stopped before judging it, and
+// sends the first place waiting, filing the verdict where the answer is a
+// review. o.Connected is the setting in use, nil where there is
+// none. One request is sent in a call at most, and none while the step found
+// the run resting.
+func ConnectedReview(ctx context.Context, repoRoot, runID string, res StepResult, steps Stages, o Options, cr ConnectedRoute) (StepResult, error) {
+	st, err := ReadState(repoRoot, runID)
+	if err != nil {
+		return res, err
+	}
+	resting := res.NextEligibleAt != nil || res.Outage != nil || res.RateLimit != nil
+	called := false
+	for _, at := range openConnectedPlaces(st) {
+		aside, err := setAsidePlaced(repoRoot, runID, at, o)
+		if err != nil {
+			return res, err
+		}
+		res.Next = joinNext(res.Next, aside)
+		p := &placeCall{ctx: ctx, root: repoRoot, runID: runID, at: at, steps: steps, o: o, cr: cr}
+		got, err := p.fill(!called && !resting)
+		if err != nil {
+			return res, err
+		}
+		if got == nil {
+			continue
+		}
+		res.Next = joinNext(res.Next, p.aside)
+		if res.Connected == nil || p.called {
+			res.Connected = got
+		}
+		called = called || p.called
+		who := fmt.Sprintf("%s: the connected review by %s (%s)", at.lane, got.Provider, got.Model)
+		switch got.Status {
+		case ConnectedFiled:
+			after, err := ReadState(repoRoot, runID)
+			if err != nil {
+				return res, err
+			}
+			next := ""
+			for _, l := range after.Lanes {
+				if l.ID == at.lane {
+					next = nextMove(after, l)
+				}
+			}
+			res.Next = joinNext(res.Next, who+" is filed, "+got.Verdict, next)
+		case ConnectedWaiting:
+			res.Next = joinNext(res.Next, who+" waits, nothing sent: "+got.Why+"; the next `abcd implement step` sends it once that is gone")
+		case ConnectedHost:
+			res.Next = joinNext(res.Next, who+" sends nothing: "+got.Why+"; the next `abcd implement step` hands the place to the host's reviewer")
+		case ConnectedSent:
+			res.Next = joinNext(res.Next, who+" has no answer recorded yet: "+got.Why)
+		case ConnectedHeld:
+			res.Next = joinNext(res.Next, who+" is held, and is not sent again: "+got.Why)
+		}
+	}
+	return res, nil
+}
+
+// setAsidePlaced moves aside, unread, whatever stands at an open connected
+// place's path, and says so.
+func setAsidePlaced(repoRoot, runID string, at connectedAt, o Options) (string, error) {
+	said := ""
+	if !received(repoRoot, at.ret) {
+		return said, nil
+	}
+	err := saveRun(repoRoot, runID, o, func(_ *os.Root, st *State) (bool, error) {
+		li, _, ok := at.find(st)
+		if !ok {
+			return false, nil
+		}
+		now := o.now()
+		rel, dir, err := moveAside(repoRoot, st, st.Lanes[li], at.ret, now, "from the connected model's place")
+		if err != nil || rel == "" {
+			return false, err
+		}
+		said = asideSentence(rel, dir)
+		st.Record = append(st.Record, Entry{At: now, Lane: at.lane, Stage: string(StageValidate), Note: said})
+		st.UpdatedAt = now
+		return true, nil
+	})
+	return said, err
+}
+
+func asideSentence(rel, dir string) string {
+	return fmt.Sprintf("%s stood at the connected model's place, which only abcd's connected call fills: it does not count, and is set aside at %s, unread", rel, dir)
+}
+
+// placeCall is one connected place's turn in one call.
+type placeCall struct {
+	ctx         context.Context
+	root, runID string
+	at          connectedAt
+	steps       Stages
+	o           Options
+	cr          ConnectedRoute
+	// called says a request was made; aside what filing set aside; key is the
+	// provider's key, to keep out of every message.
+	called bool
+	aside  string
+	key    string
+}
+
+// fill takes the place as far as this call may: send says whether it may send.
+// nil when the place is no longer open.
+func (p *placeCall) fill(send bool) (*ConnectedResult, error) {
+	st, err := ReadState(p.root, p.runID)
+	if err != nil {
+		return nil, err
+	}
+	li, vi, ok := p.at.find(&st)
+	if !ok {
+		return nil, nil
+	}
+	lane := st.Lanes[li]
+	r := lane.Validation[len(lane.Validation)-1]
+	v := r.Validators[vi]
+	place := *v.Connected
+	out := &ConnectedResult{Role: v.Role, Reviewer: v.Reviewer, Provider: place.Provider, Model: place.Model, Status: place.Status, Why: place.Why}
+	switch place.Status {
+	case ConnectedSent:
+		if place.Reply != "" {
+			return p.judgeKept(out, v, r.HeadSHA, place)
+		}
+		if place.SentAt == nil || p.o.now().Sub(*place.SentAt) >= connectedSentStale {
+			return p.settle(out, ConnectedSent, ConnectedHeld,
+				"the step that sent the request stopped before it kept a reply, and none is coming now; it may have been billed")
+		}
+		out.Why = "its request went out at " + place.SentAt.Format(time.RFC3339) + " and may still be answered"
+		return out, nil
+	case ConnectedWaiting:
+		if !send {
+			return out, nil
+		}
+	default:
+		return out, nil
+	}
+	return p.send(out, st, lane, r, vi)
+}
+
+// send sends a waiting place where every rule is met. Where more than one
+// stands in the way, the rule that keeps the change at home and the person's
+// settings come first and give the place to the host, then what holds it, then
+// what it waits for.
+func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r ValidationRound, vi int) (*ConnectedResult, error) {
+	v := r.Validators[vi]
+	wait := func(why string) (*ConnectedResult, error) {
+		return p.settle(out, ConnectedWaiting, ConnectedWaiting, why)
+	}
+	give := func(why string) (*ConnectedResult, error) {
+		return p.settle(out, ConnectedWaiting, ConnectedHost, why)
+	}
+	s := p.o.Connected
+	named, why := connectedNames(s, r.Validators, vi)
+	if why != "" {
+		return wait(why)
+	}
+	if !named {
+		return give("your settings no longer name this place")
+	}
+	out.Provider, out.Model = s.Provider, s.Model
+	api, apiErr := oracle.LoadAPI(p.cr.Roots)
+	var provider oracle.Provider
+	configured := false
+	if apiErr == nil {
+		if provider, configured = api.Provider(s.Provider); configured && !oracle.ConnectedAdmits(provider.Kind()) {
+			return give("this abcd sends a build's review to no provider of this kind")
+		}
+	}
+	var screened *landreview.Screened
+	given, screenErr := p.given(st, lane, r, v)
+	if screenErr == nil {
+		screened, screenErr = landreview.Screen(p.ctx, given)
+	}
+	var rf *landreview.Refusal
+	if errors.As(screenErr, &rf) && rf.Home {
+		return give(p.reason(rf.Msg))
+	}
+	if !differsFromAll(v.WriterModels, s.Model) {
+		return p.settle(out, ConnectedWaiting, ConnectedHeld,
+			fmt.Sprintf("%s counts as a model that wrote the change (%s), so it was sent nothing", s.Model, writersPhrase(v.WriterModels)))
+	}
+	switch {
+	case screenErr != nil:
+		return wait(p.reason(screenErr.Error()))
+	case apiErr != nil:
+		return wait(p.reason(apiErr.Error()))
+	case !configured:
+		return wait(fmt.Sprintf("provider %s is not configured on this computer", s.Provider))
+	}
+	if err := api.Admit(s.Provider, s.Model); err != nil {
+		return wait(p.reason(err.Error()))
+	}
+	creds := credential.Store(p.cr.Roots.Home)
+	if provider.Key != "" {
+		key, err := creds.Resolve(provider.Key)
+		if err != nil {
+			return wait(p.reason(fmt.Sprintf("the key %s of provider %s cannot be read: %v", provider.Key, s.Provider, err)))
+		}
+		p.key = key
+	}
+	limit, err := connectedOutput(s.Model)
+	if err != nil {
+		return wait(p.reason(err.Error()))
+	}
+
+	// The place is marked as out before anything leaves, so a second step
+	// cannot send it too, and a stopped one leaves it counted as sent.
+	sentAt := p.o.now()
+	marked, err := p.mark(ConnectedWaiting, func(c *ConnectedPlace) {
+		c.Provider, c.Model, c.Status, c.Why, c.SentAt = s.Provider, s.Model, ConnectedSent, "", &sentAt
+	}, "")
+	if err != nil || !marked {
+		return nil, err
+	}
+	p.called = true
+	reply, sendErr := screened.Send(p.ctx, landreview.Dispatch{Config: api,
+		Target: oracle.Target{Provider: s.Provider, Model: s.Model}, Creds: creds, FirstByteWait: s.Wait,
+		Settings: oracle.Settings{"max_tokens": json.RawMessage(strconv.FormatInt(limit, 10))}})
+	connectedAfterCall()
+	if sendErr != nil {
+		why := p.reason(sendErr.Error())
+		if !reply.Sent {
+			return p.settle(out, ConnectedSent, ConnectedWaiting, why)
+		}
+		if reply.Trace != "" {
+			why += "; the call is recorded at " + fsutil.RedactHome(reply.Trace)
+		}
+		return p.settle(out, ConnectedSent, ConnectedHeld, why)
+	}
+	kept := connectedReply{Answer: p.unkeyed(string(reply.Text)), Reported: p.unkeyed(reply.Record.ModelReported),
+		Unfinished: p.unkeyed(reply.Unfinished), Usage: reply.Record.Usage, Redacted: screened.Redacted(),
+		Base: given.Base, Head: given.Head}
+	mine, err := p.keepReply(kept)
+	if err != nil {
+		return p.settle(out, ConnectedSent, ConnectedHeld, "the reply could not be kept, so it is not judged: "+p.reason(err.Error()))
+	}
+	if !mine {
+		return nil, nil
+	}
+	connectedAfterKeep()
+	return p.answered(out, v, kept)
+}
+
+// keepReply writes the reply and its digest under the run's lock; false when
+// the place is no longer the call's.
+func (p *placeCall) keepReply(reply connectedReply) (bool, error) {
+	data, err := json.Marshal(reply)
+	if err != nil {
+		return false, err
+	}
+	var writeErr error
+	marked, err := p.mark(ConnectedSent, func(c *ConnectedPlace) {
+		var rel string
+		if rel, writeErr = p.create("connected-reply", ".json", data); writeErr == nil {
+			c.Reply, c.ReplySHA256 = rel, answerDigest(data)
+		}
+	}, "")
+	if err == nil {
+		err = writeErr
+	}
+	return marked, err
+}
+
+// judgeKept judges the reply a step kept and stopped before judging.
+func (p *placeCall) judgeKept(out *ConnectedResult, v ValidatorRun, head string, place ConnectedPlace) (*ConnectedResult, error) {
+	root, err := os.OpenRoot(p.root)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	var reply connectedReply
+	data, err := localtier.ReadInRoot(root, place.Reply, connectedReplyBytes)
+	if err == nil && answerDigest(data) != place.ReplySHA256 {
+		err = errors.New("its content is not what abcd wrote there")
+	}
+	if err == nil {
+		err = json.Unmarshal(data, &reply)
+	}
+	if err == nil && reply.Head != head {
+		err = errors.New("it judges another head")
+	}
+	if err != nil {
+		return p.settle(out, ConnectedSent, ConnectedHeld,
+			fmt.Sprintf("the reply kept at %s is lost (%s), and nothing is asked again by itself", place.Reply, p.reason(errCause(err).Error())))
+	}
+	return p.answered(out, v, reply)
+}
+
+// create writes data under a new name beside the return's path, and returns it.
+func (p *placeCall) create(stem, ext string, data []byte) (string, error) {
+	dir := path.Dir(p.at.ret)
+	if err := fsutil.EnsureRealDirAll(p.root, dir, dirPerm); err != nil {
+		return "", err
+	}
+	root, err := os.OpenRoot(p.root)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	for n := 1; n <= 99; n++ {
+		rel := dir + "/" + stem + ext
+		if n > 1 {
+			rel = fmt.Sprintf("%s/%s-%d%s", dir, stem, n, ext)
+		}
+		err := fsutil.CreateExclusiveIn(root, rel, data, filePerm)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		return rel, err
+	}
+	return "", errors.New("ninety-nine kept files already stand")
+}
+
+// connectedOutput is the output a review asks model for: connectedOutputLimit,
+// or the model's largest listed output where that is less.
+func connectedOutput(model string) (int64, error) {
+	rates, err := spendlimit.ShippedRates()
+	if err != nil {
+		return 0, err
+	}
+	return outputWithin(rates, model), nil
+}
+
+func outputWithin(rates *spendlimit.RateTable, model string) int64 {
+	if r, none := rates.Entry(model); none == "" && r.LargestOutput > 0 && r.LargestOutput < connectedOutputLimit {
+		return r.LargestOutput
+	}
+	return connectedOutputLimit
+}
+
+// reason is why as it is kept and shown: without the key, a secret or the
+// home's path, on one line and bounded.
+func (p *placeCall) reason(why string) string {
+	why = p.unkeyed(why)
+	why = fsutil.RedactHome(scanner.RedactRefusal(p.root, why))
+	why = strings.Join(strings.Fields(termsafe.Sanitize(why)), " ")
+	if len(why) > connectedWhyBytes {
+		cut := connectedWhyBytes
+		for cut > 0 && !utf8.RuneStart(why[cut]) {
+			cut--
+		}
+		why = why[:cut] + "…"
+	}
+	return why
+}
+
+func (p *placeCall) unkeyed(s string) string {
+	if p.key == "" {
+		return s
+	}
+	return strings.ReplaceAll(s, p.key, "[key]")
+}
+
+// mark changes the place under the run's lock while it still stands at from,
+// and writes note to the record where one is given.
+func (p *placeCall) mark(from string, change func(*ConnectedPlace), note string) (bool, error) {
+	marked := false
+	err := saveRun(p.root, p.runID, p.o, func(_ *os.Root, st *State) (bool, error) {
+		marked = false
+		li, vi, ok := p.at.find(st)
+		if !ok {
+			return false, nil
+		}
+		lane := st.Lanes[li]
+		v := ownValidator(&lane, vi)
+		if v.Connected.Status != from {
+			return false, nil
+		}
+		place := *v.Connected
+		change(&place)
+		now := p.o.now()
+		if note != "" && (place.Status != v.Connected.Status || place.Why != v.Connected.Why) {
+			st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: string(StageValidate), Note: note})
+		}
+		v.Connected = &place
+		st.Lanes[li] = lane
+		st.UpdatedAt = now
+		marked = true
+		return true, nil
+	})
+	return marked, err
+}
+
+// ownValidator is validator vi of the lane's latest round, in slices of the
+// lane's own, so writing it writes no other copy of the state.
+func ownValidator(lane *Lane, vi int) *ValidatorRun {
+	lane.Validation = slices.Clone(lane.Validation)
+	r := &lane.Validation[len(lane.Validation)-1]
+	r.Validators = slices.Clone(r.Validators)
+	return &r.Validators[vi]
+}
+
+// settle leaves the place at to with why, from from.
+func (p *placeCall) settle(out *ConnectedResult, from, to, why string) (*ConnectedResult, error) {
+	note := fmt.Sprintf("round %d: the connected review by %s (%s) ", p.at.round, out.Provider, out.Model)
+	switch to {
+	case ConnectedWaiting:
+		note += "waits, nothing sent: " + why
+	case ConnectedHost:
+		note += "sends nothing, and the host's reviewer takes the place: " + why
+	default:
+		note += "is held: " + why
+		if from == ConnectedSent {
+			note += "; the reviewer saw only what it was sent"
+		}
+	}
+	marked, err := p.mark(from, func(c *ConnectedPlace) {
+		c.Provider, c.Model, c.Status, c.Why = out.Provider, out.Model, to, why
+		if to == ConnectedWaiting {
+			c.SentAt = nil
+		}
+	}, note)
+	if err != nil || !marked {
+		return nil, err
+	}
+	out.Status, out.Why = to, why
+	return out, nil
+}
+
+// given is what the assembly and screening are handed for v's review: the
+// lane's commits, the role's instructions, and the lane's own texts.
+func (p *placeCall) given(st State, lane Lane, r ValidationRound, v ValidatorRun) (landreview.Given, error) {
+	var g landreview.Given
+	if p.cr.AgentPrompt == nil {
+		return g, errors.New("no agent definition can be read for the request")
+	}
+	prompt, err := p.cr.AgentPrompt(v.Role)
+	if err != nil {
+		return g, err
+	}
+	if len(prompt) > maxAgentPromptBytes {
+		return g, fmt.Errorf("the %s agent definition is larger than %d bytes", v.Role, maxAgentPromptBytes)
+	}
+	base := diffBase(lane)
+	if lane.readsRecords(r) {
+		base = lane.recordsBase(r)
+	}
+	var scope strings.Builder
+	if lane.readsRecords(r) {
+		scope.WriteString(recordsRoundScope(base, r.HeadSHA))
+		scope.WriteString(capFilingScope(lane))
+	} else if lane.pastRecords() {
+		scope.WriteString(pastRecordsScope(lane.Landing.Records))
+	}
+	scope.WriteString(resolutionsSection(lane, r))
+
+	root, err := os.OpenRoot(p.root)
+	if err != nil {
+		return g, fmt.Errorf("opening the checkout: %w", err)
+	}
+	defer root.Close()
+	about := fmt.Sprintf("- the run: `abcd build %s`, building %s against %s\n- the lane: %s, spec step %d, %q\n",
+		st.Key, st.Intent, st.Spec, lane.ID, lane.SpecStep, lane.StepTitle)
+	if iss := st.Issue(); iss != "" {
+		about = fmt.Sprintf("- the run: `abcd build %s`, fixing %s by its remedy\n- the lane: %s, %q\n", st.Key, iss, lane.ID, lane.StepTitle)
+	}
+	about += fmt.Sprintf("- the branch: `%s`, its own changes `%s..%s`\n", lane.Branch, base, r.HeadSHA)
+	brief, err := localtier.ReadInRoot(root, lane.Brief, maxRecordBytes)
+	if err != nil {
+		return g, fmt.Errorf("the lane's brief %s: %w", lane.Brief, errCause(err))
+	}
+	context := []landreview.Part{{Name: "the lane", Text: about}, {Name: "the lane's brief", Text: string(brief)}}
+	add := func(name, receiptRel string) error {
+		if receiptRel == "" {
+			return nil
+		}
+		body, err := reportOf(p.root, root, p.runID, lane.ID, receiptRel)
+		if err != nil {
+			return err
+		}
+		context = append(context, landreview.Part{Name: name, Text: body})
+		return nil
+	}
+	if err := add("the implementer's report", lane.Receipt); err != nil {
+		return g, err
+	}
+	for _, prev := range lane.Validation {
+		if prev.Round < r.Round && prev.Fix != "" {
+			if err := add(fmt.Sprintf("round %d's fix report", prev.Round), prev.Fix); err != nil {
+				return g, err
+			}
+		}
+	}
+	return landreview.Given{Root: lane.Worktree, Base: base, Head: r.HeadSHA, Context: context,
+		Instructions: connectedInstructions(v.Role, strings.TrimSpace(prompt), scope.String())}, nil
+}
+
+// connectedInstructions is the role's instructions for a reviewer that has no
+// tools: its agent definition, how the material reads, the round's scope and
+// the verdict the loop records.
+func connectedInstructions(role, prompt, scope string) func(head, tok string) string {
+	return func(head, tok string) string {
+		var b strings.Builder
+		p := func(format string, a ...any) { fmt.Fprintf(&b, format, a...) }
+		p("# Review request\n\n## Your agent definition\n\n%s\n\n## The review\n\n", prompt)
+		p("You are a fresh %s: you did not implement this lane, and nothing its implementer wrote binds your judgement. ", role)
+		p("No one will answer a question about this request; what it does not settle, say so in your return. ")
+		p("In this review you have no tools: you run no command and read no file, whatever your definition says, and ")
+		p("everything the review reads is in this request. A file listed as not shown is therefore unread: a verdict passes ")
+		p("over one only by naming it and saying its kind fits its path and the lane, and otherwise it is a finding.\n\n")
+		p("%s%s", landreview.SectionsGuide(tok), landreview.MarkerGuide(tok))
+		p("%s", scope)
+		p("The head commit under review is %s.\n\n", head)
+		if role == RoleRuthless {
+			p("%s\n\n", findingSeverityLine)
+		}
+		p("Answer with your return, in your definition's shape. abcd writes its header lines, so write no line that ")
+		p("opens with `Reviewed head` or `Reviewer model`.\n")
+		p("%s\n", oneVerdictLine)
+		p("%s\n", namesTheHeadLine(reviewerVerdicts[role], head))
+		return b.String()
+	}
+}
+
+// answered judges a kept reply to the request for v, and files the verdict
+// where it is a review.
+func (p *placeCall) answered(out *ConnectedResult, v ValidatorRun, reply connectedReply) (*ConnectedResult, error) {
+	answer := strings.TrimSpace(reply.Answer)
+	reported := reply.Reported
+	tokens := "tokens not reported"
+	if u := reply.Usage; u != nil {
+		tokens = fmt.Sprintf("%d prompt, %d answer and %d reasoning tokens", u.PromptTokens, u.CompletionTokens, u.ReasoningTokens)
+	}
+	shown := "none"
+	if reported != "" {
+		shown = p.reason(reported)
+	}
+	facts := fmt.Sprintf("asked %s, reported %s; %s; %d spans masked", out.Model, shown, tokens, reply.Redacted)
+	body := fmt.Sprintf("Reviewed head: %s\n\n%s %s\nReviewer: connected provider %s\nModel asked: %s\nModel reported: %s\nTokens: %s\n"+
+		"Range: %s..%s\nRedacted spans: %d\nThe reviewer saw only what it was sent.\n\n%s\n",
+		reply.Head, ReviewerModelPrefix, shown, out.Provider, out.Model, shown, tokens, reply.Base, reply.Head, reply.Redacted, answer)
+
+	unusable := ""
+	switch {
+	case reply.Unfinished != "":
+		unusable = reply.Unfinished
+	case answer == "":
+		unusable = "the answer is empty"
+	case len(body) > maxReturnBytes:
+		unusable = fmt.Sprintf("the return is over the %d bytes one may hold", maxReturnBytes)
+	case reported == "":
+		unusable = "the provider reported no model, so who answered is not known"
+	case !modelWritten(reported) || !landing.SameModelName(out.Model, reported):
+		unusable = fmt.Sprintf("the provider answered with the model %s, which is not the model asked, %s", shown, out.Model)
+	case !differsFromAll(v.WriterModels, reported):
+		unusable = fmt.Sprintf("the model that answered, %s, counts as a model that wrote the change", shown)
+	default:
+		if _, err := parseVerdict(body, reviewerVerdicts[v.Role], reply.Head); err != nil {
+			unusable = "the answer states no verdict the loop can record: " + err.Error()
+		}
+	}
+	if unusable != "" {
+		return p.hold(out, p.reason(unusable), facts, body)
+	}
+	return p.file(out, reported, facts, []byte(body))
+}
+
+// hold keeps the answer that was no review, under a name and a first line that
+// say it is none, and leaves the place held.
+func (p *placeCall) hold(out *ConnectedResult, why, facts, body string) (*ConnectedResult, error) {
+	kept, keepErr := p.create("connected", ".unusable.md", []byte(landing.UnusableLabel+why+"\n\n"+body))
+	note := fmt.Sprintf("round %d: the connected review by %s (%s) is held, and nothing was taken as a verdict: %s; the reviewer saw only what it was sent",
+		p.at.round, out.Provider, facts, why)
+	if keepErr != nil {
+		why += "; the answer could not be kept: " + p.reason(keepErr.Error())
+		note += "; the answer could not be kept"
+	} else {
+		why += "; the answer is kept at " + kept
+		note += "; the answer is kept at " + kept
+	}
+	// A file set aside as the verdict was being filed, which the refused write
+	// did not record.
+	if p.aside != "" {
+		note += "; " + p.aside
+	}
+	marked, err := p.mark(ConnectedSent, func(c *ConnectedPlace) {
+		c.Status, c.Why, c.Kept = ConnectedHeld, why, kept
+	}, note)
+	if err != nil || !marked {
+		return nil, err
+	}
+	out.Status, out.Why = ConnectedHeld, why
+	return out, nil
+}
+
+// file writes the return and records its verdict as the validate stage's
+// verifier records a host's, in one write under the run's lock.
+func (p *placeCall) file(out *ConnectedResult, reported, facts string, body []byte) (*ConnectedResult, error) {
+	def, ok := p.steps.lookup(StageValidate)
+	if !ok || def.Verify == nil {
+		return nil, errors.New("the validate stage's verifier is not built in this abcd")
+	}
+	refused := ""
+	verdict := ""
+	filed := false
+	err := saveRun(p.root, p.runID, p.o, func(root *os.Root, st *State) (bool, error) {
+		refused, verdict, filed, p.aside = "", "", false, ""
+		li, vi, ok := p.at.find(st)
+		if !ok {
+			return false, nil
+		}
+		lane := st.Lanes[li]
+		v := ownValidator(&lane, vi)
+		if v.Connected.Status != ConnectedSent {
+			return false, nil
+		}
+		now := p.o.now()
+		rel, dir, err := moveAside(p.root, st, lane, p.at.ret, now, "before the connected review was filed")
+		if err != nil {
+			return false, err
+		}
+		if rel != "" {
+			p.aside = asideSentence(rel, dir)
+			st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: string(StageValidate), Note: p.aside})
+		}
+		if err := fsutil.EnsureRealDirAll(p.root, path.Dir(p.at.ret), dirPerm); err != nil {
+			return false, err
+		}
+		if err := fsutil.CreateExclusiveIn(root, filepath.ToSlash(p.at.ret), body, filePerm); err != nil {
+			return false, fmt.Errorf("writing %s: %w", p.at.ret, err)
+		}
+		aw := v.await()
+		route := &runner.RouteRecord{Asked: connectedRouteName, Ran: connectedRouteName, Model: reported}
+		c := Context{RepoRoot: p.root, RunDir: runRel(st.RunID), State: *st, Now: now, Await: &aw, Route: route, connectedReturn: body}
+		if err := def.Verify(c, &lane, p.at.ret); err != nil {
+			rf, ok := AsRefusal(err)
+			if !ok {
+				return false, errors.Join(err, root.Remove(p.at.ret))
+			}
+			refused = rf.Reason
+			return false, root.Remove(p.at.ret)
+		}
+		v = &lane.Validation[len(lane.Validation)-1].Validators[vi]
+		v.Route = route
+		place := *v.Connected
+		place.Status, place.Why = ConnectedFiled, ""
+		v.Connected = &place
+		verdict, filed = v.Verdict, true
+		note := fmt.Sprintf("round %d: the connected review by provider %s (%s) is filed at %s; the reviewer saw only what it was sent", p.at.round, out.Provider, facts, p.at.ret)
+		if n := validationNote(lane, p.at.ret); n != "" {
+			note += "; " + n
+		}
+		st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: string(StageValidate), Note: note})
+		lane.Refused = nil
+		st.Lanes[li] = lane
+		st.UpdatedAt = now
+		if renewed := renewReservation(p.root, st, now, nil); renewed != "" {
+			p.aside = joinNext(p.aside, renewed)
+		}
+		return true, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if refused != "" {
+		return p.hold(out, p.reason(refused), facts, string(body))
+	}
+	if !filed {
+		// The round moved on while the answer was on its way.
+		return nil, nil
+	}
+	out.Status, out.Why, out.Verdict = ConnectedFiled, "", verdict
+	return out, nil
+}

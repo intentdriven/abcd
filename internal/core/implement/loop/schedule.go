@@ -384,7 +384,7 @@ func laneWant(st State, i int) want {
 			if v.Verdict != "" {
 				continue
 			}
-			if !l.awaited(v.Return) {
+			if !l.awaited(v.Return) && !v.connectedModels() {
 				w.kind, w.role = wantAgent, v.Role
 				return w
 			}
