@@ -378,6 +378,7 @@ type sweep struct {
 	hooks *hooks
 	eyes  *eyes
 	laid  string
+	gc    *betweenRuns
 }
 
 // lay is a fresh copy of the state: the local tier, its files, links and
@@ -423,6 +424,8 @@ func (s sweep) lay(t *testing.T) string {
 // run lays the state out, writes to it as r says and asks the two questions.
 func (s sweep) run(t *testing.T, r sweptRun) (seen sweptSeen, wrong []string) {
 	t.Helper()
+	// The run may panic: nothing is collected until it ends.
+	defer s.gc.begin(t)()
 	root := s.lay(t)
 	before := tierFiles(t, root)
 	// asLaid is the state with the other program's save and nothing of the
@@ -654,6 +657,10 @@ func TestEveryStepWithAnotherProgramSaving(t *testing.T) {
 	// No run asserts that a byte reached the disk, and thousands of runs
 	// flushing theirs would take the package past its time limit.
 	t.Setenv(fsutil.SkipFlushEnv, "1")
+	// Held until the parallel subtests have ended. Some states are laid by a
+	// panic, and s.run collects between runs.
+	t.Cleanup(holdCollections())
+	gc := &betweenRuns{}
 	// No run asks git about the files, which are in no repository.
 	t.Cleanup(checklist.SwapGitForTest(func(string, ...string) (string, error) { return "", nil }))
 	states := sweepStates()
@@ -668,7 +675,7 @@ func TestEveryStepWithAnotherProgramSaving(t *testing.T) {
 	for _, what := range slices.Sorted(maps.Keys(states)) {
 		t.Run(what, func(t *testing.T) {
 			t.Parallel()
-			s := sweep{hooks: h, eyes: e, laid: laid[what]}
+			s := sweep{hooks: h, eyes: e, laid: laid[what], gc: gc}
 			runs, failed := 0, 0
 			var keys, first []string
 			do := func(r sweptRun) sweptSeen {
