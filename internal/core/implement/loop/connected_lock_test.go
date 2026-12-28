@@ -69,7 +69,7 @@ func (c *connectedRun) arrivesUnderALock() {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	_, err = connectedReview(context.Background(), c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route)
+	_, err = connectedPass(context.Background(), c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route)
 	if release == nil {
 		c.t.Fatal("nothing was sent")
 	}
@@ -241,7 +241,7 @@ func TestARefusalAfterTheAnswerArrivedSaysItIsKept(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = connectedReview(context.Background(), c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route)
+		_, err = connectedPass(context.Background(), c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route)
 		if release == nil {
 			t.Fatal("nothing was kept")
 		}
@@ -252,7 +252,7 @@ func TestARefusalAfterTheAnswerArrivedSaysItIsKept(t *testing.T) {
 		c := newConnectedRun(t, `["top"]`, "code", "")
 		c.arrivesUnderALock()
 		release := holdRunLock(t, c.repo.Root())
-		_, err := connectedReview(context.Background(), c.repo.Root(), c.id, StepResult{}, DefaultStages(), c.o, c.route)
+		_, err := connectedPass(context.Background(), c.repo.Root(), c.id, StepResult{}, DefaultStages(), c.o, c.route)
 		release()
 		wantKept(t, err)
 	})

@@ -115,7 +115,7 @@ const maxToggles = 3
 
 // maxRearms bounds how many times the watch arms again, at one pushed head, a
 // pull request the merge queue removed: a check that goes on failing is
-// handed back to a person rather than queued into it without end.
+// refused for a person rather than queued into it without end.
 const maxRearms = 3
 
 // entryUnmergeable is the MergeQueueEntryState of an entry the queue cannot
@@ -131,8 +131,8 @@ const entryUnmergeable = "UNMERGEABLE"
 const stuckGrace = requeueGrace
 
 // maxRequeues bounds the kept tries at taking one lane's stuck entry out of the
-// queue at one pushed head: an entry that goes on sticking is handed
-// back to a person rather than queued again without end.
+// queue at one pushed head: an entry that goes on sticking is refused
+// for a person rather than queued again without end.
 const maxRequeues = 3
 
 // The merge queue as a removal's actor names it: the forge's own application,
@@ -467,7 +467,7 @@ func watchEntry(c Context, lane *Lane, def string, v queueView) (*Outcome, strin
 	}
 	then := "dequeues it and queues it anew"
 	if mark.Tries >= maxRequeues {
-		then = "hands it back"
+		then = "stops for a person"
 	}
 	entry, now := bounded(e.ID, maxQueueReason), c.Now
 	if mark.Since == nil || mark.Entry != entry {
@@ -895,7 +895,7 @@ func rearmDropped(c Context, lane *Lane, def string, rule landing.MergeRule, v q
 // default branch's tip (askMergeGate, landing's gate decision): the merge
 // queue's method the ruleset mirror names at tip, or --merge where it names no
 // queue. tip "" is the tip as just fetched. It is "" when the tip or its mirror
-// cannot be read, so a hand-back that quotes it never names a method the loop
+// cannot be read, so a refusal that quotes it never names a method the loop
 // would not arm by.
 func tipArmMethod(c Context, lane Lane, def, tip string) string {
 	if tip == "" {

@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -380,6 +379,9 @@ func TestATipsFileTrackedUnderAnotherSpellingIsTheCheckouts(t *testing.T) {
 // it names, outlast the test. A held run is ended where it stands.
 func slowTips(t *testing.T) {
 	t.Helper()
+	// Registered first, so it is undone once the held run has ended and
+	// unwound: its Goexit unwinds as a panic does (collections_test.go).
+	t.Cleanup(holdCollections())
 	held := new(atomic.Int32)
 	release, gone := make(chan struct{}), make(chan struct{}, 16)
 	restore := scanner.SetDefaultAugmenter(func(string) scanner.Augmenter {
@@ -390,8 +392,7 @@ func slowTips(t *testing.T) {
 			held.Add(1)
 			select {
 			case <-release:
-				gone <- struct{}{}
-				runtime.Goexit()
+				endHeld(gone)
 			case <-time.After(slowRun):
 				held.Add(-1)
 			}
@@ -404,6 +405,7 @@ func slowTips(t *testing.T) {
 		for range held.Load() {
 			<-gone
 		}
+		awaitUnwound(t)
 	})
 }
 

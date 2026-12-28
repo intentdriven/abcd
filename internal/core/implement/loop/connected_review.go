@@ -38,7 +38,7 @@ import (
 //
 // The validate stage marks the place as that reviewer falls due, with the run's
 // ordinary class walk and writer check behind it, and hands it to nobody: no
-// await stands for it, so no host, runner or collection sees it. connectedReview
+// await stands for it, so no host, runner or collection sees it. connectedPass
 // then sends it, once. From the mark on, only that call fills the place: a
 // return handed in for it is refused, and a file standing at its path is set
 // aside unread. The reply is written to disk as it arrives, before any lock is
@@ -264,13 +264,13 @@ func openConnectedPlaces(st State) []connectedAt {
 	return out
 }
 
-// connectedReview follows a step: it sets aside whatever stands at a connected
+// connectedPass follows a step: it sets aside whatever stands at a connected
 // place's path, files a reply kept by a step that stopped before judging it, and
 // sends the first place waiting, filing the verdict where the answer is a
 // review. o.Connected is the setting in use, nil where there is
 // none. One request is sent in a call at most, and none while the step found
 // the run resting.
-func connectedReview(ctx context.Context, repoRoot, runID string, res StepResult, steps Stages, o Options, cr ConnectedRoute) (StepResult, error) {
+func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, steps Stages, o Options, cr ConnectedRoute) (StepResult, error) {
 	st, err := ReadState(repoRoot, runID)
 	if err != nil {
 		return res, err
@@ -330,7 +330,7 @@ func connectedReview(ctx context.Context, repoRoot, runID string, res StepResult
 }
 
 // ConnectedAfterStep is what follows `implement step`'s move, which came to
-// res, or to answer. A step that moved is followed by connectedReview. A step
+// res, or to answer. A step that moved is followed by connectedPass. A step
 // whose answer is a wait for a landing or an opening, or the refusal of a run
 // with a lane handed back, holds only what it names, so the connected review's
 // pass runs beside it: the step keeps its own answer, which then says what the
@@ -338,13 +338,13 @@ func connectedReview(ctx context.Context, repoRoot, runID string, res StepResult
 // nothing is sent.
 func ConnectedAfterStep(ctx context.Context, repoRoot, runID string, res StepResult, answer error, steps Stages, o Options, cr ConnectedRoute) (StepResult, error) {
 	if answer == nil {
-		return connectedReview(ctx, repoRoot, runID, res, steps, o, cr)
+		return connectedPass(ctx, repoRoot, runID, res, steps, o, cr)
 	}
 	rf, ok := AsRefusal(answer)
 	if !ok || !rf.connectedBeside {
 		return res, answer
 	}
-	beside, err := connectedReview(ctx, repoRoot, runID, StepResult{}, steps, o, cr)
+	beside, err := connectedPass(ctx, repoRoot, runID, StepResult{}, steps, o, cr)
 	said := beside.Next
 	if err != nil {
 		// What the pass's own refusal says it did, a kept answer among it, is

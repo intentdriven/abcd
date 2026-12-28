@@ -36,7 +36,39 @@ export GOFLAGS := $(strip $(filter-out -trimpath,$(GOFLAGS)) -trimpath)
 # (internal/core/implement, TestEnv). scripts/abcd.sh sets the same.
 export ABCD_TEST_HOME := /a-test-must-set-its-own-HOME
 
-.PHONY: build test vet clean preflight preflight-stages preflight-records precheck precheck-gates load-check lint-reviews lint-issues record-lint issue-drift docs-lint site-render smoke \
+# This repository asks the load gate to start its commands, the whole preflight
+# among them, under a write refusal for the person's listed settings files and
+# folders (internal/core/writewall; macOS only, nothing is protected elsewhere).
+# scripts/abcd.sh asks the same. The preflight proves it from inside its stages
+# (cmd/write-proof). The person's protect.off turns it off, with a receipt that
+# says so; `make preflight UNPROTECTED=1` turns it off for one run's stages and
+# wall tests, not for the audit runs beside its wait, and mints no receipt. A
+# full preflight started inside a sandbox the gate did not start,
+# whatever that sandbox refuses, fails at the real-wall tests below, since none
+# starts inside it; UNPROTECTED=1 and protect.off do not require those tests to
+# start one, so such a run goes on. So start `make preflight` outside one.
+# `implement load --wait -- make preflight` is outside one: that gate puts
+# nothing around a target that hands a gate --before-the-wall. A shell or
+# another program named in its place is wrapped, the preflight inside it too.
+export ABCD_PROTECT_RUNS := 1
+# Where the proof leaves its record for the receipt: one file per run, named
+# after the run's clock, so two runs never speak for each other.
+PROTECTION_RECORDS := .abcd/.work.local/preflight-protection
+# The tests against the real wall have a target of their own,
+# preflight-wall-tests, which the load gate runs before it puts the stages under
+# the wall. Each starts a sandbox, and macOS starts none inside another, so in
+# the stages they can only skip. Keep them ahead of the wall and in the turn the
+# run already holds, not behind a second wait. ABCD_REQUIRE_REAL_WALL=1 makes a
+# test that cannot start the wall fail instead of skipping, so that a run meant
+# to be protected does not pass with the wall untried. It is left unset where
+# ABCD_PROTECT_SKIPPED says the person left the run unprotected.
+ifeq ($(shell uname -s),Darwin)
+REAL_WALL_TESTS = ABCD_REQUIRE_REAL_WALL=$$(test -n "$$ABCD_PROTECT_SKIPPED" || echo 1) go test -count=1 -timeout 5m -run '^TestRealWall' ./internal/core/writewall ./internal/surface/cli
+else
+REAL_WALL_TESTS = @:
+endif
+
+.PHONY: build test vet clean preflight preflight-stages preflight-write-proof preflight-wall-tests preflight-records precheck precheck-gates load-check lint-reviews lint-issues record-lint issue-drift docs-lint site-render smoke \
 	evals-cold-reading check-attribution secrets-check vulncheck scaffold-sync scaffold-sync-check asking-sync asking-sync-check command-facts-sync command-facts-sync-check refusal-codes-sync refusal-codes-sync-check fmt fmt-check
 
 # Cross-compile every supported target to bin/abcd-<goos>-<arch>.
@@ -123,7 +155,8 @@ evals-cold-reading:
 # runs. `fmt` applies the same binary, so the remedy and the diagnosis can never
 # disagree, and `preflight` exports the same GOTOOLCHAIN to every Go step it
 # makes (see below), the load gate's `go run` first on the full rule, and runs
-# this gate first among its stages, straight after the load check.
+# this gate first of the gates among its stages, after the load check and the
+# write proof (preflight-write-proof).
 #
 # It REFUSES rather than falling back when the toolchain cannot be resolved
 # (offline, or the fetch declined). A fallback would print a filename judged by
@@ -396,7 +429,8 @@ ifneq ($(PREFLIGHT_RECORDS_ONLY),yes)
 # receipt the last step mints, below). It runs precheck's audit tests through
 # the narrow gate beside its wait (below), waits at the load gate as one whole
 # run, then runs its stages (preflight-stages): the load check first (a
-# warning, never a failure: load-check), then the format gate (fmt-check), the
+# warning, never a failure: load-check), then the write proof
+# (preflight-write-proof), then the format gate (fmt-check), the
 # six lint gates
 # (lint-reviews, lint-issues, record-lint, issue-drift,
 # docs-lint, and check-attribution over the branch's commits), the two scans
@@ -449,7 +483,8 @@ ifneq ($(PREFLIGHT_RECORDS_ONLY),yes)
 # It gives up after twelve hours, failing the preflight and naming what it
 # still waited on, and on a CI runner it opens at once. Wrapping `make
 # preflight` in the command form as well is harmless: the inner waiter is part
-# of the outer one's turn and opens at once. How many preflights may run at
+# of the outer one's turn and opens at once, and the outer one puts no write
+# protection around it (above). How many preflights may run at
 # once is the person's own machine setting, never the checkout's:
 # load.preflights in ~/.abcd.noindex/config.json, or ABCD_LOAD_PREFLIGHTS in
 # the environment for a trial, one by default and four at most
@@ -521,8 +556,8 @@ ifneq ($(PREFLIGHT_RECORDS_ONLY),yes)
 # long, runs no merge check; abcd land checks every branch before its push.
 preflight:
 	@go run ./cmd/merge-check
-	go run ./cmd/precheck-audits -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' -- go run ./cmd/abcd implement load --wait --timeout 12h --preflight-state='$(PREFLIGHT_BEGAN)' -- $(PREFLIGHT_STAGES_MAKE)
-	@scripts/preflight-receipt.sh mint "$(PREFLIGHT_BEGAN)"
+	go run ./cmd/precheck-audits -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' -- go run ./cmd/abcd implement load --wait --timeout 12h --preflight-state='$(PREFLIGHT_BEGAN)'$(if $(UNPROTECTED), --unprotected) --before-the-wall=preflight-wall-tests -- $(PREFLIGHT_STAGES_MAKE)
+	@scripts/preflight-receipt.sh mint "$(PREFLIGHT_BEGAN)" proof "$${ABCD_PREFLIGHT_CLOCK##*/}"
 
 # Both test stages run through cmd/check-tests (internal/testreuse,
 # itd-2611011325421304), which replays what Go's test cache holds for unchanged
@@ -552,10 +587,20 @@ preflight:
 # `make preflight PREFLIGHT_FRESH=1` reuses nothing, for a person who wants that: it
 # takes the full rule whatever the change, a records-only one included, and the
 # receipt says `tests cut`. No cut requires it; the hosted release run reuses nothing.
+# Nothing in go test's cache key says whether a test ran under the write
+# protection, so a run whose proof recorded `proven` or `partial` reads that
+# record (-protection-record) and keeps its test stages' reused results apart from
+# those of a run recorded otherwise: in its first such preflight those stages
+# take over nothing an unprotected run passed. The record says which of the two,
+# not which list applied, and the audit runs beside the wait are not kept apart.
+#
 # The results to be reused run under one fixed -timeout, the larger of the two the
 # budget below takes, because go test's cache key holds the timeout and a result must
 # not stop being reusable when the load crosses the line.
-CHECK_TESTS_FLAGS = -cached-timeout 1h20m -budget 40m$(if $(PREFLIGHT_FRESH), -fresh,)
+#
+# make ends a variable's value at a `#`, so the clock's name is taken here with
+# basename, not with the shell's `##` that a recipe line may hold.
+CHECK_TESTS_FLAGS = -cached-timeout 1h20m -budget 40m$(if $(PREFLIGHT_FRESH), -fresh,) -protection-record "$${ABCD_PREFLIGHT_CLOCK:+$(PROTECTION_RECORDS)/$$(basename "$$ABCD_PREFLIGHT_CLOCK")}"
 
 # The flags of CI's "Test (plain-only guards)" step: the -run naming the tests
 # that assert only without the race detector, and the packages that hold them.
@@ -578,16 +623,46 @@ PLAIN_ONLY_GUARDS = $(or $(shell sed -n "s/^ *run: go test -count=1 \(-run '^(.*
 # bounds a preflight by (TestGateTimeoutOutlastsTheWholeRunWait).
 PREFLIGHT_STAGES_MAKE = $(MAKE) --no-print-directory preflight-stages
 
+# The gate starts this one itself, outside the wall (--before-the-wall).
+preflight-wall-tests:
+	$(REAL_WALL_TESTS)
+
+# The proof that the run cannot write the listed files (cmd/write-proof). It is
+# the stages' first step after the load check, before any other prerequisite of
+# theirs. preflight-wall-tests, outside any protection, is done by then. The
+# audit runs started beside the wait, each under its own gate's protection, are
+# not held to that: some may still be waiting or running. Run without a clock,
+# as `make preflight-stages` typed by hand is, the proof keeps no record. That
+# run on macOS has no gate around it, so the proof finds that a write gets
+# through and fails. A make stopped by that failure goes no further. One told to
+# keep going (-k) runs the other prerequisites all the same, smoke and
+# evals-cold-reading starting tests under no gate, and one told to ignore errors
+# (-i) runs the recipe too. With the person's protect.off, or on another system,
+# the stages go on. Keeping going matters inside the gate as well: under
+# `make -k preflight` with a failing proof, the smoke and evals-cold-reading
+# prerequisites go ahead and test, under the protection just found wanting. The
+# recipe of preflight-stages, its unit and race runs included, does not start,
+# and the run fails with no receipt.
+preflight-write-proof:
+	go run ./cmd/write-proof -record "$${ABCD_PREFLIGHT_CLOCK:+$(PROTECTION_RECORDS)/$$(basename "$$ABCD_PREFLIGHT_CLOCK")}"
+
 # preflight's stages: its gates as prerequisites, then build, vet and the two
 # test stages. It is `preflight`'s command, run inside the turn the load gate
 # gave the whole run, so it waits at no first gate of its own: a second waiter
 # inside a held turn waited out its two hours behind a run queued meanwhile,
 # each shut by the other (TestPreflightStagesHaveNoGateOfTheirOwn). Run alone it
-# is ungated and mints no receipt; run `make preflight`. The variables exported
-# for `preflight` below reach it through the environment. It is the full
-# rule's alone: the records-only rule below waits at no whole-run gate (its
-# tests wait at the narrow gate) and runs preflight-records, whose gates
-# TestPreflightRecordsRuleRunsPrechecksTests holds to these.
+# is ungated and mints no receipt, and on macOS it fails at the proof
+# (preflight-write-proof, above, which says what make may still run then).
+# UNPROTECTED=1 does not change that: only `preflight` reads it. Run `make
+# preflight`, or, for these stages under protection and with no receipt,
+# `scripts/abcd.sh implement load --wait -- make preflight-stages`. The variables
+# exported for `preflight` alone below reach these stages through the environment
+# of the make its gate starts. That command sets none of them: its Go steps run
+# on whatever go is on PATH, and each of the three longest packages runs as one
+# test process. This rule is the full rule's alone: the records-only rule below
+# waits at no whole-run gate (its tests wait at the narrow gate) and runs
+# preflight-records, whose gates TestPreflightRecordsRuleRunsPrechecksTests holds
+# to these.
 #
 # A run whose checkout's HEAD moved, or whose tree went dirty, since it began
 # can mint no receipt (scripts/preflight-receipt.sh), so it stops before its
@@ -595,11 +670,18 @@ PREFLIGHT_STAGES_MAKE = $(MAKE) --no-print-directory preflight-stages
 # (iss-2612050806308979): the `still` lines before the build and before the
 # unit stage compare the checkout with the state `make preflight` recorded
 # (ABCD_PREFLIGHT_BEGAN, exported below), and the race gate gives up on the
-# same comparison at every look (--preflight-state). Run alone, with no state
-# recorded, the stages check nothing. The race stage takes its -p from
+# same comparison at every look (--preflight-state). Where no state was
+# recorded, those lines compare nothing. The race stage takes its -p from
 # `test-parallelism -race`, which above one race run at a time
 # (load.race_runs) divides the cores among the live race runs.
-preflight-stages: load-check fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render smoke evals-cold-reading
+#
+# The prerequisites run in the order written, the proof ahead of every one that
+# runs a test. A make told to run jobs at once (-j, MAKEFLAGS) would start them
+# together, so the stages' make is held to one at a time.
+ifneq ($(filter preflight-stages,$(MAKECMDGOALS)),)
+.NOTPARALLEL:
+endif
+preflight-stages: load-check preflight-write-proof fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render smoke evals-cold-reading
 	@scripts/preflight-receipt.sh still "$$ABCD_PREFLIGHT_BEGAN"
 	go build ./...
 	go vet ./...
@@ -757,13 +839,14 @@ preflight: export ABCD_LOAD_CHECKED := preflight
 
 # The run's clock, named above, reaches the gate's command and every stage
 # through the environment, and no test (internal/testreuse strips it from every
-# go test line it runs). The stages' make, run by the load gate once it opens,
-# notes the gate's wait as it reads this Makefile, before its first stage: the
-# time from the run's start to then went on the gate's compile, its queue and
-# its settling, not on checking. The race gate's wait is marked and noted around
+# go test line it runs). The first make the load gate starts once it opens, the
+# wall tests' and then the stages', notes the gate's wait as it reads this
+# Makefile: the time from the run's start to then went on the gate's compile,
+# its queue and its settling, not on checking. The wall tests run after the
+# note, so their time counts as checking. The race gate's wait is marked and noted around
 # it in preflight-stages, and each test stage notes its own (cmd/check-tests).
 preflight: export ABCD_PREFLIGHT_CLOCK := $(PREFLIGHT_CLOCK)
-ifneq ($(filter preflight-stages,$(MAKECMDGOALS)),)
+ifneq ($(filter preflight-wall-tests preflight-stages,$(MAKECMDGOALS)),)
 PREFLIGHT_GATE_OPENED := $(shell scripts/preflight-receipt.sh clock opened)
 endif
 
@@ -809,7 +892,8 @@ preflight precheck: export ABCD_TEST_PART :=
 # gate (its tests wait at the narrow gate, after its gates): its first Go step
 # is the load check's, whose failure is ignored, so offline its
 # `fmt-check` refuses first. Once the release is cached, `fmt-check` runs first
-# among the stages, straight after the load check, and its resolver
+# of the gates among the stages, after the load check and the write proof, and its
+# resolver
 # (scripts/pinned-toolchain.sh) refuses, naming the skew, whenever the release
 # cannot be resolved, before any other gate runs on it.
 preflight: export GOTOOLCHAIN := go$(GO_TOOLCHAIN_VERSION)

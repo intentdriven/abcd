@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -38,8 +37,7 @@ func (s slowScan) Scan(string, string) []scanner.Finding {
 	select {
 	case <-s.release:
 		// The test is over: end this goroutine where it stands.
-		s.gone <- struct{}{}
-		runtime.Goexit()
+		endHeld(s.gone)
 	case <-time.After(slowRun):
 		s.held.Add(-1)
 	}
@@ -52,6 +50,9 @@ const slowRun = 20 * time.Second
 
 func slowFrom(t *testing.T, nth int32) {
 	t.Helper()
+	// Registered first, so it is undone once the held runs have ended and
+	// unwound: their Goexit unwinds as a panic does (collections_test.go).
+	t.Cleanup(holdCollections())
 	s := slowScan{nth: nth, runs: new(atomic.Int32), held: new(atomic.Int32),
 		release: make(chan struct{}), gone: make(chan struct{}, 16)}
 	restore := scanner.SetDefaultAugmenter(func(string) scanner.Augmenter { return s })
@@ -63,6 +64,7 @@ func slowFrom(t *testing.T, nth int32) {
 		for range s.held.Load() {
 			<-s.gone
 		}
+		awaitUnwound(t)
 	})
 }
 

@@ -10,11 +10,13 @@ import (
 )
 
 // The release workflow's half of the pinned plugin archive
-// (adr-2609231048308186; the 2026-09-23 rulings E1 and E3). The ship pins the
-// release archive's address and digest in the committed catalog; release.yml
-// must re-render the archive from the tagged commit, refuse unless the digest
-// matches, and publish exactly that archive — checksummed, attested and
-// uploaded with the binaries — with release notes that state the harness floor.
+// (adr-2609231048308186; the 2026-09-23 rulings E1 and E3). `abcd launch pin`
+// names a published release's archive, by address and digest, in the committed
+// catalog; release.yml must re-render the archive from the tagged commit, refuse
+// unless the committed pin names the previous release's archive or exactly this
+// one (launch.VerifyReleasePin), and publish exactly that render — checksummed,
+// attested and uploaded with the binaries — with release notes that state the
+// harness floor.
 //
 // It reads the COMMITTED workflow; TestSelfScaffoldParity already binds that to
 // the template, so one assertion covers both.
@@ -144,12 +146,12 @@ func TestNoWorkflowCarriesTheRepositoryCheckInShell(t *testing.T) {
 }
 
 // TestAbcdDeclaresTheArchiveItsWorkflowsPublish is the lockstep between the
-// ship's pin and the workflows that make it resolve. The ship pins the catalog
-// only on the version-location contract's "publishes_plugin_archive": true, and
-// only the Abcd rendering's workflows upload the archive: abcd declares it, and
-// the bare rendering — what a managed repository scaffolds — uploads none, so a
-// managed repository that copied the declaration would pin an asset nothing
-// publishes.
+// catalog pin and the workflows that make it resolve. The ship renders the
+// archive, and `abcd launch pin` moves the catalog to it, only on the
+// version-location contract's "publishes_plugin_archive": true, and only the
+// Abcd rendering's workflows upload the archive: abcd declares it, and the bare
+// rendering — what a managed repository scaffolds — uploads none, so a managed
+// repository that copied the declaration would pin an asset nothing publishes.
 func TestAbcdDeclaresTheArchiveItsWorkflowsPublish(t *testing.T) {
 	declared, err := launch.DeclaresPluginArchive(repoRoot(t))
 	if err != nil {

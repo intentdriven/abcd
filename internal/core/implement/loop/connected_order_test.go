@@ -48,7 +48,7 @@ func TestAChangeIsScreenedBeforeTheReviewWaits(t *testing.T) {
 				t.Fatal(err)
 			}
 			tc.after(t, c)
-			if _, err := connectedReview(context.Background(), c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route); err != nil {
+			if _, err := connectedPass(context.Background(), c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route); err != nil {
 				t.Fatal(err)
 			}
 			p := c.place(RoleRuthless, 0).Connected

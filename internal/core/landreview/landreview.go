@@ -7,8 +7,10 @@
 // own header, and a block the person did not declare on their own machine is
 // refused when the configuration is read. Everything that leaves the machine
 // first passes the ledger's scanner (capture.TextRedactor), its augmenter
-// honouring no exemption written in what it reads. It never prints and never
-// knows a transport; the front door formats a Refusal.
+// honouring no exemption written in what it reads. A text that holds what
+// looks like part of a private key stops the run: a private-key finding, or one
+// of the rules scanner.KeyMaterialLine states. It never prints and never knows a
+// transport; the front door formats a Refusal.
 package landreview
 
 import (
@@ -314,7 +316,7 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 			return s, unclear(err)
 		}
 		if s.Key > 0 {
-			return s, atHome(refuse(1, "the scanner finds a private key at line %d of %s, and a branch holding one goes to no provider; "+
+			return s, atHome(refuse(1, "the scanner finds what looks like part of a private key at line %d of %s, and a branch holding that goes to no provider; "+
 				"nothing was sent, and the line is not quoted here; have the branch read by a reviewer that runs locally", s.Key, name()))
 		}
 		if err := found.note(s, name); err != nil {

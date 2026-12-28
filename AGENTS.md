@@ -357,8 +357,8 @@ with `*CONCURRENCY` to force it).
   `-run` on the changed tests in `claim`, `implement/loop` and `surface/cli`.
   A command cut off has failed.
 - **Preflight judges with CI's toolchain.** `make fmt-check`, the format gate
-  CI's check job runs, is preflight's first gate, straight after the load
-  check. It resolves gofmt from the toolchain `go.mod` declares rather than from
+  CI's check job runs, is preflight's first gate, after the load check and, on
+  the full rule, the write proof (`preflight-write-proof`). It resolves gofmt from the toolchain `go.mod` declares rather than from
   PATH, because gofmt's rules move between releases and a bare `gofmt` on a
   newer machine names files CI considers correctly formatted
   (iss-2609081953452204); `make fmt` rewrites what it names, with that same

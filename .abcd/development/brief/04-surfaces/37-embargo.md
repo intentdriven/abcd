@@ -52,6 +52,12 @@ writing nothing, when its HEAD is on a branch, its index tracks a record the
 state names, it resolves inside the checkout, or its state file is not this
 account's alone. `abcd peers` skips the store, counting it without its path.
 
+On macOS, a test run the load gate puts under its write protection
+([`27-implement.md`](27-implement.md)) is refused writing into each store that
+is there when the gate builds its list, since git keeps no second copy of what a
+store holds. A run outside that protection is not refused, nor is one into a
+store first made after the list was built.
+
 ## What each sub-verb does
 
 - **intake** lists the advisories GitHub holds in triage and draft through the

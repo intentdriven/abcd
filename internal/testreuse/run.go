@@ -52,6 +52,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/tools"
+	"github.com/intentdriven/abcd/internal/core/writewall"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
@@ -79,6 +80,14 @@ type Config struct {
 	// values with the load, so a fixed one keeps a result reusable however busy
 	// the machine is. Empty keeps the stage's.
 	CachedTimeout string
+	// ProofRecord is the run's record of the write proof (writewall.ProofRun),
+	// absolute or under the worktree, "" for none. Go's test cache holds nothing
+	// of whether a test ran under a write refusal, so a run the record calls
+	// proven, or partly so, keeps its reused results under a -timeout of its own
+	// and takes over no pass of a run recorded otherwise. The record says nothing
+	// of which paths were listed: a pass made under a shorter list is taken over,
+	// and, running no test, writes nothing.
+	ProofRecord string
 	// LockWait bounds the wait for another check on this directory.
 	LockWait time.Duration
 	// Uid is the account that must own the check directory.
@@ -94,6 +103,8 @@ type Config struct {
 	Clock string
 
 	clock *stageClock
+	// protection is what ProofRecord holds for the commit under test.
+	protection string
 }
 
 // goTestArgs is a recipe's go test command, read closely: a flag the check does
@@ -172,6 +183,7 @@ func Run(ctx context.Context, cfg Config) int {
 	}
 	cfg.Worktree = worktree
 	head, tree := headAndTree(ctx, worktree)
+	cfg.protection = protectionRecorded(cfg.ProofRecord, worktree, head)
 	if why := treeNotCommit(ctx, worktree); why != "" {
 		// The tests read the edits, so the report vouches for no commit's tree.
 		return runFresh(ctx, cfg, g, modeDirty, why, head, "")
@@ -273,6 +285,46 @@ func Run(ctx context.Context, cfg Config) int {
 	r := lineRunner{ctx: ctx, cfg: cfg, tally: &tally}
 	failed = runRerunLines(r, g, plan, cfg) || failed
 	return finish(cfg, g, &tally, modeReuse, "", head, tree, &plan, failed)
+}
+
+// protectionRecorded is writewall.Recorded of record, read under worktree where
+// it is relative.
+func protectionRecorded(record, worktree, head string) string {
+	if record == "" {
+		return ""
+	}
+	if !filepath.IsAbs(record) {
+		record = filepath.Join(worktree, record)
+	}
+	return writewall.Recorded(record, head)
+}
+
+// protectionMark sets apart, in go test's cache key, the results of a run by
+// what its proof recorded: the key holds -timeout, and a second or two more on
+// the limit changes nothing else about a run.
+var protectionMark = map[string]time.Duration{
+	writewall.RecordProven:  time.Second,
+	writewall.RecordPartial: 2 * time.Second,
+}
+
+// keyedTimeout is timeout, the -timeout of a line whose results are reused, as a
+// run with this protection spells it.
+func keyedTimeout(timeout, protection string) string {
+	mark := protectionMark[protection]
+	if mark == 0 {
+		return timeout
+	}
+	if timeout == "" {
+		timeout = "10m" // go test's own
+	}
+	d, err := time.ParseDuration(timeout)
+	if err != nil {
+		return timeout // go test refuses it, and nothing runs
+	}
+	if d <= 0 {
+		d = 1000 * time.Hour // no limit, said as one no run reaches
+	}
+	return (d + mark).String()
 }
 
 // lockSlice is how long one try at the lock lasts, so a wait of hours still hears a
@@ -489,6 +541,7 @@ func runReused(r lineRunner, g goTestArgs, plan Plan, tree string, env []string,
 	if cachedTimeout == "" {
 		cachedTimeout = g.timeout
 	}
+	cachedTimeout = keyedTimeout(cachedTimeout, cfg.protection)
 	failed := false
 	if len(plan.Cached) > 0 {
 		failed = r.run(goLine{dir: tree, env: env, args: append(g.flags(cachedTimeout), plan.Cached...)}) || failed

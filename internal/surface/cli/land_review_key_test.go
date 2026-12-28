@@ -52,7 +52,7 @@ func TestLandReviewSendsNothingWhereAPrivateKeyIsReported(t *testing.T) {
 			dir, _ := landWorld(t)
 			c.arrange(t, dir)
 			f, code, stdout, stderr := reviewParts(t, dir)
-			want := "private key at line " + strconv.Itoa(c.line) + " of " + c.of
+			want := "what looks like part of a private key at line " + strconv.Itoa(c.line) + " of " + c.of
 			if code != 1 || f.calls.Load() != 0 {
 				t.Fatalf("exit %d, %d call(s), stderr %q", code, f.calls.Load(), stderr)
 			}

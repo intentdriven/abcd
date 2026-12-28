@@ -116,6 +116,7 @@ live proof after step 7 is the person's.
      answer back is turned away and told why, and a file put where the verdict is
      expected leaves the stand-in's answer the one filed; both hold after a step cut
      short before it judged the reply.
+   - landed: 798d1176a512, b3f0e4f4dab2, a1bd82349690, 427aabf8f5eb, ec51838d6a07, 12268583e07b, e33dbe594409, 32a09425bf7a, f6d14820bbac, 8c50eab61b49, 05fd4cc3f466, 66fe5f20a0bc, 1bea6c07fd40, 2db34aeee818, 0daaa947aa78
 
 2. What is sent fits, and what must not go stays
    - needs: 1
@@ -134,6 +135,7 @@ live proof after step 7 is the person's.
      secret-named and not text goes to the host; a file that cannot
      travel as text, a change the model helped write and a change too large even in
      parts are held with nothing sent (dcn-2612280908229848).
+   - landed: 3bde985baea6, 2c08a354d819, 40c0cb791015, a59188cc97da, 74194a7cf01a, 66fa0b5b551a, dce2b6a1160e, 87232cf83676, c294ecc5549f, 79124b2b4a34, 36069c817465, bc293028a52e, 78d0f0ffb502, 5ed9ea50f6c4, 7bbd3467b00d, 1bea6c07fd40, 2db34aeee818, 0a212330b630
 
 3. The money is set aside before the request and settled after it
    - needs: 1

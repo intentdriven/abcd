@@ -536,7 +536,7 @@ func TestACallThatEndsBeforeARequestArrivesIsChargedAsTheLedgerSays(t *testing.T
 			if err != nil {
 				t.Fatal(err)
 			}
-			res, err = connectedReview(ctx, c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route)
+			res, err = connectedPass(ctx, c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -571,7 +571,7 @@ func TestACallThatEndsBeforeARequestArrivesIsChargedAsTheLedgerSays(t *testing.T
 			}
 			// A pass that may not send gives the same advice.
 			resting := time.Now().Add(time.Hour)
-			later, err := connectedReview(context.Background(), c.repo.Root(), c.id, StepResult{NextEligibleAt: &resting}, DefaultStages(), c.o, c.route)
+			later, err := connectedPass(context.Background(), c.repo.Root(), c.id, StepResult{NextEligibleAt: &resting}, DefaultStages(), c.o, c.route)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -678,7 +678,7 @@ func TestAStepStoppedWhileItWaitsForALockSendsNothing(t *testing.T) {
 			old := connectedAfterSetAside
 			t.Cleanup(func() { connectedAfterSetAside = old })
 			hold(c, cancel)
-			if _, err := connectedReview(ctx, c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route); err != nil {
+			if _, err := connectedPass(ctx, c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route); err != nil {
 				t.Fatal(err)
 			}
 			connectedAfterSetAside = old

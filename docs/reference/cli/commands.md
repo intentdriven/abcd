@@ -4545,12 +4545,14 @@ code still shows it; with --json that line is the last on stderr.
 **Flags:**
 
 ```
+      --before-the-wall target           with --wait and a command, first run make on this target outside the write protection, in the same place at the gate; the command runs only if it passes
       --narrow[=true|false]              with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs
       --narrow-sequence string           with --narrow, and refused without it, one caller's token of 16 to 64 lowercase hex characters for a sequence of runs taken one at a time: the hold the run before took under the same token does not shut this one, and the runs stand aside for overdue whole runs for 5m0s in all; the load, memory and the narrow limit still decide each
       --preflight-state make preflight   with --wait or --race-gate, the state make preflight recorded as it began ("<HEAD> clean"): a preflight's waiter gives up its place, exiting 1, once its checkout's HEAD moves or its tree stops matching it
       --race-gate[=true|false]           wait at the race gate, before a race stage, instead of the first gate: open at once at one preflight at a time unless the disk is below the floor or memory pressure is at or above its floor, and above that shut by another go test -race run, a race waiter ahead, the load, memory pressure and the race gate's hold
       --site string                      where the check runs: preflight | eval-harness
       --timeout duration                 with --wait or --race-gate, give up after this long and exit 1; at the race gate only time the race queue ahead is not progressing counts, up to 6 times this in all (default 6h0m0s)
+      --unprotected[=true|false]         with --wait and a command, put no write protection of this gate's around it, and say so; a preflight's stages run as the command mint no receipt, while a gate the command starts itself protects and mints by its own flags
       --wait[=true|false]                wait at the first gate until the load, memory pressure, your account's hold and other go test -race runs, make preflights and waiters (any account) let it open, then run the command after -- if given; refuses while the disk is below its floor (the long help has the full rule)
 ```
 
@@ -5270,9 +5272,16 @@ or host nothing changes, and abcd never starts, installs or configures the oracl
 
 oracle.connected_review (in ~/.abcd.noindex/config.json alone: role, place, provider, model,
 wait) gives one reviewer's place to a connected model, which the step sends the review to
-itself; its verdict comes from that call and nothing else, and the result's connected says
-what came of it. It is not yet in use: no provider is admitted, so the step says so and the
-host's reviewer takes the place.
+itself. A repository's value is skipped with a notice, and a value of the person's that
+cannot be read refuses the step, naming the file and the key. It is not yet in use: no
+provider is admitted, a Vertex block's included, so the step says so and the host's
+reviewer takes the place. A place marked as the connected model's takes its verdict from
+that call and nothing else, and the result's connected says what came of it: filed;
+waiting, with nothing sent, so that a later step sends once the cause is gone; sent, with
+no answer recorded; held, after a request that brought back no usable review or for a
+cause in the change, which no ordinary step sends again (--discard ends the lane); or
+host, where a rule keeps the change from being sent or the setting does not name the
+place, and the next step hands it to the host's reviewer.
 
 The run's window clock: once the run's working window has elapsed, the call starts
 nothing, writes next_eligible_at (now plus the run's pause) and exits 0 naming it; an
@@ -6650,10 +6659,12 @@ A file that changed while the diff shows none of its lines goes whole.
 Before anything leaves the machine the secret scanner abcd capture uses reads each touched file as
 it now stands, and as it stood before wherever the diff quotes any of it, with the commit messages,
 the diff and the request. A private key is never masked and sent:
-where the scanner finds one anywhere in those, the command exits 1 without calling the provider, and
-an opening marker written on its own in prose or code counts as one. The message says where to look
-and quotes nothing found there; such a branch needs a reviewer that runs locally. With no
-key found, what the scanner reports in the request is masked where it stands.
+where any of those holds what looks like part of one, in the clear or encoded, the command exits 1
+without calling the provider. The message gives the line and the text and quotes nothing found
+there; such a branch needs a reviewer that runs locally. The check errs on the side of refusing: a
+marker merely mentioned, a change in or next to a certificate block, or a file of encoded values
+one to a line, such as a signed attestation, can each do it. With no such text found, what the
+scanner reports in the request is masked where it stands.
 Where the repository arms gitleaks, it honours no gitleaks:allow comment here, and one that cannot
 run so ends the run. A reported value (8 characters or more) still standing after masking ends the
 run, exit 1, as do a scan setting on disk (.abcd/config/pii.json or .abcd/config/gitleaks.json,
@@ -6861,14 +6872,17 @@ Render the release's plugin archive: Writes the archive into --out; refuses a di
 
 **Usage:** `abcd launch archive --out <dir> [--tag <vX.Y.Z>] [--verify] [--repository <owner/name>] [flags]`
 
-Render the release's plugin archive into --out and, with --verify, prove the
-committed catalog pins it (exit 1 on a mismatch).
+Render the release's plugin archive into --out and, with --verify, judge the
+committed catalog pin as the release gate does (exit 1 on a refusal). The pin
+passes when it names the previous release's archive of this repository, or
+this archive at its address and digest.
 
-With --verify the pin judges the working tree: a payload file that differs
-from the commit changes the archive's digest, and the pin refuses it. Without
---verify nothing else judges the tree, so an uncommitted change, tracked or
-untracked and outside the local tier, refuses the render (exit 2) and nothing
-is written to --out.
+With --verify no dirty-tree gate runs. A pin naming this release refuses a
+payload file that differs from the commit, since the digest changes; a pin
+naming the previous release's archive is not held to this render's digest and
+passes it, so check from a clean checkout. Without --verify, an uncommitted
+change, tracked or untracked and outside the local tier, refuses the render
+(exit 2) and nothing is written to --out.
 
 **Flags:**
 
@@ -6876,7 +6890,7 @@ is written to --out.
       --out string            existing directory to write <plugin>-plugin-v<version>.zip into
       --repository string     refuse (exit 1) unless the archive's address is this GitHub owner/name's release download for the tag
       --tag string            refuse unless the newest dated CHANGELOG version is this tag
-      --verify[=true|false]   refuse (exit 1) unless the committed catalog pins this archive's address and digest; without it, a tree with an uncommitted change refuses (exit 2)
+      --verify[=true|false]   refuse (exit 1) unless the committed pin names the previous release's archive or this one at its digest; without it, a tree with an uncommitted change refuses (exit 2)
 ```
 
 **Example:**
@@ -7096,6 +7110,11 @@ waive that refusal.
 None of these comparisons looks inside a checked-out submodule, so uncommitted content
 inside one does not make the tree dirty and no program the submodule's own
 configuration names runs; a submodule moved to a different commit still does.
+
+Where the environment asks for the write protection (ABCD_PROTECT_RUNS=1, which a repository's
+own scripts set) and the person's own protect.off is set, on a system abcd can protect (macOS),
+every form of the verb is refused before anything is read or written (exit 2): a release is not
+cut from a computer whose test runs are not protected. No repository is read for the request.
 
 With --changelog-json, --dry-run is a practice run: the composed changelog is judged against
 the cut exactly as the real ingest judges it, the pre-flight gates run when the ship renders a

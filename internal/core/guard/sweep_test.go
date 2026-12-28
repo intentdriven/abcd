@@ -131,8 +131,16 @@ import (
 // is. Make puts its own path there before anything runs the line. Measured
 // before and after: 8,558 inputs and 79 block, then 8,559 inputs and 80 block,
 // with 17 warn each time.
+//
+// Blocks raised to 82 when the preflight recipes took on the write protection
+// (iss-2612240110361325). One recipe line is $(REAL_WALL_TESTS) alone, and the
+// line that starts the preflight holds $(if $(UNPROTECTED), --unprotected).
+// Read as shell, each is a command whose program is a substitution's output
+// and blocks as program-name-unknown, the way $(MAKE) already does. Make
+// expands both before a shell sees them. Measured on this tree: 9,684 inputs,
+// 82 block and 17 warn.
 const (
-	maxSweepBlocks = 80
+	maxSweepBlocks = 82
 	maxSweepWarns  = 17
 )
 
