@@ -16,7 +16,8 @@ name: release
 # on the public flip): detect -> verify and the macOS suite -> tag -> build ->
 # publish. The macOS suite runs beside verify, on the same commit, and every job
 # that tags or publishes needs its macos-gate job, so a macOS failure, or a shard
-# that never got a runner, stops the release with nothing tagged.
+# that could not run and that no passed run of the same commit stands in for,
+# stops the release with nothing tagged.
 # Nothing is pushed to any branch. Every job checks out a resolved commit SHA,
 # fixed for the whole run — never the tag NAME (which could be re-pointed
 # between jobs to swap unverified code into the build) and never a moved-on
@@ -356,22 +357,82 @@ jobs:
             --require-gate iss35-brief-surface-crosscheck
           echo "content_sha=$content" >> "$GITHUB_OUTPUT"
 
-  # Each release cut runs its own macOS suite on the commit it is about to tag,
-  # whatever the nightly run said (dcn-2611042202509334): the merge queue tests on
-  # Linux, so nothing else tests this commit on macOS before it ships. It runs beside
-  # verify, on what macos-suite.yml defines and cmd/ci-shard assigns, under the same
-  # per-shard ceiling as the nightly suite, and with no write scope and no secret.
-  # One job per shard rather than a matrix, because a matrix's result is one word for
-  # all its legs: this way macos-gate can say which shard stopped the release without
-  # asking the forge for the run's jobs, so it holds no scope at all. It also leaves
-  # a shard that fails no way to cancel the others, so a re-run repeats only what
-  # failed. A shard's ceiling starts when a runner takes it, so the wait for one has
-  # no ceiling of its own; the auto-release run holds its concurrency group meanwhile,
-  # and a later push queues behind it.
+  # Each release cut runs its own macOS suite on the commit it is about to tag: the
+  # merge queue tests on Linux, so nothing else tests this commit on macOS before it
+  # ships. A passed suite of exactly the same commit, from a nightly or dispatched
+  # ci.yml run on the default branch, stands in only for a shard that could not run
+  # (dcn of iss-2612170911516772, which supersedes dcn-2611042202509334's "whatever
+  # the nightly said"). macos-stand-in asks before the shards, so a shard another run
+  # stands in for takes no macOS runner; macos-gate asks again and decides. Both
+  # build cmd/ci-macos-standin from the released commit and hold actions: read and
+  # contents: read, no write scope and no secret.
+  #
+  # The suite runs beside verify, on what macos-suite.yml defines and cmd/ci-shard
+  # assigns, under the same per-shard ceiling as the nightly suite. One job per shard
+  # rather than a matrix, because a matrix's result is one word for all its legs: this
+  # way macos-gate reads which shard did what. It also leaves a shard that fails no way
+  # to cancel the others, so a re-run repeats only what failed. A shard's ceiling
+  # starts when a runner takes it, so the wait for one has no ceiling of its own; the
+  # auto-release run holds its concurrency group meanwhile, and a later push queues
+  # behind it.
   # TestReleaseMacOSShardsRunTheReleasedCommit holds these jobs.
-  macos-suite-1:
-    # Runs wherever verify does, and on no pushed tag.
+  macos-stand-in:
+    # Runs wherever verify does, and on no pushed tag. It never fails on an answer it
+    # cannot read: every shard then runs.
     if: github.event_name != 'push' || github.ref_type != 'tag'
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read   # check out the released commit
+      actions: read    # the commit's runs and their jobs
+    outputs:
+      shard_1: ${{ steps.ask.outputs.shard_1 }}
+      shard_2: ${{ steps.ask.outputs.shard_2 }}
+      shard_3: ${{ steps.ask.outputs.shard_3 }}
+      shard_4: ${{ steps.ask.outputs.shard_4 }}
+      shard_5: ${{ steps.ask.outputs.shard_5 }}
+    steps:
+      - name: Check out the released commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The commit the shards test, so what reads their verdict is that
+          # commit's own.
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # No cache in a run that publishes, as in verify.
+          cache: false
+
+      - name: Build the stand-in reader from the released commit
+        # A commit older than the reader (a heal of an earlier tag) has none to
+        # build: every shard then runs, and the gate needs all five.
+        run: |
+          if [ -d cmd/ci-macos-standin ]; then
+            go build -trimpath -o "$RUNNER_TEMP/ci-macos-standin" ./cmd/ci-macos-standin
+          fi
+
+      - name: Ask which shards another run stands in for
+        id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The commit verify gates and the tag job tags, resolved the same way.
+          COMMIT: ${{ inputs.ref || github.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ -x "$RUNNER_TEMP/ci-macos-standin" ]; then
+            "$RUNNER_TEMP/ci-macos-standin" ask -repo "$GITHUB_REPOSITORY" -commit "$COMMIT" -branch "$DEFAULT_BRANCH" \
+              -run-id "$GITHUB_RUN_ID" -run-attempt "$GITHUB_RUN_ATTEMPT"
+          fi
+
+  macos-suite-1:
+    needs: macos-stand-in
+    # Runs wherever verify does, and on no pushed tag, unless another run stands in.
+    # !cancelled(): an asking job that failed leaves the shard running.
+    if: ${{ !cancelled() && (github.event_name != 'push' || github.ref_type != 'tag') && needs.macos-stand-in.outputs.shard_1 != 'stand-down' }}
     permissions:
       contents: read
     uses: ./.github/workflows/macos-suite.yml
@@ -384,8 +445,10 @@ jobs:
       cache: false
 
   macos-suite-2:
-    # Runs wherever verify does, and on no pushed tag.
-    if: github.event_name != 'push' || github.ref_type != 'tag'
+    needs: macos-stand-in
+    # Runs wherever verify does, and on no pushed tag, unless another run stands in.
+    # !cancelled(): an asking job that failed leaves the shard running.
+    if: ${{ !cancelled() && (github.event_name != 'push' || github.ref_type != 'tag') && needs.macos-stand-in.outputs.shard_2 != 'stand-down' }}
     permissions:
       contents: read
     uses: ./.github/workflows/macos-suite.yml
@@ -398,8 +461,10 @@ jobs:
       cache: false
 
   macos-suite-3:
-    # Runs wherever verify does, and on no pushed tag.
-    if: github.event_name != 'push' || github.ref_type != 'tag'
+    needs: macos-stand-in
+    # Runs wherever verify does, and on no pushed tag, unless another run stands in.
+    # !cancelled(): an asking job that failed leaves the shard running.
+    if: ${{ !cancelled() && (github.event_name != 'push' || github.ref_type != 'tag') && needs.macos-stand-in.outputs.shard_3 != 'stand-down' }}
     permissions:
       contents: read
     uses: ./.github/workflows/macos-suite.yml
@@ -412,8 +477,10 @@ jobs:
       cache: false
 
   macos-suite-4:
-    # Runs wherever verify does, and on no pushed tag.
-    if: github.event_name != 'push' || github.ref_type != 'tag'
+    needs: macos-stand-in
+    # Runs wherever verify does, and on no pushed tag, unless another run stands in.
+    # !cancelled(): an asking job that failed leaves the shard running.
+    if: ${{ !cancelled() && (github.event_name != 'push' || github.ref_type != 'tag') && needs.macos-stand-in.outputs.shard_4 != 'stand-down' }}
     permissions:
       contents: read
     uses: ./.github/workflows/macos-suite.yml
@@ -426,8 +493,10 @@ jobs:
       cache: false
 
   macos-suite-5:
-    # Runs wherever verify does, and on no pushed tag.
-    if: github.event_name != 'push' || github.ref_type != 'tag'
+    needs: macos-stand-in
+    # Runs wherever verify does, and on no pushed tag, unless another run stands in.
+    # !cancelled(): an asking job that failed leaves the shard running.
+    if: ${{ !cancelled() && (github.event_name != 'push' || github.ref_type != 'tag') && needs.macos-stand-in.outputs.shard_5 != 'stand-down' }}
     permissions:
       contents: read
     uses: ./.github/workflows/macos-suite.yml
@@ -441,50 +510,80 @@ jobs:
 
   # What the jobs that tag and publish need: tag, release and site each name it, and
   # each one's condition is evaluated against every result it can read
-  # (TestEveryPublishingJobNeedsTheMacOSGate). It runs however the shards ended, so a
-  # shard that failed, was cancelled or never got a runner stops the release with a
-  # message naming it; `always()` is on the step as well as the job, because a job
-  # whose steps are all skipped concludes success. This run has tagged nothing at
-  # this point, so re-running its failed jobs is the remedy, and on a fresh cut the
-  # version stays free meanwhile. A pushed tag's run skips it: pushed-tag has refused
-  # that run.
-  # TestMacOSGateStopsTheReleaseAndSaysWhich runs this script over every result.
+  # (TestEveryPublishingJobNeedsTheMacOSGate). It runs however the shards ended and
+  # passes when each shard succeeded here, or could not run and another run of the
+  # same commit stands in (cmd/ci-macos-standin). Otherwise it names the shard and
+  # why, and the command to run next; `always()` is on each step as well as the job,
+  # because a job whose steps are all skipped concludes success. This run has tagged
+  # nothing at this point, and on a fresh cut the version stays free meanwhile. A
+  # pushed tag's run skips it: pushed-tag has refused that run.
+  # TestMacOSGateStopsTheReleaseAndSaysWhich holds it.
   macos-gate:
     needs: [macos-suite-1, macos-suite-2, macos-suite-3, macos-suite-4, macos-suite-5]
     if: ${{ always() && (github.event_name != 'push' || github.ref_type != 'tag') }}
-    timeout-minutes: 5
+    timeout-minutes: 10
     runs-on: ubuntu-latest
-    permissions: {}
+    permissions:
+      contents: read   # check out the released commit
+      actions: read    # the commit's runs and their jobs
     steps:
-      - name: Require every macOS shard's success
+      - name: Check out the released commit
+        if: always()
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The commit the shards test, so what reads their verdict is that
+          # commit's own.
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Go
+        if: always()
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # No cache in a run that publishes, as in verify.
+          cache: false
+
+      - name: Build the stand-in reader from the released commit
+        if: always()
+        # A commit older than the reader (a heal of an earlier tag) has none to
+        # build: every shard then runs, and the gate needs all five.
+        run: |
+          if [ -d cmd/ci-macos-standin ]; then
+            go build -trimpath -o "$RUNNER_TEMP/ci-macos-standin" ./cmd/ci-macos-standin
+          fi
+
+      - name: Require a pass of every macOS shard
         if: always()
         env:
+          GH_TOKEN: ${{ github.token }}
+          # The commit verify gates and the tag job tags, resolved the same way.
+          COMMIT: ${{ inputs.ref || github.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           SHARD_1_RESULT: ${{ needs.macos-suite-1.result }}
           SHARD_2_RESULT: ${{ needs.macos-suite-2.result }}
           SHARD_3_RESULT: ${{ needs.macos-suite-3.result }}
           SHARD_4_RESULT: ${{ needs.macos-suite-4.result }}
           SHARD_5_RESULT: ${{ needs.macos-suite-5.result }}
         run: |
-          stopped=""
-          for shard in 1 2 3 4 5; do
-            var="SHARD_${shard}_RESULT"
-            result="${!var:-}"
-            echo "macOS shard ${shard} concluded '${result}'"
-            case "$result" in
-              success) continue ;;
-              failure) why="its tests or its build failed" ;;
-              cancelled) why="it was cancelled" ;;
-              abandoned) why="it never got a runner (its job's annotation reads \"not acquired by Runner\")" ;;
-              *) why="it did not run" ;;
-            esac
-            stopped="${stopped}shard ${shard} of 5 concluded '${result}': ${why}. "
-          done
-          if [ -n "$stopped" ]; then
-            msg="${stopped}This run has made no tag and published nothing. The remedy is to re-run the failed jobs of this run: gh run rerun ${GITHUB_RUN_ID} --failed. If a test fails again, land its fix: the push that lands it starts the release again."
-            echo "::error title=The macOS suite stopped this release::${msg}"
-            printf '### The macOS suite stopped this release\n\n%s\n' "$msg" >>"$GITHUB_STEP_SUMMARY"
-            exit 1
+          if [ -x "$RUNNER_TEMP/ci-macos-standin" ]; then
+            exec "$RUNNER_TEMP/ci-macos-standin" gate -repo "$GITHUB_REPOSITORY" -commit "$COMMIT" -branch "$DEFAULT_BRANCH" \
+              -run-id "$GITHUB_RUN_ID" -run-attempt "$GITHUB_RUN_ATTEMPT" \
+              -results "$SHARD_1_RESULT,$SHARD_2_RESULT,$SHARD_3_RESULT,$SHARD_4_RESULT,$SHARD_5_RESULT"
           fi
+          # No reader: no other run can stand in, so only this run's own five
+          # successes release.
+          n=0
+          for result in "$SHARD_1_RESULT" "$SHARD_2_RESULT" "$SHARD_3_RESULT" "$SHARD_4_RESULT" "$SHARD_5_RESULT"; do
+            n=$((n + 1))
+            if [ "$result" != success ]; then
+              msg="shard ${n} of 5 did not succeed, and this run has no reader that could accept another run in its place. This run has made no tag and published nothing. The remedy is to re-run the failed jobs of this run: gh run rerun ${GITHUB_RUN_ID} --failed."
+              echo "::error title=The macOS suite stopped this release::${msg}"
+              printf '### The macOS suite stopped this release\n\n%s\n' "$msg" >>"$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+          done
+          echo "every macOS shard of this run passed"
 
   # Create and push the annotated tag with the GITHUB_TOKEN — AFTER verify, so a
   # refused gate leaves no tag and the version stays free (iss-2608231226347380;
@@ -495,7 +594,9 @@ jobs:
   # GITHUB_TOKEN-pushed tag raises no tag-push event, so nothing re-triggers.
   tag:
     needs: [verify, macos-gate]
-    if: inputs.create_tag
+    # A shard that stood down is a skipped ancestor, which turns the implicit
+    # success() off for every job after it, so each need is read here.
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.macos-gate.result == 'success' && inputs.create_tag }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
