@@ -1396,9 +1396,16 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"or host nothing changes, and abcd never starts, installs or configures the oracle.\n\n" +
 			"oracle.connected_review (in " + abcdhome.Display("config.json") + " alone: role, place, provider, model,\n" +
 			"wait) gives one reviewer's place to a connected model, which the step sends the review to\n" +
-			"itself; its verdict comes from that call and nothing else, and the result's connected says\n" +
-			"what came of it. It is not yet in use: no provider is admitted, so the step says so and the\n" +
-			"host's reviewer takes the place.\n\n" +
+			"itself. A repository's value is skipped with a notice, and a value of the person's that\n" +
+			"cannot be read refuses the step, naming the file and the key. It is not yet in use: no\n" +
+			"provider is admitted, a Vertex block's included, so the step says so and the host's\n" +
+			"reviewer takes the place. A place marked as the connected model's takes its verdict from\n" +
+			"that call and nothing else, and the result's connected says what came of it: filed;\n" +
+			"waiting, with nothing sent, so that a later step sends once the cause is gone; sent, with\n" +
+			"no answer recorded; held, after a request that brought back no usable review or for a\n" +
+			"cause in the change, which no ordinary step sends again (--discard ends the lane); or\n" +
+			"host, where a rule keeps the change from being sent or the setting does not name the\n" +
+			"place, and the next step hands it to the host's reviewer.\n\n" +
 			"The run's window clock: once the run's working window has elapsed, the call starts\n" +
 			"nothing, writes next_eligible_at (now plus the run's pause) and exits 0 naming it; an\n" +
 			"agent already started may still hand back its receipt. Before next_eligible_at the call\n" +
