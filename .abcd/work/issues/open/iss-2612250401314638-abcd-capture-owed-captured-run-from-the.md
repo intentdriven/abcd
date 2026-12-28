@@ -13,3 +13,7 @@ remedy: "Look in the repository's own linked worktrees too, or name in the refus
 ---
 
 `abcd capture owed --captured` run from the main checkout refuses an issue that was filed in a linked worktree. The lookup reads the default branch, the checkout it runs in and the session's start copy, and no other worktree (read in internal/core/findings/records.go). Any project that uses worktrees has the same.
+
+## Met again 2026-12-28
+
+The hook that asks for a finding to be captured prints the command capture owed, handle, --captured, issue. Run as printed from the main checkout, it refused an issue captured in a linked worktree (no ledger the default branch or this checkout holds); run from that worktree it worked.
