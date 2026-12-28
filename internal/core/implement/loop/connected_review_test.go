@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -131,7 +132,12 @@ func storeConnectedKey(t *testing.T, home string) {
 // and drives its lane to validate; commit, when set, adds the lane's own file.
 func newConnectedRun(t *testing.T, reviewers, role, place string) *connectedRun {
 	t.Helper()
-	repo := briefRepo(t, agentsMarked)
+	return newConnectedRunOn(t, briefRepo(t, agentsMarked), reviewers, role, place)
+}
+
+// newConnectedRunOn is newConnectedRun over repo, as it stands.
+func newConnectedRunOn(t *testing.T, repo *gittest.Repo, reviewers, role, place string) *connectedRun {
+	t.Helper()
 	in := newConnectedStandIn(t)
 	connectedHomeConfig(t, reviewers, in.srv.URL)
 	home := testHome(t)
@@ -897,5 +903,54 @@ func TestAnAnswerTheVerifierRefusesIsHeld(t *testing.T) {
 	}
 	if !strings.Contains(c.record(), "set aside at") || !strings.Contains(res.Next, "set aside") {
 		t.Fatalf("the file is lost without a word: %q\n%s", res.Next, c.record())
+	}
+}
+
+// TestFilesSentInPartOrMaskedAreNamed: the return and the run record name each
+// file the reviewer was sent in part and each place text was masked, as `abcd
+// land review` names them.
+func TestFilesSentInPartOrMaskedAreNamed(t *testing.T) {
+	long := func(changed string) string {
+		var b strings.Builder
+		for i := range 600 {
+			if i == 300 {
+				b.WriteString(changed + "\n")
+				continue
+			}
+			fmt.Fprintf(&b, "line %d of a long generated file\n", i)
+		}
+		return b.String()
+	}
+	repo := briefRepo(t, agentsMarked)
+	repo.Write(".gitattributes", "long.txt linguist-generated\n")
+	repo.Write("long.txt", long("as it was"))
+	repo.Commit("a long generated file")
+	c := newConnectedRunOn(t, repo, `["top"]`, "code", "")
+	secret := testsecret.SyntheticHex(2612280202, 64)
+	l := currentLane(t, c.repo, c.id)
+	sha := laneCommitAt(t, c.repo, l, "long.txt", long("as it is now"))
+	sha = laneCommitAt(t, c.repo, l, "tried.txt", "I used sk-or-v1-"+secret+" to try it.\n")
+	editState(t, c.repo.Root(), c.id, func(doc map[string]any) {
+		doc["lanes"].([]any)[0].(map[string]any)["head_sha"] = sha
+	})
+	res := c.step()
+	v := c.place(RoleRuthless, 0)
+	if v.Verdict != "SHIP" {
+		t.Fatalf("v = %+v %+v (%s)", v, v.Connected, res.Next)
+	}
+	ret := c.file(v.Return)
+	for name, text := range map[string]string{"the return": ret, "the run record": c.record()} {
+		if !strings.Contains(text, `Files sent to the reviewer in part: "long.txt"`) {
+			t.Errorf("%s does not name the file sent in part:\n%s", name, text)
+		}
+		if !regexp.MustCompile(`by place: .*tried\.txt`).MatchString(text) {
+			t.Errorf("%s does not name where text was masked:\n%s", name, text)
+		}
+		if strings.Contains(text, secret) {
+			t.Errorf("%s holds the secret", name)
+		}
+	}
+	if got := c.in.requests(); len(got) != 1 || strings.Contains(got[0], secret) {
+		t.Fatalf("requests = %d, or the secret left", len(got))
 	}
 }

@@ -152,8 +152,11 @@ type connectedReply struct {
 	Unfinished string        `json:"unfinished,omitempty"`
 	Usage      *oracle.Usage `json:"usage,omitempty"`
 	Redacted   int           `json:"redacted"`
-	Base       string        `json:"base"`
-	Head       string        `json:"head"`
+	// MaskedIn names where the spans were masked, InPart the files sent in part.
+	MaskedIn string   `json:"masked_in,omitempty"`
+	InPart   []string `json:"in_part,omitempty"`
+	Base     string   `json:"base"`
+	Head     string   `json:"head"`
 }
 
 // connectedModels reports whether the validator's place is the connected
@@ -523,6 +526,7 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	}
 	kept := connectedReply{Answer: p.unkeyed(string(reply.Text)), Reported: p.unkeyed(reply.Record.ModelReported),
 		Unfinished: p.unkeyed(reply.Unfinished), Usage: reply.Record.Usage, Redacted: screened.Redacted(),
+		MaskedIn: screened.MaskedIn(), InPart: screened.InPart(),
 		Base: given.Base, Head: given.Head}
 	rel, data, err := p.writeReply(kept, replyKey, signer)
 	if err != nil {
@@ -916,10 +920,19 @@ func (p *placeCall) answered(out *ConnectedResult, v ValidatorRun, reply connect
 	if reported != "" {
 		shown = p.reason(reported)
 	}
-	facts := fmt.Sprintf("asked %s, reported %s; %s; %d spans masked", out.Model, shown, tokens, reply.Redacted)
+	// Where text was masked and which files went in part are named as `abcd
+	// land review` names them.
+	masked, maskedLine := "", ""
+	if reply.MaskedIn != "" {
+		masked, maskedLine = ", by place: "+reply.MaskedIn, "Masked before sending, by place: "+reply.MaskedIn+"\n"
+	}
+	inPart := landing.InPartLine(reply.InPart)
+	facts := fmt.Sprintf("asked %s, reported %s; %s; %d spans masked%s; %s", out.Model, shown, tokens, reply.Redacted,
+		masked, strings.TrimSuffix(inPart, "\n"))
 	body := fmt.Sprintf("Reviewed head: %s\n\n%s %s\nReviewer: connected provider %s\nModel asked: %s\nModel reported: %s\nTokens: %s\n"+
-		"Range: %s..%s\nRedacted spans: %d\nThe reviewer saw only what it was sent.\n\n%s\n",
-		reply.Head, ReviewerModelPrefix, shown, out.Provider, out.Model, shown, tokens, reply.Base, reply.Head, reply.Redacted, answer)
+		"Range: %s..%s\nRedacted spans: %d\n%s%sThe reviewer saw only what it was sent.\n\n%s\n",
+		reply.Head, ReviewerModelPrefix, shown, out.Provider, out.Model, shown, tokens, reply.Base, reply.Head, reply.Redacted,
+		maskedLine, inPart, answer)
 
 	unusable := ""
 	switch {
