@@ -280,6 +280,16 @@ func (f *facts) holds(n int, results []string) string {
 	ownPassed := func(k jobKey) bool {
 		return latest(f.own.jobs[k], passed) != 0
 	}
+	// A failed Mac job that is none of the five could be any of them, in this
+	// run as in another.
+	for _, k := range f.own.keys() {
+		if k.shard != 0 {
+			continue
+		}
+		if a := unsettled(f.own.jobs[k]); a != 0 {
+			return fmt.Sprintf("the macOS job %s failed in this run at attempt %d and has not passed since", clean(k.name), a)
+		}
+	}
 	for _, h := range f.others {
 		for _, k := range h.keys() {
 			// A shard's failure holds that shard; a failed Mac job that is none of

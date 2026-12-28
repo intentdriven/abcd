@@ -471,6 +471,15 @@ func gateCases() []gateCase {
 		}, "of 7"),
 		refused("U a job with an unknown status", elsewhere(ci, "workflow_dispatch", "topic", ciShard(3), "oddstatus"), "status"),
 		refused("U a failed Mac job it cannot place", elsewhere(ci, "workflow_dispatch", "topic", "a new mac job", "fail"), "a new mac job"),
+		refused("U a failed Mac job of its own run it cannot place", func(w *world) {
+			w.ownShard(3, "nomachine", 1)
+			w.own().set("release / a new mac job", "fail", 1)
+		}, "the macOS job release / a new mac job failed in this run at attempt 1"),
+		{name: "U that job passed at a later attempt holds nothing", setup: func(w *world) {
+			w.own().set("release / a new mac job", "fail", 1)
+			w.ownShard(3, "nomachine", 2)
+			w.own().set("release / a new mac job", "pass", 2)
+		}, not: map[int]string{3: lost}, attempt: 2, pass: true, stands: "3"},
 		refused("U a failed shard past the five", elsewhere(ci, "workflow_dispatch", "topic", ciShard(6), "fail"), "macos-suite (6)"),
 		refused("U a shard missing from its own run", func(w *world) { w.own().drop(releaseShard(3)) }, "shard 3", "does not list"),
 		{name: "U a listing without this attempt", setup: unrun("nomachine"), not: map[int]string{3: lost}, attempt: 2, says: []string{"does not list"}},
@@ -698,6 +707,9 @@ func TestTheAskingJob(t *testing.T) {
 			w.own().set(releaseShard(5), "nomachine", 1)
 			w.own().set(releaseShard(5), "carried", 2)
 		}, attempt: 3, down: all},
+		{name: "K3 a failed Mac job of its own run it cannot place", setup: func(w *world) {
+			w.own().set("release / a new mac job", "fail", 1)
+		}, attempt: 2, says: "release / a new mac job failed in this run"},
 		{name: "a run that lists no job of its own yet", setup: func(w *world) { w.own().jobs = nil }, down: all},
 		{name: "K5 the forge cannot be read", setup: func(w *world) {
 			w.fail = map[string]error{"actions/runs": errors.New("HTTP 502")}
