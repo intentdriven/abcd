@@ -2103,7 +2103,7 @@ since it may not save them; where one of those is a lane it set aside, having wa
 on it as long as pace.stuck_minutes, it waits instead and tries that lane again once
 an hour. A lane a session opened whose connected review waits, is held or first
 falls due under the drive is passed over too, for a session to step, with no other
-reviewer in its place. One with no end time also ends on a wait that runs, or
+reviewer in its place; the drive renews that lane's reservation meanwhile. One with no end time also ends on a wait that runs, or
 would run, past eight hours, and when a run gives up on a lost connection or the
 drain gives up waiting on origin. With no --until the end time is seven
 days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at
@@ -2331,7 +2331,11 @@ eligible issue left is held by another, a move neither refuses nor ends: it rese
 and asks nothing, writes waiting_until fifteen minutes on (apart from the pace
 window) and waiting, "cap" or "held", for which of the two it waits on, names the
 reservations and pull requests or the holds it waits on, and keeps its judgements;
-run it again at or after that time. Once a drain has ended, the
+run it again at or after that time. A drain kept open only by lanes whose connected
+review waits or is held writes waiting_until too, waiting "review", where a step may
+move one with no act first, and no time where only held reviews stand. A move asks
+what would refuse a lane's start over your connected review before it reserves or
+asks a judgement, and stops there. Once a drain has ended, the
 next `abcd drain` begins a new one. A cap named while a drain is in progress that
 differs from the one it began with is refused. Every lane the drain opens runs on
 the drain's pace; --pace, --sub-agents and --fix-rounds given while it runs are
@@ -5283,7 +5287,9 @@ or matches the implementer's runner, no reviewer could open files, the provider 
 key, takes one abcd holds no limit for or is elsewhere and unlisted, or no weekly figure
 holds a request; the drive, a planning run and a repository keeping its reviews with the
 host start as before, and before each request each rule is asked again, where the review
-waits. A place marked as the connected model's takes its verdict from
+waits; the setting is read once more as the request leaves, and one changed since the
+step read it sends nothing. What a provider wrote stands last in a review's why, marked
+as the provider's words, and in no next line. A place marked as the connected model's takes its verdict from
 that call and nothing else, and the result's connected says what came of it: filed;
 waiting, with nothing sent or charged, so that a later step sends once the cause is
 gone; sent, with no answer recorded; held, after a request or a charged try that brought

@@ -1408,7 +1408,9 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"key, takes one abcd holds no limit for or is elsewhere and unlisted, or no weekly figure\n" +
 			"holds a request; the drive, a planning run and a repository keeping its reviews with the\n" +
 			"host start as before, and before each request each rule is asked again, where the review\n" +
-			"waits. A place marked as the connected model's takes its verdict from\n" +
+			"waits; the setting is read once more as the request leaves, and one changed since the\n" +
+			"step read it sends nothing. What a provider wrote stands last in a review's why, marked\n" +
+			"as the provider's words, and in no next line. A place marked as the connected model's takes its verdict from\n" +
 			"that call and nothing else, and the result's connected says what came of it: filed;\n" +
 			"waiting, with nothing sent or charged, so that a later step sends once the cause is\n" +
 			"gone; sent, with no answer recorded; held, after a request or a charged try that brought\n" +
