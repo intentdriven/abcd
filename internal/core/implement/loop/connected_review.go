@@ -478,6 +478,11 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	if refused && rf.Home {
 		return give(p.reason(rf.Msg))
 	}
+	// A stopped screening may not have reached a rule that keeps the change at
+	// home, so no hold is settled after it.
+	if p.ctx.Err() != nil {
+		return wait("the step was stopped before anything was sent")
+	}
 	if !differsFromAll(v.WriterModels, s.Model) {
 		return p.settle(out, ConnectedWaiting, ConnectedHeld,
 			fmt.Sprintf("%s counts as a model that wrote the change (%s), so it was sent nothing", s.Model, writersPhrase(v.WriterModels)))

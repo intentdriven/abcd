@@ -84,6 +84,11 @@ func fitted(ctx context.Context, res Result, root string, allow []string, tok st
 			if f.spare > 0 && errors.As(err, &r) && r.rank() == 1 {
 				err = tooLarge()
 			}
+			// A stopped reading has not looked for every rule that keeps a
+			// change at home, so nothing it found short of one decides.
+			if stop := ctx.Err(); stop != nil && !(errors.As(err, &r) && r.Home) {
+				err = stopped(stop)
+			}
 			return out, err
 		}
 		over := len(out.instr) + len(out.clean) - f.most()
