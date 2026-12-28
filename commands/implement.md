@@ -550,20 +550,43 @@ repository file, gives one reviewer's place to a connected model: `role` (`code`
 for the ruthless review or `security`), `place` (`first` or `second`, where the
 role has two reviewers), `provider` (a block under `oracle.api`), `model` and
 `wait` (how long the answer may take to begin: over 0 and at most 30m, 10m when
-left out). Only a plain `step` reads it, and no flag or environment variable
-sets it. A repository's value is skipped with a notice on stderr. A value in
-your own file that cannot be read (another key, role or place, a wait out of
-range) refuses the step, naming the file and the key. It is not yet in use: this
-abcd admits no provider for it, a Vertex block's included, so `step` says so on
-stderr, the host's reviewer takes the place and reviews run as they do with no
-setting.
+left out). A run's start and a plain `step` read it, and no flag or environment
+variable sets it. A repository's value is skipped with a notice on stderr. A
+value in your own file that cannot be read (another key, role or place, a wait
+out of range) refuses the step, naming the file and the key. It is not yet in
+use: this abcd admits no provider for it, a Vertex block's included, so `step`
+says so on stderr, the host's reviewer takes the place and reviews run as they
+do with no setting.
+
+Where the setting is in use, a run's start (`/abcd:build`, or a drain opening a
+lane) is refused before anything of the run is written, saying why and what to
+change, where any of these holds:
+
+- the setting names no one place the role runs: a second of one, or none of two;
+- the model's name cannot be compared with a writer's, or matches the model the
+  implementer's runner is set to;
+- no reviewer of either role could open files, as with `oracle.review` `rp`
+  beside the connected place and neither role on a runner;
+- the provider is a `vertex` block with no key, a chat-completions block with
+  one, a block elsewhere with none, or a block elsewhere that
+  `oracle.bundled_context_providers` does not list (a `vertex` block counts as
+  elsewhere);
+- the block has no weekly spending figure, or a figure below what the request's
+  output limit alone would cost, where a price for the model is to hand.
+
+A writer not yet known stops nothing. The unattended drive, a planning run and a
+repository whose own file keeps the role's review with the host start as with no
+setting. Each rule is asked again before each request: the review waits on it,
+nothing is sent, and a model found to match a writer holds it.
 
 A place marked as the connected model's takes its verdict from the call `step`
 makes and from nothing else, so start no agent for it; a return handed in for it
 is refused, and a file standing at its path is set aside unread. Where the
-setting is in use, `step` marks the place as that reviewer falls due, refusing a
-place the role does not run or none named of two, and sends at most one request
-in a call. The result's `connected` carries the `role`, `reviewer`, `provider`,
+setting is in use, `step` marks the place as that reviewer falls due and sends
+at most one request in a call. Where the setting does not say which place it
+names, each reviewer of the role not yet handed out is marked and waits, and
+none goes to the host. The model takes one place of a role in a round, never
+both. The result's `connected` carries the `role`, `reviewer`, `provider`,
 `model`, `status`, and the `why` or the `verdict`. Before a request leaves,
 `step` sets the most it can cost aside on the spending ledger, against the
 block's `spending` figures, and settles that as the call ends; a block that
@@ -572,8 +595,9 @@ what was charged. No provider is admitted, so no call made today sets anything
 aside.
 
 - `filed`: the verdict is recorded.
-- `waiting`: nothing was sent, and `why` says what is in the way, such as a check
-  that cannot run, a provider that is not configured or does not list the model,
+- `waiting`: nothing was sent, and `why` says what is in the way, such as a rule
+  above, a check that cannot run, a provider that is not configured or does not
+  list the model,
   a key that cannot be read, a server that was not reached, or a spending figure
   or a price that does not let the request's cost be set aside. A later `step`
   sends it once that is gone. Where the try was charged though nothing was sent,

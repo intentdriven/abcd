@@ -1,0 +1,229 @@
+package loop
+
+import (
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
+	"github.com/intentdriven/abcd/internal/core/layered"
+	"github.com/intentdriven/abcd/internal/core/matrix"
+	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/core/spendlimit"
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
+)
+
+// connected_start.go holds the rules of the person's own set-up for a connected
+// review (spc-2612281014127771 step 4, dcn-2612280908059111,
+// dcn-2612280935503964, dcn-2612280935497933). One that does not hold refuses a
+// run at its start, saying why and what to change, and is asked again before
+// each request, where the review waits on it and nothing is sent.
+
+// setupFault is one rule that does not hold: why, and what to change.
+type setupFault struct{ why, change string }
+
+// sentence is the fault as a waiting place says it.
+func (f *setupFault) sentence() string { return f.why + ": " + f.change }
+
+// connectedRole is the loop's role whose place the setting's role names.
+func connectedRole(s *oracle.Connected) string {
+	if s.Role == oracle.ConnectedSecurity {
+		return RoleSecurity
+	}
+	return RoleRuthless
+}
+
+// placeChange is what removes a setting that does not say which place it names.
+func placeChange() string {
+	return "set " + oracle.ConnectedKey + "'s place to " + oracle.ConnectedFirst + " or " + oracle.ConnectedSecond +
+		", or leave it out where the run runs one, in " + layered.Config.MachineOrigin()
+}
+
+// connectedStartRefusal refuses a run whose connected review could not be kept
+// to the rules, before anything of the run is written. None of them applies
+// where nothing would be sent: the unattended drive, a planning run, a
+// repository whose own file keeps the role's review with the host, and a
+// provider abcd sends a build's review to none of. A writer not yet known stops
+// nothing; a price not to hand leaves the sum to the step.
+func connectedStartRefusal(repoRoot string, o Options, review ReviewSet, planning bool) error {
+	if planning || o.driverIsSelf || drivenBy(o) {
+		return nil
+	}
+	refusal := func(f *setupFault) error {
+		return refuse(StageReview, "", "", fsutil.RedactHome(f.why), f.change+"; nothing was written")
+	}
+	roots := o.roots(repoRoot)
+	// A setting that cannot be read is refused by the step that reads it, so a
+	// run with no setting starts as it did.
+	s, _, err := oracle.LoadConnected(roots)
+	if err != nil || s == nil || !s.Admitted {
+		return nil
+	}
+	role := connectedRole(s)
+	// A repository's setting that cannot be read is the step's to wait on.
+	if home, _ := reviewsKeptHome(roots, role, defaultCommit(repoRoot)); home != "" {
+		return nil
+	}
+	st := State{Review: &review}
+	vs := roundReviewers(st, role)
+	for i := range vs {
+		if _, why := connectedNames(s, vs, i); why != "" {
+			return refusal(&setupFault{why, placeChange()})
+		}
+	}
+	if f := modelFault(s.Model); f != nil {
+		return refusal(f)
+	}
+	if f := writerFault(o.Runners, s.Model); f != nil {
+		return refusal(f)
+	}
+	if f := filesFault(roots, o.Runners, st, role); f != nil {
+		return refusal(f)
+	}
+	api, err := oracle.LoadAPI(roots)
+	if err != nil {
+		return nil
+	}
+	p, ok := api.Provider(s.Provider)
+	if !ok {
+		return nil
+	}
+	if f := providerFault(api, p); f != nil {
+		return refusal(f)
+	}
+	if err := moneyFault(roots, o.now, p.Name, s.Model); err != nil {
+		return refusal(&setupFault{err.Error(), "set a weekly figure for " + p.Name + " that holds one request, or raise it, under spending in " +
+			layered.Config.MachineOrigin()})
+	}
+	return nil
+}
+
+// defaultCommit is the default branch's commit, "" where it cannot be read:
+// the checkout's own file is then all there is to judge by.
+func defaultCommit(repoRoot string) string {
+	ref := gitutil.DefaultRef(repoRoot)
+	if ref == "" {
+		return ""
+	}
+	sha, err := gitutil.RunCappedAsStored(repoRoot, 4096, "rev-parse", "--verify", "--quiet", ref+"^{commit}", "--")
+	if err != nil || !gitutil.IsFullSHA(sha) {
+		return ""
+	}
+	return sha
+}
+
+// modelFault is a model whose name cannot be compared with a writer's, so
+// nothing would show it is another model than wrote the change.
+func modelFault(model string) *setupFault {
+	if matrix.KnownModel(model) {
+		return nil
+	}
+	return &setupFault{fmt.Sprintf("the model %s cannot be compared with the models that write, since its name %s", spannedModel(model), noFamily),
+		"name a model of a family abcd knows in " + oracle.ConnectedKey + ", in " + layered.Config.MachineOrigin()}
+}
+
+// writerFault is a model that matches the one writer abcd knows before a run
+// has written anything: the model the implementer's runner is set to.
+func writerFault(runners *runner.Config, model string) *setupFault {
+	if runners == nil {
+		return nil
+	}
+	name := runners.RouteFor(RoleImplementer).Runner
+	rc, ok := runners.Runner(name)
+	if !ok || !writerKnown(rc.Model) || matrix.OtherModel(rc.Model, model) {
+		return nil
+	}
+	return &setupFault{fmt.Sprintf("%s counts as the model that writes the change (%s, set for the implementer's runner %s)",
+		spannedModel(model), spannedModel(rc.Model), name),
+		"name another model in " + oracle.ConnectedKey + ", or set the implementer's runner another, in " + layered.Config.MachineOrigin()}
+}
+
+// filesFault is a set-up that leaves neither review role a reviewer that can
+// open files: the connected model takes one place and reads what it is sent,
+// and RepoPrompt, where oracle.review names it, does the same for every review
+// the host would run. A runner's reviewer opens files.
+func filesFault(roots layered.Roots, runners *runner.Config, st State, role string) *setupFault {
+	rv, err := oracle.LoadReview(roots)
+	if err != nil || rv.Route != oracle.ReviewRP || rv.RP == nil {
+		return nil
+	}
+	for _, r := range []string{RoleRuthless, RoleSecurity} {
+		others := len(roundReviewers(st, r))
+		if r == role {
+			others--
+		}
+		if others > 0 && runners != nil && runners.RouteFor(r).Runner != runner.Host {
+			return nil
+		}
+	}
+	return &setupFault{fmt.Sprintf("neither review role would be left a reviewer that can open files: the connected model takes a place of the %s, "+
+		"and %s sends every review the host would run to RepoPrompt as text", role, oracle.ReviewKey),
+		"take " + oracle.ReviewKey + " rp out of your settings, or give a review role to a runner (roles.<role>.runner), in " +
+			layered.Config.MachineOrigin()}
+}
+
+// providerFault is what stands against the block itself: a Vertex block with no
+// key, one that would spend under no limit abcd holds, one elsewhere with no
+// key, and one elsewhere the person has not listed as one a checkout's text may
+// go to. A Vertex block counts as elsewhere whatever address it names.
+func providerFault(api *oracle.APIConfig, p oracle.Provider) *setupFault {
+	origin := layered.Config.MachineOrigin()
+	block := "oracle.api." + p.Name
+	vertex := p.Kind() == oracle.KindVertex
+	elsewhere := vertex || !api.IsLocal(p.Name)
+	switch {
+	case vertex && p.Key == "":
+		return &setupFault{fmt.Sprintf("the Vertex block %s names no key, so nothing it costs is held to a limit", p.Name),
+			"name a key in " + block + ", in " + origin}
+	case p.Kind() == oracle.KindOpenAI && p.Key != "":
+		return &setupFault{fmt.Sprintf("provider %s is of the chat-completions kind and takes a key, and abcd holds no spending limit for it", p.Name),
+			"name a Vertex block, or a provider on this computer that takes no key, in " + oracle.ConnectedKey + ", in " + origin}
+	case elsewhere && p.Key == "":
+		return &setupFault{fmt.Sprintf("provider %s is not on this computer and takes no key", p.Name),
+			"name a key in " + block + ", or a provider on this computer, in " + origin}
+	case elsewhere && !slices.Contains(api.BundledContextProviders(), p.Name):
+		return &setupFault{fmt.Sprintf("provider %s is not on this computer and is not listed as one a checkout's text may go to", p.Name),
+			"add " + p.Name + " to oracle.bundled_context_providers, in " + origin}
+	}
+	return nil
+}
+
+// moneyFault is what the ledger holds against a request on block before its
+// text is known: no weekly limit, a figure that cannot be read, and a figure
+// smaller than what the request's output limit alone costs, where a price for
+// model is to hand. A block that spends nothing has none.
+func moneyFault(roots layered.Roots, now func() time.Time, block, model string) error {
+	ledger := &spendlimit.Ledger{Roots: roots, Now: now}
+	if held, err := ledger.Holds(block); err != nil || !held {
+		return err
+	}
+	table, err := connectedRates()
+	if err != nil {
+		return nil
+	}
+	rate, none := table.Entry(model)
+	if none != "" || now().UTC().Truncate(24*time.Hour).After(rate.LastDay()) {
+		return nil
+	}
+	limit, err := connectedOutput(model)
+	if err != nil {
+		return nil
+	}
+	ceiling, err := connectedCeiling(rate, 0, limit, now())
+	if err != nil {
+		return nil
+	}
+	return ledger.TooLow(block, ceiling)
+}
+
+// connectedCeiling is the most a request of size bytes asking for at most limit
+// tokens of answer can cost at rate: each byte counted as a token, the most a
+// text comes to, and the answer as long as the request states, with any
+// thinking the model counts beside that, priced as late as the call can end.
+func connectedCeiling(rate spendlimit.Rate, size int, limit int64, now time.Time) (int64, error) {
+	out := int(limit)
+	return rate.Cost(spendlimit.Reply{Usage: modelapi.Usage{PromptTokens: &size, CompletionTokens: &out},
+		OutputLimit: limit}, now.Add(connectedLongest))
+}

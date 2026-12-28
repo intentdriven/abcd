@@ -24,6 +24,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/landreview"
 	"github.com/intentdriven/abcd/internal/core/layered"
+	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/core/spendlimit"
@@ -107,6 +108,9 @@ type ConnectedRoute struct {
 	Roots layered.Roots
 	// AgentPrompt is the reviewer's agent definition.
 	AgentPrompt func(role string) (string, error)
+	// Runners is the step's runner configuration, which says which roles a
+	// runner runs; nil leaves every role with the host.
+	Runners *runner.Config
 }
 
 const (
@@ -174,6 +178,19 @@ func (v ValidatorRun) connectedModels() bool {
 	return v.Connected != nil && v.Connected.Status != ConnectedHost
 }
 
+// connectedHasOther reports whether the model already has another place of
+// validator i's role in the round: one sent, filed or held. It takes one place
+// of a role and never both, so a setting changed to name the other gives that
+// one to the host.
+func connectedHasOther(vs []ValidatorRun, i int) bool {
+	for j, v := range vs {
+		if j != i && v.Role == vs[i].Role && v.connectedModels() && v.Connected.Status != ConnectedWaiting {
+			return true
+		}
+	}
+	return false
+}
+
 // connectedNames reports whether the setting names validator i of a round's
 // vs. why says why it cannot be told: the setting names a place the run does
 // not run, or does not say which of two.
@@ -181,10 +198,7 @@ func connectedNames(s *oracle.Connected, vs []ValidatorRun, i int) (named bool, 
 	if s == nil {
 		return false, ""
 	}
-	role := RoleRuthless
-	if s.Role == oracle.ConnectedSecurity {
-		role = RoleSecurity
-	}
+	role := connectedRole(s)
 	if vs[i].Role != role {
 		return false, ""
 	}
@@ -475,6 +489,9 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	if unclear == "" && !named {
 		return give("your settings no longer name this place")
 	}
+	if named && connectedHasOther(r.Validators, vi) {
+		return give("the connected model already has a place of this role in this round, and takes one")
+	}
 	out.Provider, out.Model = s.Provider, s.Model
 	api, apiErr := oracle.LoadAPI(p.cr.Roots)
 	var provider oracle.Provider
@@ -499,7 +516,8 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	if p.ctx.Err() != nil {
 		return wait("the step was stopped before anything was sent")
 	}
-	if !differsFromAll(v.WriterModels, s.Model) {
+	// A name that cannot be compared matches no writer: it is waited on below.
+	if matrix.KnownModel(s.Model) && !differsFromAll(v.WriterModels, s.Model) {
 		return p.settle(out, ConnectedWaiting, ConnectedHeld,
 			fmt.Sprintf("%s counts as a model that wrote the change (%s), so it was sent nothing", s.Model, writersPhrase(v.WriterModels)))
 	}
@@ -518,6 +536,13 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		return wait(p.reason(apiErr.Error()))
 	case !configured:
 		return wait(fmt.Sprintf("provider %s is not configured on this computer", s.Provider))
+	}
+	// The set-up's rules, which refuse a run at its start, are asked again
+	// before each request (connected_start.go).
+	for _, f := range []*setupFault{modelFault(s.Model), filesFault(p.cr.Roots, p.cr.Runners, st, v.Role), providerFault(api, provider)} {
+		if f != nil {
+			return wait(p.reason(f.sentence()))
+		}
 	}
 	if err := api.Admit(s.Provider, s.Model); err != nil {
 		return wait(p.reason(err.Error()))

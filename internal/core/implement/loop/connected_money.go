@@ -85,12 +85,8 @@ func (p *placeCall) setAside(provider oracle.Provider, model string, size int, l
 	if err != nil {
 		return nil, err
 	}
-	// The sum rests on the request that is sent: each of its bytes counted as a
-	// token, the most a text comes to, and the answer as long as the request
-	// states, with any thinking the model counts beside that.
-	out := int(limit)
-	ceiling, err := rate.Cost(spendlimit.Reply{Usage: modelapi.Usage{PromptTokens: &size, CompletionTokens: &out},
-		OutputLimit: limit}, p.o.now().Add(connectedLongest))
+	// The sum rests on the request that is sent.
+	ceiling, err := connectedCeiling(rate, size, limit, p.o.now())
 	if err != nil {
 		return nil, err
 	}

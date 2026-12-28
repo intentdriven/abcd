@@ -204,14 +204,13 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 			return Outcome{HandBack: hb}, nil
 		}
 		// The person's connected review takes the place it names, once, as
-		// that reviewer falls due (connected_review.go).
+		// that reviewer falls due (connected_review.go). Where the setting does
+		// not say which place it names, each of the role's not yet handed out
+		// is kept as the model's, and waits on the setting there: none goes to
+		// the host over it.
 		if s := c.router.connectedSetting(); s != nil && v.Connected == nil {
-			named, why := connectedNames(s, cur.Validators, i)
-			if why != "" {
-				return Outcome{}, refuse(string(StageValidate), "", lane.ID, why,
-					"set the setting's place to first or second, or leave it out where the run runs one, in "+layered.Config.MachineOrigin()+"; nothing was sent")
-			}
-			if named {
+			named, unclear := connectedNames(s, cur.Validators, i)
+			if unclear != "" || named && !connectedHasOther(cur.Validators, i) {
 				return takeConnectedPlace(s, *lane, *cur, v), nil
 			}
 		}

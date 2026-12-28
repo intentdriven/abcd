@@ -87,7 +87,8 @@ func connectedAtValidateOn(t *testing.T, pluginRoot string, repo *gittest.Repo, 
 	writeMachineConfig(t, `{"review":{"reviewers":["top"]},"oracle":{`+
 		`"connected_review":{"role":"code","provider":"work-gemini","model":"gemini-2.5-flash"},`+
 		`"api":{"work-gemini":{"api":"vertex","base_url":"`+srv.URL+
-		`/v1/projects/my-proj/locations/global","key":"work-gemini","models":["gemini-2.5-flash"]}}}`+connectedCLISpending+`}`)
+		`/v1/projects/my-proj/locations/global","key":"work-gemini","models":["gemini-2.5-flash"]}},`+
+		`"bundled_context_providers":["work-gemini"]}`+connectedCLISpending+`}`)
 	priceConnected(t)
 	if key {
 		if _, err := credential.SetMachine(os.Getenv("HOME"), "work-gemini", "vk-"+testsecret.Synthetic(2612280104, 20)); err != nil {

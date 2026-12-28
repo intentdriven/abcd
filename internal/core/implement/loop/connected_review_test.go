@@ -359,19 +359,20 @@ func TestTheConnectedModelTakesOneNamedPlaceOfTwo(t *testing.T) {
 	}
 }
 
-// TestAPlaceTheSettingCannotNameRefusesTheStep: with two reviewers of the role
-// and no place named, or a place the role does not run, abcd does not guess.
-func TestAPlaceTheSettingCannotNameRefusesTheStep(t *testing.T) {
+// TestAPlaceTheSettingCannotNameWaitsMidRun: with two reviewers of the role and
+// no place named, or a place the role does not run, abcd does not guess: the
+// review waits on the setting and no agent is handed it.
+func TestAPlaceTheSettingCannotNameWaitsMidRun(t *testing.T) {
 	for name, tc := range map[string]struct{ reviewers, place, want string }{
 		"two and none named": {"", "", "names no place"},
 		"one and the second": {`["top"]`, "second", "runs one"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := newConnectedRun(t, tc.reviewers, "code", tc.place)
-			_, err := advance(c.repo.Root(), c.id, DefaultStages(), c.o)
-			rf, ok := AsRefusal(err)
-			if !ok || !strings.Contains(rf.Reason, tc.want) {
-				t.Fatalf("err = %v, want %q", err, tc.want)
+			res := c.step()
+			p := c.place(RoleRuthless, 0).Connected
+			if res.Awaiting != nil || p == nil || p.Status != ConnectedWaiting || !strings.Contains(p.Why, tc.want) {
+				t.Fatalf("the place: %+v, awaiting %+v", p, res.Awaiting)
 			}
 			if n := len(c.in.requests()); n != 0 {
 				t.Fatalf("requests = %d", n)
