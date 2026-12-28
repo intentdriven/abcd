@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"os"
 	pathpkg "path"
 	"path/filepath"
@@ -418,7 +419,7 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 	// once masked, is too large to go, and with kinds asked for it is still
 	// looked through, in pieces, for what keeps it at home.
 	if f.found != nil {
-		texts = pieces(clean)
+		texts = slices.Collect(pieces(clean))
 	}
 	texts = append(texts, judged{text: strings.Join(names, "\n"), names: true})
 	if f.instructions != nil {
@@ -435,7 +436,7 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 				named(root, f.path), embargo.MaxTextBytes/1024))); err != nil {
 				return res, err
 			}
-			for _, piece := range pieces(whole) {
+			for piece := range pieces(whole) {
 				piece.file = f.shown
 				texts = append(texts, piece)
 			}
@@ -552,18 +553,23 @@ type judged struct {
 
 // pieces cuts material into texts no longer than the embargo check reads, at
 // its line ends, and a line longer than that at a space, or else where a text
-// is full.
-func pieces(material string) []judged {
-	var out []judged
-	rest, skip := material, 0
-	for len(rest) > embargo.MaxTextBytes {
-		full := cutAt(rest, embargo.MaxTextBytes)
-		end := cmp.Or(strings.LastIndexByte(full, '\n')+1, strings.LastIndexByte(full, ' ')+1, len(full))
-		out = append(out, judged{text: rest[:end], of: material, skip: skip})
-		skip += strings.Count(rest[:end], "\n")
-		rest = rest[end:]
+// is full. Every piece takes something, whatever the bytes.
+func pieces(material string) iter.Seq[judged] {
+	return func(yield func(judged) bool) {
+		rest, skip := material, 0
+		for len(rest) > embargo.MaxTextBytes {
+			// Where no character starts within reach but the first, there is
+			// none to keep whole, and the text is cut where it is full.
+			full := cmp.Or(cutAt(rest, embargo.MaxTextBytes), rest[:embargo.MaxTextBytes])
+			end := cmp.Or(strings.LastIndexByte(full, '\n')+1, strings.LastIndexByte(full, ' ')+1, len(full))
+			if !yield(judged{text: rest[:end], of: material, skip: skip}) {
+				return
+			}
+			skip += strings.Count(rest[:end], "\n")
+			rest = rest[end:]
+		}
+		yield(judged{text: rest, of: material, skip: skip})
 	}
-	return append(out, judged{text: rest, of: material, skip: skip})
 }
 
 // withheld refuses texts that hold a name on this machine's private list, or
