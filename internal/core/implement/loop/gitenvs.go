@@ -142,6 +142,10 @@ var driveGitCommands = []driveGitCommand{
 	{"gitutil.StreamWithIndexAsCheckedOut", stageEnv, false},
 	// abcd's own reads of refs, objects and the repository's settings.
 	{"gitutil.CatFileBatch", isolatedEnv, false},
+	// The held-back check of what a connected review is about to send
+	// (embargo.CheckContext), which a drive reaches by way of that send.
+	{"gitutil.CatFileBatchContext", isolatedEnv, false},
+	{"gitutil.ResolveCommit", isolatedEnv, false},
 	{"gitutil.CheckoutRoot", isolatedEnv, false},
 	{"gitutil.CommonDir", isolatedEnv, false},
 	{"gitutil.CommonDirContext", isolatedEnv, false},
