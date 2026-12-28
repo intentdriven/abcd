@@ -296,7 +296,9 @@ type Secrets struct {
 	// entry each. At is the lines that carry a secret: a hard-fail or token
 	// finding that is not this machine's own identity.
 	Found, At []int
-	// Key is the lowest line carrying a private-key finding, 0 without one.
+	// Key is the lowest line holding what looks like part of a private key, 0
+	// without one: a private-key finding's line, or one scanner.KeyMaterialLine
+	// gives.
 	Key int
 	// Values is the secrets' matched bytes.
 	Values []string
@@ -319,6 +321,9 @@ func (r *TextRedactor) Secrets(text string) (Secrets, error) {
 		}
 		s.At = append(s.At, f.Line)
 		s.Values = append(s.Values, f.Matched)
+	}
+	if at := scanner.KeyMaterialLine(text); at > 0 && (s.Key == 0 || at < s.Key) {
+		s.Key = at
 	}
 	return s, nil
 }
