@@ -132,25 +132,31 @@ func (s *connectedSum) release() {
 	}
 }
 
-// settle ends the reservation as the call ended. said is what the record says of
-// the cost, and charged whether anything is, or stays, charged.
-func (s *connectedSum) settle(reply landreview.Reply, sendErr error) (said string, charged bool) {
+// settle ends the reservation as the call ended, and says what the record says
+// of the cost.
+func (s *connectedSum) settle(reply landreview.Reply, sendErr error) string {
 	if s == nil {
-		return "", false
+		return ""
 	}
 	cost, known := s.charge(reply, sendErr)
 	if err := s.held.Settle(float64(cost)/1e6, known); err != nil {
-		return fmt.Sprintf("the %s set aside could not be settled (%v), so it stays held and is charged whole once this step has ended",
-			spendlimit.USD(s.ceiling), err), true
+		return fmt.Sprintf("the %s"+chargedWhole+" once this step has ended, since it could not be settled (%v)",
+			spendlimit.USD(s.ceiling), err)
 	}
-	return s.said(cost, known), !known || cost != 0
+	return s.said(cost, known)
 }
+
+// chargedWhole stands in what is said of a sum that is, or will be, charged
+// whole. A waiting place's reason is read for it: a try that was charged is
+// advised as one the next step is charged for again. The reason is kept with the
+// place, so a later step reads it there.
+const chargedWhole = " set aside is charged"
 
 // said is what the record says of a call charged cost.
 func (s *connectedSum) said(cost int64, known bool) string {
 	switch {
 	case !known:
-		return fmt.Sprintf("cost not known, so the whole %s set aside is charged (abcd's estimate)", spendlimit.USD(s.ceiling))
+		return fmt.Sprintf("cost not known, so the whole %s"+chargedWhole+" (abcd's estimate)", spendlimit.USD(s.ceiling))
 	case cost == 0:
 		return "nothing charged"
 	}
