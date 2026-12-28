@@ -14,4 +14,4 @@ resolution: "The Why line now rules out the same shapes as the Chose line."
 impact: internal
 ---
 
-The tradeoffs chapter entry on bare commands rules a show or stats with no operand out in its Chose line, and its Why line rules show, stats, list and view out of the namespace altogether.
+The tradeoffs chapter's entry on bare commands rules a show or stats with no operand out in its Chose line, and its Why line rules show, stats, list and view out of the namespace altogether.

@@ -14,4 +14,4 @@ resolution: "The note, the two comments and the comments and test names on a stu
 impact: fix
 ---
 
-The implement loop says it hands back a lane whose pull request entry stays UNMERGEABLE in the merge queue after three tries, and it records no hand-back: the step refuses for a person, and a drain reads the lane as waiting. Two comments in the same file say the same of this bound and of the re-arm bound, and comments elsewhere in the package and its tests say a stuck entry past its bound is handed back.
+The implement loop says it hands back a lane whose pull request's entry stays UNMERGEABLE in the merge queue after three tries, and it records no hand-back: the step refuses for a person, and a drain reads the lane as waiting. Two comments in the same file say the same of this bound and of the re-arm bound, and comments elsewhere in the package and its tests say a stuck entry past its bound is handed back.

@@ -14,4 +14,4 @@ resolution: "The tree comment counts gitleaks, the scanner plug-in, among the ad
 impact: internal
 ---
 
-The configuration chapter source tree lists gitleaks as the scanner plug-in beside the capability seam and leaves it out of the adapters outside the seams, while the build sequence and the adapters chapter count it among them.
+The configuration chapter's source tree lists gitleaks as the scanner plug-in beside the capability seam and leaves it out of the adapters outside the seams, while the build sequence and the adapters chapter count it among them.

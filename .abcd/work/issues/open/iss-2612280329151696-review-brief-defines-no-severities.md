@@ -8,7 +8,7 @@ source: "user-observation"
 found_during: "review of v0.19.3"
 origin: researcher-authored
 production_mode: hand-written
-found_at: "internal/core/landing/reviewfirst.go"
+found_at: "internal/core/landing/brief.go"
 remedy: "Rule on a one-line definition of each grade, keep it in one place the capture ledger shares, and print it in the review brief."
 ---
 

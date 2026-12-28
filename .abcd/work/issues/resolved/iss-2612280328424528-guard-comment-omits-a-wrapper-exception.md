@@ -14,4 +14,4 @@ resolution: "The comment names the exception and its open record."
 impact: internal
 ---
 
-The comment at the head of the guard script guessing file says a project own wrapper runs, without the exception the command page and the brief name for one that hands a here-string to read.
+The comment at the head of the guard's script guessing file says a project's own wrapper runs, without the exception the command page and the brief name for one that hands a here-string to read.

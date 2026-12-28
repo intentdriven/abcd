@@ -14,4 +14,4 @@ resolution: "The refusal says a pushed tag starts a release only where the tagge
 impact: fix
 ---
 
-A release cut refused for want of a release tag says that pushing the tag starts a release where the tagged commit carries the release workflow. abcd own release workflow, and a scaffolded one with semantic gates, refuse a run started by a pushed tag and release nothing; the launch command page already says so.
+A release cut refused for want of a release tag says that pushing the tag starts a release where the tagged commit carries the release workflow. abcd's own release workflow, and a scaffolded one with semantic gates, refuse a run started by a pushed tag and release nothing; the launch command page already says so.
