@@ -1649,8 +1649,11 @@ entry then hold each package's time to a committed reference,
 seconds slower than its line, once the runner's speed is divided out, or on one
 side alone, fails the job, and so the entry. The reference follows no run, so a
 change that means to slow a package raises its line in its own diff, with its
-reason, and an entry that leaves the queue on such a finding is not re-armed
-(dcn-2612281846047411). A working tree that differs from HEAD runs in the worktree reusing
+reason. A person or a session does not re-arm an entry that leaves the queue on
+such a finding, or over a reference or log the comparison cannot read: it is
+repaired. The build loop and drain still arm it again, at most three times at
+one head, as itd-2611141610201875 says (dcn-2612281846047411). A working tree
+that differs from HEAD runs in the worktree reusing
 nothing, since its edits are what to test, and so does a directory refused or a list
 unread. `make preflight PREFLIGHT_FRESH=1` reuses nothing, for a person who wants that:
 the full rule whatever the change, a records-only one included, with `tests cut` on

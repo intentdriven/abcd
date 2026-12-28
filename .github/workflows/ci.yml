@@ -278,8 +278,9 @@ jobs:
     # second cancellation stops a pull request). A run nearing it is reported by the
     # warning step below and answered by speed work, a queue entry dropped with no
     # failing test is re-armed until it lands, and a real failure gets fixed. One
-    # dropped because a times step names a package is the exception: it is not
-    # re-armed, though no test failed (dcn-2612281846047411).
+    # dropped because a times step fails is the exception: no person or session
+    # re-arms it, though no test failed, while the build loop and drain still do,
+    # as itd-2611141610201875 says (dcn-2612281846047411).
     #
     # It sits just under the merge queue's check response timeout (120 minutes
     # since the person raised it from 90 on 2026-12-06, recorded in
@@ -634,11 +635,15 @@ jobs:
       # stops a change. It comes after the record gates, so that its failure
       # skips none of them, and runs however the steps before it ended: where the
       # race step did not pass, it says so and compares nothing, so it judges a
-      # whole passed race step only. An entry that leaves the queue because this
-      # names a package is not re-armed: the slowing is repaired, or the
-      # package's line raised in the same change with its reason
-      # (dcn-2612281846047411, which narrows dcn-2611062201286033 in that one
-      # point). It reads two files, with no network and no token.
+      # whole passed race step only. A person or a session does not re-arm an
+      # entry that leaves the queue because this names a package: the slowing is
+      # repaired, or the package's line raised in the same change with its
+      # reason. A reference or log it cannot read names no package, and is
+      # likewise repaired, not re-armed by hand. The build loop and drain still
+      # arm such an entry again, at most three times at one head, as
+      # itd-2611141610201875 says (dcn-2612281846047411, which narrows
+      # dcn-2611062201286033 in that one point). It reads two files, with no
+      # network and no token.
       # TestEachRaceJobComparesItsTimes holds it.
       - name: Race times against the reference
         if: always()

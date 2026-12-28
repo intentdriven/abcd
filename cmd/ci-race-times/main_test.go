@@ -233,17 +233,21 @@ func TestAPackageMissingOnEitherSideIsNamed(t *testing.T) {
 	wantSays(t, out, code, 1, "internal/core/lint", "holds no figure", `"`+suiteJob+` internal/core/lint 529.253"`, "after line 18")
 }
 
-// An entry that leaves the queue on a finding is not armed again, unlike one
-// dropped with no failing test (dcn-2612281846047411), so a finding of either
-// kind says so where it is read; a passing run has no such line to print.
-func TestAFindingSaysTheEntryIsNotReArmed(t *testing.T) {
-	const says = "not re-armed"
+// A finding is about the tree, so it says what to do about the tree and that
+// another run is expected to end the same (dcn-2612281846047411). It claims
+// nothing about the build loop, which still arms such an entry again
+// (itd-2611141610201875). A passing run has no such line to print.
+func TestAFindingSaysWhatToDoAndThatARerunEndsTheSame(t *testing.T) {
+	const says = "Another run at the same head is expected to end the same"
 	for name, measured := range map[string]secs{
 		"too slow": slowing,
 		"missing":  without(before, "internal/core/lint"),
 	} {
 		out, code := against(t, before, measured)
-		wantSays(t, out, code, 1, says, "with its reason", "dcn-2612281846047411")
+		wantSays(t, out, code, 1, says, "repair the slowing", "with its reason", "dcn-2612281846047411")
+		if strings.Contains(out, "re-arm") {
+			t.Errorf("a finding claims something about re-arming:\n%s", out)
+		}
 		if t.Failed() {
 			t.Fatalf("on the %s case", name)
 		}

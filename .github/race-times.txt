@@ -15,8 +15,14 @@
 # They do not follow later runs. A change that means to make a package slower
 # raises its line here, with its reason, one that adds a package with tests under
 # internal/ adds its line, and one that removes a package removes its line, each
-# in its own diff. A merge-queue entry that leaves on a finding of this check is
-# not re-armed (dcn-2612281846047411).
+# in its own diff.
+#
+# A person or a session does not re-arm a merge-queue entry that leaves on a
+# finding of this check: the slowing is repaired, or the line raised with its
+# reason. A reference or log the check cannot read names no package, and is
+# likewise repaired, not re-armed by hand. The build loop and drain still arm
+# such an entry again, at most three times at one head, as itd-2611141610201875
+# says (dcn-2612281846047411).
 ubuntu-suite internal/abcdhome 71.266
 ubuntu-suite internal/abcdrepo 1.019
 ubuntu-suite internal/actionsexpr 1.021
