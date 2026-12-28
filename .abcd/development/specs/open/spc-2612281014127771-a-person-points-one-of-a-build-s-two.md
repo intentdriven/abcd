@@ -116,7 +116,7 @@ live proof after step 7 is the person's.
      answer back is turned away and told why, and a file put where the verdict is
      expected leaves the stand-in's answer the one filed; both hold after a step cut
      short before it judged the reply.
-   - landed: 798d1176a512, b3f0e4f4dab2, a1bd82349690, 427aabf8f5eb, ec51838d6a07, 12268583e07b, e33dbe594409, 32a09425bf7a, f6d14820bbac, 8c50eab61b49, 05fd4cc3f466, 66fe5f20a0bc, 1bea6c07fd40, 2db34aeee818
+   - landed: 798d1176a512, b3f0e4f4dab2, a1bd82349690, 427aabf8f5eb, ec51838d6a07, 12268583e07b, e33dbe594409, 32a09425bf7a, f6d14820bbac, 8c50eab61b49, 05fd4cc3f466, 66fe5f20a0bc, 1bea6c07fd40, 2db34aeee818, 0daaa947aa78
 
 2. What is sent fits, and what must not go stays
    - needs: 1
