@@ -463,7 +463,8 @@ type callOutcome struct {
 func send(ctx context.Context, res Result, root string, d Dispatch) ([]byte, oracle.CallRecord, callOutcome, error) {
 	trace, err := openTrace(mainCheckout(root), res, len(res.instr)+len(res.clean))
 	if err != nil {
-		return nil, oracle.CallRecord{}, callOutcome{}, refuse(2, "the record a given-up call leaves cannot be written (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		return nil, oracle.CallRecord{}, callOutcome{}, modelapi.RefusedBeforeCall(refuse(2,
+			"the record a given-up call leaves cannot be written (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error()))))
 	}
 	sentCtx, wentOut := watchSend(ctx, len(res.clean))
 	payload, rec, err := d.Config.Call(sentCtx, d.Creds, oracle.CallRequest{Target: d.Target,

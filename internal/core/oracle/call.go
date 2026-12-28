@@ -127,12 +127,12 @@ type CallRequest struct {
 func (c *APIConfig) Call(ctx context.Context, creds credential.Source, req CallRequest, opts ...modelapi.Option) ([]byte, CallRecord, error) {
 	t := req.Target
 	if err := c.Admit(t.Provider, t.Model); err != nil {
-		return nil, CallRecord{}, fmt.Errorf("oracle adapter: %s/%s is refused before any call: %w", t.Provider, t.Model, err)
+		return nil, CallRecord{}, modelapi.RefusedBeforeCall(fmt.Errorf("oracle adapter: %s/%s is refused before any call: %w", t.Provider, t.Model, err))
 	}
 	p := c.providers[t.Provider]
 	key, err := resolveKey(creds, p)
 	if err != nil {
-		return nil, CallRecord{}, err
+		return nil, CallRecord{}, modelapi.RefusedBeforeCall(err)
 	}
 	payload, rec, err := complete(ctx, p, key, t.Model, req.Brief, req.Settings, req.Contract, c.denylist, opts...)
 	if err != nil {
@@ -212,11 +212,11 @@ func complete(ctx context.Context, p Provider, key, model string, brief modelapi
 	provider := p.Name
 	k, err := kindOf(p)
 	if err != nil {
-		return nil, CallRecord{}, fmt.Errorf("oracle adapter: provider %s: %w", provider, err)
+		return nil, CallRecord{}, modelapi.RefusedBeforeCall(fmt.Errorf("oracle adapter: provider %s: %w", provider, err))
 	}
 	client, err := k.Open(p, key, opts...)
 	if err != nil {
-		return nil, CallRecord{}, fmt.Errorf("oracle adapter: provider %s: %w", provider, err)
+		return nil, CallRecord{}, modelapi.RefusedBeforeCall(fmt.Errorf("oracle adapter: provider %s: %w", provider, err))
 	}
 	var served *LocalServed
 	if pin, ok := p.LocalPins[model]; ok {

@@ -315,6 +315,9 @@ type refusedBeforeCall struct{ error }
 
 func (refusedBeforeCall) Is(target error) bool { return target == ErrRefusedBeforeCall }
 
+// Unwrap is the refusal itself, so the mark hides nothing of it.
+func (r refusedBeforeCall) Unwrap() error { return r.error }
+
 // RefusedBeforeCall marks err as a refusal made before the call.
 func RefusedBeforeCall(err error) error { return refusedBeforeCall{err} }
 

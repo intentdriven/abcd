@@ -263,6 +263,10 @@ func TestASettingVertexDoesNotTakeIsRefusedBeforeTheCall(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.names) {
 			t.Errorf("%s: err = %v, want a refusal naming %q", name, err, tc.names)
 		}
+		// A spending ledger charges such a refusal nothing, so it is marked.
+		if !errors.Is(err, modelapi.ErrRefusedBeforeCall) {
+			t.Errorf("%s: the refusal is not marked as made before the call: %v", name, err)
+		}
 	}
 	if n := f.hits.Load(); n != 0 {
 		t.Fatalf("the fake saw %d requests; every refusal must come before the call", n)

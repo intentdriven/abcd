@@ -342,16 +342,18 @@ func callURL(base *url.URL, model string) string {
 // output contract the host sub-agent's payload is judged by; nil admits any
 // answer (a verification call).
 func (c *Client) Complete(ctx context.Context, req modelapi.Request, contract func([]byte) error) (modelapi.Result, error) {
+	// A refusal here is made before any request, and is marked so: a spending
+	// ledger charges it nothing.
 	body, err := render(req)
 	if err != nil {
-		return modelapi.Result{}, err
+		return modelapi.Result{}, modelapi.RefusedBeforeCall(err)
 	}
 	l := modelapi.StartLimits(ctx, c.timeout, c.idle)
 	defer l.Stop()
 	l.Send(c.firstByte)
 	httpReq, err := http.NewRequestWithContext(l.Context(), http.MethodPost, callURL(c.base, req.Model), bytes.NewReader(body))
 	if err != nil {
-		return modelapi.Result{}, c.fail("the request could not be built")
+		return modelapi.Result{}, modelapi.RefusedBeforeCall(c.fail("the request could not be built"))
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "text/event-stream, application/json")
