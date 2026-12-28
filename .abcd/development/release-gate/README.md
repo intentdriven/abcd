@@ -134,10 +134,11 @@ running and every one queued before it; the release shard starts once it is firs
 A job's `timeout-minutes` starts when a runner takes it, so the wait for a macOS
 runner has no ceiling of its own. While a run waits, a later push to `main` queues
 behind it in `auto-release`'s concurrency group, and the catalog on `main` stays
-on the previous release's archive until the Release is published. A rehearsal
-runs the suite as well, so a green rehearsal has exercised the gate. A scaffolded
-repository's workflows carry none of this: it asked for no macOS jobs, and a private
-repository pays for each macOS minute.
+on the previous release's archive: publishing the Release does not move it, and
+`abcd launch pin`, run afterwards, does. A rehearsal runs the suite as well, so a
+green rehearsal has exercised the gate. A scaffolded repository's workflows carry
+none of this: it asked for no macOS jobs, and a private repository pays for each
+macOS minute.
 
 ## Enforced at merge only
 
@@ -476,10 +477,12 @@ release on an older line, such as v0.14.2 after v0.15.0: cut the next version on
 thinker ruled on 2026-10-14 that before 1.0 only the newest release is offered
 (the decisions log line of that date, iss-2610141938299842), and
 `launch.ComputeRetention` already refuses an out-of-order ship. On the
-auto-release path `verify` runs before the tag exists, and a tag push or a
-re-run from an existing tag gates the tagged commit itself, so a release and its
-re-run both pass. **A hand-pushed tag is used up if `verify` refuses it:** tags
-cannot be deleted or moved, so the version cannot be cut again, and the fix
+auto-release path `verify` runs before the tag exists, and a re-run from an
+existing tag gates the tagged commit itself, so a release and its re-run both
+pass. **A tag pushed by hand releases nothing** (its run stops at the
+`pushed-tag` job and `verify` is skipped), yet it stands: tags cannot be deleted
+or moved, and `auto-release` releases from the tagged commit or not at all. So
+where that commit fails this gate, the version cannot be cut again and the fix
 goes out under the next version.
 
 The `receipt_gate` rule is **disabled by default** — it must never fire on

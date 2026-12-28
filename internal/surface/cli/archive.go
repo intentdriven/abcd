@@ -55,8 +55,10 @@ type archiveCheck struct {
 //
 // Exit codes:
 //
-//	0  the archive was written (and, with --verify and --repository, matches
-//	   the pin and sits under the repository's release).
+//	0  the archive was written. With --verify the committed pin passed: it
+//	   names this archive at its address and digest, or the previous release's
+//	   archive, which this render is not compared with. With --repository this
+//	   release's address is under that repository.
 //	1  a gate refused: the committed pin names neither the previous release's
 //	   archive nor this one at its digest, or there is none, or the address is
 //	   not the named repository's release. The rendered archive is removed from

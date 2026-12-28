@@ -1646,9 +1646,9 @@ is refused too. So a point release on an older line, a patch to one minor
 version once a later minor version is tagged, is refused: cut the next version
 on `main` instead. Before 1.0 only the
 newest release is offered (the product thinker's ruling of 2026-10-14), and
-`ComputeRetention` refuses an out-of-order ship already. A hand-pushed tag that
-`verify` refuses is used up, because tags cannot be deleted or moved; roll the
-next version rather than push it again.
+`ComputeRetention` refuses an out-of-order ship already. A tag pushed by hand
+releases nothing and cannot be deleted or moved; where `verify` then refuses its
+commit, the version is used up, so roll the next one.
 Report a HOLD to the user and stop: a HOLD is a result, not an obstacle to route
 around, and the receipts cannot be hand-written to unblock a release.
 

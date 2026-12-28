@@ -1,6 +1,7 @@
 package checklist_test
 
 import (
+	"bytes"
 	"math"
 	"runtime"
 	"runtime/debug"
@@ -8,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // collections_test.go — no garbage is collected while a test stops a write by a
@@ -26,6 +28,55 @@ func holdCollections() (restore func()) {
 	return func() {
 		debug.SetGCPercent(percent)
 		debug.SetMemoryLimit(limit)
+	}
+}
+
+// endHeld tells gone that a held scan is released, then ends its goroutine where
+// it stands. It has a name of its own so that awaitUnwound can see it on a stack.
+func endHeld(gone chan<- struct{}) {
+	gone <- struct{}{}
+	runtime.Goexit()
+}
+
+// awaitUnwound waits until no goroutine is still in endHeld, so that the
+// unwinding each started is over before the collector is back on: a goroutine
+// sends on gone before its unwinding begins. It fails the test after a minute.
+func awaitUnwound(t *testing.T) {
+	t.Helper()
+	buf := make([]byte, 1<<16)
+	for until := time.Now().Add(time.Minute); ; time.Sleep(time.Millisecond) {
+		n := runtime.Stack(buf, true)
+		if n == len(buf) {
+			buf = make([]byte, 2*n)
+			continue
+		}
+		if !bytes.Contains(buf[:n], []byte("checklist_test.endHeld(")) {
+			return
+		}
+		if time.Now().After(until) {
+			t.Error("a released scan has not finished unwinding")
+			return
+		}
+	}
+}
+
+// TestAReleasedScanIsWaitedForUntilItHasUnwound: the wait lasts through the
+// deferred calls that run after the scan has said it is released.
+func TestAReleasedScanIsWaitedForUntilItHasUnwound(t *testing.T) {
+	defer holdCollections()()
+	gone := make(chan struct{})
+	var unwound atomic.Bool
+	go func() {
+		defer func() {
+			time.Sleep(100 * time.Millisecond)
+			unwound.Store(true)
+		}()
+		endHeld(gone)
+	}()
+	<-gone
+	awaitUnwound(t)
+	if !unwound.Load() {
+		t.Error("the wait ended while the scan was still unwinding")
 	}
 }
 

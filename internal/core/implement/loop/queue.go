@@ -895,7 +895,7 @@ func rearmDropped(c Context, lane *Lane, def string, rule landing.MergeRule, v q
 // default branch's tip (askMergeGate, landing's gate decision): the merge
 // queue's method the ruleset mirror names at tip, or --merge where it names no
 // queue. tip "" is the tip as just fetched. It is "" when the tip or its mirror
-// cannot be read, so a hand-back that quotes it never names a method the loop
+// cannot be read, so a refusal that quotes it never names a method the loop
 // would not arm by.
 func tipArmMethod(c Context, lane Lane, def, tip string) string {
 	if tip == "" {
