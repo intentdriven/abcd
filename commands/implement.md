@@ -545,6 +545,16 @@ tell the user the reason. The route is read on every
 `step`; a fault is refused at the `review` stage before anything runs. Unset,
 nothing changes.
 
+`oracle.connected_review`, read from `~/.abcd.noindex/config.json` and from no
+repository file, gives one reviewer's place to a connected model: `role` (`code`
+or `security`), `place` (`first` or `second`, where the role has two reviewers),
+`provider` (a block under `oracle.api`), `model` and `wait` (how long the answer
+may take to begin, 30m at most). It is not yet in use: this abcd admits no such
+provider, so `step` says so on stderr and the host's reviewer takes the place.
+A place marked as the connected model's takes its verdict from the call `step`
+makes and from nothing else, so start no agent for it; the result's `connected`
+says whether that review was filed, waits, is held or went back to the host.
+
 `step` keeps the run's window clock, on the pace the run started with
 (`/abcd:build`). Once the window's working minutes have elapsed, `step` starts
 nothing, writes `next_eligible_at` (now plus the run's pause), records the
