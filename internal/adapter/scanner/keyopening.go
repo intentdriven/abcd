@@ -3,7 +3,6 @@ package scanner
 import (
 	"bytes"
 	"encoding/base64"
-	"regexp"
 	"strings"
 )
 
@@ -17,24 +16,17 @@ import (
 //   - PKCS#8 encrypted (RFC 5958): SEQUENCE, a SEQUENCE that opens with a
 //     password-based object identifier of PKCS#5 or PKCS#12;
 //   - SEC 1 (RFC 5915): SEQUENCE, INTEGER 1, OCTET STRING;
-//   - OpenSSH (its PROTOCOL.key): "openssh-key-v1" and a zero byte;
-//   - a block's text: the BEGIN marker of a private key (pemBegin), behind white
-//     space or a byte order mark at most, or the BEGIN marker of another block
-//     with a private key's further on in the same run.
+//   - OpenSSH (its PROTOCOL.key): "openssh-key-v1" and a zero byte.
 //
 // Curve parameters written out in full are no key, though they open with a
 // version and a SEQUENCE. The run may be of the standard or the URL-safe
-// alphabet.
+// alphabet. A key block's text written in base64 is known by its markers
+// (keyencoded.go).
 
 const (
 	// keyOpeningChars is how much of a run is read for a structure: enough for
 	// the longest of the openings. A shorter run is none.
 	keyOpeningChars = minKeyRun
-	// keyMarkerBytes is how much of a run's text is read for a marker: room for
-	// the marker (the four-dash encrypted one is 42 bytes) and some white space
-	// before it. keyMarkerChars is that much in base64.
-	keyMarkerBytes = 66
-	keyMarkerChars = keyMarkerBytes / 3 * 4
 
 	derInteger     = 0x02
 	derOctetString = 0x04
@@ -49,50 +41,24 @@ var (
 	oidPKCS12PBE = []byte{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x0c, 0x01}
 	// The arc of a curve's field types, 1.2.840.10045.1.
 	oidECFieldType = []byte{0x2a, 0x86, 0x48, 0xce, 0x3d, 0x01}
-
-	// keyEncodedBlockRe is a text that opens with the marker of a block of any
-	// kind; keyEncodedKeyRe finds a private key's marker in it.
-	keyEncodedBlockRe = regexp.MustCompile(`^[\x{FEFF}\s]*(?i:-----BEGIN |---- BEGIN )`)
-	keyEncodedKeyRe   = regexp.MustCompile(pemBegin)
 )
 
 // keyOpeningLine is the first of lines, 1-based, that holds a run opening as a
 // private key, or 0.
 func keyOpeningLine(lines []string) int {
-	var chars [keyMarkerChars]byte
+	var chars [keyOpeningChars]byte
 	for i, line := range lines {
 		scanMeter.charge(stagePEM, len(line))
-		// walked is how far the line has been read as a block's text.
-		walked := 0
 		for j := 0; j+keyOpeningChars <= len(line); j++ {
-			// In base64 a SEQUENCE starts "M", OpenSSH's magic "b", a marker
-			// "L", and white space or a byte order mark "I", "C", "D" or "7".
-			c := line[j]
-			structure := c == 'M' || c == 'b'
-			text := j >= walked && (c == 'L' || c == 'I' || c == 'C' || c == 'D' || c == '7')
-			if !structure && !text || !startsKeyRun(line, j) {
+			// In base64 a SEQUENCE starts "M" and OpenSSH's magic "b".
+			if c := line[j]; c != 'M' && c != 'b' || !startsKeyRun(line, j) {
 				continue
 			}
-			want := chars[:]
-			if structure {
-				want = chars[:keyOpeningChars]
-			}
-			n := runChars(want, line[j:])
+			n := runChars(chars[:], line[j:])
 			scanMeter.charge(stagePEM, n)
-			if n < keyOpeningChars {
-				continue
-			}
-			if structure {
-				if opensKeyStructure(want) {
-					return i + 1
-				}
-				continue
-			}
-			found, read := encodedKeyBlock(line[j:])
-			if found {
+			if n == keyOpeningChars && opensKeyStructure(chars[:]) {
 				return i + 1
 			}
-			walked = j + read
 		}
 	}
 	return 0
@@ -135,54 +101,14 @@ func runChars(dst []byte, s string) int {
 	return n
 }
 
-// decodeRun decodes chars, as runChars gives them, into dst and gives the number
-// of bytes. A lone last character holds no byte.
-func decodeRun(dst, chars []byte) int {
-	if len(chars)%4 == 1 {
-		chars = chars[:len(chars)-1]
-	}
-	n, err := base64.RawStdEncoding.Decode(dst, chars)
-	if err != nil {
-		return 0
-	}
-	return n
-}
-
-// opensKeyStructure decodes chars, keyOpeningChars of a run, and reports whether
-// they open as a private key does.
+// opensKeyStructure decodes chars, keyOpeningChars of a run as runChars gives
+// them, and reports whether they open as a private key does.
 func opensKeyStructure(chars []byte) bool {
 	var head [keyOpeningChars / 4 * 3]byte
-	if decodeRun(head[:], chars) < len(head) {
+	if n, err := base64.RawStdEncoding.Decode(head[:], chars); err != nil || n < len(head) {
 		return false
 	}
 	return bytes.HasPrefix(head[:], opensSSHKey) || opensDERKey(head[:])
-}
-
-// encodedKeyBlock reports whether the run at the head of s is the base64 of a
-// block's text that is a private key's, or holds one's marker further on. read
-// is how much of the run it has been through: 0 where the text opens as no
-// block. The run is read keyMarkerChars at a time, each piece beside the one
-// before it, so a marker across two of them is whole in one look.
-func encodedKeyBlock(s string) (found bool, read int) {
-	var chars [keyMarkerChars]byte
-	var text [2 * keyMarkerBytes]byte
-	kept := 0
-	for {
-		n := runChars(chars[:], s[read:])
-		scanMeter.charge(stagePEM, n)
-		seen := text[:kept+decodeRun(text[kept:], chars[:n])]
-		if read == 0 && !keyEncodedBlockRe.Match(seen) {
-			return false, 0
-		}
-		read += n
-		if keyEncodedKeyRe.Match(seen) {
-			return true, read
-		}
-		if n < len(chars) {
-			return false, read
-		}
-		kept = copy(text[:], seen[len(seen)-keyMarkerBytes:])
-	}
 }
 
 // opensDERKey reports whether b, the first 30 bytes of a structure, opens one of
