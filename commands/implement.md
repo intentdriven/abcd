@@ -634,7 +634,8 @@ the refusal's `wrote` says what came of it; a pause or a stop sends nothing.
 why and what moves it, and so does the run record. The unattended drive sends no
 connected review and gives no `--ask-again`: a lane a session opened, whose
 review for the named place waits, is held or first falls due under the drive, it
-passes over to a session, and no other reviewer takes the place. The lanes a
+passes over to a session, renewing its reservation meanwhile, and no other
+reviewer takes the place. The lanes a
 drive opened are reviewed by it as with no setting, and so is a change a rule or
 your settings give to the host. A session's drain goes past such a lane
 (`/abcd:drain`).

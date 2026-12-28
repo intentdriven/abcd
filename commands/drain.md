@@ -744,8 +744,14 @@ review. A lane a session opened, whose review for the named place is the
 connected model's and waits, is held or first falls due under the drive, is
 passed over in the same way, with no other reviewer taking that place; the drive
 takes its own claim off the run, so `abcd implement step --run <run-id>` in a
-session goes on with it. A change a rule or your settings give to the host is
-reviewed by the drive, and so are the lanes a drive opened.
+session goes on with it. One thing differs from the pass above: that lane waits
+on a session and on nothing wrong with it, so the drive renews its reservation
+like its other lanes'. A busy run lock met while the drive passes such a lane
+over, or gives its place to the host, ends no drive: it goes on with its other
+lanes, lets its claim on the run go at a later move, at the latest as it ends,
+and takes no lock for a run it holds no claim on. A change a rule or your
+settings give to the host is reviewed by the drive, and so are the lanes a drive
+opened.
 
 **A lane it sets aside.** A lane that waits as long as `pace.stuck_minutes` on what the drive
 cannot end (a live driver it may not take, a take-up refused, the landing's issue record gone)
