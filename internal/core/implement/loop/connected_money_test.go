@@ -78,7 +78,8 @@ func connectedMoneyConfig(t *testing.T, reviewers, base, key, spending string) {
 		spending = `,"spending":{"work-gemini":` + spending + `}`
 	}
 	machineConfig(t, `{`+review+`"oracle":{"api":{"work-gemini":{"api":"vertex","base_url":"`+base+
-		`/v1/projects/my-proj/locations/global",`+key+`"models":["gemini-2.5-flash","gemini-2.5-pro"]}}}`+spending+`}`)
+		`/v1/projects/my-proj/locations/global",`+key+`"models":["gemini-2.5-flash","gemini-2.5-pro"]}},`+
+		`"bundled_context_providers":["work-gemini"]}`+spending+`}`)
 }
 
 const (

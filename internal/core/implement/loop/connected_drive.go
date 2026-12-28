@@ -78,7 +78,8 @@ func (t *terminal) leftToSession(ctx context.Context, runID string) (run State, 
 				// The agent definition is read for the send, which a drive
 				// makes none of: the screening reads the lane's texts beside
 				// the change, and needs no instructions.
-				cr: ConnectedRoute{Roots: o.roots(t.repoRoot), AgentPrompt: func(string) (string, error) { return "", nil }}}
+				cr: ConnectedRoute{Roots: o.roots(t.repoRoot), Runners: t.o.Runners.Config,
+					AgentPrompt: func(string) (string, error) { return "", nil }}}
 			if _, err := p.fill(true); err != nil {
 				return run, "", err
 			}

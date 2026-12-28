@@ -24,6 +24,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/landreview"
 	"github.com/intentdriven/abcd/internal/core/layered"
+	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/core/spendlimit"
@@ -78,7 +79,8 @@ type ConnectedPlace struct {
 	Model    string `json:"model"`
 	Status   string `json:"status"`
 	Why      string `json:"why,omitempty"`
-	// SentAt is when the request was marked as on its way.
+	// SentAt is when the request was marked as on its way. A held place keeps it
+	// where that request went out or the try was charged (connected_held.go).
 	SentAt *time.Time `json:"sent_at,omitempty"`
 	// ReplyKey is the public half of the key the sending call signs the reply
 	// with, in hex.
@@ -108,6 +110,9 @@ type ConnectedRoute struct {
 	Roots layered.Roots
 	// AgentPrompt is the reviewer's agent definition.
 	AgentPrompt func(role string) (string, error)
+	// Runners is the step's runner configuration, which says which roles a
+	// runner runs; nil leaves every role with the host.
+	Runners *runner.Config
 	// Again names the lane whose held review this call asks the model once
 	// more (`implement step --ask-again`), "" for an ordinary step. A drive
 	// sends no connected review, so it names none.
@@ -143,9 +148,11 @@ var connectedLockPatience = 5 * time.Minute
 // and the marking of its place, connectedAfterCall between the call's return and
 // the keeping of its reply, connectedBeforeSettle between the keeping of the
 // reply and the settling of its cost, connectedAfterKeep between the recording of
-// the reply and the judging; a test stops a step there.
+// the reply and the judging, and connectedAfterLeaving between the marking of the
+// sum as released and the request; a test stops a step there.
 var (
 	connectedAfterSetAside = func() {}
+	connectedAfterLeaving  = func() {}
 	connectedAfterCall     = func() {}
 	connectedBeforeSettle  = func() {}
 	connectedAfterKeep     = func() {}
@@ -179,6 +186,19 @@ func (v ValidatorRun) connectedModels() bool {
 	return v.Connected != nil && v.Connected.Status != ConnectedHost
 }
 
+// connectedHasOther reports whether the model already has another place of
+// validator i's role in the round: one sent, filed or held. It takes one place
+// of a role and never both, so a setting changed to name the other gives that
+// one to the host.
+func connectedHasOther(vs []ValidatorRun, i int) bool {
+	for j, v := range vs {
+		if j != i && v.Role == vs[i].Role && v.connectedModels() && v.Connected.Status != ConnectedWaiting {
+			return true
+		}
+	}
+	return false
+}
+
 // connectedNames reports whether the setting names validator i of a round's
 // vs. why says why it cannot be told: the setting names a place the run does
 // not run, or does not say which of two.
@@ -186,10 +206,7 @@ func connectedNames(s *oracle.Connected, vs []ValidatorRun, i int) (named bool, 
 	if s == nil {
 		return false, ""
 	}
-	role := RoleRuthless
-	if s.Role == oracle.ConnectedSecurity {
-		role = RoleSecurity
-	}
+	role := connectedRole(s)
 	if vs[i].Role != role {
 		return false, ""
 	}
@@ -512,6 +529,9 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	if unclear == "" && !named {
 		return give("your settings no longer name this place")
 	}
+	if named && connectedHasOther(r.Validators, vi) {
+		return give("the connected model already has a place of this role in this round, and takes one")
+	}
 	out.Provider, out.Model = s.Provider, s.Model
 	api, apiErr := oracle.LoadAPI(p.cr.Roots)
 	var provider oracle.Provider
@@ -542,7 +562,8 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		}
 		return wait("the step was stopped before anything was sent")
 	}
-	if !differsFromAll(v.WriterModels, s.Model) {
+	// A name that cannot be compared matches no writer: it is waited on below.
+	if matrix.KnownModel(s.Model) && !differsFromAll(v.WriterModels, s.Model) {
 		return hold(fmt.Sprintf("%s counts as a model that wrote the change (%s), so it was sent nothing", s.Model, writersPhrase(v.WriterModels)))
 	}
 	switch {
@@ -560,6 +581,13 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		return wait(p.reason(apiErr.Error()))
 	case !configured:
 		return wait(fmt.Sprintf("provider %s is not configured on this computer", s.Provider))
+	}
+	// The set-up's rules, which refuse a run at its start, are asked again
+	// before each request (connected_start.go).
+	for _, f := range []*setupFault{modelFault(s.Model), filesFault(p.cr.Roots, p.cr.Runners, st, v.Role), providerFault(api, provider)} {
+		if f != nil {
+			return wait(p.reason(f.sentence()))
+		}
 	}
 	if err := api.Admit(s.Provider, s.Model); err != nil {
 		return wait(p.reason(err.Error()))
@@ -610,7 +638,9 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		c.Reply, c.ReplySHA256, c.Kept = "", "", ""
 	}, note)
 	if err != nil || !marked {
-		sum.release()
+		if said := sum.release(); said != "" {
+			p.warned = append(p.warned, p.reason(said))
+		}
 		return nil, err
 	}
 	// back is where a request that did not leave puts the place: held again
@@ -623,6 +653,12 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		p.sent = false
 		return p.settle(out, ConnectedSent, ConnectedWaiting, why)
 	}
+	// heldCharged holds a place whose try is charged though nothing reached the
+	// model, so a try that keeps failing is not charged again at every step
+	// (connected_held.go).
+	heldCharged := func(why string) (*ConnectedResult, error) {
+		return p.settle(out, ConnectedSent, ConnectedHeld, joinNext(why, "nothing reached the model, and abcd does not try again by itself"))
+	}
 	// The locks of the ledger and of the run have been waited for since the
 	// screening last looked at the context. A step stopped in that time begins
 	// nothing: the sum is not marked as released, or is given back though it
@@ -630,16 +666,21 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	err = p.ctx.Err()
 	if err == nil {
 		if err = sum.leaving(); err == nil {
+			connectedAfterLeaving()
 			err = p.ctx.Err()
 		}
 	}
 	if err != nil {
-		sum.release()
 		why := err.Error()
 		if p.ctx.Err() != nil {
 			why = "the step was stopped before the request was sent"
 		}
 		p.unsent = true
+		if kept := sum.release(); kept != "" {
+			// The sum stays open and is charged whole, so the try is a charged
+			// one.
+			return heldCharged(joinNext(p.reason(why), p.reason(kept)))
+		}
 		return back(p.reason(why))
 	}
 	p.called, p.sent = true, true
@@ -656,10 +697,8 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 				return back(joinNext(why, charge))
 			}
 			// A call the ledger does not give free is charged though nothing
-			// reached the model. It is held, so a connection that keeps failing
-			// is not charged again at every step (connected_held.go).
-			return p.settle(out, ConnectedSent, ConnectedHeld,
-				joinNext(why, charge, "nothing reached the model, and abcd does not try again by itself"))
+			// reached the model.
+			return heldCharged(joinNext(why, charge))
 		}
 		if reply.Trace != "" {
 			why += "; the call is recorded at " + fsutil.RedactHome(reply.Trace)

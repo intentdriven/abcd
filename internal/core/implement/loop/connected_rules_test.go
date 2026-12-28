@@ -144,7 +144,7 @@ func TestAChangeOverTheLimitIsSentInParts(t *testing.T) {
 
 // Each rule that keeps a change from being sent gives the review to the host:
 // nothing is sent, the record names the rule and repeats nothing it matched.
-func TestEveryRuleThatKeepsAChangeAtHomeGivesTheReviewToTheHost(t *testing.T) {
+func TestARuleThatKeepsAChangeAtHomeGivesTheReviewToTheHost(t *testing.T) {
 	opening := "-----BEGIN " + "OPENSSH PRIVATE KEY-----"
 	routerKey := "sk-or-v1-" + testsecret.SyntheticHex(2612281400, 64)
 	standing := "pw-" + testsecret.Synthetic(2612281401, 20)
@@ -229,8 +229,8 @@ func TestAHostSettingThatIsNotTheRepositorysSends(t *testing.T) {
 		},
 		"the person's own file": func(t *testing.T, c *connectedRun) {
 			machineConfig(t, `{"review":{"reviewers":["top"]},"oracle":{"review":"host","api":{"work-gemini":{"api":"vertex","base_url":"`+
-				c.in.srv.URL+`/v1/projects/my-proj/locations/global","key":"work-gemini","models":["gemini-2.5-flash"]}}},`+
-				`"spending":{"work-gemini":`+connectedSpending+`}}`)
+				c.in.srv.URL+`/v1/projects/my-proj/locations/global","key":"work-gemini","models":["gemini-2.5-flash"]}},`+
+				`"bundled_context_providers":["work-gemini"]},"spending":{"work-gemini":`+connectedSpending+`}}`)
 		},
 		"the repository's rp route": func(t *testing.T, c *connectedRun) {
 			connectedRepoConfig(t, c, `{"oracle":{"review":"rp"}}`)

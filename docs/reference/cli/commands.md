@@ -5277,7 +5277,13 @@ wait) gives one reviewer's place to a connected model, which the step sends the 
 itself. A repository's value is skipped with a notice, and a value of the person's that
 cannot be read refuses the step, naming the file and the key. It is not yet in use: no
 provider is admitted, a Vertex block's included, so the step says so and the host's
-reviewer takes the place. A place marked as the connected model's takes its verdict from
+reviewer takes the place. Where it is in use, a run's start is refused, saying why and what
+to change, when the setting names no one place the role runs, the model cannot be compared
+or matches the implementer's runner, no reviewer could open files, the provider takes no
+key, takes one abcd holds no limit for or is elsewhere and unlisted, or no weekly figure
+holds a request; the drive, a planning run and a repository keeping its reviews with the
+host start as before, and before each request each rule is asked again, where the review
+waits. A place marked as the connected model's takes its verdict from
 that call and nothing else, and the result's connected says what came of it: filed;
 waiting, with nothing sent or charged, so that a later step sends once the cause is
 gone; sent, with no answer recorded; held, after a request or a charged try that brought

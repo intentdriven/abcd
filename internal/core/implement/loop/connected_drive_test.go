@@ -25,10 +25,17 @@ type connectedTerminal struct {
 // takes it to validate.
 func newConnectedTerminal(t *testing.T, o Options) *connectedTerminal {
 	t.Helper()
+	return newConnectedTerminalNaming(t, o, false, "")
+}
+
+// newConnectedTerminalNaming is newConnectedTerminal with two code reviewers
+// where pair says, and the setting naming place.
+func newConnectedTerminalNaming(t *testing.T, o Options, pair bool, place string) *connectedTerminal {
+	t.Helper()
 	w := newTerminalWorld(t)
 	in := newConnectedStandIn(t)
 	madeUpPrices(t, 1)
-	c := &connectedDrain{t: t, repo: w.repo, in: in, home: testHome(t)}
+	c := &connectedDrain{t: t, repo: w.repo, in: in, home: testHome(t), pair: pair, place: place}
 	c.setting("gemini-2.5-flash")
 	t.Cleanup(oracle.AdmitConnectedForTest(oracle.KindVertex))
 	c.route = ConnectedRoute{Roots: layered.Roots{Repo: w.repo.Root(), Home: c.home},
@@ -151,6 +158,28 @@ func TestAReviewThatFirstFallsDueUnderTheDriveIsMarkedAndLeft(t *testing.T) {
 	storeConnectedKey(t, c.home)
 	res := c.drive(t, "work")
 	c.wantPassedOver(t, res, "waits")
+}
+
+// TestAnUnclearPlaceUnderTheDriveLeavesTheLaneToASession: the person's setting
+// stops saying which of two reviewers it names after the session's lane has
+// started. The drive keeps the review as the connected model's, sends nothing,
+// hands it to no one and passes the lane over; a session's step says why it
+// waits.
+func TestAnUnclearPlaceUnderTheDriveLeavesTheLaneToASession(t *testing.T) {
+	c := newConnectedTerminalNaming(t, Options{}, true, "first")
+	c.realValidate(t)
+	storeConnectedKey(t, c.home)
+	c.connectedDrain.place = ""
+	c.setting("gemini-2.5-flash")
+	res := c.drive(t, "work")
+	c.wantPassedOver(t, res, "waits")
+	c.step(c.runID)
+	if v := c.place(t); v.Connected.Status != ConnectedWaiting || !strings.Contains(v.Connected.Why, "names no place") {
+		t.Fatalf("the place: %+v", v.Connected)
+	}
+	if n := len(c.in.requests()); n != 0 {
+		t.Fatalf("requests = %d", n)
+	}
 }
 
 // TestARuleStillGivesTheChangeToTheDrivesReview: a repository that keeps its

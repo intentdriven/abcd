@@ -35,16 +35,29 @@ type connectedDrain struct {
 	home  string
 	route ConnectedRoute
 	o     Options
+	// pair leaves the package's two code reviewers in place of one, and place
+	// is which of them the setting names, "" for neither.
+	pair  bool
+	place string
 }
 
 // setting writes the test home's configuration: the connected review by model,
-// its provider and its spending figure.
+// its provider, listed as one a checkout's text may go to, and its spending
+// figure.
 func (c *connectedDrain) setting(model string) {
 	c.t.Helper()
-	machineConfig(c.t, `{"review":{"reviewers":["top"]},"oracle":{"connected_review":{"role":"code","provider":"work-gemini","model":"`+model+
-		`"},"api":{"work-gemini":{"api":"vertex","base_url":"`+c.in.srv.URL+`/v1/projects/my-proj/locations/global",`+connectedKeyMember+
-		`"models":["gemini-2.5-flash","gemini-2.5-pro"]}}},"spending":{"work-gemini":`+connectedSpending+`}}`)
-	c.o = Options{Connected: &oracle.Connected{Role: "code", Provider: "work-gemini", Model: model, Admitted: true}}
+	review, place := `"review":{"reviewers":["top"]},`, ""
+	if c.pair {
+		review = ""
+	}
+	if c.place != "" {
+		place = `,"place":"` + c.place + `"`
+	}
+	machineConfig(c.t, `{`+review+`"oracle":{"connected_review":{"role":"code","provider":"work-gemini","model":"`+model+`"`+place+
+		`},"api":{"work-gemini":{"api":"vertex","base_url":"`+c.in.srv.URL+`/v1/projects/my-proj/locations/global",`+connectedKeyMember+
+		`"models":["gemini-2.5-flash","gemini-2.5-pro"]}},"bundled_context_providers":["work-gemini"]},"spending":{"work-gemini":`+
+		connectedSpending+`}}`)
+	c.o = Options{Connected: &oracle.Connected{Role: "code", Place: c.place, Provider: "work-gemini", Model: model, Admitted: true}}
 }
 
 func newConnectedDrain(t *testing.T) *connectedDrain {

@@ -908,7 +908,8 @@ work is sent:
 A repository's value is skipped with a notice naming the person's file, and no
 flag or environment variable sets the key. A value in the person's file that
 cannot be read, another key among them, refuses the step, naming the file and
-the key. Only the plain step of a host-driven run reads it.
+the key. A run's start and the plain step of a host-driven run read it, as do
+the unattended drive and a drain for a lane that waits on the review.
 
 No provider is admitted for a connected review, a Vertex block's included: the
 step says the setting is not yet in use and the host's reviewer takes the place.

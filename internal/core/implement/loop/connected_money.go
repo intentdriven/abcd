@@ -59,6 +59,9 @@ type connectedSum struct {
 	limit   int64
 	gateway bool
 	now     func() time.Time
+	// keyed says the sum was set aside for a key, and marked that it is marked
+	// as released: what one left open is charged turns on both.
+	keyed, marked bool
 }
 
 // setAside holds the most a request of size bytes to model, asking for at most
@@ -85,12 +88,8 @@ func (p *placeCall) setAside(provider oracle.Provider, model string, size int, l
 	if err != nil {
 		return nil, err
 	}
-	// The sum rests on the request that is sent: each of its bytes counted as a
-	// token, the most a text comes to, and the answer as long as the request
-	// states, with any thinking the model counts beside that.
-	out := int(limit)
-	ceiling, err := rate.Cost(spendlimit.Reply{Usage: modelapi.Usage{PromptTokens: &size, CompletionTokens: &out},
-		OutputLimit: limit}, p.o.now().Add(connectedLongest))
+	// The sum rests on the request that is sent.
+	ceiling, err := connectedCeiling(rate, size, limit, p.o.now())
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +109,7 @@ func (p *placeCall) setAside(provider oracle.Provider, model string, size int, l
 		return nil, err
 	}
 	return &connectedSum{held: held, rate: rate, asked: model, ceiling: ceiling, limit: limit,
-		gateway: !provider.AtGoogle(), now: p.o.now}, nil
+		gateway: !provider.AtGoogle(), now: p.o.now, keyed: p.key != ""}, nil
 }
 
 // leaving records that the request is about to leave. Nothing is sent where it
@@ -119,21 +118,31 @@ func (s *connectedSum) leaving() error {
 	if s == nil {
 		return nil
 	}
-	return s.held.MarkReleased()
+	if err := s.held.MarkReleased(); err != nil {
+		return err
+	}
+	s.marked = true
+	return nil
 }
 
 // release gives the whole sum back: nothing was sent. One that cannot be
 // written stays open, and the ledger settles it once the process is gone: at
-// nothing where it was made for a key and is not marked as released, and whole
-// otherwise, the one a block with no key holds among them.
-func (s *connectedSum) release() {
-	if s != nil {
-		_ = s.held.Settle(0, true)
+// nothing where it was made for a key and is not marked as released, which says
+// nothing, and whole otherwise, the one a block with no key holds among them,
+// which is said.
+func (s *connectedSum) release() string {
+	if s == nil {
+		return ""
 	}
+	if err := s.held.Settle(0, true); err != nil && (s.marked || !s.keyed) {
+		return fmt.Sprintf("the whole %s"+chargedWhole+" once this step has ended, since it could not be given back (%v)",
+			spendlimit.USD(s.ceiling), err)
+	}
+	return ""
 }
 
-// settle ends the reservation as the call ended, and says what the record says
-// of the cost, and whether anything is charged.
+// settle ends the reservation as the call ended. It says what the record says of
+// the cost, and whether the call is charged anything.
 func (s *connectedSum) settle(reply landreview.Reply, sendErr error) (said string, charged bool) {
 	if s == nil {
 		return "", false

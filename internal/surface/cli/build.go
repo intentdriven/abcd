@@ -1402,7 +1402,13 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"itself. A repository's value is skipped with a notice, and a value of the person's that\n" +
 			"cannot be read refuses the step, naming the file and the key. It is not yet in use: no\n" +
 			"provider is admitted, a Vertex block's included, so the step says so and the host's\n" +
-			"reviewer takes the place. A place marked as the connected model's takes its verdict from\n" +
+			"reviewer takes the place. Where it is in use, a run's start is refused, saying why and what\n" +
+			"to change, when the setting names no one place the role runs, the model cannot be compared\n" +
+			"or matches the implementer's runner, no reviewer could open files, the provider takes no\n" +
+			"key, takes one abcd holds no limit for or is elsewhere and unlisted, or no weekly figure\n" +
+			"holds a request; the drive, a planning run and a repository keeping its reviews with the\n" +
+			"host start as before, and before each request each rule is asked again, where the review\n" +
+			"waits. A place marked as the connected model's takes its verdict from\n" +
 			"that call and nothing else, and the result's connected says what came of it: filed;\n" +
 			"waiting, with nothing sent or charged, so that a later step sends once the cause is\n" +
 			"gone; sent, with no answer recorded; held, after a request or a charged try that brought\n" +
@@ -1667,7 +1673,7 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 				// The connected review follows the step's move, and runs beside
 				// a wait or a hand-back's refusal too.
 				res, err = loop.ConnectedAfterStep(ctx, root, id, res, err, loop.DefaultStages(), loop.Options{Connected: connected},
-					loop.ConnectedRoute{Roots: roots, AgentPrompt: agentPrompt, Again: askAgain})
+					loop.ConnectedRoute{Roots: roots, AgentPrompt: agentPrompt, Runners: cfg, Again: askAgain})
 				if err == nil {
 					// Only now is a role with the host known to stay there.
 					loop.ListHostRole(ctx, root, id, res, cfg)
