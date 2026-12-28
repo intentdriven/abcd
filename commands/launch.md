@@ -377,8 +377,10 @@ do, described above.
 **If the banner does not appear**, the run has not reached that job yet. The
 jobs before it check the commit the tag will name (`verify`, which in abcd's
 own workflow reads the merge queue's Linux check on that commit instead of
-running the tests again, and there the five macOS suite shards `macos-gate`
-collects), then `tag` tags it. Wait for each job before `release` to go green.
+running the tests again, and there `macos-gate`, which needs each of the five
+macOS suite shards to have passed, or to have been unable to run while a passed
+`ci.yml` run of the schedule or a dispatch on exactly this commit stands in),
+then `tag` tags it. Wait for each job before `release` to go green.
 
 **No install window.** The release PR leaves the catalog on `main` naming the
 previous release's archive, which exists, so a plugin install or update during
@@ -551,7 +553,8 @@ These failures are worth recognising, because each looks like something else.
   a scaffolded `verify` stops it the same way on its own test step. On the
   `auto-release` path either runs before the tag, so nothing was tagged and the
   version is still free. Re-run the failed jobs of the same run
-  (`gh run rerun <run-id> --failed`); if the test fails again, land a pull
+  (`gh run rerun <run-id> --failed`; where `macos-gate` names a shard that stood
+  down, all jobs, `gh run rerun <run-id>`); if the test fails again, land a pull
   request that fixes `main`, and its merge re-runs `auto-release`, which tags
   once the tests pass. Where a pushed tag is what started `verify` (a tag pushed
   by hand, or the repository's own release workflow calling abcd's gate), the

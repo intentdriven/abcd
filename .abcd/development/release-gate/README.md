@@ -15,7 +15,8 @@ Design of record: [`../plans/2026-07-11-iss35-semantic-release-gate.md`](../plan
 The [`release.yml`](../../../.github/workflows/release.yml) `verify` job runs
 these, in order, on Linux (`ubuntu-latest`). `release.yml` is authoritative;
 this list is the human-readable mirror. The macOS suite runs beside `verify` on
-the same commit (see *The macOS gate* below).
+the same commit, and a passed run of that commit stands in for a shard of it that
+could not run (see *The macOS gate* below).
 
 1. Merge queue check passed on the released commit (fail-closed)
 2. Record-lint (design-record drift gate)
@@ -98,11 +99,11 @@ together — the mirror cannot silently drift.
 
 ## The macOS gate
 
-Each release cut runs its own macOS suite on the commit it is about to tag,
-whatever the nightly run said
-([dcn-2611042202509334](../../work/decisions/dcn-2611042202509334-the-product-thinker-ruled-on-2026-11-04.md)).
+Nothing is released until the macOS suite has passed on exactly the commit being
+released
+([dcn-2612282203107814](../../work/decisions/dcn-2612282203107814-a-release-accepts-a-macos-suite-that.md)).
 The merge queue tests on Linux, so nothing else tests that commit on macOS before
-it ships. `release.yml` runs five jobs, `macos-suite-1` to `macos-suite-5`, beside
+it ships. `release.yml` has five jobs, `macos-suite-1` to `macos-suite-5`, beside
 `verify`. Each calls `macos-suite.yml`, the workflow `ci.yml`'s nightly suite calls,
 so a shard runs the same steps, over what `cmd/ci-shard` assigns it (the last
 three each a part of `internal/core/implement/loop`'s tests), under the same
@@ -112,14 +113,58 @@ A shard still running past an hour is a slow runner, not a stuck one, until that
 ceiling ends it. The
 jobs hold `contents: read` and no secret.
 
-The `macos-gate` job reads each shard's result, and `tag`, `release` and `site` all
-need it. A shard that failed, was cancelled or never got a runner (result
-`abandoned`, the job's annotation reading "not acquired by Runner") fails the gate,
-which names the shard and what became of it. The run has tagged nothing at that
-point, and on a fresh cut the version stays free. **Re-run the failed jobs of that run** (`gh run rerun
-<run-id> --failed`): the green jobs keep their results, and the tag and publish jobs
-run once the gate passes. If a test fails again, land its fix; the push that lands
-it starts the release again.
+The `macos-gate` job passes when each of the five shards either succeeded in the
+release's own run, or could not run there while another run stands in for it.
+`tag`, `release` and `site` all need it.
+
+- **The run that may stand in** is a finished `ci.yml` run of this repository on
+  the default branch, started by the schedule or by a dispatch, on the released
+  commit, in which all five shards and `check (macos-latest)` succeeded at their
+  latest attempt, and which ran that commit's `macos-suite.yml` on that branch.
+- **It stands in only for a shard that could not run**: one this run stood down,
+  one that never got a runner, or one cancelled before its tests began. A shard
+  cancelled after its tests began has to run.
+- **A failure stays.** A macOS shard that failed on the commit, in any run of this
+  repository, a rehearsal or a dispatch from another branch included, refuses the
+  release until that shard passes in a later attempt of the run that failed, or in
+  the release's own run. A pass in a third run does not settle it, and no person's
+  explanation does.
+
+Two jobs ask: `macos-stand-in` before the shards, so that a shard another run
+stands in for takes no macOS runner, and `macos-gate` again, so that a re-run of
+the failed jobs can take a nightly run that finished meanwhile. Both build
+`cmd/ci-macos-standin` from the released commit and hold `actions: read` and
+`contents: read`. What the command cannot read, parse, page through to its end or
+recognise refuses, and an asking job that cannot read the forge stands no shard
+down. The gate's notice names the run it accepted, the commit and the shards it
+stood in for. A released commit older than the command (a heal of an earlier tag)
+has none to build, so every shard runs and the gate needs all five.
+
+**The build cache.** The release's own shards restore no Go cache; the nightly
+run's do. Only a run on the default branch, started by a trusted event, writes the
+cache that such a run restores
+([GitHub: restrictions for accessing a cache](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)),
+and no workflow here declares `cache-mode`
+(`TestNoWorkflowWidensCacheWrites`). What stays exposed is code already on the
+default branch, a pinned action or a dependency included, writing a cache that
+changes what a later nightly run tests. The released binaries are built without
+one.
+
+**When the gate refuses**, it names each shard that stopped it, why, and the
+command to run. The run has tagged nothing, and on a fresh cut the version stays
+free. **Re-run the failed jobs of that run** (`gh run rerun <run-id> --failed`):
+the green jobs keep their results, and the tag and publish jobs run once the gate
+passes. A shard that stood down stays skipped in such a re-run, so where the
+refusal names one, re-run all jobs (`gh run rerun <run-id>`). If a test fails
+again, land its fix; the push that lands it starts the release again. To take a
+nightly run that finished while a shard still waits for a runner, cancel the
+release run and re-run all its jobs, only while nothing is tagged.
+
+A release that published with a stood-in shard that was cancelled or never got a
+runner still ends as a failed run, because GitHub counts that job.
+`runner-retry.yml` does not re-run it, the gate having passed, and
+`project-site.yml`, which follows only a successful release run, does not follow
+it: dispatch it by hand.
 
 The five shards take every macOS runner the account has, so shard n of a cut and
 shard n of the nightly suite take turns in the concurrency group `macos-shard-<n>`,
@@ -151,7 +196,7 @@ cases), the site-render gate, secret scanning, the workflow audit, dependency
 review, `govulncheck`, the attribution gate and the external review. The macOS
 suite is not among them: `ci.yml` runs it nightly on the default branch and on
 demand, `check (macos-latest)` on a queue entry says that none ran, and the release
-path runs its own (above). The
+path needs its own pass on the released commit (above). The
 normal release path (`auto-release` tagging the main tip) re-checks
 nothing those gates have not already passed on the exact tagged commit; a
 hand-pushed tag on a commit outside `main` forgoes them, which is one more
