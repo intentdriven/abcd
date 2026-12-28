@@ -436,8 +436,9 @@ const lockFileName = ".lock"
 //
 // Version 37 let a reviewer's place be the connected model's
 // (itd-2612241131523235): a validator's `connected`, its provider, model,
-// status, reason, the time its request was marked as out, where its reply is
-// kept with that file's digest, and where an answer that was no review is
+// status, reason, the time its request was marked as out, the public key that
+// request's reply is signed under, where its reply is kept with that file's
+// digest, and where an answer that was no review is
 // kept. Version 36 is its strict subset, read as a run
 // that gave no place to a connected model, and written back at version 37; a
 // file of version 36 or lower carrying it is not one its version wrote, and is

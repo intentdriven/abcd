@@ -1,7 +1,11 @@
 package loop
 
 import (
+	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,9 +40,16 @@ import (
 // await stands for it, so no host, runner or collection sees it. ConnectedReview
 // then sends it, once. From the mark on, only that call fills the place: a
 // return handed in for it is refused, and a file standing at its path is set
-// aside unread. The reply is kept, and its digest written under the run's lock,
-// before it is judged, so a step stopped in between files it at a later one and
+// aside unread. The reply is written to disk as it arrives, before the run's
+// lock is asked for, and then recorded with its digest under the lock, so
+// neither a busy lock nor a stopped step loses it: a later step files it and
 // asks nothing again.
+//
+// Only what the sending call wrote is taken. That call makes a key pair for its
+// one request: the public half is in the run state, written under the lock
+// before anything leaves, the private half is in no file, and the reply on disk
+// is signed with it. A file put there by anything else is not signed so, and is
+// not taken for the model's answer.
 
 // The statuses of a connected review's place.
 const (
@@ -66,6 +77,9 @@ type ConnectedPlace struct {
 	Why      string `json:"why,omitempty"`
 	// SentAt is when the request was marked as on its way.
 	SentAt *time.Time `json:"sent_at,omitempty"`
+	// ReplyKey is the public half of the key the sending call signs the reply
+	// with, in hex.
+	ReplyKey string `json:"reply_key,omitempty"`
 	// Reply is where the model's reply is kept, and ReplySHA256 the digest of
 	// what abcd wrote there.
 	Reply       string `json:"reply,omitempty"`
@@ -109,6 +123,12 @@ const (
 	// may hold is held, and JSON escapes it at most sixfold.
 	connectedReplyBytes = 8 * 1024 * 1024
 )
+
+// connectedLockPatience is how long a connected place's write goes on asking
+// for a run lock another invocation holds: a lock is held over a push or a
+// renewal at origin, far past one lock wait, and a request is paid for once. It
+// is a variable so a test can see the patience run out.
+var connectedLockPatience = 5 * time.Minute
 
 // connectedAfterCall stands between the call's return and the keeping of its
 // reply, connectedAfterKeep between the keeping and the judging; a test stops a
@@ -373,11 +393,20 @@ func (p *placeCall) fill(send bool) (*ConnectedResult, error) {
 		if place.Reply != "" {
 			return p.judgeKept(out, v, r.HeadSHA, place)
 		}
+		rel, data, stands := p.unrecorded(place)
+		if data != nil {
+			mine, err := p.recordReply(rel, answerDigest(data))
+			if err != nil || !mine {
+				return nil, err
+			}
+			place.Reply, place.ReplySHA256 = rel, answerDigest(data)
+			return p.judgeKept(out, v, r.HeadSHA, place)
+		}
 		if place.SentAt == nil || p.o.now().Sub(*place.SentAt) >= connectedSentStale {
 			return p.settle(out, ConnectedSent, ConnectedHeld,
-				"the step that sent the request stopped before it kept a reply, and none is coming now; it may have been billed")
+				"the step that sent the request stopped before it kept a reply, and none is coming now; it may have been billed"+stands)
 		}
-		out.Why = "its request went out at " + place.SentAt.Format(time.RFC3339) + " and may still be answered"
+		out.Why = "its request went out at " + place.SentAt.Format(time.RFC3339) + " and may still be answered" + stands
 		return out, nil
 	case ConnectedWaiting:
 		if !send {
@@ -456,10 +485,16 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	}
 
 	// The place is marked as out before anything leaves, so a second step
-	// cannot send it too, and a stopped one leaves it counted as sent.
+	// cannot send it too, and a stopped one leaves it counted as sent. The
+	// mark carries the key the reply will be signed with.
+	public, signer, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return wait(p.reason("no key could be made to sign the reply with: " + err.Error()))
+	}
+	replyKey := hex.EncodeToString(public)
 	sentAt := p.o.now()
 	marked, err := p.mark(ConnectedWaiting, func(c *ConnectedPlace) {
-		c.Provider, c.Model, c.Status, c.Why, c.SentAt = s.Provider, s.Model, ConnectedSent, "", &sentAt
+		c.Provider, c.Model, c.Status, c.Why, c.SentAt, c.ReplyKey = s.Provider, s.Model, ConnectedSent, "", &sentAt, replyKey
 	}, "")
 	if err != nil || !marked {
 		return nil, err
@@ -482,9 +517,17 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	kept := connectedReply{Answer: p.unkeyed(string(reply.Text)), Reported: p.unkeyed(reply.Record.ModelReported),
 		Unfinished: p.unkeyed(reply.Unfinished), Usage: reply.Record.Usage, Redacted: screened.Redacted(),
 		Base: given.Base, Head: given.Head}
-	mine, err := p.keepReply(kept)
+	rel, data, err := p.writeReply(kept, replyKey, signer)
 	if err != nil {
 		return p.settle(out, ConnectedSent, ConnectedHeld, "the reply could not be kept, so it is not judged: "+p.reason(err.Error()))
+	}
+	mine, err := p.recordReply(rel, answerDigest(data))
+	if err != nil {
+		// The answer is on disk, so the place stays as it is for a later step.
+		if rf, ok := AsRefusal(err); ok {
+			rf.Wrote = joinNext(rf.Wrote, "the connected model's answer is kept at "+rel+", and a later `abcd implement step` judges it")
+		}
+		return nil, err
 	}
 	if !mine {
 		return nil, nil
@@ -493,24 +536,79 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	return p.answered(out, v, kept)
 }
 
-// keepReply writes the reply and its digest under the run's lock; false when
-// the place is no longer the call's.
-func (p *placeCall) keepReply(reply connectedReply) (bool, error) {
-	data, err := json.Marshal(reply)
+// replyName is where the reply to the request signed with key is written,
+// beside the return's path.
+func (p *placeCall) replyName(key string) string {
+	return path.Dir(p.at.ret) + "/connected-reply-" + key[:16] + ".json"
+}
+
+// writeReply puts the reply on disk, whole and signed, under the request's own
+// name, with no lock, and returns its path and the bytes written. Whatever
+// stands at that name already is replaced.
+func (p *placeCall) writeReply(reply connectedReply, key string, signer ed25519.PrivateKey) (string, []byte, error) {
+	body, err := json.Marshal(reply)
 	if err != nil {
-		return false, err
+		return "", nil, err
 	}
-	var writeErr error
+	data := append(append(body, '\n'), hex.EncodeToString(ed25519.Sign(signer, body))+"\n"...)
+	if err := fsutil.EnsureRealDirAll(p.root, path.Dir(p.at.ret), dirPerm); err != nil {
+		return "", nil, err
+	}
+	root, err := os.OpenRoot(p.root)
+	if err != nil {
+		return "", nil, err
+	}
+	defer root.Close()
+	rel := p.replyName(key)
+	return rel, data, fsutil.WriteFileAtomicInRoot(root, rel, data, filePerm)
+}
+
+// signedBody splits a kept reply into the reply and the signature under it.
+func signedBody(data []byte) (body, signature []byte, ok bool) {
+	rest, ended := bytes.CutSuffix(data, []byte("\n"))
+	i := bytes.LastIndexByte(rest, '\n')
+	if !ended || i < 0 {
+		return nil, nil, false
+	}
+	signature, err := hex.DecodeString(string(rest[i+1:]))
+	return rest[:i], signature, err == nil
+}
+
+// unrecorded is the reply a step wrote and never recorded: the file at the
+// request's own name, taken only where the sending call's key signed it. data
+// is nil where there is none; stands says that a file there is not taken.
+func (p *placeCall) unrecorded(place ConnectedPlace) (rel string, data []byte, stands string) {
+	public, err := hex.DecodeString(place.ReplyKey)
+	if err != nil || len(public) != ed25519.PublicKeySize {
+		return "", nil, ""
+	}
+	root, err := os.OpenRoot(p.root)
+	if err != nil {
+		return "", nil, ""
+	}
+	defer root.Close()
+	rel = p.replyName(place.ReplyKey)
+	got, err := localtier.ReadInRoot(root, rel, connectedReplyBytes)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil, ""
+	}
+	body, signature, ok := signedBody(got)
+	if err != nil || !ok || !ed25519.Verify(public, body, signature) {
+		return "", nil, "; what stands at " + rel + " is not what the sending step signed, and is not taken for the model's answer"
+	}
+	return rel, got, ""
+}
+
+// recordReply writes where the reply is and its digest under the run's lock;
+// false when the place is no longer the call's, or another step recorded it.
+func (p *placeCall) recordReply(rel, digest string) (bool, error) {
+	taken := false
 	marked, err := p.mark(ConnectedSent, func(c *ConnectedPlace) {
-		var rel string
-		if rel, writeErr = p.create("connected-reply", ".json", data); writeErr == nil {
-			c.Reply, c.ReplySHA256 = rel, answerDigest(data)
+		if taken = c.Reply != ""; !taken {
+			c.Reply, c.ReplySHA256 = rel, digest
 		}
 	}, "")
-	if err == nil {
-		err = writeErr
-	}
-	return marked, err
+	return marked && !taken, err
 }
 
 // judgeKept judges the reply a step kept and stopped before judging.
@@ -526,7 +624,12 @@ func (p *placeCall) judgeKept(out *ConnectedResult, v ValidatorRun, head string,
 		err = errors.New("its content is not what abcd wrote there")
 	}
 	if err == nil {
-		err = json.Unmarshal(data, &reply)
+		body, _, ok := signedBody(data)
+		if !ok {
+			err = errors.New("it is not in the form abcd writes")
+		} else {
+			err = json.Unmarshal(body, &reply)
+		}
 	}
 	if err == nil && reply.Head != head {
 		err = errors.New("it judges another head")
@@ -603,11 +706,29 @@ func (p *placeCall) unkeyed(s string) string {
 	return strings.ReplaceAll(s, p.key, "[key]")
 }
 
+// save is saveRun for a connected place: a run lock another invocation holds
+// is asked for again, for connectedLockPatience, unless the step is being
+// ended. fn has not run when the lock was not had, so it runs once.
+func (p *placeCall) save(fn func(root *os.Root, st *State) (bool, error)) error {
+	began := time.Now()
+	for {
+		ran := false
+		err := saveRun(p.root, p.runID, p.o, func(root *os.Root, st *State) (bool, error) {
+			ran = true
+			return fn(root, st)
+		})
+		rf, refused := AsRefusal(err)
+		if ran || !refused || !rf.Contention || p.ctx.Err() != nil || time.Since(began) >= connectedLockPatience {
+			return err
+		}
+	}
+}
+
 // mark changes the place under the run's lock while it still stands at from,
 // and writes note to the record where one is given.
 func (p *placeCall) mark(from string, change func(*ConnectedPlace), note string) (bool, error) {
 	marked := false
-	err := saveRun(p.root, p.runID, p.o, func(_ *os.Root, st *State) (bool, error) {
+	err := p.save(func(_ *os.Root, st *State) (bool, error) {
 		marked = false
 		li, vi, ok := p.at.find(st)
 		if !ok {
@@ -659,7 +780,7 @@ func (p *placeCall) settle(out *ConnectedResult, from, to, why string) (*Connect
 	marked, err := p.mark(from, func(c *ConnectedPlace) {
 		c.Provider, c.Model, c.Status, c.Why = out.Provider, out.Model, to, why
 		if to == ConnectedWaiting {
-			c.SentAt = nil
+			c.SentAt, c.ReplyKey = nil, ""
 		}
 	}, note)
 	if err != nil || !marked {
@@ -847,7 +968,7 @@ func (p *placeCall) file(out *ConnectedResult, reported, facts string, body []by
 	refused := ""
 	verdict := ""
 	filed := false
-	err := saveRun(p.root, p.runID, p.o, func(root *os.Root, st *State) (bool, error) {
+	err := p.save(func(root *os.Root, st *State) (bool, error) {
 		refused, verdict, filed, p.aside = "", "", false, ""
 		li, vi, ok := p.at.find(st)
 		if !ok {

@@ -179,7 +179,7 @@ func (r ValidationRound) masked(home *homeRedaction) ValidationRound {
 		v.Route = maskPtr(v.Route, maskRoute)
 		v.Connected = maskPtr(v.Connected, func(c ConnectedPlace) ConnectedPlace {
 			c.Provider, c.Model, c.Status, c.Kept = line(c.Provider), line(c.Model), line(c.Status), line(c.Kept)
-			c.Reply, c.ReplySHA256 = line(c.Reply), line(c.ReplySHA256)
+			c.ReplyKey, c.Reply, c.ReplySHA256 = line(c.ReplyKey), line(c.Reply), line(c.ReplySHA256)
 			c.Why = home.free(c.Why)
 			return c
 		})
