@@ -41,6 +41,8 @@ ubuntu-suite internal/core/banlist 35.733
 ubuntu-suite internal/core/board 1.452
 ubuntu-suite internal/core/capture 103.947
 ubuntu-suite internal/core/changelog 20.516
+# About ten times its time before it slowed: iss-2612281846340709 asks for faster
+# tests, and lowers this line with them.
 ubuntu-suite internal/core/checklist 1103.303
 ubuntu-suite internal/core/cilimits 1.081
 ubuntu-suite internal/core/cite 1.779
