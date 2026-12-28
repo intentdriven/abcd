@@ -108,6 +108,9 @@ type ConnectedRoute struct {
 }
 
 const (
+	// connectedResolutions names the section of the material that holds what
+	// the implementer says it resolved.
+	connectedResolutions = "what the landing will record as resolved"
 	// connectedRouteName names the connected call on a validator's route.
 	connectedRouteName = "connected"
 	// connectedOutputLimit is the output a review asks for, less where the
@@ -815,7 +818,13 @@ func (p *placeCall) given(st State, lane Lane, r ValidationRound, v ValidatorRun
 	} else if lane.pastRecords() {
 		scope.WriteString(pastRecordsScope(lane.Landing.Records))
 	}
-	scope.WriteString(resolutionsSection(lane, r))
+	// The implementer's notes are material, between the markers; abcd's own
+	// sentence on how to judge them is the instruction.
+	resolved := resolutionsList(lane, r)
+	if resolved != "" {
+		fmt.Fprintf(&scope, "%s\n\n%s They are listed in the material, in the section CONTEXT: %s.\n\n",
+			resolutionsHeading, resolutionsAsk, connectedResolutions)
+	}
 
 	root, err := os.OpenRoot(p.root)
 	if err != nil {
@@ -853,6 +862,9 @@ func (p *placeCall) given(st State, lane Lane, r ValidationRound, v ValidatorRun
 				return g, err
 			}
 		}
+	}
+	if resolved != "" {
+		context = append(context, landreview.Part{Name: connectedResolutions, Text: resolved})
 	}
 	// What may be sent is judged at the default branch's commit in every
 	// round, never at a head of the lane's own, where a range may start.

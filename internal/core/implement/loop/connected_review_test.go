@@ -803,6 +803,27 @@ func TestTheRequestCarriesTheResolutionNotesAndTheFixReports(t *testing.T) {
 			t.Errorf("round 2's request lacks %q:\n%s", want, got[1])
 		}
 	}
+	// The notes are the implementer's, so they stand between the markers, and
+	// only abcd's sentence on how to judge them is an instruction.
+	var req struct {
+		System struct {
+			Parts []struct{ Text string }
+		} `json:"systemInstruction"`
+		Contents []struct {
+			Parts []struct{ Text string }
+		}
+	}
+	if err := json.Unmarshal([]byte(got[1]), &req); err != nil {
+		t.Fatal(err)
+	}
+	ins, in := req.System.Parts[0].Text, req.Contents[0].Parts[0].Text
+	if strings.Contains(ins, "RESOLUTION-NOTE-TEXT") || !strings.Contains(ins, "a commit that does not fix its issue is a finding") {
+		t.Errorf("the instructions hold the note, or lack abcd's sentence:\n%s", ins)
+	}
+	section := regexp.MustCompile(`(?s)=== [0-9a-f]+ CONTEXT: what the landing will record as resolved ===\n(.*?)\n=== [0-9a-f]+ END CONTEXT`).FindStringSubmatch(in)
+	if section == nil || !strings.Contains(section[1], "RESOLUTION-NOTE-TEXT") {
+		t.Errorf("the note does not stand between the markers:\n%s", in)
+	}
 }
 
 // TestAConnectedPlaceIsStateVersion37: a file of an earlier version carrying
