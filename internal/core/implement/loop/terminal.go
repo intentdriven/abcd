@@ -86,6 +86,9 @@ type PassedLane struct {
 	Issue  string `json:"issue"`
 	Run    string `json:"run"`
 	Reason string `json:"reason"`
+	// Session says the lane was passed over for its connected review, which a
+	// session sends (connected_drive.go).
+	Session bool `json:"session,omitempty"`
 }
 
 // SetAsideLane is a lane a drive set aside (itd-2611141610197753 step 3; decisions 3, 4,
@@ -3241,6 +3244,13 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		t.reached, t.stalled, t.spentUnanswered = nil, 0, nil
 		t.netKey, t.netSince = "", time.Time{}
 	}
+	// A lane standing on a connected review is a session's, and is not claimed
+	// (connected_drive.go).
+	if run, why, err := t.leftToSession(ctx, runID); err != nil {
+		return "", err
+	} else if why != "" {
+		return "", t.passConnected(run, why)
+	}
 	if err := ClaimDriver(t.repoRoot, runID, t.o.Options); err != nil {
 		r, ok := AsRefusal(err)
 		if !ok || !r.Contention {
@@ -3357,8 +3367,12 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		}
 		var res StepResult
 		t.startedAgent = false
+		stepOptions, why := t.driveStepOptions(run)
+		if why != "" {
+			return "", t.passConnected(run, why)
+		}
 		t.renewing(func() {
-			res, err = Drive(ctx, t.repoRoot, runID, t.o.Stages, t.o.Options, t.o.Runners)
+			res, err = Drive(ctx, t.repoRoot, runID, t.o.Stages, stepOptions, t.o.Runners)
 			if err == nil {
 				res, err = DriveReview(ctx, t.repoRoot, runID, res, t.o.Stages, t.o.Options, t.o.Review)
 			}
@@ -3385,6 +3399,17 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		}
 		if t.poisoned(ctx, runID) {
 			return "", nil
+		}
+		// A review that first fell due in this step was marked as the connected
+		// model's, so the lane is now a session's (connected_drive.go).
+		if err == nil {
+			after, why, lerr := t.leftToSession(ctx, runID)
+			if lerr != nil {
+				return "", lerr
+			}
+			if why != "" {
+				return "", t.passConnected(after, why)
+			}
 		}
 		if err != nil {
 			// The terminal's interrupt reaches the git a step was running.
@@ -5070,8 +5095,13 @@ func (t *terminal) passLane(run State, r *Refusal) {
 	if t.passedLane(run.RunID) {
 		return
 	}
-	p := PassedLane{Issue: termsafe.Sanitize(run.Key), Run: run.RunID,
-		Reason: termsafe.Sanitize(fsutil.RedactHome(r.Reason + "; " + r.Remedy))}
+	t.passWith(run, PassedLane{Reason: termsafe.Sanitize(fsutil.RedactHome(r.Reason + "; " + r.Remedy))})
+}
+
+// passWith names the lane of run as passed over, as p says why, and keeps it out
+// of every later move.
+func (t *terminal) passWith(run State, p PassedLane) {
+	p.Issue, p.Run = termsafe.Sanitize(run.Key), run.RunID
 	t.passedLanes = append(t.passedLanes, p)
 	t.o.Drain.PassedLanes = append(t.o.Drain.PassedLanes, run.RunID)
 	t.say("passed over %s's lane, run %s, and going on with the drain's other work: %s", p.Issue, p.Run, p.Reason)
