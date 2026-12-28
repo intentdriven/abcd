@@ -144,7 +144,7 @@ func TestAChangeOverTheLimitIsSentInParts(t *testing.T) {
 
 // Each rule that keeps a change from being sent gives the review to the host:
 // nothing is sent, the record names the rule and repeats nothing it matched.
-func TestEveryRuleThatKeepsAChangeAtHomeGivesTheReviewToTheHost(t *testing.T) {
+func TestEachRuleThatKeepsAChangeAtHomeGivesTheReviewToTheHost(t *testing.T) {
 	opening := "-----BEGIN " + "OPENSSH PRIVATE KEY-----"
 	routerKey := "sk-or-v1-" + testsecret.SyntheticHex(2612281400, 64)
 	standing := "pw-" + testsecret.Synthetic(2612281401, 20)
