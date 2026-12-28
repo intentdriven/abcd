@@ -1,0 +1,280 @@
+{
+  "subject": {
+    "digest": {
+      "gitCommit": "6b858372e09fefed7f922f16069e392aefb38d62"
+    }
+  },
+  "verifier": {
+    "id": "docs-currency-reviewer@release"
+  },
+  "timeVerified": "2026-12-28T05:03:18Z",
+  "verificationResult": "PROMOTE",
+  "judgeModel": "claude-opus-5-6",
+  "tier": "full",
+  "manifestHash": "sha256:592ad1d1fe877089acba0f7a751ce69ccfd323ee51d54e216fdcfd9018a2707b",
+  "policy": {
+    "detector": "docs-currency-reviewer",
+    "version": "1",
+    "promptHash": "sha256:host-run-agent-harness-review-no-pinned-prompt",
+    "briefVersion": "0.19.3"
+  },
+  "carriedFrom": "e176e8f667d32e2b39c9f27234de33c0d90c4d6a",
+  "fixCommits": [
+    "b92aa8812dec6a4579bd6d8b2bf5496701454248",
+    "7e8598ee8f3a65b4bf9d3eee77701fc15aca998c",
+    "091b6b60dad19ea6bd8ce26aa53606a064319031",
+    "6b858372e09fefed7f922f16069e392aefb38d62"
+  ],
+  "categories": {
+    "false-claim": 23,
+    "stale-count": 1,
+    "undocumented-surface": 3
+  },
+  "failing": [
+    {
+      "id": "g2-2",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/land.md:605-606",
+      "summary": "The page said the scanner reads both versions of every touched file. It reads the current text of every touched file, and the earlier text only where the diff shows lines of that file.",
+      "disposition": "fixed",
+      "note": "fixed in 09363e5376"
+    },
+    {
+      "id": "g5-1",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "docs/reference/cli/commands.md:6619-6620",
+      "summary": "The land review help said text the diff already carries line for line is not printed again. That holds only for a file that has to be cut; a small file is still sent whole.",
+      "disposition": "fixed",
+      "note": "fixed in 41aa819969"
+    },
+    {
+      "id": "g5-2",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/land.md:592-593",
+      "summary": "The page said a file the diff already contains line for line is named instead of being printed a second time. That holds only for a file that has to be cut.",
+      "disposition": "fixed",
+      "note": "fixed in 09363e5376"
+    },
+    {
+      "id": "D1",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/launch.md:1276-1277",
+      "summary": "The page said the practice run names the tag, push and release that the release workflow makes. Where there is no auto-release.yml, the run names the person as the one who tags and pushes.",
+      "disposition": "fixed",
+      "note": "fixed in 79ca4e5132"
+    },
+    {
+      "id": "D2",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/launch.md:39 and :113",
+      "summary": "The page gave tagging as the job of auto-release.yml without a condition. A repository that keeps its own release workflow is written none, and nothing tags the merge there.",
+      "disposition": "fixed",
+      "note": "fixed in 79ca4e5132"
+    },
+    {
+      "id": "D3",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "docs/reference/cli/README.md:5-7",
+      "summary": "The page said a command's sentence is the line its --help opens with. For some commands, land among them, the help opens with a different short phrase.",
+      "disposition": "fixed",
+      "note": "fixed in 79ca4e5132"
+    },
+    {
+      "id": "D4",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": "README.md:179",
+      "summary": "The page said an agent files the issue in a worktree and needs only a repository with at least one commit. Where git ignores abcd's records, the call is refused with exit 3 and nothing is written.",
+      "disposition": "fixed",
+      "note": "fixed in 79ca4e5132"
+    },
+    {
+      "id": "D5",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": "docs/how-to/install.md:835-838",
+      "summary": "The page described public visibility only as what allows the forge badges. It did not say that it can keep abcd's records out of git, and that agents' record commands, builds and drains are then refused.",
+      "disposition": "fixed",
+      "note": "fixed in 79ca4e5132"
+    },
+    {
+      "id": "C1",
+      "category": "false-claim",
+      "severity": "major",
+      "where": "CHANGELOG.md, v0.19.3 entry on a stuck merge-queue entry",
+      "summary": "The entry said the landing watch hands the entry back after three tries. The step is refused, no hand-back is recorded and a drain goes on reading the lane as waiting.",
+      "disposition": "fixed",
+      "note": "fixed in the changelog text before the roll"
+    },
+    {
+      "id": "C2",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md, v0.19.3 entry on an older open pull request's worktree",
+      "summary": "The entry said no worktree is called quiet where the read fails. Where the forge gives no answer at all, age alone decides and worktrees are still called quiet.",
+      "disposition": "fixed",
+      "note": "fixed in the changelog text before the roll"
+    },
+    {
+      "id": "C3",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md, v0.19.3 entry on records that git ignores",
+      "summary": "The entry said abcd writes nothing where git ignores the records. A person working alone in the main checkout is not refused, and the record is written.",
+      "disposition": "fixed",
+      "note": "fixed in the changelog text before the roll"
+    },
+    {
+      "id": "C4",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md, v0.19.3 entry on land review and large files",
+      "summary": "The entry left out that a touched file over 1 MB still refuses the review, and read as if the model saw each cut file whole. It is the secret and name checks that read the whole file.",
+      "disposition": "fixed",
+      "note": "fixed in the changelog text before the roll"
+    },
+    {
+      "id": "C5",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md, v0.19.3 entry on questions checked against who they are for",
+      "summary": "The entry gave the refusal of technical words to the product thinker as new. v0.19.2 already refused them; the new part is code names and more terms.",
+      "disposition": "fixed",
+      "note": "fixed in the changelog text before the roll"
+    },
+    {
+      "id": "C6",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md, v0.19.3 entry on what will tag a release",
+      "summary": "The entry said the cut names auto-release.yml where the repository has it. With review receipts required, the cut's steps leave that workflow out on purpose.",
+      "disposition": "fixed",
+      "note": "fixed in the changelog text before the roll"
+    },
+    {
+      "id": "C7",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md, v0.19.3 entry on a dropped item's commit",
+      "summary": "The entry said changing an item's state or references removes nothing from the file of dropped commits. A drop or a newly named branch under other capitals replaces the earlier entry.",
+      "disposition": "fixed",
+      "note": "fixed in the changelog text before the roll"
+    },
+    {
+      "id": "C8",
+      "category": "stale-count",
+      "severity": "minor",
+      "where": "CHANGELOG.md, v0.19.3 entry on the host's own prompts",
+      "summary": "The entry said five more of the host's prompts are recognised. The code added six openings.",
+      "disposition": "fixed",
+      "note": "fixed in the changelog text before the roll"
+    },
+    {
+      "id": "E1",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md, v0.19.3 entry on launch ship and what will tag",
+      "summary": "The entry said the cut's steps always name who tags. With no release workflow at all they do not.",
+      "disposition": "fixed",
+      "note": "fixed in the changelog text before the roll"
+    },
+    {
+      "id": "E2",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md, v0.19.3 entry on a dropped item's commit",
+      "summary": "The entry promised that a dropped item's commit is left in place when saving the list fails. It is put back.",
+      "disposition": "fixed",
+      "note": "fixed in the changelog text before the roll"
+    },
+    {
+      "id": "E3",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md, v0.19.3 entry on the weekly figure",
+      "summary": "The entry read as if calls were held to the weekly figure. The figure is stored only.",
+      "disposition": "fixed",
+      "note": "fixed in the changelog text before the roll"
+    },
+    {
+      "id": "E4",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md, v0.19.3 entry on land --review-brief --rests-on",
+      "summary": "The entry said no form is printed for any delta that could not be recorded. Only a delta that does not stand is refused.",
+      "disposition": "fixed",
+      "note": "fixed in the changelog text before the roll"
+    },
+    {
+      "id": "F1b",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": "docs/how-to/install.md:727-731",
+      "summary": "The section on adopting a repository did not say that public visibility can keep the shared record folders out of git.",
+      "disposition": "fixed",
+      "note": "fixed in ca7ff55093"
+    },
+    {
+      "id": "T1",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/launch.md:318-321",
+      "summary": "The page said another merge before the tag makes the release workflow read the wrong commit. The job judges the receipts by the commit they name; the real hazard is that such a merge can be published unreviewed.",
+      "disposition": "fixed",
+      "note": "fixed in 59e9b310b5"
+    },
+    {
+      "id": "T2",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/launch.md:545-549",
+      "summary": "The entry on a test that fails after the merge said nothing is tagged yet. Where a pushed tag started the run, the tag already exists.",
+      "disposition": "fixed",
+      "note": "fixed in 59e9b310b5"
+    },
+    {
+      "id": "T3",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/launch.md:949-950",
+      "summary": "The page said without a condition that pushing a tag starts a release. Some release workflows refuse a run started by a pushed tag.",
+      "disposition": "fixed",
+      "note": "fixed in 59e9b310b5"
+    },
+    {
+      "id": "H1",
+      "category": "false-claim",
+      "severity": "major",
+      "where": "internal/surface/cli/guard.go (guard check help), docs/reference/cli/commands.md",
+      "summary": "A sentence new in this cut's preparation said every script file over 256 KiB, or that the guard cannot read, draws a warn. That holds for a file handed to a shell or sourced; one run directly by its own path is allowed unread, as adr-2610091150447054 rules.",
+      "disposition": "fixed",
+      "note": "fixed in d9fc87103b"
+    },
+    {
+      "id": "H1a",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/guard.md:1741-1743",
+      "summary": "The page's size sentence did not name the script run directly by its own path.",
+      "disposition": "fixed",
+      "note": "fixed in d9fc87103b"
+    },
+    {
+      "id": "H1b",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/guard.md:1716-1717",
+      "summary": "The page promised a refusal for every script that spells out a dangerous command. It holds for a script the guard reads and a hazard the registry blocks.",
+      "disposition": "fixed",
+      "note": "fixed in d9fc87103b"
+    }
+  ],
+  "_reviewProvenance": "Several read-only review passes over the documentation changed since v0.19.2 (Opus 5.6, with Sonnet 5.6 for the lines Opus 5.6 had written), then this gate's own pass, with the corrections re-read.",
+  "writtenBy": "abcd launch receipts write"
+}
