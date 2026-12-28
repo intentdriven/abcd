@@ -1114,8 +1114,8 @@ on the tag and in the cut artefact, and the marketplace changelog entry only in
 the staged payload's copy of the catalog.
 
 Retention is **newest-per-line**: each `MAJOR.MINOR` line keeps only its newest
-release, so shipping a patch removes the superseded patch and its Release
-assets, while shipping a new minor keeps the previous line's last release as
+release, so by design shipping a patch removes the superseded patch and its
+Release assets, while shipping a new minor keeps the previous line's last release as
 that line's terminal snapshot. Three safety rules bound the prune: the release
 just published is never pruned; pruning refuses outright if a release newer than
 the one just published already exists, because that is an out-of-order ship a
