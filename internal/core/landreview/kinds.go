@@ -67,8 +67,9 @@ const maxRefits = 3
 
 // fitted is screen for a caller that asks for kinds and whose limit holds for
 // the request as it leaves: masking and the list of masked places add bytes
-// after the files are fitted, so where they take the request over the limit it
-// is fitted again with that much kept back. The diff is never cut.
+// after the files are fitted, so where they take the request over the limit its
+// files are cut further and it is measured again. It is too large only once
+// every file that can be cut has been. The diff is never cut.
 func fitted(ctx context.Context, res Result, root string, allow []string, tok string, f frame) (Result, error) {
 	tooLarge := func() error {
 		return inChange(refuse(2, "the review material is over the cap of %d bytes once its secrets are masked, "+
@@ -78,15 +79,10 @@ func fitted(ctx context.Context, res Result, root string, allow []string, tok st
 		f.found = &tally{}
 		out, err := screen(ctx, res, root, allow, tok, f)
 		if err = f.found.decide(err); err != nil {
-			// The first reading fitted, so a change too large now is too large
-			// for what masking adds.
 			var r *Refusal
-			if f.spare > 0 && errors.As(err, &r) && r.rank() == 1 {
-				err = tooLarge()
-			}
 			// A stopped reading has not looked for every rule that keeps a
 			// change at home, so nothing it found short of one decides.
-			if stop := ctx.Err(); stop != nil && !(errors.As(err, &r) && r.Home) {
+			if stop := ctx.Err(); stop != nil && (!errors.As(err, &r) || !r.Home) {
 				err = stopped(stop)
 			}
 			return out, err
@@ -95,10 +91,17 @@ func fitted(ctx context.Context, res Result, root string, allow []string, tok st
 		if over <= 0 {
 			return out, nil
 		}
-		// What masking added is kept back, and more where a cut before it
-		// added more than the last.
-		if f.spare = max(out.added, f.spare+over); try == maxRefits || f.spare >= f.most() {
+		// With the whole limit kept back, what was measured is the smallest
+		// request there is.
+		if f.spare >= f.most() {
 			return out, tooLarge()
 		}
+		// What masking added is kept back, and more where a cut before it
+		// added more than the last. The last try keeps back everything, since
+		// what masking added to a text now left out is no part of the request.
+		if f.spare = max(out.added, f.spare+over); try >= maxRefits {
+			f.spare = f.most()
+		}
+		f.spare = min(f.spare, f.most())
 	}
 }

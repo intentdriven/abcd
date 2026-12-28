@@ -49,7 +49,8 @@ type frame struct {
 	context      []Part
 	limit        int
 	// found, where set, asks for each refusal's kind (kinds.go), and spare is
-	// what of the limit is kept back for what masking adds.
+	// how far under the limit the files are cut, for what masking adds. It
+	// refuses nothing by itself.
 	found *tally
 	spare int
 }
