@@ -137,6 +137,35 @@ func TestAChangeOverTheLimitGoesInParts(t *testing.T) {
 	}
 }
 
+// What masking adds counts against the limit: the request that leaves stays
+// inside it, or the change is too large.
+func TestMaskingDoesNotTakeTheRequestOverTheLimit(t *testing.T) {
+	lines := numberedLines(400)
+	secret := "sk-or-v1-" + testsecret.SyntheticHex(2612281300, 64)
+	root, base, head := changeRepo(t, map[string]string{"big.txt": text(lines)},
+		map[string]string{"big.txt": text(withLine(lines, 200, "key "+secret))})
+	g := givenOf(t, root, base, head)
+	sc, err := Screen(context.Background(), g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := len(sc.res.instr) + len(sc.res.clean)
+	if sc.Redacted() == 0 || len(sc.InPart()) != 0 {
+		t.Fatalf("redacted %d, in part %v", sc.Redacted(), sc.InPart())
+	}
+	g.Limit = full - 1
+	sc, err = Screen(context.Background(), g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(sc.res.instr) + len(sc.res.clean); n > g.Limit {
+		t.Fatalf("the request is %d bytes, over the limit of %d", n, g.Limit)
+	}
+	if strings.Contains(sc.res.clean, secret) {
+		t.Fatal("the secret is in the request")
+	}
+}
+
 // standingAugmenter reports a value only in a text that opens with it, so a
 // file's own scan knows it and the request's does not, and it stays unmasked.
 type standingAugmenter struct{ value string }

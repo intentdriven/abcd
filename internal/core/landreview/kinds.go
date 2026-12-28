@@ -1,6 +1,9 @@
 package landreview
 
-import "errors"
+import (
+	"context"
+	"errors"
+)
 
 // kinds.go sorts the refusals for a caller that must choose what becomes of a
 // review it could not send (spc-2612281014127771 step 2). A refusal is one of
@@ -57,4 +60,40 @@ func (t *tally) decide(err error) error {
 		return r
 	}
 	return t.worst
+}
+
+// maxRefits bounds how often a request is cut again for what masking added.
+const maxRefits = 3
+
+// fitted is screen for a caller that asks for kinds and whose limit holds for
+// the request as it leaves: masking and the list of masked places add bytes
+// after the files are fitted, so where they take the request over the limit it
+// is fitted again with that much kept back. The diff is never cut.
+func fitted(ctx context.Context, res Result, root string, allow []string, tok string, f frame) (Result, error) {
+	tooLarge := func() error {
+		return inChange(refuse(2, "the review material is over the cap of %d bytes once its secrets are masked, "+
+			"even with files sent in part; nothing was sent", f.most()))
+	}
+	for try := 0; ; try++ {
+		f.found = &tally{}
+		out, err := screen(ctx, res, root, allow, tok, f)
+		if err = f.found.decide(err); err != nil {
+			// The first reading fitted, so a change too large now is too large
+			// for what masking adds.
+			var r *Refusal
+			if f.spare > 0 && errors.As(err, &r) && r.rank() == 1 {
+				err = tooLarge()
+			}
+			return out, err
+		}
+		over := len(out.instr) + len(out.clean) - f.most()
+		if over <= 0 {
+			return out, nil
+		}
+		// What masking added is kept back, and more where a cut before it
+		// added more than the last.
+		if f.spare = max(out.added, f.spare+over); try == maxRefits || f.spare >= f.most() {
+			return out, tooLarge()
+		}
+	}
 }

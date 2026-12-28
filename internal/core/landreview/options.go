@@ -48,8 +48,10 @@ type frame struct {
 	instructions func(head, tok string) string
 	context      []Part
 	limit        int
-	// found, where set, asks for each refusal's kind (kinds.go).
+	// found, where set, asks for each refusal's kind (kinds.go), and spare is
+	// what of the limit is kept back for what masking adds.
 	found *tally
+	spare int
 }
 
 func (f frame) instruct(head, tok string) string {
@@ -92,9 +94,9 @@ func Screen(ctx context.Context, g Given) (*Screened, error) {
 	if err != nil {
 		return nil, refuse(2, "no random token could be made for the section markers (%s); nothing was sent", termsafe.Sanitize(err.Error()))
 	}
-	f := frame{trusted: g.Trusted, instructions: g.Instructions, context: g.Context, limit: g.Limit, found: &tally{}}
-	res, err := screen(ctx, Result{Head: g.Head, Base: g.Base}, g.Root, g.Allow, tok, f)
-	if err = f.found.decide(err); err != nil {
+	res, err := fitted(ctx, Result{Head: g.Head, Base: g.Base}, g.Root, g.Allow, tok,
+		frame{trusted: g.Trusted, instructions: g.Instructions, context: g.Context, limit: g.Limit})
+	if err != nil {
 		return nil, err
 	}
 	return &Screened{root: g.Root, res: res}, nil

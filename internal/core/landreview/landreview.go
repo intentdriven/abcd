@@ -120,8 +120,10 @@ type Result struct {
 	ModelReported string `json:"model_reported,omitempty"`
 	Path          string `json:"path"`
 	Redacted      int    `json:"redacted"`
-	// maskedIn is where the request was masked, for the return's header.
+	// maskedIn is where the request was masked, for the return's header, and
+	// added the bytes masking put onto the request.
 	maskedIn string
+	added    int
 	// instr and clean are the request as screened: the instructions and the
 	// material with its secrets blanked.
 	instr, clean string
@@ -375,6 +377,7 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 		return res, unclear(err)
 	}
 	res.Redacted, res.maskedIn = n, maskedPlaces(mat.places, request.Found)
+	plain := len(instr) + len(mat.sent)
 	if f.instructions != nil {
 		var masked int
 		if instr, masked, err = red.RedactCounted(instr); err != nil {
@@ -438,7 +441,7 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 	if err := withheld(ctx, root, tok, texts, allow, f.found != nil); err != nil {
 		return res, err
 	}
-	res.instr, res.clean = instr, clean
+	res.instr, res.clean, res.added = instr, clean, len(instr)+len(clean)-plain
 	return res, nil
 }
 

@@ -385,7 +385,7 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	}
 	places = append(places, placed{line: strings.Count(b.String(), "\n") + 1, name: "commit messages"})
 	fmt.Fprintf(&b, "=== %s COMMIT MESSAGES (%s..%s) ===\n%s\n\n", tok, base, head, logOut)
-	if b.Len() > limit {
+	if b.Len() > limit-fr.spare {
 		if err := fr.pass(over(b.Len())); err != nil {
 			return m, err
 		}
@@ -418,7 +418,7 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	}
 	fmt.Fprintf(&b, "=== %s DIFF (%s..%s) ===\n%s\n\n", tok, base, head, diff)
 	m.diff = diff
-	if b.Len() > limit {
+	if b.Len() > limit-fr.spare {
 		if err := fr.pass(over(b.Len())); err != nil {
 			return m, err
 		}
@@ -533,7 +533,7 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	}
 	b.WriteString("=== " + tok + " TOUCHED FILES, TEXT AT THE HEAD ===\n")
 	head0 := b.String()
-	room := limit - len(fr.instruct(head, tok)) - len(head0)
+	room := limit - fr.spare - len(fr.instruct(head, tok)) - len(head0)
 
 	// The largest go first, a tie by path, so the same branch is cut the same
 	// way every time.
