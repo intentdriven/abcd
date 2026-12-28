@@ -613,16 +613,29 @@ func withheld(ctx context.Context, root, tok string, texts []judged, allow []str
 	}
 	// A file is named only where its name matched nothing.
 	inSent, badName := map[int]bool{}, map[string]bool{}
+	// A text is read through once, however many matches stand in it.
+	var names []string
 	for _, m := range matches {
 		switch t := texts[m.text]; {
 		case t.names:
-			badName[strings.Split(t.text, "\n")[m.line-1]] = true
+			if names == nil {
+				names = strings.Split(t.text, "\n")
+			}
+			badName[names[m.line-1]] = true
 		case t.file == "" && t.as == "":
 			inSent[t.skip+m.line] = true
 		}
 	}
 	var found []string
-	for _, m := range matches {
+	said := map[string]bool{}
+	var marks []heading
+	stoppedShort := false
+	for i, m := range matches {
+		// A stopped run names no further; the change stays at home all the same.
+		if i > 0 && ctx.Err() != nil {
+			stoppedShort = true
+			break
+		}
 		var at string
 		switch t := texts[m.text]; {
 		case t.names:
@@ -630,17 +643,24 @@ func withheld(ctx context.Context, root, tok string, texts []judged, allow []str
 		case t.as != "":
 			at = fmt.Sprintf("line %d of %s", m.line, t.as)
 		case t.file == "":
-			at = placeOf(strings.Split(cmp.Or(t.of, t.text), "\n"), tok, t.skip+m.line, inSent)
+			if marks == nil {
+				marks = headings(cmp.Or(t.of, t.text), tok, inSent)
+			}
+			at = placeOf(marks, t.skip+m.line)
 		case badName[t.file]:
 			at = fmt.Sprintf("line %d of a touched file whose name matches too", t.skip+m.line)
 		default:
 			at = fmt.Sprintf("line %d of %s", t.skip+m.line, t.file)
 		}
-		if s := m.what + " at " + at; !slices.Contains(found, s) {
+		if s := m.what + " at " + at; !said[s] {
+			said[s] = true
 			found = append(found, s)
 		}
 	}
-	if len(found) > maxPlaces {
+	switch {
+	case stoppedShort:
+		found = append(found[:min(len(found), maxPlaces)], "others not all named, the run being stopped")
+	case len(found) > maxPlaces:
 		found = append(found[:maxPlaces], fmt.Sprintf("%d more", len(found)-maxPlaces))
 	}
 	msg := "the change holds " + strings.Join(found, "; ") + "; nothing was sent; the matched text is not shown"
@@ -658,22 +678,32 @@ func withheld(ctx context.Context, root, tok string, texts []judged, allow []str
 // maxPlaces bounds how many matches a refusal names.
 const maxPlaces = 10
 
-// placeOf names where line n (1-based) of the material stands, by its section
-// and the line within it. A file is named only where its name matched nothing.
-func placeOf(lines []string, tok string, n int, matched map[int]bool) string {
+// heading is what tells the lines of the material after line at (0-based): the
+// section they stand in, and the line of the material its line 0 would be.
+type heading struct {
+	at, start int
+	section   string
+}
+
+// headings reads the material's markers, in line order. A file is named only
+// where its name matched nothing. The first stands for what no marker heads,
+// so none is returned nil.
+func headings(material, tok string, matched map[int]bool) []heading {
 	marker, run := "=== "+tok+" ", "--- "+tok+" lines "
 	section, start := "the material", 0
-	for i := 0; i < n && i < len(lines); i++ {
-		if rest, ok := strings.CutPrefix(lines[i], run); ok {
+	out := []heading{{at: -1, section: section}}
+	for i, line := range strings.Split(material, "\n") {
+		if rest, ok := strings.CutPrefix(line, run); ok {
 			// The next line is the file's line the heading opens with.
 			if first, _, ok := strings.Cut(rest, "-"); ok {
 				if from, err := strconv.Atoi(first); err == nil {
 					start = i + 2 - from
+					out = append(out, heading{i, start, section})
 				}
 			}
 			continue
 		}
-		rest, ok := strings.CutPrefix(lines[i], marker)
+		rest, ok := strings.CutPrefix(line, marker)
 		if !ok {
 			continue
 		}
@@ -698,11 +728,19 @@ func placeOf(lines []string, tok string, n int, matched map[int]bool) string {
 		default:
 			section = "the material"
 		}
+		out = append(out, heading{i, start, section})
 	}
-	if n == start {
+	return out
+}
+
+// placeOf names where line n (1-based) of the material stands, by its section
+// and the line within it, as the last heading before it tells.
+func placeOf(marks []heading, n int) string {
+	h := marks[sort.Search(len(marks), func(i int) bool { return marks[i].at >= n })-1]
+	if n == h.start {
 		return "the name of a touched file"
 	}
-	return fmt.Sprintf("line %d of %s", n-start, section)
+	return fmt.Sprintf("line %d of %s", n-h.start, h.section)
 }
 
 // pickTarget reads the provider configuration and picks the block and model. A
