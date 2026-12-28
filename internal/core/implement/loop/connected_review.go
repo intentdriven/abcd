@@ -284,6 +284,30 @@ func ConnectedReview(ctx context.Context, repoRoot, runID string, res StepResult
 	return res, nil
 }
 
+// ConnectedAfterStep is what follows `implement step`'s move, which came to
+// res, or to answer. A step that moved is followed by ConnectedReview. A step
+// whose answer is a wait for a landing or an opening, or the refusal of a run
+// with a lane handed back, holds only what it names, so the connected review's
+// pass runs beside it: the step keeps its own answer, which then says what the
+// pass did and which lane's review waits. Every other answer stands alone, and
+// nothing is sent.
+func ConnectedAfterStep(ctx context.Context, repoRoot, runID string, res StepResult, answer error, steps Stages, o Options, cr ConnectedRoute) (StepResult, error) {
+	if answer == nil {
+		return ConnectedReview(ctx, repoRoot, runID, res, steps, o, cr)
+	}
+	rf, ok := AsRefusal(answer)
+	if !ok || !rf.connectedBeside {
+		return res, answer
+	}
+	beside, err := ConnectedReview(ctx, repoRoot, runID, StepResult{}, steps, o, cr)
+	said := beside.Next
+	if err != nil {
+		said = joinNext(said, "the connected review's turn did not finish: "+termsafe.Sanitize(err.Error()))
+	}
+	rf.Wrote = joinNext(rf.Wrote, fsutil.RedactHome(said))
+	return res, answer
+}
+
 // setAsidePlaced moves aside, unread, whatever stands at an open connected
 // place's path, and says so.
 func setAsidePlaced(repoRoot, runID string, at connectedAt, o Options) (string, error) {

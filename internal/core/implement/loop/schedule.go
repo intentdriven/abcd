@@ -548,7 +548,10 @@ func move(repoRoot string, st *State, steps Stages, now time.Time, g *outageGate
 		if r, ok := AsRefusal(err); ok && waitErr != nil && r.pathHeld && r.Stage == string(StageWorktree) {
 			// Only openings moveAgent passed over waited there: the binary
 			// moves' first wait is the call's answer.
-			return StepResult{}, began, waitErr
+			return StepResult{}, began, besideConnected(g, waitErr)
+		}
+		if r, ok := AsRefusal(err); ok && r.Contention && r.pathHeld && r.Stage == string(StageWorktree) {
+			err = besideConnected(g, err)
 		}
 		return StepResult{}, began, err
 	}
@@ -556,12 +559,22 @@ func move(repoRoot string, st *State, steps Stages, now time.Time, g *outageGate
 		return moved(res), true, nil
 	}
 	if waitErr != nil {
-		return StepResult{}, began, waitErr
+		return StepResult{}, began, besideConnected(g, waitErr)
 	}
 	if st.slotsInUse() == 0 && st.handedBack() {
-		return StepResult{}, false, handedBackRefusal(*st)
+		return StepResult{}, false, besideConnected(g, handedBackRefusal(*st))
 	}
 	return res, false, nil
+}
+
+// besideConnected marks err, a wait for one lane or a hand-back's refusal, as
+// an answer the connected review's pass runs beside; an outage, open or met by
+// this call, marks nothing.
+func besideConnected(g *outageGate, err error) error {
+	if r, ok := AsRefusal(err); ok && r.Outage == nil && r.outage == nil && (g == nil || g.info() == nil) {
+		r.connectedBeside = true
+	}
+	return err
 }
 
 // binaryMoves lists, in lane order, the moves the binary performs itself that

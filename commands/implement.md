@@ -554,6 +554,9 @@ provider, so `step` says so on stderr and the host's reviewer takes the place.
 A place marked as the connected model's takes its verdict from the call `step`
 makes and from nothing else, so start no agent for it; the result's `connected`
 says whether that review was filed, waits, is held or went back to the host.
+Where the step's answer is instead a wait for a landing or an opening, or the
+refusal of a run with a lane handed back, the review is still sent or filed and
+the refusal's `wrote` says what came of it; a pause or a stop sends nothing.
 
 `step` keeps the run's window clock, on the pace the run started with
 (`/abcd:build`). Once the window's working minutes have elapsed, `step` starts

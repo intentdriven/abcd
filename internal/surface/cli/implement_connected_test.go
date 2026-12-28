@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync/atomic"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/testsecret"
 )
 
@@ -21,10 +23,22 @@ import (
 // SHIP and counts its requests. key says whether a key is stored.
 func connectedAtValidate(t *testing.T, key bool) *atomic.Int32 {
 	t.Helper()
+	// Read before buildRepo changes the folder.
 	pluginRoot := repoRootForTest(t)
 	repo := buildRepo(t)
+	conventions(repo)
+	return connectedAtValidateOn(t, pluginRoot, repo, key)
+}
+
+// conventions commits the file a lane's brief takes its conventions from.
+func conventions(repo *gittest.Repo) {
 	repo.Write("AGENTS.md", "# AGENTS.md\n\n- Run make check.\n")
 	repo.Commit("conventions")
+}
+
+// connectedAtValidateOn is connectedAtValidate over repo, as it stands.
+func connectedAtValidateOn(t *testing.T, pluginRoot string, repo *gittest.Repo, key bool) *atomic.Int32 {
+	t.Helper()
 	t.Setenv("ABCD_PLUGIN_ROOT", pluginRoot)
 	t.Setenv("CLAUDE_PLUGIN_ROOT", "")
 	laneAtValidate(t, repo)
@@ -133,5 +147,67 @@ func TestImplementStepSaysWhyTheConnectedReviewWaits(t *testing.T) {
 	}
 	if n := sent.Load(); n != 0 {
 		t.Fatalf("requests = %d, want none", n)
+	}
+}
+
+// TestImplementStepTakesUpTheConnectedReviewBesideAWait: the step's own answer
+// is the wait for the second step's lane, whose package a peer holds. The first
+// lane's review is sent beside it, and the refusal says so.
+func TestImplementStepTakesUpTheConnectedReviewBesideAWait(t *testing.T) {
+	t.Cleanup(oracle.AdmitConnectedForTest(oracle.KindVertex))
+	pluginRoot := repoRootForTest(t)
+	repo := buildRepo(t)
+	repo.Write(buildSpec, "---\nid: spc-1\nslug: alpha\nintent: itd-10\n---\n# alpha\n\n## Summary\n\nA written design record.\n\n"+
+		"## Steps\n\n1. The state file\n   - packages: internal/core/needs\n"+
+		"2. The verb\n   - needs: none\n   - packages: internal/surface/cli\n\n"+
+		"## Footprint\n\n- packages: internal/core/needs, internal/surface/cli\n- tests: the state file\n")
+	repo.Commit("two steps that need nothing of each other")
+	conventions(repo)
+	withOrigin(t, repo.Root())
+
+	// A peer, another person in another copy, holds the second step's package.
+	peer := filepath.Join(t.TempDir(), "peer")
+	gitCmd(t, repo.Root(), "clone", "-q", gitCmd(t, repo.Root(), "remote", "get-url", "origin"), peer)
+	gitCmd(t, peer, "config", "user.name", "Quinn Example")
+	gitCmd(t, peer, "config", "user.email", "quinn@example.com")
+	if err := os.MkdirAll(filepath.Join(peer, ".abcd", ".work.local"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	home := os.Getenv("HOME")
+	t.Setenv("HOME", t.TempDir())
+	stubGH(t, `{"login":"quinn","id":99}`)
+	if code, out, errOut := reserveRun(t, peer, "reserve", "iss-2611010000000001", "--footprint", "internal/surface/cli/root.go"); code != 0 {
+		t.Fatalf("the peer's reservation: exit %d\n%s%s", code, out, errOut)
+	}
+	t.Setenv("HOME", home)
+	stubGH(t, `{"login":"pat","id":7}`)
+	t.Chdir(repo.Root())
+
+	sent := connectedAtValidateOn(t, pluginRoot, repo, false)
+	// beside takes steps until one is refused, the wait that is its own answer.
+	beside := func() string {
+		t.Helper()
+		for range 5 {
+			if code, _, errOut := implementCLI(t, "implement", "step"); code != 0 {
+				if code != 3 {
+					t.Fatalf("step exited %d\n%s", code, errOut)
+				}
+				return errOut
+			}
+		}
+		t.Fatal("no step ever waited for the second step's lane")
+		return ""
+	}
+	if said := beside(); !strings.Contains(said, "lane-1: the connected review") || !strings.Contains(said, "waits, nothing sent") {
+		t.Errorf("the wait does not say the review waits: %s", said)
+	}
+	if _, err := credential.SetMachine(os.Getenv("HOME"), "work-gemini", "vk-"+testsecret.Synthetic(2612280104, 20)); err != nil {
+		t.Fatal(err)
+	}
+	if said := beside(); !strings.Contains(said, "lane-1: the connected review") || !strings.Contains(said, "is filed, SHIP") {
+		t.Errorf("the wait does not say the review is filed: %s", said)
+	}
+	if n := sent.Load(); n != 1 {
+		t.Fatalf("requests = %d, want one", n)
 	}
 }
