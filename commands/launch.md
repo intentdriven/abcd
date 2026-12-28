@@ -520,9 +520,11 @@ These failures are worth recognising, because each looks like something else.
   the commit the workflow derived from the receipts directory. On the
   `auto-release` path the gate runs before the tag, so nothing was tagged and the
   version is still free: land a follow-up pull request carrying the missing or
-  corrected receipts, and its merge retries. A hand-pushed tag exists before the
-  gate runs, so there the version is consumed. Step 2 exists to catch this
-  before the merge — run it.
+  corrected receipts, and its merge retries. A tag pushed by hand releases
+  nothing: its own run stops at the `pushed-tag` job, and `verify` is skipped.
+  The tag stands all the same, and `auto-release` never moves it: it releases
+  from the tagged commit or not at all, so where that commit fails this gate the
+  version is consumed. Step 2 exists to catch this before the merge — run it.
 - **`verify` fails on `Plugin archive reproduces the committed pin`.** The
   catalog names neither the previous release's archive of this repository (the
   release CHANGELOG.md dates before this one) nor exactly the archive this
@@ -534,9 +536,11 @@ These failures are worth recognising, because each looks like something else.
   is still free. Land a follow-up pull request that fixes `main`: put
   `.claude-plugin/marketplace.json` back to the previous release's entry, or
   correct `repository`. Its merge re-runs `auto-release`, which tags once the
-  proof passes. A hand-pushed tag exists before `verify` runs, so there the
-  version is consumed. Catch it before the merge instead: in a source checkout
-  of the release branch,
+  proof passes. A tag pushed by hand starts no proof (`pushed-tag` refuses its
+  run and `verify` is skipped), and `auto-release` releases only from the tagged
+  commit, so where that commit fails the proof the version is consumed: cut the
+  next one. Catch it before the merge instead: in a source checkout of the
+  release branch,
   `go run ./cmd/abcd launch archive --out "$(mktemp -d)" --tag vX.Y.Z --verify --repository <owner/name>`,
   naming the repository the tag will be pushed to, exits 0 when the release
   will pass. Without `--repository` a pin whose address names another
@@ -1654,9 +1658,9 @@ is refused too. So a point release on an older line, a patch to one minor
 version once a later minor version is tagged, is refused: cut the next version
 on `main` instead. Before 1.0 only the
 newest release is offered (the product thinker's ruling of 2026-10-14), and
-`ComputeRetention` refuses an out-of-order ship already. A hand-pushed tag that
-`verify` refuses is used up, because tags cannot be deleted or moved; roll the
-next version rather than push it again.
+`ComputeRetention` refuses an out-of-order ship already. A tag pushed by hand
+releases nothing and cannot be deleted or moved; where `verify` then refuses its
+commit, the version is used up, so roll the next one.
 Report a HOLD to the user and stop: a HOLD is a result, not an obstacle to route
 around, and the receipts cannot be hand-written to unblock a release.
 
@@ -1843,9 +1847,11 @@ when `--out` is inside it, and with the home directory as `~` otherwise.
   commit it releases, before anything is built and, on the path
   `auto-release.yml` calls, before the tag is made; the publish job runs it once
   more, where the verified archive is the file it checksums, attests and
-  uploads. With `--verify` the pin is the dirty-tree gate, since a payload file
-  that differs from the commit changes the digest; without it, an uncommitted
-  change in the working tree refuses the render (exit 2). `--verify` does not
+  uploads. With `--verify` no dirty-tree gate runs: a pin naming this release
+  refuses a payload file that differs from the commit, since the digest changes,
+  while a pin naming the previous release's archive is not held to this render's
+  digest and passes it, so check from a clean checkout. Without it, an
+  uncommitted change in the working tree refuses the render (exit 2). `--verify` does not
   judge the merges armed on the forge: it reproduces a committed pin and cuts
   nothing, and the commit it renders is the one pushed, which a merge armed
   since cannot change. Without `--verify` the render judges them, as the cut

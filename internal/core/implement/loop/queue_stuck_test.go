@@ -13,7 +13,7 @@ import (
 // (iss-2612250957397912). It acts only on an entry queued by the loop's account
 // at the pushed head. A first sighting marks the lane; if the entry is still
 // UNMERGEABLE once 30 minutes of grace have passed, it is dequeued and queued
-// anew; once 3 tries are counted at a head it is handed back.
+// anew; once 3 tries are counted at a head the step refuses for a person.
 
 var stuckSeen = time.Date(2026, 10, 15, 8, 0, 0, 0, time.UTC)
 
@@ -116,7 +116,7 @@ func TestAnUnmergeableEntryPastTheGraceIsTakenOutAndQueuedAgain(t *testing.T) {
 
 // Once the tries at a head are spent, the lane goes to a person with the act to
 // take, and pushing a new head resets the count.
-func TestAStuckEntryIsRequeuedThreeTimesAtOneHeadThenHandedBack(t *testing.T) {
+func TestAStuckEntryIsRequeuedThreeTimesAtOneHeadThenRefused(t *testing.T) {
 	f, l := stuckFixture(t)
 	at := stuckSeen
 	for range 3 {
@@ -125,8 +125,8 @@ func TestAStuckEntryIsRequeuedThreeTimesAtOneHeadThenHandedBack(t *testing.T) {
 		f.noted(t, at)
 		at = at.Add(time.Minute)
 	}
-	if note := f.noted(t, at); !strings.Contains(note, "hands it back") {
-		t.Fatalf("at the bound the first sight says it is handed back: %q", note)
+	if note := f.noted(t, at); !strings.Contains(note, "stops for a person") {
+		t.Fatalf("at the bound the first sight says the loop stops for a person: %q", note)
 	}
 	for range 2 {
 		at = at.Add(pastGrace)
@@ -134,7 +134,7 @@ func TestAStuckEntryIsRequeuedThreeTimesAtOneHeadThenHandedBack(t *testing.T) {
 		// It is still in the queue, so it is not reported as out of it.
 		if r.Contention || r.outOfQueue || !strings.Contains(r.Reason, "still UNMERGEABLE") || !strings.Contains(r.Reason, "3 tries") ||
 			!strings.Contains(r.Remedy, "take it out of the merge queue") {
-			t.Fatalf("past the bound it is handed back, saying what to do: %+v", r)
+			t.Fatalf("past the bound it is refused for a person, saying what to do: %+v", r)
 		}
 	}
 	if n := dequeues(f.ghLog(t)); n != 3 {
@@ -212,7 +212,7 @@ func TestAStuckEntryIsLeftAsItIs(t *testing.T) {
 
 // A forge that refuses a half of the act: the entry it would not give up is
 // counted and tried again a grace later, and a pull request it would not queue
-// again is armed, or handed back where the arming is refused too.
+// again is armed, or refused for a person where the arming is refused too.
 func TestAStuckEntryTheForgeRefusesToRequeue(t *testing.T) {
 	refusing := func(t *testing.T, names ...string) (*landFixture, string, string) {
 		t.Helper()
@@ -253,7 +253,7 @@ func TestAStuckEntryTheForgeRefusesToRequeue(t *testing.T) {
 		// The forge answered both, so it is certainly out and unarmed.
 		if r.Contention || !r.outOfQueue || r.sayWaiting || !strings.Contains(r.Reason, "is now OUT OF THE QUEUE and not armed") ||
 			!strings.Contains(r.Remedy, "gh pr merge 7 --auto --merge --match-head-commit="+pushed) {
-			t.Fatalf("it is handed back, naming the arming: %+v", r)
+			t.Fatalf("it is refused, naming the arming: %+v", r)
 		}
 	})
 }
@@ -382,10 +382,10 @@ func TestAStuckEntrysRequeueThatLosesTheNetwork(t *testing.T) {
 	}
 }
 
-// On a drain, a stuck entry that is handed back is parked as a lane awaiting its
-// merge: it stays renewed and carries the refusal's words as its note. Because
+// On a drain, a stuck entry refused at the bound is parked as a lane awaiting
+// its merge: it stays renewed and carries the refusal's words as its note. Because
 // the entry remains queued, no drive event marks the landing dropped.
-func TestAStuckEntryHandedBackStaysAWaitingLaneOnADrain(t *testing.T) {
+func TestAStuckEntryRefusedAtTheBoundStaysAWaitingLaneOnADrain(t *testing.T) {
 	base := time.Now().UTC().Truncate(time.Second)
 	f, pushed := parkedRearmDrive(t, base.Add(-time.Hour))
 	f.queueEntry(t, pushed, "MQE_1", "UNMERGEABLE", "author-a")

@@ -6857,14 +6857,17 @@ Render the release's plugin archive: Writes the archive into --out; refuses a di
 
 **Usage:** `abcd launch archive --out <dir> [--tag <vX.Y.Z>] [--verify] [--repository <owner/name>] [flags]`
 
-Render the release's plugin archive into --out and, with --verify, prove the
-committed catalog pins it (exit 1 on a mismatch).
+Render the release's plugin archive into --out and, with --verify, judge the
+committed catalog pin as the release gate does (exit 1 on a refusal). The pin
+passes when it names the previous release's archive of this repository, or
+this archive at its address and digest.
 
-With --verify the pin judges the working tree: a payload file that differs
-from the commit changes the archive's digest, and the pin refuses it. Without
---verify nothing else judges the tree, so an uncommitted change, tracked or
-untracked and outside the local tier, refuses the render (exit 2) and nothing
-is written to --out.
+With --verify no dirty-tree gate runs. A pin naming this release refuses a
+payload file that differs from the commit, since the digest changes; a pin
+naming the previous release's archive is not held to this render's digest and
+passes it, so check from a clean checkout. Without --verify, an uncommitted
+change, tracked or untracked and outside the local tier, refuses the render
+(exit 2) and nothing is written to --out.
 
 **Flags:**
 
@@ -6872,7 +6875,7 @@ is written to --out.
       --out string            existing directory to write <plugin>-plugin-v<version>.zip into
       --repository string     refuse (exit 1) unless the archive's address is this GitHub owner/name's release download for the tag
       --tag string            refuse unless the newest dated CHANGELOG version is this tag
-      --verify[=true|false]   refuse (exit 1) unless the committed catalog pins this archive's address and digest; without it, a tree with an uncommitted change refuses (exit 2)
+      --verify[=true|false]   refuse (exit 1) unless the committed pin names the previous release's archive or this one at its digest; without it, a tree with an uncommitted change refuses (exit 2)
 ```
 
 **Example:**

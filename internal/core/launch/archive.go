@@ -4,16 +4,18 @@ package launch
 // 2026-09-23 ruling E1).
 //
 // A release publishes its plugin as ONE zip, `<plugin>-plugin-v<version>.zip`,
-// and the committed marketplace catalog names that zip by address and by
-// SHA-256. The harness downloads the zip and refuses it when the digest differs,
-// so what an install or update at vX receives is exactly vX's payload, stamped
-// with vX's version — the thing itd-67 promised and a relative-path source into
-// the unversioned working tree could never deliver.
+// and once the release serves it `abcd launch pin` moves the committed
+// marketplace catalog to name that zip by address and by SHA-256. The harness
+// downloads the zip and refuses it when the digest differs, so what an install
+// or update receives is exactly the payload of the release the catalog names,
+// stamped with its version — the thing itd-67 promised and a relative-path
+// source into the unversioned working tree could never deliver.
 //
 // The digest is only checkable because the archive is REPRODUCIBLE: the ship
-// renders it from its tree to learn the digest it commits, and the release
-// workflow renders it again from the tagged commit and refuses to publish unless
-// the two agree. Everything that could make two honest renders differ is fixed
+// renders it from its tree to report the digest, the release workflow renders it
+// again from the tagged commit to publish it, and `launch pin` renders it from
+// the tag once more and refuses a served archive with another digest.
+// Everything that could make two honest renders differ is fixed
 // here: entries are written in sorted order, uncompressed (a compressor's output
 // may change between toolchain releases; stored bytes cannot), with one fixed
 // timestamp and a mode normalised to 0644 or 0755.
@@ -728,15 +730,16 @@ func PinRenderedArchive(repoRoot string, rendered PluginArchive, fetch ReleaseAs
 // the committed ones: modified or staged tracked files, and untracked files the
 // payload would carry.
 //
-// The ship renders the archive from the WORKING TREE to learn the digest it
-// commits, while the release gate renders it from the tagged COMMIT. A payload
-// file that differs between the two makes the pin unreproducible, and the
-// release would then refuse at a point where the version is already tagged. So
-// the ship refuses such a tree before it writes anything.
+// The ship renders the archive from the WORKING TREE and reports its address
+// and digest, while the release workflow renders it again from the tagged
+// COMMIT and publishes that render. A payload file that differs between the two
+// makes the reported digest one the release never publishes, so the ship
+// refuses such a tree before it writes anything.
 //
 // It reads the tree through DirtyTreeFiles, the dirty-tree gate's own reader,
 // and keeps the payload's share: unlike that gate, this refusal has no
-// --allow-dirty, because an unreproducible pin is wrong whoever allows it.
+// --allow-dirty, because a digest no release render reproduces is wrong whoever
+// allows it.
 func DirtyPayloadFiles(repoRoot string, bundle Bundle) ([]string, error) {
 	list, err := DirtyTreeFiles(repoRoot)
 	if err != nil {

@@ -2880,7 +2880,7 @@ abcd/
 │   │                                   #   (adr-23); each returns structured results
 │   ├── adapter/                        # the seam packages (adr-22): interface + native default
 │   │   ├── scanner/                    #   + optional plug-in. The scanner is the one capability
-│   │   ├── gitleaks/                   #   seam with a package today; gitleaks is its plug-in, and
+│   │   ├── gitleaks/                   #   seam with a package today; gitleaks (its plug-in),
 │   │   ├── hosting/                    #   hosting, modelapi, openaiapi, repoprompt, tailscale and
 │   │   ├── modelapi/                   #   vertexai are adapters outside the capability seams;
 │   │   ├── openaiapi/                  #   02-adapters.md is the catalogue

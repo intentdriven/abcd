@@ -143,6 +143,8 @@ func TestASessionStartsMoveStoppedStillNamesTheVersion(t *testing.T) {
 		root := twoLists("10", "20")(t)
 		losing := readFile(t, abs(root, liveRel))
 		func() {
+			// Deferred first, so it is undone after the panic is recovered.
+			defer holdCollections()()
 			defer checklist.SwapStepForTest(func(name string) error {
 				if name == at {
 					panic(killed{name})

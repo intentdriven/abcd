@@ -98,7 +98,7 @@ const (
 	// refusal, naming the command that re-arms it, is the note), so it will
 	// not merge on its own
 	// (iss-2610090642376032, itd-2611141610201875). Read as waiting instead: a
-	// removal the watch armed again, a stuck entry handed back once its tries
+	// removal the watch armed again, a stuck entry refused once its tries
 	// are spent (its entry is in the queue yet), and a requeue cut off by the network
 	// (Refusal.sayWaiting). A dropped one is still renewed: a person re-arms it, and a
 	// release's hold, which withdraws armed merges and re-arms them after, reads
