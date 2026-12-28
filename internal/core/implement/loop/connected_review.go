@@ -438,7 +438,7 @@ func (p *placeCall) fill(send bool) (*ConnectedResult, error) {
 // send sends a waiting place where every rule is met. Where more than one
 // stands in the way, the rule that keeps the change at home and the person's
 // settings come first and give the place to the host, then what holds it, then
-// what it waits for.
+// what it waits for. The change is screened before any of the waits.
 func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r ValidationRound, vi int) (*ConnectedResult, error) {
 	v := r.Validators[vi]
 	wait := func(why string) (*ConnectedResult, error) {
@@ -452,11 +452,10 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		return give(p.reason(home))
 	}
 	s := p.o.Connected
-	named, why := connectedNames(s, r.Validators, vi)
-	if why != "" {
-		return wait(why)
-	}
-	if !named {
+	// unclear says why the setting does not tell which place it names, which
+	// the review waits on once its change is screened.
+	named, unclear := connectedNames(s, r.Validators, vi)
+	if unclear == "" && !named {
 		return give("your settings no longer name this place")
 	}
 	out.Provider, out.Model = s.Provider, s.Model
@@ -464,15 +463,15 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	var provider oracle.Provider
 	configured := false
 	if apiErr == nil {
-		if provider, configured = api.Provider(s.Provider); configured && !oracle.ConnectedAdmits(provider.Kind()) {
+		if provider, configured = api.Provider(s.Provider); configured && unclear == "" && !oracle.ConnectedAdmits(provider.Kind()) {
 			return give("this abcd sends a build's review to no provider of this kind")
 		}
 	}
-	var screened *landreview.Screened
-	given, screenErr := p.given(st, lane, r, v)
-	if screenErr == nil {
-		screened, screenErr = landreview.Screen(p.ctx, given)
-	}
+	// Where a text of the request cannot be had, the change is screened all the
+	// same for what keeps it at home or holds it, and nothing so screened is
+	// sent.
+	given, givenErr := p.given(st, lane, r, v)
+	screened, screenErr := landreview.Screen(p.ctx, given)
 	var rf *landreview.Refusal
 	refused := errors.As(screenErr, &rf)
 	if refused && rf.Home {
@@ -490,8 +489,12 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	switch {
 	case refused && rf.InChange:
 		return p.settle(out, ConnectedWaiting, ConnectedHeld, p.reason(rf.Msg))
+	case unclear != "":
+		return wait(unclear)
 	case homeErr != nil:
 		return wait(p.reason(homeErr.Error()))
+	case givenErr != nil:
+		return wait(p.reason(givenErr.Error()))
 	case screenErr != nil:
 		return wait(p.reason(screenErr.Error()))
 	case apiErr != nil:
@@ -832,9 +835,19 @@ func (p *placeCall) settle(out *ConnectedResult, from, to, why string) (*Connect
 }
 
 // given is what the assembly and screening are handed for v's review: the
-// lane's commits, the role's instructions, and the lane's own texts.
+// lane's commits, the role's instructions, and the lane's own texts. With an
+// error it still tells the commits, so the change can be screened without the
+// texts that could not be had.
 func (p *placeCall) given(st State, lane Lane, r ValidationRound, v ValidatorRun) (landreview.Given, error) {
-	var g landreview.Given
+	base := diffBase(lane)
+	if lane.readsRecords(r) {
+		base = lane.recordsBase(r)
+	}
+	// What may be sent is judged at the default branch's commit in every
+	// round, never at a head of the lane's own, where a range may start.
+	g := landreview.Given{Root: lane.Worktree, Base: base, Head: r.HeadSHA, Trusted: diffBase(lane),
+		Limit:        connectedMaterialLimit,
+		Instructions: func(string, string) string { return "" }}
 	if p.cr.AgentPrompt == nil {
 		return g, errors.New("no agent definition can be read for the request")
 	}
@@ -844,10 +857,6 @@ func (p *placeCall) given(st State, lane Lane, r ValidationRound, v ValidatorRun
 	}
 	if len(prompt) > maxAgentPromptBytes {
 		return g, fmt.Errorf("the %s agent definition is larger than %d bytes", v.Role, maxAgentPromptBytes)
-	}
-	base := diffBase(lane)
-	if lane.readsRecords(r) {
-		base = lane.recordsBase(r)
 	}
 	var scope strings.Builder
 	if lane.readsRecords(r) {
@@ -904,11 +913,9 @@ func (p *placeCall) given(st State, lane Lane, r ValidationRound, v ValidatorRun
 	if resolved != "" {
 		context = append(context, landreview.Part{Name: connectedResolutions, Text: resolved})
 	}
-	// What may be sent is judged at the default branch's commit in every
-	// round, never at a head of the lane's own, where a range may start.
-	return landreview.Given{Root: lane.Worktree, Base: base, Head: r.HeadSHA, Trusted: diffBase(lane), Context: context,
-		Limit:        connectedMaterialLimit,
-		Instructions: connectedInstructions(v.Role, strings.TrimSpace(prompt), scope.String())}, nil
+	g.Context = context
+	g.Instructions = connectedInstructions(v.Role, strings.TrimSpace(prompt), scope.String())
+	return g, nil
 }
 
 // connectedInstructions is the role's instructions for a reviewer that has no
