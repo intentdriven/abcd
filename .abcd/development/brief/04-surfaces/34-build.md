@@ -1049,6 +1049,8 @@ the block has no weekly figure, or a figure below what the request's output
 limit alone would cost, where a price for the model is to hand. A writer not yet
 known stops nothing. The unattended drive, a planning run and a repository whose
 own file keeps the role's review with the host start as they do with no setting.
+A drain's move asks these before it reserves anything or asks a judgement, once
+a move, and stops there; the start asks them again.
 
 Each of these is asked again before each request: the review waits on it and
 nothing is sent, and a model found to match a writer holds it. The setting itself

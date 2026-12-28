@@ -1933,6 +1933,9 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			queue = fq
 		}
 	}
+	// startAsked says the move has asked what would refuse a lane's start
+	// whatever its issue (drainStartRefusal).
+	startAsked := false
 walk:
 	for qi := 0; qi < len(queue); qi++ {
 		v := queue[qi]
@@ -2056,6 +2059,20 @@ walk:
 				res.Passed = append(res.Passed, Excluded{ID: v.ID, Check: CheckReservation, Reason: why})
 				held = append(held, termsafe.Sanitize(why))
 				continue
+			}
+		}
+		if !startAsked {
+			startAsked = true
+			if err := drainStartRefusal(repoRoot, drainLaneOptions(o, st, footprint, &plan, rule)); err != nil {
+				if r, ok := AsRefusal(err); ok {
+					reviewStopped(r)
+					// A hold an earlier move took for this issue's judgement
+					// is given up with the move.
+					if clause, _, _ := holds.release(v.ID, ""); clause != "" {
+						r.Reason += "; " + clause
+					}
+				}
+				return refuseMoved(err)
 			}
 		}
 		hold, owned := ownHold(view, v.ID, footprint)
@@ -3159,6 +3176,19 @@ func syncRouted(res *DrainResult, st DrainState) {
 			}
 		}
 	}
+}
+
+// drainStartRefusal is what would refuse, over the person's connected review,
+// the start of a lane a drain's move opens with lane, whatever its issue: the
+// move asks it before it reserves anything or asks a judgement, and Start asks
+// it again. Nil where the review set cannot be resolved, which the start
+// refuses with its own reason.
+func drainStartRefusal(repoRoot string, lane Options) error {
+	review, _, err := resolveReviewSet(lane.roots(repoRoot), lane)
+	if err != nil {
+		return nil
+	}
+	return connectedStartRefusal(repoRoot, lane, review, false)
 }
 
 // reviewStopped is a review-stage refusal of a start as a drain's move stops on it.

@@ -1,6 +1,8 @@
 package loop
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -354,25 +356,54 @@ func TestTheModelTakesOnlyOnePlaceOfARole(t *testing.T) {
 
 // TestADrainStopsAtAStartTheConnectedReviewRefuses: the lane a drain would open
 // is refused by the connected review's rules, which are the machine's and not
-// the issue's, so the move stops with the reason and remedy. The judgement's
-// reservation is released, and no run or other reservation is left.
+// the issue's, so the move stops with the reason and remedy. The rules are
+// asked before anything is reserved or any judgement asked; a setting added
+// while a judgement is awaited releases the reservation that was taken for it.
+// Either way no run is left.
 func TestADrainStopsAtAStartTheConnectedReviewRefuses(t *testing.T) {
-	repo, bare := reservingDrainRepo(t, "commands/drain.md")
-	first, taken := askFirstOnce(t, repo, bare, DrainOptions{})
-	madeUpPrices(t, 1)
-	machineConfig(t, startSetup{noKey: true}.config())
-	t.Cleanup(oracle.AdmitConnectedForTest(oracle.KindVertex))
-	path := writeAnswer(t, repo, first.Judging, judgementAnswer(first.Judging, JudgementNo, "", "the remedy changes neither"))
-	res, err := Drain(repo.Root(), Options{}, DrainOptions{Judgement: path})
-	rf, ok := AsRefusal(err)
-	if !ok || rf.Stage != StageReview || !strings.Contains(rf.Reason, "names no key") || !strings.Contains(rf.Remedy, "key") {
-		t.Fatalf("the move does not stop on the refused start: %v; passed %+v, stopped %q", err, res.Passed, res.Stopped)
+	refused := func(t *testing.T, res DrainResult, err error) {
+		t.Helper()
+		rf, ok := AsRefusal(err)
+		if !ok || rf.Stage != StageReview || !strings.Contains(rf.Reason, "names no key") || !strings.Contains(rf.Remedy, "key") {
+			t.Fatalf("the move does not stop on the refused start: %v; passed %+v, stopped %q", err, res.Passed, res.Stopped)
+		}
 	}
-	releasedOver(t, bare, secondIssue, taken)
-	if got := refOf(t, bare, eligibleIssue); got != "" {
-		t.Fatalf("the move reserved %s after the refusal: %s", eligibleIssue, got)
+	nothingLeft := func(t *testing.T, repo *gittest.Repo) {
+		t.Helper()
+		if runs, err := Runs(repo.Root()); err != nil || len(runs) != 0 {
+			t.Fatalf("a refused start left %d runs (%v)", len(runs), err)
+		}
 	}
-	if runs, err := Runs(repo.Root()); err != nil || len(runs) != 0 {
-		t.Fatalf("a refused start left %d runs (%v)", len(runs), err)
-	}
+	t.Run("set before the first move", func(t *testing.T) {
+		repo, bare := reservingDrainRepo(t, "commands/drain.md")
+		madeUpPrices(t, 1)
+		machineConfig(t, startSetup{noKey: true}.config())
+		t.Cleanup(oracle.AdmitConnectedForTest(oracle.KindVertex))
+		res, err := Drain(repo.Root(), Options{}, DrainOptions{})
+		refused(t, res, err)
+		for _, id := range []string{secondIssue, eligibleIssue} {
+			if got := refOf(t, bare, id); got != "" {
+				t.Fatalf("the move reserved %s before it refused: %s", id, got)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(repo.Root(), filepath.FromSlash(DrainJudgementRequestRel))); err == nil || res.Judging != nil {
+			t.Fatalf("a judgement was asked for a lane that cannot start: %+v (%v)", res.Judging, err)
+		}
+		nothingLeft(t, repo)
+	})
+	t.Run("set while a judgement is awaited", func(t *testing.T) {
+		repo, bare := reservingDrainRepo(t, "commands/drain.md")
+		first, taken := askFirstOnce(t, repo, bare, DrainOptions{})
+		madeUpPrices(t, 1)
+		machineConfig(t, startSetup{noKey: true}.config())
+		t.Cleanup(oracle.AdmitConnectedForTest(oracle.KindVertex))
+		path := writeAnswer(t, repo, first.Judging, judgementAnswer(first.Judging, JudgementNo, "", "the remedy changes neither"))
+		res, err := Drain(repo.Root(), Options{}, DrainOptions{Judgement: path})
+		refused(t, res, err)
+		releasedOver(t, bare, secondIssue, taken)
+		if got := refOf(t, bare, eligibleIssue); got != "" {
+			t.Fatalf("the move reserved %s after the refusal: %s", eligibleIssue, got)
+		}
+		nothingLeft(t, repo)
+	})
 }

@@ -1249,6 +1249,12 @@ the reservations can tell them. The summary's `lanes:` line names the lanes
 in work, the limit's layer and the holds; `--json` carries `in_work`
 (`count`, `limit`, `layer`, `origin`) and `held` (`live`, `limit`, `layer`).
 
+What refuses a lane's start over your connected review (`/abcd:implement`) is
+the machine's and not the issue's, so a move asks it before it reserves anything
+or asks a judgement: the move stops at the `review` stage with the reason and
+the remedy, nothing reserved and nothing asked. A reservation an earlier move
+took for a judgement still awaited is released with it.
+
 A lane whose connected review waits or is held (`/abcd:implement`) is not in
 work: it keeps its reservation, the drain goes on to other issues beside it, and
 no refused step is counted against it, by number or by time, so it is not handed
