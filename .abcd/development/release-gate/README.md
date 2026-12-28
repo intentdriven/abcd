@@ -85,10 +85,10 @@ the pin right, and its push retries. Prove it on the release branch first:
 --repository <owner/name>`, naming the repository the tag will be pushed to,
 exits 0 when the release will pass. Without `--repository` a pin whose address
 names another repository (a fork, a rename, a transfer) passes locally and is
-refused after the tag, consuming the version. The ship leaves the catalog on the
-previous release's archive, which exists, and `abcd launch pin` moves it once the
-new Release is published, so an install or update in between gets the previous
-release.
+refused by the release run, on the normal path before the tag. The ship leaves
+the catalog on the previous release's archive, which exists, and `abcd launch
+pin` moves it once the new Release is published, so an install or update in
+between gets the previous release.
 
 This list is machine-checked: the `gate_lockstep` `record-lint` rule blocks if it
 diverges from `release.yml`'s `verify` job steps (setup steps excepted). Edit both

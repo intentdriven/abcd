@@ -1831,9 +1831,11 @@ when `--out` is inside it, and with the home directory as `~` otherwise.
   commit it releases, before anything is built and, on the path
   `auto-release.yml` calls, before the tag is made; the publish job runs it once
   more, where the verified archive is the file it checksums, attests and
-  uploads. With `--verify` the pin is the dirty-tree gate, since a payload file
-  that differs from the commit changes the digest; without it, an uncommitted
-  change in the working tree refuses the render (exit 2). `--verify` does not
+  uploads. With `--verify` no dirty-tree gate runs: a pin naming this release
+  refuses a payload file that differs from the commit, since the digest changes,
+  while a pin naming the previous release's archive is not held to this render's
+  digest and passes it, so check from a clean checkout. Without it, an
+  uncommitted change in the working tree refuses the render (exit 2). `--verify` does not
   judge the merges armed on the forge: it reproduces a committed pin and cuts
   nothing, and the commit it renders is the one pushed, which a merge armed
   since cannot change. Without `--verify` the render judges them, as the cut

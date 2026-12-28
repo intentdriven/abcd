@@ -204,9 +204,11 @@ refusal, so nothing unpinned can be published. The release workflow runs it in
 its `verify` job, which the tag job needs, so on the `auto-release` path a
 refusal leaves no tag; its release job runs it again on the tagged commit before
 it publishes, each run bound to the repository the workflow runs in. Bound
-to the pin, the render leaves the dirty-tree gate to it — a payload file that
-differs from the commit changes the digest and refuses; unbound, it runs the
-gate, and an uncommitted change refuses the render.
+to the pin, the render runs no dirty-tree gate: a pin naming this release
+refuses a payload file that differs from the commit, since the digest changes,
+and a pin naming the previous release's archive is not held to this render's
+digest and passes it. Unbound, it runs the gate, and an uncommitted change
+refuses the render.
 
 **The emit step ends with the receipts protocol.** After the cut's report, the
 render closes with a numbered checklist, composed in the core and carried in

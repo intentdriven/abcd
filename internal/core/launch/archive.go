@@ -730,15 +730,16 @@ func PinRenderedArchive(repoRoot string, rendered PluginArchive, fetch ReleaseAs
 // the committed ones: modified or staged tracked files, and untracked files the
 // payload would carry.
 //
-// The ship renders the archive from the WORKING TREE to learn the digest it
-// commits, while the release gate renders it from the tagged COMMIT. A payload
-// file that differs between the two makes the pin unreproducible, and the
-// release would then refuse at a point where the version is already tagged. So
-// the ship refuses such a tree before it writes anything.
+// The ship renders the archive from the WORKING TREE and reports its address
+// and digest, while the release workflow renders it again from the tagged
+// COMMIT and publishes that render. A payload file that differs between the two
+// makes the reported digest one the release never publishes, so the ship
+// refuses such a tree before it writes anything.
 //
 // It reads the tree through DirtyTreeFiles, the dirty-tree gate's own reader,
 // and keeps the payload's share: unlike that gate, this refusal has no
-// --allow-dirty, because an unreproducible pin is wrong whoever allows it.
+// --allow-dirty, because a digest no release render reproduces is wrong whoever
+// allows it.
 func DirtyPayloadFiles(repoRoot string, bundle Bundle) ([]string, error) {
 	list, err := DirtyTreeFiles(repoRoot)
 	if err != nil {
