@@ -348,7 +348,12 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	gitRead := func(root string, args ...string) (string, error) {
 		out, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", readCap, args...)
 		if err != nil && strings.Contains(err.Error(), "exceeded the") {
-			return "", inChange(refuse(2, "the review material is over the cap of %d bytes; nothing was sent", MaxMaterialBytes))
+			// With kinds asked for, the reading goes on without this text, so
+			// that the rules that need none of it are still judged.
+			if err := fr.pass(inChange(refuse(2, "the review material is over the cap of %d bytes; nothing was sent", MaxMaterialBytes))); err != nil {
+				return "", err
+			}
+			return "", errPastRead
 		}
 		return string(out), err
 	}
@@ -377,7 +382,7 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	}
 	m.context = fr.context
 	logOut, err := gitRead(root, "log", "--reverse", "--no-color", "--format=commit %H%n%n%B%n", base+".."+head)
-	if err != nil {
+	if err != nil && err != errPastRead {
 		return m, failed(err, "the commit messages")
 	}
 	if strings.Contains(logOut, tok) {
@@ -392,12 +397,12 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	}
 	// Each message again by itself, to be read for secrets one at a time.
 	each, err := gitRead(root, "log", "--reverse", "--no-color", "--format=%B%x00", base+".."+head)
-	if err != nil {
+	if err != nil && err != errPastRead {
 		return m, failed(err, "the commit messages")
 	}
 	m.commits = strings.Split(strings.TrimRight(each, "\x00\n"), "\x00\n")
 	changes, diff, err := readChange(root, base, head, gitRead)
-	if err != nil {
+	if err != nil && err != errPastRead {
 		// git's words for a command that was stopped repeat its paths, which
 		// the names check has not judged.
 		if ctx.Err() != nil {
