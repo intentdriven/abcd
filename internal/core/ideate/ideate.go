@@ -46,7 +46,7 @@ const MaxSlugLen = 64
 // ResearchRelDir is the one directory a PUBLIC verdict record is ever written
 // under. It is a constant rather than a parameter: a configurable target would
 // let a verdict land somewhere no future session looks. A public verdict's
-// pointer is a decision record, written through decisions.Record into the
+// pointer is a decision record, written through decisions.RecordWith into the
 // decisions folder (spc-2610110931381316, step 3), so ideate names no log path
 // of its own.
 //

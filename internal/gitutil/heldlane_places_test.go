@@ -25,7 +25,7 @@ var placesThatStartGit = map[string]string{
 	"cmd/precheck-audits.gitText":               takesTheLook,
 	"cmd/record-slug-rename.gitMove":            takesTheLook,
 	"cmd/record-slug-rename.gitStage":           takesTheLook,
-	"internal/adapter/gitleaks.Run":             "runs the scanner in a temporary folder it has just made, over a copy of one text, in no repository",
+	"internal/adapter/gitleaks.run":             "runs the scanner in a temporary folder it has just made, over a copy of one text, in no repository",
 	"internal/adapter/scanner.configListing":    takesTheLook,
 	"internal/core/ahoy.runGit":                 takesTheLook,
 	"internal/core/claim.personalGitContext":    takesTheLook,

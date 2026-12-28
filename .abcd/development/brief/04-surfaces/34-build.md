@@ -1209,10 +1209,9 @@ The four classes are `research`, `top`, `default` and `small`, strongest first.
 `review.reviewers` is one or two classes for both roles or a list per role,
 each role taking the highest layer that sets it, else one reviewer by default,
 at the bundled `research` class (iss-2612021707229946); a second reviewer is
-the list's to ask for, as abcd's own `.abcd/config.json` does with `research`
-and `default`; `review.max_reviewers` is the machine's ceiling, 1 or 2 and 2
-when unset, which clamps a longer list, with one line on stderr naming both
-files where the list is a repository's;
+the list's to ask for; `review.max_reviewers` is the machine's ceiling, 1 or 2
+and 2 when unset, which clamps a longer list, with one line on stderr naming
+both files where the list is a repository's;
 `models.classes` is the class map and `models.effort` each class's effort (one
 of `low`, `medium`, `high`, `xhigh` and `max` for every class, or one per class,
 `high` unless named), both read from the machine's file over the bundled
@@ -1508,8 +1507,9 @@ mode is `auto`, back at `validate`, and a sync.
    queue, the wait names its place. A stuck entry, one the loop's account queued
    at the pushed head that is still `UNMERGEABLE` 30 minutes after a step first
    saw it, goes past the same fence and merge gate and only then is dequeued and
-   queued anew. Once three tries are counted at one head, a person is handed the
-   lane, its entry left in the queue. Only a step that ends in a recorded line
+   queued anew. Once three tries are counted at one head, the step is
+   refused, saying what to do, its entry left in the queue; no hand-back is
+   recorded, and a drain reads the lane as waiting. Only a step that ends in a recorded line
    counts its try, so one cut off by a lost network, say, does not, and a head
    can see more than three. Armed and `CLEAN` outside it, the land fence
    is asked as at the arming and the pull request is queued, pinned to the

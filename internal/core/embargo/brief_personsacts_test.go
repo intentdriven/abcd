@@ -8,13 +8,15 @@ import (
 )
 
 // The embargo chapter says its "What stays the person's" section lists the
-// acts the command page hands the person. The page's own list carries six
+// acts the command page hands the person. The page's own list carries eight
 // items (publishing an advisory the bare listing names ready joined them with
-// iss-2611220942278236); the chapter once left out putting back the record details redacted to
-// land a fix (iss-2611060809519550), which is a separate item from restoring
-// each record into the public ledger. Each act on the page is held here to a
-// phrase the chapter's section must carry, and the page's list to exactly
-// those acts, so an act added to one side alone fails.
+// iss-2611220942278236, editing an advisory already public with
+// iss-2612111025302103, and the yes to close or publish became a bullet of its
+// own with the outsider's report); the chapter once left out putting back the record
+// details redacted to land a fix (iss-2611060809519550), which is a separate
+// item from restoring each record into the public ledger. Each act on the
+// page is held here to a phrase the chapter's section must carry, and the
+// page's list to exactly those acts, so an act added to one side alone fails.
 func TestBriefPersonsActsMatchCommandPage(t *testing.T) {
 	const (
 		chapterRel = ".abcd/development/brief/04-surfaces/37-embargo.md"
@@ -29,6 +31,8 @@ func TestBriefPersonsActsMatchCommandPage(t *testing.T) {
 		{"putting back any record details they redacted", "putting back any record details redacted"},
 		{"every verdict", "Every verdict"},
 		{"publishing an advisory the bare listing names ready", "publishing an advisory the bare listing names ready"},
+		{"editing an advisory already public", "editing an advisory already public"},
+		{"every yes that lets abcd close or publish", "every approval while it is not on auto"},
 	}
 
 	section := func(rel, heading string) string {
@@ -81,4 +85,23 @@ func TestBriefPersonsActsMatchCommandPage(t *testing.T) {
 			t.Errorf("%s's section does not name the act the page lists as %q (want %q)", chapterRel, a.page, a.chapter)
 		}
 	}
+}
+
+// The surfaces index row says whose approval closes or publishes in both
+// modes, not the person's alone.
+func TestBriefIndexRowNamesBothApprovers(t *testing.T) {
+	body, err := os.ReadFile(filepath.Join("..", "..", "..", ".abcd", "development", "brief", "04-surfaces", "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(body), "\n") {
+		if !strings.Contains(line, "`/abcd:embargo`") {
+			continue
+		}
+		if strings.Contains(line, "on your approval") || !strings.Contains(line, "where auto grants the act") {
+			t.Errorf("the index row names one approver for both modes: %q", line)
+		}
+		return
+	}
+	t.Fatal("the surfaces index has no /abcd:embargo row")
 }

@@ -1244,17 +1244,22 @@ Count this working copy's checklist items by state, rows with --list: Writes not
 **Usage:** `abcd checklist [flags]`
 
 The working copy's checklist: what the session is working on, what it waits on
-and what it has promised, kept in .abcd/.work.local/checklist.json so it
-survives compaction and crashes. One file per working copy.
+and what it has promised, kept in .abcd/.work.local/checklist.live.json so it
+survives compaction and crashes. One list per working copy. An earlier abcd
+knows the list as checklist.json beside it, where a folder keeps it from
+writing over the list; a list such a release wrote there is read too.
 
 Bare `abcd checklist` counts the items by state and names the few whose next
-look has passed or that have been working longest; --list lists every item,
-its id, state and title, --state <state> those in one state, and `show <id>`
+look has passed or that have been working longest; --list lists every item
+by id and state, --state <state> the ids in one state, and `show <id>`
 every field of one. None of them writes anything.
 The reader validates and scans the file; one that fails is passed over for the
 last copy a checked write produced, and the first line says why. `add`, `set`
 and the bare list are the session's verbs; edit the file by hand and the reader
 refuses what it cannot vouch for.
+
+The branch tips its drops record are kept beside the list, in
+checklist.dropped-heads.json, which is held to the same checks.
 
 Every write validates the whole checklist against its schema and scans every
 field for secrets. A refusal names the field and the rule or the pattern kind,
@@ -1265,7 +1270,7 @@ the writer. No verb makes a network request.
 **Flags:**
 
 ```
-      --list[=true|false]   list every item, its id, state and title, one row each; writes nothing
+      --list[=true|false]   list every item by id and state, one row each; writes nothing
       --state string        list only the items in one state: working | waiting | done | dropped
 ```
 
@@ -1277,7 +1282,7 @@ abcd checklist
 
 #### `abcd checklist add`
 
-Add one item to the checklist under a new stable id: Writes checklist.json and its last-good copy; refuses a schema violation or a secret, naming the field.
+Add an item under a new stable id: Writes the list, its last-good copy and checklist.dropped-heads.json; refuses a schema violation or a secret.
 
 **Usage:** `abcd checklist add "<title>" [flags]`
 
@@ -1324,7 +1329,7 @@ abcd checklist render
 
 #### `abcd checklist set`
 
-Change one checklist item's state or owner refs by its id: Writes checklist.json and its last-good copy; refuses an unknown id, state or ref.
+Change an item's state or owner refs by its id: Writes the list, its last-good copy and checklist.dropped-heads.json; refuses an unknown id, state or ref.
 
 **Usage:** `abcd checklist set <id> [--state <state>] [--owner-ref <ref>]... [--clear-owner-refs] [flags]`
 
@@ -1337,8 +1342,11 @@ at least one of the three is required. An unknown id, state or reference is
 refused (exit 2).
 
 --state dropped records the tip of each branch:<name> the item names
-(dropped_heads): the stop check leaves a dropped branch out of the owed work
-only while its tip is still that one.
+(dropped_heads), beside the list and never in it: the stop check leaves a
+dropped branch out of the owed work only while its tip is still that one.
+Changing a dropped item's references leaves the tip of a branch it still
+names as it is. Removing a branch and naming it again in a later change
+makes abcd note where it points by then.
 
 **Flags:**
 
@@ -1599,7 +1607,7 @@ abcd dashboard stop
 
 Record a decision, list them bare, or mint an ADR with --adr: Writes one decision record or one proposed ADR; refuses a text with nothing slug-able.
 
-**Usage:** `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id> [--keep]] [flags]`
+**Usage:** `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... [--rule-text <path>]... [--rule-issue <iss-N>] [--no-rule-text] | --adr "<title>" | --list [--all] | --reviewed <dcn-id> [--keep]] [flags]`
 
 Record a decision, list the decisions recorded, or mint an architecture decision record.
 
@@ -1630,11 +1638,20 @@ inside a run in progress is stamped with the run, its intent and the agent; one 
 while facilitator.mode is auto is marked as taken on auto, and on auto a one-way door is
 held for the technical facilitator rather than acted on.
 
+Where the repository arms record-lint's ruling_texts rule, a recording also says which texts on
+who approves or does an act the decision changes: --rule-text <path> for each (repeatable), or
+--no-rule-text for none. A named text this branch leaves as it was, or one git cannot say it
+edits, needs --rule-issue <iss-N>, the open issue that lists it and will reword it. A decision
+held for the facilitator changes no text: it names the issue, and is refused while this branch
+changes a named text or git cannot say that it leaves one as it was. Elsewhere the three flags
+may be given.
+
 abcd decide --reviewed <dcn-id> marks a decision reviewed. It is a person's act, typed at a
 terminal: it refuses while the away record holds or cannot be read, inside a run, an agent
 abcd launched or an agent host's session, and when standard input or output is not a
 terminal; it shows the decision's line and writes the mark only once its id is typed back.
-No flag answers for the person. The mark records the fixed words the person, the instant and the
+No flag answers for the person. Lines record-lint reports as not the mark are written over.
+The mark records the fixed words the person, the instant and the
 verdict, accepted. With --keep the answer is keep instead, behind the same checks and the
 same typed id: the verdict is kept, the decision is withdrawn and the earlier rule it would
 have changed stands. An intent or open spec still citing it is named as needing rework, and
@@ -1644,21 +1661,24 @@ abcd intent ready and the build refuse it until each mention is reworked or writ
 **Flags:**
 
 ```
-      --adr[=true|false]    mint an architecture decision record from the operand as its title, instead of recording a decision
-      --all[=true|false]    with --list, or alone, list every decision, newest first, one row each; writes nothing
-      --door string         whether the decision can be undone: one-way | two-way; on auto a one-way door is held for the technical facilitator
-      --file stringArray    a file the decision touched, a path relative to the repository's root (repeatable)
-      --keep[=true|false]   with --reviewed, answer keep: the decision is withdrawn and the earlier rule stands; plans citing it owe rework
-      --list[=true|false]   count the decisions and list the newest 20, one row each; writes nothing
-      --reverse string      the steps that reverse the decision, in one line
-      --reviewed string     mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's
-      --risk string         the decision's risk: high | low
+      --adr[=true|false]            mint an architecture decision record from the operand as its title, instead of recording a decision
+      --all[=true|false]            with --list, or alone, list every decision, newest first, one row each; writes nothing
+      --door string                 whether the decision can be undone: one-way | two-way; on auto a one-way door is held for the technical facilitator
+      --file stringArray            a file the decision touched, a path relative to the repository's root (repeatable)
+      --keep[=true|false]           with --reviewed, answer keep: the decision is withdrawn and the earlier rule stands; plans citing it owe rework
+      --list[=true|false]           count the decisions and list the newest 20, one row each; writes nothing
+      --no-rule-text[=true|false]   the decision changes no text on who approves or does an act
+      --reverse string              the steps that reverse the decision, in one line
+      --reviewed string             mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's
+      --risk string                 the decision's risk: high | low
+      --rule-issue string           the open issue that rewords the named rule texts, where this branch is not shown to edit one
+      --rule-text stringArray       a text on who approves or does an act that the decision changes, a path relative to the repository's root (repeatable)
 ```
 
 **Example:**
 
 ```
-abcd decide "Decisions are one flat file each"
+abcd decide "Decisions are one flat file each" --no-rule-text
 ```
 
 #### `abcd decide accept`
@@ -2230,12 +2250,14 @@ last, a quiet of more than fifteen minutes starting the time afresh
 hands the lane back as stuck, releases its reservation with a tombstone marking it
 stuck, and takes up the next issue. At a lane's preflight every refusal counts as
 the same way, whatever it says: a preflight that failed, one that was not run, and a
-check after one that passed. A refusal that cannot change (the issue
+check after one that passed. Where a drive's preflight fails on a short disk, the drive
+waits for room instead of counting it, until make itself has failed twice running on
+that head, or a fourth such ending comes in a row. A refusal that cannot change (the issue
 finished at the lane's base or on origin's default branch, the reservation now
 another person's, the sync's merge conflicting in a file not declared generated)
-hands it back at once; the wait for a preflight receipt, an outage's wait, a land
-fence that cannot read origin and a release being cut that holds merges are never
-counted, and a
+hands it back at once; the wait for a preflight receipt, an outage's wait, a drive's
+wait for free disk space, a land fence that cannot read origin and a release being cut
+that holds merges are never counted, and a
 step that succeeds as the move hands the lane back keeps it. `abcd implement step
 --run <run-id> --discard <lane-id>` removes a stuck lane's worktree and branch, closes
 its pull request and ends its run. Every move
@@ -2408,8 +2430,14 @@ tracks a private record, or sits inside this checkout.
 
 Every remote call is the person's own `gh` against github.com; abcd holds no
 token. close and publish each act on GitHub only with --approve naming the
-digest of exactly the text or plan they showed, and a host passes it only
-after the person, in that session, has seen it and said yes.
+digest of exactly the text or plan they showed. While facilitator.mode is not
+auto a host passes it only after the person, in that session, has seen it and
+said yes. Under auto the session passes it itself to publish, and to close an
+advisory judged not-a-vulnerability, each only after every step
+commands/embargo.md gives for that act, under Publish or Close; a close on
+any other verdict still takes that yes. The session passes none by itself
+where a step would mean opening a report from outside the project, one whose
+writer you cannot name included, and the person's yes is then what it takes.
 
 Bare, it counts each advisory judged a vulnerability and not yet closed or
 published by its state, and --list lists each by its record and advisory id:
@@ -2417,7 +2445,9 @@ ready to publish when a published release holds every fix commit recorded for
 it (`abcd embargo fixed`, or the fix commit its private record, resolved in
 the store, names), with the publish command that shows its plan, naming that
 release; waiting, with why, when its fix is recorded and not yet in one; or
-with no fix recorded. Which release holds a fix is read from the
+with no fix recorded. A plan prints what reporters wrote, so that command is
+not a next step for whoever reads it: commands/embargo.md, Publish, says who
+may run it and when. Which release holds a fix is read from the
 commits as stored; origin's tags and GitHub's release are read only for a
 release tag that holds one. Bare writes nothing and publishes nothing; `abcd
 embargo queue` is the act that queues a step for the person's return.
@@ -2495,13 +2525,19 @@ be posted and the digest that approves it; nothing but that read is sent. With
 --approve <digest> it re-reads both and closes only when the digest is the
 one over exactly that text and the description as read, then reads the
 advisory back to confirm it is closed with the text. A digest for any other
-text sends nothing. A host passes --approve only after the person, in that
-session, has seen the text and said yes to it.
+text sends nothing. While facilitator.mode is not auto a host passes --approve
+only after the person, in that session, has seen the text and said yes to it.
+Under auto the session passes it itself for an advisory judged
+not-a-vulnerability, only after every step in the Close section of
+commands/embargo.md; on any other verdict it still takes that yes. It passes
+none by itself where a step would mean opening a report from outside the
+project, one whose writer you cannot name included; that close takes the
+person's yes too.
 
 **Flags:**
 
 ```
-      --approve string   the digest shown for the text; only on the person's yes to exactly that text
+      --approve string   the digest shown for the text; only on the person's yes to exactly that text, save where facilitator.mode auto lets the session pass it after the Close steps of commands/embargo.md
 ```
 
 **Example:**
@@ -2526,8 +2562,13 @@ commits named.
 
 Bare `abcd embargo` then lists the advisory as ready to publish once a published
 release holds every recorded commit, and the publication plan takes them as the
-advisory's fix when no record of it is resolved in the release. Publishing stays
-yours: nothing is sent to GitHub.
+advisory's fix when no record of it is resolved in the release. Finding those
+commits can mean reading the report, so for one from outside the project, or
+whose writer you cannot name, the person records them and no agent does.
+
+This verb sends
+nothing to GitHub, and while the technical facilitator is not on auto,
+publishing stays yours.
 
 **Flags:**
 
@@ -2552,7 +2593,9 @@ List the repository's security advisories in the triage and draft states
 advisory not seen before, in the embargo store's own ledger. The store is
 made on first use, detached at the default branch's tip. Severity maps
 critical to critical, high to major, medium and low to minor; an advisory
-with no severity is listed for you to set on GitHub and not recorded. A
+with no severity is listed, not recorded, for the person to set one on GitHub:
+choosing it takes reading the report, and for one from outside the project,
+or whose writer you cannot name, no agent opens it. A
 re-run records nothing twice. Nothing is written to this checkout's ledger
 or committed anywhere.
 
@@ -2581,6 +2624,12 @@ abcd embargo intake
 Show the publication plan with computed patched versions, or publish it: Writes GitHub and the store only with --approve; refuses a digest for another plan.
 
 **Usage:** `abcd embargo publish [flags]`
+
+A plan prints what reporters wrote about the affected packages. While any
+advisory still open is from outside the project, or may be (one whose writer
+you cannot name counts as outside), make a plan only when `abcd mode` shows no
+away record and the person has just asked for this publication in their own
+words, here in this session.
 
 Show the publication plan for the release tag (--release, default the highest
 published release): for each advisory judged a vulnerability and not yet
@@ -2618,13 +2667,20 @@ a canary and reads it back, then the rest the same way, stopping at the first
 mismatch, and confirms none is left in draft. Every plan and publication
 lists each published advisory whose private record is resolved in the store
 and not yet in this checkout's ledger, with the command that copies it into
-the public ledger, until the checkout holds it. A host passes --approve only
-after the person, in that session, has seen the plan and said yes to it.
+the public ledger, until the checkout holds it. While facilitator.mode is not
+auto a host passes --approve only after the person, in that session, has seen
+the plan and said yes to it. Under auto the session passes it itself once
+intake leaves nothing unread, the recorded commits are checked in the released
+code to fix the whole report, and the text describes or points at no other
+advisory still open; then it reads each published advisory back. It passes none
+by itself where a check would mean opening a report from outside the project
+or from a writer you cannot name.
+There it takes the person's yes, given as while the mode is not auto.
 
 **Flags:**
 
 ```
-      --approve string   the plan's digest; only on the person's yes to exactly that plan
+      --approve string   the plan's digest; only on the person's yes to exactly that plan, save where facilitator.mode auto lets the session pass it after the Publish steps of commands/embargo.md
       --release string   the release tag vMAJOR.MINOR.PATCH to publish from (default the highest published release)
 ```
 
@@ -2688,10 +2744,14 @@ it with --by technical-facilitator, a name refused (exit 3) while the mode is no
 That refusal is a mistake filter, not a boundary: --by is free text, and only the name's obvious
 spellings (any case, spaces or underscores for the hyphen) are caught.
 
+A report from outside the project is yours to judge on auto too, and no agent is to open one. So is
+one whose writer you cannot name: nothing intake prints tells who sent a report. abcd does not
+refuse an agent's verdict on such a report yet.
+
 **Flags:**
 
 ```
-      --by string               who decided the verdict (required); technical-facilitator for an agent's under facilitator.mode auto
+      --by string               who decided the verdict (required); technical-facilitator for an agent's under facilitator.mode auto, never on a report from outside the project or from a writer you cannot name
       --cannot-help string      not-abcds: why abcd cannot help without changing how the repository works
       --dry-run[=true|false]    say exactly what the run would move, write and delete, and change nothing; the real run needs this dry run of the same call from within the last 30 minutes
       --exists-without string   not-abcds: why the problem would exist without abcd
@@ -3153,8 +3213,6 @@ gives IFS a value other than blanks holds every such word.
 A parameter expansion (`$VAR`, `${VAR:-git}`) is read by the same rule,
 as the program's name, as a flag (`--$VAR`) and in a string handed to a
 shell, and a value the line assigns before it uses it is read in place.
-A project's own wrapper runs, and a script that spells out a dangerous
-command is still refused.
 Text beside one in the same word is also read as bash
 leaves it when the output is empty. One nested more than eight
 double-quoted substitutions deep, holding a case command, or more than
@@ -3189,6 +3247,17 @@ the line, runs `functions -c` or `-M`, defines several names with one
 `$(( … ))` is an expression, not commands. A shell reading
 its script from a pipe, a here-document, a here-string, the stdin device
 or a process substitution is blocked, and so is a line over 64 KiB.
+A shell script that a command runs is read and judged as well, where the
+guard can tell from the line which file runs: a project's own wrapper runs,
+and a hazard the registry blocks, run by a script read this way, is
+refused. A script file handed to a shell or sourced that the guard finds
+and cannot read, or that is over 256 KiB, draws a warn instead. One run
+directly by its own path that is over that size, or that the guard cannot
+open, is allowed unread, as every program is. Whatever is past 16 files or
+1 MiB in one check draws a warn. A script run by a script counts against
+the same two layers, and one past them is blocked. Some harmless wrappers
+may yet be turned away, one handing a here-string to `read` to set its
+variables among them.
 An unquoted brace group IS
 expanded as bash expands it, and one past 4096 words is blocked. What an
 allow still does not see is a hazard that never reaches command position at
@@ -3214,6 +3283,13 @@ an execute-a-string payload IS read, `sh -c` and `env -S`, and one the guard
 cannot read is warned or, for `env -S`, blocked) —
 one opaque token the tokenizer cannot read, today a silent allow (a warn for
 it is a recorded design target, not yet raised),
+a script file the guard does not read (another interpreter's file, a
+program that is no shell script, a command found through `PATH`, the
+startup files a shell loads by itself from the account's own home, a path
+held in a variable or a substitution, a relative path after a `cd` the
+guard does not resolve, a script run directly by its own path that is over
+256 KiB or that the guard cannot open, and a script changed between the
+check and the run),
 or a dangerous form no entry describes. Coverage is what the registry
 names.
 
@@ -3384,8 +3460,14 @@ tab over the limit, the verb that checks the next draft and the agent that
 drafts a question to fit. The hook never
 rewrites a question. A number header names no person, so the agent sets
 `abcd mode` to the person before asking, and the product thinker's register
-rule (no record number, no command, and no word below their knowledge floor
-that the question does not introduce) follows that mode. In a checkout abcd
+rule (no record number, command or code name, and no word below their floor
+that the question does not introduce) follows that mode. While
+facilitator.mode is auto, a question to the technical facilitator (a Tech
+header, or a number header while the mode points at them) is refused unless
+its question text holds a line "Only you: <class>, <reason>" naming the act
+reserved to the person, asked-for, or critical with the harm named; the
+refusal names the tabs to decide and record with `abcd decide`, and says
+to ask the rest again without them. In a checkout abcd
 manages, an admitted question is
 never refused on the mode: an older-form header sets `abcd mode` from its
 role (Product to product-thinker, Tech and Setup to facilitator), a number
@@ -3423,10 +3505,26 @@ later: lines next, the question last, the decide-later option last) before
 it is judged. A line the draft does not carry is never invented: the
 check names it.
 
+In a repository abcd manages, with facilitator.mode at auto, the rule
+auto-facilitator refuses a tab meant for the technical facilitator: one
+headed Tech, or headed by a number where the facilitator is whom the mode
+names. Such a tab passes only with a line in its text of the form
+"Only you: <class>, <reason>", which gives the class of
+act reserved to the person, asked-for, or critical, and a reason of at least
+three words, which for other-reserved names the command page or brief
+invariant and for critical names the harm; the class is read in any letter
+case. The check sees the line's form only, never whether its class or reason
+is true: a false class breaks the rule. The result says whether the rule
+applied (auto_facilitator), whose setting auto is (facilitator_mode_says),
+the ref the mode was read at (facilitator_mode_ref), why none could be
+looked up (facilitator_mode_note), and which tabs to decide and record
+instead of asking (decide_tabs): the others are asked again without them.
+
 The verb reads the stores the hook reads (the away record, the
 conversation window of the session the host's environment names, read in
-that session's start copy, and the mode where the status line's badge
-shows) and calls the one decision the hook
+that session's start copy, the mode where the status line's badge
+shows, and facilitator.mode where the repository is managed) and calls
+the one decision the hook
 calls, so it reports every finding, the rows each tab takes at 80 columns
 (header and frame, question text, options, total), what the hook would do
 with the draft in this checkout now (admit, admit-with-rows-note, refuse,
@@ -3501,8 +3599,28 @@ graft, and a file past 256 KiB or naming a key twice is the person's, as
 is any change in a shallow checkout, whose cut history moves the base.
 
 It advises an agent that asks; nothing at land runs it, so it does not
-enforce. Rulesets and GitHub's own settings are not judged here: they stay
-the person's.
+enforce.
+
+A ruleset or a GitHub setting is outside what this command judges. Those,
+and `abcd ahoy remote apply`, are the person's. One case differs. It takes a
+grant from the person, written among the repository's own rules where
+origin's default branch has them, and facilitator.mode at auto. A session
+may then tighten those settings by hand; loosening them stays shut to it. It
+reads the grant's own steps in full first. Nothing a third party has
+written moves a setting. The default branch's log also shows who brought the
+grant in, and a grant somebody else brought in, or one the log gives no
+clear answer for, is treated as absent. The log cannot separate what the
+person did from what an agent did, because an agent's commits and landings
+carry the person's name, so nothing here confirms the person. For that
+reason a grant reaches no further than stricter changes that hinder no one.
+The exception covers the repository's own
+settings only, never an organisation's or an account's,
+and a change whose direction is unclear, or one that could hinder the owner
+in anything, hold up a landing or a security repair, stop a scan or a
+vulnerability report, or that takes access from someone, stays the
+person's. Writing or widening that grant is for the person alone. A session
+may take from it or delete it, and an edit whose direction it cannot tell
+counts as loosening.
 
 **Example:**
 
@@ -4144,9 +4262,9 @@ that renew its reservations, and `go env GOCACHE` or `GOFLAGS`, told by its
 arguments. A records-only
 preflight, `preflight` its make's only goal, is told by the
 `make preflight-records` directly beneath it, and a waiter whose only command it
-is counts at no gate of whole runs either. The waiting line says which of the
-waiters ahead are queued and which run their command. A waiter ahead of yours
-still delays
+is counts at no gate of whole runs either. At the gate of whole runs alone, the
+waiting line sorts the waiters ahead into those queued and those running their
+command. A waiter ahead of yours still delays
 yours until it opens or reaches its own --timeout, whatever account it runs
 under and whatever its own account's wait limit is, with one exception: a
 waiter ahead with a higher pid, as after the process ids wrap, may run an abcd
@@ -6405,10 +6523,10 @@ its full object name (**SHIP** <full name>, or a Head: <full name> line directly
 under the heading), it writes the head's review receipt in
 .abcd/.work.local/review-receipts/ when every verdict passes the stop rule
 (SHIP or APPROVE: no critical or major finding). A return that does not pass is
-refused naming it, exit 2, and nothing is written. It takes no --no-push or
---no-enqueue. A receipt recorded before a verdict named its head does not count at
-the merge gate or as a delta's base: its returns are not kept, so it cannot be read
-again, and the head records its pair again.
+refused naming it, exit 2, and nothing is written. It takes no --no-push,
+--no-enqueue or --ignore-checks. A receipt recorded before a verdict named its
+head does not count at the merge gate or as a delta's base: its returns are not
+kept, so it cannot be read again, and the head records its pair again.
 
 --record-review also writes the round to the review fact sheet, kept under your
 abcd home and never committed; a sheet that cannot be written does not stop the
@@ -6448,8 +6566,10 @@ brief: the Reviewed head line naming it in full, a place for the findings, the
 ### Verdict heading and the verdict line naming it in full, its word left to the
 reviewer. With --rests-on <base> the first line is the delta's, Reviewed delta:
 <base>..<head>. It is built from the rule --record-review reads a return by, so a
-brief filled in with a passing verdict is recorded. A delta's is refused, in the
-recording's words, where the delta does not stand as recording it would judge
+brief filled in with a passing verdict reads as passing. Recording can still
+refuse for another reason, as it turns down a delta where a full pair is already
+on record for the head. A delta's brief is refused, in the recording's words,
+where the delta does not stand as recording it would judge
 it: the base's full pair, the paths and what the change does to each file. It
 writes and lands nothing, and takes no --no-push, --no-enqueue,
 --ignore-checks, --approve, --record-review, --record-round or recording flag;
@@ -6504,19 +6624,38 @@ Have a provider review the branch, writing a return: Writes the return file; ref
 
 **Usage:** `abcd land review <provider> [flags]`
 
-abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>]
+abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>]
 
 Send the checkout's branch to a provider block declared in this machine's configuration
 for review, in one call, and write its answer as a review return for
 `abcd land --record-review`.
 
 The material is the commit messages since the merge base with origin's default branch,
-the full diff (a text file is diffed as text whatever .gitattributes says of it), and the current text of every file the diff touches (a deleted file is not sent;
-a binary file, or one over 200 KB, refuses the review), with a fixed instruction asking for
-a demanding review that ends in a ### Verdict section naming the head. The whole
-material is capped at 900000 bytes: over it, exit 2 and nothing is sent. Before anything leaves the
-machine it passes the secret scanner abcd capture uses, and the count of redacted spans
-is reported.
+the full diff (a text file is diffed as text whatever .gitattributes says of it), and the current text of every file the diff touches (of a deleted file only the diff
+is sent; a binary file the change adds or keeps refuses the review), with a fixed instruction asking for
+a demanding review that ends in a ### Verdict section naming the head.
+
+A file larger than 200 KB, or marked linguist-generated in the base commit's .gitattributes, goes
+as excerpts: its changed stretches and their neighbouring lines. A request stops at 900000 bytes:
+to get under that, further files are excerpted from the biggest down, and where no excerpting is
+enough the command exits 2 having sent nothing. A file that has to be cut, where the diff already
+shows all of it, is only named, not printed again. Excerpted files are listed in the input and in
+the return's header, a moved one only where it was excerpted itself.
+The checks still read each from end to end, and a secret on a line left out ends the review, exit 1.
+A file that changed while the diff shows none of its lines goes whole.
+Before anything leaves the machine the secret scanner abcd capture uses reads each touched file as
+it now stands, and as it stood before wherever the diff quotes any of it, with the commit messages,
+the diff and the request. A private key is never masked and sent:
+where the scanner finds one anywhere in those, the command exits 1 without calling the provider, and
+an opening marker written on its own in prose or code counts as one. The message says where to look
+and quotes nothing found there; such a branch needs a reviewer that runs locally. With no
+key found, what the scanner reports in the request is masked where it stands.
+Where the repository arms gitleaks, it honours no gitleaks:allow comment here, and one that cannot
+run so ends the run. A reported value (8 characters or more) still standing after masking ends the
+run, exit 1, as do a scan setting on disk (.abcd/config/pii.json or .abcd/config/gitleaks.json,
+ignored copies included) that is not what the base commit holds, and a folder above one that is a
+symbolic link, on disk or in that commit. The count of redacted spans is reported, and the model
+and the return are told where the findings stand.
 
 The call goes through the oracle seam: the key is resolved by name from your credential
 store and sent only to the provider block's own address, and only a block declared in the
@@ -6526,7 +6665,8 @@ first listed one; --model names another the block lists.
 The return's first line, Reviewed head: <full sha>, is written by abcd, not taken from the
 model; a header names the provider, the model asked and reported, and tokens. The answer
 must end under one ### Verdict heading with **SHIP** <full sha> or **FIX FIRST** <full
-sha> naming the head; otherwise exit 1, no return is written and the answer is kept
+sha> naming the head, with nothing after that line, from a model the provider says finished
+(not cut at a token limit or ended for another cause); otherwise exit 1, no return is written and the answer is kept
 beside the target as <name>.unusable.md (then <name>-2.unusable.md), an answer over the
 size a return may hold cut there and saying so at its top. Where the return would go is
 proven writable before anything is sent; a write that fails after all keeps the answer
@@ -6534,14 +6674,20 @@ in the local tier and names the path. The default path is
 <main checkout>/.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md.
 A review return records no one's identity beyond its file name.
 
+--first-byte-wait sets how long this one run gives the answer to start, never beyond 30m0s,
+which is all any call gets. The first event of the answer's stream ends that wait, whatever it carries;
+keep-alive comments do not. A request that went out and drew no answer is noted in a file under
+<main checkout>/.abcd/.work.local/logs/land-review/ (provider, model, head, bytes, time held, kind of
+failure; nothing the provider wrote), since it can be charged for all the same.
+
 A return already there is never replaced: a second review of the head is written beside it.
 A pair whose returns name the same model is refused by --record-review.
 
 Refused, exit 2, before anything is sent: on the default branch, a detached HEAD, a tree
 with uncommitted changes, a branch with no commits beyond the default, an unknown or
 repository-declared provider, a model the block does not list, a key not stored, an --out
-that exists or a return that cannot be written where it would go, and material over the cap. Exit 1: a touched file whose text cannot be sent
-(binary, not UTF-8, over 200 KB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, .env-*, .env_*, *.env, .envrc, *.env.*, *.pem, *.key,
+that exists or a return that cannot be written where it would go, a --first-byte-wait outside its bounds, and material over the cap. Exit 1: a touched file whose text cannot be sent
+(binary, not UTF-8, over 1 MB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, .env-*, .env_*, *.env, .envrc, *.env.*, *.pem, *.key,
 *.ppk, *.p8, id_rsa*, id_ed25519*, id_ecdsa*, id_dsa* (a *.pub is sent only as id_*, *.key.pub or *.pem.pub), ssh_host_*_key, *_key, *.p12, *.pfx, *.jks, *.keystore, .netrc, _netrc, .npmrc, .pgpass,
 .pypirc, .dockercfg, .htpasswd, .git-credentials, .vault-token, .yarnrc.yml, kubeconfig*, credentials, credentials.*, secrets.* and secret.* ending in .yml .yaml .json .toml .ini .env .txt .properties or .xml, accessKeys.csv, *.tfvars, *.tfvars.json, *.tfstate, *.tfstate.*,
 credentials*.json, client_secret*.json, application_default_credentials.json, service-account*.json, service_account*.json, serviceaccount*.json
@@ -6559,9 +6705,10 @@ A branch named review is the subcommand's name: check it out and run abcd land w
 **Flags:**
 
 ```
-      --allow stringArray   an advisory id of another project, already public, that may appear (repeatable)
-      --model string        the model to ask, one the provider block lists (default: its first)
-      --out string          write the return here instead of under the main checkout's .abcd/.work.local/reviews/
+      --allow stringArray          an advisory id of another project, already public, that may appear (repeatable)
+      --first-byte-wait duration   how long to wait for the answer's first byte, at most 30m (default 10m0s)
+      --model string               the model to ask, one the provider block lists (default: its first)
+      --out string                 write the return here instead of under the main checkout's .abcd/.work.local/reviews/
 ```
 
 **Example:**
@@ -6954,9 +7101,10 @@ cut from a computer whose test runs are not protected. No repository is read for
 With --changelog-json, --dry-run is a practice run: the composed changelog is judged against
 the cut exactly as the real ingest judges it, the pre-flight gates run when the ship renders a
 payload, and the report names every file the cut would write and the tag, push and release
-the release workflow makes after it. Nothing is written: no pre-flight report, no release
-record, no rendered archive and no staged payload. It reads the parity baseline already in the
-checkout, so --fetch-baseline is refused beside it.
+that follow it, with who makes each: the auto-release workflow where the repository has the
+one abcd writes, and otherwise you for the tag and the push. Nothing is written: no
+pre-flight report, no release record, no rendered archive and no staged payload. It reads the
+parity baseline already in the checkout, so --fetch-baseline is refused beside it.
 
 A release reserved with `abcd reserve rel-<tag>` has a freeze: origin's default branch when the
 reservation was made, noted in that copy's local tier. The emit step names it and the time since
@@ -7706,6 +7854,8 @@ empty step or one over 500 characters, and when the queue is full (no step is
 ever cut); either form exits 2 when the record or its lock is not safely this account's.
 While facilitator.mode is auto (as the default branch or your own config sets
 it), a step needs --act <class>, one class of act reserved to the person: embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review, held-push, other-reserved.
+Two more queue a matter, and the step gives the reason: asked-for says what
+the person wanted to be consulted on, and critical names the harm.
 Without one it exits 2: a technical or product question is settled with
 `abcd decide`, not queued. An unknown class exits 2 in any mode; outside auto
 --act is optional. An other-reserved step that names neither a command page
@@ -7740,7 +7890,7 @@ too) and on a --by that is blank or over 200 characters.
 **Flags:**
 
 ```
-      --act string             the class of act reserved to the person this step is (embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review, held-push, other-reserved); required while facilitator.mode is auto
+      --act string             the class of act reserved to the person this step is, or the matter (embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review, held-push, other-reserved, asked-for, critical); required while facilitator.mode is auto
       --by string              what settled the step: a decision or issue id, or a short reason
       --settle string          mark the open step with this handle (the listing shows each) settled, keeping it; needs --by
       --settled[=true|false]   list the settled steps with their settler instead of the open ones

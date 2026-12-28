@@ -342,7 +342,7 @@ plugin surface, and a future MCP server share one engine.
   (`embark-lesson-ranking`, `core/lifeboat`); every other type stays on the
   host.
 - **`core/decisions/`** — the decision records' folder, `.abcd/work/decisions/`:
-  one `dcn-<id>-<slug>.md` file per decision (adr-2610110925465593). `Record` is
+  one `dcn-<id>-<slug>.md` file per decision (adr-2610110925465593). `RecordWith` is
   its one writer, behind `abcd decide "<text>"`: it mints through
   `core/recordid` and creates one file exclusively, touching no other path, so two
   branches that each record a decision merge with nothing to reconcile. `Parse`

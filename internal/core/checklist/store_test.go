@@ -311,7 +311,7 @@ func TestUnreadableFileFallsBackWithoutEchoing(t *testing.T) {
 			t.Errorf("%s: want last-good, got %s: %s", name, got.Source, got.Reason)
 			continue
 		}
-		if !strings.Contains(got.Reason, "checklist.json") {
+		if !strings.Contains(got.Reason, "checklist.live.json") {
 			t.Errorf("%s: the reason does not say which file failed: %s", name, got.Reason)
 		}
 		assertNoEcho(t, name+" reason", got.Reason, tok)
@@ -337,7 +337,7 @@ func TestBothBadReadsNothingWithAReason(t *testing.T) {
 	if !reflect.DeepEqual(got.Checklist, checklist.Checklist{}) {
 		t.Errorf("a result of nothing carries a checklist: %+v", got.Checklist)
 	}
-	for _, want := range []string{"checklist.json", "checklist.last-good.json", "updated_by"} {
+	for _, want := range []string{"checklist.live.json", "checklist.last-good.json", "updated_by"} {
 		if !strings.Contains(got.Reason, want) {
 			t.Errorf("the reason does not name %s: %s", want, got.Reason)
 		}
@@ -443,7 +443,7 @@ func TestUpdateNeverLocksOutsideTheCheckout(t *testing.T) {
 	if err == nil {
 		t.Fatal("an update through a symlinked .abcd was not refused")
 	}
-	for _, name := range []string{"checklist.lock", "checklist.json"} {
+	for _, name := range []string{"checklist.lock", "checklist.json", "checklist.live.json"} {
 		if _, err := os.Lstat(filepath.Join(outside, ".work.local", name)); !os.IsNotExist(err) {
 			t.Errorf("an update through a symlinked .abcd left %s outside the checkout (%v)", name, err)
 		}
@@ -731,7 +731,7 @@ func TestWriteRefusesWhereTheReaderWouldRefuse(t *testing.T) {
 		if err := checklist.WriteForTest(root, sample()); !errors.Is(err, checklist.ErrNoLocalTier) {
 			t.Fatalf("Write through a symlinked .abcd = %v, want ErrNoLocalTier", err)
 		}
-		if _, err := os.Lstat(filepath.Join(real, ".work.local", "checklist.json")); !os.IsNotExist(err) {
+		if _, err := os.Lstat(filepath.Join(real, ".work.local", "checklist.live.json")); !os.IsNotExist(err) {
 			t.Fatalf("the refused write wrote the file: %v", err)
 		}
 	})

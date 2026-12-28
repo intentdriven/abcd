@@ -500,9 +500,10 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 			"With --changelog-json, --dry-run is a practice run: the composed changelog is judged against\n" +
 			"the cut exactly as the real ingest judges it, the pre-flight gates run when the ship renders a\n" +
 			"payload, and the report names every file the cut would write and the tag, push and release\n" +
-			"the release workflow makes after it. Nothing is written: no pre-flight report, no release\n" +
-			"record, no rendered archive and no staged payload. It reads the parity baseline already in the\n" +
-			"checkout, so --fetch-baseline is refused beside it.\n\n" +
+			"that follow it, with who makes each: the auto-release workflow where the repository has the\n" +
+			"one abcd writes, and otherwise you for the tag and the push. Nothing is written: no\n" +
+			"pre-flight report, no release record, no rendered archive and no staged payload. It reads the\n" +
+			"parity baseline already in the checkout, so --fetch-baseline is refused beside it.\n\n" +
 			"A release reserved with `abcd reserve rel-<tag>` has a freeze: origin's default branch when the\n" +
 			"reservation was made, noted in that copy's local tier. The emit step names it and the time since\n" +
 			"it was taken. With --changelog-json, the practice run included, the cut's base on the default\n" +
@@ -1304,7 +1305,7 @@ func findingsLine(g changelog.FindingGuard) string {
 		since = "the first commit"
 	}
 	if len(g.Unfixed) > 0 {
-		line += fmt.Sprintf(" (%d unfixed finding(s) captured since %s)", len(g.Unfixed), since)
+		line += fmt.Sprintf(" (%d unfixed finding(s) recorded, raised or reopened since %s)", len(g.Unfixed), since)
 	}
 	// A deletion is counted on its own line-fragment rather than folded into the
 	// unfixed count: the two are different defects with different remedies, and a

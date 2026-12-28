@@ -65,6 +65,10 @@ func none(reason string) Next { return Next{None: reason} }
 // since the run has not ended.
 func runsOn(reason string) Next { return Next{None: reason, Streaming: true} }
 
+// planTerms ends a step to an embargo publication plan, which prints what
+// reporters wrote.
+const planTerms = ", and only with no away record and the person's own request in this session while an open report may be from outside the project or of an unknown writer"
+
 var nextSteps = map[string]Next{
 	"abcd": steps(
 		step("abcd <record-id>", "to see what one record on the board is and its next move"),
@@ -237,7 +241,7 @@ var nextSteps = map[string]Next{
 	"abcd dashboard stop": none("the dashboard is stopped, and nothing usually follows"),
 
 	"abcd decide": steps(
-		step("abcd decide \"<text>\"", "to record the next decision"),
+		step("abcd decide \"<text>\" --no-rule-text", "to record the next decision"),
 		step("abcd decide --adr \"<title>\"", "when a decision shapes the architecture and should be an ADR"),
 		step("abcd decide accept <adr-id>", "once a minted ADR's sections are written and the decision is in force"),
 	),
@@ -302,7 +306,7 @@ var nextSteps = map[string]Next{
 
 	"abcd embargo": steps(
 		step("abcd embargo intake", "to take new private advisories into the embargo store"),
-		step("abcd embargo publish", "to see the publication plan for those ready"),
+		step("abcd embargo publish", "to see the publication plan for those ready"+planTerms),
 	),
 	"abcd embargo check": steps(
 		step("abcd land", "when nothing in the range discloses an advisory under embargo"),
@@ -311,19 +315,19 @@ var nextSteps = map[string]Next{
 		step("abcd embargo", "to see the advisories still under embargo"),
 	),
 	"abcd embargo fixed": steps(
-		step("abcd embargo publish", "to see the publication plan the fix makes ready"),
+		step("abcd embargo publish", "to see the publication plan the fix makes ready"+planTerms),
 	),
 	"abcd embargo intake": steps(
-		step("abcd embargo triage <GHSA-id> <verdict> --dry-run", "to see what recording a verdict on an advisory taken in would move and write; then the same call without --dry-run"),
+		step("abcd embargo triage <GHSA-id> <verdict> --dry-run", "to see what a verdict would move and write, for an agent only on a report known to be the project's own; an outsider's or unknown author's is the person's"),
 	),
 	"abcd embargo publish": steps(
-		step("abcd embargo close <GHSA-id>", "to close an advisory once it is published"),
+		step("abcd embargo close <GHSA-id>", "to close an advisory whose verdict ends its private track, its text shown first"),
 	),
 	"abcd embargo queue": steps(
 		step("abcd mode back", "only when the person says yes, once they are back, to print what was queued"),
 	),
 	"abcd embargo triage": steps(
-		step("abcd embargo fixed <GHSA-id> <commit>", "once the commits that fix the advisory exist"),
+		step("abcd embargo fixed <GHSA-id> <commit>", "once the commits that fix the advisory exist; the person records them for a report from outside or of an unknown writer"),
 	),
 
 	"abcd embark": steps(

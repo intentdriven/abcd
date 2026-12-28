@@ -251,6 +251,19 @@ recognition. The machine's proposal of the same thing is the `duplicates:` or
 ([adr-2609300821558671](../../decisions/adrs/2609300821558671-a-reading-finding-is-matched-against-the.md)). Two hold-shaping flags are reserved and dormant, and a
 populated value is refused until activation is ruled.
 
+**An answer names only an item that will stay** (iss-2609012043443066). A
+reading run's items reach the ledger before its run record, which is the commit
+marker, and an ingest that validates rolls back a run that has none. So the
+disposition writer, and the admission written beside a standing acceptance,
+refuse an item whose run has no commit marker, and a recurrence naming such an
+item or an id the ledger does not hold. Nothing is written. Only an interrupted
+ingest is run again, in the checkout that ran it, and the item answered under
+its new id. A finished run is not ingested again, which would write its items
+twice; its folder is brought from that checkout or a commit. Another
+session's work may sit there, and any ingest in that checkout also undoes its
+other half-done ingests. With neither way open the item cannot be answered, and what it
+found is captured as an issue.
+
 **At the widening position the order is fixed: characterise first, admit
 second** (itd-2609020625400194, spc-2609020626040342). No disposition in any
 state, and no admission, is written for a widening item until a committed
@@ -359,7 +372,7 @@ says so on stderr.
 
 **A record git would ignore is not written** (iss-2612232149566399). A
 repository can keep its records out of git, as setup with public visibility does
-by ignoring `/.abcd/`. A record has no way into a commit from a linked worktree
+by ignoring `/.abcd/` where git tracks nothing under it. A record has no way into a commit from a linked worktree
 there, and removing the worktree removes it. Each write listed above is
 therefore turned away in that place, and so is any other verb that puts a record
 down through the record writers' guard: exit 3, no file touched. (Not every
@@ -399,8 +412,9 @@ writes. A folder it creates a record in or moves one to refuses it on its own;
 where it changes records where they stand, it is refused only when git ignores
 every folder they may lie in. A rule for the files alone counts as one for
 their folder, and the refusal then names the file. The question is asked of the
-person's own git, their own ignore file included, and only in a linked worktree
-or on a refusal.
+person's own git, their own ignore file included. For a record verb it is put only in
+a linked worktree, or once a write is being refused; a build or a drain that
+opens lanes puts it each time it starts, a main checkout included.
 
 **Resolving** marks an issue resolved and moves it to
 `resolved/`. Impact is required, and resolving without it is refused with

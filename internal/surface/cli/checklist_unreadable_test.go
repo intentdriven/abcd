@@ -92,14 +92,14 @@ func TestChecklistWriteRefusesWhenBothFilesExistAndNeitherReads(t *testing.T) {
 				t.Fatalf("%v: exit %d, want 2\n%s%s", args, code, out, errOut)
 			}
 			text := out + errOut
-			for _, want := range []string{"checklist.json", "checklist.last-good.json", "newer abcd", "nothing was changed", "Update abcd"} {
+			for _, want := range []string{"checklist.live.json", "checklist.last-good.json", "newer abcd", "nothing was changed", "Update abcd"} {
 				if !strings.Contains(text, want) {
 					t.Errorf("the refusal does not say %q:\n%s", want, text)
 				}
 			}
-			mustRefuseUnreadable(t, append(unreadableWords, "checklist.json does not decode"), args...)
+			mustRefuseUnreadable(t, append(unreadableWords, "checklist.live.json does not decode"), args...)
 			if after, _ := os.ReadFile(checklistPath(root, checklist.FileRelPath)); string(after) != string(file) {
-				t.Errorf("checklist.json changed:\n%s", after)
+				t.Errorf("checklist.live.json changed:\n%s", after)
 			}
 			if after, _ := os.ReadFile(checklistPath(root, checklist.LastGoodRelPath)); string(after) != string(lastGood) {
 				t.Errorf("checklist.last-good.json changed:\n%s", after)
@@ -111,7 +111,7 @@ func TestChecklistWriteRefusesWhenBothFilesExistAndNeitherReads(t *testing.T) {
 
 func TestChecklistWriteRefusesWhenOnlyOneFileExistsAndItDoesNotRead(t *testing.T) {
 	for _, tc := range []struct{ name, remove, stays string }{
-		{"only checklist.json", checklist.LastGoodRelPath, checklist.FileRelPath},
+		{"only checklist.live.json", checklist.LastGoodRelPath, checklist.FileRelPath},
 		{"only last-good", checklist.FileRelPath, checklist.LastGoodRelPath},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -172,7 +172,7 @@ func TestChecklistWriteRefusesWithTheReadersReasonWhenTheScannerIsDown(t *testin
 		}
 	}
 	if after, _ := os.ReadFile(checklistPath(root, checklist.FileRelPath)); string(after) != string(file) {
-		t.Errorf("checklist.json changed:\n%s", after)
+		t.Errorf("checklist.live.json changed:\n%s", after)
 	}
 	if after, _ := os.ReadFile(checklistPath(root, checklist.LastGoodRelPath)); string(after) != string(lastGood) {
 		t.Errorf("checklist.last-good.json changed:\n%s", after)
@@ -205,7 +205,7 @@ func TestChecklistWriteBuildsOnLastGoodWhenOnlyTheFileIsBad(t *testing.T) {
 		t.Fatalf("kept copies = %v, want one", got)
 	}
 	if kept, _ := os.ReadFile(got[0]); string(kept) != string(file) {
-		t.Errorf("the kept copy holds\n%s\nwant the replaced checklist.json\n%s", kept, file)
+		t.Errorf("the kept copy holds\n%s\nwant the replaced checklist.live.json\n%s", kept, file)
 	}
 	if fi, err := os.Lstat(got[0]); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("the kept copy's mode = %v, %v; want 0600", fi.Mode(), err)
@@ -216,7 +216,7 @@ func TestChecklistWriteBuildsOnLastGoodWhenOnlyTheFileIsBad(t *testing.T) {
 			t.Errorf("the notice does not say %q:\n%s", want, errOut)
 		}
 	}
-	if strings.Contains(errOut, "still holds the secret") {
+	if strings.Contains(errOut, "A secret is why ") {
 		t.Errorf("the notice names a secret the file does not hold:\n%s", errOut)
 	}
 }
@@ -241,7 +241,7 @@ func TestChecklistWriteSaysTheFileSetAsideStillHoldsItsSecret(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("add: exit %d\n%s%s", code, out, errOut)
 	}
-	for _, want := range []string{"carries a secret", "set aside, unchanged, as", "still holds the secret", "the person's to do"} {
+	for _, want := range []string{"carries a secret", "set aside, unchanged, as", "A secret is why ", "the person's to read and remove"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("the notice does not say %q:\n%s", want, errOut)
 		}

@@ -177,10 +177,10 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 			"under the heading), it writes the head's review receipt in\n" +
 			".abcd/.work.local/review-receipts/ when every verdict passes the stop rule\n" +
 			"(SHIP or APPROVE: no critical or major finding). A return that does not pass is\n" +
-			"refused naming it, exit 2, and nothing is written. It takes no --no-push or\n" +
-			"--no-enqueue. A receipt recorded before a verdict named its head does not count at\n" +
-			"the merge gate or as a delta's base: its returns are not kept, so it cannot be read\n" +
-			"again, and the head records its pair again.\n\n" +
+			"refused naming it, exit 2, and nothing is written. It takes no --no-push,\n" +
+			"--no-enqueue or --ignore-checks. A receipt recorded before a verdict named its\n" +
+			"head does not count at the merge gate or as a delta's base: its returns are not\n" +
+			"kept, so it cannot be read again, and the head records its pair again.\n\n" +
 			"--record-review also writes the round to the review fact sheet, kept under your\n" +
 			"abcd home and never committed; a sheet that cannot be written does not stop the\n" +
 			"receipt. --record-round writes a round of any verdict to that sheet alone: no\n" +
@@ -217,8 +217,10 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 			"### Verdict heading and the verdict line naming it in full, its word left to the\n" +
 			"reviewer. With --rests-on <base> the first line is the delta's, Reviewed delta:\n" +
 			"<base>..<head>. It is built from the rule --record-review reads a return by, so a\n" +
-			"brief filled in with a passing verdict is recorded. A delta's is refused, in the\n" +
-			"recording's words, where the delta does not stand as recording it would judge\n" +
+			"brief filled in with a passing verdict reads as passing. Recording can still\n" +
+			"refuse for another reason, as it turns down a delta where a full pair is already\n" +
+			"on record for the head. A delta's brief is refused, in the recording's words,\n" +
+			"where the delta does not stand as recording it would judge\n" +
 			"it: the base's full pair, the paths and what the change does to each file. It\n" +
 			"writes and lands nothing, and takes no --no-push, --no-enqueue,\n" +
 			"--ignore-checks, --approve, --record-review, --record-round or recording flag;\n" +

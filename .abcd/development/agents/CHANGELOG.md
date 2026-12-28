@@ -12,6 +12,32 @@ over the brief's earlier `1.0.0`-at-close expectation). The four M6 synthesis
 agents below entered at `0.1.0`, wired to their `abcd disembark` verbs and
 unmeasured; `lifeboat-oracle` has since become `lifeboat-reviewer` at `0.1.1`.
 
+## 2026-12-26 (a verdict on an outsider's report is not asked for this way)
+
+### question-drafter 0.3.6
+
+PATCH: the generated asking rules now confine the confirmation of a triage
+verdict to the project's own reports. A security report from outside the
+project, or from a writer nobody has named, is left out of it in either mode:
+the writer neither opens nor quotes such a report, the person is told it waits
+for them, and only a verdict they type after reading it is recorded, under
+their name (adr-2612241302351648). Output contract unchanged. Unmeasured, in
+the `0.x` band.
+
+## 2026-12-25 (iss-2611241109321287 — the question writer and a technical question on auto)
+
+### question-drafter 0.3.5
+
+PATCH: a fifth reason to refuse. Where the check refuses a tab under
+`auto-facilitator` and the caller's brief gives no reserved act, the writer
+hands back the check's remedy and the tabs it would have decided, says that a
+reserved act named in the brief lets the caller ask again, and supplies no
+class of its own. The brief may now carry the reserved act, which the writer
+puts in the question text as the `Only you:` line. A `Setup` or `Product` chip
+the caller names is kept in the header, since a number alone on auto can read
+as the facilitator's. That refusal adds a `decide_tabs` field, and the rest of
+the output contract is unchanged. Unmeasured, in the `0.x` band.
+
 ## 2026-12-17 (the probe rule joins the unread-file ending)
 
 ### planning-interviewer 0.4.1

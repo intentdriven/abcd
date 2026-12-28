@@ -110,12 +110,12 @@ var sentences = map[string]string{
 
 	"abcd checklist": "Count this working copy's checklist items by state, rows with --list: " +
 		"Writes nothing; refuses outside a git checkout.",
-	"abcd checklist add": "Add one item to the checklist under a new stable id: " +
-		"Writes checklist.json and its last-good copy; refuses a schema violation or a secret, naming the field.",
+	"abcd checklist add": "Add an item under a new stable id: " +
+		"Writes the list, its last-good copy and checklist.dropped-heads.json; refuses a schema violation or a secret.",
 	"abcd checklist render": "Print the checklist as one block of text, open items first: " +
 		"Writes nothing; refuses outside a git checkout.",
-	"abcd checklist set": "Change one checklist item's state or owner refs by its id: " +
-		"Writes checklist.json and its last-good copy; refuses an unknown id, state or ref.",
+	"abcd checklist set": "Change an item's state or owner refs by its id: " +
+		"Writes the list, its last-good copy and checklist.dropped-heads.json; refuses an unknown id, state or ref.",
 	"abcd checklist show": "Show one checklist item, every field, by its id: " +
 		"Writes nothing; refuses an id the checklist does not hold.",
 

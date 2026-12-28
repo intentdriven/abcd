@@ -20,10 +20,9 @@ package scanner
 // the cost CLASS the guards protect, measured the same on an idle machine and
 // a loaded one.
 //
-// The swap is test-only and single-goroutine: the guard reading it is a
-// top-level test that skips under -race (a deterministic count gains nothing
-// there), and this package declares no parallel tests, so no scan runs while
-// the tally is installed except the one the guard makes.
+// The swap is test-only and single-goroutine: each guard reading it is a
+// top-level test, and this package declares no parallel tests, so no scan runs
+// while a tally is installed except the one the guard makes.
 
 // The stages a line's scan charges, one per place the per-line work can grow.
 const (
@@ -51,6 +50,9 @@ const (
 	stageEXIF = "exif"
 	// stagePDFLiteral is the byte scan's decode of PDF literal strings.
 	stagePDFLiteral = "pdf_literal"
+	// stagePEM counts two searches for private keys: lines searched for armour
+	// markers, and the text between markers searched for key material.
+	stagePEM = "pem"
 )
 
 // costMeter records per-stage scan work. The zero value charges nothing.

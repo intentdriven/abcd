@@ -8221,6 +8221,19 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 	}
 	called, err := root.ExecuteC()
+	// The embargo's rule for outsiders' reports goes out with every run of its
+	// commands (embargo_rule.go). On the terminal it is said once, last.
+	rule := outsiderRuleFor(called)
+	if helpPrinted(called, err) {
+		rule = ""
+	}
+	if rule != "" {
+		asJSON, _ := root.PersistentFlags().GetBool("json")
+		var parseErr *flagParseError
+		if !asJSON && !(errors.As(err, &parseErr) && jsonRequestedIn(args)) {
+			defer func() { fmt.Fprintln(stderr, "abcd:", wholeField(summaryFrame(stderr, false), rule)) }()
+		}
+	}
 	if err == nil {
 		checkNextStepsExit(called, 0)
 		return 0
@@ -8249,6 +8262,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			}
 			env := newErrorEnvelope("", code)
 			env.withRefusal(ref, called)
+			env.OutsiderRule = ruleNotYetWritten(called, rule)
 			if asJSON, _ := root.PersistentFlags().GetBool("json"); asJSON {
 				enc := json.NewEncoder(stdout)
 				enc.SetIndent("", "  ")
@@ -8306,6 +8320,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		env := newErrorEnvelope(msg, code)
 		env.withRefusal(ref, called)
+		env.OutsiderRule = ruleNotYetWritten(called, rule)
 		if asJSON {
 			enc := json.NewEncoder(stdout)
 			enc.SetIndent("", "  ")
@@ -8365,6 +8380,9 @@ type errorEnvelope struct {
 	Code     string `json:"code,omitempty"`
 	Hint     string `json:"hint,omitempty"`
 	Next     string `json:"next,omitempty"`
+	// OutsiderRule is carried by a refusal or failure of the embargo's
+	// commands (embargo_rule.go).
+	OutsiderRule string `json:"outsider_rule,omitempty"`
 }
 
 // newErrorEnvelope builds the refusal envelope, so the discriminator is stated

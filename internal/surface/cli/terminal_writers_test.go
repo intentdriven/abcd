@@ -98,6 +98,7 @@ var terminalWriterArgsAllowed = map[string]string{
 	"match.go renderMatch: o.Compared":                                                                  "a count",
 	"match.go renderMatch: o.Threshold":                                                                 "a threshold",
 	"next_steps.go writeDocument: doc":                                                                  "a JSON document for --json, never text drawn for the terminal",
+	"next_steps.go writeDocument: ruled":                                                                "that same JSON document, with the constant of embargo_rule.go joined to it as one encoded member or nothing added",
 	"peers.go renderReservations: ageText(*out.View.AgeSeconds)":                                        "an age abcd words from a count of seconds",
 	"peers.go renderReservations: c.Elsewhere":                                                          "a count",
 	"peers.go renderReservations: c.Limit":                                                              "a count",

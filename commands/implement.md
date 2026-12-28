@@ -1079,7 +1079,8 @@ or whose pushed head the tip origin itself reports for its default branch holds
 recorded as landed. Once nothing is left to move,
 every `step` refuses at the `handed-back` stage naming the hand-back and each
 held lane. The person decides each held lane, one per invocation, once no lane
-has work left:
+has work left (a question to the technical facilitator on auto carries the line
+`Only you: other-reserved, commands/implement.md asks you about each lane`):
 
 - `step --release <lane-id>` lands it as it is: its stage returns to `land` and
   its landing resumes at the step it stopped before.
@@ -2234,7 +2235,9 @@ started before the tripwire existed records its fingerprint at its next check
 and moves on.
 
 Look at what changed (`git config --local --list --show-origin`, the hooks
-directory, `info/attributes`), then relay the refusal to the person. Accept a
+directory, `info/attributes`), then relay the refusal to the person (a question
+to the technical facilitator on auto carries the line `Only you: own-settings,
+these git settings are yours`). Accept a
 change only on their word: `step --accept-config-change` records the settings
 as they now stand, names what it accepted on stderr, in the result's
 `accepted_config_change` under `--json` and in the run record, and takes the
@@ -2339,8 +2342,9 @@ itself reads as queued (iss-2612042056121798). A records-only `make preflight`,
 beneath it, and is no running preflight to any gate; a waiter whose only command
 it is (`--wait -- make preflight`) counts at no gate of whole runs either,
 running or queued, though before that command starts it waits its turn like any
-other. The waiting line says which of the waiters ahead are
-queued and which run their command. A plain
+other. At the gate of whole runs, the
+waiting line says which of the waiters ahead are queued and which run their
+command. A plain
 `go test` that no waiter and no preflight started never waits at the gate, so
 it adds to the load the gate waits on: while the load holds the gate shut, the
 waiting line names each such run by pid ("with 2 go test runs outside the gate

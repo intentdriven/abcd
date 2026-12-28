@@ -10,8 +10,9 @@ import (
 // fixes.go links a cut release to the advisories it fixes. `abcd embargo
 // fixed` records the commits that fix an advisory in the store's state, and
 // bare `abcd embargo` (Status) lists each advisory whose fix is in a
-// published release as ready to publish, naming the release. Publishing
-// stays the person's act: Status changes nothing in the store or on GitHub.
+// published release as ready to publish, naming the release. Status publishes
+// nothing: it changes nothing in the store or on GitHub, and who publishes
+// depends on facilitator.mode (commands/embargo.md, Publish).
 
 // FixRequest records the commits that fix one advisory the store holds.
 // Target is the private record's iss-N or the advisory's GHSA id; Commits
@@ -60,10 +61,10 @@ func RecordFix(req FixRequest) (FixResult, error) {
 	switch {
 	case a.ClosedAt != nil || a.PublishedAt != nil:
 		return FixResult{}, refuse("this advisory is already closed or published on GitHub, so it takes no fix commit; nothing was written",
-			"handle what follows on GitHub")
+			"what follows on GitHub is the person's")
 	case a.Verdict == nil || *a.Verdict != VerdictVulnerability:
 		return FixResult{}, refuse("only an advisory judged a vulnerability takes a fix commit; nothing was written",
-			"record the vulnerability verdict with `abcd embargo triage` first")
+			"an advisory with no verdict takes one with `abcd embargo triage`; a recorded verdict is changed only by whoever gave it")
 	}
 	var named []string
 	for _, c := range req.Commits {

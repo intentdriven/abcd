@@ -2,9 +2,10 @@
 
 The full command reference lives in [`commands.md`](commands.md): every
 user-facing `abcd` command with its sentence, usage line, and flags. The
-sentence says what the command does, what it writes, and when it refuses, and
-it is the same line the command's `--help` opens with and its command list
-shows.
+sentence says what the command does, what it writes, and when it refuses.
+`abcd explain <command>` prints it, as does the `abcd --help --agent` list for
+the commands it names. A command's own `--help` opens with a short phrase
+instead.
 
 That page is generated from the Cobra command tree in `internal/surface/cli`, so
 it always matches the binary. A drift test regenerates the tree on every `go test`

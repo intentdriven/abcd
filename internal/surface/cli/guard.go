@@ -99,8 +99,6 @@ func newGuardCommand(asJSON *bool) *cobra.Command {
 			"A parameter expansion (`$VAR`, `${VAR:-git}`) is read by the same rule,\n" +
 			"as the program's name, as a flag (`--$VAR`) and in a string handed to a\n" +
 			"shell, and a value the line assigns before it uses it is read in place.\n" +
-			"A project's own wrapper runs, and a script that spells out a dangerous\n" +
-			"command is still refused.\n" +
 			"Text beside one in the same word is also read as bash\n" +
 			"leaves it when the output is empty. One nested more than eight\n" +
 			"double-quoted substitutions deep, holding a case command, or more than\n" +
@@ -135,6 +133,17 @@ func newGuardCommand(asJSON *bool) *cobra.Command {
 			"`$(( … ))` is an expression, not commands. A shell reading\n" +
 			"its script from a pipe, a here-document, a here-string, the stdin device\n" +
 			"or a process substitution is blocked, and so is a line over 64 KiB.\n" +
+			"A shell script that a command runs is read and judged as well, where the\n" +
+			"guard can tell from the line which file runs: a project's own wrapper runs,\n" +
+			"and a hazard the registry blocks, run by a script read this way, is\n" +
+			"refused. A script file handed to a shell or sourced that the guard finds\n" +
+			"and cannot read, or that is over 256 KiB, draws a warn instead. One run\n" +
+			"directly by its own path that is over that size, or that the guard cannot\n" +
+			"open, is allowed unread, as every program is. Whatever is past 16 files or\n" +
+			"1 MiB in one check draws a warn. A script run by a script counts against\n" +
+			"the same two layers, and one past them is blocked. Some harmless wrappers\n" +
+			"may yet be turned away, one handing a here-string to `read` to set its\n" +
+			"variables among them.\n" +
 			"An unquoted brace group IS\n" +
 			"expanded as bash expands it, and one past 4096 words is blocked. What an\n" +
 			"allow still does not see is a hazard that never reaches command position at\n" +
@@ -160,7 +169,13 @@ func newGuardCommand(asJSON *bool) *cobra.Command {
 			"cannot read is warned or, for `env -S`, blocked) —\n" +
 			"one opaque token the tokenizer cannot read, today a silent allow (a warn for\n" +
 			"it is a recorded design target, not yet raised),\n" +
-
+			"a script file the guard does not read (another interpreter's file, a\n" +
+			"program that is no shell script, a command found through `PATH`, the\n" +
+			"startup files a shell loads by itself from the account's own home, a path\n" +
+			"held in a variable or a substitution, a relative path after a `cd` the\n" +
+			"guard does not resolve, a script run directly by its own path that is over\n" +
+			"256 KiB or that the guard cannot open, and a script changed between the\n" +
+			"check and the run),\n" +
 			"or a dangerous form no entry describes. Coverage is what the registry\n" +
 			"names.\n\n" +
 			"The candidate comes from --command, or from stdin when the flag is absent.\n" +
@@ -381,8 +396,14 @@ func newGuardHookCommand() *cobra.Command {
 			"drafts a question to fit. The hook never\n" +
 			"rewrites a question. A number header names no person, so the agent sets\n" +
 			"`abcd mode` to the person before asking, and the product thinker's register\n" +
-			"rule (no record number, no command, and no word below their knowledge floor\n" +
-			"that the question does not introduce) follows that mode. In a checkout abcd\n" +
+			"rule (no record number, command or code name, and no word below their floor\n" +
+			"that the question does not introduce) follows that mode. While\n" +
+			"facilitator.mode is auto, a question to the technical facilitator (a Tech\n" +
+			"header, or a number header while the mode points at them) is refused unless\n" +
+			"its question text holds a line \"Only you: <class>, <reason>\" naming the act\n" +
+			"reserved to the person, asked-for, or critical with the harm named; the\n" +
+			"refusal names the tabs to decide and record with `abcd decide`, and says\n" +
+			"to ask the rest again without them. In a checkout abcd\n" +
 			"manages, an admitted question is\n" +
 			"never refused on the mode: an older-form header sets `abcd mode` from its\n" +
 			"role (Product to product-thinker, Tech and Setup to facilitator), a number\n" +

@@ -112,7 +112,7 @@ partial or blank as a lifeboat's are, citing each
 finding's probe records. `candidates` are the product findings, each with the
 `command` that files it as a capture found during the lab once `--remedy "<the
 fix it proposes>"` is added to it (capture refuses a new issue without one).
-**File nothing yourself**: Show the candidates and let the user decide, and
+**File nothing yourself**: Show the candidates and let the user decide, under a `Product` chip, and
 note any without a `refutation`. When a finding cites no probe record or evidence, or one that is
 missing or incomplete, `gaps` names it, the exit is 1 and nothing is written.
 
@@ -335,7 +335,8 @@ the run, under a `Product` chip, telling them it may spend against the cap. Tell
 what the plan's `not_sandboxed` says: the runner and each copy's code run as
 this account on this machine and are not sandboxed. The launch runs in the foreground
 for as long as its copies take, which can be hours: when a host's command time
-limit would cut it short, ask the technical facilitator, under a `Tech` chip,
+limit would cut it short, ask the technical facilitator, under a `Tech` chip
+(while the facilitator is on auto, with the line `Only you: other-reserved, commands/lab.md asks for your own terminal` in the question),
 to run it in a plain terminal.
 
 ```bash
@@ -566,7 +567,7 @@ launch`: until then the judging stops at `awaiting_matcher` or
 `awaiting_proposer` with `waiting` saying so, and once it answers the judging
 moves on as a host answer does (a runner proposer's verdicts are then taken by
 `--table`, with no `--proposals`). One that failed stays failed, and `waiting`
-says why. Never answer for it yourself, and tell the person it waits. Where `waiting` says
+says why. Never answer for it yourself, and tell the person it waits (on auto, a question to the technical facilitator about these verdicts carries the line `Only you: other-reserved, commands/lab.md keeps these verdicts yours`). Where `waiting` says
 the draw of the packet was interrupted, run the verb with no flag: it draws the
 packet from what the draw recorded. The packet shows each distinct finding under a `code`,
 shuffled, with no model, cell, run or path named and no verdict proposed. Show

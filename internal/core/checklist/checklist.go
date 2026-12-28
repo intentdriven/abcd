@@ -21,6 +21,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -144,10 +145,15 @@ type Item struct {
 	OwnerRefs  []string    `json:"owner_refs,omitempty"`
 	Credential *Credential `json:"credential,omitempty"`
 	// DroppedHeads is, on an item in state dropped, the tip each branch it
-	// names as `branch:<name>` had when it was dropped, by branch name
+	// names as `branch:<name>` had when it was dropped, or newly named on the
+	// dropped item, by branch name
 	// (iss-2612162309243963). The stop check retires a dropped branch only
 	// while its tip is still the one recorded here, so a commit made on it
 	// after the drop is owed again. `set` writes it (RecordDroppedHeads).
+	//
+	// A write never puts it in the list: it goes to the drop tips' file, and a
+	// read joins the two (heads.go). The key is still decoded here, for a list
+	// that holds it.
 	DroppedHeads map[string]string `json:"dropped_heads,omitempty"`
 }
 
@@ -282,25 +288,52 @@ func droppedHeadNames(heads map[string]string) []string {
 }
 
 // RecordDroppedHeads keeps it.DroppedHeads in step with the item
-// (iss-2612162309243963): nil unless the item is dropped; when it is, the tip
-// of each branch it names as `branch:<name>`, read from the checkout at
-// repoRoot under ctx, a branch the checkout does not hold left out. fresh
-// reads every tip again, as setting the state to dropped does; otherwise a
-// tip already recorded is kept, so changing a dropped item's references does
-// not move what its drop covers, and only a branch newly named is read.
-func RecordDroppedHeads(ctx context.Context, repoRoot string, it *Item, fresh bool) {
+// (iss-2612162309243963): nil unless the item is dropped; when it is, the tips
+// of the branches it names as `branch:<name>`, read from the checkout at
+// repoRoot under ctx, a branch the checkout does not hold left out.
+//
+// Git is asked for a commit in two cases. When drop is true, meaning the
+// change asks for state dropped, each of the item's branches is looked up
+// anew. When it is false, only a branch that refsBefore (the references the
+// item held going in) lacked, however capitalised, is looked up. Every other
+// recorded tip stays and no missing one is filled in, so such a branch remains
+// owed until one of those two reads it (iss-2612242127518998). A second
+// spelling of a branch the item still lists with a tip is given none, and the
+// first spelling's tip stays. Two spellings with none recorded get none.
+func RecordDroppedHeads(ctx context.Context, repoRoot string, it *Item, refsBefore []string, drop bool) {
 	if it.State != Dropped {
 		it.DroppedHeads = nil
 		return
 	}
+	names := branchNames(*it)
+	// still holds the tips already recorded for branches that remain listed. One
+	// that was removed has no bearing on a different spelling.
+	still := map[string]string{}
+	for _, name := range names {
+		if sha, held := it.DroppedHeads[name]; held {
+			still[name] = sha
+		}
+	}
 	heads := map[string]string{}
-	for _, ref := range it.OwnerRefs {
-		name, ok := strings.CutPrefix(ref, "branch:")
-		if !ok || !validBranch(name) {
+	for _, name := range names {
+		if !validBranch(name) {
 			continue
 		}
-		if sha, held := it.DroppedHeads[name]; held && !fresh {
-			heads[name] = sha
+		if !drop {
+			if sha, held := it.DroppedHeads[name]; held {
+				heads[name] = sha
+				continue
+			}
+			if namesBranch(refsBefore, name) {
+				continue
+			}
+		}
+		// Another spelling among the item's references, with no commit recorded
+		// for this one, leaves which branch is meant in doubt, whether or not
+		// git finds both here. It stays owed.
+		if _, held := still[name]; !held && slices.ContainsFunc(names, func(other string) bool {
+			return other != name && strings.EqualFold(other, name)
+		}) {
 			continue
 		}
 		out, err := gitRun(ctx, repoRoot, "rev-parse", "--verify", "--quiet", "refs/heads/"+name+"^{commit}")
@@ -308,10 +341,30 @@ func RecordDroppedHeads(ctx context.Context, repoRoot string, it *Item, fresh bo
 			heads[name] = sha
 		}
 	}
-	if len(heads) == 0 {
-		heads = nil
+	// Of the names read here, those that differ only in case get no tip
+	// (unclashed). The file can hold one not read here, since a write keeps what
+	// is recorded there (keepRecorded), save under an id that has passed to
+	// other work: re-dropping an item whose recorded branch has since been
+	// deleted here is such a case. The write puts that one back into the item
+	// before the verb answers (planDroppedHeads).
+	it.DroppedHeads = unclashed(heads)
+}
+
+// namesBranch reports whether refs name the branch name, under any spelling.
+func namesBranch(refs []string, name string) bool {
+	return slices.ContainsFunc(branchNames(Item{OwnerRefs: refs}), func(n string) bool {
+		return strings.EqualFold(n, name)
+	})
+}
+
+// respells reports whether name differs only in case from a name in heads.
+func respells(heads map[string]string, name string) bool {
+	for other := range heads {
+		if other != name && strings.EqualFold(other, name) {
+			return true
+		}
 	}
-	it.DroppedHeads = heads
+	return false
 }
 
 func (cr Credential) validate(at string) error {

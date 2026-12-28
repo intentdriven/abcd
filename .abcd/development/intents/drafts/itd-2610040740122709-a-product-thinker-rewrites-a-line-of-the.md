@@ -32,6 +32,7 @@ Typed links: builds on itd-2610032150577708.
 
 1. 2026-10-04, the product thinker (decision 8 there): rewriting the brief and approving intents are later additions.
 2. 2026-10-04, the product thinker (decision 17 there): everything the product thinker touches is earmarked for the facilitator's review in their console.
+3. 2026-12-26, the product thinker (dcn-2612260937165533): a dashboard control that stops a drive is also wanted here, chiefly for a drive drawn in the plain look, which reads no key (itd-2611150636498012, decision 5). It comes later: it is a write that adr-2610032150581128 and D30 of spc-2610040741034208 do not allow today, and the step that builds it changes both.
 
 ## Mechanism
 
@@ -59,6 +60,8 @@ Surveyed on 2026-10-23; sources, evidence tiers and the local fit risks are in t
 ## Open Questions
 
 - What approving an intent from the dashboard does: the planning sign-off itself, or a request the facilitator completes.
+- Is the owner's checked device proof enough for a stop sent from that page, as it is for an answered hand-back? Nobody has put this to the product thinker (dcn-2612260937165533).
+- What the facilitator's review of decision 2 means for a stop sent from that page: a stop is of use only if the drive heeds it when it is sent, and it leaves the record untouched, so the order this draft gives elsewhere, their review and then the entry in the record, has nothing here to hold back.
 - Whether a rewrite is proposed as text the facilitator merges, or written directly and reviewed after.
 - (SOTA 2026-10-23) How the product thinker is credited on a change made from their suggestion (a trailer on a commit a human authors), within the attribution gate's rules on who may be named.
 

@@ -1822,13 +1822,21 @@ worktree keeps its own, and it is **never committed**:
 
 ```
 .abcd/.work.local/
-  checklist.json             the list, written only by the checklist verbs
+  checklist.live.json        the list, written only by the checklist verbs
   checklist.last-good.json   the same checked bytes, kept as the fallback
+  checklist.json/            a folder that keeps an earlier abcd off the list
   checklist.lock             held across each read-change-write cycle
+  checklist.dropped-heads.json
+                             the tip each dropped item's branch had at the drop,
+                             or when it was added to the dropped item
   checklist.events.jsonl     one line per compaction, appended by the hook
+  checklist.untold.json      the files kept beside the list that nobody has
+                             been told of yet
+  checklist.taken-*.json     what a move took from checklist.json, while the
+                             list does not hold all of it
 ```
 
-`checklist.json` is one JSON document under the schema `abcd/checklist/v1`:
+`checklist.live.json` is one JSON document under the schema `abcd/checklist/v1`:
 `schema`, `updated_at` (RFC 3339), `updated_by` (the last writer's session id,
 or the name the away record gives it where the host exports none) and `items`. An item carries `id` (a short slug, stable once minted), `title` (one
 line of at most 200 characters), `state` (`working`, `waiting`, `done` or
@@ -1842,13 +1850,24 @@ document or a field the schema does not name refuses the file. Each line of
 `schema`, `at`, `event` (`compact`) and `trigger` (`manual`, `auto` or
 `other`).
 
-Three properties are load-bearing:
+Five properties are load-bearing:
 
+- **Earlier releases are kept off the list.** A release from before the move
+  saves twice, onto `checklist.json` and then, if that worked, onto the last
+  good copy, each time by renaming a new file into place. It did so even after
+  failing to make sense of the list already there (iss-2612241040232726). So
+  the list is now `checklist.live.json`, and a directory sits at
+  `checklist.json`. The operating system will not rename a file onto a
+  directory: such a release errors at its first step, leaves the copy alone,
+  and can still show what the copy holds
+  ([the old name](../04-surfaces/40-checklist.md#the-old-name)).
 - **The reader is the enforcement.** A file written past the verbs reaches the
   reader unchecked, so the reader takes only a file a checked write in this
-  working copy could have made, validates and scans it, and falls back to the
-  last good copy judged the same way, then to nothing; it never writes, so a
-  read never promotes a file to last good.
+  working copy could have made, validates and scans it, and answers every entry
+  the files that pass hold, the last good copy ranking last, then nothing; it
+  writes none of these files, so a read never promotes a file to last good,
+  though to ask the volume about two spellings of a name it may make a file in
+  the local tier and remove it.
 - **Every write is checked whole and lands atomically.** A write validates and
   scans every field before any byte reaches the disk, writes the file 0600
   through an atomic replace, and writes the same bytes as the last good copy; a
@@ -1907,6 +1926,22 @@ Three properties are load-bearing:
   is lowered to match (dcn-2611100854404911). A line added to the file by hand
   is caught only by review of its diff. While the file lists any call, some
   hook git calls still run with no deadline.
+
+`checklist.dropped-heads.json` is one JSON document under the schema
+`abcd/checklist-dropped-heads/v1`: `schema` and `items`, which maps a dropped
+item's `id` to its branch names, each to the full object name of one commit:
+where the branch pointed at the drop, or, for a branch that joined a dropped
+item afterwards, at the moment it joined. A write keeps the entries it finds,
+save in the two cases below, so one can outlast the item's time as dropped, and
+it is heeded only where its item has the state dropped and lists the entry's
+branch. The two cases: a commit read under a new spelling of the branch takes
+the old entry's place, and an id that a join of list files gives to another
+piece of work loses the entries recorded under it, after the file is copied
+beside. It is decoded, validated
+and scanned as the list is. It is a file of its own because a release that
+does not know a key refuses the whole list (iss-2612241552008275); a list that
+still holds `dropped_heads` in an item is read, and the next write, or the
+session start that moves the list, takes them here.
 
 ## The two `.abcd/` scopes
 
@@ -2453,7 +2488,7 @@ session. It writes to two streams:
 
 | Stream | What it carries | Who reads it |
 |---|---|---|
-| **stdout** | the rendered block of the domains new this turn, followed by a `## MEMORY` block of the memory notes the prompt recalls that this session has not yet been given (from `.abcd/memory.json` and `~/.abcd.noindex/memory.json`, within what the rules leave of the turn's injection budget), then the status block and, while the away mode holds, the away block. A prompt that matches no domain and recalls no note, or matches only domains and notes already injected unchanged this session, with no status and no away block to show, writes zero bytes. Two kinds of prompt are exceptions. One titles the session, either because the session is owed its name (itd-2610111707085098, usually on its first prompt) or because the version in its title has gone stale (dcn-2612250949558409); the other carries the away line. For both, stdout is one JSON object, `{"systemMessage":<the away line>,"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":<the block>,"sessionTitle":<the name>}}`, with `systemMessage` only for an away line and `sessionTitle` only when a title is owed, which the host reads as the same context plus the line and the title, the status block included | the host, which adds it to the model's context |
+| **stdout** | the rendered block of the domains new this turn, followed by a `## MEMORY` block of the memory notes the prompt recalls that this session has not yet been given (from `.abcd/memory.json` and `~/.abcd.noindex/memory.json`, within what the rules leave of the turn's injection budget), then the status block, the checklist note where one is waiting and, while the away mode holds, the away block. A prompt that matches no domain and recalls no note, or matches only domains and notes already injected unchanged this session, with no status, no checklist note and nothing of the away block or the lines beside it to show, writes zero bytes. Two kinds of prompt are exceptions. One titles the session, either because the session is owed its name (itd-2610111707085098, usually on its first prompt) or because the version in its title has gone stale (dcn-2612250949558409); the other has a line for the person: the away line, or the notice that the session has been given another name. For both, stdout is one JSON object, `{"systemMessage":<the line>,"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":<the block>,"sessionTitle":<the name>}}`, with `systemMessage` only for such a line and `sessionTitle` only when a title is owed, which the host reads as the same context plus the line and the title, the status block included | the host, which adds it to the model's context |
 | **stderr** | one diagnostic line per prompt — the turn, the labels of the injected domains, the byte count — and, on a turn that recalls or has to leave out a note, one line naming the notes recalled and any that did not fit the budget, plus the load's notes and refusals, a `memory.json` that cannot be read among them (it recalls nothing, and the rules still inject) | the operator, out of band |
 
 **The machine reader's envelope.** With `--json`, the flag every verb takes for
@@ -2486,7 +2521,7 @@ bracket.
 
 | Field | Meaning |
 |---|---|
-| `text` | the rendered rule block followed by the `## MEMORY` block and the status block, byte for byte what the plain form writes to stdout except when the prompt titles the session, for which the plain form wraps it in the titling object: empty on a turn with nothing new |
+| `text` | the rendered rule block followed by the `## MEMORY` block, the status block and, where the prompt has them, the checklist note, the away block with the lines beside it and a new name's notice, byte for byte what the plain form writes to stdout except when the prompt titles the session or has a line for the person, for which the plain form wraps it in one JSON object: empty on a turn with nothing new |
 | `session_title` | present only when this prompt titles the session, and holds the title the plain form gives the host: for a name the session has just taken, or for the name it already has, brought up to the running version |
 | `injected` | the domains whose text `text` carries; an empty list when it carries none |
 | `recalled` | the ids of the memory notes and pages whose text `text` carries after the rules, a note by its id and a page as `page:<filename>`, beside `injected` for the domains; an empty list when it carries none |

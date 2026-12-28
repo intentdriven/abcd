@@ -36,8 +36,12 @@ Two flows over the abcd binary, kept apart on purpose:
   release's archive, which exists.
   It **never publishes**.
 
-Neither flow publishes. Tagging is `.github/workflows/auto-release.yml`'s job, and
-it reads the dated heading `ship` writes. A third verb, **archive**, is the release
+Neither flow publishes. Where the repository has the
+`.github/workflows/auto-release.yml` abcd writes, tagging is that workflow's job:
+it reads the dated heading `ship` writes once that reaches the default branch. A
+repository that keeps its own `release.yml` or `release.yaml` is written no such
+workflow (*Scaffold*, below), and nothing tags the merge there: you tag the
+merged commit and push the tag. A third verb, **archive**, is the release
 workflow's half: it renders the plugin archive from a commit and proves the
 committed pin names either the previous release's archive or exactly this one.
 A fourth, **pin**, moves the marketplace entry to the new release's archive
@@ -110,13 +114,15 @@ runs in. Without one, the run publishes as soon as it reaches that step.
 | 1 | Run the two semantic passes; record their receipts | you, with the agent |
 | 2 | Prove the release gate locally | you, one command |
 | 3 | Open the release PR, wait for green, merge | you, in GitHub |
-| 4 | Tag the release | automatic |
+| 4 | Tag the release | automatic with `auto-release.yml`; otherwise you |
 | 5 | Build, checksum, attest, create the Release as a draft | automatic, or **stops and waits for your approval** when the `release` environment carries a reviewer |
 | 6 | Attach the website, publish the Release, deploy the website | automatic, after step 5 |
 | 7 | Update your plugin and check what you got | you, locally |
 | 8 | Run the release's retrospective and file it | you, with the agent |
 
-Steps 4-6 are one GitHub Actions run. You do not visit Cloudflare: the site
+Where `auto-release.yml` tags the merge, steps 4-6 are one GitHub Actions run.
+Where the repository has no such workflow, step 4 is yours, and what the pushed
+tag then starts is the repository's own. You do not visit Cloudflare: the site
 deploy is invoked by the release workflow, so step 6 follows step 5 in the
 same run, and an approval of step 5, where one is required, releases step 6
 with it. The Release stays an unpublished draft until step 6 has attached the
@@ -142,11 +148,13 @@ are cutting release vX.Y.Z from this copy: every other session's merges are
 held". It takes no footprint and holds for a day. If the cut runs longer,
 run the same command again from the same copy to renew it for another day.
 Unrenewed, it lapses at that time: from then no merge is held, and other
-sessions land without waiting for anyone to say so. It ends by itself once the release workflow pushes the tag `vX.Y.Z`; if you
+sessions land without waiting for anyone to say so. It ends by itself once the
+tag `vX.Y.Z` is on `origin`, pushed by the `auto-release.yml` workflow where the
+repository has the one abcd writes and otherwise by you; if you
 abandon the cut before then, release it with
 `"${CLAUDE_PLUGIN_ROOT}/abcd" reserve rel-vX.Y.Z --release --json`. `launch
-ship` does not take or release it for you: the tag is pushed by the release
-workflow, not by abcd, and the ship steps run many times in one cut. The hold
+ship` does not take or release it for you: it pushes no tag, and the ship steps
+run many times in one cut. The hold
 binds abcd's own land steps, the implement loop's and `abcd land`; a person merging by hand on the forge is not
 stopped by it, which is why step 3 still says to tell people.
 
@@ -307,11 +315,17 @@ Merge the release PR the normal way, from the PR page's **Merge pull request**
 button (or the merge queue if the repository uses one).
 
 **Then let nothing else merge until the tag exists.** This is the only part of
-release day with a trap in it. The release workflow works out which commit the
-reviewers actually read by walking back from the merge, so another PR landing in
-the gap makes it read the wrong commit, and the receipts you just recorded no
-longer match. The window lasts until the `tag` job runs, which waits for
-`verify` (and, in abcd's own workflow, the macOS suite's `macos-gate`) to pass.
+release day with a trap in it. A change that merges in the gap can be published
+with no reviewer having read it: the release job judges the receipts you just
+recorded by the commit they name, not by what merged afterwards, and if the
+release run fails or is replaced before it tags, the next push's run tags the
+newer commit, that change with it. The changelog does not list it either. Where
+`auto-release.yml` tags, the window lasts until the `tag` job runs, which waits
+for `verify` (and, in abcd's own workflow, the macOS suite's `macos-gate`) to
+pass.
+Where you tag by hand, tag the release pull request's own merge commit, not
+whatever is newest on the branch, and the window lasts until that tag is on
+`origin`.
 The release reservation you took
 before step 1 holds every other session's land step until the tag exists, and
 withdrew every merge armed or queued before it. Right before you merge the
@@ -530,11 +544,15 @@ These failures are worth recognising, because each looks like something else.
 - **A test fails after the ship pull request merged.** The commonest
   failure: in abcd's own workflow `macos-gate` stops the run when a macOS
   suite shard's tests fail, as on a test that lapsed the morning of a cut, and
-  a scaffolded `verify` stops it the same way on its own test step. Either
-  runs before the tag, so nothing was tagged and the version is still free.
-  Re-run the failed jobs of the same run (`gh run rerun <run-id> --failed`);
-  if the test fails again, land a pull request that fixes `main`, and its
-  merge re-runs `auto-release`, which tags once the tests pass. Meanwhile the
+  a scaffolded `verify` stops it the same way on its own test step. On the
+  `auto-release` path either runs before the tag, so nothing was tagged and the
+  version is still free. Re-run the failed jobs of the same run
+  (`gh run rerun <run-id> --failed`); if the test fails again, land a pull
+  request that fixes `main`, and its merge re-runs `auto-release`, which tags
+  once the tests pass. Where a pushed tag is what started `verify` (a tag pushed
+  by hand, or the repository's own release workflow calling abcd's gate), the
+  tag already exists: re-run the failed jobs the same way, and if the test fails
+  again the version is consumed, so fix `main` and cut a new one. Meanwhile the
   catalog still names the previous release (**No install window**, above), so
   installs and updates get that release, not a 404.
 - **The first release of a plugin archive.** A repository that has just
@@ -873,8 +891,9 @@ at `ahoy install`. A repository that declares `kind: plugin` with no
 `.abcd/config/launch-payload.json` has no plugin payload to preview: the preview
 says so and names the release path a repository that ships no plugin has —
 declaring its kind as `binary` or `application`, `launch scaffold`, `launch ship`
-writing the dated CHANGELOG heading, and the auto-release workflow. Relay that;
-it is not a misconfiguration.
+writing the dated CHANGELOG heading, and the auto-release workflow (a repository
+that keeps its own release workflow is written none, and tags the merge by
+hand). Relay that; it is not a misconfiguration.
 
 The include set and the pinned scripts closure
 (`.abcd/config/scripts-closure.json`) are read only as regular files inside the
@@ -946,7 +965,9 @@ otherwise asks for a release tag, tag the commit your last release was made
 from; if nothing has been released yet, tag the commit before your first
 finished record, for example `v0.0.0`, not the commit you are on, because what
 is finished before the tag is never listed. Pushing the tag starts a release
-where the tagged commit carries the release workflow. Only tags that start with
+where the tagged commit carries a release workflow that a pushed tag starts and
+that does not refuse it: abcd's own, and a scaffolded plugin workflow with
+semantic gates, refuse such a run and release nothing. Only tags that start with
 `v` are read, so a release tagged `1.4.0` needs a `v1.4.0` beside it.
 
 **The emit names the freeze it cuts from.** When `abcd reserve rel-<next_tag>`
@@ -1031,7 +1052,7 @@ Exit codes gate the flow:
   release in flight, a record move left uncommitted (`uncommitted-records`), a
   merged feature whose intent still sits in `planned/`, a missing surface
   baseline, a surface break with no `breaking` record, a
-  consequential finding this cycle captured and never answered, or an open
+  consequential finding outside the standing backlog left unanswered, or an open
   issue record left uncommitted (see *The findings gate* below), or a record
   citing a record the tree being cut does not hold (`unlanded-reference`, see
   *The references gate* below), or a refusal code the last release carried and
@@ -1098,13 +1119,13 @@ Both renders of the cut — in `abcd launch --dry-run` and in `abcd launch ship`
 skipped lines in the report:
 
 ```
-  findings:   failed (2 unfixed finding(s) captured since v0.7.0) (1 record(s) deleted from the ledger since v0.7.0)
+  findings:   failed (2 unfixed finding(s) recorded, raised or reopened since v0.7.0) (1 record(s) deleted from the ledger since v0.7.0)
     deferred: iss-2609012313465609 [major] — the CI split lands next cycle
 ```
 
-**What refuses.** An issue record that entered the ledger *since the anchor tag*,
-is graded `major` or `critical`, and is still in `open/`, refuses the cut under
-the refusal kind `unfixed-finding`. That kind is not about grades alone: an open
+**What refuses.** An issue record that is in `open/`, is graded `major` or
+`critical`, and is not part of the standing backlog refuses the cut under the
+refusal kind `unfixed-finding`. That kind is not about grades alone: an open
 issue record that differs from HEAD refuses under it too, at any severity (see
 *An uncommitted open record* below). A refused cut carries **no derived version**,
 so nothing downstream has a release to make. A record whose `severity` is
@@ -1119,7 +1140,8 @@ to read. Every other route leaves a trace the next reader can follow; this one
 leaves nothing to audit, which is why it is named separately: the record has to
 come back before it can be resolved, wontfixed or deferred. A first cut has no
 earlier tag to compare with, so it cannot see a finding that was deleted before
-it.
+it. Nor is every later deletion seen: a finding the tag held closed, or open
+under a lower grade, that was reopened or raised and then deleted passes.
 
 **An uncommitted open record refuses too**, under `unfixed-finding`. The gate
 reads the ledger at HEAD, so it cannot judge a finding captured, regraded,
@@ -1132,10 +1154,16 @@ finding's when either is present too, so one run names every reason, each
 once. `--allow-dirty` never waives it, because the gate
 would still read HEAD. Commit the records (or discard the change) and run again.
 
-The anchor is what bounds it. Records that already existed at the last tag are
-the standing backlog and are never this cut's to answer; only what this cycle
-itself captured is in scope. "It was already there when I started" is therefore
-not available as a defence for anything the gate names.
+The anchor is what bounds it. The standing backlog is what the last tag already
+held in `open/` under a grade that holds a cut (`major`, `critical`, or one that
+cannot be read). Those records are never this cut's to answer, whatever has been
+edited in them since, unless one that was `major` at the tag is `critical` now.
+That one, and any other open record under such a grade, is in scope: one
+first recorded since the tag, one raised to that grade since, and one that was
+closed at the tag and has been reopened. The refusal marks the last two beside
+the path, as `(raised from minor since v0.7.0)` or `(reopened since v0.7.0)`.
+"It was already there when I started" is therefore not available as a defence
+for anything the gate names.
 
 **What the render shows.** The `findings:` line gives the verdict, the count of
 unfixed findings and the anchor they were counted from, the count of deleted
@@ -1278,8 +1306,12 @@ cut exactly as the real ingest does: it prints each file the cut would write
 target moves to `next`) with its size, and, where the ship renders the plugin
 archive, that it renders it to report its digest; the catalog and the surface
 snapshot are not listed, because the ship writes neither and `launch pin` moves
-them once the release is published. Then it names the tag, push and release the
-release workflow makes once the heading reaches the default branch. A refused payload
+them once the release is published. Then it names the tag, push and release that
+follow once the heading reaches the default branch, none of them made by this
+command, and who makes each: the `auto-release.yml` workflow where the
+repository has the one abcd writes, and otherwise you, who tag the merged commit
+and push the tag, with publishing left to whatever the repository itself runs. A
+refused payload
 gives the real run's refusal, its reasons and exit 2. Where the ship renders a
 payload the pre-flight gates run as well, and the report they would leave is
 named, not written. Nothing is written: no release record, pre-flight report,
@@ -1379,7 +1411,7 @@ gate's refusal of an uncommitted record under `.abcd/work/issues/open/`
 (`unfixed-finding`; see *The findings gate*). On a ship
 that renders nothing it is an operand error, because there is no gate to
 waive. Relay the refusal and let the user decide; do not add `--allow-dirty` on
-their behalf. The ship's report, its `--json` (`parity`, `deep_smoke`) and its
+their behalf (to the technical facilitator on auto, ask with the line `Only you: other-reserved, commands/launch.md leaves this to you`). The ship's report, its `--json` (`parity`, `deep_smoke`) and its
 pre-flight report carry the parity diff and the deep tier's verdict. A page that
 would not load, or an anchor tag whose payload cannot be read, refuses the cut
 before anything is written. `--fetch-baseline` reads the anchor tag's published
@@ -1438,8 +1470,9 @@ On success it writes, in this order, only after every check has passed:
 4. **the changelog** — the dated section, spliced directly beneath
    `## [Unreleased]`, the insertion anchor, which must **exist** and be **empty**
    (a derived cut never folds hand-written prose into a generated section). It is
-   written last, so the file the tagging workflow reads lands only after the page
-   did.
+   written last, so the file that names the version to tag (the one
+   `auto-release.yml` reads, where the repository has it) lands only after the
+   page did.
 
 **The reporter's acknowledgement is the binary's, not the composer's.** Where a
 record a changelog line cites holds `reported_in` with an address in `origin`'s

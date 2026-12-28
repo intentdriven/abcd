@@ -65,9 +65,9 @@ func narrowHome() {
 // force, which is also why root.Find's side effect on the tree (findByPath's
 // note) costs nothing here: the tree never executes.
 func renderHomeStop(root *cobra.Command, args []string, stop *abcdhome.Stop, stdin io.Reader, stdout, stderr io.Writer) int {
-	path := ""
+	path, rule := "", ""
 	if cmd, _, err := root.Find(args); err == nil && cmd != nil {
-		path = cmd.CommandPath()
+		path, rule = cmd.CommandPath(), outsiderRuleFor(cmd)
 	}
 	asJSON := jsonRequestedIn(args)
 	switch strings.TrimPrefix(path, root.Name()+" ") {
@@ -130,13 +130,20 @@ func renderHomeStop(root *cobra.Command, args []string, stop *abcdhome.Stop, std
 		fmt.Fprintln(stderr, "abcd:", stop.Line)
 		return 2
 	}
+	// A stopped run of the embargo's commands still says whose an outsider's
+	// report is (embargo_rule.go).
 	if asJSON {
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
-		_ = enc.Encode(newErrorEnvelope(stop.Line, 1))
+		env := newErrorEnvelope(stop.Line, 1)
+		env.OutsiderRule = rule
+		_ = enc.Encode(env)
 		return 1
 	}
 	fmt.Fprintln(stderr, "abcd:", stop.Line)
+	if rule != "" {
+		fmt.Fprintln(stderr, "abcd:", wholeField(summaryFrame(stderr, false), rule))
+	}
 	return 1
 }
 

@@ -672,7 +672,7 @@ var leadingFlagGroup = regexp.MustCompile(`^\(\?[a-zA-Z]+\)`)
 // asset, a base64 blob) can turn into a multi-second hang per call.
 func adjacencyProbe(re *regexp.Regexp) *regexp.Regexp {
 	flags, body := probeParts(re)
-	anchored, err := regexp.Compile(flags + `\A(?:` + body + `)`)
+	anchored, err := compileRegexp(flags + `\A(?:` + body + `)`)
 	if err != nil {
 		return re
 	}
@@ -708,7 +708,7 @@ func junctionProbe(patterns []Pattern) matcher {
 		}
 		alts = append(alts, `(?:`+body+`)`)
 	}
-	combined, err := regexp.Compile(strings.Join(alts, `|`))
+	combined, err := compileRegexp(strings.Join(alts, `|`))
 	if err != nil {
 		return junctionUnion(patterns, alts)
 	}
@@ -735,7 +735,7 @@ func junctionProbe(patterns []Pattern) matcher {
 func junctionUnion(patterns []Pattern, alts []string) matcher {
 	u := make(unionMatcher, len(patterns))
 	for i, cp := range patterns {
-		re, err := regexp.Compile(alts[i])
+		re, err := compileRegexp(alts[i])
 		if err != nil {
 			re = boundaryFreeBody(cp.Re)
 		}
@@ -766,7 +766,7 @@ func boundaryFreeBody(re *regexp.Regexp) *regexp.Regexp {
 	if isBoundaryAssertion(t) {
 		return everyOffset
 	}
-	body, err := regexp.Compile(t.String())
+	body, err := compileRegexp(t.String())
 	if err != nil {
 		return everyOffset
 	}
@@ -1167,6 +1167,7 @@ func scanText(text string, id Identity, patterns []Pattern, id2sev map[string]Se
 		line = strings.TrimRight(line, "\r")
 		lineno++
 		findings = append(findings, matchers.findings(line, lineno, id2sev, file)...)
+		var keys *pemLine // the line markers, found once where a key matches
 		for _, m := range scanAllPatterns(patterns, probes, junctions, line) {
 			cp := patterns[m.patIdx]
 			matched := line[m.start:m.end]
@@ -1177,10 +1178,20 @@ func scanText(text string, id Identity, patterns []Pattern, id2sev map[string]Se
 			if cp.SkipAt != nil && cp.SkipAt(line, m.start, m.end) {
 				continue
 			}
+			lengthened := false
+			if cp.Kind == kindPEMPrivateKey {
+				// pem.go reads how far a key written into one line reaches.
+				if keys == nil {
+					keys = newPEMLine(line)
+				}
+				to := keys.reach(m.start, m.end)
+				lengthened = to > m.end && !pemEndRe.MatchString(matched)
+				matched = line[m.start:to]
+			}
 			findings = append(findings, Finding{
 				File: file, Line: lineno, Column: m.start + 1, Kind: cp.Kind,
 				Severity: cp.Severity, Snippet: snippet(line), Matched: matched,
-				Suggested: cp.Suggestion, line: line,
+				Suggested: cp.Suggestion, line: line, lengthened: lengthened,
 			})
 		}
 		// The glued sweep (glued.go, iss-2609290541525428): a secret token right

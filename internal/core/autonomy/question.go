@@ -21,14 +21,14 @@ import "strings"
 // them: it depends on the facilitator's mode (humanLandingAct), and the route
 // puts it in its place, after the release sign-off.
 var personOnlyActs = []string{
-	"an embargo close's `--approve <digest>`, passed only after the person has read the text and said yes in their own session: never supply it on your own",
+	closeApprovalAct,
 	triageAct,
 	handBackAct,
 	settingsAct,
 	choicesAct,
 	"the confirmed apply verb for remote configuration",
 	"a release sign-off: a cut, or a step of one, that asks for the person by name, or that no standing instruction of theirs allows (a standing permission for automatic cuts stands, and the away mode adds none)",
-	"publishing anything, changing a repository's visibility, or posting a comment or message outward, other than landing your own finished work as this route allows",
+	publishAct,
 	"adding a dependency",
 	"a secret, a credential or an App",
 	"a step only a website or a browser can do",
@@ -53,12 +53,33 @@ const (
 // carries only while the technical facilitator is not on auto: under auto an
 // agent takes both, recorded as the technical facilitator's
 // (dcn-2612111730178396), and autoJudgementGrant with autoJudgementLine is
-// the line that replaces them.
+// the line that replaces them. The verdict on a report from outside the
+// project is not among what auto grants (adr-2612241302351648), and the line
+// itself says so.
 const (
 	triageAct          = "the embargo triage verdict, which is the person's decision while the technical facilitator is not on auto"
 	handBackAct        = "the drain's hand-back, which is a person's decision while the technical facilitator is not on auto"
 	autoJudgementGrant = "The technical facilitator is on auto, and auto grants the embargo triage verdict and the drain's hand-back"
-	autoJudgementLine  = " (dcn-2612111730178396): record a triage verdict with `abcd embargo triage <iss-N|GHSA-id> <verdict> --by technical-facilitator`, its dry run first, and answer a hand-back's question with `abcd decide \"<text>\"`, then take its decision_needed: field out or rewrite the remedy that waits on the ruling. Commit a change to .abcd/config.json only when `abcd guard settings` passes it as stricter (it advises: nothing at land runs it, so the classifying is yours), and lowering a machine limit for this run with `abcd implement load limit` is open in either mode: it moves only the safer way; a ruleset, a GitHub setting, every choice and the person's own settings file stay the person's."
+	autoJudgementLine  = " (dcn-2612111730178396): record a triage verdict with `abcd embargo triage <iss-N|GHSA-id> <verdict> --by technical-facilitator`, its dry run first, but never on a report from outside the project (or one whose writer you cannot name), the person's on auto too (adr-2612241302351648): leave it unopened and queue its verdict as other-reserved, naming commands/embargo.md and no advisory, and give no digest where a step needs it read; and answer a hand-back's question with a decision recorded as the closing Decide sentence says, then take its decision_needed: field out or rewrite the remedy awaiting that ruling. Commit a change to .abcd/config.json only when `abcd guard settings` passes it as stricter (advice only: classifying is yours); lowering a run's machine limit with `abcd implement load limit` is open in either mode, moving only the safer way; every choice and the person's own settings file stay theirs. Rulesets and GitHub settings are the person's too, save one case: where the repository's own rules on origin's default branch carry the person's grant, a session may make changes that only tighten them, reading the grant's steps in full first: the repository's own settings only, never an organisation's or an account's, and never a change whose direction is unclear, or one that could hinder the owner in anything, hold up a landing or a security repair, stop a scan or a vulnerability report, or cost anyone access. Others' writing moves nothing; a grant the log shows another brought in is none. The grant is the person's to make or widen; a session may narrow or drop it, counting doubt as loosening."
+)
+
+// closeApprovalAct and publishAct are the person-only list's two lines an
+// advisory act falls under off auto. Under auto the first is left out and
+// autoPublishAct replaces the second, and autoAdvisoryLine grants publishing
+// an advisory whose fix is released and closing one that is no real problem
+// (dcn-2612111025096591, dcn-2612161202217130, dcn-2612251306097571), with
+// what stays the person's. The steps before a publication and before a lone
+// close live on the command page, and the line grants neither act without
+// them, since no verb reads the mode. The line names
+// no repository, as nothing this route says may (dcn-2612251508296335).
+// Both grants stop at an outsider's report that would have to be opened: the
+// line ahead of this one, autoJudgementLine, gives no digest there
+// (adr-2612241302351648, rule 1).
+const (
+	closeApprovalAct = "an embargo close's `--approve <digest>`, passed only after the person has read the text and said yes in their own session: never supply it on your own"
+	publishAct       = "publishing anything, changing a repository's visibility, or posting a comment or message outward, other than landing your own finished work as this route allows"
+	autoPublishAct   = "publishing anything, changing a repository's visibility, or posting a comment or message outward, other than landing your own finished work, and publishing or closing an advisory as this route allows"
+	autoAdvisoryLine = "Auto also grants publishing an advisory once a published release holds its fix and closing one triaged `not-a-vulnerability`, passing the digest yourself (dcn-2612251306097571), each only after every step of Publish or Close in commands/embargo.md. Read facilitator.mode on origin's default branch, fetched now, or this machine's settings if it commits none (a failed read is not auto). Record no fix until released code fixes the whole report. Unread, unfixed or unclear: no digest, queue it. Never replace a person's verdict. Still the person's: restoring a record to the public ledger, editing a public advisory, requesting a CVE, any other close."
 )
 
 // humanLandingAct is the person-only list's landing line while the technical
@@ -91,8 +112,13 @@ func QuestionRoute(auto bool) string {
 	b.WriteString("Route the question by the act it asks about, not by its chip.\n")
 	b.WriteString("Queue it with `abcd mode queue \"<step>\" --act <class>` (the act below, named as its class; required while facilitator.mode is auto, where a technical or product question is decided with `abcd decide` instead) for the person's return, and carry on with other work, when it asks about an act only the person may approve:\n")
 	for _, a := range personOnlyActs {
-		if auto && (a == triageAct || a == handBackAct || a == settingsAct) {
-			continue
+		if auto {
+			switch a {
+			case closeApprovalAct, triageAct, handBackAct, settingsAct:
+				continue
+			case publishAct:
+				a = autoPublishAct
+			}
 		}
 		b.WriteString("- " + a + ";\n")
 		if !auto && strings.HasPrefix(a, "a release sign-off") {
@@ -102,9 +128,13 @@ func QuestionRoute(auto bool) string {
 	if auto {
 		b.WriteString(autoLandingGrant + autoLandingLine + "\n")
 		b.WriteString(autoJudgementGrant + autoJudgementLine + "\n")
+		b.WriteString(autoAdvisoryLine + "\n")
 	}
 	b.WriteString("The --act classes, in the list's order: embargo-approve (the close), own-settings (settings and choices), ruleset (remote configuration), release-signoff, publish and outward (publishing, a visibility change, a comment or message), dependency, secret, browser, delete (a destructive act), money, decision-review, held-push (a push the person said waits, or a landing the guard refuses) and other-reserved (any other act a command page or a brief invariant names as the person's: the step's words name that page or invariant). While facilitator.mode is auto `abcd mode queue` refuses a step with no class, exit 2.\n")
-	b.WriteString("Decide every other question yourself, product and technical alike, and record it with `abcd decide \"<text>\"`, with its grounds and how to reverse it; then carry on.\n")
+	if auto {
+		b.WriteString("Queue a matter too, never decide it: `--act asked-for` (the person asked to be asked) or `--act critical` (the step names the harm).\n")
+	}
+	b.WriteString("Decide every other question yourself, product and technical alike, and record it with `abcd decide \"<text>\" --no-rule-text` (in place of that flag, `--rule-text <path>` for each text on who approves or does an act that it changes, with `--rule-issue <iss-N>` for one it leaves as it was), with its grounds and how to reverse it; then carry on.\n")
 	b.WriteString("Nothing detects the act for you: classify your own question from this list. The away mode grants no rights, so it never allows an act on the list.")
 	return b.String()
 }

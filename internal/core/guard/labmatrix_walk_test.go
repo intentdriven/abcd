@@ -311,18 +311,42 @@ func fastestInTurn(t *testing.T, reg Registry, rounds int, passed, failed func(f
 	return fastest, rounds
 }
 
+// countedWork is the work the guard counted (tally, work.go) over one Check of
+// line: the same on an idle machine and a loaded one.
+func countedWork(t *testing.T, reg Registry, line string) int {
+	t.Helper()
+	n := 0
+	workTally = &n
+	defer func() { workTally = nil }()
+	if _, err := reg.Check(line); err != nil {
+		t.Fatalf("Check of a %d-byte line: %v", len(line), err)
+	}
+	if n == 0 {
+		t.Fatalf("a %d-byte line counted no work; it pins nothing", len(line))
+	}
+	return n
+}
+
 // TestReadingANestedValueCostsWhatItsLengthDoes: reading a line is linear in
-// how deep its `${…}`, `$(…)` and backticks nest, not in the square of it:
-// the same line four times as deep, up to about 60 KB, takes about four
-// times as long, never sixteen. The two depths are timed in turn, three to
-// seven rounds, each at its fastest (fastestInTurn), so a busy machine slows
-// both alike. The bound is nine times plus 10ms. A reading in the square of
-// the depth, sixteen times as long, passes it only where the shallower line
-// takes under 1.5ms, or where load slows every one of the shallower line's
-// first three runs by 16/9 or more. A reading with a linear and a square
-// term passes it while the square term costs under about five-sevenths of
-// the linear one at the shallower depth: four times as deep, L + Q becomes
-// 4L + 16Q, over nine times as much only where 7Q > 5L.
+// how deep its `${…}`, `$(…)` and backticks nest, not in the square of it.
+// The count of work decides: the same line four times as deep, up to about
+// 60 KB, counts at most 4.5 times as much (linear is 4, a square 16). Time
+// is checked too, for work that has no tally: the two depths are timed in
+// turn, three to seven rounds, each at its fastest (fastestInTurn), and the
+// deeper may take at most fourteen times as long plus 10ms, so untallied work
+// that grows as the square of the depth passes that limit only once it is
+// over five times the linear work at the shallow depth.
+//
+// Measured 2026-12-26 without the race detector, on 16 cores at load 19: all
+// five shapes counted 4.00 times as much (150,140 to 810,088 units shallow), and
+// took 3.9 to 4.1 times as long (25 to 162ms at the shallow depth, 98 to
+// 665ms at the deep one). The count does not move with the machine, so 4.5
+// sits just over linear: it fails a square term over a twenty-third of the
+// linear one at the shallow depth. A line read again from each `$(` counted
+// 15.75 times as much, and a nested value's close read again at every level
+// 15.96 times. Time does move with the machine: a sound guard has been seen
+// at 9.7 times on a hosted macOS runner, so the factor on time is fourteen,
+// over that and still under the sixteen of a square.
 func TestReadingANestedValueCostsWhatItsLengthDoes(t *testing.T) {
 	reg, _, _ := labWithState(t)
 	shapes := []struct {
@@ -345,17 +369,25 @@ func TestReadingANestedValueCostsWhatItsLengthDoes(t *testing.T) {
 			return "echo > a" + strings.Repeat("`x`", 2*n) + "/b"
 		}},
 	}
-	within := func(a, b time.Duration) bool { return b <= 9*a+10*time.Millisecond }
+	const growthBar = 4.5
+	within := func(a, b time.Duration) bool { return b <= 14*a+10*time.Millisecond }
 	for _, s := range shapes {
 		small, large := s.line(2500), s.line(10000)
 		if len(large) > 61000 {
 			t.Fatalf("%s: the deeper line is %d bytes, past the length a line is read at", s.name, len(large))
 		}
+		lo, hi := countedWork(t, reg, small), countedWork(t, reg, large)
+		growth := float64(hi) / float64(lo)
+		t.Logf("%s: %d -> %d units of work; growth %.2fx (bar %.1fx)", s.name, lo, hi, growth, growthBar)
+		if growth > growthBar {
+			t.Errorf("%s: a line four times as deep (%d bytes) counted %.2f times the work (%d -> %d), over %.1f times", s.name, len(large), growth, lo, hi, growthBar)
+			continue
+		}
 		f, ran := fastestInTurn(t, reg, 7, func(f []time.Duration) bool { return within(f[0], f[1]) }, nil, small, large)
 		a, b := f[0], f[1]
 		t.Logf("%s: %d bytes %v, %d bytes %v, ratio %.1f, rounds run %d", s.name, len(small), a, len(large), b, float64(b)/float64(a), ran)
 		if !within(a, b) {
-			t.Errorf("%s: a line four times as deep (%d bytes) took %v against %v at its fastest, more than nine times as long", s.name, len(large), b, a)
+			t.Errorf("%s: a line four times as deep (%d bytes) took %v against %v at its fastest, more than fourteen times as long", s.name, len(large), b, a)
 		}
 	}
 }
@@ -365,8 +397,20 @@ func TestReadingANestedValueCostsWhatItsLengthDoes(t *testing.T) {
 // names reads what the line gives each name once for the line, not once per
 // cd, and the names its readings visit share one budget: 1,500 cds over a
 // value of 1,000 names (18 KB) and 4,500 over 2,000 (51 KB) cost about what
-// the same line without `pwd` does, the two timed in turn, three to five
-// rounds, each at its fastest (fastestInTurn).
+// the same line without `pwd` does. The count of work decides: the line with
+// `pwd` counts at most twice what the line without it does. Time is checked
+// too, for work that has no tally: the two lines are timed in turn, three to
+// five rounds, each at its fastest (fastestInTurn), and the line with `pwd`
+// may take at most eight times as long plus a second.
+//
+// Measured 2026-12-26 without the race detector, on 16 cores at load 19: with
+// `pwd` the lines counted 701,497 and 1,151,497 units against 695,992 and
+// 1,137,992 without, 1.01 times, and took 117ms and 271ms against 112ms and
+// 240ms. A count of twice leaves the line with `pwd` room for as much work
+// again, and the line's values read once per cd counted 12.6 times as much on
+// the smaller pair. The time limit is loose on purpose, seven times what was
+// measured and a second more: work without a tally is all it is there to
+// catch.
 func TestManyCdsOverOneWideValueReadItOnce(t *testing.T) {
 	reg := worktreeInStore(t)
 	shape := func(names, cds int, pwd bool) string {
@@ -383,14 +427,20 @@ func TestManyCdsOverOneWideValueReadItOnce(t *testing.T) {
 		b.WriteString("cp a b")
 		return b.String()
 	}
-	limit := func(plain time.Duration) time.Duration { return 3*plain + 300*time.Millisecond }
+	const countBar = 2.0
+	limit := func(plain time.Duration) time.Duration { return 8*plain + time.Second }
 	for _, s := range []struct{ names, cds int }{{1000, 1500}, {2000, 4500}} {
-		cmd := shape(s.names, s.cds, true)
-		// A line with pwd ten times past its limit, where a reading per cd
-		// runs, fails in the round that shows it rather than waiting out five
-		// of a slow walk.
+		without, cmd := shape(s.names, s.cds, false), shape(s.names, s.cds, true)
+		lo, hi := countedWork(t, reg, without), countedWork(t, reg, cmd)
+		ratio := float64(hi) / float64(lo)
+		t.Logf("%d cds over %d names: %d units of work; without pwd: %d; ratio %.2f (bar %.1f)", s.cds, s.names, hi, lo, ratio, countBar)
+		if ratio > countBar {
+			t.Fatalf("%d cds over %d names (%d bytes) counted %d units of work against %d without pwd, over %.1f times as much: the line's values are read again per cd", s.cds, s.names, len(cmd), hi, lo, countBar)
+		}
+		// A line with pwd three times past its limit fails in the round that
+		// shows it rather than waiting out five of a slow walk.
 		f, ran := fastestInTurn(t, reg, 5, func(f []time.Duration) bool { return f[1] <= limit(f[0]) },
-			func(f []time.Duration) bool { return f[1] > 10*limit(f[0]) }, shape(s.names, s.cds, false), cmd)
+			func(f []time.Duration) bool { return f[1] > 3*limit(f[0]) }, without, cmd)
 		plain, got := f[0], f[1]
 		t.Logf("%d cds over %d names: %v; without pwd: %v; rounds run %d", s.cds, s.names, got, plain, ran)
 		if got > limit(plain) {
@@ -456,18 +506,36 @@ func TestAnUnquotedNameCdIsReadAsItsValueOrTheHomeDirectory(t *testing.T) {
 // TestManyUnquotedNameCdsReadTheLineOnce: whether the line can turn on
 // zsh's word splitting is read once for the walk, not once per cd, so a line
 // of unquoted-name cds near the length the guard reads costs about what the
-// same line with each operand quoted does, not a reading of the whole line
-// per cd, which costs over ten times as much at this length. The two lines
-// are timed in turn, three to five rounds, each at its fastest (fastestInTurn),
-// so a loaded machine slows both alike and a pause in one run does not count.
+// same line with each operand quoted does. The count of work decides: 9,000
+// unquoted-name cds count at most twice what 7,000 quoted ones do, where a
+// reading of the whole line per cd counts many times as much. Time is checked
+// too, for work that has no tally: the two lines are timed in turn, three to
+// five rounds, each at its fastest (fastestInTurn), and the unquoted line may
+// take at most eight times as long plus half a second.
+//
+// Measured 2026-12-26 without the race detector, on 16 cores at load 19: the
+// unquoted line counted 1,125,663 units against 931,663 quoted, 1.21 times,
+// and took 357ms against 286ms. A count of twice is well over the 1.21 that
+// its 2,000 more cds cost, and far under the 175 times counted with the
+// splitting read once per cd. The time limit is loose on purpose, over six
+// times the measured ratio and half a second more: work without a tally is
+// all it is there to catch.
 func TestManyUnquotedNameCdsReadTheLineOnce(t *testing.T) {
 	reg, _, _ := labWithState(t)
-	f, ran := fastestInTurn(t, reg, 5, func(f []time.Duration) bool { return f[1] <= 3*f[0] }, nil,
-		strings.Repeat(`cd "$d"; `, 7000)+"cp a b", strings.Repeat(`cd $d; `, 9000)+"cp a b")
+	const countBar = 2.0
+	quotedLine, bareLine := strings.Repeat(`cd "$d"; `, 7000)+"cp a b", strings.Repeat(`cd $d; `, 9000)+"cp a b"
+	lo, hi := countedWork(t, reg, quotedLine), countedWork(t, reg, bareLine)
+	ratio := float64(hi) / float64(lo)
+	t.Logf("9000 unquoted-name cds: %d units of work; 7000 quoted: %d; ratio %.2f (bar %.1f)", hi, lo, ratio, countBar)
+	if ratio > countBar {
+		t.Fatalf("a line of 9000 unquoted-name cds counted %d units of work against %d for 7000 quoted ones, over %.1f times as much: the line is read again per cd", hi, lo, countBar)
+	}
+	limit := func(quoted time.Duration) time.Duration { return 8*quoted + 500*time.Millisecond }
+	f, ran := fastestInTurn(t, reg, 5, func(f []time.Duration) bool { return f[1] <= limit(f[0]) }, nil, quotedLine, bareLine)
 	quoted, bare := f[0], f[1]
 	t.Logf("9000 unquoted-name cds: %v; 7000 quoted: %v; ratio %.1f; rounds run %d", bare, quoted, float64(bare)/float64(quoted), ran)
-	if bare > 3*quoted {
-		t.Fatalf("a line of 9000 unquoted-name cds took %v against %v for 7000 quoted ones, over three times as long: the line is read again per cd", bare, quoted)
+	if bare > limit(quoted) {
+		t.Fatalf("a line of 9000 unquoted-name cds took %v against %v for 7000 quoted ones, over %v", bare, quoted, limit(quoted))
 	}
 }
 

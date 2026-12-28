@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,10 +16,15 @@ import (
 
 // CloseRequest closes one advisory on GitHub with the explanation its verdict
 // drafted. Without Approve it only shows the text and its digest;
-// with Approve equal to that digest it closes the advisory. A host passes
-// Approve only after the person, in that session, has seen the text and said
-// yes to it (adr-2610120558328615, decision 4). Now is the clock; nil is the
-// system clock.
+// with Approve equal to that digest it closes the advisory. While
+// facilitator.mode is not auto a host passes Approve only after the person, in
+// that session, has seen the text and said yes to it (adr-2610120558328615,
+// decision 4). Under auto the session passes it itself for an advisory judged
+// not-a-vulnerability, and no other (dcn-2612161202217130,
+// dcn-2612251306097571), after the steps of the Close section of
+// commands/embargo.md, and not where a step would mean opening an outsider's
+// report (adr-2612241302351648). Nothing here reads the mode. Now is the
+// clock; nil is the system clock.
 type CloseRequest struct {
 	Home     string
 	RepoRoot string
@@ -68,7 +74,7 @@ func (e *CloseFailedError) Error() string {
 		halves = append(halves, e.Reason)
 	}
 	return "embargo: the close was sent, but reading the advisory back does not confirm it: " + strings.Join(halves, ", and ") +
-		"; closed_at was not recorded (look at the advisory on GitHub, then run `abcd embargo close` again: " +
+		"; closed_at was not recorded (the person looks at the advisory on GitHub; then run `abcd embargo close` again: " +
 		"if GitHub reports it closed, that records closed_at and sends nothing)"
 }
 
@@ -164,7 +170,7 @@ func Close(req CloseRequest) (CloseResult, error) {
 		return CloseResult{}, refuse("this advisory is already closed or published; nothing was sent", "there is nothing left to close")
 	case !endsPrivateTrack(a.Verdict):
 		return CloseResult{}, refuse("only an advisory whose verdict is not-abcds, not-a-vulnerability or public-track is closed, and this one's verdict is not; nothing was sent",
-			"record one of those verdicts with `abcd embargo triage` first")
+			"an advisory with no verdict takes one with `abcd embargo triage`; a recorded verdict is changed only by whoever gave it")
 	case st.Repo == "":
 		return CloseResult{}, refusal.Wrap(refusal.EmbargoMissingStore,
 			refuse("the embargo store does not name its repository; nothing was sent", "run `abcd embargo intake` once, then run it again"))
@@ -173,7 +179,7 @@ func Close(req CloseRequest) (CloseResult, error) {
 	if err != nil {
 		return CloseResult{}, err
 	}
-	if err := scanClosingText(s.Checkout, text, closingDenySet(st, a.GHSAID, s.Root)); err != nil {
+	if err := scanClosingText(s.Checkout, text, closingFixed(a, text), closingDenySet(st, a.GHSAID, s.Root)); err != nil {
 		return CloseResult{}, err
 	}
 
@@ -220,7 +226,7 @@ func Close(req CloseRequest) (CloseResult, error) {
 			"there is nothing left to close")
 	default:
 		return CloseResult{}, refuse("GitHub reports this advisory in a state this abcd does not know, so it is not closed; nothing was sent",
-			"look at the advisory on GitHub, then run it again with a newer abcd, or report it")
+			"the person looks at the advisory on GitHub; then run it again with a newer abcd, or report it")
 	}
 	digest := closeDigest(a.GHSAID, text, remote.description())
 	res := CloseResult{GHSAID: a.GHSAID, IssueID: a.IssueID, Verdict: *a.Verdict, ForgeState: remote.State,
@@ -274,16 +280,21 @@ func forgeStateWord(state string) string {
 // not see (scanOutbound), or anything in deny (closingDenySet): another
 // advisory still under embargo, since the reporter of one advisory must not
 // learn of another, the store's location on this machine, or a private
-// record id the store holds. The refusal names the kind and the line, never
-// the match.
-func scanClosingText(checkout, text string, deny denySet) error {
+// record id the store holds. A match of deny wholly inside one of the
+// fixed passages (closingFixed) is passed over. The refusal names
+// the kind and the line, never the match.
+func scanClosingText(checkout, text string, fixed []span, deny denySet) error {
 	f, err := scanOutbound(checkout, "the closing text", text, false)
 	if err != nil {
 		return err
 	}
-	remedy := "record the verdict again with `abcd embargo triage`, with a reason that does not carry it"
+	remedy := "whoever gave the verdict records it again with `abcd embargo triage`, in words that do not carry it; " +
+		"a verdict and reason that a person decided are left standing until that person changes them"
 	if f == nil {
-		if m := deny.matches(text); len(m) > 0 {
+		m := slices.DeleteFunc(deny.matches(text), func(sp span) bool {
+			return slices.ContainsFunc(fixed, func(f span) bool { return f.start <= sp.start && sp.end <= f.end })
+		})
+		if len(m) > 0 {
 			what := "another advisory still under embargo"
 			switch m[0].kind {
 			case KindStorePath:

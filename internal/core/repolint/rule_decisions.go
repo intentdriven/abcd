@@ -24,7 +24,7 @@ func (decisionDurability) Meta() RuleMeta {
 	return RuleMeta{
 		ID:         "decision-durability",
 		Severity:   SeverityWarn,
-		Fix:        "record decisions in the committed " + decisions.RelDir + "/ folder, one file each (abcd decide \"<text>\"); `abcd ahoy install` lays the folder",
+		Fix:        "record decisions in the committed " + decisions.RelDir + "/ folder, one file each (abcd decide \"<text>\" --no-rule-text); `abcd ahoy install` lays the folder",
 		PolicyInfo: "decisions kept only in the gitignored layer do not survive a clone; the shared working tier's decisions folder is where a future session looks for them",
 	}
 }

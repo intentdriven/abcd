@@ -289,7 +289,7 @@ func TestMissingPackageLeftOut(t *testing.T) {
 			pf.tag("v0.9.0")
 			pf.remote(t, ghsaOpen, "draft", "the report", vulns...)
 			p := pf.plan(t, "")
-			if len(p.Entries) != 0 || !strings.Contains(leftOutReason(t, p, ghsaOpen), "set the package on GitHub") {
+			if len(p.Entries) != 0 || !strings.Contains(leftOutReason(t, p, ghsaOpen), "sets the package on GitHub") {
 				t.Fatalf("plan %+v", p)
 			}
 		})

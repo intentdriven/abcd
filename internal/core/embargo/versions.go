@@ -95,7 +95,7 @@ func affectedRange(existing *string, patched string) (string, error) {
 	var terms []string
 	if existing != nil && strings.TrimSpace(*existing) != "" {
 		if !validRange(*existing) {
-			return "", errors.New("the affected range on GitHub is not in GitHub's range form; correct it there, then run it again")
+			return "", errors.New("the affected range on GitHub is not in GitHub's range form; the person corrects it there, then it is planned again")
 		}
 		pv, perr := launch.ParseSemver(strings.TrimPrefix(patched, "v"))
 		for _, term := range strings.Split(*existing, ", ") {
@@ -104,7 +104,7 @@ func affectedRange(existing *string, patched string) (string, error) {
 				continue
 			}
 			if lv, err := launch.ParseSemver(strings.TrimPrefix(m[2], "v")); err == nil && perr == nil && compareSemver(lv, pv) >= 0 {
-				return "", errors.New("the affected range on GitHub has a lower bound that is not below the patched version; correct it there, then run it again")
+				return "", errors.New("the affected range on GitHub has a lower bound that is not below the patched version; the person corrects it there, then it is planned again")
 			}
 			terms = append(terms, term)
 		}
