@@ -22,6 +22,8 @@ type killed struct{ at string }
 // stoppedBefore runs write, stopping it dead before its step number stop.
 func stoppedBefore(t *testing.T, stop int, write func() error) (stopped bool) {
 	t.Helper()
+	// Deferred first, so it is undone after the panic is recovered.
+	defer holdCollections()()
 	n := 0
 	restore := checklist.SwapStepForTest(func(name string) error {
 		if n == stop {

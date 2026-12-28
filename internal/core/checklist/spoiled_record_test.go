@@ -22,6 +22,7 @@ func stoppedAfterTaking(t *testing.T, data func(held checklist.Checklist) checkl
 	held := listAt("10", entry("first", "First", checklist.Working))
 	root = unmoved(t, held)
 	func() {
+		defer holdCollections()()
 		defer checklist.SwapStepForTest(func(name string) error {
 			if name == "mkdir" {
 				plant(t, abs(root, takenRel(t, root)), marshal(t, data(held)))

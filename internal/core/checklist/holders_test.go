@@ -58,6 +58,7 @@ func saveAt(t *testing.T, root, at, rel string, data []byte) {
 // killedAt runs a write and stops it before the step at, as a kill would.
 func killedAt(t *testing.T, root, at string) {
 	t.Helper()
+	defer holdCollections()()
 	restore := checklist.SwapStepForTest(func(name string) error {
 		if name == at {
 			panic(killed{name})
