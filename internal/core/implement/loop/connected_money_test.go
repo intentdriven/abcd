@@ -545,6 +545,23 @@ func TestACallThatEndsBeforeARequestArrivesIsChargedAsTheLedgerSays(t *testing.T
 			if n := len(c.in.requests()); n != 0 {
 				t.Fatalf("requests = %d", n)
 			}
+			// The advice is true of the case: a try that was charged is not
+			// one a further step leaves alone until the cause is gone.
+			say, not := "every further `abcd implement step` sends it again, and is charged again", "sends it once that is gone"
+			if tc.free {
+				say, not = not, "charged again"
+			}
+			// A pass that may not send gives the same advice.
+			resting := time.Now().Add(time.Hour)
+			later, err := connectedReview(context.Background(), c.repo.Root(), c.id, StepResult{NextEligibleAt: &resting}, DefaultStages(), c.o, c.route)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for where, text := range map[string]string{"the step": res.Next, "a pass that may not send": later.Next} {
+				if !strings.Contains(text, say) || strings.Contains(text, not) {
+					t.Errorf("%s does not say %q: %s", where, say, text)
+				}
+			}
 			c.wantNoKey()
 		})
 	}

@@ -54,7 +54,8 @@ import (
 
 // The statuses of a connected review's place.
 const (
-	// ConnectedWaiting: nothing was sent; the next step sends.
+	// ConnectedWaiting: nothing was sent; the next step tries again. The try
+	// that left it here may have been charged, and so may the next.
 	ConnectedWaiting = "waiting"
 	// ConnectedSent: the request is on its way, or a step stopped with it out.
 	ConnectedSent = "sent"
@@ -87,6 +88,9 @@ type ConnectedPlace struct {
 	ReplySHA256 string `json:"reply_sha256,omitempty"`
 	// Kept is where an answer that was no review is kept.
 	Kept string `json:"kept,omitempty"`
+	// Charged says the try that left the place waiting was charged though
+	// nothing was sent.
+	Charged bool `json:"charged,omitempty"`
 }
 
 // ConnectedResult is what a step says of a connected review.
@@ -98,6 +102,8 @@ type ConnectedResult struct {
 	Status   string `json:"status"`
 	Why      string `json:"why,omitempty"`
 	Verdict  string `json:"verdict,omitempty"`
+	// charged is the place's Charged, for the advice a step gives.
+	charged bool
 }
 
 // ConnectedRoute is what a connected review is sent with.
@@ -311,7 +317,12 @@ func connectedReview(ctx context.Context, repoRoot, runID string, res StepResult
 			}
 			res.Next = joinNext(res.Next, who+" is filed, "+got.Verdict, next)
 		case ConnectedWaiting:
-			res.Next = joinNext(res.Next, who+" waits, nothing sent: "+got.Why+"; the next `abcd implement step` sends it once that is gone")
+			then := "the next `abcd implement step` sends it once that is gone"
+			if got.charged {
+				// The step does not know the cause is gone before it tries.
+				then = "every further `abcd implement step` sends it again, and is charged again until that is gone"
+			}
+			res.Next = joinNext(res.Next, who+" waits, nothing sent: "+got.Why+"; "+then)
 		case ConnectedHost:
 			res.Next = joinNext(res.Next, who+" sends nothing: "+got.Why+"; the next `abcd implement step` hands the place to the host's reviewer")
 		case ConnectedSent:
@@ -396,6 +407,8 @@ type placeCall struct {
 	aside  string
 	warned []string
 	key    string
+	// charged says the request was charged though it was not sent.
+	charged bool
 }
 
 // fill takes the place as far as this call may: send says whether it may send.
@@ -413,7 +426,7 @@ func (p *placeCall) fill(send bool) (*ConnectedResult, error) {
 	r := lane.Validation[len(lane.Validation)-1]
 	v := r.Validators[vi]
 	place := *v.Connected
-	out := &ConnectedResult{Role: v.Role, Reviewer: v.Reviewer, Provider: place.Provider, Model: place.Model, Status: place.Status, Why: place.Why}
+	out := &ConnectedResult{Role: v.Role, Reviewer: v.Reviewer, Provider: place.Provider, Model: place.Model, Status: place.Status, Why: place.Why, charged: place.Charged}
 	switch place.Status {
 	case ConnectedSent:
 		if place.Reply != "" {
@@ -578,11 +591,14 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		Settings: connectedSettings(limit)})
 	connectedAfterCall()
 	if sendErr != nil {
-		charge := p.reason(sum.settle(reply, sendErr))
+		said, charged := sum.settle(reply, sendErr)
+		charge := p.reason(said)
 		why := p.reason(sendErr.Error())
 		if !reply.Sent {
 			// A call the ledger does not give free is charged though nothing
-			// was sent, and the wait says what.
+			// was sent, and the wait says what, and that another try may be
+			// charged too.
+			p.charged = charged
 			return p.settle(out, ConnectedSent, ConnectedWaiting, joinNext(why, charge))
 		}
 		if reply.Trace != "" {
@@ -599,7 +615,8 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	// charged whole.
 	rel, data, err := p.writeReply(kept, replyKey, signer)
 	connectedBeforeSettle()
-	charge := p.reason(sum.settle(reply, nil))
+	said, _ := sum.settle(reply, nil)
+	charge := p.reason(said)
 	if err != nil {
 		return p.settle(out, ConnectedSent, ConnectedHeld,
 			joinNext("the reply could not be kept, so it is not judged: "+p.reason(err.Error()), charge))
@@ -873,13 +890,13 @@ func (p *placeCall) settle(out *ConnectedResult, from, to, why string) (*Connect
 	marked, err := p.mark(from, func(c *ConnectedPlace) {
 		c.Provider, c.Model, c.Status, c.Why = out.Provider, out.Model, to, why
 		if to == ConnectedWaiting {
-			c.SentAt, c.ReplyKey = nil, ""
+			c.SentAt, c.ReplyKey, c.Charged = nil, "", p.charged
 		}
 	}, note)
 	if err != nil || !marked {
 		return nil, err
 	}
-	out.Status, out.Why = to, why
+	out.Status, out.Why, out.charged = to, why, to == ConnectedWaiting && p.charged
 	return out, nil
 }
 
