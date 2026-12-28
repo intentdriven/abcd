@@ -414,9 +414,10 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 		names[i] = markName(name)
 	}
 	texts := []judged{{text: clean}}
-	// Only a change already too large to go is longer than the embargo check
-	// reads at once, and it is still looked through for what keeps it at home.
-	if f.passed() {
+	// A request longer than the embargo check reads at once, as it stands or
+	// once masked, is too large to go, and with kinds asked for it is still
+	// looked through, in pieces, for what keeps it at home.
+	if f.found != nil {
 		texts = pieces(clean)
 	}
 	texts = append(texts, judged{text: strings.Join(names, "\n"), names: true})
@@ -433,6 +434,10 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 			if err := pass(inChange(refuse(2, "%s is over %d KB, too large to check; nothing was sent",
 				named(root, f.path), embargo.MaxTextBytes/1024))); err != nil {
 				return res, err
+			}
+			for _, piece := range pieces(whole) {
+				piece.file = f.shown
+				texts = append(texts, piece)
 			}
 			continue
 		}
@@ -545,16 +550,15 @@ type judged struct {
 	skip int
 }
 
-// pieces cuts material at its line ends into texts no longer than the embargo
-// check reads.
+// pieces cuts material into texts no longer than the embargo check reads, at
+// its line ends, and a line longer than that at a space, or else where a text
+// is full.
 func pieces(material string) []judged {
 	var out []judged
 	rest, skip := material, 0
 	for len(rest) > embargo.MaxTextBytes {
-		end := strings.LastIndexByte(rest[:embargo.MaxTextBytes], '\n') + 1
-		if end == 0 {
-			break
-		}
+		full := cutAt(rest, embargo.MaxTextBytes)
+		end := cmp.Or(strings.LastIndexByte(full, '\n')+1, strings.LastIndexByte(full, ' ')+1, len(full))
 		out = append(out, judged{text: rest[:end], of: material, skip: skip})
 		skip += strings.Count(rest[:end], "\n")
 		rest = rest[end:]
@@ -628,9 +632,9 @@ func withheld(ctx context.Context, root, tok string, texts []judged, allow []str
 		case t.file == "":
 			at = placeOf(strings.Split(cmp.Or(t.of, t.text), "\n"), tok, t.skip+m.line, inSent)
 		case badName[t.file]:
-			at = fmt.Sprintf("line %d of a touched file whose name matches too", m.line)
+			at = fmt.Sprintf("line %d of a touched file whose name matches too", t.skip+m.line)
 		default:
-			at = fmt.Sprintf("line %d of %s", m.line, t.file)
+			at = fmt.Sprintf("line %d of %s", t.skip+m.line, t.file)
 		}
 		if s := m.what + " at " + at; !slices.Contains(found, s) {
 			found = append(found, s)
