@@ -159,11 +159,18 @@ func newConnectedRunOn(t *testing.T, repo *gittest.Repo, reviewers, role, place 
 		t.Fatal(err)
 	}
 	implemented(t, repo, start.RunID, DefaultStages(), "built.txt")
-	return &connectedRun{t: t, repo: repo, id: start.RunID, home: home, in: in,
+	return (&connectedRun{t: t, repo: repo, id: start.RunID, home: home, in: in,
 		route: ConnectedRoute{Roots: layered.Roots{Repo: repo.Root(), Home: home},
 			AgentPrompt: func(role string) (string, error) { return "name: " + role + "\nRead the diff and judge it.\n", nil }},
 		o: Options{Connected: &oracle.Connected{Role: role, Place: place, Provider: "work-gemini",
-			Model: "gemini-2.5-flash", Admitted: true}}}
+			Model: "gemini-2.5-flash", Admitted: true}}}).settingInMemory()
+}
+
+// settingInMemory has the send read the setting the step was handed, which a
+// test world keeps in no file.
+func (c *connectedRun) settingInMemory() *connectedRun {
+	c.route.Setting = func() (*oracle.Connected, error) { return c.o.Connected, nil }
+	return c
 }
 
 // step is one `implement step`: the loop's move, then the connected review.

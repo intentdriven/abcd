@@ -578,7 +578,11 @@ change, where any of these holds:
 A writer not yet known stops nothing. The unattended drive, a planning run and a
 repository whose own file keeps the role's review with the host start as with no
 setting. Each rule is asked again before each request: the review waits on it,
-nothing is sent, and a model found to match a writer holds it.
+nothing is sent, and a model found to match a writer holds it. The setting itself
+is read once more as the request is about to leave: one changed or gone since the
+step read it sends nothing, and the place goes where it would had the setting
+changed before the step. A held review that went out or was charged is sent again
+only where a step names it or a setting of yours moves it.
 
 A place marked as the connected model's takes its verdict from the call `step`
 makes and from nothing else, so start no agent for it; a return handed in for it

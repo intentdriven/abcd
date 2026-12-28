@@ -21,9 +21,9 @@ func besideRun(t *testing.T, repo *gittest.Repo, runID string, in *connectedStan
 	home := testHome(t)
 	t.Cleanup(oracle.AdmitConnectedForTest(oracle.KindVertex))
 	o.Connected = &oracle.Connected{Role: "code", Provider: "work-gemini", Model: "gemini-2.5-flash", Admitted: true}
-	return &connectedRun{t: t, repo: repo, id: runID, home: home, in: in, o: o,
+	return (&connectedRun{t: t, repo: repo, id: runID, home: home, in: in, o: o,
 		route: ConnectedRoute{Roots: layered.Roots{Repo: repo.Root(), Home: home},
-			AgentPrompt: func(role string) (string, error) { return "name: " + role + "\n", nil }}}
+			AgentPrompt: func(role string) (string, error) { return "name: " + role + "\n", nil }}}).settingInMemory()
 }
 
 // twoLaneFixture is a run whose second step needs nothing of its first.

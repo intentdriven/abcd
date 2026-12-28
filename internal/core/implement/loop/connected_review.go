@@ -113,6 +113,9 @@ type ConnectedRoute struct {
 	// Runners is the step's runner configuration, which says which roles a
 	// runner runs; nil leaves every role with the host.
 	Runners *runner.Config
+	// Setting reads the connected review setting again as the request is about
+	// to go out, nil where there is none; nil here reads it from Roots.
+	Setting func() (*oracle.Connected, error)
 	// Again names the lane whose held review this call asks the model once
 	// more (`implement step --ask-again`), "" for an ordinary step. A drive
 	// sends no connected review, so it names none.
@@ -522,6 +525,12 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	if home != "" {
 		return give(p.reason(home))
 	}
+	// A hold that went out or was charged is sent again only by a step that
+	// names it or a setting that moves it: one that a rule let through to here
+	// (heldMoves), and that is gone by this read, sends nothing.
+	if from == ConnectedHeld && sentBefore && !asked && !movedBySettings(p.o.Connected, r.Validators, vi, *v.Connected) {
+		return out, nil
+	}
 	s := p.o.Connected
 	// unclear says why the setting does not tell which place it names, which
 	// the review waits on once its change is screened.
@@ -682,6 +691,38 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 			return heldCharged(joinNext(p.reason(why), p.reason(kept)))
 		}
 		return back(p.reason(why))
+	}
+	// The setting is read once more, with nothing between it and the request:
+	// one changed or gone since the step read it sends nothing, and the place
+	// goes the way it goes where the setting changed before the step.
+	if latest, serr := p.setting(); serr != nil || !sameConnected(latest, p.o.Connected) {
+		p.unsent = true
+		why := "your settings changed while this step ran, so nothing was sent"
+		if serr != nil {
+			why = "your connected review setting cannot be read again, so nothing was sent: " + serr.Error()
+		}
+		why = p.reason(why)
+		kept := sum.release()
+		if kept != "" {
+			kept = p.reason(kept)
+		}
+		if named, unclear := connectedNames(latest, r.Validators, vi); serr == nil && unclear == "" && !named {
+			// A sum that stays open is charged whole, and the place keeps
+			// that its request is counted.
+			p.sent = sentBefore || kept != ""
+			return p.settle(out, ConnectedSent, ConnectedHost, joinNext("your settings no longer name this place", kept))
+		}
+		if from == ConnectedHeld && sentBefore {
+			// A hold that went out or was charged goes back as it stood, for
+			// the next step to follow the setting from.
+			p.sent = true
+			out.Provider, out.Model = v.Connected.Provider, v.Connected.Model
+			return p.settle(out, ConnectedSent, ConnectedHeld, joinNext(why, kept))
+		}
+		if kept != "" {
+			return heldCharged(joinNext(why, kept))
+		}
+		return back(why)
 	}
 	p.called, p.sent = true, true
 	reply, sendErr := screened.Send(p.ctx, landreview.Dispatch{Config: api,
@@ -998,7 +1039,7 @@ func (p *placeCall) settle(out *ConnectedResult, from, to, why string) (*Connect
 		c.Provider, c.Model, c.Status, c.Why = out.Provider, out.Model, to, why
 		// A place keeps when its request went out while it counts as sent: a
 		// waiting one does not, nor one held before anything left.
-		if to == ConnectedWaiting || to == ConnectedHeld && !p.sent {
+		if to == ConnectedWaiting || (to == ConnectedHeld || to == ConnectedHost) && !p.sent {
 			c.SentAt, c.ReplyKey = nil, ""
 		}
 	}, note)
@@ -1007,6 +1048,28 @@ func (p *placeCall) settle(out *ConnectedResult, from, to, why string) (*Connect
 	}
 	out.Status, out.Why = to, why
 	return out, nil
+}
+
+// setting reads the connected review setting as it stands now, nil where none
+// is in use.
+func (p *placeCall) setting() (*oracle.Connected, error) {
+	if p.cr.Setting != nil {
+		return p.cr.Setting()
+	}
+	c, _, err := oracle.LoadConnected(p.cr.Roots)
+	if err != nil || c == nil || !c.Admitted {
+		return nil, err
+	}
+	return c, nil
+}
+
+// sameConnected reports whether a and b ask the same place of the same model in
+// the same way.
+func sameConnected(a, b *oracle.Connected) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Role == b.Role && a.Place == b.Place && a.Provider == b.Provider && a.Model == b.Model && a.Wait == b.Wait
 }
 
 // given is what the assembly and screening are handed for v's review: the

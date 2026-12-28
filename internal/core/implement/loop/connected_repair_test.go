@@ -273,3 +273,105 @@ func TestADrainOnStandingLanesGivesATimeToLookAgain(t *testing.T) {
 		})
 	}
 }
+
+// onFile writes the test home's configuration with the connected review of
+// model in it, none for "", and has the step read the setting from there.
+func (c *connectedRun) onFile(model string) {
+	c.t.Helper()
+	connected := ""
+	if model != "" {
+		connected = `"connected_review":{"role":"code","provider":"work-gemini","model":"` + model + `"},`
+	}
+	machineConfig(c.t, `{"review":{"reviewers":["top"]},"oracle":{`+connected+`"api":{"work-gemini":{"api":"vertex","base_url":"`+
+		c.in.srv.URL+`/v1/projects/my-proj/locations/global",`+connectedKeyMember+
+		`"models":["gemini-2.5-flash","gemini-2.5-pro"]}},"bundled_context_providers":["work-gemini"]},"spending":{"work-gemini":`+
+		connectedSpending+`}}`)
+	c.route.Setting = nil
+}
+
+// TestAChangedSettingSendsNothing: the setting is read again right before the
+// request, after the step read it. Gone, the place is the host's; naming
+// another model, it waits and the next step sends to that one.
+func TestAChangedSettingSendsNothing(t *testing.T) {
+	for name, tc := range map[string]struct {
+		model string
+		// late changes the setting once the place is marked as out and the sum
+		// set aside.
+		late   bool
+		status string
+	}{
+		"gone before the step sends":    {"", false, ConnectedHost},
+		"another model before it sends": {"gemini-2.5-pro", false, ConnectedWaiting},
+		"gone as the request leaves":    {"", true, ConnectedHost},
+		"another model as it leaves":    {"gemini-2.5-pro", true, ConnectedWaiting},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newConnectedRun(t, `["top"]`, "code", "")
+			c.onFile("gemini-2.5-flash")
+			change := func() { c.onFile(tc.model) }
+			if tc.late {
+				after := connectedAfterLeaving
+				t.Cleanup(func() { connectedAfterLeaving = after })
+				connectedAfterLeaving = change
+			} else {
+				change()
+			}
+			res := c.step()
+			p := c.place(RoleRuthless, 0).Connected
+			if n := len(c.in.requests()); n != 0 {
+				t.Fatalf("requests = %d under a setting that changed: %s", n, res.Next)
+			}
+			if p.Status != tc.status || p.SentAt != nil {
+				t.Fatalf("connected = %+v, want %s: %s", p, tc.status, res.Next)
+			}
+			if after, open := charged(c.ledger()); after != 0 || open != 0 {
+				t.Fatalf("charged %d, %d open, with nothing sent", after, open)
+			}
+			connectedAfterLeaving = func() {}
+			if tc.model == "" {
+				return
+			}
+			c.o.Connected.Model = tc.model
+			c.in.model = tc.model + "-001"
+			c.step()
+			if p := c.place(RoleRuthless, 0).Connected; p.Status != ConnectedFiled || p.Model != tc.model {
+				t.Fatalf("the next step follows the setting: %+v", p)
+			}
+		})
+	}
+}
+
+// TestAChargedHoldIsNotSentOnARuleThatHasGone: a held review that went out is
+// let through to be judged again by a rule that is gone when the send reads
+// it. No step named it and no setting moved it, so nothing is sent.
+func TestAChargedHoldIsNotSentOnARuleThatHasGone(t *testing.T) {
+	c := newConnectedRun(t, `["top"]`, "code", "")
+	noVerdict(c)
+	c.held()
+	before, _ := charged(c.ledger())
+	root := c.repo.Root()
+	st := stateOnDisk(t, root, c.id)
+	at := openConnectedPlaces(st)[0]
+	li, vi, ok := at.find(&st)
+	if !ok {
+		t.Fatal("no open place")
+	}
+	lane := st.Lanes[li]
+	r := lane.Validation[len(lane.Validation)-1]
+	v := r.Validators[vi]
+	p := &placeCall{ctx: context.Background(), root: root, runID: c.id, at: at, steps: DefaultStages(), o: c.o, cr: c.route, sent: true}
+	got, err := p.send(&ConnectedResult{Role: v.Role, Reviewer: v.Reviewer, Provider: v.Connected.Provider, Model: v.Connected.Model,
+		Status: ConnectedHeld, Why: v.Connected.Why}, st, lane, r, vi)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(c.in.requests()); n != 1 {
+		t.Fatalf("requests = %d, want the one the held review made: %+v", n, got)
+	}
+	if after, _ := charged(c.ledger()); after != before {
+		t.Fatalf("charged again: %d, then %d", before, after)
+	}
+	if now := c.place(RoleRuthless, 0).Connected; now.Status != ConnectedHeld || now.SentAt == nil {
+		t.Fatalf("connected = %+v", now)
+	}
+}

@@ -1051,7 +1051,11 @@ known stops nothing. The unattended drive, a planning run and a repository whose
 own file keeps the role's review with the host start as they do with no setting.
 
 Each of these is asked again before each request: the review waits on it and
-nothing is sent, and a model found to match a writer holds it.
+nothing is sent, and a model found to match a writer holds it. The setting itself
+is read once more with nothing between it and the request: one changed or gone
+since the step read it sends nothing, and the place goes the way it goes where
+the setting changed before the step. A hold that went out or was charged is sent
+again only by a step that names it or a setting that moves it.
 
 Where the setting is in use, the place it names is marked as the connected
 model's as that reviewer falls due, under the run's lock, and is handed to no

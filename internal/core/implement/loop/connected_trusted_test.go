@@ -58,6 +58,7 @@ func TestTheRecordsRoundIsJudgedAtTheDefaultBranchsSettings(t *testing.T) {
 		route: ConnectedRoute{Roots: layered.Roots{Repo: f.repo.Root(), Home: home},
 			AgentPrompt: func(role string) (string, error) { return "name: " + role + "\n", nil }},
 		o: Options{Connected: &oracle.Connected{Role: "code", Place: "first", Provider: "work-gemini", Model: "gemini-2.5-flash", Admitted: true}}}
+	c.settingInMemory()
 
 	handedToTheHost := 0
 	// throughTheHost takes steps, the host answering every place it is handed,

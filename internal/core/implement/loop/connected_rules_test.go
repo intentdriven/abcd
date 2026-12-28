@@ -61,11 +61,11 @@ func newChangedRunOver(t *testing.T, before, over, change map[string]string) *co
 		t.Fatal(err)
 	}
 	implementedFiles(t, repo, start.RunID, change)
-	return &connectedRun{t: t, repo: repo, id: start.RunID, home: home, in: in,
+	return (&connectedRun{t: t, repo: repo, id: start.RunID, home: home, in: in,
 		route: ConnectedRoute{Roots: layered.Roots{Repo: repo.Root(), Home: home},
 			AgentPrompt: func(role string) (string, error) { return "name: " + role + "\nRead the diff and judge it.\n", nil }},
 		o: Options{Connected: &oracle.Connected{Role: "code", Provider: "work-gemini",
-			Model: "gemini-2.5-flash", Admitted: true}}}
+			Model: "gemini-2.5-flash", Admitted: true}}}).settingInMemory()
 }
 
 // implementedFiles is implemented with a commit of files.
