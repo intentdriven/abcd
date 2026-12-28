@@ -21,7 +21,8 @@ import (
 // 0bc12bb839: the field names, the job names, the step names, a job no runner
 // took (runner_id 0, no steps), one cancelled mid-test (the test step
 // "cancelled"), a skipped caller job (no " / shard") and the carried-over copies
-// a later attempt lists.
+// a later attempt lists. A carried copy of a job no runner took has runner_id
+// null (auto-release's and ci's runs 50259246458 and 52208197655, attempt 2).
 
 const (
 	testRepo   = "intentdriven/abcd"
@@ -150,6 +151,8 @@ func job(name, kind string, attempt int) obj {
 		j["conclusion"] = nil
 	case "nomachine":
 		j["conclusion"], j["runner_id"], j["steps"] = "cancelled", 0, []obj{}
+	case "carried":
+		j["conclusion"], j["runner_id"], j["steps"] = "cancelled", nil, []obj{}
 	case "notrun":
 		j["conclusion"], j["steps"] = "cancelled", steps("skipped", "skipped")
 	case "began":
@@ -251,6 +254,9 @@ func (w *world) secondAttempt() {
 		}
 		nextJobID++
 		c["id"], c["run_attempt"] = nextJobID, 2
+		if c["runner_id"] == 0 {
+			c["runner_id"] = nil
+		}
 		w.own().jobs = append(w.own().jobs, c)
 	}
 }
@@ -339,6 +345,16 @@ func gateCases() []gateCase {
 		accepted("G3 a shard no machine took", "nomachine", lost),
 		accepted("G3 a shard no machine took, read as abandoned", "nomachine", "abandoned"),
 		accepted("G4 a shard cancelled before its tests ran", "notrun", lost),
+		{name: "G3 a shard no machine took, carried into a later attempt", setup: func(w *world) {
+			w.ownShard(3, "nomachine", 1)
+			w.secondAttempt()
+		}, not: map[int]string{3: "abandoned"}, attempt: 2, pass: true, stands: "3"},
+		{name: "G3 every shard no machine took, carried into a later attempt", setup: func(w *world) {
+			for n := 1; n <= 5; n++ {
+				w.ownShard(n, "nomachine", 1)
+			}
+			w.secondAttempt()
+		}, not: map[int]string{1: "abandoned", 2: "abandoned", 3: "abandoned", 4: "abandoned", 5: "abandoned"}, attempt: 2, pass: true, stands: "1, 2, 3, 4, 5"},
 		{name: "G2 every shard stood down", setup: func(w *world) {
 			for n := 1; n <= 5; n++ {
 				w.ownShard(n, "skipped", 1)
@@ -671,6 +687,10 @@ func TestTheAskingJob(t *testing.T) {
 		{name: "K4 its own earlier attempt cancelled a shard's tests", setup: func(w *world) {
 			w.ownShard(4, "began", 1)
 		}, attempt: 2, down: []int{1, 2, 3, 5}, says: "shard 4 of 5 runs"},
+		{name: "K1 its own shard carried with no machine", setup: func(w *world) {
+			w.own().set(releaseShard(5), "nomachine", 1)
+			w.own().set(releaseShard(5), "carried", 2)
+		}, attempt: 3, down: all},
 		{name: "a run that lists no job of its own yet", setup: func(w *world) { w.own().jobs = nil }, down: all},
 		{name: "K5 the forge cannot be read", setup: func(w *world) {
 			w.fail = map[string]error{"actions/runs": errors.New("HTTP 502")}

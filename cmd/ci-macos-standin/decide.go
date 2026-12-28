@@ -36,20 +36,19 @@ var pendingStatuses = []string{"requested", "queued", "pending", "waiting", "in_
 // shardName is a macOS shard's job: ci.yml's matrix, release.yml's job called by
 // auto-release or run by itself. Without " / shard" it is the calling job alone,
 // which is how a skipped one is listed.
-var shardName = regexp.MustCompile(`^(?:macos-suite \(([0-9]+)\)|(?:release / )?macos-suite-([0-9]+))( / shard)?$`)
+var shardName = regexp.MustCompile(`^(?:macos-suite \(([0-9]+)\)|(?:release / )?macos-suite-([0-9]+))(?: / shard)?$`)
 
-// shardOf is the shard a job's name is of, 0 where it is none of the five, and
-// whether the name is the calling job alone.
-func shardOf(name string) (n int, caller bool) {
+// shardOf is the shard a job's name is of, 0 where it is none of the five.
+func shardOf(name string) int {
 	m := shardName.FindStringSubmatch(name)
 	if m == nil {
-		return 0, false
+		return 0
 	}
 	n, err := strconv.Atoi(m[1] + m[2])
 	if err != nil || n < 1 || n > shardCount {
-		return 0, false
+		return 0
 	}
-	return n, m[3] == ""
+	return n
 }
 
 // macJob reports whether a job is of the macOS suite or asked for a macOS runner.
@@ -86,9 +85,11 @@ func classify(j forgeJob) (verdict, error) {
 			ran = ran || s.Conclusion != "skipped"
 		}
 	}
-	_, caller := shardOf(j.Name)
 	switch {
-	case len(j.Steps) == 0 && (j.RunnerID != nil && *j.RunnerID == 0 || j.RunnerID == nil && caller):
+	// A job no runner took lists runner_id 0 and no step, and a later attempt
+	// that carries it lists it again with runner_id null. A job a runner took
+	// keeps its runner's id and its steps in every later listing.
+	case len(j.Steps) == 0 && (j.RunnerID == nil || *j.RunnerID == 0):
 		return noMachine, nil
 	case raced && !ran:
 		return notRun, nil
@@ -129,7 +130,7 @@ func historyOf(run int64, jobs []forgeJob) (history, error) {
 			return h, fmt.Errorf("run %d lists a job with no attempt", run)
 		}
 		key := jobKey{}
-		if key.shard, _ = shardOf(j.Name); key.shard == 0 {
+		if key.shard = shardOf(j.Name); key.shard == 0 {
 			key.name = j.Name
 		} else if slices.ContainsFunc(h.jobs[key], func(a attempt) bool { return a.n == j.Attempt }) {
 			return h, fmt.Errorf("run %d lists shard %d twice at attempt %d", run, key.shard, j.Attempt)
