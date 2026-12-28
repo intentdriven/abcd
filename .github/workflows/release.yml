@@ -592,6 +592,8 @@ jobs:
   # its tag, and the rehearsal makes none. This is the ONLY push the release
   # chain makes, and it targets a NEW tag ref only — never a branch. A
   # GITHUB_TOKEN-pushed tag raises no tag-push event, so nothing re-triggers.
+  # A later attempt that runs this job again finds its own tag and pushes
+  # nothing (TestTheTagStepAcceptsOnlyItsOwnTag).
   tag:
     needs: [verify, macos-gate]
     # A shard that stood down is a skipped ancestor, which turns the implicit
@@ -619,6 +621,42 @@ jobs:
           COMMIT: ${{ inputs.ref || github.sha }}
         run: |
           set -euo pipefail
+          ref="refs/tags/$TAG"
+          refuse() {
+            printf "refusing to tag '%s': %s\n" "$TAG" "$1" >&2
+            echo "::error title=The release tag was not made::$1"
+            exit 1
+          }
+          # A later attempt of this run meets the tag an earlier attempt pushed.
+          # What origin holds under the name is nothing, or the ref and, for an
+          # annotated tag, the commit it peels to. Its own annotated tag of this
+          # commit is success with nothing to push. Anything else is left as it
+          # is and refused: no tag is moved, deleted or forced.
+          if ! held="$(git ls-remote origin "$ref" "$ref^{}")"; then
+            refuse "whether origin already holds ${TAG} cannot be read"
+          fi
+          if [ -n "$held" ]; then
+            object=''
+            peeled=''
+            while IFS=$'\t' read -r sha name; do
+              case "$name" in
+                "$ref") object="$sha" ;;
+                "$ref^{}") peeled="$sha" ;;
+                *) refuse "origin's answer about ${TAG} cannot be read" ;;
+              esac
+            done <<<"$held"
+            if [ -z "$object" ]; then
+              refuse "origin's answer about ${TAG} cannot be read"
+            fi
+            if [ -z "$peeled" ]; then
+              refuse "origin already holds ${TAG} and it is not an annotated tag"
+            fi
+            if [ "$peeled" != "$COMMIT" ]; then
+              refuse "origin already holds ${TAG} at commit ${peeled}, not at the released commit ${COMMIT}"
+            fi
+            echo "origin already holds ${TAG} as an annotated tag of ${COMMIT}: nothing to push"
+            exit 0
+          fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           # Annotated tag at the commit verify passed and the release job below
