@@ -5,12 +5,13 @@ import (
 	"github.com/intentdriven/abcd/internal/core/surface"
 )
 
-// CutOutputsAt are the paths `abcd launch ship --changelog-json` writes in the
-// repository at root, as commit's tree declares them, a trailing slash naming
-// a directory: the changelog, the release page and the archive of the
-// outgoing one, the release digest when commit's .abcd/config.json declares
-// one, and the catalog pin and surface snapshot a plugin archive's pin
-// rewrites. The receipt carry and the receipts check (lint.CarryReceipts,
+// CutOutputsAt are the paths a release cut writes in the repository at root,
+// as commit's tree declares them, a trailing slash naming a directory. `abcd
+// launch ship --changelog-json` writes the changelog, the release page, the
+// archive of the outgoing one and, when commit's .abcd/config.json declares
+// one, the release digest; `abcd launch pin`, once the release is published,
+// writes the catalog pin and the surface snapshot. The receipt carry and the
+// receipts check (lint.CarryReceipts,
 // lint.CheckReleaseReceipts, iss-2612022218233502) hold the brief cross-check
 // to none of them, so a roll that changes only the cut's own outputs leaves
 // its review standing. They compare commits, so the declaration is read from

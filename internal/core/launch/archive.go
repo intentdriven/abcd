@@ -4,16 +4,18 @@ package launch
 // 2026-09-23 ruling E1).
 //
 // A release publishes its plugin as ONE zip, `<plugin>-plugin-v<version>.zip`,
-// and the committed marketplace catalog names that zip by address and by
-// SHA-256. The harness downloads the zip and refuses it when the digest differs,
-// so what an install or update at vX receives is exactly vX's payload, stamped
-// with vX's version — the thing itd-67 promised and a relative-path source into
-// the unversioned working tree could never deliver.
+// and once the release serves it `abcd launch pin` moves the committed
+// marketplace catalog to name that zip by address and by SHA-256. The harness
+// downloads the zip and refuses it when the digest differs, so what an install
+// or update receives is exactly the payload of the release the catalog names,
+// stamped with its version — the thing itd-67 promised and a relative-path
+// source into the unversioned working tree could never deliver.
 //
 // The digest is only checkable because the archive is REPRODUCIBLE: the ship
-// renders it from its tree to learn the digest it commits, and the release
-// workflow renders it again from the tagged commit and refuses to publish unless
-// the two agree. Everything that could make two honest renders differ is fixed
+// renders it from its tree to report the digest, the release workflow renders it
+// again from the tagged commit to publish it, and `launch pin` renders it from
+// the tag once more and refuses a served archive with another digest.
+// Everything that could make two honest renders differ is fixed
 // here: entries are written in sorted order, uncompressed (a compressor's output
 // may change between toolchain releases; stored bytes cannot), with one fixed
 // timestamp and a mode normalised to 0644 or 0755.
