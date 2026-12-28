@@ -19,6 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/landing"
@@ -339,17 +340,17 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 			}
 			res.Next = joinNext(res.Next, who+" is filed, "+got.Verdict, next)
 		case ConnectedWaiting:
-			res.Next = joinNext(res.Next, who+" waits, nothing sent: "+got.Why+"; "+
+			res.Next = joinNext(res.Next, who+" waits, nothing sent: "+ownWords(got.Why)+"; "+
 				connectedWays(runID, at.lane, got.Status, false))
 		case ConnectedHost:
-			res.Next = joinNext(res.Next, who+" sends nothing: "+got.Why+"; the next `abcd implement step` hands the place to the host's reviewer")
+			res.Next = joinNext(res.Next, who+" sends nothing: "+ownWords(got.Why)+"; the next `abcd implement step` hands the place to the host's reviewer")
 		case ConnectedSent:
-			res.Next = joinNext(res.Next, who+" has no answer recorded yet: "+got.Why)
+			res.Next = joinNext(res.Next, who+" has no answer recorded yet: "+ownWords(got.Why))
 		case ConnectedHeld:
 			if p.again && resting {
 				res.Next = joinNext(res.Next, "the run is resting, so nothing was asked")
 			}
-			res.Next = joinNext(res.Next, who+" is held: "+got.Why+"; "+
+			res.Next = joinNext(res.Next, who+" is held: "+ownWords(got.Why)+"; "+
 				connectedWays(runID, at.lane, got.Status, p.sent))
 		}
 	}
@@ -435,6 +436,58 @@ type placeCall struct {
 	// only gives the place to the host where a rule or a setting does, and
 	// neither sends, waits nor holds (connected_drive.go).
 	again, sent, unsent, hostOnly bool
+	// theirs is the marked part of the reason being settled that the provider
+	// may have written (words), "" for none.
+	theirs string
+}
+
+// providerWords opens the part of a review's reason that a provider may have
+// written: last in it, quoted, on one line and bounded, and left out of every
+// line that says what to do next (ownWords).
+const providerWords = "; the provider's words"
+
+// words is theirs as that part, lead saying how it was come by.
+func (p *placeCall) words(lead, theirs string) string {
+	return providerWords + lead + ": " + strconv.Quote(p.reason(theirs))
+}
+
+// splitWords is why as abcd's own sentence and the part marked as the
+// provider's, "" where it has none.
+func splitWords(why string) (own, theirs string) {
+	if i := strings.Index(why, providerWords); i >= 0 {
+		return why[:i], why[i:]
+	}
+	return why, ""
+}
+
+// ownWords is why for a line that says what to do next: without what a provider
+// wrote, saying where that is shown.
+func ownWords(why string) string {
+	own, theirs := splitWords(why)
+	if theirs == "" {
+		return own
+	}
+	return own + "; what the provider said is kept with the review's reason, which `abcd implement status` shows"
+}
+
+// callWords splits what a failed call says into abcd's own sentence and the
+// marked part: the reason a service gave with a status, or, for any other
+// failure of a call that went out, the whole report, which may quote it.
+func (p *placeCall) callWords(err error, sent bool) (own, theirs string) {
+	msg := err.Error()
+	var status *modelapi.StatusError
+	const reported = ", as the call reports them"
+	switch {
+	case errors.As(err, &status) && status.Said != "":
+		if own = strings.Replace(msg, ": "+status.Said, "", 1); own != msg {
+			return own, p.words("", status.Said)
+		}
+		return fmt.Sprintf("the provider answered HTTP %d", status.Code), p.words(reported, msg)
+	case !sent || errors.Is(err, modelapi.ErrUnreachable) || errors.Is(err, modelapi.ErrNoAnswer) ||
+		errors.Is(err, modelapi.ErrRefusedBeforeCall) || errors.Is(err, modelapi.ErrFirstByteLimit):
+		return msg, ""
+	}
+	return "the request went out and the call ended in an error", p.words(reported, msg)
 }
 
 // fill takes the place as far as this call may: send says whether it may send.
@@ -731,7 +784,9 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	connectedAfterCall()
 	if sendErr != nil {
 		said, charged := sum.settle(reply, sendErr)
-		charge, why := p.reason(said), p.reason(sendErr.Error())
+		own, theirs := p.callWords(sendErr, reply.Sent)
+		p.theirs = theirs
+		charge, why := p.reason(said), p.reason(own)
 		if !reply.Sent {
 			p.unsent = true
 			if !charged {
@@ -1035,6 +1090,8 @@ func (p *placeCall) settle(out *ConnectedResult, from, to, why string) (*Connect
 		}
 		note += "; " + connectedWays(p.runID, p.at.lane, to, p.sent)
 	}
+	note += p.theirs
+	why += p.theirs
 	marked, err := p.mark(from, func(c *ConnectedPlace) {
 		c.Provider, c.Model, c.Status, c.Why = out.Provider, out.Model, to, why
 		// A place keeps when its request went out while it counts as sent: a
@@ -1196,6 +1253,12 @@ func (p *placeCall) answered(out *ConnectedResult, v ValidatorRun, reply connect
 	if reported != "" {
 		shown = p.reason(reported)
 	}
+	// A reported name that is no name is described rather than repeated, in the
+	// record and the reason.
+	named := shown
+	if reported != "" && !modelWritten(reported) {
+		named = shownModel(reported)
+	}
 	// Where text was masked and which files went in part are named as `abcd
 	// land review` names them.
 	masked, maskedLine := "", ""
@@ -1203,17 +1266,17 @@ func (p *placeCall) answered(out *ConnectedResult, v ValidatorRun, reply connect
 		masked, maskedLine = ", by place: "+reply.MaskedIn, "Masked before sending, by place: "+reply.MaskedIn+"\n"
 	}
 	inPart := landing.InPartLine(reply.InPart)
-	facts := joinNext(fmt.Sprintf("asked %s, reported %s; %s; %d spans masked%s", out.Model, shown, tokens, reply.Redacted, masked),
+	facts := joinNext(fmt.Sprintf("asked %s, reported %s; %s; %d spans masked%s", out.Model, named, tokens, reply.Redacted, masked),
 		strings.TrimSuffix(inPart, "\n"), reply.Charge)
 	body := fmt.Sprintf("Reviewed head: %s\n\n%s %s\nReviewer: connected provider %s\nModel asked: %s\nModel reported: %s\nTokens: %s\n"+
 		"Range: %s..%s\nRedacted spans: %d\n%s%sThe reviewer saw only what it was sent.\n\n%s\n",
 		reply.Head, ReviewerModelPrefix, shown, out.Provider, out.Model, shown, tokens, reply.Base, reply.Head, reply.Redacted,
 		maskedLine, inPart, answer)
 
-	unusable := ""
+	unusable, theirs := "", ""
 	switch {
 	case reply.Unfinished != "":
-		unusable = reply.Unfinished
+		unusable, theirs = "the answer is cut short, so it is not complete", p.words(", as the call reports them", reply.Unfinished)
 	case answer == "":
 		unusable = "the answer is empty"
 	case len(body) > maxReturnBytes:
@@ -1221,24 +1284,25 @@ func (p *placeCall) answered(out *ConnectedResult, v ValidatorRun, reply connect
 	case reported == "":
 		unusable = "the provider reported no model, so who answered is not known"
 	case !modelWritten(reported) || !landing.SameModelName(out.Model, reported):
-		unusable = fmt.Sprintf("the provider answered with the model %s, which is not the model asked, %s", shown, out.Model)
+		unusable = fmt.Sprintf("the provider answered with the model %s, which is not the model asked, %s", named, out.Model)
 	case !differsFromAll(v.WriterModels, reported):
-		unusable = fmt.Sprintf("the model that answered, %s, counts as a model that wrote the change", shown)
+		unusable = fmt.Sprintf("the model that answered, %s, counts as a model that wrote the change", named)
 	default:
 		if _, err := parseVerdict(body, reviewerVerdicts[v.Role], reply.Head); err != nil {
-			unusable = "the answer states no verdict the loop can record: " + err.Error()
+			unusable, theirs = "the answer states no verdict the loop can record", p.words("", err.Error())
 		}
 	}
 	if unusable != "" {
-		return p.hold(out, p.reason(unusable), facts, body)
+		return p.hold(out, p.reason(unusable), theirs, facts, body)
 	}
 	return p.file(out, reported, facts, []byte(body))
 }
 
 // hold keeps the answer that was no review, under a name and a first line that
-// say it is none, and leaves the place held.
-func (p *placeCall) hold(out *ConnectedResult, why, facts, body string) (*ConnectedResult, error) {
-	kept, keepErr := p.create("connected", ".unusable.md", []byte(landing.UnusableLabel+why+"\n\n"+body))
+// say it is none, and leaves the place held. theirs is the marked part of the
+// reason (words), "" for none.
+func (p *placeCall) hold(out *ConnectedResult, why, theirs, facts, body string) (*ConnectedResult, error) {
+	kept, keepErr := p.create("connected", ".unusable.md", []byte(landing.UnusableLabel+why+theirs+"\n\n"+body))
 	note := fmt.Sprintf("round %d: the connected review by %s (%s) is held, and nothing was taken as a verdict: %s; the reviewer saw only what it was sent",
 		p.at.round, out.Provider, facts, why)
 	if keepErr != nil {
@@ -1254,7 +1318,8 @@ func (p *placeCall) hold(out *ConnectedResult, why, facts, body string) (*Connec
 		note += "; " + p.aside
 	}
 	p.sent = true
-	note += "; " + connectedWays(p.runID, p.at.lane, ConnectedHeld, true)
+	note += "; " + connectedWays(p.runID, p.at.lane, ConnectedHeld, true) + theirs
+	why += theirs
 	marked, err := p.mark(ConnectedSent, func(c *ConnectedPlace) {
 		c.Status, c.Why, c.Kept = ConnectedHeld, why, kept
 	}, note)
@@ -1335,7 +1400,7 @@ func (p *placeCall) file(out *ConnectedResult, reported, facts string, body []by
 		return nil, err
 	}
 	if refused != "" {
-		return p.hold(out, p.reason(refused), facts, string(body))
+		return p.hold(out, "the loop refused the return the answer makes", p.words("", refused), facts, string(body))
 	}
 	if !filed {
 		// The round moved on while the answer was on its way.

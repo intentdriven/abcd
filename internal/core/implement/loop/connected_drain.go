@@ -97,13 +97,14 @@ func (st DrainState) drainConnected(repoRoot string, d DrainOptions, roots layer
 // steppable reports whether an ordinary step can move the lane's review.
 func (s DrainConnected) steppable() bool { return s.Status == ConnectedWaiting || s.moved }
 
-// stands says which review stands, how and why.
-func (s DrainConnected) stands() string {
+// stands says which review stands, how and why, why being s.Why or the part of
+// it a line may hold.
+func (s DrainConnected) stands(why string) string {
 	verb := "waits"
 	if s.Status == ConnectedHeld {
 		verb = "is held"
 	}
-	return fmt.Sprintf("connected review by %s (%s) %s: %s", s.Provider, s.Model, verb, s.Why)
+	return fmt.Sprintf("connected review by %s (%s) %s: %s", s.Provider, s.Model, verb, why)
 }
 
 // ConnectedLine is a status's line for lane's connected review that waits or is
@@ -113,7 +114,9 @@ func ConnectedLine(runID string, lane Lane) string {
 	if !ok {
 		return ""
 	}
-	return s.stands() + "; " + connectedWays(runID, lane.ID, s.Status, s.sent)
+	// What the provider wrote stays last, after what moves the review.
+	own, theirs := splitWords(s.Why)
+	return s.stands(own) + "; " + connectedWays(runID, lane.ID, s.Status, s.sent) + theirs
 }
 
 // said names the lane with why it stands and what moves it.
@@ -122,7 +125,7 @@ func (s DrainConnected) said() string {
 	if s.moved {
 		ways = fmt.Sprintf("your settings now say otherwise: `abcd implement step --run %s` follows them", s.RunID)
 	}
-	return fmt.Sprintf("%s's lane, run %s, is not counted as in work: its %s; %s", s.Issue, s.RunID, s.stands(), ways)
+	return fmt.Sprintf("%s's lane, run %s, is not counted as in work: its %s; %s", s.Issue, s.RunID, s.stands(ownWords(s.Why)), ways)
 }
 
 // connectedStaysOpen is why a drain with standing lanes does not end.

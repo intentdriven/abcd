@@ -1057,6 +1057,11 @@ since the step read it sends nothing, and the place goes the way it goes where
 the setting changed before the step. A hold that went out or was charged is sent
 again only by a step that names it or a setting that moves it.
 
+What a provider wrote is never part of a line that says what to do next, a
+step's or a drain's. Where a reason shows it, it stands last, marked as the
+provider's words, quoted on one line and bounded; a reported model that is no
+name is described rather than repeated.
+
 Where the setting is in use, the place it names is marked as the connected
 model's as that reviewer falls due, under the run's lock, and is handed to no
 agent, runner or route. Where the setting does not say which place it names,
