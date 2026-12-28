@@ -490,11 +490,30 @@ These failures are worth recognising, because each looks like something else.
   still an unpublished draft, so nothing new is public and installs stay on the
   previous release. Re-run the failed jobs of the same run (**Re-run failed
   jobs** on its page, or `gh run rerun <run-id> --failed`): the render attaches
-  the website's archive to the draft and `publish` publishes it. The dispatch
+  the website's archive to the draft and `publish` publishes it. Where another
+  run had stood in for a cancelled macOS shard, this runs that shard again too,
+  so the publish waits on `macos-gate` once more; `tag` finds the tag it made
+  and pushes nothing. The dispatch
   below does not help here, because it deploys published releases only, and
   neither does a later push to `main`: `auto-release` then fails its `detect`
   job and names this same remedy, since only the run of the tagged commit can
   finish its Release.
+- **The Release is published and its run shows as failed.** In abcd's own
+  workflow, `macos-gate` passed because another run stood in for a shard that
+  was cancelled or never got a runner. The forge still counts that job, so the
+  run ends red, and `runner-retry` leaves it alone. You see a red
+  `auto-release` run whose `macos-gate` is green, with the notice *Another run
+  stands in for macOS shards*, beside a published Release. The Release is
+  complete: re-running the failed jobs only ends at `release` refusing a
+  published tag. The project site follows only a successful release run, so it
+  stays on the previous release until the next successful run on `main`, or
+  until you dispatch it:
+
+  ```bash
+  gh workflow run project-site.yml --ref main
+  ```
+
+  With no tag input it renders the newest published release.
 - **The release succeeded but `site / deploy` failed.** Known, recorded as
   iss-2608231912566984, and not a release failure: the binaries, checksums and
   attestation are published and correct, and only the website is behind. Deploy

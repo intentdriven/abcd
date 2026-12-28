@@ -151,20 +151,26 @@ changes what a later nightly run tests. The released binaries are built without
 one.
 
 **When the gate refuses**, it names each shard that stopped it, why, and the
-command to run. The run has tagged nothing, and on a fresh cut the version stays
-free. **Re-run the failed jobs of that run** (`gh run rerun <run-id> --failed`):
-the green jobs keep their results, and the tag and publish jobs run once the gate
-passes. A shard that stood down stays skipped in such a re-run, so where the
-refusal names one, re-run all jobs (`gh run rerun <run-id>`). If a test fails
-again, land its fix; the push that lands it starts the release again. To take a
+command to run. The refused attempt tags and publishes nothing, and on a fresh
+cut's first attempt the version stays free. **Re-run the failed jobs of that
+run** (`gh run rerun <run-id> --failed`): the green jobs keep their results, and
+the tag and publish jobs run once the gate passes. A later attempt may meet the
+tag an earlier one made: the `tag` job takes its own annotated tag of the
+released commit as done, pushing nothing, and refuses any other, moving and
+deleting none. A shard that stood down stays skipped in such a re-run, so where
+the refusal names one, re-run all jobs (`gh run rerun <run-id>`). If a test
+fails again, land its fix; where no tag was made yet, the push that lands it
+starts the release again. To take a
 nightly run that finished while a shard still waits for a runner, cancel the
 release run and re-run all its jobs, only while nothing is tagged.
 
 A release that published with a stood-in shard that was cancelled or never got a
 runner still ends as a failed run, because GitHub counts that job.
-`runner-retry.yml` does not re-run it, the gate having passed, and
-`project-site.yml`, which follows only a successful release run, does not follow
-it: dispatch it by hand.
+`runner-retry.yml` does not re-run it, the gate having passed, and re-running its
+failed jobs by hand only ends at the `release` job, which refuses a published
+tag. `project-site.yml` follows only a successful release run, so the project
+site stays on the previous release until the next successful run on `main`, or a
+dispatch: `gh workflow run project-site.yml --ref main`.
 
 The five shards take every macOS runner the account has, so shard n of a cut and
 shard n of the nightly suite take turns in the concurrency group `macos-shard-<n>`,
@@ -218,7 +224,9 @@ every asset again by its id and checks it against `checksums.txt`, against the
 archive the render attached and against the release provenance policy; it
 marks the Release latest only when no published release carries a higher
 version, and fails if the assets differ afterwards from the ones it checked. A run that stops before that leaves a draft and nothing
-public: re-run the failed jobs of that run. A later push to `main` does not
+public: re-run the failed jobs of that run. Where another run had stood in for a
+cancelled macOS shard, that runs the shard again, and `tag` takes the tag it
+made. A later push to `main` does not
 re-cut it, because a run started by that push releases a different commit:
 `auto-release`'s `detect` fails and names this remedy instead.
 

@@ -143,7 +143,7 @@ jobs:
           fi
 
           # A gate that passed waits on no shard: another run stood in for the
-          # lost one, and a re-run would tag and publish again.
+          # lost one, and a re-run would run the tag and publish jobs again.
           if ! passed=$(jq -s -r --argjson attempt "$RUN_ATTEMPT" --arg gate "$gate" \
             'any(.[].jobs[]; .run_attempt == $attempt and .name == $gate and .conclusion == "success")' \
             "$RUNNER_TEMP/jobs.json"); then
