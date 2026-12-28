@@ -275,9 +275,9 @@ func TestARetryAndAReleaseLeaveAConnectedReviewAlone(t *testing.T) {
 	c := newConnectedRun(t, `["top"]`, "code", "")
 	noVerdict(c)
 	c.held()
-	cfg := runnerConfig(t, `{"roles":{"ruthless-reviewer":{"runner":"codex"}}}`, "")
+	cfg := runnerConfig(t, `{"roles":{"ruthless-reviewer":{"runner":"opencode"}}}`, "")
 	later := time.Now().Add(24 * time.Hour)
-	for _, only := range []map[string]string{nil, {RoleRuthless: "runner:codex"}} {
+	for _, only := range []map[string]string{nil, {RoleRuthless: "runner:opencode"}} {
 		h, ok := heldRole(c.repo.Root(), stateOnDisk(t, c.repo.Root(), c.id), cfg, later, only)
 		if ok && h.await.Role == RoleRuthless {
 			t.Fatalf("a retry takes the connected place: %+v", h)
