@@ -253,13 +253,13 @@ func untold(tok string, changes []*change, files []*touched, sections map[*touch
 	return ""
 }
 
-// generated is which of paths the base commit's .gitattributes marks
+// generated is which of paths commit's .gitattributes marks
 // linguist-generated: not the branch's own, and not this checkout's
 // info/attributes or the account's attribute file, so two checkouts cut the
 // same files. The question is put to an empty repository that borrows this
 // one's objects. A git too old to read a commit's attributes marks none, so
 // each file is then sent by its size alone.
-func generated(ctx context.Context, root, base string, paths []string) map[string]bool {
+func generated(ctx context.Context, root, commit string, paths []string) map[string]bool {
 	marked := map[string]bool{}
 	if len(paths) == 0 {
 		return marked
@@ -272,7 +272,7 @@ func generated(ctx context.Context, root, base string, paths []string) map[strin
 		return marked
 	}
 	out, err := gitutil.RunCappedBytesAsStoredContext(ctx, bare, strings.Join(paths, "\x00")+"\x00", MaxMaterialBytes,
-		"-c", "core.attributesFile="+os.DevNull, "check-attr", "--source="+base, "-z", "--stdin", "linguist-generated")
+		"-c", "core.attributesFile="+os.DevNull, "check-attr", "--source="+commit, "-z", "--stdin", "linguist-generated")
 	if err != nil {
 		return marked
 	}
@@ -459,7 +459,7 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 			paths = append(paths, c.path)
 		}
 	}
-	marked := generated(ctx, root, base, paths)
+	marked := generated(ctx, root, trusted, paths)
 	var files []*touched
 	var unsent []string
 	read := 0

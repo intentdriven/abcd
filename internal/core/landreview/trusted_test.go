@@ -2,9 +2,11 @@ package landreview
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,4 +71,44 @@ func TestTheTrustedCommitDecidesWhatMayBeSent(t *testing.T) {
 			t.Fatalf("refusal = %+v", r)
 		}
 	})
+}
+
+// TestTheTrustedCommitSaysWhichFilesAreGenerated: a generated file is sent in
+// part, and which files are generated is read where the scan settings are.
+func TestTheTrustedCommitSaysWhichFilesAreGenerated(t *testing.T) {
+	long := func(changed string) string {
+		var b strings.Builder
+		for i := range 600 {
+			if i == 300 {
+				b.WriteString(changed + "\n")
+				continue
+			}
+			fmt.Fprintf(&b, "line %d of a long file\n", i)
+		}
+		return b.String()
+	}
+	const marks = "long.txt linguist-generated\n"
+	for name, tc := range map[string]struct {
+		trusted, base string
+		inPart        []string
+	}{
+		"marked at the range's start alone":  {"\n", marks, nil},
+		"marked at the trusted commit alone": {marks, "\n", []string{"long.txt"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root, _, _ := markerRepo(t, "plain\n")
+			trusted := committed(t, root, map[string]string{".gitattributes": tc.trusted})
+			base := committed(t, root, map[string]string{".gitattributes": tc.base, "long.txt": long("as it was")})
+			head := committed(t, root, map[string]string{"long.txt": long("as it is now")})
+			g := givenOf(t, root, base, head)
+			g.Trusted = trusted
+			screened, err := Screen(context.Background(), g)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := screened.InPart(); !slices.Equal(got, tc.inPart) {
+				t.Fatalf("in part = %q, want %q", got, tc.inPart)
+			}
+		})
+	}
 }

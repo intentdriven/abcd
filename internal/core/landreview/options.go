@@ -26,9 +26,10 @@ type Given struct {
 	// Root is the checkout the commits are read in; Base and Head are the
 	// commits, by their full object names.
 	Root, Base, Head string
-	// Trusted is the commit the scan settings are compared with and the
-	// declared fixture paths are read from, by its full object name, where the
-	// range starts at a commit the change itself made; "" is Base.
+	// Trusted is the commit the scan settings are compared with, and the
+	// declared fixture paths and the .gitattributes that marks generated files
+	// are read from, by its full object name, where the range starts at a
+	// commit the change itself made; "" is Base.
 	Trusted string
 	// Instructions is the request's instructions for head, naming tok, the
 	// token this run's section markers carry.
