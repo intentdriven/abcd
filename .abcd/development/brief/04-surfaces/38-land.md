@@ -329,14 +329,15 @@ must honour none, and one that cannot run so stops the review.
 
 Every text the request is drawn from is read for secrets as it was written: each
 touched file as it now stands, and as it stood before wherever the diff quotes any
-of it, the messages of the commits, the diff, and the request as put together. A
-private key found in any of these ends the run before a provider is called, whether
-the built-in rule or an armed outside scanner found it. The message says where to
-look, quotes nothing it saw there, and sends the person to a reviewer that runs
-locally. No provider's opinion is worth putting a private key at risk, and going
-without it still leaves the branch open to a reviewer on the person's own machine.
-The rule follows the finding, so a marker that prose merely mentions is treated like
-a key.
+of it, the messages of the commits, the diff, and the request as put together.
+Where any of these holds what looks like part of a private key, in the clear or
+encoded, the run ends before a provider is called. The message gives the line and the
+text, quotes nothing it saw there, and sends the person to a reviewer that runs
+locally. The rule errs on the side of refusing: a marker that prose merely mentions, a
+change in or next to a certificate block, and a file of encoded values written one to
+a line, such as a signed attestation, can each end the run. No provider's opinion is
+worth putting a private key at risk, and going without it still leaves the branch open
+to a reviewer on the person's own machine.
 
 Otherwise the request is masked finding by finding, as a record is, and looked over
 once: a reported value that the scanner does not know where it still stands cannot be
