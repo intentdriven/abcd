@@ -189,7 +189,10 @@ func wantStanding(t *testing.T, res DrainResult, runs ...string) {
 		if got.Connected[i].RunID != runID || got.Connected[i].Why == "" {
 			t.Fatalf("connected = %+v, want %s with why", got.Connected[i], runID)
 		}
-		wantSays(t, "next", res.Next, "run "+runID+", is not counted as in work", got.Connected[i].Why)
+		wantSays(t, "next", res.Next, "run "+runID+", is not counted as in work", ownWords(got.Connected[i].Why))
+		if _, theirs := splitWords(got.Connected[i].Why); theirs != "" && strings.Contains(res.Next, theirs) {
+			t.Errorf("next repeats what the provider wrote: %s", res.Next)
+		}
 	}
 }
 
