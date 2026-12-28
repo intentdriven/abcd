@@ -127,6 +127,10 @@ const (
 	connectedReplyBytes = 8 * 1024 * 1024
 )
 
+// connectedRates is the table a model's largest listed output is read from; a
+// test puts its own there.
+var connectedRates = spendlimit.ShippedRates
+
 // connectedLockPatience is how long a connected place's write goes on asking
 // for a run lock another invocation holds: a lock is held over a push or a
 // renewal at origin, far past one lock wait, and a request is paid for once. It
@@ -672,7 +676,7 @@ func (p *placeCall) create(stem, ext string, data []byte) (string, error) {
 // connectedOutput is the output a review asks model for: connectedOutputLimit,
 // or the model's largest listed output where that is less.
 func connectedOutput(model string) (int64, error) {
-	rates, err := spendlimit.ShippedRates()
+	rates, err := connectedRates()
 	if err != nil {
 		return 0, err
 	}

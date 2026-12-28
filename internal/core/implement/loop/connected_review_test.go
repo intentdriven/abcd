@@ -838,14 +838,41 @@ func TestAConnectedPlaceIsStateVersion37(t *testing.T) {
 	}
 }
 
-// TestTheOutputLimitNeverPassesTheModelsLargest: 65536, or the model's largest
-// listed output where that is less.
+// TestTheOutputLimitNeverPassesTheModelsLargest: the request asks for 65536,
+// or the model's largest listed output where that is less.
 func TestTheOutputLimitNeverPassesTheModelsLargest(t *testing.T) {
-	rates := &spendlimit.RateTable{Rates: []spendlimit.Rate{{Model: "small-output", LargestOutput: 8192}, {Model: "large-output", LargestOutput: 1 << 20}}}
-	for model, want := range map[string]int64{"small-output": 8192, "large-output": 65536, "unlisted": 65536} {
-		if got := outputWithin(rates, model); got != want {
-			t.Errorf("%s: %d, want %d", model, got, want)
-		}
+	for name, tc := range map[string]struct {
+		rate spendlimit.Rate
+		want int
+	}{
+		"a model listed with less":     {spendlimit.Rate{Model: "gemini-2.5-flash", LargestOutput: 8192}, 8192},
+		"a model listed with more":     {spendlimit.Rate{Model: "gemini-2.5-flash", LargestOutput: 1 << 20}, 65536},
+		"a model the table leaves out": {spendlimit.Rate{Model: "another", LargestOutput: 8192}, 65536},
+	} {
+		t.Run(name, func(t *testing.T) {
+			was := connectedRates
+			t.Cleanup(func() { connectedRates = was })
+			connectedRates = func() (*spendlimit.RateTable, error) {
+				return &spendlimit.RateTable{Rates: []spendlimit.Rate{tc.rate}}, nil
+			}
+			c := newConnectedRun(t, `["top"]`, "code", "")
+			c.step()
+			got := c.in.requests()
+			if len(got) != 1 {
+				t.Fatalf("requests = %d", len(got))
+			}
+			var req struct {
+				Config struct {
+					MaxOutput int `json:"maxOutputTokens"`
+				} `json:"generationConfig"`
+			}
+			if err := json.Unmarshal([]byte(got[0]), &req); err != nil {
+				t.Fatal(err)
+			}
+			if req.Config.MaxOutput != tc.want {
+				t.Fatalf("maxOutputTokens = %d, want %d", req.Config.MaxOutput, tc.want)
+			}
+		})
 	}
 }
 
