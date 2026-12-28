@@ -434,8 +434,9 @@ func TestEachEndingIsChargedAsTheLedgerSays(t *testing.T) {
 
 // TestACallThatEndsBeforeARequestArrivesIsChargedAsTheLedgerSays: what is free
 // is a closed list, a lookup or a connection that failed and a refusal made
-// before any request. Every other ending is charged the whole sum though the
-// provider was never reached, and the wait says so.
+// before any request; after a free one the review waits. Every other ending is
+// charged the whole sum though the provider was never reached, and the review is
+// held, so no ordinary step is charged for it again.
 func TestACallThatEndsBeforeARequestArrivesIsChargedAsTheLedgerSays(t *testing.T) {
 	at := func(c *connectedRun, base string) {
 		connectedMoneyConfig(c.t, `["top"]`, base, connectedKeyMember, connectedSpending)
@@ -552,7 +553,11 @@ func TestACallThatEndsBeforeARequestArrivesIsChargedAsTheLedgerSays(t *testing.T
 				t.Fatalf("ledger = %+v, want %d settled", lines, micro)
 			}
 			v := c.place(RoleRuthless, 0)
-			if v.Connected.Status != ConnectedWaiting {
+			status := ConnectedHeld
+			if tc.free {
+				status = ConnectedWaiting
+			}
+			if v.Connected.Status != status {
 				t.Fatalf("connected = %+v", v.Connected)
 			}
 			for where, text := range map[string]string{"the place": v.Connected.Why, "the step": res.Next, "the record": c.record()} {
@@ -563,11 +568,11 @@ func TestACallThatEndsBeforeARequestArrivesIsChargedAsTheLedgerSays(t *testing.T
 			if n := len(c.in.requests()); n != 0 {
 				t.Fatalf("requests = %d", n)
 			}
-			// The advice is true of the case: a try that was charged is not
-			// one a further step leaves alone until the cause is gone.
-			say, not := "every further `abcd implement step` sends it again, and is charged again", "sends it once that is gone"
+			// The advice is true of the case: a try that was charged is
+			// asked again only by the step that names it.
+			say, not := "--ask-again", "sends it once that is gone"
 			if tc.free {
-				say, not = not, "charged again"
+				say, not = not, say
 			}
 			// A pass that may not send gives the same advice.
 			resting := time.Now().Add(time.Hour)
