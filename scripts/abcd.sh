@@ -43,6 +43,9 @@ unset ABCD_CHECKOUT_BUILD
 # the gate gives it this path, which nobody can make, as HOME (itself and every
 # other command keep the real one). It is set for this repository alone.
 export ABCD_TEST_HOME=/a-test-must-set-its-own-HOME
+# And the gate is asked to start every command under a write refusal for the
+# person's listed settings files and folders, as the Makefile asks (macOS only).
+export ABCD_PROTECT_RUNS=1
 
 src="${BASH_SOURCE[0]}"
 while [ -L "$src" ]; do

@@ -174,6 +174,8 @@ func TestAMoveTakesTheOldListOnlyAsItWasJudged(t *testing.T) {
 	})
 	defer restore()
 	func() {
+		// Deferred first, so it is undone after the panic is recovered.
+		defer holdCollections()()
 		defer func() {
 			if p := recover(); p != nil {
 				if _, ok := p.(killed); !ok {

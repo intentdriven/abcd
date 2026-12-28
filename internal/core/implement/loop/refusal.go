@@ -193,7 +193,7 @@ type Refusal struct {
 	outOfQueue bool
 	// sayWaiting marks the merge-queue watch's report of a pull request that
 	// is, or may still be, in the merge queue and needs a person (queue.go): a
-	// stuck entry handed back past its bound, or one whose taking out or putting
+	// stuck entry refused past its bound, or one whose taking out or putting
 	// back lost the network. A drain says it as its parked lane's note and reads
 	// the lane as waiting, never dropped.
 	sayWaiting bool

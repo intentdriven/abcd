@@ -93,8 +93,8 @@ func TestTheLandingIsDrawnAsReviewPullRequestAndMergeQueue(t *testing.T) {
 }
 
 // A parked lane's note that moves its landing nowhere, as a drive says a stuck
-// entry handed back (the loop's
-// TestAStuckEntryHandedBackStaysAWaitingLaneOnADrain), leaves the merge queue
+// entry refused at its bound (the loop's
+// TestAStuckEntryRefusedAtTheBoundStaysAWaitingLaneOnADrain), leaves the merge queue
 // running: the pull request is still in it, and no line says it was dropped.
 // The plain feed says the note's sentence; an opened run draws no note's.
 func TestAParkedNoteWithNoLandingLeavesTheQueueRunning(t *testing.T) {

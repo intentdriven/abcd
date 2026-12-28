@@ -24,6 +24,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/sessionname"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/core/vintage"
+	"github.com/intentdriven/abcd/internal/core/writewall"
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/surface/cli/testdata/interviewstub/stub"
 	"github.com/intentdriven/abcd/internal/term"
@@ -75,6 +76,12 @@ func TestMain(m *testing.M) {
 	for _, name := range owedSessionMarkers {
 		os.Unsetenv(name)
 	}
+	// Nor does a fixture ask for its runs to be protected, as this
+	// repository's Makefile and scripts/abcd.sh do; a test of that says so
+	// with t.Setenv.
+	os.Unsetenv(writewall.ProtectEnv)
+	os.Unsetenv(writewall.SkippedEnv)
+	os.Unsetenv(writewall.WorksEnv)
 	for _, kv := range os.Environ() {
 		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "ABCD_STAGE_") {
 			os.Unsetenv(k)
@@ -87,6 +94,8 @@ func TestMain(m *testing.M) {
 	// setting from, which in production is the account database's alone
 	// (landing.AccountHome).
 	landing.AccountHome = os.UserHomeDir
+	// Nor is protect.off read under the account's home: a fixture's is its HOME.
+	writewall.AccountHome = os.UserHomeDir
 	// No test but one of the review sheet writes under the machine's own home
 	// (land_sheet_test.go names its own).
 	landing.SheetHome = func() (string, error) { return "", nil }

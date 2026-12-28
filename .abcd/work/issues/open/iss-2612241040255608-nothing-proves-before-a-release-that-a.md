@@ -16,6 +16,10 @@ deferral_reason: "Put off for v0.19.3 under dcn-2612271228313835. The release th
 
 Nothing proves before a release that a test cannot write into the protected files and folders of the home folder. A test runs with all the rights of the account that runs it. On 23 December 2026 a new test, not yet on the default branch, replaced the account's `.gitconfig` (iss-2612232316506102). Neither `make preflight` nor the release run tries whether a test could do the same, so a release can go out while it can. Any project whose tests run on a person's computer has the same.
 
+## Note, 25 December 2026
+
+Proven in the preflight on macOS; the release run and Linux are owed. `make preflight` now runs `cmd/write-proof` inside its protected stages, which fails them when a write gets through; `launch ship` refuses while the person's `protect.off` is set, but only where its own environment holds `ABCD_PROTECT_RUNS=1`: `scripts/abcd.sh` sets it, and an installed `abcd` started by hand does not, so it does not refuse there. Narrower than the remedy in one point, for safety: where a listed file is missing the proof does not create it, since a kill at that moment would leave a settings file behind (an empty `.gitconfig.lock` stops `git config --global`); it names such paths as not tried. Not done: the step in the release workflow, any protection or proof on Linux, and a records-only preflight, which runs no proof.
+
 ## Deferral 2026-12-27
 
 Deferred past v0.19.2: Put off for v0.19.3 under dcn-2612271228313835. The release therefore goes out without proof that a test cannot write into the protected parts of the home folder; that check also depends on test runs being fenced.

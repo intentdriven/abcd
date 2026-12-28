@@ -90,8 +90,8 @@ const (
 	// LandingDropped: its pull request is not in the merge queue and will not
 	// merge unaided (ParkedDropped): the queue dropped it and the watch did not
 	// arm it again, its head moved, or the watch's toggle or its requeue of a
-	// stuck entry left it disarmed. A stuck entry handed back, still in the
-	// queue, is not, nor is a requeue that lost the network.
+	// stuck entry left it disarmed. A stuck entry refused past its bound, still
+	// in the queue, is not, nor is a requeue that lost the network.
 	LandingDropped = "dropped"
 )
 

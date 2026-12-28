@@ -79,6 +79,20 @@ func withoutPreflightEnv(env []string) []string {
 	})
 }
 
+// withoutMakeAbove is env less what a make above this test hands down: its
+// flags, and the words given on its line, which a make the test starts would
+// read as words on its own. `make preflight UNPROTECTED=1`, or one given
+// PREFLIGHT_FRESH=1, reaches the test stages this way.
+func withoutMakeAbove(env []string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		switch k, _, _ := strings.Cut(kv, "="); k {
+		case "MAKEFLAGS", "MFLAGS", "MAKELEVEL", "UNPROTECTED", "PREFLIGHT_FRESH", "PREFLIGHT_RECORDS_ONLY":
+			return true
+		}
+		return false
+	})
+}
+
 // prePushCaseFromTemplate is a case under a new temporary directory, laid out
 // by seed: with git the first time key is asked for, and from then on copied
 // from that one (fixture_template_test.go), its clone's origin set to its own
@@ -690,11 +704,15 @@ func TestMakePreflightMintsTheReceiptAfterItsLastGate(t *testing.T) {
 	if err != nil {
 		t.Skip("not in a git checkout")
 	}
+	// A make above that was run unprotected hands that word down, and the
+	// recipe read here is the one a plain `make preflight` runs.
+	t.Setenv("UNPROTECTED", "1")
+	t.Setenv("MAKEFLAGS", " -- UNPROTECTED=1")
 	dryRun := func(args ...string) []string {
 		t.Helper()
 		cmd := exec.Command("make", append([]string{"-n"}, args...)...)
 		cmd.Dir = strings.TrimSpace(string(out))
-		cmd.Env = gittest.Env(t)
+		cmd.Env = withoutMakeAbove(gittest.Env(t))
 		dry, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("make -n %s: %v\n%s", strings.Join(args, " "), err, dry)
@@ -705,7 +723,7 @@ func TestMakePreflightMintsTheReceiptAfterItsLastGate(t *testing.T) {
 	// read the second rule, which the lint package pins.
 	lines := dryRun("preflight", "PREFLIGHT_RECORDS_ONLY=")
 	last := lines[len(lines)-1]
-	mint := regexp.MustCompile(`^scripts/preflight-receipt\.sh mint "[0-9a-f]{40} (clean|dirty|hidden)"$`)
+	mint := regexp.MustCompile(`^scripts/preflight-receipt\.sh mint "[0-9a-f]{40} (clean|dirty|hidden)" proof "\$\{ABCD_PREFLIGHT_CLOCK##\*/\}"$`)
 	if !mint.MatchString(last) {
 		t.Fatalf("the preflight recipe's last step is %q; want the receipt minted from the state recorded "+
 			"before the first gate ran\n%s", last, strings.Join(lines, "\n"))
@@ -714,7 +732,7 @@ func TestMakePreflightMintsTheReceiptAfterItsLastGate(t *testing.T) {
 	// (cmd/precheck-audits), so the gate's words end the line they start. The
 	// waiter is handed the state recorded as the run began, so it gives up
 	// once the checkout moves (--preflight-state).
-	gate := regexp.MustCompile(`^go run \./cmd/precheck-audits .* -- go run \./cmd/abcd implement load --wait --timeout \S+ --preflight-state='(?:[0-9a-f]{40}|[0-9a-f]{64}|none) (?:clean|dirty|hidden)' -- \S*make --no-print-directory preflight-stages$`)
+	gate := regexp.MustCompile(`^go run \./cmd/precheck-audits .* -- go run \./cmd/abcd implement load --wait --timeout \S+ --preflight-state='(?:[0-9a-f]{40}|[0-9a-f]{64}|none) (?:clean|dirty|hidden)' --before-the-wall=preflight-wall-tests -- \S*make --no-print-directory preflight-stages$`)
 	if len(lines) < 2 || !gate.MatchString(lines[len(lines)-2]) {
 		t.Errorf("the receipt is not minted straight after the whole run the load gate admits\n%s", strings.Join(lines, "\n"))
 	}
@@ -816,7 +834,12 @@ func TestMakePreflightTakesTheRecordsRuleOnlyForARecordsChange(t *testing.T) {
 	// commit the clone lacks; the Makefile's classifier must not read it here
 	// (iss-2612100549034514).
 	t.Setenv("ABCD_RECORDS_ONLY_BASE", strings.Repeat("deadbeef", 5))
+	// Nor a word a make above was given: this one takes the full rule whatever
+	// the change.
+	t.Setenv("PREFLIGHT_FRESH", "1")
+	t.Setenv("MAKEFLAGS", " -- PREFLIGHT_FRESH=1")
 	c := newPrePushCase(t)
+	c.env = withoutMakeAbove(c.env)
 	root := prePushSourceRoot(t)
 	// go.mod too: the Makefile reads the toolchain it declares as it parses.
 	for _, rel := range []string{"Makefile", "go.mod", "scripts/pinned-toolchain.sh"} {

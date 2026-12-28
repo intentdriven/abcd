@@ -18,7 +18,7 @@ import (
 
 // archiveReport is what `abcd launch archive` reports: the archive it wrote, the
 // address a release publishes it at, whether — with --verify — the committed
-// catalog pins exactly this archive, and whether — with --repository — that
+// catalog's pin passes the release gate, and whether — with --repository — that
 // address is the named repository's release.
 type archiveReport struct {
 	Archive    launch.PluginArchive `json:"archive"`
@@ -41,23 +41,28 @@ type archiveCheck struct {
 // It renders the plugin archive of the release the newest dated CHANGELOG
 // heading names — the heading auto-release.yml tags — from the checked-out tree,
 // writes it into --out, and with --verify refuses unless the committed catalog
-// pins exactly that archive's address and digest. With --repository <owner/name>
-// it also refuses unless that address sits under the named repository's
-// download path for the release's tag: the address derives from plugin.json's
-// repository, which a rename, a transfer or a fork leaves naming another
-// repository, so --verify alone passes on a pin every install 404s on. The
-// release workflows run it with the repository they release from, against the
-// tagged commit: in release.yml's verify job, which auto-release calls before
-// the tag and which runs before anything is built, and in the publish job, where the verified archive is the
-// file checksummed, attested and uploaded.
+// pins the previous release's archive of this repository, or exactly this
+// archive's address and digest (launch.VerifyReleasePin). With --repository
+// <owner/name> it also refuses unless this archive's address sits under the
+// named repository's download path for the release's tag: the address derives
+// from plugin.json's repository, which a rename, a transfer or a fork leaves
+// naming another repository, so --verify alone passes on a pin that names that
+// other repository. The release workflows run it with the repository they
+// release from, against the tagged commit: in release.yml's verify job, which
+// auto-release calls before the tag and which runs before anything is built,
+// and in the publish job, where the verified archive is the file checksummed,
+// attested and uploaded.
 //
 // Exit codes:
 //
-//	0  the archive was written (and, with --verify and --repository, matches
-//	   the pin and sits under the repository's release).
-//	1  a gate refused: the committed pin names another archive, or none, or the
-//	   address is not the named repository's release. The rendered archive is
-//	   removed from --out, so no later step can publish it.
+//	0  the archive was written. With --verify the committed pin passed: it
+//	   names this archive at its address and digest, or the previous release's
+//	   archive, which this render is not compared with. With --repository this
+//	   release's address is under that repository.
+//	1  a gate refused: the committed pin names neither the previous release's
+//	   archive nor this one at its digest, or there is none, or the address is
+//	   not the named repository's release. The rendered archive is removed from
+//	   --out, so no later step can publish it.
 //	2  a structural fault — no dated release, a --tag naming another release, a
 //	   --repository that is not owner/name, an unusable --out, or a render
 //	   refusal. Nothing is left in --out.
@@ -66,14 +71,17 @@ func newLaunchArchiveCommand(asJSON *bool) *cobra.Command {
 	var verify bool
 	cmd := &cobra.Command{
 		Use: "archive --out <dir> [--tag <vX.Y.Z>] [--verify] [--repository <owner/name>]",
-		Long: `Render the release's plugin archive into --out and, with --verify, prove the
-committed catalog pins it (exit 1 on a mismatch).
+		Long: `Render the release's plugin archive into --out and, with --verify, judge the
+committed catalog pin as the release gate does (exit 1 on a refusal). The pin
+passes when it names the previous release's archive of this repository, or
+this archive at its address and digest.
 
-With --verify the pin judges the working tree: a payload file that differs
-from the commit changes the archive's digest, and the pin refuses it. Without
---verify nothing else judges the tree, so an uncommitted change, tracked or
-untracked and outside the local tier, refuses the render (exit 2) and nothing
-is written to --out.`,
+With --verify no dirty-tree gate runs. A pin naming this release refuses a
+payload file that differs from the commit, since the digest changes; a pin
+naming the previous release's archive is not held to this render's digest and
+passes it, so check from a clean checkout. Without --verify, an uncommitted
+change, tracked or untracked and outside the local tier, refuses the render
+(exit 2) and nothing is written to --out.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cwd, err := os.Getwd()
@@ -113,14 +121,14 @@ is written to --out.`,
 			defer func() { _ = os.RemoveAll(scratch) }()
 			req.Dest = filepath.Join(scratch, "payload")
 			// The dirty-tree policy is stated, never inherited. With --verify
-			// the committed pin is the dirt gate: a payload file that differs
-			// from the commit changes the archive's digest and refuses, while
-			// the release workflows' own outputs beside the checkout are not
-			// the payload. Without --verify nothing else judges the tree, so
-			// a dirty one refuses.
+			// no dirty-tree gate runs: the release workflows' own outputs
+			// beside the checkout are not the payload. The pin refuses a
+			// changed payload file only where it names this release, by its
+			// digest; a pin naming the previous release's archive is not held
+			// to this render's digest. Without --verify a dirty tree refuses.
 			//
 			// The merge-hold policy is stated the same way. --verify
-			// reproduces a committed pin and cuts nothing: the release
+			// judges a committed pin and cuts nothing: the release
 			// workflow runs it on the pushed commit, which a merge armed
 			// since cannot change, and with no token that lists the merges.
 			// The cut's own preview and ship judge them.
@@ -190,7 +198,7 @@ is written to --out.`,
 	}
 	cmd.Flags().StringVar(&outDir, "out", "", "existing directory to write <plugin>-plugin-v<version>.zip into")
 	cmd.Flags().StringVar(&tag, "tag", "", "refuse unless the newest dated CHANGELOG version is this tag")
-	cmd.Flags().BoolVar(&verify, "verify", false, "refuse (exit 1) unless the committed catalog pins this archive's address and digest; without it, a tree with an uncommitted change refuses (exit 2)")
+	cmd.Flags().BoolVar(&verify, "verify", false, "refuse (exit 1) unless the committed pin names the previous release's archive or this one at its digest; without it, a tree with an uncommitted change refuses (exit 2)")
 	cmd.Flags().StringVar(&repository, "repository", "",
 		"refuse (exit 1) unless the archive's address is this GitHub owner/name's release download for the tag")
 	return cmd
@@ -290,9 +298,9 @@ func renderArchive(w io.Writer, rep archiveReport) {
 	}
 	switch {
 	case !rep.Pin.Checked:
-		fmt.Fprintln(w, "  pin:     not checked (pass --verify to prove the committed catalog pins this archive)")
+		fmt.Fprintln(w, "  pin:     not checked (pass --verify to judge the committed catalog's pin)")
 	case rep.Pin.OK:
-		fmt.Fprintln(w, "  pin:     matches the committed catalog")
+		fmt.Fprintln(w, "  pin:     the committed catalog's pin passes")
 	default:
 		fmt.Fprintf(w, "  pin:     MISMATCH — %s\n", termsafe.Sanitize(rep.Pin.Detail))
 	}

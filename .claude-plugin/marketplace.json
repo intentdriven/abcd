@@ -10,9 +10,9 @@
       "description": "The open way to build your idea with the agent you already use. abcd keeps your idea, its decisions, and every check as plain files beside the code.",
       "name": "abcd",
       "source": {
-        "sha256": "43ea977140e389e20c4e6a4608ca9c216ac337957cbc75878221ee12425658f6",
+        "sha256": "90aff956298491c953637cce6451962666f9a126290c9b88b633b0bd743e0821",
         "source": "archive",
-        "url": "https://github.com/intentdriven/abcd/releases/download/v0.19.2/abcd-plugin-v0.19.2.zip"
+        "url": "https://github.com/intentdriven/abcd/releases/download/v0.19.3/abcd-plugin-v0.19.3.zip"
       }
     }
   ]

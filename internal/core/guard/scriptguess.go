@@ -9,9 +9,10 @@ import (
 	"github.com/intentdriven/abcd/internal/shellquote"
 )
 
-// A project's own wrapper runs, and a script that spells out a dangerous
-// command is still refused. The line an agent types is not read by any of
-// this.
+// A project's own wrapper runs, except that one handing a here-string to
+// `read` to set its variables may yet be turned away (iss-2612231632059983),
+// and a script that spells out a dangerous command is still refused. The line
+// an agent types is not read by any of this.
 
 // fetchFed reports whether a download the script spells reaches s: piped into
 // it, substituted into a word of it, held in a variable one of its words
