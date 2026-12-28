@@ -62,6 +62,9 @@ func TestMaskingPastWhatTheEmbargoCheckReadsIsAChangeTooLarge(t *testing.T) {
 			before: map[string]string{"l1.txt": "see " + id + "\n" + long},
 			after:  map[string]string{"l1.txt": "see " + id + "\n" + long + "one more\n"},
 			kind:   kindHome, says: "embargo check refuses"},
+		"a long line of bytes that only continue a character": {
+			after: map[string]string{"silence.pcm": strings.Repeat("\xaa", 2*embargo.MaxTextBytes)},
+			kind:  kindChange, says: "over the cap"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root, base, head := changeRepo(t, tc.before, tc.after)
