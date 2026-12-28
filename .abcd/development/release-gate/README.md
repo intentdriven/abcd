@@ -123,12 +123,24 @@ release's own run, or could not run there while another run stands in for it.
   latest attempt, and which ran that commit's `macos-suite.yml` on that branch.
 - **It stands in only for a shard that could not run**: one this run stood down,
   one that never got a runner, or one cancelled before its tests began. A shard
-  cancelled after its tests began has to run.
-- **A failure stays.** A macOS shard that failed on the commit, in any run of this
-  repository, a rehearsal or a dispatch from another branch included, refuses the
-  release until that shard passes in a later attempt of the run that failed, or in
-  the release's own run. A pass in a third run does not settle it, and no person's
-  explanation does.
+  cancelled after its tests began has to run. The shard's own result has to fit
+  what the run's list of jobs says of it, and any other pairing refuses.
+- **It stands in only where the released commit is the run's own.** The forge
+  lists a run under its own commit, so a failure in a run that tested the released
+  commit from a later one would not be found. Where the two differ, every shard
+  has to pass in the run itself, and the notice says why.
+- **A failure stays.** A macOS shard that failed in a run of this repository that
+  the forge lists under the released commit, a rehearsal or a dispatch from
+  another branch included, refuses the release until that shard passes in a later
+  attempt of the run that failed, or in the release's own run. A pass in a third
+  run does not settle it, and no person's explanation does. A failed macOS job
+  that is none of the five shards, in the release's own run or another, holds
+  every shard that would be stood in for until a later attempt of its own run
+  passes it.
+- **What the gate does not see.** A shard of another run cancelled while its tests
+  ran is no failure, although it may have printed one. A run that was deleted, by
+  a person or by retention, hides its failure. A failure that arrives after the
+  gate has read is not seen.
 
 Two jobs ask: `macos-stand-in` before the shards, so that a shard another run
 stands in for takes no macOS runner, and `macos-gate` again, so that a re-run of
