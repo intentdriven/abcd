@@ -153,6 +153,32 @@ func TestAWaitingReviewIsSentBesideAHandBacksRefusal(t *testing.T) {
 	}
 }
 
+// TestBesideARefusalAKeptAnswerIsSaidToBeKept: the answer arrives beside a
+// hand-back's refusal and the run lock stays busy. The step's answer says the
+// model's is on disk.
+func TestBesideARefusalAKeptAnswerIsSaidToBeKept(t *testing.T) {
+	_, c := handedBackBeside(t)
+	storeConnectedKey(t, c.home)
+	shortLockTimeout(t)
+	lockPatience(t, 0)
+	var release func()
+	c.in.during = func(string) { release = holdRunLock(t, c.repo.Root()) }
+	_, err := c.beside()
+	if release == nil {
+		t.Fatal("nothing was sent")
+	}
+	release()
+	r := mustRefusal(t, err)
+	if r.Stage != string(StageHandedBack) {
+		t.Fatalf("the step keeps its own answer: %+v", r)
+	}
+	for _, want := range []string{"answer is kept at", "lane-2", "did not finish"} {
+		if !strings.Contains(r.Wrote, want) {
+			t.Errorf("the answer does not say %q: %q", want, r.Wrote)
+		}
+	}
+}
+
 // TestNothingIsSentUnderAPauseOrAStop: an answer that rests the run stands
 // alone.
 func TestNothingIsSentUnderAPauseOrAStop(t *testing.T) {

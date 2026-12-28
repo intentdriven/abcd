@@ -332,6 +332,11 @@ func ConnectedAfterStep(ctx context.Context, repoRoot, runID string, res StepRes
 	beside, err := ConnectedReview(ctx, repoRoot, runID, StepResult{}, steps, o, cr)
 	said := beside.Next
 	if err != nil {
+		// What the pass's own refusal says it did, a kept answer among it, is
+		// said too: its Error() leaves that out.
+		if more, ok := AsRefusal(err); ok {
+			said = joinNext(said, more.Wrote)
+		}
 		said = joinNext(said, "the connected review's turn did not finish: "+termsafe.Sanitize(err.Error()))
 	}
 	rf.Wrote = joinNext(rf.Wrote, fsutil.RedactHome(said))
@@ -401,16 +406,18 @@ func (p *placeCall) fill(send bool) (*ConnectedResult, error) {
 	switch place.Status {
 	case ConnectedSent:
 		if place.Reply != "" {
-			return p.judgeKept(out, v, r.HeadSHA, place)
+			got, err := p.judgeKept(out, v, r.HeadSHA, place)
+			return got, answerKept(err, place.Reply)
 		}
 		rel, data, stands := p.unrecorded(place)
 		if data != nil {
 			mine, err := p.recordReply(rel, answerDigest(data))
 			if err != nil || !mine {
-				return nil, err
+				return nil, answerKept(err, rel)
 			}
 			place.Reply, place.ReplySHA256 = rel, answerDigest(data)
-			return p.judgeKept(out, v, r.HeadSHA, place)
+			got, err := p.judgeKept(out, v, r.HeadSHA, place)
+			return got, answerKept(err, rel)
 		}
 		if place.SentAt == nil || p.o.now().Sub(*place.SentAt) >= connectedSentStale {
 			return p.settle(out, ConnectedSent, ConnectedHeld,
@@ -502,8 +509,10 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		return wait(p.reason("no key could be made to sign the reply with: " + err.Error()))
 	}
 	replyKey := hex.EncodeToString(public)
-	sentAt := p.o.now()
 	marked, err := p.mark(ConnectedWaiting, func(c *ConnectedPlace) {
+		// The time is read here, under the lock, which may have been waited
+		// for: a later step counts connectedSentStale from it.
+		sentAt := p.o.now()
 		c.Provider, c.Model, c.Status, c.Why, c.SentAt, c.ReplyKey = s.Provider, s.Model, ConnectedSent, "", &sentAt, replyKey
 	}, "")
 	if err != nil || !marked {
@@ -535,16 +544,23 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	mine, err := p.recordReply(rel, answerDigest(data))
 	if err != nil {
 		// The answer is on disk, so the place stays as it is for a later step.
-		if rf, ok := AsRefusal(err); ok {
-			rf.Wrote = joinNext(rf.Wrote, "the connected model's answer is kept at "+rel+", and a later `abcd implement step` judges it")
-		}
-		return nil, err
+		return nil, answerKept(err, rel)
 	}
 	if !mine {
 		return nil, nil
 	}
 	connectedAfterKeep()
-	return p.answered(out, v, kept)
+	got, err := p.answered(out, v, kept)
+	return got, answerKept(err, rel)
+}
+
+// answerKept adds to err, met once the model's answer was on disk at rel, that
+// it is kept there, where err is a busy lock's refusal.
+func answerKept(err error, rel string) error {
+	if rf, ok := AsRefusal(err); ok && rf.Contention {
+		rf.Wrote = joinNext(rf.Wrote, "the connected model's answer is kept at "+rel+", and a later `abcd implement step` judges it")
+	}
+	return err
 }
 
 // replyName is where the reply to the request signed with key is written,

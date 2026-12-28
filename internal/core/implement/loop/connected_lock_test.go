@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -211,5 +212,79 @@ func TestARequestThatNeverLeftWaitsThoughTheLockIsBusy(t *testing.T) {
 	p := c.place(RoleRuthless, 0).Connected
 	if p.Status != ConnectedWaiting || p.SentAt != nil || p.ReplyKey != "" {
 		t.Fatalf("connected = %+v (%s)", p, res.Next)
+	}
+}
+
+// TestARefusalAfterTheAnswerArrivedSaysItIsKept: whichever write the busy lock
+// stops once the answer is on disk, the refusal says it is kept there.
+func TestARefusalAfterTheAnswerArrivedSaysItIsKept(t *testing.T) {
+	wantKept := func(t *testing.T, err error) {
+		t.Helper()
+		if rf, ok := AsRefusal(err); !ok || !rf.Contention || !strings.Contains(rf.Wrote, "answer is kept at") {
+			t.Fatalf("err = %v, which does not say the answer is kept", err)
+		}
+	}
+	t.Run("the verdict's filing", func(t *testing.T) {
+		c := newConnectedRun(t, `["top"]`, "code", "")
+		shortLockTimeout(t)
+		lockPatience(t, 0)
+		var release func()
+		old := connectedAfterKeep
+		t.Cleanup(func() { connectedAfterKeep = old })
+		connectedAfterKeep = func() { release = holdRunLock(t, c.repo.Root()) }
+		res, err := advance(c.repo.Root(), c.id, DefaultStages(), c.o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = ConnectedReview(context.Background(), c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route)
+		if release == nil {
+			t.Fatal("nothing was kept")
+		}
+		release()
+		wantKept(t, err)
+	})
+	t.Run("a later step's recording", func(t *testing.T) {
+		c := newConnectedRun(t, `["top"]`, "code", "")
+		c.arrivesUnderALock()
+		release := holdRunLock(t, c.repo.Root())
+		_, err := ConnectedReview(context.Background(), c.repo.Root(), c.id, StepResult{}, DefaultStages(), c.o, c.route)
+		release()
+		wantKept(t, err)
+	})
+}
+
+// TestARequestsTimeIsReadUnderTheLock: the mark that counts a request as sent
+// may wait for a busy lock, and the time it holds is the time it got the lock,
+// which a later step counts connectedSentStale from.
+func TestARequestsTimeIsReadUnderTheLock(t *testing.T) {
+	c := newConnectedRun(t, `["top"]`, "code", "")
+	shortLockTimeout(t)
+	const waited = 4 * time.Minute
+	var later atomic.Bool
+	c.o.Now = func() time.Time {
+		if later.Load() {
+			return time.Now().Add(waited)
+		}
+		return time.Now()
+	}
+	// The agent's prompt is read before the place is marked, so the lock taken
+	// there is the one the mark waits for.
+	prompt := c.route.AgentPrompt
+	var once sync.Once
+	c.route.AgentPrompt = func(role string) (string, error) {
+		once.Do(func() {
+			release := holdRunLock(t, c.repo.Root())
+			time.AfterFunc(3*time.Second, func() {
+				later.Store(true)
+				release()
+			})
+		})
+		return prompt(role)
+	}
+	began := time.Now()
+	c.step()
+	p := c.place(RoleRuthless, 0).Connected
+	if p.Status != ConnectedFiled || p.SentAt == nil || p.SentAt.Before(began.Add(waited)) {
+		t.Fatalf("sent at %v, begun %v: %+v", p.SentAt, began, p)
 	}
 }
