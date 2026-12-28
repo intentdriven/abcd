@@ -17,7 +17,7 @@ func TestNoTagRefusalSaysWhichCommitToTag(t *testing.T) {
 		"v0.0.0",
 		"not the commit you are on",
 		"never listed",
-		"pushing the tag starts a release where the tagged commit carries the release workflow",
+		"pushing the tag starts a release only where the tagged commit carries a release workflow that a pushed tag starts and that does not refuse it",
 	}
 	untagged := func(t *testing.T) *fixtureRepo {
 		r := newFixtureRepo(t)
