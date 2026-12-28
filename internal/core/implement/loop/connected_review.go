@@ -58,7 +58,7 @@ const (
 	// ConnectedSent: the request is on its way, or a step stopped with it out.
 	ConnectedSent = "sent"
 	// ConnectedHeld: it was sent and brought back no usable review, or the
-	// model may not judge this change; no ordinary step sends it again.
+	// cause lies in the change itself; no ordinary step sends it again.
 	ConnectedHeld = "held"
 	// ConnectedFiled: the verdict is recorded.
 	ConnectedFiled = "filed"
@@ -308,7 +308,7 @@ func ConnectedReview(ctx context.Context, repoRoot, runID string, res StepResult
 		case ConnectedSent:
 			res.Next = joinNext(res.Next, who+" has no answer recorded yet: "+got.Why)
 		case ConnectedHeld:
-			res.Next = joinNext(res.Next, who+" is held, and is not sent again: "+got.Why)
+			res.Next = joinNext(res.Next, who+" is held, and no ordinary step sends it: "+got.Why)
 		}
 	}
 	return res, nil
@@ -447,6 +447,10 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	give := func(why string) (*ConnectedResult, error) {
 		return p.settle(out, ConnectedWaiting, ConnectedHost, why)
 	}
+	home, homeErr := reviewsKeptHome(p.cr.Roots, v.Role)
+	if home != "" {
+		return give(p.reason(home))
+	}
 	s := p.o.Connected
 	named, why := connectedNames(s, r.Validators, vi)
 	if why != "" {
@@ -470,7 +474,8 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		screened, screenErr = landreview.Screen(p.ctx, given)
 	}
 	var rf *landreview.Refusal
-	if errors.As(screenErr, &rf) && rf.Home {
+	refused := errors.As(screenErr, &rf)
+	if refused && rf.Home {
 		return give(p.reason(rf.Msg))
 	}
 	if !differsFromAll(v.WriterModels, s.Model) {
@@ -478,6 +483,10 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 			fmt.Sprintf("%s counts as a model that wrote the change (%s), so it was sent nothing", s.Model, writersPhrase(v.WriterModels)))
 	}
 	switch {
+	case refused && rf.InChange:
+		return p.settle(out, ConnectedWaiting, ConnectedHeld, p.reason(rf.Msg))
+	case homeErr != nil:
+		return wait(p.reason(homeErr.Error()))
 	case screenErr != nil:
 		return wait(p.reason(screenErr.Error()))
 	case apiErr != nil:
@@ -893,6 +902,7 @@ func (p *placeCall) given(st State, lane Lane, r ValidationRound, v ValidatorRun
 	// What may be sent is judged at the default branch's commit in every
 	// round, never at a head of the lane's own, where a range may start.
 	return landreview.Given{Root: lane.Worktree, Base: base, Head: r.HeadSHA, Trusted: diffBase(lane), Context: context,
+		Limit:        connectedMaterialLimit,
 		Instructions: connectedInstructions(v.Role, strings.TrimSpace(prompt), scope.String())}, nil
 }
 
