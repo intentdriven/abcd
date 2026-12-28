@@ -55,7 +55,14 @@ func hostSetting(r layered.Roots, role string) (string, error) {
 		oracle.ReviewKey: func(v string) bool { return v == oracle.ReviewHost || v == oracle.ReviewRP },
 		runnerKey:        runner.TakesRole,
 	}
+	// A key the ordinary readers refuse is one Lookup passes over, so the
+	// setting under it would read as unset.
 	var unread error
+	for _, err := range []error{s.Spelt(oracle.ReviewKey), runner.CheckRoleKeys(s)} {
+		if err != nil {
+			unread = cmp.Or(unread, unreadable(err))
+		}
+	}
 	for _, key := range []string{oracle.ReviewKey, runnerKey} {
 		found, err := s.Lookup(key)
 		if err != nil {
