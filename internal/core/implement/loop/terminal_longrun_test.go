@@ -792,7 +792,7 @@ func TestAProbeIsAddedToTheEvidence(t *testing.T) {
 // killed, its work stays in the lane's worktree, the run retries, the lane lands,
 // and what it showed is kept as a suspect, never called a limit.
 func TestASilentAgentIsAHangWithRecovery(t *testing.T) {
-	w := newTerminalWorld(t, "shape", "late")
+	w := newTerminalWorld(t)
 	for i := range w.stages {
 		if w.stages[i].Name == StageImplement {
 			run := w.stages[i].Run
@@ -815,33 +815,27 @@ func TestASilentAgentIsAHangWithRecovery(t *testing.T) {
 		return nil
 	}
 	// The short limit bears on the hanging launch alone (iss-2611060835372141): the
-	// first run, under it, ends at its bound once the hang has taken its line of the
-	// script, and the run that takes the lane up again launches under the ordinary
-	// limit, which a loaded machine cannot reach. The script's own count says the hang
-	// took its line: a hang killed before it did is launched again under the short
-	// limit, as often as it takes, and never reaches the second run. Each such kill
-	// costs the first run a wait, so its bound is one no number of them a machine
-	// produces can use up: only the count ends it.
-	turns := func() string {
-		raw, _ := os.ReadFile(filepath.Join(w.env.log, "script.n"))
-		return strings.TrimSpace(string(raw))
-	}
+	// first run, under it, ends at its first wait, the one the cut launch costs, and
+	// the run that takes the lane up again launches under the ordinary limit, which a
+	// loaded machine cannot reach. The hang is a stand-in held before it does anything,
+	// so no machine has to get it anywhere within the short limit: a launch cut while
+	// still starting is as silent as one cut later (iss-2612280851133509).
+	t.Setenv(terminalSlowStartEnv, time.Minute.String())
 	o := w.bounded(t, 30*24*time.Hour)
 	o.Runners.Timeout, o.Drain.JudgeTimeout = hangLimit, ordinaryLaunchLimit
 	o.Runners.Transcripts, o.Drain.Transcripts, o.BeforeStage = limits, limits, seeWorktree
-	w.onSleep = func(time.Duration) {
-		if turns() == "2" {
-			w.clock.t = o.Until
-		}
-	}
+	w.onSleep = func(time.Duration) { w.clock.t = o.Until }
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Ended != TerminalUntil || turns() != "2" {
-		t.Fatalf("the first run ends at its bound after the hang: %+v, %s turns taken\n%s", res, turns(), w.said())
+	cutOff := "did not finish within the time allowed (" + hangLimit.String() + ")"
+	if res.Ended != TerminalUntil || !strings.Contains(w.said(), cutOff) {
+		t.Fatalf("the first run ends at its bound after the hang: %+v\n%s", res, w.said())
 	}
 	w.onSleep = nil
+	// The hang is over: the next launch answers.
+	t.Setenv(terminalSlowStartEnv, "")
 	o = w.bounded(t, 30*24*time.Hour)
 	o.Runners.Timeout, o.Drain.JudgeTimeout = ordinaryLaunchLimit, ordinaryLaunchLimit
 	o.Runners.Transcripts, o.Drain.Transcripts, o.BeforeStage = limits, limits, seeWorktree
@@ -1081,7 +1075,8 @@ func poisonRun(t *testing.T, turn string, n int, probe func(*int) func(context.C
 const ordinaryLaunchLimit = 5 * time.Minute
 
 // hangLimit is the limit on a launch that hangs: only it can end one, so its length
-// races nothing.
+// races nothing. No test may need the stand-in to have got anywhere when it is cut:
+// a machine can take longer than this to start it.
 const hangLimit = 200 * time.Millisecond
 
 // silentRun drives one lane whose every implementer hangs, under a bound, so the one

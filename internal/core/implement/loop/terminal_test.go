@@ -32,7 +32,11 @@ const (
 	terminalScriptEnv = "ABCD_LOOP_FAKE_SCRIPT"
 	terminalResetEnv  = "ABCD_LOOP_FAKE_RESET"
 	terminalTamperEnv = "ABCD_LOOP_FAKE_TAMPER"
-	thirdIssue        = "iss-2609230000000003"
+	// terminalSlowStartEnv holds the stand-in that long, as any role but the judge,
+	// before it takes its line of the script: a slow start a test controls, without
+	// loading the machine.
+	terminalSlowStartEnv = "ABCD_LOOP_FAKE_SLOW_START"
+	thirdIssue           = "iss-2609230000000003"
 	// terminalRoutes is every role a lane starts, on the claude runner.
 	terminalRoutes = `{"roles":{"drain-judge":{"runner":"claude"},"implementer":{"runner":"claude"}},"runner":{"claude":{}}}`
 )
@@ -44,6 +48,9 @@ const (
 // limited meets the account's rate limit; dies is killed in its call; yes is a judge answering that the issue needs a
 // decision.
 func terminalFakeTurn(role string) string {
+	if d, err := time.ParseDuration(os.Getenv(terminalSlowStartEnv)); err == nil && !strings.HasPrefix(role, RoleDrainJudge) {
+		time.Sleep(d)
+	}
 	path := os.Getenv(terminalScriptEnv)
 	raw, _ := os.ReadFile(path)
 	lines := strings.Fields(string(raw))
