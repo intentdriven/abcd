@@ -475,7 +475,9 @@ rather than skipped:
   fails nothing else; such an entry is written to by nothing, and what the person
   takes out by hand is named. `abcd ahoy connect` writes the figures, and sets a
   new provider up over an entry of its name only once the person has seen it and
-  agreed. They are kept and no call is held to one yet.
+  agreed. They are kept. The one call the code holds to them is a build's
+  connected review ([`34-build.md`](../04-surfaces/34-build.md)), and no provider
+  is admitted for one yet, so no call made today is held to one.
 
 - **A provider block sits on the machine alone.** It names the address a key is
   sent to, so a repository's `.abcd/config.json` declaring `oracle.api` is

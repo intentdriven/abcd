@@ -1043,14 +1043,30 @@ assembly and screening the hand-run provider review runs
 ([`38-land.md`](38-land.md)), with the role's definition, the lane's brief and
 reports, and files sent in part where the whole is over the limit; the diff is
 never cut. The reply is written to disk, signed, as it arrives and before the
-run's lock is asked for, so a busy lock or a stopped step loses nothing and a
-later step files it without asking again.
+run's lock or the spending ledger's is asked for, so a busy lock or a stopped
+step loses nothing and a later step files it without asking again.
+
+**What a request may cost.** Before a request leaves, the step sets the most it
+can cost aside on the spending ledger under `~/.abcd.noindex/spend/`: the text
+as sent, a token a byte, and the output limit the request states, at the model's
+price in the table built into abcd, under the key the provider's block names.
+The sum is held against the block's `spending` figures
+([`03-configuration.md`](../05-internals/03-configuration.md)), and a block that
+holds a key, or a `vertex` block, needs a weekly one. With no weekly figure, a
+sum over what a figure leaves, no current price for the model or a ledger that
+cannot be read, nothing is sent and the place waits. A block with no key and no
+figure has nothing set aside. The sum is settled as the call ends: at the
+answer's own counts where it arrived whole and names the model asked; at
+nothing where the call was refused before any request, its name lookup or
+connection failed, or a whole 4xx or 5xx reply reported no usage; and otherwise
+whole. A step cut short leaves the ledger to settle it. The run record says what
+was charged. No provider is admitted, so no call made today sets anything aside.
 
 The place stands at one of five statuses, and the step's result names it:
 
 | Status | Meaning | How it moves on |
 |---|---|---|
-| `waiting` | Nothing was sent, and the reason says what is in the way: a check that cannot run, a provider not configured or not listing the model, a key that cannot be read, a server not reached, a setting that does not say which of two places. | A later step sends once that is gone. |
+| `waiting` | Nothing was sent, and the reason says what is in the way: a check that cannot run, a provider not configured or not listing the model, a key that cannot be read, a server not reached, a spending figure or a price that does not let the request's cost be set aside, a setting that does not say which of two places. | A later step sends once that is gone. Where the try was charged though nothing was sent, every further step sends again, and is charged again until that is gone. |
 | `sent` | The request is out with no answer recorded. | A later step files a kept reply; with none after 35 minutes it is held. |
 | `held` | The request went out and brought back no usable review (a failed or cut answer, no verdict, another head, another or an unreported model), or the cause lies in the change: a file that cannot travel as text, a change too large even in parts, a model that counts as having written it. | No ordinary step sends it, and a changed setting does not move it. The person's discard of the lane ends it. |
 | `filed` | The verdict is recorded on the place's ordinary return, at its class. | The round goes on as any. |
@@ -1068,11 +1084,11 @@ wait.
 The run record carries a line when the place comes to wait, is given back, is
 held or is filed, naming the provider and model, and when a file standing at its
 path is set aside, naming the file and where it was put. The line of a filing,
-and of the hold of an answer that was
-no review, also names the model reported, the tokens, the spans masked and
-where and the files sent in part; a filing's line, and every hold of a request
-that went out, says the reviewer saw only what it was sent. The filed return
-carries the same facts above the model's answer, and the verdict's route names
+and of the hold of an answer that was no review, also names the model reported,
+the tokens, the spans masked and where, the files sent in part and what was
+charged; a filing's line, and every hold of a request that went out, says the
+reviewer saw only what it was sent. The filed return carries the same facts, the
+charge apart, above the model's answer, and the verdict's route names
 `connected` with the model reported.
 
 **The lost connection** (iss-2610080620372731). The step verb reads the shared

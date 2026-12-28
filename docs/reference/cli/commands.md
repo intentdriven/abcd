@@ -5281,7 +5281,10 @@ waiting, with nothing sent, so that a later step sends once the cause is gone; s
 no answer recorded; held, after a request that brought back no usable review or for a
 cause in the change, which no ordinary step sends again (--discard ends the lane); or
 host, where a rule keeps the change from being sent or the setting does not name the
-place, and the next step hands it to the host's reviewer.
+place, and the next step hands it to the host's reviewer. Before a request leaves, the
+most it can cost is set aside on the spending ledger, against the block's spending
+figures, and settled as the call ends. A try that waits may still be charged; its why says
+so, and every further step then sends again and is charged again until the cause is gone.
 
 The run's window clock: once the run's working window has elapsed, the call starts
 nothing, writes next_eligible_at (now plus the run's pause) and exits 0 naming it; an

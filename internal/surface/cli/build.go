@@ -1405,7 +1405,10 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"no answer recorded; held, after a request that brought back no usable review or for a\n" +
 			"cause in the change, which no ordinary step sends again (--discard ends the lane); or\n" +
 			"host, where a rule keeps the change from being sent or the setting does not name the\n" +
-			"place, and the next step hands it to the host's reviewer.\n\n" +
+			"place, and the next step hands it to the host's reviewer. Before a request leaves, the\n" +
+			"most it can cost is set aside on the spending ledger, against the block's spending\n" +
+			"figures, and settled as the call ends. A try that waits may still be charged; its why says\n" +
+			"so, and every further step then sends again and is charged again until the cause is gone.\n\n" +
 			"The run's window clock: once the run's working window has elapsed, the call starts\n" +
 			"nothing, writes next_eligible_at (now plus the run's pause) and exits 0 naming it; an\n" +
 			"agent already started may still hand back its receipt. Before next_eligible_at the call\n" +

@@ -564,13 +564,21 @@ is refused, and a file standing at its path is set aside unread. Where the
 setting is in use, `step` marks the place as that reviewer falls due, refusing a
 place the role does not run or none named of two, and sends at most one request
 in a call. The result's `connected` carries the `role`, `reviewer`, `provider`,
-`model`, `status`, and the `why` or the `verdict`:
+`model`, `status`, and the `why` or the `verdict`. Before a request leaves,
+`step` sets the most it can cost aside on the spending ledger, against the
+block's `spending` figures, and settles that as the call ends; a block that
+holds a key, or a `vertex` block, needs a weekly figure, and the run record says
+what was charged. No provider is admitted, so no call made today sets anything
+aside.
 
 - `filed`: the verdict is recorded.
 - `waiting`: nothing was sent, and `why` says what is in the way, such as a check
   that cannot run, a provider that is not configured or does not list the model,
-  a key that cannot be read or a server that was not reached. A later `step`
-  sends it once that is gone.
+  a key that cannot be read, a server that was not reached, or a spending figure
+  or a price that does not let the request's cost be set aside. A later `step`
+  sends it once that is gone. Where the try was charged though nothing was sent,
+  `why` says so, and every further `step` sends it again and is charged again
+  until that is gone; tell the user before you step again.
 - `sent`: the request is out with no answer recorded. One still so after 35
   minutes is held.
 - `held`: a request went out and brought back no usable review, or the cause
