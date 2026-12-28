@@ -18,9 +18,9 @@ import (
 // (itd-2611141610201875, spc-2611251808377435 step 1): only the queue's own
 // removal, only one later than the loop's own last arming of the pushed head
 // and than the removal it last armed again for, at most maxRearms times at one
-// head, and only past the fence and the merge gate. Past the bound the lane is
-// handed back naming the failed check, the command that re-runs it and the
-// command that arms it again.
+// head, and only past the fence and the merge gate. Past the bound the step
+// refuses for a person, naming the failed check, the command that re-runs it and
+// the command that arms it again.
 
 // rearmArmedAt is when the fixture's landing armed its pull request: before
 // the queue's removal of #1011 as the forge recorded it.
@@ -190,7 +190,7 @@ func TestTheRemovalsReasonChangesNothing(t *testing.T) {
 	}
 }
 
-func TestAFourthRemovalAtOneHeadIsHandedBackAfterThreeArmings(t *testing.T) {
+func TestAFourthRemovalAtOneHeadIsRefusedAfterThreeArmings(t *testing.T) {
 	f, pushed := rearmFixture(t)
 	before := f.ghLog(t)
 	at := rearmArmedAt
@@ -214,7 +214,7 @@ func TestAFourthRemovalAtOneHeadIsHandedBackAfterThreeArmings(t *testing.T) {
 		t.Fatalf("the count stays at the bound: %+v", ld)
 	}
 	if !strings.Contains(r.Reason, "armed it again 3 times at this head") {
-		t.Fatalf("the hand-back says the loop armed it again three times: %s", r.Reason)
+		t.Fatalf("the refusal says the loop armed it again three times: %s", r.Reason)
 	}
 	check := strings.Index(r.Remedy, "check (ubuntu-latest)")
 	rerun := strings.Index(r.Remedy, "`gh run rerun 4242 --failed`")
@@ -555,9 +555,9 @@ func (f *landFixture) losesTheNetworkAtTheArming(t *testing.T) {
 	}
 }
 
-// The hand-back names a run id only where it is 1 to 20 digits, and where the
+// The refusal names a run id only where it is 1 to 20 digits, and where the
 // forge names no failed run it says so and gives the arming command alone.
-func TestTheHandBacksReRunIsNamedOnlyByADigitRunID(t *testing.T) {
+func TestTheRefusalsReRunIsNamedOnlyByADigitRunID(t *testing.T) {
 	for name, c := range map[string]struct {
 		id   any
 		want string
@@ -619,7 +619,7 @@ func TestAFailedChecksNameCannotReadAsACommand(t *testing.T) {
 	r := f.wantDroppedUnarmed(t, rearmArmedAt.Add(40*time.Minute))
 	for _, text := range []string{r.Reason, r.Remedy} {
 		if strings.ContainsAny(text, "\n\r\u2028") || strings.Contains(text, "`gh pr merge 7 --admin`") || strings.Contains(text, "`rm") {
-			t.Fatalf("the check's name reaches the hand-back as it is: %q", text)
+			t.Fatalf("the check's name reaches the refusal as it is: %q", text)
 		}
 	}
 	if !strings.Contains(r.Reason, `: "x' then 'gh pr merge 7 --admin'?'rm -rf ~'?y (failure)"`) {
@@ -714,7 +714,7 @@ func TestAPersonsWithdrawalAfterAnUnseenRemovalStands(t *testing.T) {
 			f.queueAnswer(t, stubQueue{head: pushed, status: "BLOCKED", removal: removal(removedAt, "failed_checks", mergeQueueBot), armings: events})
 			r := f.wantDroppedUnarmed(t, removedAt.Add(20*time.Minute))
 			if !strings.Contains(r.Reason, "armed or its arming withdrawn on the forge since the queue removed it") {
-				t.Fatalf("the hand-back says a person's arming or withdrawal stands: %s", r.Reason)
+				t.Fatalf("the refusal says a person's arming or withdrawal stands: %s", r.Reason)
 			}
 		})
 	}
@@ -787,17 +787,17 @@ func TestAToggleArmsByTheMethodTheGateReadsAtTheTip(t *testing.T) {
 	}
 }
 
-// TestAHandBackQuotesTheArmingByTheMethodTheGateReadsAtTheTip: past the bound
-// the hand-back quotes the command that arms the pull request again by the
+// TestARefusalQuotesTheArmingByTheMethodTheGateReadsAtTheTip: past the bound
+// the refusal quotes the command that arms the pull request again by the
 // method the loop itself arms by, the merge gate's at the default branch's
 // tip, never the lane's base's.
-func TestAHandBackQuotesTheArmingByTheMethodTheGateReadsAtTheTip(t *testing.T) {
+func TestARefusalQuotesTheArmingByTheMethodTheGateReadsAtTheTip(t *testing.T) {
 	f, pushed := rearmFixture(t)
 	f.mirrorAtTip(t, "SQUASH")
 	f.setLanding(t, func(ld *Landing) { ld.Rearms = maxRearms })
 	f.removedBy(t, pushed, removal(rearmArmedAt.Add(30*time.Minute), "failed_checks", mergeQueueBot))
 	r := f.wantDroppedUnarmed(t, rearmArmedAt.Add(40*time.Minute))
 	if !strings.Contains(r.Remedy, "`gh pr merge 7 --auto --squash --match-head-commit="+pushed+"`") || strings.Contains(r.Remedy, "--auto --merge") {
-		t.Fatalf("the hand-back quotes the arming by the tip's method: %s", r.Remedy)
+		t.Fatalf("the refusal quotes the arming by the tip's method: %s", r.Remedy)
 	}
 }

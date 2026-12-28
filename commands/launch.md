@@ -520,9 +520,11 @@ These failures are worth recognising, because each looks like something else.
   the commit the workflow derived from the receipts directory. On the
   `auto-release` path the gate runs before the tag, so nothing was tagged and the
   version is still free: land a follow-up pull request carrying the missing or
-  corrected receipts, and its merge retries. A hand-pushed tag exists before the
-  gate runs, so there the version is consumed. Step 2 exists to catch this
-  before the merge — run it.
+  corrected receipts, and its merge retries. A tag pushed by hand releases
+  nothing: its own run stops at the `pushed-tag` job, and `verify` is skipped.
+  The tag stands all the same, and `auto-release` never moves it: it releases
+  from the tagged commit or not at all, so where that commit fails this gate the
+  version is consumed. Step 2 exists to catch this before the merge — run it.
 - **`verify` fails on `Plugin archive reproduces the committed pin`.** The
   catalog names neither the previous release's archive of this repository (the
   release CHANGELOG.md dates before this one) nor exactly the archive this
@@ -534,9 +536,11 @@ These failures are worth recognising, because each looks like something else.
   is still free. Land a follow-up pull request that fixes `main`: put
   `.claude-plugin/marketplace.json` back to the previous release's entry, or
   correct `repository`. Its merge re-runs `auto-release`, which tags once the
-  proof passes. A hand-pushed tag exists before `verify` runs, so there the
-  version is consumed. Catch it before the merge instead: in a source checkout
-  of the release branch,
+  proof passes. A tag pushed by hand starts no proof (`pushed-tag` refuses its
+  run and `verify` is skipped), and `auto-release` releases only from the tagged
+  commit, so where that commit fails the proof the version is consumed: cut the
+  next one. Catch it before the merge instead: in a source checkout of the
+  release branch,
   `go run ./cmd/abcd launch archive --out "$(mktemp -d)" --tag vX.Y.Z --verify --repository <owner/name>`,
   naming the repository the tag will be pushed to, exits 0 when the release
   will pass. Without `--repository` a pin whose address names another
