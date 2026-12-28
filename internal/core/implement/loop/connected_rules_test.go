@@ -38,11 +38,19 @@ func writeUnder(t *testing.T, root string, files map[string]string) {
 // reviewer.
 func newChangedRun(t *testing.T, before, change map[string]string) *connectedRun {
 	t.Helper()
+	return newChangedRunOver(t, before, nil, change)
+}
+
+// newChangedRunOver is newChangedRun with the checkout holding over, not
+// committed, before the run starts.
+func newChangedRunOver(t *testing.T, before, over, change map[string]string) *connectedRun {
+	t.Helper()
 	repo := briefRepo(t, agentsMarked)
 	if len(before) > 0 {
 		writeUnder(t, repo.Root(), before)
 		repo.Commit("what stood before")
 	}
+	writeUnder(t, repo.Root(), over)
 	in := newConnectedStandIn(t)
 	connectedHomeConfig(t, `["top"]`, in.srv.URL)
 	home := testHome(t)
@@ -222,6 +230,12 @@ func TestAHostSettingThatIsNotTheRepositorysSends(t *testing.T) {
 		"the person's own file": func(t *testing.T, c *connectedRun) {
 			machineConfig(t, `{"review":{"reviewers":["top"]},"oracle":{"review":"host","api":{"work-gemini":{"api":"vertex","base_url":"`+
 				c.in.srv.URL+`/v1/projects/my-proj/locations/global","key":"work-gemini","models":["gemini-2.5-flash"]}}}}`)
+		},
+		"the repository's rp route": func(t *testing.T, c *connectedRun) {
+			connectedRepoConfig(t, c, `{"oracle":{"review":"rp"}}`)
+		},
+		"the repository's runner for the role": func(t *testing.T, c *connectedRun) {
+			connectedRepoConfig(t, c, `{"roles":{"ruthless-reviewer":{"runner":"claude"}}}`)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
