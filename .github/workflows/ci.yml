@@ -277,7 +277,9 @@ jobs:
     # does not judge speed (dcn-2611062201286033, which withdrew the rule that a
     # second cancellation stops a pull request). A run nearing it is reported by the
     # warning step below and answered by speed work, a queue entry dropped with no
-    # failing test is re-armed until it lands, and a real failure gets fixed.
+    # failing test is re-armed until it lands, and a real failure gets fixed. One
+    # dropped because a times step names a package is the exception: it is not
+    # re-armed, though no test failed (dcn-2612281846047411).
     #
     # It sits just under the merge queue's check response timeout (120 minutes
     # since the person raised it from 90 on 2026-12-06, recorded in
@@ -631,9 +633,13 @@ jobs:
       # pull request runs no race test, so the merge queue's run is where this
       # stops a change. It comes after the record gates, so that its failure
       # skips none of them, and runs however the steps before it ended: where the
-      # race step did not pass, it says so and compares nothing. It reads two
-      # files, with no network and no token. TestEachRaceJobComparesItsTimes
-      # holds it.
+      # race step did not pass, it says so and compares nothing, so it judges a
+      # whole passed race step only. An entry that leaves the queue because this
+      # names a package is not re-armed: the slowing is repaired, or the
+      # package's line raised in the same change with its reason
+      # (dcn-2612281846047411, which narrows dcn-2611062201286033 in that one
+      # point). It reads two files, with no network and no token.
+      # TestEachRaceJobComparesItsTimes holds it.
       - name: Race times against the reference
         if: always()
         env:

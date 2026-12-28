@@ -20,7 +20,10 @@
 // fewer, as ubuntu-loop-race with its one package, is compared as measured. A
 // package is too slow when it is then more than factor times its reference and
 // more than moreSeconds above it. The reference never follows a run, so changes
-// that each add less than that fail once the total passes it.
+// that each add less than that fail once the total passes it. A merge-queue
+// entry that leaves on a finding is not re-armed: the slowing is repaired, or
+// the package's line raised in the same change with its reason
+// (dcn-2612281846047411).
 //
 // It reads two files and writes to standard output: no network, no token. It is
 // developer tooling, never part of a release.
@@ -264,6 +267,7 @@ func compare(w io.Writer, job, refPath, this string, ref map[string]figure, last
 	}
 	if findings > 0 {
 		fmt.Fprintf(w, "race times, job %s: %d finding(s) against %s (%s)\n", job, findings, refPath, how)
+		fmt.Fprintln(w, "A merge-queue entry that leaves on these is not re-armed: repair the slowing, or change the package's line in the same change, with its reason (dcn-2612281846047411).")
 		return 1
 	}
 	fmt.Fprintf(w, "race times, job %s: compared %d packages with %s (%s); none is too slow\n", job, len(measured), refPath, how)

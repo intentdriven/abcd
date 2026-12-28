@@ -1648,7 +1648,9 @@ entry then hold each package's time to a committed reference,
 `.github/race-times.txt`: a package both more than three times and more than 300
 seconds slower than its line, once the runner's speed is divided out, or on one
 side alone, fails the job, and so the entry. The reference follows no run, so a
-change that means to slow a package raises its line in its own diff. A working tree that differs from HEAD runs in the worktree reusing
+change that means to slow a package raises its line in its own diff, with its
+reason, and an entry that leaves the queue on such a finding is not re-armed
+(dcn-2612281846047411). A working tree that differs from HEAD runs in the worktree reusing
 nothing, since its edits are what to test, and so does a directory refused or a list
 unread. `make preflight PREFLIGHT_FRESH=1` reuses nothing, for a person who wants that:
 the full rule whatever the change, a records-only one included, with `tests cut` on

@@ -233,6 +233,26 @@ func TestAPackageMissingOnEitherSideIsNamed(t *testing.T) {
 	wantSays(t, out, code, 1, "internal/core/lint", "holds no figure", `"`+suiteJob+` internal/core/lint 529.253"`, "after line 18")
 }
 
+// An entry that leaves the queue on a finding is not armed again, unlike one
+// dropped with no failing test (dcn-2612281846047411), so a finding of either
+// kind says so where it is read; a passing run has no such line to print.
+func TestAFindingSaysTheEntryIsNotReArmed(t *testing.T) {
+	const says = "not re-armed"
+	for name, measured := range map[string]secs{
+		"too slow": slowing,
+		"missing":  without(before, "internal/core/lint"),
+	} {
+		out, code := against(t, before, measured)
+		wantSays(t, out, code, 1, says, "with its reason", "dcn-2612281846047411")
+		if t.Failed() {
+			t.Fatalf("on the %s case", name)
+		}
+	}
+	if out, _ := against(t, before, before); strings.Contains(out, says) {
+		t.Errorf("a passing run says %q:\n%s", says, out)
+	}
+}
+
 // A package too slow is still reported when another is missing.
 func TestEveryFindingIsReported(t *testing.T) {
 	out, code := against(t, before, without(slowing, "internal/core/lint"))

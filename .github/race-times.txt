@@ -13,8 +13,10 @@
 # internal/core/checklist's is still many times what it took before it slowed.
 #
 # They do not follow later runs. A change that means to make a package slower
-# raises its line here, one that adds a package with tests under internal/ adds
-# its line, and one that removes a package removes its line, each in its own diff.
+# raises its line here, with its reason, one that adds a package with tests under
+# internal/ adds its line, and one that removes a package removes its line, each
+# in its own diff. A merge-queue entry that leaves on a finding of this check is
+# not re-armed (dcn-2612281846047411).
 ubuntu-suite internal/abcdhome 71.266
 ubuntu-suite internal/abcdrepo 1.019
 ubuntu-suite internal/actionsexpr 1.021
