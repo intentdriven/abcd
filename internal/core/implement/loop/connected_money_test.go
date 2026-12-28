@@ -605,6 +605,70 @@ func TestAFigureOnABlockWithNoKeyIsNotPassedOver(t *testing.T) {
 	}
 }
 
+// TestAStepStoppedWhileItWaitsForALockSendsNothing: the run's lock and the
+// ledger's are both waited for after the screening last looked at the context. A
+// step stopped while it waits for either begins nothing: the sum is given back,
+// the place waits, and a later step sends.
+func TestAStepStoppedWhileItWaitsForALockSendsNothing(t *testing.T) {
+	// stopUnder stops the step while it waits for a lock, then lets the lock go.
+	stopUnder := func(release func(), stop context.CancelFunc) {
+		time.AfterFunc(500*time.Millisecond, func() { stop(); release() })
+	}
+	for name, hold := range map[string]func(c *connectedRun, stop context.CancelFunc){
+		"the run's lock": func(c *connectedRun, stop context.CancelFunc) {
+			connectedAfterSetAside = func() { stopUnder(holdRunLock(c.t, c.repo.Root()), stop) }
+		},
+		// The mark reads the time under the run's lock, once the sum is set
+		// aside, and the lock asked for next is the ledger's.
+		"the ledger's lock": func(c *connectedRun, stop context.CancelFunc) {
+			aside, was := false, c.o
+			connectedAfterSetAside = func() { aside = true }
+			c.o.Now = func() time.Time {
+				if aside {
+					aside = false
+					stopUnder(holdLock(c.t, filepath.Join(abcdhome.Path(c.home), "spend", ".lock")), stop)
+				}
+				return was.now()
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newConnectedRun(t, `["top"]`, "code", "")
+			res, err := advance(c.repo.Root(), c.id, DefaultStages(), c.o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			old := connectedAfterSetAside
+			t.Cleanup(func() { connectedAfterSetAside = old })
+			hold(c, cancel)
+			if _, err := connectedReview(ctx, c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route); err != nil {
+				t.Fatal(err)
+			}
+			connectedAfterSetAside = old
+			if ctx.Err() == nil {
+				t.Fatal("the step was not stopped")
+			}
+			p := c.place(RoleRuthless, 0).Connected
+			if p.Status != ConnectedWaiting || p.SentAt != nil || p.ReplyKey != "" || !strings.Contains(p.Why, "stopped") {
+				t.Fatalf("connected = %+v", p)
+			}
+			lines := c.ledger()
+			if micro, open := charged(lines); micro != 0 || open != 0 {
+				t.Fatalf("ledger = %+v, want nothing", lines)
+			}
+			if n := len(c.in.requests()); n != 0 {
+				t.Fatalf("requests = %d", n)
+			}
+			c.step()
+			if n := len(c.in.requests()); n != 1 {
+				t.Fatalf("a later step: requests = %d", n)
+			}
+		})
+	}
+}
+
 // TestAStepCutShortLeavesNoSumForEver: killed before the request leaves, the
 // ledger charges nothing once the process is gone; killed after, the whole sum;
 // killed after the sum was settled, it is charged once.

@@ -554,9 +554,23 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		sum.release()
 		return nil, err
 	}
-	if err := sum.leaving(); err != nil {
+	// The locks of the ledger and of the run have been waited for since the
+	// screening last looked at the context. A step stopped in that time begins
+	// nothing: the sum is not marked as released, or is given back though it
+	// was while the mark waited, and the place waits.
+	err = p.ctx.Err()
+	if err == nil {
+		if err = sum.leaving(); err == nil {
+			err = p.ctx.Err()
+		}
+	}
+	if err != nil {
 		sum.release()
-		return p.settle(out, ConnectedSent, ConnectedWaiting, p.reason(err.Error()))
+		why := err.Error()
+		if p.ctx.Err() != nil {
+			why = "the step was stopped before the request was sent"
+		}
+		return p.settle(out, ConnectedSent, ConnectedWaiting, p.reason(why))
 	}
 	p.called = true
 	reply, sendErr := screened.Send(p.ctx, landreview.Dispatch{Config: api,
