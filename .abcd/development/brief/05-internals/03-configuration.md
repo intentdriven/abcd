@@ -1643,7 +1643,17 @@ the clock or the network. What reruns on every check is what is declared or foun
 The hosted run is the backstop: every hosted test step, the eval lanes' included,
 passes `-count=1`. The unit and race tests run on every merge-queue entry, on the
 result that lands, and in each release cut's gates; a pull request runs the eval
-lanes and no unit or race test. A working tree that differs from HEAD runs in the worktree reusing
+lanes and no unit or race test. The two Linux jobs that run the race tests on an
+entry then hold each package's time to a committed reference,
+`.github/race-times.txt`: a package both more than three times and more than 300
+seconds slower than its line, once the runner's speed is divided out, or on one
+side alone, fails the job, and so the entry. The reference follows no run, so a
+change that means to slow a package raises its line in its own diff, with its
+reason. A person or a session does not re-arm an entry that leaves the queue on
+such a finding, or over a reference or log the comparison cannot read: it is
+repaired. The build loop and drain still arm it again, at most three times at
+one head, as itd-2611141610201875 says (dcn-2612281846047411). A working tree
+that differs from HEAD runs in the worktree reusing
 nothing, since its edits are what to test, and so does a directory refused or a list
 unread. `make preflight PREFLIGHT_FRESH=1` reuses nothing, for a person who wants that:
 the full rule whatever the change, a records-only one included, with `tests cut` on
@@ -2855,7 +2865,7 @@ A Go binary plus the markdown plugin surface that shells to it:
 ```
 abcd/
 ├── .claude-plugin/                     # plugin.json + marketplace.json
-├── cmd/                                # the shipped entrypoint plus sixteen build-time binaries
+├── cmd/                                # the shipped entrypoint plus eighteen build-time binaries
 │   ├── abcd/main.go                    #   entrypoint — wires the CLI front door to the core
 │   ├── merge-check/                    #   refuses, first in `make preflight`, a branch that no longer merges with origin's default branch
 │   ├── record-lint/                    #   the record gate `make preflight` runs (06-lint.md)
@@ -2868,12 +2878,14 @@ abcd/
 │   ├── test-parallelism/               #   prints the go test -p `make preflight`'s test stages take
 │   ├── precheck-audits/                #   runs `make precheck`'s test lines at the narrow load gate, and `make preflight`'s early audits beside its wait
 │   ├── check-tests/                    #   runs `make preflight`'s test stages from the check directory, replaying what the test cache holds
+│   ├── write-proof/                    #   the preflight's proof that its run cannot write the person's listed settings and folders
 │   ├── ci-watchdog/                    #   the shell CI's test jobs run go test under, stopping a hang with its dumps before the job's cap
 │   ├── ci-shard/                       #   prints the packages one shard of CI's macOS suite tests, computed from `go list`, and with -part the part of internal/core/implement/loop's tests a shard of it runs
+│   ├── ci-race-times/                  #   holds each package's time in CI's two Linux race steps to .github/race-times.txt and fails a much slower one
 │   ├── refusal-codes-sync/             #   writes the committed refusal-code ledger, .abcd/development/release/refusal-codes.json, from internal/core/refusal
 │   ├── reuse-measure/                  #   sets the last landings' preflight reuse and check time against a baseline (itd-2611011325421304)
 │   └── record-slug-rename/             #   one-off: renames records over the repository's slug cap (iss-2610100626320367)
-│                                       #   The sixteen are developer tooling, not user surface: they run
+│                                       #   The eighteen are developer tooling, not user surface: they run
 │                                       #   from the Makefile, `go generate`, CI or by hand, and ship in no release
 ├── internal/
 │   ├── core/                           # transport-agnostic core, one package per capability
