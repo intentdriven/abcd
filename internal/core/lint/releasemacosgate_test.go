@@ -961,12 +961,12 @@ func TestMacOSGateStopsTheReleaseAndSaysWhich(t *testing.T) {
 	}
 }
 
-// TestNoWorkflowWidensCacheWrites: a nightly run's result may stand in for a
+// TestWorkflowsKeepTheForgesCacheWriteRules: a nightly run's result may stand in for a
 // release shard although it restored the Go build cache, because only a run on
 // the default branch, started by a trusted event, writes the cache such a run
 // restores. A cache-mode declaration is how a workflow lifts that (GitHub,
 // "Cache access for low-trust workflow triggers").
-func TestNoWorkflowWidensCacheWrites(t *testing.T) {
+func TestWorkflowsKeepTheForgesCacheWriteRules(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	paths, err := filepath.Glob(filepath.Join(root, ".github", "workflows", "*.yml"))
 	if err != nil || len(paths) == 0 {

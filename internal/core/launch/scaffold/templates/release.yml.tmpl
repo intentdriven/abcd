@@ -498,7 +498,7 @@ jobs:
   # merge queue tests on Linux, so nothing else tests this commit on macOS before it
   # ships. A passed suite of exactly the same commit, from a nightly or dispatched
   # ci.yml run on the default branch, stands in only for a shard that could not run
-  # (dcn of iss-2612170911516772, which supersedes dcn-2611042202509334's "whatever
+  # (dcn-2612282203107814, which supersedes dcn-2611042202509334's "whatever
   # the nightly said"). macos-stand-in asks before the shards, so a shard another run
   # stands in for takes no macOS runner; macos-gate asks again and decides. Both
   # build cmd/ci-macos-standin from the released commit and hold actions: read and

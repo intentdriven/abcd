@@ -157,7 +157,7 @@ run's do. Only a run on the default branch, started by a trusted event, writes t
 cache that such a run restores
 ([GitHub: restrictions for accessing a cache](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)),
 and no workflow here declares `cache-mode`
-(`TestNoWorkflowWidensCacheWrites`). What stays exposed is code already on the
+(`TestWorkflowsKeepTheForgesCacheWriteRules`). What stays exposed is code already on the
 default branch, a pinned action or a dependency included, writing a cache that
 changes what a later nightly run tests. The released binaries are built without
 one.
