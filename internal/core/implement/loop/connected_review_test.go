@@ -48,6 +48,8 @@ type connectedStandIn struct {
 	model, finish string
 	body          func(head string) string
 	fail          func(w http.ResponseWriter)
+	// noUsage leaves the token counts out of the answer.
+	noUsage bool
 }
 
 var headUnderReview = regexp.MustCompile("which is `([0-9a-f]{40})`")
@@ -83,6 +85,9 @@ func newConnectedStandIn(t *testing.T) *connectedStandIn {
 		if s.model != "" {
 			answer["modelVersion"] = s.model
 		}
+		if s.noUsage {
+			delete(answer, "usageMetadata")
+		}
 		ev, _ := json.Marshal(answer)
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = io.WriteString(w, "data: "+string(ev)+"\r\n\r\n")
@@ -110,15 +115,12 @@ type connectedRun struct {
 }
 
 // connectedHomeConfig writes the test home's configuration: the review set
-// reviewers ("" leaves the package's pair) and a Vertex block at base.
+// reviewers ("" leaves the package's pair), a Vertex block at base and a weekly
+// figure, with its calls priced from made-up prices.
 func connectedHomeConfig(t *testing.T, reviewers, base string) {
 	t.Helper()
-	review := ""
-	if reviewers != "" {
-		review = `"review":{"reviewers":` + reviewers + `},`
-	}
-	machineConfig(t, `{`+review+`"oracle":{"api":{"work-gemini":{"api":"vertex","base_url":"`+base+
-		`/v1/projects/my-proj/locations/global","key":"work-gemini","models":["gemini-2.5-flash","gemini-2.5-pro"]}}}}`)
+	madeUpPrices(t, 1)
+	connectedMoneyConfig(t, reviewers, base, connectedKeyMember, connectedSpending)
 }
 
 func storeConnectedKey(t *testing.T, home string) {
@@ -847,21 +849,22 @@ func TestAConnectedPlaceIsStateVersion37(t *testing.T) {
 // TestTheOutputLimitNeverPassesTheModelsLargest: the request asks for 65536,
 // or the model's largest listed output where that is less.
 func TestTheOutputLimitNeverPassesTheModelsLargest(t *testing.T) {
+	if got := outputWithin(&spendlimit.RateTable{}, "another"); got != 65536 {
+		t.Errorf("a model the table leaves out is asked for %d", got)
+	}
 	for name, tc := range map[string]struct {
-		rate spendlimit.Rate
-		want int
+		listed int64
+		want   int
 	}{
-		"a model listed with less":     {spendlimit.Rate{Model: "gemini-2.5-flash", LargestOutput: 8192}, 8192},
-		"a model listed with more":     {spendlimit.Rate{Model: "gemini-2.5-flash", LargestOutput: 1 << 20}, 65536},
-		"a model the table leaves out": {spendlimit.Rate{Model: "another", LargestOutput: 8192}, 65536},
+		"a model listed with less": {8192, 8192},
+		"a model listed with more": {1 << 20, 65536},
 	} {
 		t.Run(name, func(t *testing.T) {
-			was := connectedRates
-			t.Cleanup(func() { connectedRates = was })
-			connectedRates = func() (*spendlimit.RateTable, error) {
-				return &spendlimit.RateTable{Rates: []spendlimit.Rate{tc.rate}}, nil
-			}
 			c := newConnectedRun(t, `["top"]`, "code", "")
+			table := madeUpPrices(t, 1)
+			for i := range table.Rates {
+				table.Rates[i].LargestOutput = tc.listed
+			}
 			c.step()
 			got := c.in.requests()
 			if len(got) != 1 {

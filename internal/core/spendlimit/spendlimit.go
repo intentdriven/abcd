@@ -47,8 +47,9 @@
 // The ledger's size follows time, not the number of calls: settled spend is
 // folded by the hours it was opened and settled in.
 //
-// Nothing here is wired into a route yet: no call is held to a limit, and the
-// screens say so.
+// One caller reserves here: a build's connected review
+// (internal/core/implement/loop), which is sent to no provider outside tests. So
+// no call a person makes is held to a limit, and the screens say so.
 package spendlimit
 
 import (

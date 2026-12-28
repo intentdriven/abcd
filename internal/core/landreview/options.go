@@ -112,6 +112,10 @@ func (s *Screened) MaskedIn() string { return s.res.maskedIn }
 // InPart is the touched files sent in part.
 func (s *Screened) InPart() []string { return s.res.InPart }
 
+// Bytes is the size of what Send sends: the instructions and the material, as
+// screened.
+func (s *Screened) Bytes() int { return len(s.res.instr) + len(s.res.clean) }
+
 // Dispatch is the call's part of a send.
 type Dispatch struct {
 	Config *oracle.APIConfig

@@ -33,7 +33,8 @@ import (
 )
 
 // connected_review.go gives one reviewer's place of a build to the person's
-// connected model (itd-2612241131523235, spc-2612281014127771 step 1).
+// connected model (itd-2612241131523235, spc-2612281014127771 step 1). What a
+// request costs is set aside before it leaves (connected_money.go).
 //
 // The validate stage marks the place as that reviewer falls due, with the run's
 // ordinary class walk and writer check behind it, and hands it to nobody: no
@@ -116,10 +117,9 @@ const (
 	// connectedOutputLimit is the output a review asks for, less where the
 	// model's largest listed output is less.
 	connectedOutputLimit = 65536
-	// connectedSentStale is past the longest one call lasts (the adapters'
-	// total limit, 30 minutes): a request marked as out for longer has no
-	// answer coming.
-	connectedSentStale = 35 * time.Minute
+	// connectedSentStale is past the longest one call lasts: a request marked as
+	// out for longer has no answer coming.
+	connectedSentStale = connectedLongest + 5*time.Minute
 	// connectedWhyBytes bounds the reason kept in the state and the record.
 	connectedWhyBytes = 600
 	// connectedReplyBytes bounds the kept reply: an answer over what a return
@@ -127,22 +127,20 @@ const (
 	connectedReplyBytes = 8 * 1024 * 1024
 )
 
-// connectedRates is the table a model's largest listed output is read from; a
-// test puts its own there.
-var connectedRates = spendlimit.ShippedRates
-
 // connectedLockPatience is how long a connected place's write goes on asking
 // for a run lock another invocation holds: a lock is held over a push or a
 // renewal at origin, far past one lock wait, and a request is paid for once. It
 // is a variable so a test can see the patience run out.
 var connectedLockPatience = 5 * time.Minute
 
-// connectedAfterCall stands between the call's return and the keeping of its
-// reply, connectedAfterKeep between the keeping and the judging; a test stops a
-// step there.
+// connectedAfterSetAside stands between the setting aside of a request's cost
+// and the marking of its place, connectedAfterCall between the call's return and
+// the settling of its cost, connectedAfterKeep between the keeping of its reply
+// and the judging; a test stops a step there.
 var (
-	connectedAfterCall = func() {}
-	connectedAfterKeep = func() {}
+	connectedAfterSetAside = func() {}
+	connectedAfterCall     = func() {}
+	connectedAfterKeep     = func() {}
 )
 
 // connectedReply is a reply as it is kept, without the key.
@@ -157,6 +155,8 @@ type connectedReply struct {
 	InPart   []string `json:"in_part,omitempty"`
 	Base     string   `json:"base"`
 	Head     string   `json:"head"`
+	// Charge is what the record says of the call's cost, as it was settled.
+	Charge string `json:"charge,omitempty"`
 }
 
 // connectedModels reports whether the validator's place is the connected
@@ -279,6 +279,7 @@ func ConnectedReview(ctx context.Context, repoRoot, runID string, res StepResult
 		if err != nil {
 			return res, err
 		}
+		res.Next = joinNext(append([]string{res.Next}, p.warned...)...)
 		if got == nil {
 			continue
 		}
@@ -380,10 +381,12 @@ type placeCall struct {
 	steps       Stages
 	o           Options
 	cr          ConnectedRoute
-	// called says a request was made; aside what filing set aside; key is the
-	// provider's key, to keep out of every message.
+	// called says a request was made; aside what filing set aside; warned what
+	// the spending ledger could not say; key is the provider's key, to keep out
+	// of every message.
 	called bool
 	aside  string
+	warned []string
 	key    string
 }
 
@@ -526,6 +529,13 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		return wait(p.reason("no key could be made to sign the reply with: " + err.Error()))
 	}
 	replyKey := hex.EncodeToString(public)
+	// The worst cost of the request is set aside before it leaves, and last of
+	// the waits, so nothing that holds or hands back the change holds money.
+	sum, err := p.setAside(provider, s.Model, screened.Bytes(), limit)
+	if err != nil {
+		return wait(p.reason(err.Error()))
+	}
+	connectedAfterSetAside()
 	marked, err := p.mark(ConnectedWaiting, func(c *ConnectedPlace) {
 		// The time is read here, under the lock, which may have been waited
 		// for: a later step counts connectedSentStale from it.
@@ -533,13 +543,21 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		c.Provider, c.Model, c.Status, c.Why, c.SentAt, c.ReplyKey = s.Provider, s.Model, ConnectedSent, "", &sentAt, replyKey
 	}, "")
 	if err != nil || !marked {
+		sum.release()
 		return nil, err
+	}
+	if err := sum.leaving(); err != nil {
+		sum.release()
+		return p.settle(out, ConnectedSent, ConnectedWaiting, p.reason(err.Error()))
 	}
 	p.called = true
 	reply, sendErr := screened.Send(p.ctx, landreview.Dispatch{Config: api,
 		Target: oracle.Target{Provider: s.Provider, Model: s.Model}, Creds: creds, FirstByteWait: s.Wait,
 		Settings: oracle.Settings{"max_tokens": json.RawMessage(strconv.FormatInt(limit, 10))}})
 	connectedAfterCall()
+	// The cost is settled before anything is done with the answer, so no later
+	// step has it to settle again.
+	charge := p.reason(sum.settle(reply, sendErr))
 	if sendErr != nil {
 		why := p.reason(sendErr.Error())
 		if !reply.Sent {
@@ -548,15 +566,16 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		if reply.Trace != "" {
 			why += "; the call is recorded at " + fsutil.RedactHome(reply.Trace)
 		}
-		return p.settle(out, ConnectedSent, ConnectedHeld, why)
+		return p.settle(out, ConnectedSent, ConnectedHeld, joinNext(why, charge))
 	}
 	kept := connectedReply{Answer: p.unkeyed(string(reply.Text)), Reported: p.unkeyed(reply.Record.ModelReported),
 		Unfinished: p.unkeyed(reply.Unfinished), Usage: reply.Record.Usage, Redacted: screened.Redacted(),
 		MaskedIn: screened.MaskedIn(), InPart: screened.InPart(),
-		Base: given.Base, Head: given.Head}
+		Base: given.Base, Head: given.Head, Charge: charge}
 	rel, data, err := p.writeReply(kept, replyKey, signer)
 	if err != nil {
-		return p.settle(out, ConnectedSent, ConnectedHeld, "the reply could not be kept, so it is not judged: "+p.reason(err.Error()))
+		return p.settle(out, ConnectedSent, ConnectedHeld,
+			joinNext("the reply could not be kept, so it is not judged: "+p.reason(err.Error()), charge))
 	}
 	mine, err := p.recordReply(rel, answerDigest(data))
 	if err != nil {
@@ -965,8 +984,8 @@ func (p *placeCall) answered(out *ConnectedResult, v ValidatorRun, reply connect
 		masked, maskedLine = ", by place: "+reply.MaskedIn, "Masked before sending, by place: "+reply.MaskedIn+"\n"
 	}
 	inPart := landing.InPartLine(reply.InPart)
-	facts := fmt.Sprintf("asked %s, reported %s; %s; %d spans masked%s; %s", out.Model, shown, tokens, reply.Redacted,
-		masked, strings.TrimSuffix(inPart, "\n"))
+	facts := joinNext(fmt.Sprintf("asked %s, reported %s; %s; %d spans masked%s", out.Model, shown, tokens, reply.Redacted, masked),
+		strings.TrimSuffix(inPart, "\n"), reply.Charge)
 	body := fmt.Sprintf("Reviewed head: %s\n\n%s %s\nReviewer: connected provider %s\nModel asked: %s\nModel reported: %s\nTokens: %s\n"+
 		"Range: %s..%s\nRedacted spans: %d\n%s%sThe reviewer saw only what it was sent.\n\n%s\n",
 		reply.Head, ReviewerModelPrefix, shown, out.Provider, out.Model, shown, tokens, reply.Base, reply.Head, reply.Redacted,

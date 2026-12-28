@@ -1,0 +1,191 @@
+package loop
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
+	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
+	"github.com/intentdriven/abcd/internal/adapter/vertexai"
+	"github.com/intentdriven/abcd/internal/core/landreview"
+	"github.com/intentdriven/abcd/internal/core/machineload"
+	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/spendlimit"
+)
+
+// connected_money.go holds the money of a connected review
+// (spc-2612281014127771 step 3, dcn-2612261157549652,
+// dcn-2612280908258358): the most the request can cost is set aside on the
+// spending ledger, under the key the provider's block names, before the request
+// leaves, and the reservation is settled as soon as the call ends. No gate on
+// the call's own path reserves anything today, so the review opens the
+// reservation itself.
+//
+// The reservation is marked as released just before the request is sent. A step
+// cut short therefore leaves the ledger to settle it once the process is gone:
+// at nothing before that mark, and whole after it.
+
+// connectedLongest is the longest one call lasts: the adapters' own total limit,
+// which a connected call does not change.
+const connectedLongest = max(vertexai.DefaultTotalTimeout, openaiapi.DefaultTotalTimeout)
+
+// connectedRates is the table a connected review is priced from and its model's
+// largest listed output is read from; a test puts its own there.
+var connectedRates = spendlimit.ShippedRates
+
+// PriceConnectedForTest prices connected reviews from table in place of the one
+// built into abcd, until restore is called. A test with made-up prices is the
+// only caller.
+func PriceConnectedForTest(table *spendlimit.RateTable) (restore func()) {
+	old := connectedRates
+	connectedRates = func() (*spendlimit.RateTable, error) { return table, nil }
+	return func() { connectedRates = old }
+}
+
+// connectedSum is what is set aside for one request. A nil one is a call that
+// costs nothing: every method does nothing on it.
+type connectedSum struct {
+	held    *spendlimit.Reservation
+	rate    spendlimit.Rate
+	asked   string
+	ceiling int64
+	// limit is the output limit the request states, and gateway says the reply
+	// does not come from the provider's own address.
+	limit   int64
+	gateway bool
+	now     func() time.Time
+}
+
+// setAside holds the most a request of size bytes to model, asking for at most
+// limit tokens of answer, can cost, against every day, week and month figure of
+// the person's. An error says why nothing may be sent.
+func (p *placeCall) setAside(provider oracle.Provider, model string, size int, limit int64) (*connectedSum, error) {
+	if !provider.Metered() {
+		return nil, nil
+	}
+	if provider.Key == "" {
+		return nil, fmt.Errorf("provider %s names no key, so what the review costs cannot be held against a key's limits: name one in its block", provider.Name)
+	}
+	table, err := connectedRates()
+	if err != nil {
+		return nil, err
+	}
+	ledger := &spendlimit.Ledger{Roots: p.cr.Roots, Now: p.o.now, Warn: func(w string) { p.warned = append(p.warned, p.reason(w)) }}
+	ledger.UseTable(table)
+	rate, err := ledger.Rate(model)
+	if err != nil {
+		return nil, err
+	}
+	// The sum rests on the request that is sent: each of its bytes counted as a
+	// token, the most a text comes to, and the answer as long as the request
+	// states, with any thinking the model counts beside that.
+	out := int(limit)
+	ceiling, err := rate.Cost(spendlimit.Reply{Usage: modelapi.Usage{PromptTokens: &size, CompletionTokens: &out},
+		OutputLimit: limit}, p.o.now().Add(connectedLongest))
+	if err != nil {
+		return nil, err
+	}
+	held, err := ledger.ReserveCall(spendlimit.Call{Block: provider.Name, Key: machineload.NewSecret(p.key),
+		CeilingMicro: ceiling, Longest: connectedLongest})
+	if err != nil {
+		// A figure below the sum itself is waited on by raising it, not by any
+		// period turning, so it is what is said.
+		var reached *spendlimit.LimitReached
+		var over *spendlimit.DoesNotFit
+		var open *spendlimit.HeldByOpen
+		if errors.As(err, &reached) || errors.As(err, &over) || errors.As(err, &open) {
+			if low := ledger.TooLow(provider.Name, ceiling); low != nil {
+				err = low
+			}
+		}
+		return nil, err
+	}
+	return &connectedSum{held: held, rate: rate, asked: model, ceiling: ceiling, limit: limit,
+		gateway: !provider.AtGoogle(), now: p.o.now}, nil
+}
+
+// leaving records that the request is about to leave. Nothing is sent where it
+// fails.
+func (s *connectedSum) leaving() error {
+	if s == nil {
+		return nil
+	}
+	return s.held.MarkReleased()
+}
+
+// release gives the whole sum back: nothing was sent. One that cannot be
+// written stays open, not marked as released, and is charged nothing.
+func (s *connectedSum) release() {
+	if s != nil {
+		_ = s.held.Settle(0, true)
+	}
+}
+
+// settle ends the reservation as the call ended, and says what the record says
+// of the cost.
+func (s *connectedSum) settle(reply landreview.Reply, sendErr error) string {
+	if s == nil {
+		return ""
+	}
+	cost, known := s.charge(reply, sendErr)
+	if err := s.held.Settle(float64(cost)/1e6, known); err != nil {
+		return fmt.Sprintf("the %s set aside could not be settled (%v), so it stays held and is charged whole once this step has ended",
+			spendlimit.USD(s.ceiling), err)
+	}
+	switch {
+	case !known:
+		return fmt.Sprintf("cost not known, so the whole %s set aside is charged (abcd's estimate)", spendlimit.USD(s.ceiling))
+	case cost == 0:
+		return "nothing charged"
+	}
+	return fmt.Sprintf("cost %s (abcd's estimate)", spendlimit.USD(cost))
+}
+
+// charge is what a call that ended as reply and err say is charged, known false
+// where the whole sum stands. The rows are the ledger's: nothing where no
+// request left or a whole refusal reported no counts, the answer's own counts
+// where it arrived whole and names the model asked, and the whole sum for every
+// other ending.
+func (s *connectedSum) charge(reply landreview.Reply, err error) (micro int64, known bool) {
+	var status *modelapi.StatusError
+	var rejected *modelapi.RejectedAnswer
+	switch {
+	case err == nil:
+		return s.priced(reply.Record.ModelReported, reply.Record.Counts)
+	case !reply.Sent || errors.Is(err, modelapi.ErrUnreachable) || errors.Is(err, modelapi.ErrRefusedBeforeCall):
+		return 0, true
+	case errors.As(err, &status) && status.Code >= 400 && status.Whole && !status.Usage:
+		return 0, true
+	case errors.As(err, &rejected):
+		return s.priced(rejected.Model, rejected.Usage)
+	}
+	return 0, false
+}
+
+// priced is what an answer naming reported and counting usage cost, known false
+// where its counts cannot price it at the model asked.
+func (s *connectedSum) priced(reported string, usage *modelapi.Usage) (int64, bool) {
+	if usage == nil || !pricedAs(s.asked, reported) {
+		return 0, false
+	}
+	cost, err := s.rate.Cost(spendlimit.Reply{Usage: *usage, OutputLimit: s.limit, Gateway: s.gateway}, s.now())
+	if err != nil {
+		return 0, false
+	}
+	return cost, true
+}
+
+// versionTail is one dated or numbered version after a model's name.
+var versionTail = regexp.MustCompile(`^(?:[-@][0-9]{3,}|-[0-9]{2}-[0-9]{2}|-[0-9]{2}-[0-9]{4}|-[0-9]{4}-[0-9]{2}(?:-[0-9]{2})?)$`)
+
+// pricedAs reports whether an answer from reported is priced as asked: that
+// name, or that name followed only by a dated or numbered version. It is
+// narrower than the comparison that accepts a review, which also folds a
+// preview into its model: another name may have another price.
+func pricedAs(asked, reported string) bool {
+	rest, ok := strings.CutPrefix(reported, asked)
+	return ok && (rest == "" || versionTail.MatchString(rest))
+}

@@ -11,12 +11,34 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/credential"
+	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/spendlimit"
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/testsecret"
 )
+
+// connectedCLISpending is the weekly figure the test's block is held to.
+const connectedCLISpending = `,"spending":{"work-gemini":{"weekly_limit_usd":100}}`
+
+// priceConnected prices the test's connected reviews from made-up prices.
+func priceConnected(t *testing.T) {
+	t.Helper()
+	day := time.Now().UTC().AddDate(0, 0, -1).Format(time.DateOnly)
+	table, err := spendlimit.ParseRates([]byte(`{"schema_version":1,"about":"made up for a test",` +
+		`"pages":{"pricing":"https://cloud.google.com/made-up/pricing","gemini-2.5-flash":"https://docs.cloud.google.com/made-up/flash"},` +
+		`"entries":[{"model":"gemini-2.5-flash","kind":"fixed","prices":{"input":"2.00","cached_input":"0.20","output":"10.00"},` +
+		`"input_window":1000000,"largest_output":100000,"thinking":false,"by_location":{"several":false},` +
+		`"read":{"pricing":"` + day + `","gemini-2.5-flash":"` + day + `"}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(loop.PriceConnectedForTest(table))
+}
 
 // connectedAtValidate is a lane at validate with the connected review set up
 // under the test's home against a stand-in on this computer, which answers
@@ -65,7 +87,8 @@ func connectedAtValidateOn(t *testing.T, pluginRoot string, repo *gittest.Repo, 
 	writeMachineConfig(t, `{"review":{"reviewers":["top"]},"oracle":{`+
 		`"connected_review":{"role":"code","provider":"work-gemini","model":"gemini-2.5-flash"},`+
 		`"api":{"work-gemini":{"api":"vertex","base_url":"`+srv.URL+
-		`/v1/projects/my-proj/locations/global","key":"work-gemini","models":["gemini-2.5-flash"]}}}}`)
+		`/v1/projects/my-proj/locations/global","key":"work-gemini","models":["gemini-2.5-flash"]}}}`+connectedCLISpending+`}`)
+	priceConnected(t)
 	if key {
 		if _, err := credential.SetMachine(os.Getenv("HOME"), "work-gemini", "vk-"+testsecret.Synthetic(2612280104, 20)); err != nil {
 			t.Fatal(err)
@@ -129,6 +152,26 @@ func TestImplementStepSendsTheConnectedReview(t *testing.T) {
 	}
 	if status := mustImplement(t, "implement", "status"); !strings.Contains(status, "ruthless-reviewer SHIP") {
 		t.Fatalf("the status names the verdict the loop recorded:\n%s", status)
+	}
+}
+
+// TestImplementStepWaitsForASpendingFigure: with no weekly figure for the
+// block's key nothing is sent, and the step says which figure it waits for.
+func TestImplementStepWaitsForASpendingFigure(t *testing.T) {
+	t.Cleanup(oracle.AdmitConnectedForTest(oracle.KindVertex))
+	sent := connectedAtValidate(t, true)
+	config := abcdhome.Path(os.Getenv("HOME"), "config.json")
+	body, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeMachineConfig(t, strings.Replace(string(body), connectedCLISpending, "", 1))
+	full := mustImplement(t, "implement", "step", "--full")
+	if !strings.Contains(full, "no weekly spending limit") {
+		t.Errorf("the step does not say what the review waits for:\n%s", full)
+	}
+	if n := sent.Load(); n != 0 {
+		t.Fatalf("requests = %d, want none", n)
 	}
 }
 
