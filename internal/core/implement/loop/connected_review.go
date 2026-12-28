@@ -927,7 +927,10 @@ func (p *placeCall) save(fn func(root *os.Root, st *State) (bool, error)) error 
 			return fn(root, st)
 		})
 		rf, refused := AsRefusal(err)
-		if ran || !refused || !rf.Contention || p.ctx.Err() != nil || time.Since(began) >= connectedLockPatience {
+		// A file this process may not save stays refused however long it
+		// waits, and a drive waits out a busy lock by its own rule.
+		_, left := leftAtVersion(err)
+		if ran || left || p.hostOnly || !refused || !rf.Contention || p.ctx.Err() != nil || time.Since(began) >= connectedLockPatience {
 			return err
 		}
 	}

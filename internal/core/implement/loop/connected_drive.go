@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -52,6 +53,11 @@ func (t *terminal) connectedSetting() (*oracle.Connected, error) {
 	return c, nil
 }
 
+// connectedGive is placeCall.fill, the write that gives a place to the host; a
+// variable, so a test can stand in a refusal that no run file of today's
+// versions can cause.
+var connectedGive = (*placeCall).fill
+
 // leftToSession is why the drive passes the lane of runID over for its
 // connected review, "" where none stands in its way. A place not out with a
 // request that a rule or the settings give to the host is given first, and the
@@ -80,7 +86,7 @@ func (t *terminal) leftToSession(ctx context.Context, runID string) (run State, 
 				// the change, and needs no instructions.
 				cr: ConnectedRoute{Roots: o.roots(t.repoRoot), Runners: t.o.Runners.Config,
 					AgentPrompt: func(string) (string, error) { return "", nil }}}
-			if _, err := p.fill(true); err != nil {
+			if _, err := connectedGive(p, true); err != nil {
 				return run, "", err
 			}
 		}
@@ -116,9 +122,76 @@ func (t *terminal) passConnected(run State, why string) error {
 	return t.letDriverGo(run.RunID)
 }
 
+// sessionsAfterClaim is leftToSession for a run this drive has claimed. done
+// says the drive is finished with the lane for this move, ending the run for
+// ended where that is not "": the lane is passed over, or the write that gives
+// a place to the host was refused. A busy run lock is waited out (waitOnRun),
+// the claim let go meanwhile; a run file the drive may not save passes the lane
+// over (passLane).
+func (t *terminal) sessionsAfterClaim(ctx context.Context, runID string) (done bool, ended string, err error) {
+	run, why, lerr := t.leftToSession(ctx, runID)
+	left, version := leftAtVersion(lerr)
+	switch {
+	case version:
+		if run, err = ReadState(t.repoRoot, runID); err != nil {
+			return true, "", err
+		}
+		t.passLane(run, left)
+		return true, "", t.letDriverGo(runID)
+	case busyRun(lerr):
+		if err := t.letDriverGo(runID); err != nil {
+			return true, "", err
+		}
+		return true, t.waitOnRun(ctx, runID, blockGive, lerr), nil
+	case lerr != nil:
+		return true, "", lerr
+	case why != "":
+		return true, "", t.passConnected(run, why)
+	}
+	t.cleared(runID, blockGive)
+	return false, "", nil
+}
+
 // letDriverGo takes this process's claim off the run's control record, where it
-// holds one, judged under the run's lock.
+// holds one, judged under the run's lock; a run it holds no claim on has no
+// lock taken for it. A busy lock ends nothing: the claim is owed, said once,
+// and tried again at every move and as the drive ends (letGoOwed).
 func (t *terminal) letDriverGo(runID string) error {
+	err := t.takeClaimOff(runID)
+	if !busyRun(err) {
+		if err == nil {
+			t.owedClaims = slices.DeleteFunc(t.owedClaims, func(id string) bool { return id == runID })
+		}
+		return err
+	}
+	if !slices.Contains(t.owedClaims, runID) {
+		t.owedClaims = append(t.owedClaims, runID)
+		t.say("%s: another invocation holds the run's lock, so the drive's claim on it is kept for now; it is let go at a later move, or as the drive ends",
+			termsafe.Sanitize(runID))
+	}
+	return nil
+}
+
+// letGoOwed tries again to take the drive's claim off each run it still owes
+// that on. ending tries for as long as a connected review's write waits for the
+// run lock, unless the drive is stopped.
+func (t *terminal) letGoOwed(ending bool) {
+	began := time.Now()
+	for {
+		for _, runID := range slices.Clone(t.owedClaims) {
+			if err := t.letDriverGo(runID); err != nil {
+				t.say("%s: the drive's claim on it was not let go: %s", termsafe.Sanitize(runID), termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+				t.owedClaims = slices.DeleteFunc(t.owedClaims, func(id string) bool { return id == runID })
+			}
+		}
+		if !ending || len(t.owedClaims) == 0 || t.stopped() || time.Since(began) >= connectedLockPatience {
+			return
+		}
+	}
+}
+
+// takeClaimOff is letDriverGo's one try.
+func (t *terminal) takeClaimOff(runID string) error {
 	tab, err := readProcs()
 	if err != nil {
 		return nil
@@ -126,6 +199,9 @@ func (t *terminal) letDriverGo(runID string) error {
 	here, _, herr := t.o.Options.driverHere(tab)
 	if herr != nil {
 		return nil
+	}
+	if c, err := runControl(t.repoRoot, runID); err != nil || c.Driver == nil || c.Driver.PID != here.PID {
+		return err
 	}
 	return saveRecord(t.repoRoot, runID, func(root *os.Root, st *State) (bool, error) {
 		c, err := readControl(root, runID)

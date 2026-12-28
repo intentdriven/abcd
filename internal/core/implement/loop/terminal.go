@@ -157,7 +157,36 @@ const (
 	blockTakeUp = "take-up"
 	// blockRecord: the landing's issue record, in no status folder (Refusal.recordAbsent).
 	blockRecord = "record"
+	// blockGive: the run's lock at the write that gives a connected review's
+	// place to the host (sessionsAfterClaim, driveLane).
+	blockGive = "give"
 )
+
+// busyRun reports whether err is another invocation holding the run's lock,
+// which passes.
+func busyRun(err error) bool {
+	r, ok := AsRefusal(err)
+	return ok && r.Contention && r.Stage == "state"
+}
+
+// waitOnRun is the drive's rule for a run whose lock another invocation holds:
+// it is no answer about the issue, so it is waited out like a driver's, past
+// the stuck bound's minutes the lane is set aside (blocked), and the drive goes
+// back to its next move. It returns why the run ends, "" to go on.
+func (t *terminal) waitOnRun(ctx context.Context, runID, site string, busy error) string {
+	why := busy.Error()
+	if r, ok := AsRefusal(busy); ok {
+		why = r.Reason
+	}
+	if t.blocked(runID, site, why) {
+		return ""
+	}
+	t.waitFor(t.laneKey(runID)+"'s run, which another invocation holds", time.Time{}, driveAct{})
+	if t.idle(ctx, TerminalWaitFloor, why) {
+		return TerminalWaited
+	}
+	return ""
+}
 
 // terminalSetAsideRetry is how often a drive whose every lane left is set aside tries them
 // again (itd-2611141610197753 decision 9): a look costs seconds, and a lane that stays
@@ -452,6 +481,9 @@ type terminal struct {
 	// unmarked names the runs whose profile markProfile said it could not mark, so it says
 	// so once a drive.
 	unmarked []string
+	// owedClaims are the runs this drive still has to take its claim off, a busy
+	// run lock having refused it (letDriverGo).
+	owedClaims []string
 	// idleSince is when the run last stopped moving, zero while it moves.
 	idleSince time.Time
 	// ranClean names the lane and head a preflight last exited 0 on, and
@@ -1671,6 +1703,7 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		if ended := t.boundEnded(ctx); ended != "" {
 			return t.ended(ended), nil
 		}
+		t.letGoOwed(false)
 		// Each pass compares what the drive holds (holdAtPass): a hooks
 		// entry changed to what origin's tip holds there is taken in, and
 		// any other difference keeps the drive waiting, with no git step
@@ -3245,10 +3278,17 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		t.netKey, t.netSince = "", time.Time{}
 	}
 	// A lane standing on a connected review is a session's, and is not claimed
-	// (connected_drive.go).
-	if run, why, err := t.leftToSession(ctx, runID); err != nil {
-		return "", err
-	} else if why != "" {
+	// (connected_drive.go). A place the drive may give to the host only once it
+	// holds the run is asked about again after the claim.
+	run, why, lerr := t.leftToSession(ctx, runID)
+	_, unclaimed := leftAtVersion(lerr)
+	switch {
+	case unclaimed:
+	case busyRun(lerr):
+		return t.waitOnRun(ctx, runID, blockGive, lerr), nil
+	case lerr != nil:
+		return "", lerr
+	case why != "":
 		return "", t.passConnected(run, why)
 	}
 	if err := ClaimDriver(t.repoRoot, runID, t.o.Options); err != nil {
@@ -3270,6 +3310,14 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		return "", nil
 	}
 	t.cleared(runID, blockClaim)
+	t.owedClaims = slices.DeleteFunc(t.owedClaims, func(id string) bool { return id == runID })
+	if unclaimed {
+		if done, ended, err := t.sessionsAfterClaim(ctx, runID); done {
+			return ended, err
+		}
+	} else {
+		t.cleared(runID, blockGive)
+	}
 	if done, ended := t.takeUp(ctx, runID); done {
 		return ended, nil
 	}
@@ -3403,12 +3451,8 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		// A review that first fell due in this step was marked as the connected
 		// model's, so the lane is now a session's (connected_drive.go).
 		if err == nil {
-			after, why, lerr := t.leftToSession(ctx, runID)
-			if lerr != nil {
-				return "", lerr
-			}
-			if why != "" {
-				return "", t.passConnected(after, why)
+			if done, ended, lerr := t.sessionsAfterClaim(ctx, runID); done {
+				return ended, lerr
 			}
 		}
 		if err != nil {
@@ -5549,14 +5593,7 @@ func (t *terminal) tookUp(ctx context.Context, run State, err error) (bool, stri
 	// Another invocation holding the run lock passes, so it is waited out like a driver's
 	// and is no answer about the issue.
 	if r.Contention && r.Stage == "state" {
-		if t.blocked(runID, blockTakeUp, r.Reason) {
-			return true, ""
-		}
-		t.waitFor(run.Key+"'s run, which another invocation holds", time.Time{}, driveAct{})
-		if t.idle(ctx, TerminalWaitFloor, r.Reason) {
-			return true, TerminalWaited
-		}
-		return true, ""
+		return true, t.waitOnRun(ctx, runID, blockTakeUp, r)
 	}
 	if r.final == "" && r.Contention {
 		r.final = notThisLanes("another drive took the issue up after this lane stopped")
@@ -6253,6 +6290,7 @@ func (t *terminal) ended(why string) (res TerminalResult) {
 	// The ask to stop after the lane ends with the drive: no ask or withdrawal
 	// is taken from here on, and what came before is handed on and written.
 	t.endAfterLane()
+	t.letGoOwed(why != TerminalKilled && why != TerminalStopped)
 	defer t.leaveSharedRun()
 	defer func() { t.showEnded(res) }()
 	if why == TerminalWall && t.wallEnded != "" {
