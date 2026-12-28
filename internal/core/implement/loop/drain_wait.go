@@ -29,10 +29,14 @@ const (
 	DrainWaitCap = "cap"
 	// DrainWaitHeld: every eligible issue left is held by another.
 	DrainWaitHeld = "held"
+	// DrainWaitReview: what keeps the drain open is a lane whose connected
+	// review a step may move with no act first, one waiting or one the
+	// settings now move (waitOnStanding).
+	DrainWaitReview = "review"
 )
 
 // drainWaitKinds are the waits the drain writes.
-var drainWaitKinds = []string{DrainWaitCap, DrainWaitHeld}
+var drainWaitKinds = []string{DrainWaitCap, DrainWaitHeld, DrainWaitReview}
 
 // drainWaitMinutes is how long a waiting drain waits before it looks again:
 // a bounded poll, short against the two-hour lease a held issue's holder
@@ -70,6 +74,19 @@ func waitMove(st *DrainState, res *DrainResult, prev drainWait, kind, why string
 	at := stamp(until)
 	res.Next = joinNext(res.Next, fmt.Sprintf("the drain waits until %s: %s; run `abcd drain` again at or after %s", at, why, at))
 	return true
+}
+
+// waitOnStanding ends a move that lanes with a connected review waiting or
+// held keep open, with why saying so. Where an ordinary step may move one of
+// them (steppable) it gives the time to look again, as the drain's other waits
+// do (waitMove); a held review moves only by a person's or a session's act, so
+// with held ones alone it gives no time and says that none would help.
+func waitOnStanding(st *DrainState, res *DrainResult, standing []DrainConnected, prev drainWait, why string, now, cooling time.Time) {
+	if slices.ContainsFunc(standing, DrainConnected.steppable) {
+		waitMove(st, res, prev, DrainWaitReview, why, now, cooling)
+		return
+	}
+	res.Next = joinNext(res.Next, why+"; nothing here moves with time: each held review waits for the act named for it")
 }
 
 // capWaitText names a wait at the cap: the holder's live reservations, the

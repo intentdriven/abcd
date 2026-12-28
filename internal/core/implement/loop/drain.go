@@ -215,11 +215,11 @@ type DrainState struct {
 	// OriginWait is the wait on origin a move that could not read it began
 	// (drain_origin.go); nil while origin answers.
 	OriginWait *DrainOriginWait `json:"origin_wait,omitempty"`
-	// WaitingUntil is when a drain waiting at its holder's cap, or on work
-	// others hold alone, looks again, and Waiting which of the two it waits
-	// on (DrainWaitCap, DrainWaitHeld); both empty otherwise. It is kept
-	// apart from NextEligibleAt, so a wait never resets the pace window
-	// (drain_wait.go).
+	// WaitingUntil is when a drain waiting at its holder's cap, on work others
+	// hold alone or on a connected review looks again, and Waiting which of
+	// those it waits on (DrainWaitCap, DrainWaitHeld, DrainWaitReview); both
+	// empty otherwise. It is kept apart from NextEligibleAt, so a wait never
+	// resets the pace window (drain_wait.go).
 	WaitingUntil *time.Time `json:"waiting_until,omitempty"`
 	Waiting      string     `json:"waiting,omitempty"`
 	// Skips are the issues and paths a person holds back for now, each with
@@ -1846,7 +1846,8 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			return finish(passedOnlyMove(&res, passed, d, "the cap is reached"))
 		}
 		if standingLanes > 0 {
-			res.Next = joinNext(res.Next, capWhy+"; "+connectedStaysOpen)
+			waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot)), waitFrom(&st),
+				capWhy+"; "+connectedStaysOpen, now, time.Time{})
 			return finish(true)
 		}
 		st.Stopped, st.EndedAt = DrainStoppedCap, &now
@@ -1860,7 +1861,8 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		if ok, r, err := inHand(why); ok {
 			return r, err
 		}
-		res.Next = joinNext(res.Next, "it opens no lane: "+why+"; "+connectedStaysOpen)
+		waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot)), waitFrom(&st),
+			"it opens no lane: "+why+"; "+connectedStaysOpen, now, time.Time{})
 		return finish(true)
 	}
 
@@ -2386,7 +2388,18 @@ walk:
 	if ok, r, err := inHand("nothing else eligible is left to open beside it"); ok {
 		return r, err
 	}
+	var standing []DrainConnected
+	if standingLanes > 0 {
+		standing = st.drainConnected(repoRoot, d, o.roots(repoRoot))
+	}
 	if !cooling.IsZero() {
+		// A review a step may move is looked at again no later than the
+		// lapsed request is asked again.
+		if slices.ContainsFunc(standing, DrainConnected.steppable) {
+			waitOnStanding(&st, &res, standing, prevWait,
+				"a lapsed judgement request's issue is asked again once its cool-down has passed; "+connectedStaysOpen, now, cooling)
+			return finish(true)
+		}
 		at := stamp(cooling)
 		res.Next = fmt.Sprintf("nothing to ask before %s: the only eligible work left is a lapsed judgement request's issue, asked again once its cool-down has passed; run `abcd drain` again at or after %s", at, at)
 		return finish(true)
@@ -2395,7 +2408,7 @@ walk:
 		return finish(passedOnlyMove(&res, passed, d, "nothing eligible is left"))
 	}
 	if standingLanes > 0 {
-		res.Next = joinNext(res.Next, "nothing eligible is left; "+connectedStaysOpen)
+		waitOnStanding(&st, &res, standing, prevWait, "nothing eligible is left; "+connectedStaysOpen, now, time.Time{})
 		return finish(true)
 	}
 	st.Stopped, st.EndedAt = DrainStoppedEmpty, &now

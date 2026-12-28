@@ -223,3 +223,53 @@ func TestTheDriveRenewsALaneLeftForItsConnectedReview(t *testing.T) {
 		}
 	}
 }
+
+// TestADrainOnStandingLanesGivesATimeToLookAgain: a session's drain that can
+// do nothing but look at a waiting lane again says when; one whose lanes only
+// an act moves gives no time and says so.
+func TestADrainOnStandingLanesGivesATimeToLookAgain(t *testing.T) {
+	for name, tc := range map[string]struct {
+		lanes int
+		held  bool
+		d     DrainOptions
+		timed bool
+	}{
+		"at the cap, one waiting":   {lanes: 1, d: DrainOptions{Max: 1}, timed: true},
+		"three waiting":             {lanes: 3, timed: true},
+		"at the cap, one held":      {lanes: 1, held: true, d: DrainOptions{Max: 1}},
+		"nothing left, one waiting": {lanes: 1, timed: true, d: DrainOptions{Skip: []string{eligibleIssue, "iss-2609300000000111", "iss-2609300000000113", "iss-2609300000000115"}, SkipReason: "for this test"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newConnectedDrain(t)
+			if tc.held {
+				storeConnectedKey(t, c.home)
+				noVerdictFrom(c.in)
+				c.reviewDue(c.open(tc.d))
+			} else {
+				c.standing(tc.lanes, tc.d)
+			}
+			res, err := Drain(c.repo.Root(), Options{}, DrainOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Complete || res.Stopped != "" || res.Start != nil {
+				t.Fatalf("premise: the drain stays open and opens nothing: %q %s", res.Stopped, res.Next)
+			}
+			if !tc.timed {
+				if res.WaitingUntil != nil {
+					t.Fatalf("a time to look again where only an act moves the lane: %v %s", res.WaitingUntil, res.Next)
+				}
+				wantSays(t, "next", res.Next, "nothing here moves with time")
+				return
+			}
+			if res.WaitingUntil == nil || res.Waiting != DrainWaitReview {
+				t.Fatalf("no time to look again: %v %q %s", res.WaitingUntil, res.Waiting, res.Next)
+			}
+			wantSays(t, "next", res.Next, "the drain waits until "+res.WaitingUntil.UTC().Format(time.RFC3339))
+			again, err := Drain(c.repo.Root(), Options{}, DrainOptions{})
+			if err != nil || again.WaitingUntil == nil || !again.WaitingUntil.Equal(*res.WaitingUntil) {
+				t.Fatalf("the same wait keeps its time: %v %v", again.WaitingUntil, err)
+			}
+		})
+	}
+}

@@ -1254,12 +1254,17 @@ work: it keeps its reservation, the drain goes on to other issues beside it, and
 no refused step is counted against it, by number or by time, so it is not handed
 back as stuck. Every move names each such lane with why it stands and what moves
 it, and `--json` carries them as `connected` (`issue`, `run_id`, `lane`,
-`status`, `provider`, `model`, `why`). Step a waiting one again at each pass; a
+`status`, `provider`, `model`, `why`). Step a waiting one again at each pass, or
+at or after `waiting_until` where the move gave one; a
 held one only after a setting of yours or a removed cause has changed it, or
 when the user asks for `--ask-again` or a discard. With three or more such
 lanes, a fixed figure, the drain opens no lane, and while even one remains it
-does not end, whether no issue is left or `--max` is reached. A drive's drain
-does none of this: it passes such a lane over to a session.
+does not end, whether no issue is left or `--max` is reached. A move left with
+nothing to do but such lanes writes `waiting_until` (`waiting` says `review`)
+where a step may move one with no act first, a waiting review or one your
+settings now say otherwise about; with held reviews alone it writes none and
+says so, since no passage of time moves them. A drive's drain does none of
+this: it passes such a lane over to a session.
 
 ## Bundles
 
@@ -2116,8 +2121,8 @@ the landing's line, or why it did not finish the lane when `done` is `false`);
 `parked` reads every other lane parked at land from its pull request
 (`issue`, `run_id`, `pr`, `state`: `waiting`, `conflicting`, `syncing`,
 `dropped`, `closed`, `merged`, `unread` or `stop-holds`, and a `note`);
-`waiting_until` and `waiting` (`cap` or `held`) say when a waiting drain looks
-again and on what; `next_eligible_at`, `stopped` (`cap`, `empty`,
+`waiting_until` and `waiting` (`cap`, `held` or `review`) say when a waiting
+drain looks again and on what; `next_eligible_at`, `stopped` (`cap`, `empty`,
 `outage` or `origin`) and `complete` say whether it paused or ended; `counts` totals the
 drain as it stands: `lanes_opened`, `in_progress`, `pull_requests` (the lanes
 whose landing opened one; a merge is a person's gate and is not counted),

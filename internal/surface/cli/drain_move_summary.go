@@ -235,6 +235,8 @@ func drainNothingDue(res loop.DrainResult, now time.Time) summary.Fact {
 		return summary.Fact{Value: "Nothing", Noun: "planned", Sub: "origin unread"}
 	case res.WaitingUntil != nil && res.Waiting == loop.DrainWaitCap:
 		return summary.Fact{Value: "Nothing", Noun: "opened", Sub: "you hold your cap of reservations"}
+	case res.WaitingUntil != nil && res.Waiting == loop.DrainWaitReview:
+		return summary.Fact{Value: "Nothing", Noun: "opened", Sub: "a connected review waits"}
 	case res.WaitingUntil != nil:
 		return summary.Fact{Value: "Nothing", Noun: "opened", Sub: "the rest is held by others"}
 	case res.NextEligibleAt != nil:
