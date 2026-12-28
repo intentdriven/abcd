@@ -98,7 +98,7 @@ func startUnder(t *testing.T, repo *gittest.Repo, setup startSetup, o Options) (
 }
 
 const (
-	implementerOnGemini = `"roles":{"implementer":{"runner":"claude"}},"runner":{"claude":{"model":"anthropic/claude-sonnet-5"}},`
+	implementerOnClaude = `"roles":{"implementer":{"runner":"claude"}},"runner":{"claude":{"model":"anthropic/claude-sonnet-5"}},`
 	securityOnRunner    = `"roles":{"security-reviewer":{"runner":"claude"}},"runner":{"claude":{}},`
 )
 
@@ -112,7 +112,7 @@ func TestAStartTheConnectedReviewCannotKeepIsRefused(t *testing.T) {
 		"two reviewers and no place named": {startSetup{reviewers: "pair"}, "names no place", "place"},
 		"the second of one reviewer":       {startSetup{place: "second"}, "runs one", "place"},
 		"a model that cannot be compared":  {startSetup{model: "house-model"}, "cannot be compared", "model"},
-		"a model the implementer's runner runs": {startSetup{model: "claude-sonnet-5", top: implementerOnGemini},
+		"a model the implementer's runner runs": {startSetup{model: "claude-sonnet-5", top: implementerOnClaude},
 			"writes the change", "model"},
 		"a provider elsewhere that is not listed": {startSetup{unlisted: true}, "not listed", "oracle.bundled_context_providers"},
 		"a Vertex block with no key":              {startSetup{noKey: true}, "names no key", "key"},
@@ -160,7 +160,7 @@ func TestAStartThatKeepsTheConnectedRulesGoesAhead(t *testing.T) {
 	}{
 		"every rule met":                         {},
 		"a writer not yet known":                 {setup: startSetup{top: `"roles":{"implementer":{"runner":"claude"}},"runner":{"claude":{}},`}},
-		"another model writes":                   {setup: startSetup{top: implementerOnGemini}},
+		"another model writes":                   {setup: startSetup{top: implementerOnClaude}},
 		"a role a runner runs still opens files": {setup: startSetup{review: "rp", top: securityOnRunner}},
 		"two reviewers and one named":            {setup: startSetup{reviewers: "pair", place: "second"}},
 		"a price not to hand":                    {setup: startSetup{model: "gemini-3-pro", spending: `{"weekly_limit_usd":0.000001}`}},

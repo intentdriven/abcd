@@ -247,7 +247,7 @@ func TestAHoldNothingWasSentForFollowsItsCause(t *testing.T) {
 	}
 }
 
-// TestNeitherAReturnNorAFileMovesAHeldReview: a return offered or found in
+// TestAReturnForAHeldReviewIsTurnedAway: a return offered or found in
 // place is turned away and told why, with nothing filed from it
 // (dcn-2612281053259570), and no role waits on the held place.
 func TestAReturnForAHeldReviewIsTurnedAway(t *testing.T) {
