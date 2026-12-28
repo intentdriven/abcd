@@ -219,7 +219,11 @@ func TestNothingIsSentUnderAPauseOrAStop(t *testing.T) {
 // it, and a reply a killed step kept is filed beside it too.
 func TestAKeptReplyIsFiledBesideALandingsWait(t *testing.T) {
 	f, c := twoLaneFixture(t, Options{SubAgents: strp("3")})
-	f.bothImplementersOut(t)
+	// Walked here, not kept: the fixture has written its settings into the
+	// world's HOME, and a kept walk would hand them on.
+	f.stepUntil(t, "both implementers are out", func(st State) bool {
+		return len(st.Lanes) == 2 && len(st.Lanes[0].Awaits) == 1 && len(st.Lanes[1].Awaits) == 1
+	})
 	f.implement(t, "lane-1", "one.txt")
 	f.roundPassed(t, "lane-1")
 	waited := false
