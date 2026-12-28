@@ -275,5 +275,7 @@ The intent lint (a Go implementation) extends to verify these reciprocally.
 | [adr-2612231300046742](2612231300046742-only-a-traced-review-lets-a-change-merge.md) | Only a traced review lets a change merge with nobody present | proposed | 2026-12-23 |
 | [adr-2612241036388772](2612241036388772-dependabot-authors-its-own-bumps-in.md) | Dependabot authors its own bumps in every repository abcd manages | accepted | 2026-12-24 |
 | [adr-2612241302351648](2612241302351648-a-model-that-has-read-an-outsider-s-text.md) | A model that has read an outsider's text holds no login, no private record and no outward words | accepted | 2026-12-24 |
+| [adr-2612261026289922](2612261026289922-a-role-at-a-pay-per-use-spending-limit.md) | A role at a pay-per-use spending limit carries on in the person's own session | proposed | 2026-12-26 |
 | [adr-2612261029461163](2612261029461163-reviews-of-the-parts-admit-a-merged-head.md) | Reviews of the parts admit a merged head when the merge wrote no file of its own | accepted | 2026-12-26 |
+| [adr-2612261157312670](2612261157312670-a-connected-review-may-send-a-change-s.md) | A connected review may send a change's files to a provider with a key | proposed | 2026-12-26 |
 <!-- /index -->

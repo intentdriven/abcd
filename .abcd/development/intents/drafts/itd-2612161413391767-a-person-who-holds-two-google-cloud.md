@@ -14,11 +14,10 @@ impact: breaking
 origin: researcher-authored
 production_mode: hand-written
 related_issues: [iss-2612161414455476]
+held: "Since 24 December 2026 the person's harness order (dcn-2612241135066951) has had no place for the opencode route, so no work starts from this draft. By rule, which abcd does not check, only the person lifts the hold, by recording a decision of their own that goes back to this route or sets a different order, as the reverse line of that decision says."
 ---
 
 # Builders and reviewers run on Gemini on Vertex through opencode, under abcd's command check
-
-_Held since 24 December 2026: the person's order of harnesses (dcn-2612241135066951) does not include the opencode route, and nothing is built from this draft._
 
 ## Press Release
 
