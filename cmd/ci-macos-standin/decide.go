@@ -178,6 +178,18 @@ type facts struct {
 	refused  []string
 }
 
+// foreign says why nothing stands in for a released commit that is not the run's
+// own, "" where they are one. The forge lists a run under its own commit, so a
+// failure in a run that tested the released commit from a later one would not be
+// found.
+func (c call) foreign() string {
+	if c.commit == c.runCommit {
+		return ""
+	}
+	return fmt.Sprintf("the released commit %s is not this run's own commit %s, so no other run stands in and every shard has to pass in this run: "+
+		"a failure in a run like this one is listed under the run's commit, where it would not be found", c.commit, c.runCommit)
+}
+
 // read asks for the commit's runs, and for the jobs of each and of the release's
 // own run. Any one it cannot read is an error: a failure it did not see would
 // otherwise read as none.

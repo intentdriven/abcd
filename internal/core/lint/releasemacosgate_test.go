@@ -825,6 +825,8 @@ func TestMacOSGateStopsTheReleaseAndSaysWhich(t *testing.T) {
 		out, summary, outputs, asked string
 		err                          error
 	}
+	// runSHA is the run's own commit: the released one, but where a case says.
+	runSHA := commit
 	// ownJobs is the release's run at its first attempt: shard stoodDown, if any,
 	// is its caller job alone, skipped, and the rest ran.
 	run := func(t *testing.T, script jobStep, results [macOSShardCount]string, withNightly bool, stoodDown int, noCommand bool) result {
@@ -868,7 +870,7 @@ func TestMacOSGateStopsTheReleaseAndSaysWhich(t *testing.T) {
 		cmd.Env = append(os.Environ(),
 			"PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
 			"FAKE="+fake, "RUNNER_TEMP="+temp, "GITHUB_STEP_SUMMARY="+summary, "GITHUB_OUTPUT="+out,
-			"GITHUB_REPOSITORY="+repo, "GITHUB_RUN_ID=4242", "GITHUB_RUN_ATTEMPT=1",
+			"GITHUB_REPOSITORY="+repo, "GITHUB_RUN_ID=4242", "GITHUB_RUN_ATTEMPT=1", "GITHUB_SHA="+runSHA,
 			"COMMIT="+commit, "DEFAULT_BRANCH=main", "GH_TOKEN=x")
 		for i, r := range results {
 			cmd.Env = append(cmd.Env, fmt.Sprintf("SHARD_%d_RESULT=%s", i+1, r))
@@ -899,6 +901,15 @@ func TestMacOSGateStopsTheReleaseAndSaysWhich(t *testing.T) {
 	if got := run(t, gate, stood, false, 3, false); got.err == nil {
 		t.Errorf("the gate passed a stood-down shard with no run to stand in:\n%s", got.out)
 	}
+	// A released commit that is not the run's own: nothing stands in.
+	runSHA = strings.Repeat("b", 40)
+	if got := run(t, gate, stood, true, 3, false); got.err == nil || !strings.Contains(got.out, "is not this run's own commit") {
+		t.Errorf("another run stood in for a released commit that is not the run's own: %v\n%s", got.err, got.out)
+	}
+	if got := run(t, ask, allGreen(), true, 0, false); got.err != nil || strings.Contains(got.outputs, "stand-down") {
+		t.Errorf("a shard stood down for a released commit that is not the run's own: %v, outputs %q\n%s", got.err, got.outputs, got.out)
+	}
+	runSHA = commit
 	// A released commit older than the command has none to build: the run's own
 	// five successes release it, and nothing stands in.
 	if got := run(t, gate, allGreen(), true, 0, true); got.err != nil || got.asked != "" {

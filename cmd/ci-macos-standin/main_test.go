@@ -282,7 +282,7 @@ func runCommand(t *testing.T, w *world, args ...string) outcome {
 }
 
 func args(verb string, attempt int, results ...string) []string {
-	a := []string{verb, "-repo", testRepo, "-commit", commit, "-branch", "main",
+	a := []string{verb, "-repo", testRepo, "-commit", commit, "-run-commit", commit, "-branch", "main",
 		"-run-id", strconv.FormatInt(ownID, 10), "-run-attempt", strconv.Itoa(attempt)}
 	if verb == "gate" {
 		a = append(a, "-results", strings.Join(results, ","))
@@ -308,6 +308,8 @@ type gateCase struct {
 	stands  string
 	attempt int
 	says    []string
+	// runCommit is the run's own commit, where it is not the released one.
+	runCommit string
 }
 
 const (
@@ -445,6 +447,8 @@ func gateCases() []gateCase {
 		notAccepted("no word of the ref it ran on", field("referenced_workflows", []obj{}), "not shown to have run"),
 		notAccepted("a suite from another commit", field("referenced_workflows", []obj{{
 			"path": testRepo + "/.github/workflows/macos-suite.yml@" + otherSHA, "sha": otherSHA, "ref": "refs/heads/main"}}), "not shown to have run"),
+		{name: "U a released commit that is not the run's own", setup: unrun("nomachine"), not: map[int]string{3: lost}, runCommit: otherSHA,
+			says: []string{"the released commit " + commit + " is not this run's own commit", "no other run stands in"}},
 		{name: "a dispatched run stands in", setup: field("event", "workflow_dispatch"), not: map[int]string{3: lost}, pass: true, stands: "3"},
 		{name: "a nightly run whose Linux jobs failed stands in", setup: field("conclusion", "failure"), not: map[int]string{3: lost}, pass: true, stands: "3"},
 
@@ -527,7 +531,11 @@ func TestTheGateOverEveryCase(t *testing.T) {
 			if c.setup != nil {
 				c.setup(w)
 			}
-			o := runCommand(t, w, args("gate", max(c.attempt, 1), results(c.not)...)...)
+			a := args("gate", max(c.attempt, 1), results(c.not)...)
+			if c.runCommit != "" {
+				a = append(a, "-run-commit", c.runCommit)
+			}
+			o := runCommand(t, w, a...)
 			if c.pass {
 				if o.code != 0 || strings.Contains(o.out, "::error") {
 					t.Fatalf("exit %d; want a pass:\n%s", o.code, o.out)
@@ -687,8 +695,11 @@ func TestTheAskingJob(t *testing.T) {
 		attempt int
 		down    []int
 		says    string
+		// runCommit is the run's own commit, where it is not the released one.
+		runCommit string
 	}{
 		{name: "K1 a nightly run of the commit", down: all, says: "ci run 52274261206"},
+		{name: "K2 a released commit that is not the run's own", runCommit: otherSHA, says: "is not this run's own commit"},
 		{name: "K2 no run of the commit", setup: func(w *world) { w.listed = []int64{ownID} }, says: "no other run stands in"},
 		{name: "K2 a nightly run still going", setup: func(w *world) { w.nightly().run["status"] = "queued" }, says: "still going"},
 		{name: "K3 a shard with a failure not yet settled", setup: func(w *world) {
@@ -728,7 +739,11 @@ func TestTheAskingJob(t *testing.T) {
 			if c.setup != nil {
 				c.setup(w)
 			}
-			o := runCommand(t, w, args("ask", max(c.attempt, 1))...)
+			a := args("ask", max(c.attempt, 1))
+			if c.runCommit != "" {
+				a = append(a, "-run-commit", c.runCommit)
+			}
+			o := runCommand(t, w, a...)
 			if o.code != 0 {
 				t.Fatalf("exit %d; the asking job never fails the run:\n%s", o.code, o.out)
 			}
@@ -765,6 +780,8 @@ func TestAWrongCallAsksNothing(t *testing.T) {
 		"a repository with a ?": with("-repo", "intentdriven/abcd?x=1"),
 		"a repository with ..":  with("-repo", "../.."),
 		"a short commit":        with("-commit", "0bc12bb"),
+		"a short run commit":    with("-run-commit", "0bc12bb"),
+		"no run commit":         slices.Delete(slices.Clone(good), slices.Index(good, "-run-commit"), slices.Index(good, "-run-commit")+2),
 		"an empty branch":       with("-branch", ""),
 		"a run id of zero":      with("-run-id", "0"),
 		"a run id with a path":  with("-run-id", "1/cancel"),

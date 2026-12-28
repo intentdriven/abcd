@@ -562,7 +562,7 @@ jobs:
         run: |
           if [ -x "$RUNNER_TEMP/ci-macos-standin" ]; then
             "$RUNNER_TEMP/ci-macos-standin" ask -repo "$GITHUB_REPOSITORY" -commit "$COMMIT" -branch "$DEFAULT_BRANCH" \
-              -run-id "$GITHUB_RUN_ID" -run-attempt "$GITHUB_RUN_ATTEMPT"
+              -run-commit "$GITHUB_SHA" -run-id "$GITHUB_RUN_ID" -run-attempt "$GITHUB_RUN_ATTEMPT"
           fi
 
   macos-suite-1:
@@ -707,7 +707,7 @@ jobs:
         run: |
           if [ -x "$RUNNER_TEMP/ci-macos-standin" ]; then
             exec "$RUNNER_TEMP/ci-macos-standin" gate -repo "$GITHUB_REPOSITORY" -commit "$COMMIT" -branch "$DEFAULT_BRANCH" \
-              -run-id "$GITHUB_RUN_ID" -run-attempt "$GITHUB_RUN_ATTEMPT" \
+              -run-commit "$GITHUB_SHA" -run-id "$GITHUB_RUN_ID" -run-attempt "$GITHUB_RUN_ATTEMPT" \
               -results "$SHARD_1_RESULT,$SHARD_2_RESULT,$SHARD_3_RESULT,$SHARD_4_RESULT,$SHARD_5_RESULT"
           fi
           # No reader: no other run can stand in, so only this run's own five

@@ -6,7 +6,8 @@
 // before the shards runs
 //
 //	ci-macos-standin ask -repo "$GITHUB_REPOSITORY" -commit "$COMMIT" \
-//		-branch "$DEFAULT_BRANCH" -run-id "$GITHUB_RUN_ID" -run-attempt "$GITHUB_RUN_ATTEMPT"
+//		-run-commit "$GITHUB_SHA" -branch "$DEFAULT_BRANCH" \
+//		-run-id "$GITHUB_RUN_ID" -run-attempt "$GITHUB_RUN_ATTEMPT"
 //
 // which writes shard_1 to shard_5 to the step's outputs, each stand-down or run.
 // macos-gate runs the same with `gate` and -results, the five needs results in
@@ -21,6 +22,10 @@
 // that failed, in any run of this repository on the commit, holds the release
 // until that shard passes at a later attempt of the run it failed in, or in the
 // release's own run: a pass in a third run settles nothing.
+//
+// Nothing stands in for a released commit that is not the run's own, since the
+// forge lists a run under its own commit and a failure in a run that tested the
+// released commit from a later one would not be found.
 //
 // Both requests are GET, through gh with the job's actions: read token: the runs
 // of the commit, and the jobs of each at every attempt, every page. What the
@@ -69,6 +74,7 @@ type env struct {
 
 type call struct {
 	verb, repo, commit, branch string
+	runCommit                  string
 	runID                      int64
 	attempt                    int
 	results                    []string
@@ -90,6 +96,7 @@ func parse(args []string) (call, error) {
 	var runID, attempt, results string
 	fs.StringVar(&c.repo, "repo", "", "")
 	fs.StringVar(&c.commit, "commit", "", "")
+	fs.StringVar(&c.runCommit, "run-commit", "", "")
 	fs.StringVar(&c.branch, "branch", "", "")
 	fs.StringVar(&runID, "run-id", "", "")
 	fs.StringVar(&attempt, "run-attempt", "", "")
@@ -107,6 +114,8 @@ func parse(args []string) (call, error) {
 		return c, fmt.Errorf("-repo is not owner/name")
 	case !commitRe.MatchString(c.commit):
 		return c, fmt.Errorf("-commit is not a full commit sha")
+	case !commitRe.MatchString(c.runCommit):
+		return c, fmt.Errorf("-run-commit is not a full commit sha")
 	case c.branch == "":
 		return c, fmt.Errorf("-branch names no branch")
 	}
@@ -139,10 +148,15 @@ func command(ctx context.Context, args []string, e env) int {
 // ask decides which shards stand down.
 func ask(ctx context.Context, c call, e env) int {
 	var outputs, lines []string
-	f, err := read(ctx, c, e.get)
+	var f *facts
+	var err error
+	foreign := c.foreign()
+	if foreign == "" {
+		f, err = read(ctx, c, e.get)
+	}
 	for n := 1; n <= shardCount; n++ {
 		say := "run"
-		if err == nil {
+		if foreign == "" && err == nil {
 			if why := f.holds(n, c.results); why != "" {
 				lines = append(lines, fmt.Sprintf("shard %d of %d runs: %s", n, shardCount, why))
 			} else if f.accepted != nil {
@@ -152,6 +166,8 @@ func ask(ctx context.Context, c call, e env) int {
 		outputs = append(outputs, fmt.Sprintf("shard_%d=%s", n, say))
 	}
 	switch {
+	case foreign != "":
+		lines = []string{"every shard runs: " + foreign}
 	case err != nil:
 		lines = []string{fmt.Sprintf("every shard runs, since the forge's answer could not be read: %v", err)}
 	case f.accepted == nil:
@@ -184,7 +200,12 @@ func gate(ctx context.Context, c call, e env) int {
 		fmt.Fprintln(e.stdout, "every macOS shard of this run passed")
 		return 0
 	}
-	f, err := read(ctx, c, e.get)
+	var f *facts
+	var err error
+	foreign := c.foreign()
+	if foreign == "" {
+		f, err = read(ctx, c, e.get)
+	}
 	var stopped []string
 	var down []string
 	rerunAll := false
@@ -192,6 +213,8 @@ func gate(ctx context.Context, c call, e env) int {
 		result := clean(c.results[n-1])
 		var why string
 		switch {
+		case foreign != "":
+			why = foreign
 		case err != nil:
 			why = fmt.Sprintf("the forge's answer could not be read, so no other run stands in: %v", err)
 		default:
