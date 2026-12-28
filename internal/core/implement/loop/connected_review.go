@@ -447,7 +447,7 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	give := func(why string) (*ConnectedResult, error) {
 		return p.settle(out, ConnectedWaiting, ConnectedHost, why)
 	}
-	home, homeErr := reviewsKeptHome(p.cr.Roots, v.Role)
+	home, homeErr := reviewsKeptHome(p.cr.Roots, v.Role, diffBase(lane))
 	if home != "" {
 		return give(p.reason(home))
 	}

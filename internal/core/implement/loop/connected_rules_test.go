@@ -170,6 +170,11 @@ func TestEveryRuleThatKeepsAChangeAtHomeGivesTheReviewToTheHost(t *testing.T) {
 			setup: func(t *testing.T, c *connectedRun) {
 				connectedRepoConfig(t, c, `{"roles":{"ruthless-reviewer":{"runner":"host"}}}`)
 			}, says: "roles.ruthless-reviewer.runner"},
+		"reviews kept on the host by the default branch, not by the checkout": {
+			before: map[string]string{".abcd/config.json": `{"oracle":{"review":"host"}}`},
+			change: map[string]string{"b.txt": "plain\n"},
+			setup:  func(t *testing.T, c *connectedRun) { connectedRepoConfig(t, c, `{}`) },
+			says:   "at the default branch's commit"},
 		"kept at home, and the model wrote the change": {change: map[string]string{"b.txt": "plain\n"},
 			setup: func(t *testing.T, c *connectedRun) {
 				connectedRepoConfig(t, c, `{"oracle":{"review":"host"}}`)

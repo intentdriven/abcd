@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"cmp"
 	"fmt"
 
 	"github.com/intentdriven/abcd/internal/core/landreview"
@@ -19,8 +20,27 @@ var connectedMaterialLimit = landreview.MaxMaterialBytes
 // reviewsKeptHome says which setting of the repository's own file keeps role's
 // review with the host, or "": the reviewer route set to host there, or the
 // role's own route. Only the repository's layer is read, since the person's own
-// settings say where a connected review goes.
-func reviewsKeptHome(r layered.Roots, role string) (string, error) {
+// settings say where a connected review goes. The file is read in the running
+// checkout and at trusted, the default branch's commit, and either one keeps
+// the review at home: an edit in the checkout cannot send what the default
+// branch keeps.
+func reviewsKeptHome(r layered.Roots, role, trusted string) (string, error) {
+	atTrusted := layered.Roots{Repo: r.Repo, HomeRefused: true,
+		RepoAt: trusted, RepoAtName: "the default branch's commit", RepoAtAsStored: true}
+	var unread error
+	for _, roots := range []layered.Roots{r, atTrusted} {
+		home, err := hostSetting(roots, role)
+		if home != "" {
+			return home, nil
+		}
+		unread = cmp.Or(unread, err)
+	}
+	return "", unread
+}
+
+// hostSetting is reviewsKeptHome's answer from one reading of the repository's
+// file.
+func hostSetting(r layered.Roots, role string) (string, error) {
 	s, err := layered.Load(layered.Config, r)
 	if err != nil {
 		return "", fmt.Errorf("whether the repository keeps its reviews with the host cannot be read: %w", err)
