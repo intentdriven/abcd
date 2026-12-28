@@ -416,7 +416,8 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	// Every path the change touches, deleted ones and both ends of a move
 	// included, is judged by its name before anything is read for sending.
 	var secret []string
-	fixtures := declaredFixtures(ctx, root, base)
+	trusted := fr.trustedAt(base)
+	fixtures := declaredFixtures(ctx, root, trusted)
 	for _, c := range changes {
 		for _, path := range []string{c.from, c.path} {
 			if !slices.Contains(m.names, path) {
@@ -426,11 +427,11 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	}
 	slices.Sort(m.names)
 	// What is scanned for is not for the branch under review to say.
-	if folder := linkedSettingFolder(ctx, root, base); folder != "" {
+	if folder := linkedSettingFolder(ctx, root, trusted); folder != "" {
 		return m, atHome(refuse(1, "%s, a folder of the scan settings, is a symbolic link in this checkout or in the branch's base commit, "+
 			"so the settings cannot be compared; nothing was sent", folder))
 	}
-	if path := changedSetting(ctx, root, base); path != "" {
+	if path := changedSetting(ctx, root, trusted); path != "" {
 		if ctx.Err() != nil {
 			return m, stopped(ctx.Err())
 		}

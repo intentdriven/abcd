@@ -26,6 +26,10 @@ type Given struct {
 	// Root is the checkout the commits are read in; Base and Head are the
 	// commits, by their full object names.
 	Root, Base, Head string
+	// Trusted is the commit the scan settings are compared with and the
+	// declared fixture paths are read from, by its full object name, where the
+	// range starts at a commit the change itself made; "" is Base.
+	Trusted string
 	// Instructions is the request's instructions for head, naming tok, the
 	// token this run's section markers carry.
 	Instructions func(head, tok string) string
@@ -39,6 +43,7 @@ type Given struct {
 
 // frame is what of a run its caller sets: nothing for `abcd land review`.
 type frame struct {
+	trusted      string
 	instructions func(head, tok string) string
 	context      []Part
 	limit        int
@@ -49,6 +54,15 @@ func (f frame) instruct(head, tok string) string {
 		return f.instructions(head, tok)
 	}
 	return instructions(head, tok)
+}
+
+// trustedAt is the commit whose word on what may be sent counts, base where the
+// caller named none.
+func (f frame) trustedAt(base string) string {
+	if f.trusted != "" {
+		return f.trusted
+	}
+	return base
 }
 
 func (f frame) most() int {
@@ -67,7 +81,8 @@ type Screened struct {
 // Screen assembles and clears what g names. Every refusal is a *Refusal, made
 // before anything is sent.
 func Screen(ctx context.Context, g Given) (*Screened, error) {
-	if !gitutil.IsFullSHA(g.Base) || !gitutil.IsFullSHA(g.Head) || g.Instructions == nil {
+	if !gitutil.IsFullSHA(g.Base) || !gitutil.IsFullSHA(g.Head) || g.Instructions == nil ||
+		(g.Trusted != "" && !gitutil.IsFullSHA(g.Trusted)) {
 		return nil, refuse(2, "a review is given the commits to read, by their full names, and its instructions; nothing was sent")
 	}
 	tok, err := newMarkerToken()
@@ -75,7 +90,7 @@ func Screen(ctx context.Context, g Given) (*Screened, error) {
 		return nil, refuse(2, "no random token could be made for the section markers (%s); nothing was sent", termsafe.Sanitize(err.Error()))
 	}
 	res, err := screen(ctx, Result{Head: g.Head, Base: g.Base}, g.Root, g.Allow, tok,
-		frame{instructions: g.Instructions, context: g.Context, limit: g.Limit})
+		frame{trusted: g.Trusted, instructions: g.Instructions, context: g.Context, limit: g.Limit})
 	if err != nil {
 		return nil, err
 	}

@@ -709,7 +709,9 @@ func (p *placeCall) given(st State, lane Lane, r ValidationRound, v ValidatorRun
 			}
 		}
 	}
-	return landreview.Given{Root: lane.Worktree, Base: base, Head: r.HeadSHA, Context: context,
+	// What may be sent is judged at the default branch's commit in every
+	// round, never at a head of the lane's own, where a range may start.
+	return landreview.Given{Root: lane.Worktree, Base: base, Head: r.HeadSHA, Trusted: diffBase(lane), Context: context,
 		Instructions: connectedInstructions(v.Role, strings.TrimSpace(prompt), scope.String())}, nil
 }
 
