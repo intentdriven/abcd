@@ -1066,8 +1066,9 @@ one change gives several causes, the host comes first, then the hold, then the
 wait.
 
 The run record carries a line when the place comes to wait, is given back, is
-held or is filed, and when a file standing at its path is set aside, naming the
-provider and model. The line of a filing, and of the hold of an answer that was
+held or is filed, naming the provider and model, and when a file standing at its
+path is set aside, naming the file and where it was put. The line of a filing,
+and of the hold of an answer that was
 no review, also names the model reported, the tokens, the spans masked and
 where and the files sent in part; a filing's line, and every hold of a request
 that went out, says the reviewer saw only what it was sent. The filed return
