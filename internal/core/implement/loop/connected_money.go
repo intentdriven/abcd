@@ -26,7 +26,9 @@ import (
 //
 // The reservation is marked as released just before the request is sent. A step
 // cut short therefore leaves the ledger to settle it once the process is gone:
-// at nothing before that mark, and whole after it.
+// one made for a key at nothing before that mark and whole after it. A block
+// with no key is reserved by block alone, and the ledger charges that one whole
+// whenever it is left open.
 
 // connectedLongest is the longest one call lasts: the adapters' own total limit,
 // which a connected call does not change.
@@ -121,7 +123,9 @@ func (s *connectedSum) leaving() error {
 }
 
 // release gives the whole sum back: nothing was sent. One that cannot be
-// written stays open, not marked as released, and is charged nothing.
+// written stays open, and the ledger settles it once the process is gone: at
+// nothing where it was made for a key and is not marked as released, and whole
+// otherwise, the one a block with no key holds among them.
 func (s *connectedSum) release() {
 	if s != nil {
 		_ = s.held.Settle(0, true)
