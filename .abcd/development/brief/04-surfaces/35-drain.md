@@ -234,6 +234,22 @@ reservations the repository allows". `abcd peers` shows the drain's row under
 the ceiling's, read from the drain's state through `loop.DrainInWork`, absent
 with no drain in progress.
 
+A lane whose connected review waits or is held is not in work
+(spc-2612281014127771 step 5; dcn-2612281002409742;
+`internal/core/implement/loop/connected_drain.go`). It keeps its reservation,
+the drain carries on with other issues, comes back to a waiting lane at every
+move and to a held one once a named step, a changed setting or a discard has
+moved it, names each with why it stands and what moves it, and counts no
+refused step against it, by number or by time, so it is never handed back as
+stuck. At three or more such lanes, a fixed figure and no setting, the drain
+opens no lane. While even one remains the drain does not end, whether no issue
+is left or its lane cap is reached. A drive's drain holds none of this: the
+drive sends no connected review and lets no other reviewer take its place, so a
+lane a session opened, whose review for the named place waits, is held or first
+falls due under the drive, is passed over to a session
+(dcn-2612280908243992, dcn-2612280935514314), while the lanes a drive opened
+are reviewed by it as before.
+
 ## Bundles: the cap and who joins
 
 A lane may take several issues of one kind in one place, one branch and one

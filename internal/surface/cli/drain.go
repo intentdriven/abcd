@@ -159,7 +159,9 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"stage does not hold, or when the only lanes left in progress are ones it passed over,\n" +
 			"since it may not save them; where one of those is a lane it set aside, having waited\n" +
 			"on it as long as pace.stuck_minutes, it waits instead and tries that lane again once\n" +
-			"an hour. One with no end time also ends on a wait that runs, or\n" +
+			"an hour. A lane a session opened whose connected review waits, is held or first\n" +
+			"falls due under the drive is passed over too, for a session to step, with no other\n" +
+			"reviewer in its place. One with no end time also ends on a wait that runs, or\n" +
 			"would run, past eight hours, and when a run gives up on a lost connection or the\n" +
 			"drain gives up waiting on origin. With no --until the end time is seven\n" +
 			"days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at\n" +

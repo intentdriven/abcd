@@ -217,7 +217,7 @@ above. Five sub-verbs drive it (`status`, `step`, `receipt`, `widen` and
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement status [--run <run-id>] --json
-"${CLAUDE_PLUGIN_ROOT}/abcd" implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]... --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log> | --ask-again <lane-id>] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]... --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement receipt <path> [--run <run-id>] --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement widen <path>... --lane <lane-id> [--run <run-id>] --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement adopt --pr <number> [--lane <lane-id>] [--run <run-id>] --json
@@ -572,21 +572,27 @@ what was charged. No provider is admitted, so no call made today sets anything
 aside.
 
 - `filed`: the verdict is recorded.
-- `waiting`: nothing was sent, and `why` says what is in the way, such as a check
-  that cannot run, a provider that is not configured or does not list the model,
-  a key that cannot be read, a server that was not reached, or a spending figure
-  or a price that does not let the request's cost be set aside. A later `step`
-  sends it once that is gone. Where the try was charged though nothing was sent,
-  `why` says so, and every further `step` sends it again and is charged again
-  until that is gone; tell the user before you step again.
+- `waiting`: nothing was sent and nothing charged, and `why` says what is in the
+  way, such as a check that cannot run, a provider that is not configured or does
+  not list the model, a key that cannot be read, a server that was not reached,
+  or a spending figure or a price that does not let the request's cost be set
+  aside. A later `step` sends it once that is gone.
 - `sent`: the request is out with no answer recorded. One still so after 35
   minutes is held.
-- `held`: a request went out and brought back no usable review, or the cause
-  lies in the change itself (a file that cannot travel as text, a change too
-  large even with files sent in part, a model that counts as having written it).
-  No ordinary step sends it again, and changing the setting does not move it. An
-  answer that was no review is kept beside the return's path.
-  `implement step --discard <lane>` ends the lane.
+- `held`: a request went out, or a try was charged though nothing reached the
+  model, and brought back no usable review; or the cause lies in the change
+  itself (a file that cannot travel as text, a change too large even with files
+  sent in part, a model that counts as having written it). It does not move on
+  its own. An answer that was no review is kept beside the return's path. What
+  moves it:
+  - `implement step --ask-again <lane-id>` asks the model once more, a new paid
+    call, so ask the user before you run it. Where a rule is not met, nothing is
+    sent and the review stays held. It is refused for a lane with no held review.
+  - A setting that takes the place away gives it to the host at the next `step`,
+    and one that names another model sends it there.
+  - A review held with nothing sent is judged again at every `step`, which sends
+    it once its cause is gone.
+  - `implement step --discard <lane-id>` ends the lane.
 - `host`: nothing is sent, and the next `step` hands the place to the host's
   reviewer. Either the setting does not name the place, or a rule keeps the
   change from being sent: a private key or part of one, changed scan settings, a
@@ -598,6 +604,15 @@ aside.
 Where the step's answer is instead a wait for a landing or an opening, or the
 refusal of a run with a lane handed back, the review is still sent or filed and
 the refusal's `wrote` says what came of it; a pause or a stop sends nothing.
+
+`implement status` names each review that waits or is held under its lane, with
+why and what moves it, and so does the run record. The unattended drive sends no
+connected review and gives no `--ask-again`: a lane a session opened, whose
+review for the named place waits, is held or first falls due under the drive, it
+passes over to a session, and no other reviewer takes the place. The lanes a
+drive opened are reviewed by it as with no setting, and so is a change a rule or
+your settings give to the host. A session's drain goes past such a lane
+(`/abcd:drain`).
 
 `step` keeps the run's window clock, on the pace the run started with
 (`/abcd:build`). Once the window's working minutes have elapsed, `step` starts

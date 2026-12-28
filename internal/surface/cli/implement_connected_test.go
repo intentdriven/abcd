@@ -254,3 +254,67 @@ func TestImplementStepTakesUpTheConnectedReviewBesideAWait(t *testing.T) {
 		t.Fatalf("requests = %d, want one", n)
 	}
 }
+
+// TestImplementStepAsksAHeldConnectedReviewAgain: a held review is named by the
+// status with the step that asks again, an ordinary step leaves it, and
+// --ask-again sends it once more; with nothing held it is refused.
+func TestImplementStepAsksAHeldConnectedReviewAgain(t *testing.T) {
+	t.Cleanup(oracle.AdmitConnectedForTest(oracle.KindVertex))
+	sent := connectedAtValidate(t, true)
+	config := abcdhome.Path(os.Getenv("HOME"), "config.json")
+	answering, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A model that states no verdict holds the review.
+	silent := &atomic.Int32{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		silent.Add(1)
+		ev, _ := json.Marshal(map[string]any{
+			"candidates": []any{map[string]any{"content": map[string]any{"role": "model",
+				"parts": []any{map[string]any{"text": "I have nothing to say.\n"}}}, "finishReason": "STOP"}},
+			"modelVersion":  "gemini-2.5-flash-001",
+			"usageMetadata": map[string]any{"promptTokenCount": 40, "candidatesTokenCount": 6, "totalTokenCount": 46},
+		})
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, "data: "+string(ev)+"\r\n\r\n")
+	}))
+	t.Cleanup(srv.Close)
+	writeMachineConfig(t, regexp.MustCompile(`"base_url":"http://[^/"]+`).ReplaceAllString(string(answering), `"base_url":"`+srv.URL))
+	if res, errOut := connectedStep(t); res.Connected == nil || res.Connected.Status != "held" {
+		t.Fatalf("premise: held: %+v\n%s", res.Connected, errOut)
+	}
+	writeMachineConfig(t, string(answering))
+	if status := mustImplement(t, "implement", "status"); !strings.Contains(status, "connected review by work-gemini (gemini-2.5-flash) is held:") ||
+		!strings.Contains(status, "--ask-again lane-1") {
+		t.Fatalf("the status does not say the review is held and what moves it:\n%s", status)
+	}
+	connectedStep(t)
+	if n := sent.Load(); n != 0 || silent.Load() != 1 {
+		t.Fatalf("an ordinary step sent the held review: %d, %d", n, silent.Load())
+	}
+	code, _, errOut := implementCLI(t, "implement", "step", "--ask-again", "lane-1", "--discard", "lane-1")
+	if code != 2 || !strings.Contains(errOut, "another decision") || sent.Load() != 0 {
+		t.Fatalf("two decisions: exit %d\n%s", code, errOut)
+	}
+	out := mustImplement(t, "implement", "step", "--ask-again", "lane-1", "--full")
+	if n := sent.Load(); n != 1 || !strings.Contains(out, "is filed, SHIP") {
+		t.Fatalf("the named step sends once: %d requests\n%s", n, out)
+	}
+	code, _, errOut = implementCLI(t, "implement", "step", "--ask-again", "lane-1")
+	if code != 2 || !strings.Contains(errOut, "no held connected review") || sent.Load() != 1 {
+		t.Fatalf("nothing held: exit %d\n%s", code, errOut)
+	}
+}
+
+// TestADriveEndSaysWhichPassedLaneIsASessions: a lane passed over for its
+// connected review is not named as one the drive may not save.
+func TestADriveEndSaysWhichPassedLaneIsASessions(t *testing.T) {
+	var b strings.Builder
+	renderDriveEnd(&b, loop.TerminalResult{Ended: loop.TerminalPassedLanes, Resume: loop.TerminalResumeCommand,
+		PassedLanes: []loop.PassedLane{{Issue: "iss-2", Run: "run-2", Reason: "why", Session: true}}})
+	if out := b.String(); !strings.Contains(out, "passed over, since a session sends its connected review: iss-2, run run-2: why") {
+		t.Fatalf("the end does not say whose the lane is:\n%s", out)
+	}
+}

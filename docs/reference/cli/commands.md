@@ -2101,7 +2101,9 @@ end time, on a move refused in a way it cannot go past, when a check made before
 stage does not hold, or when the only lanes left in progress are ones it passed over,
 since it may not save them; where one of those is a lane it set aside, having waited
 on it as long as pace.stuck_minutes, it waits instead and tries that lane again once
-an hour. One with no end time also ends on a wait that runs, or
+an hour. A lane a session opened whose connected review waits, is held or first
+falls due under the drive is passed over too, for a session to step, with no other
+reviewer in its place. One with no end time also ends on a wait that runs, or
 would run, past eight hours, and when a run gives up on a lost connection or the
 drain gives up waiting on origin. With no --until the end time is seven
 days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at
@@ -5277,14 +5279,20 @@ cannot be read refuses the step, naming the file and the key. It is not yet in u
 provider is admitted, a Vertex block's included, so the step says so and the host's
 reviewer takes the place. A place marked as the connected model's takes its verdict from
 that call and nothing else, and the result's connected says what came of it: filed;
-waiting, with nothing sent, so that a later step sends once the cause is gone; sent, with
-no answer recorded; held, after a request that brought back no usable review or for a
-cause in the change, which no ordinary step sends again (--discard ends the lane); or
+waiting, with nothing sent or charged, so that a later step sends once the cause is
+gone; sent, with no answer recorded; held, after a request or a charged try that brought
+back no usable review, or for a cause in the change; or
 host, where a rule keeps the change from being sent or the setting does not name the
 place, and the next step hands it to the host's reviewer. Before a request leaves, the
 most it can cost is set aside on the spending ledger, against the block's spending
-figures, and settled as the call ends. A try that waits may still be charged; its why says
-so, and every further step then sends again and is charged again until the cause is gone.
+figures, and settled as the call ends.
+
+A held review moves only by a deliberate act. --ask-again <lane-id> asks the model once
+more, a new paid call, where every rule is met; where one is not, nothing is sent and it
+stays held. Settings that take the place away or name another model are followed at the
+next step, as is the removed cause of a hold nothing was sent for, and --discard ends the
+lane. The drive gives no --ask-again and sends no connected review: it passes a session's
+lane whose connected review waits, is held or first falls due to a session.
 
 The run's window clock: once the run's working window has elapsed, the call starts
 nothing, writes next_eligible_at (now plus the run's pause) and exits 0 naming it; an
@@ -5358,6 +5366,7 @@ whole result instead (the routes, fallbacks, retries, checkpoints and next steps
 
 ```
       --accept-config-change[=true|false]   accept, once you have looked, a change to the repository's git settings that the run tripwire stopped, then take the step
+      --ask-again string                    ask the connected model once more for the held review on a lane (lane-<n>), a new paid call, sent only where every rule is met
       --discard string                      discard a held lane (lane-<n>), one handed back, or one at work in a run nothing drives: save its own commits to a bundle in the run's directory, remove its worktree and branch, then close its pull request
       --full[=true|false]                   print the whole result instead of the summary
       --preflight-failed string             the file holding the output of a preflight that failed at the landing head: open a fix round on the lane before the step

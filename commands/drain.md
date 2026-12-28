@@ -739,6 +739,14 @@ until a later drive routes it. A later drive comes to the lane again, where its 
 the same judge decide whether it may take it up. The drive keeps the lanes it passed over in
 its own memory, not in the run or the drain's state.
 
+**A lane whose connected review is a session's.** A drive sends no connected
+review. A lane a session opened, whose review for the named place is the
+connected model's and waits, is held or first falls due under the drive, is
+passed over in the same way, with no other reviewer taking that place; the drive
+takes its own claim off the run, so `abcd implement step --run <run-id>` in a
+session goes on with it. A change a rule or your settings give to the host is
+reviewed by the drive, and so are the lanes a drive opened.
+
 **A lane it sets aside.** A lane that waits as long as `pace.stuck_minutes` on what the drive
 cannot end (a live driver it may not take, a take-up refused, the landing's issue record gone)
 is set aside and the drive goes on with its other lanes. It is tried again once no other lane is
@@ -1234,6 +1242,18 @@ repository allows": the person's holds are named only when the move's view of
 the reservations can tell them. The summary's `lanes:` line names the lanes
 in work, the limit's layer and the holds; `--json` carries `in_work`
 (`count`, `limit`, `layer`, `origin`) and `held` (`live`, `limit`, `layer`).
+
+A lane whose connected review waits or is held (`/abcd:implement`) is not in
+work: it keeps its reservation, the drain goes on to other issues beside it, and
+no refused step is counted against it, by number or by time, so it is not handed
+back as stuck. Every move names each such lane with why it stands and what moves
+it, and `--json` carries them as `connected` (`issue`, `run_id`, `lane`,
+`status`, `provider`, `model`, `why`). Step a waiting one again at each pass; a
+held one only after a setting of yours or a removed cause has changed it, or
+when the user asks for `--ask-again` or a discard. With three or more such
+lanes, a fixed figure, the drain opens no lane, and while even one remains it
+does not end, whether no issue is left or `--max` is reached. A drive's drain
+does none of this: it passes such a lane over to a session.
 
 ## Bundles
 
@@ -1832,7 +1852,8 @@ what it did in `next`:
   freed since.
 - **It ends.** At `--max <n>` lanes (`stopped: "cap"`), or when nothing eligible
   is left, held or not (`stopped: "empty"`), it reports and ends; `complete` is
-  `true`. The next `abcd drain` begins a new drain.
+  `true`. The next `abcd drain` begins a new drain. While a lane's connected
+  review waits or is held it does neither (Lanes in work).
 - **It stops on a lost connection.** A drain's lane waits out a lost network or
   model-service connection as any run does (`/abcd:build` names the protocol).
   Once that run gives up, after eight hours of failed hourly probes, the next
