@@ -44,7 +44,8 @@ func TestASumThatCannotBeGivenBackIsSaidToBeCharged(t *testing.T) {
 		t.Fatalf("connected = %+v (%s)", p, res.Next)
 	}
 	for where, text := range map[string]string{"the place": p.Why, "the step": res.Next, "the record": c.record()} {
-		if !strings.Contains(text, "set aside is charged whole") || !strings.Contains(text, "could not be given back") {
+		if !strings.Contains(text, "the whole $") ||
+			!strings.Contains(text, "set aside is charged once this step has ended, since it could not be given back") {
 			t.Errorf("%s does not say the sum is charged: %s", where, text)
 		}
 	}

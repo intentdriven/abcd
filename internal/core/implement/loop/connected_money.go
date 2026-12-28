@@ -135,7 +135,7 @@ func (s *connectedSum) release() string {
 		return ""
 	}
 	if err := s.held.Settle(0, true); err != nil && (s.marked || !s.keyed) {
-		return fmt.Sprintf("the %s"+chargedWhole+" once this step has ended, since it could not be given back (%v)",
+		return fmt.Sprintf("the whole %s"+chargedWhole+" once this step has ended, since it could not be given back (%v)",
 			spendlimit.USD(s.ceiling), err)
 	}
 	return ""
