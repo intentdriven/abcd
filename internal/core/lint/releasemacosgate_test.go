@@ -908,6 +908,9 @@ func TestMacOSGateStopsTheReleaseAndSaysWhich(t *testing.T) {
 		results := allGreen()
 		results[n-1] = "skipped"
 		got := run(t, gate, results, true, n, true)
+		if !strings.Contains(got.out, "This attempt tags and publishes nothing") || strings.Contains(got.out, "made no tag") {
+			t.Errorf("no command, shard %d: the refusal's word on the tag is not true of a later attempt:\n%s", n, got.out)
+		}
 		if says := fmt.Sprintf("shard %d of %d", n, macOSShardCount); got.err == nil || got.asked != "" ||
 			!strings.Contains(got.out, "::error") || !strings.Contains(got.out, says) || !strings.Contains(got.summary, says) {
 			t.Errorf("no command, shard %d not passed: %v\n%s", n, got.err, got.out)
@@ -925,7 +928,7 @@ func TestMacOSGateStopsTheReleaseAndSaysWhich(t *testing.T) {
 			if got.err == nil {
 				t.Fatalf("the gate passed with shard %d reading %q:\n%s", n, r, got.out)
 			}
-			for _, says := range []string{fmt.Sprintf("shard %d of %d", n, macOSShardCount), "gh run rerun 4242", "made no tag"} {
+			for _, says := range []string{fmt.Sprintf("shard %d of %d", n, macOSShardCount), "gh run rerun 4242", "This attempt tags and publishes nothing"} {
 				if !strings.Contains(got.out, says) || !strings.Contains(got.summary, says) {
 					t.Errorf("shard %d reading %q: the refusal does not say %q in both the log and the summary:\n%s", n, r, says, got.out)
 				}

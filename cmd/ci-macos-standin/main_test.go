@@ -520,14 +520,17 @@ func TestTheGateOverEveryCase(t *testing.T) {
 			if o.code != 1 {
 				t.Fatalf("exit %d; want a refusal:\n%s", o.code, o.out)
 			}
-			says := append([]string{"::error title=The macOS suite stopped this release::", "made no tag",
-				"published nothing", "gh run rerun " + strconv.FormatInt(ownID, 10)}, c.says...)
+			says := append([]string{"::error title=The macOS suite stopped this release::",
+				"This attempt tags and publishes nothing", "where no tag was made yet", "gh run rerun " + strconv.FormatInt(ownID, 10)}, c.says...)
 			for _, s := range says {
 				if !strings.Contains(o.out, s) {
 					t.Errorf("the refusal does not say %q:\n%s", s, o.out)
 				}
 			}
-			if !strings.Contains(o.summary, "made no tag") {
+			if strings.Contains(o.out, "made no tag") {
+				t.Errorf("an earlier attempt may have made the tag:\n%s", o.out)
+			}
+			if !strings.Contains(o.summary, "This attempt tags and publishes nothing") {
 				t.Errorf("the refusal is not in the step summary:\n%s", o.summary)
 			}
 		})

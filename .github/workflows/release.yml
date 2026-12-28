@@ -17,7 +17,7 @@ name: release
 # publish. The macOS suite runs beside verify, on the same commit, and every job
 # that tags or publishes needs its macos-gate job, so a macOS failure, or a shard
 # that could not run and that no passed run of the same commit stands in for,
-# stops the release with nothing tagged.
+# stops that attempt before anything is tagged or published.
 # Nothing is pushed to any branch. Every job checks out a resolved commit SHA,
 # fixed for the whole run — never the tag NAME (which could be re-pointed
 # between jobs to swap unverified code into the build) and never a moved-on
@@ -514,9 +514,11 @@ jobs:
   # passes when each shard succeeded here, or could not run and another run of the
   # same commit stands in (cmd/ci-macos-standin). Otherwise it names the shard and
   # why, and the command to run next; `always()` is on each step as well as the job,
-  # because a job whose steps are all skipped concludes success. This run has tagged
-  # nothing at this point, and on a fresh cut the version stays free meanwhile. A
-  # pushed tag's run skips it: pushed-tag has refused that run.
+  # because a job whose steps are all skipped concludes success. A refusal stops this
+  # attempt's tag and publish jobs: on a fresh cut's first attempt nothing is tagged
+  # and the version stays free, and a later attempt may meet the tag, and the
+  # draft, an earlier one made. A pushed tag's run skips it: pushed-tag has refused
+  # that run.
   # TestMacOSGateStopsTheReleaseAndSaysWhich holds it.
   macos-gate:
     needs: [macos-suite-1, macos-suite-2, macos-suite-3, macos-suite-4, macos-suite-5]
@@ -577,7 +579,7 @@ jobs:
           for result in "$SHARD_1_RESULT" "$SHARD_2_RESULT" "$SHARD_3_RESULT" "$SHARD_4_RESULT" "$SHARD_5_RESULT"; do
             n=$((n + 1))
             if [ "$result" != success ]; then
-              msg="shard ${n} of 5 did not succeed, and this run has no reader that could accept another run in its place. This run has made no tag and published nothing. The remedy is to re-run the failed jobs of this run: gh run rerun ${GITHUB_RUN_ID} --failed."
+              msg="shard ${n} of 5 did not succeed, and this run has no reader that could accept another run in its place. This attempt tags and publishes nothing, and what an earlier attempt of this run made stays. The remedy is to re-run the failed jobs of this run: gh run rerun ${GITHUB_RUN_ID} --failed."
               echo "::error title=The macOS suite stopped this release::${msg}"
               printf '### The macOS suite stopped this release\n\n%s\n' "$msg" >>"$GITHUB_STEP_SUMMARY"
               exit 1

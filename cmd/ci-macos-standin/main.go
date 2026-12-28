@@ -218,8 +218,8 @@ func gate(ctx context.Context, c call, e env) int {
 		remedy = fmt.Sprintf("A shard that stood down stays skipped when only the failed jobs are re-run, so re-run all its jobs: gh run rerun %d.", c.runID)
 	}
 	report(e, "error", "The macOS suite stopped this release", strings.Join(stopped, "")+
-		"This run has made no tag and published nothing. "+remedy+
-		" If a test fails again, land its fix: the push that lands it starts the release again.")
+		"This attempt tags and publishes nothing, and what an earlier attempt of this run made stays. "+remedy+
+		" If a test fails again, land its fix: where no tag was made yet, the push that lands it starts the release again.")
 	return 1
 }
 
