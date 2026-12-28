@@ -1218,15 +1218,17 @@ func (t *terminal) sayWait(d time.Duration, why string, w driveWait) {
 // let go, as it ended or for a limit, and of a lane parked at its pull request, and says
 // what failed. A lane this drive passed over is renewed by neither, whatever its file
 // says (DrainOptions.PassedLanes): a drive's waits leave a passed lane's reservation and
-// record alone.
+// record alone. The one exception is a lane left to a session for its connected review,
+// which waits on that session rather than on anything wrong with it (unrenewed).
 func (t *terminal) renewHeld() {
 	now := t.now()
-	for _, r := range renewRunsAt(t.repoRoot, "", func(st State) bool { return !letGoByDrive(st) && !t.passedLane(st.RunID) }, now) {
+	unrenewed := t.o.Drain.unrenewed()
+	for _, r := range renewRunsAt(t.repoRoot, "", func(st State) bool { return !letGoByDrive(st) && !slices.Contains(unrenewed, st.RunID) }, now) {
 		if !r.Renewed {
 			t.say("%s: %s", r.Key, r.Note)
 		}
 	}
-	for _, note := range renewParkedDue(t.repoRoot, now, t.o.Drain.PassedLanes) {
+	for _, note := range renewParkedDue(t.repoRoot, now, unrenewed) {
 		t.say("%s", note)
 	}
 }

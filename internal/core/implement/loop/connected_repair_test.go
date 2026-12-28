@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The connected review beside a busy lock, a changed setting and a provider's
@@ -21,6 +22,18 @@ func (c *connectedTerminal) driveWith(t *testing.T, set func(*TerminalOptions)) 
 		t.Fatal(err)
 	}
 	return res
+}
+
+// stageEntries counts the entries of stage in the record of a run.
+func stageEntries(t *testing.T, root, runID, stage string) int {
+	t.Helper()
+	n := 0
+	for _, e := range stateOnDisk(t, root, runID).Record {
+		if e.Stage == stage {
+			n++
+		}
+	}
+	return n
 }
 
 // TestADriveGoesOnWhenALaneIsPassedUnderABusyLock: the drive holds a claim on
@@ -170,5 +183,43 @@ func TestADriveGoesOnWhenAPlaceCannotBeGivenToTheHost(t *testing.T) {
 				t.Fatalf("the lane was not driven: passed %+v, done %v\n%s", res.PassedLanes, done, said)
 			}
 		})
+	}
+}
+
+// TestTheDriveRenewsALaneLeftForItsConnectedReview: a lane passed over to a
+// session for its connected review keeps its reservation, which the drive
+// renews at its waits and at its moves; one passed over for another reason is
+// left alone.
+func TestTheDriveRenewsALaneLeftForItsConnectedReview(t *testing.T) {
+	for name, renew := range map[string]func(t *testing.T, c *connectedTerminal, d DrainOptions){
+		"at a wait": func(t *testing.T, c *connectedTerminal, d DrainOptions) {
+			term := &terminal{repoRoot: c.terminalWorld.repo.Root(), o: c.options(t)}
+			term.o.Drain.PassedLanes, term.o.Drain.LeftToSession = d.PassedLanes, d.LeftToSession
+			term.renewHeld()
+		},
+		"at a move": func(t *testing.T, c *connectedTerminal, d DrainOptions) {
+			d.driveEnds = true
+			if _, err := Drain(c.terminalWorld.repo.Root(), Options{Now: c.clock.now}, d); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		for who, left := range map[string]bool{"left to a session": true, "passed for another reason": false} {
+			t.Run(name+", "+who, func(t *testing.T) {
+				c := newConnectedTerminal(t, Options{})
+				c.step(c.runID)
+				root := c.terminalWorld.repo.Root()
+				before := stageEntries(t, root, c.runID, StageReservationRenewed)
+				c.clock.t = time.Now().UTC().Add(90 * time.Minute)
+				d := DrainOptions{PassedLanes: []string{c.runID}}
+				if left {
+					d.LeftToSession = []string{c.runID}
+				}
+				renew(t, c, d)
+				if got := stageEntries(t, root, c.runID, StageReservationRenewed) > before; got != left {
+					t.Fatalf("renewed = %v, want %v:\n%s", got, left, strings.Join(c.lines, "\n"))
+				}
+			})
+		}
 	}
 }

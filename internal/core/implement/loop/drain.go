@@ -602,12 +602,30 @@ func (d DrainOptions) passedLane(runID string) bool {
 }
 
 // withoutPassed is st less the lanes the drive passed over, for the acts over its
-// lanes in progress that save or reserve: the drain's own record keeps them.
+// lanes in progress that save: the drain's own record keeps them.
 func (st DrainState) withoutPassed(d DrainOptions) DrainState {
 	if len(d.PassedLanes) == 0 {
 		return st
 	}
 	st.Lanes = slices.DeleteFunc(slices.Clone(st.Lanes), func(l DrainLane) bool { return d.passedLane(l.RunID) })
+	return st
+}
+
+// unrenewed are the lanes the drive passed over whose reservations it renews no
+// further: every one but a lane left to a session for its connected review
+// (LeftToSession), which the drive renews like its other lanes.
+func (d DrainOptions) unrenewed() []string {
+	return slices.DeleteFunc(slices.Clone(d.PassedLanes), func(id string) bool { return slices.Contains(d.LeftToSession, id) })
+}
+
+// withoutUnrenewed is st less those lanes, for the renewal of its lanes in
+// progress: the drain's own record keeps them.
+func (st DrainState) withoutUnrenewed(d DrainOptions) DrainState {
+	left := d.unrenewed()
+	if len(left) == 0 {
+		return st
+	}
+	st.Lanes = slices.DeleteFunc(slices.Clone(st.Lanes), func(l DrainLane) bool { return slices.Contains(left, l.RunID) })
 	return st
 }
 
@@ -1540,7 +1558,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	}
 	// The lane in progress is renewed at half its lease on every move,
 	// waiting or not, before the window gate (drain_lease.go).
-	leaseNotes = renewInProgress(repoRoot, st.withoutPassed(d), view, now)
+	leaseNotes = renewInProgress(repoRoot, st.withoutUnrenewed(d), view, now)
 	// A bundle forming keeps its holds alive the same way (drain_lease.go).
 	formNotes, formRenewed := renewForming(repoRoot, &st, holds, view, now)
 	leaseNotes = append(leaseNotes, formNotes...)
