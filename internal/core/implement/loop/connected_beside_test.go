@@ -32,6 +32,8 @@ func twoLaneFixture(t *testing.T, o Options) (*parFixture, *connectedRun) {
 	f := newParFixture(t, "1. One\n2. Two\n   - needs: none\n", o)
 	in := newConnectedStandIn(t)
 	connectedHomeConfig(t, `["top"]`, in.srv.URL)
+	// The fixture's clock is its own, so its prices are read by it.
+	madeUpPricesRead(t, f.opts().now().AddDate(0, 0, -1))
 	return f, besideRun(t, f.repo, f.runID, in, f.opts())
 }
 

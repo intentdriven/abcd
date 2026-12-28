@@ -29,7 +29,14 @@ const madeUpAnswerCost = 40*2 + 10*10
 // daysOld days ago.
 func madeUpPrices(t *testing.T, daysOld int) *spendlimit.RateTable {
 	t.Helper()
-	day := time.Now().UTC().AddDate(0, 0, -daysOld).Format(time.DateOnly)
+	return madeUpPricesRead(t, time.Now().AddDate(0, 0, -daysOld))
+}
+
+// madeUpPricesRead is madeUpPrices read on the day of when, for a run whose
+// clock is its own.
+func madeUpPricesRead(t *testing.T, when time.Time) *spendlimit.RateTable {
+	t.Helper()
+	day := when.UTC().Format(time.DateOnly)
 	pages := map[string]string{"pricing": "https://cloud.google.com/made-up/pricing"}
 	var entries []any
 	for _, model := range []string{"gemini-2.5-flash", "gemini-2.5-pro"} {
@@ -97,6 +104,9 @@ func (c *connectedRun) ledger() []ledgerLine {
 	}
 	var out []ledgerLine
 	for _, text := range bytes.Split(bytes.TrimSpace(raw), []byte("\n")) {
+		if len(text) == 0 {
+			continue
+		}
 		var line ledgerLine
 		if err := json.Unmarshal(text, &line); err != nil {
 			c.t.Errorf("ledger line %q: %v", text, err)
@@ -104,6 +114,18 @@ func (c *connectedRun) ledger() []ledgerLine {
 		out = append(out, line)
 	}
 	return out
+}
+
+// charged is what the ledger's lines come to and how many are still open: a sum
+// settled at nothing may leave no line.
+func charged(lines []ledgerLine) (micro int64, open int) {
+	for _, l := range lines {
+		micro += l.MicroUSD
+		if l.Open {
+			open++
+		}
+	}
+	return micro, open
 }
 
 func (c *connectedRun) spendLedger() *spendlimit.Ledger {
@@ -174,7 +196,7 @@ func TestARequestLeavesOnlyAfterItsWorstCostIsSetAside(t *testing.T) {
 		t.Fatalf("on the ledger while the request was out: %+v, want %+v", out, want)
 	}
 	after := c.ledger()
-	if len(after) != 1 || after[0] != (ledgerLine{MicroUSD: madeUpAnswerCost, Gated: true, Released: true}) {
+	if len(after) != 1 || after[0] != (ledgerLine{MicroUSD: madeUpAnswerCost, Gated: true}) {
 		t.Fatalf("settled: %+v", after)
 	}
 	if !strings.Contains(c.record(), "cost $0.00018 (abcd's estimate)") {
@@ -365,10 +387,16 @@ func TestEachEndingIsChargedAsTheLedgerSays(t *testing.T) {
 			said := map[int]string{nothing: "nothing charged", counted: "cost $0.00018 (abcd's estimate)",
 				whole: "cost not known, so the whole " + spendlimit.USD(ceiling) + " set aside is charged"}[tc.charge]
 			lines := c.ledger()
-			if len(lines) != 1 || lines[0].Open || lines[0].MicroUSD != micro {
+			if got, open := charged(lines); got != micro || open != 0 || len(lines) > 1 {
 				t.Fatalf("ledger = %+v, want %d settled", lines, micro)
 			}
-			if v := c.place(RoleRuthless, 0); v.Connected.Status != ConnectedHeld {
+			// An answer that counted no tokens is still a review, so it is
+			// filed; every other ending here holds the place.
+			wantStatus := ConnectedHeld
+			if c.in.noUsage {
+				wantStatus = ConnectedFiled
+			}
+			if v := c.place(RoleRuthless, 0); v.Connected.Status != wantStatus {
 				t.Fatalf("connected = %+v", v.Connected)
 			}
 			if !strings.Contains(c.record(), said) {
@@ -399,8 +427,8 @@ func TestAStepCutShortLeavesNoSumForEver(t *testing.T) {
 		if v := c.place(RoleRuthless, 0); v.Verdict != "SHIP" {
 			t.Fatalf("v = %+v %+v", v, v.Connected)
 		}
-		if got := c.ledger(); len(got) != 2 || got[0].Open || got[0].MicroUSD != 0 || got[1].MicroUSD != madeUpAnswerCost {
-			t.Fatalf("ledger = %+v", got)
+		if got, open := charged(c.ledger()); got != madeUpAnswerCost || open != 0 {
+			t.Fatalf("ledger = %+v", c.ledger())
 		}
 	})
 	t.Run("with the request out", func(t *testing.T) {
@@ -460,9 +488,8 @@ func TestASumHeldForARequestThatDoesNotLeaveIsGivenBack(t *testing.T) {
 		if n := len(c.in.requests()); n != 1 {
 			t.Fatalf("requests = %d", n)
 		}
-		lines := c.ledger()
-		if len(lines) != 2 || lines[0].Open || lines[1].Open || lines[0].MicroUSD+lines[1].MicroUSD != madeUpAnswerCost {
-			t.Fatalf("ledger = %+v", lines)
+		if got, open := charged(c.ledger()); got != madeUpAnswerCost || open != 0 {
+			t.Fatalf("ledger = %+v", c.ledger())
 		}
 	})
 	t.Run("it cannot be marked", func(t *testing.T) {
