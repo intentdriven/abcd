@@ -11,9 +11,10 @@ import (
 )
 
 // collections_test.go — no garbage is collected while a test stops a write by a
-// panic. In every Go release up to the one go.mod names, a collection that runs
-// while a panic is unwinding can mark an object already freed, and the runtime
-// then dies of "found pointer to free object" (golang/go 82394, amd64 only).
+// panic, or ends a held scan with runtime.Goexit. In every Go release up to the
+// one go.mod names, a collection that runs while either is unwinding can mark an
+// object already freed, and the runtime then dies of "found pointer to free
+// object" or "found bad pointer in Go heap" (golang/go 82394, amd64 only).
 // This file and its callers go once go.mod names a release with the fix.
 
 // holdCollections turns the collector off, having waited for any collection

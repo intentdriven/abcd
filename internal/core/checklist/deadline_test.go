@@ -52,6 +52,9 @@ const slowRun = 20 * time.Second
 
 func slowFrom(t *testing.T, nth int32) {
 	t.Helper()
+	// Registered first, so it is undone once the held runs have been ended:
+	// their Goexit unwinds as a panic does (collections_test.go).
+	t.Cleanup(holdCollections())
 	s := slowScan{nth: nth, runs: new(atomic.Int32), held: new(atomic.Int32),
 		release: make(chan struct{}), gone: make(chan struct{}, 16)}
 	restore := scanner.SetDefaultAugmenter(func(string) scanner.Augmenter { return s })

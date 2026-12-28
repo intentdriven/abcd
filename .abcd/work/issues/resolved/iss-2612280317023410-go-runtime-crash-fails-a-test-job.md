@@ -9,8 +9,8 @@ found_during: "v0.19.3 release cut"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/checklist/every_step_test.go"
-remedy: "Move go.mod to Go 1.27.6 once it is released, which has the backports golang/go 83798 and 83800 on its milestone; until then queue a run again when its log shows this exact message, and look further if it comes back on a version that holds the fix."
-resolution: "The checklist tests that stop a write by a panic in loops now hold the collector off while they do; the sweep collects only between runs, with every run held off, and fails if a collection ends during one."
+remedy: "Move go.mod to Go 1.27.6 once it is released, which has the backports golang/go 83798 and 83800 on its milestone; until then, a log of these tests with either message, 'found pointer to free object' or 'found bad pointer in Go heap', means looking for a stop the collector is not held off around before the run is queued again, and either message on a version that holds the fix means another cause."
+resolution: "The checklist tests that stop a write by a panic, and those that end a held scan with runtime.Goexit, hold the collector off while they do; the sweep collects only between runs, with every run held off, and fails if a collection ends during one."
 impact: internal
 ---
 
