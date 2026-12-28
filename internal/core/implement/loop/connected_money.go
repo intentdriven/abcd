@@ -59,6 +59,9 @@ type connectedSum struct {
 	limit   int64
 	gateway bool
 	now     func() time.Time
+	// keyed says the sum was set aside for a key, and marked that it is marked
+	// as released: what one left open is charged turns on both.
+	keyed, marked bool
 }
 
 // setAside holds the most a request of size bytes to model, asking for at most
@@ -106,7 +109,7 @@ func (p *placeCall) setAside(provider oracle.Provider, model string, size int, l
 		return nil, err
 	}
 	return &connectedSum{held: held, rate: rate, asked: model, ceiling: ceiling, limit: limit,
-		gateway: !provider.AtGoogle(), now: p.o.now}, nil
+		gateway: !provider.AtGoogle(), now: p.o.now, keyed: p.key != ""}, nil
 }
 
 // leaving records that the request is about to leave. Nothing is sent where it
@@ -115,37 +118,45 @@ func (s *connectedSum) leaving() error {
 	if s == nil {
 		return nil
 	}
-	return s.held.MarkReleased()
+	if err := s.held.MarkReleased(); err != nil {
+		return err
+	}
+	s.marked = true
+	return nil
 }
 
 // release gives the whole sum back: nothing was sent. One that cannot be
 // written stays open, and the ledger settles it once the process is gone: at
-// nothing where it was made for a key and is not marked as released, and whole
-// otherwise, the one a block with no key holds among them.
-func (s *connectedSum) release() {
-	if s != nil {
-		_ = s.held.Settle(0, true)
-	}
-}
-
-// settle ends the reservation as the call ended, and says what the record says
-// of the cost.
-func (s *connectedSum) settle(reply landreview.Reply, sendErr error) string {
+// nothing where it was made for a key and is not marked as released, which says
+// nothing, and whole otherwise, the one a block with no key holds among them,
+// which is said.
+func (s *connectedSum) release() string {
 	if s == nil {
 		return ""
+	}
+	if err := s.held.Settle(0, true); err != nil && (s.marked || !s.keyed) {
+		return fmt.Sprintf("the %s"+chargedWhole+" once this step has ended, since it could not be given back (%v)",
+			spendlimit.USD(s.ceiling), err)
+	}
+	return ""
+}
+
+// settle ends the reservation as the call ended. It says what the record says of
+// the cost, and whether the call is charged anything.
+func (s *connectedSum) settle(reply landreview.Reply, sendErr error) (said string, charged bool) {
+	if s == nil {
+		return "", false
 	}
 	cost, known := s.charge(reply, sendErr)
 	if err := s.held.Settle(float64(cost)/1e6, known); err != nil {
 		return fmt.Sprintf("the %s"+chargedWhole+" once this step has ended, since it could not be settled (%v)",
-			spendlimit.USD(s.ceiling), err)
+			spendlimit.USD(s.ceiling), err), true
 	}
-	return s.said(cost, known)
+	return s.said(cost, known), !known || cost > 0
 }
 
 // chargedWhole stands in what is said of a sum that is, or will be, charged
-// whole. A waiting place's reason is read for it: a try that was charged is
-// advised as one the next step is charged for again. The reason is kept with the
-// place, so a later step reads it there.
+// whole.
 const chargedWhole = " set aside is charged"
 
 // said is what the record says of a call charged cost.

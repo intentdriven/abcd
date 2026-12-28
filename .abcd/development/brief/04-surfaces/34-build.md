@@ -1073,10 +1073,12 @@ as sent, a token a byte, and the output limit the request states, at the model's
 price in the table built into abcd, under the key the provider's block names.
 The sum is held against the block's `spending` figures
 ([`03-configuration.md`](../05-internals/03-configuration.md)), and a block that
-holds a key, or a `vertex` block, needs a weekly one. With no weekly figure, a
-sum over what a figure leaves, no current price for the model or a ledger that
-cannot be read, nothing is sent and the place waits. A block with no key and no
-figure has nothing set aside. The sum is settled as the call ends: at the
+holds a key needs a weekly one. A `vertex` block needs a key as well: with none
+it refuses a run's start, and mid-run its review waits until the block names
+one, whatever its figures. With no weekly figure, a sum over what a figure
+leaves, no current price for the model or a ledger that cannot be read, nothing
+is sent and the place waits. A block of another kind with no key and no figure
+has nothing set aside. The sum is settled as the call ends: at the
 answer's own counts where it arrived whole and names the model asked; at
 nothing where the call was refused before any request, its name lookup or
 connection failed, or a whole 4xx or 5xx reply reported no usage; and otherwise

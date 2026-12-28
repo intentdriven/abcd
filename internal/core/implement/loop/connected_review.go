@@ -78,7 +78,8 @@ type ConnectedPlace struct {
 	Model    string `json:"model"`
 	Status   string `json:"status"`
 	Why      string `json:"why,omitempty"`
-	// SentAt is when the request was marked as on its way.
+	// SentAt is when the request was marked as on its way. A waiting place keeps
+	// it only where that try was charged though nothing was sent.
 	SentAt *time.Time `json:"sent_at,omitempty"`
 	// ReplyKey is the public half of the key the sending call signs the reply
 	// with, in hex.
@@ -100,6 +101,9 @@ type ConnectedResult struct {
 	Status   string `json:"status"`
 	Why      string `json:"why,omitempty"`
 	Verdict  string `json:"verdict,omitempty"`
+	// charged says a waiting place's last try was charged though nothing was
+	// sent, so the next one may be too.
+	charged bool
 }
 
 // ConnectedRoute is what a connected review is sent with.
@@ -142,9 +146,11 @@ var connectedLockPatience = 5 * time.Minute
 // and the marking of its place, connectedAfterCall between the call's return and
 // the keeping of its reply, connectedBeforeSettle between the keeping of the
 // reply and the settling of its cost, connectedAfterKeep between the recording of
-// the reply and the judging; a test stops a step there.
+// the reply and the judging, and connectedAfterLeaving between the marking of the
+// sum as released and the request; a test stops a step there.
 var (
 	connectedAfterSetAside = func() {}
+	connectedAfterLeaving  = func() {}
 	connectedAfterCall     = func() {}
 	connectedBeforeSettle  = func() {}
 	connectedAfterKeep     = func() {}
@@ -327,7 +333,7 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 			res.Next = joinNext(res.Next, who+" is filed, "+got.Verdict, next)
 		case ConnectedWaiting:
 			then := "the next `abcd implement step` sends it once that is gone"
-			if strings.Contains(got.Why, chargedWhole) {
+			if got.charged {
 				// The step does not know the cause is gone before it tries.
 				then = "every further `abcd implement step` sends it again, and is charged again until that is gone"
 			}
@@ -416,6 +422,8 @@ type placeCall struct {
 	aside  string
 	warned []string
 	key    string
+	// charged says the try this turn made was charged though nothing was sent.
+	charged bool
 }
 
 // fill takes the place as far as this call may: send says whether it may send.
@@ -433,7 +441,8 @@ func (p *placeCall) fill(send bool) (*ConnectedResult, error) {
 	r := lane.Validation[len(lane.Validation)-1]
 	v := r.Validators[vi]
 	place := *v.Connected
-	out := &ConnectedResult{Role: v.Role, Reviewer: v.Reviewer, Provider: place.Provider, Model: place.Model, Status: place.Status, Why: place.Why}
+	out := &ConnectedResult{Role: v.Role, Reviewer: v.Reviewer, Provider: place.Provider, Model: place.Model, Status: place.Status, Why: place.Why,
+		charged: place.Status == ConnectedWaiting && place.SentAt != nil}
 	switch place.Status {
 	case ConnectedSent:
 		if place.Reply != "" {
@@ -582,7 +591,9 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		c.Provider, c.Model, c.Status, c.Why, c.SentAt, c.ReplyKey = s.Provider, s.Model, ConnectedSent, "", &sentAt, replyKey
 	}, "")
 	if err != nil || !marked {
-		sum.release()
+		if said := sum.release(); said != "" {
+			p.warned = append(p.warned, p.reason(said))
+		}
 		return nil, err
 	}
 	// The locks of the ledger and of the run have been waited for since the
@@ -592,16 +603,16 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	err = p.ctx.Err()
 	if err == nil {
 		if err = sum.leaving(); err == nil {
+			connectedAfterLeaving()
 			err = p.ctx.Err()
 		}
 	}
 	if err != nil {
-		sum.release()
 		why := err.Error()
 		if p.ctx.Err() != nil {
 			why = "the step was stopped before the request was sent"
 		}
-		return p.settle(out, ConnectedSent, ConnectedWaiting, p.reason(why))
+		return p.settle(out, ConnectedSent, ConnectedWaiting, joinNext(p.reason(why), p.reason(sum.release())))
 	}
 	p.called = true
 	reply, sendErr := screened.Send(p.ctx, landreview.Dispatch{Config: api,
@@ -609,12 +620,14 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		Settings: connectedSettings(limit)})
 	connectedAfterCall()
 	if sendErr != nil {
-		charge := p.reason(sum.settle(reply, sendErr))
+		said, charged := sum.settle(reply, sendErr)
+		charge := p.reason(said)
 		why := p.reason(sendErr.Error())
 		if !reply.Sent {
 			// A call the ledger does not give free is charged though nothing
 			// was sent, and the wait says what, and that another try may be
 			// charged too.
+			p.charged = charged
 			return p.settle(out, ConnectedSent, ConnectedWaiting, joinNext(why, charge))
 		}
 		if reply.Trace != "" {
@@ -631,7 +644,8 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	// charged whole.
 	rel, data, err := p.writeReply(kept, replyKey, signer)
 	connectedBeforeSettle()
-	charge := p.reason(sum.settle(reply, nil))
+	settled, _ := sum.settle(reply, nil)
+	charge := p.reason(settled)
 	if err != nil {
 		return p.settle(out, ConnectedSent, ConnectedHeld,
 			joinNext("the reply could not be kept, so it is not judged: "+p.reason(err.Error()), charge))
@@ -905,13 +919,18 @@ func (p *placeCall) settle(out *ConnectedResult, from, to, why string) (*Connect
 	marked, err := p.mark(from, func(c *ConnectedPlace) {
 		c.Provider, c.Model, c.Status, c.Why = out.Provider, out.Model, to, why
 		if to == ConnectedWaiting {
-			c.SentAt, c.ReplyKey = nil, ""
+			// A waiting place keeps the time of a try that was charged, and of
+			// no other: the advice given with the wait turns on it.
+			if !p.charged {
+				c.SentAt = nil
+			}
+			c.ReplyKey = ""
 		}
 	}, note)
 	if err != nil || !marked {
 		return nil, err
 	}
-	out.Status, out.Why = to, why
+	out.Status, out.Why, out.charged = to, why, to == ConnectedWaiting && p.charged
 	return out, nil
 }
 

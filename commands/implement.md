@@ -590,9 +590,10 @@ both. The result's `connected` carries the `role`, `reviewer`, `provider`,
 `model`, `status`, and the `why` or the `verdict`. Before a request leaves,
 `step` sets the most it can cost aside on the spending ledger, against the
 block's `spending` figures, and settles that as the call ends; a block that
-holds a key, or a `vertex` block, needs a weekly figure, and the run record says
-what was charged. No provider is admitted, so no call made today sets anything
-aside.
+holds a key needs a weekly figure, and a `vertex` block needs a key as well: one
+with no key refuses a run's start, and mid-run its review waits until the block
+names one, whatever its figures. The run record says what was charged. No
+provider is admitted, so no call made today sets anything aside.
 
 - `filed`: the verdict is recorded.
 - `waiting`: nothing was sent, and `why` says what is in the way, such as a rule
