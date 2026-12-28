@@ -15,7 +15,10 @@
 # They do not follow later runs. A change that means to make a package slower
 # raises its line here, with its reason, one that adds a package with tests under
 # internal/ adds its line, and one that removes a package removes its line, each
-# in its own diff.
+# in its own diff. A new package's line takes its time under -race: one from
+# your own machine will do, as a run fails a package only past 3 times and 300
+# seconds above its figure, and names the figure to write. Correct it from the
+# first merge-queue run if it is far off.
 #
 # A person or a session does not re-arm a merge-queue entry that leaves on a
 # finding of this check: the slowing is repaired, or the line raised with its

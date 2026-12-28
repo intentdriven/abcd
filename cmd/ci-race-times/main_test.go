@@ -423,8 +423,10 @@ func TestTheCommittedReferenceNamesEveryRacedPackage(t *testing.T) {
 		slices.Sort(want[job])
 		for _, p := range want[job] {
 			if !slices.Contains(got, p) {
-				t.Errorf("%s holds no figure for %s in job %s: add the line \"%s %s <seconds under -race on Linux>\"",
-					referencePath, p, job, job, p)
+				t.Errorf("%s holds no figure for %s in job %s: add the line \"%s %s <seconds>\", the package's time under -race. "+
+					"A time from your own machine will do: a run fails a package only past %.0f times and %.0f seconds above its figure, "+
+					"and names the figure to write. Correct it from the first merge-queue run if it is far off",
+					referencePath, p, job, job, p, factor, moreSeconds)
 			}
 		}
 		for _, p := range got {
