@@ -13,6 +13,7 @@ package landreview
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -76,6 +77,10 @@ type Refusal struct {
 	// what reviews it instead runs where the change already is (a private key,
 	// or scan settings the base commit does not hold).
 	Home bool
+	// InChange says the cause lies in the change itself, so no later review of
+	// the same commits can pass it. With neither set, the cause lies outside
+	// the change, a check that cannot run among them.
+	InChange bool
 }
 
 func (r *Refusal) Error() string { return r.Msg }
@@ -286,7 +291,11 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 	// The text is the branch's, so an exemption written in it counts for nothing.
 	red.IgnoreExemptions()
 	unclear := func(err error) *Refusal {
-		return refuse(2, "the material could not be cleared of secrets (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		r := refuse(2, "the material could not be cleared of secrets (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		// A redaction that leaves a span is a secret that cannot be blanked;
+		// any other failure is the scanner's.
+		r.Home = errors.Is(err, capture.ErrRedactionResidual)
+		return r
 	}
 	// Every scan reads text nothing has changed: both versions of a touched
 	// file, then every message, then the diff, then the request as put
@@ -306,7 +315,8 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 				"nothing was sent, and the line is not quoted here; have the branch read by a reviewer that runs locally", s.Key, name()))
 		}
 		if err := found.note(s, name); err != nil {
-			return s, refuse(1, "%s; nothing was sent", err)
+			// Secrets that cannot all be sought cannot be shown to be blanked.
+			return s, atHome(refuse(1, "%s; nothing was sent", err))
 		}
 		return s, nil
 	}
@@ -348,8 +358,8 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 		// A secret on a line that is left out cannot be masked, being absent
 		// from the request, so the run stops.
 		if i := slices.IndexFunc(here.At, func(n int) bool { return !p.sends(n) }); i >= 0 {
-			return res, refuse(1, "the scanner finds a secret at line %d of %s, a file sent in part, in a part that is not sent; "+
-				"nothing was sent; the matched text is not shown", here.At[i], named(root, p.path))
+			return res, atHome(refuse(1, "the scanner finds a secret at line %d of %s, a file sent in part, in a part that is not sent; "+
+				"nothing was sent; the matched text is not shown", here.At[i], named(root, p.path)))
 		}
 		res.InPart = append(res.InPart, p.path)
 	}
@@ -391,8 +401,8 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 		return res, stopped(err)
 	}
 	if from != nil {
-		return res, refuse(1, "a secret the scanner finds in %s still stands in what would be sent, where the scanner "+
-			"does not know it by itself and so cannot mask it; nothing was sent; the matched text is not shown", from())
+		return res, atHome(refuse(1, "a secret the scanner finds in %s still stands in what would be sent, where the scanner "+
+			"does not know it by itself and so cannot mask it; nothing was sent; the matched text is not shown", from()))
 	}
 	// The private names and the embargo check read what is sent, the names
 	// the change touches and each touched file whole, each a text of its own.
@@ -400,22 +410,32 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 	for i, name := range mat.names {
 		names[i] = markName(name)
 	}
-	texts := []judged{{text: clean}, {text: strings.Join(names, "\n"), names: true}}
+	texts := []judged{{text: clean}}
+	// Only a change already too large to go is longer than the embargo check
+	// reads at once, and it is still looked through for what keeps it at home.
+	if f.passed() {
+		texts = pieces(clean)
+	}
+	texts = append(texts, judged{text: strings.Join(names, "\n"), names: true})
 	if f.instructions != nil {
 		texts = append(texts, judged{text: instr, as: "the instructions"})
 	}
+	pass := f.pass
 	for _, f := range mat.files {
 		whole, _, err := red.RedactCounted(f.text)
 		if err != nil {
 			return res, unclear(err)
 		}
 		if len(whole) > embargo.MaxTextBytes {
-			return res, refuse(2, "%s is over %d KB, too large to check; nothing was sent",
-				named(root, f.path), embargo.MaxTextBytes/1024)
+			if err := pass(inChange(refuse(2, "%s is over %d KB, too large to check; nothing was sent",
+				named(root, f.path), embargo.MaxTextBytes/1024))); err != nil {
+				return res, err
+			}
+			continue
 		}
 		texts = append(texts, judged{text: whole, file: f.shown})
 	}
-	if err := withheld(ctx, root, tok, texts, allow); err != nil {
+	if err := withheld(ctx, root, tok, texts, allow, f.found != nil); err != nil {
 		return res, err
 	}
 	res.instr, res.clean = instr, clean
@@ -516,14 +536,37 @@ type judged struct {
 	names bool
 	// as names a text that is no part of the material, its instructions.
 	as string
+	// of is the whole material where text is a piece of it, and skip the lines
+	// of it before that piece.
+	of   string
+	skip int
+}
+
+// pieces cuts material at its line ends into texts no longer than the embargo
+// check reads.
+func pieces(material string) []judged {
+	var out []judged
+	rest, skip := material, 0
+	for len(rest) > embargo.MaxTextBytes {
+		end := strings.LastIndexByte(rest[:embargo.MaxTextBytes], '\n') + 1
+		if end == 0 {
+			break
+		}
+		out = append(out, judged{text: rest[:end], of: material, skip: skip})
+		skip += strings.Count(rest[:end], "\n")
+		rest = rest[end:]
+	}
+	return append(out, judged{text: rest, of: material, skip: skip})
 }
 
 // withheld refuses texts that hold a name on this machine's private list, or
 // anything the embargo check refuses, before any call. It names where each
 // match is and never what matched. allow names advisory ids of other projects,
 // already public, that may appear. The embargo check is asked once for them
-// all. With neither list on this machine it refuses nothing.
-func withheld(ctx context.Context, root, tok string, texts []judged, allow []string) error {
+// all. With neither list on this machine it refuses nothing. Every match keeps
+// the change at home; with kinds asked for, a private name found stands even
+// where the embargo check then cannot run.
+func withheld(ctx context.Context, root, tok string, texts []judged, allow []string, kinds bool) error {
 	type match struct {
 		what       string
 		text, line int
@@ -546,12 +589,15 @@ func withheld(ctx context.Context, root, tok string, texts []judged, allow []str
 	}
 	held, err := embargo.CheckContext(ctx, embargo.CheckRequest{Home: home, RepoRoot: root, Texts: bodies, Allow: allow})
 	if err != nil {
-		return refuse(2, "the embargo check cannot run (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		if !kinds || len(matches) == 0 {
+			return refuse(2, "the embargo check cannot run (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		}
+		held = embargo.CheckResult{}
 	}
 	for _, f := range held.Findings {
 		n, err := strconv.Atoi(strings.TrimPrefix(f.Source, "text "))
 		if err != nil || n < 1 || n > len(texts) {
-			return refuse(2, "the embargo check refuses the change and does not say where; nothing was sent")
+			return atHome(refuse(2, "the embargo check refuses the change and does not say where; nothing was sent"))
 		}
 		matches = append(matches, match{"what the embargo check refuses (" + strings.ReplaceAll(f.Kind, "_", " ") + ")", n - 1, f.Line})
 	}
@@ -565,7 +611,7 @@ func withheld(ctx context.Context, root, tok string, texts []judged, allow []str
 		case t.names:
 			badName[strings.Split(t.text, "\n")[m.line-1]] = true
 		case t.file == "" && t.as == "":
-			inSent[m.line] = true
+			inSent[t.skip+m.line] = true
 		}
 	}
 	var found []string
@@ -577,7 +623,7 @@ func withheld(ctx context.Context, root, tok string, texts []judged, allow []str
 		case t.as != "":
 			at = fmt.Sprintf("line %d of %s", m.line, t.as)
 		case t.file == "":
-			at = placeOf(strings.Split(t.text, "\n"), tok, m.line, inSent)
+			at = placeOf(strings.Split(cmp.Or(t.of, t.text), "\n"), tok, t.skip+m.line, inSent)
 		case badName[t.file]:
 			at = fmt.Sprintf("line %d of a touched file whose name matches too", m.line)
 		default:
@@ -599,7 +645,7 @@ func withheld(ctx context.Context, root, tok string, texts []judged, allow []str
 	if len(held.Findings) > 0 && held.Note != "" {
 		msg += "; note: " + held.Note
 	}
-	return refuse(1, "%s", termsafe.Sanitize(msg))
+	return atHome(refuse(1, "%s", termsafe.Sanitize(msg)))
 }
 
 // maxPlaces bounds how many matches a refusal names.
@@ -928,6 +974,9 @@ func stopped(err error) *Refusal {
 	return refuse(2, "the review was stopped before anything was sent (%s)", termsafe.Sanitize(err.Error()))
 }
 
+// unreadable is why a path is not sent whose blob git did not give.
+const unreadable = "not a readable file at the head"
+
 // fileText is the text of path at head, or why it is not sent.
 func fileText(ctx context.Context, root, head, path string) (text, skip string) {
 	// The blob is read exactly as stored and whole: a read that ran past the
@@ -937,7 +986,7 @@ func fileText(ctx context.Context, root, head, path string) (text, skip string) 
 	case err != nil && strings.Contains(err.Error(), "exceeded the"):
 		return "", fmt.Sprintf("over %d KB, too large to check", MaxReadBytes/1024)
 	case err != nil:
-		return "", "not a readable file at the head"
+		return "", unreadable
 	case bytes.IndexByte(raw, 0) >= 0 || !utf8.Valid(raw):
 		return "", "binary"
 	}

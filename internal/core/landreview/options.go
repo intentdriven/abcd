@@ -48,6 +48,8 @@ type frame struct {
 	instructions func(head, tok string) string
 	context      []Part
 	limit        int
+	// found, where set, asks for each refusal's kind (kinds.go).
+	found *tally
 }
 
 func (f frame) instruct(head, tok string) string {
@@ -80,7 +82,7 @@ type Screened struct {
 }
 
 // Screen assembles and clears what g names. Every refusal is a *Refusal, made
-// before anything is sent.
+// before anything is sent, and says which kind it is (kinds.go).
 func Screen(ctx context.Context, g Given) (*Screened, error) {
 	if !gitutil.IsFullSHA(g.Base) || !gitutil.IsFullSHA(g.Head) || g.Instructions == nil ||
 		(g.Trusted != "" && !gitutil.IsFullSHA(g.Trusted)) {
@@ -90,9 +92,9 @@ func Screen(ctx context.Context, g Given) (*Screened, error) {
 	if err != nil {
 		return nil, refuse(2, "no random token could be made for the section markers (%s); nothing was sent", termsafe.Sanitize(err.Error()))
 	}
-	res, err := screen(ctx, Result{Head: g.Head, Base: g.Base}, g.Root, g.Allow, tok,
-		frame{trusted: g.Trusted, instructions: g.Instructions, context: g.Context, limit: g.Limit})
-	if err != nil {
+	f := frame{trusted: g.Trusted, instructions: g.Instructions, context: g.Context, limit: g.Limit, found: &tally{}}
+	res, err := screen(ctx, Result{Head: g.Head, Base: g.Base}, g.Root, g.Allow, tok, f)
+	if err = f.found.decide(err); err != nil {
 		return nil, err
 	}
 	return &Screened{root: g.Root, res: res}, nil
