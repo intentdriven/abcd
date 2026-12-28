@@ -302,18 +302,32 @@ func (f *facts) holds(n int, results []string) string {
 	if results == nil {
 		return ""
 	}
-	// The gate: this attempt's own listing says what became of the shard.
+	// The gate: this attempt's own listing says what became of the shard, and the
+	// result the jobs that need it read has to fit that.
 	now := slices.IndexFunc(f.own.jobs[key], func(a attempt) bool { return a.n == f.c.attempt })
 	if now < 0 {
 		return "this run's list of jobs does not list it at this attempt"
 	}
-	switch f.own.jobs[key][now].v {
-	case skipped, noMachine, notRun:
+	v, result := f.own.jobs[key][now].v, results[n-1]
+	switch {
+	case v == skipped && result == "skipped":
 		return ""
-	case passed:
-		return "this run's list of jobs lists it as passed, which its result contradicts"
+	// abandoned is what a shard no machine took reads as.
+	case (v == noMachine || v == notRun) && (result == "cancelled" || result == "abandoned"):
+		return ""
 	}
-	return "it did not end in a way another run may stand in for"
+	return fmt.Sprintf("its result '%s' does not fit this run's list of jobs, which lists it as %s", clean(result), listed[v])
+}
+
+// listed is how a refusal words what the listing says of a shard.
+var listed = map[verdict]string{
+	running:    "still running",
+	passed:     "passed",
+	skipped:    "skipped",
+	noMachine:  "given no machine",
+	notRun:     "cancelled before its tests ran",
+	testsBegan: "cancelled after its tests began",
+	failed:     "failed",
 }
 
 // noStandIn says why no run stands in.

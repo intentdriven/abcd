@@ -475,6 +475,13 @@ func gateCases() []gateCase {
 		refused("U a shard missing from its own run", func(w *world) { w.own().drop(releaseShard(3)) }, "shard 3", "does not list"),
 		{name: "U a listing without this attempt", setup: unrun("nomachine"), not: map[int]string{3: lost}, attempt: 2, says: []string{"does not list"}},
 		refused("U a result the listing contradicts", unrun("pass"), "lists it as passed"),
+		{name: "U a failure over a listing with no machine", setup: unrun("nomachine"), not: map[int]string{3: "failure"}, says: []string{"its result 'failure' does not fit", "lists it as given no machine"}},
+		{name: "U a failure over a listing of a stood-down shard", setup: unrun("skipped"), not: map[int]string{3: "failure"}, says: []string{"does not fit", "lists it as skipped"}},
+		{name: "U a skipped result over a listing with no machine", setup: unrun("nomachine"), not: map[int]string{3: stoodDown}, says: []string{"its result 'skipped' does not fit", "lists it as given no machine"}},
+		{name: "U a cancelled result over a listing of a stood-down shard", setup: unrun("skipped"), not: map[int]string{3: lost}, says: []string{"its result 'cancelled' does not fit", "lists it as skipped"}},
+		{name: "U an abandoned result over a listing of a stood-down shard", setup: unrun("skipped"), not: map[int]string{3: "abandoned"}, says: []string{"does not fit", "lists it as skipped"}},
+		{name: "U an unknown result over a listing with no machine", setup: unrun("nomachine"), not: map[int]string{3: "neutral"}, says: []string{"does not fit"}},
+		{name: "U a skipped result over a listing cancelled before its tests", setup: unrun("notrun"), not: map[int]string{3: stoodDown}, says: []string{"does not fit", "lists it as cancelled before its tests ran"}},
 		refused("U a shard listed twice in one attempt", func(w *world) {
 			w.ownShard(3, "nomachine", 1)
 			w.own().jobs = append(w.own().jobs, job("release / macos-suite-3", "skipped", 1))
