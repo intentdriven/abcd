@@ -45,6 +45,15 @@ func TestAWholeAnswerTurnedDownHandsOverItsModelAndCounts(t *testing.T) {
 	if rejected.Model != "gemini-2.5-flash-001" || rejected.Usage == nil || rejected.Usage.PromptTokens == nil || *rejected.Usage.PromptTokens != 10 {
 		t.Fatalf("handed over %q %+v", rejected.Model, rejected.Usage)
 	}
+	if rejected.Text {
+		t.Fatal("an answer with no text is handed over as one with text")
+	}
+	// One its contract turns down had text.
+	f = newFake(t, serveSSE(sse(answer("no", "STOP"))))
+	_, err = call(t, f.base(), ask("gemini-2.5-flash"), func([]byte) error { return errors.New("not the shape asked") })
+	if !errors.As(err, &rejected) || !rejected.Text {
+		t.Fatalf("err = %v, want a rejected answer that had text", err)
+	}
 	// An answer cut off before its finish reason is not a whole one.
 	f = newFake(t, serveSSE(sse(answer("half", ""))))
 	if _, err := call(t, f.base(), ask("gemini-2.5-flash"), nil); err == nil || errors.As(err, &rejected) {

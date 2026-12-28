@@ -180,22 +180,26 @@ func (s *connectedSum) charge(reply landreview.Reply, err error) (micro int64, k
 	var rejected *modelapi.RejectedAnswer
 	switch {
 	case err == nil:
-		return s.priced(reply.Record.ModelReported, reply.Record.Counts)
+		return s.priced(reply.Record.ModelReported, reply.Record.Counts, len(reply.Text) > 0)
 	case errors.Is(err, modelapi.ErrUnreachable) || errors.Is(err, modelapi.ErrRefusedBeforeCall):
 		return 0, true
 	case errors.As(err, &status) && status.Code >= 400 && status.Whole && !status.Usage:
 		return 0, true
 	case errors.As(err, &rejected):
-		return s.priced(rejected.Model, rejected.Usage)
+		return s.priced(rejected.Model, rejected.Usage, rejected.Text)
 	}
 	return 0, false
 }
 
 // priced is what an answer naming reported and counting usage cost, known false
 // where its counts cannot price it at the model asked. A request that was sent
-// had input, so a count of none in is no count.
-func (s *connectedSum) priced(reported string, usage *modelapi.Usage) (int64, bool) {
+// had input, so a count of none in is no count, and so is a count of none out
+// for an answer with text.
+func (s *connectedSum) priced(reported string, usage *modelapi.Usage, text bool) (int64, bool) {
 	if usage == nil || usage.PromptTokens != nil && *usage.PromptTokens == 0 || !pricedAs(s.asked, reported) {
+		return 0, false
+	}
+	if text && outputCounted(*usage) <= 0 {
 		return 0, false
 	}
 	cost, err := s.rate.Cost(spendlimit.Reply{Usage: *usage, OutputLimit: s.limit, Gateway: s.gateway}, s.now())
@@ -203,6 +207,22 @@ func (s *connectedSum) priced(reported string, usage *modelapi.Usage) (int64, bo
 		return 0, false
 	}
 	return cost, true
+}
+
+// outputCounted is the output u counts beside the model's reasoning: the
+// completion, or what the total holds over the input, less the reasoning.
+func outputCounted(u modelapi.Usage) int {
+	count := func(n *int) int {
+		if n == nil {
+			return 0
+		}
+		return *n
+	}
+	out := count(u.CompletionTokens)
+	if u.TotalTokens != nil {
+		out = max(out, *u.TotalTokens-count(u.PromptTokens))
+	}
+	return out - count(u.ReasoningTokens)
 }
 
 // versionTail is one dated or numbered version after a model's name.

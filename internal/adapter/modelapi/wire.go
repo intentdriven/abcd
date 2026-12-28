@@ -470,7 +470,9 @@ func (e *StatusError) Error() string { return e.err.Error() }
 type RejectedAnswer struct {
 	Model string
 	Usage *Usage
-	Err   error
+	// Text says the answer had text, so counts of no output did not count it.
+	Text bool
+	Err  error
 }
 
 func (r *RejectedAnswer) Error() string { return r.Err.Error() }

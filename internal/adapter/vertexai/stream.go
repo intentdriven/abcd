@@ -208,7 +208,8 @@ func (c *Client) admit(a *assembled, asked string, contract func([]byte) error) 
 	// From here the answer arrived whole and names a model, so a refusal of it
 	// carries what it is charged by.
 	rejected := func(err error) (modelapi.Result, error) {
-		return modelapi.Result{}, &modelapi.RejectedAnswer{Model: modelapi.CleanModel(c.errs.Scrub(a.model)), Usage: a.usage, Err: err}
+		return modelapi.Result{}, &modelapi.RejectedAnswer{Model: modelapi.CleanModel(c.errs.Scrub(a.model)), Usage: a.usage,
+			Text: strings.TrimSpace(text) != "", Err: err}
 	}
 	if strings.TrimSpace(text) == "" && (a.finish != "MAX_TOKENS" || contract != nil) {
 		return rejected(c.fail(fmt.Sprintf("%s answered with no text (finishReason %s), so there is no answer to use",

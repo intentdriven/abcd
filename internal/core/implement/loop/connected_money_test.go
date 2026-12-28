@@ -349,12 +349,29 @@ func TestEachEndingIsChargedAsTheLedgerSays(t *testing.T) {
 	const (
 		nothing = iota
 		counted
+		inputOnly
 		whole
 	)
+	// outOf sets the counts to 40 tokens in and what more holds.
+	outOf := func(in *connectedStandIn, total int, more ...string) {
+		in.counts = map[string]any{"promptTokenCount": 40, "totalTokenCount": total}
+		for _, k := range more {
+			in.counts[k] = total - 40
+		}
+	}
 	for name, tc := range map[string]struct {
 		set    func(in *connectedStandIn)
 		charge int
 	}{
+		"no token counted out": {func(in *connectedStandIn) { outOf(in, 40, "candidatesTokenCount") }, whole},
+		"no output count":      {func(in *connectedStandIn) { outOf(in, 40) }, whole},
+		"thoughts alone counted out": {func(in *connectedStandIn) {
+			outOf(in, 44, "thoughtsTokenCount")
+		}, whole},
+		"an empty answer, none counted out": {func(in *connectedStandIn) {
+			outOf(in, 40)
+			in.body = func(string) string { return "" }
+		}, inputOnly},
 		"a whole refusal": {func(in *connectedStandIn) { in.fail = refuseWith(500, `{"error":{"message":"boom"}}`) }, nothing},
 		"a key refused":   {func(in *connectedStandIn) { in.fail = refuseWith(401, `{"error":{"message":"no"}}`) }, nothing},
 		"a refusal with counts": {func(in *connectedStandIn) {
@@ -391,9 +408,10 @@ func TestEachEndingIsChargedAsTheLedgerSays(t *testing.T) {
 				t.Fatalf("requests = %d", len(got))
 			}
 			ceiling := 2*sentSize(t, got[0]) + madeUpOutputCost
-			micro := map[int]int64{nothing: 0, counted: madeUpAnswerCost, whole: ceiling}[tc.charge]
+			micro := map[int]int64{nothing: 0, counted: madeUpAnswerCost, inputOnly: 40 * 2, whole: ceiling}[tc.charge]
 			said := map[int]string{nothing: "nothing charged", counted: "cost $0.00018 (abcd's estimate)",
-				whole: "cost not known, so the whole " + spendlimit.USD(ceiling) + " set aside is charged"}[tc.charge]
+				inputOnly: "cost $0.00008 (abcd's estimate)",
+				whole:     "cost not known, so the whole " + spendlimit.USD(ceiling) + " set aside is charged"}[tc.charge]
 			lines := c.ledger()
 			if got, open := charged(lines); got != micro || open != 0 || len(lines) > 1 {
 				t.Fatalf("ledger = %+v, want %d settled", lines, micro)
@@ -401,7 +419,7 @@ func TestEachEndingIsChargedAsTheLedgerSays(t *testing.T) {
 			// An answer whose counts cannot be used is still a review, so it
 			// is filed; every other ending here holds the place.
 			wantStatus := ConnectedHeld
-			if c.in.noUsage || c.in.zeroInput {
+			if c.in.noUsage || c.in.zeroInput || c.in.counts != nil && c.in.body == nil {
 				wantStatus = ConnectedFiled
 			}
 			if v := c.place(RoleRuthless, 0); v.Connected.Status != wantStatus {

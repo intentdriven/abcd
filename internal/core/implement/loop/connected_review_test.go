@@ -51,6 +51,8 @@ type connectedStandIn struct {
 	// noUsage leaves the token counts out of the answer, and zeroInput counts no
 	// token in.
 	noUsage, zeroInput bool
+	// counts, when set, are the token counts in place of the usual ones.
+	counts map[string]any
 }
 
 var headUnderReview = regexp.MustCompile("which is `([0-9a-f]{40})`")
@@ -91,6 +93,9 @@ func newConnectedStandIn(t *testing.T) *connectedStandIn {
 		}
 		if s.zeroInput {
 			answer["usageMetadata"] = map[string]any{"promptTokenCount": 0, "candidatesTokenCount": 6, "totalTokenCount": 6}
+		}
+		if s.counts != nil {
+			answer["usageMetadata"] = s.counts
 		}
 		ev, _ := json.Marshal(answer)
 		w.Header().Set("Content-Type", "text/event-stream")
