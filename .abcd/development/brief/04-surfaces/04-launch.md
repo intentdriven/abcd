@@ -28,7 +28,8 @@ launch payload (`.abcd/config/launch-payload.json`) has nothing to preview, and
 the preview says so and names the release path a repository that ships no plugin
 has: declaring its kind as `binary` or `application`, the scaffolded release
 workflows, the dated CHANGELOG heading the cut writes, and the auto-release
-workflow that tags it.
+workflow that tags it (a repository that keeps its own release workflow is
+written none, and the person tags the merge).
 
 **Every verb runs against a declared artefact kind** (itd-2609150819432059). A
 managed repository says once what it ships, in `.abcd/config/artefact.json`:
@@ -176,8 +177,9 @@ renders the plugin archive, that render, which reports the archive's digest. It
 lists neither the catalog nor the surface snapshot, because the ship writes
 neither: the post-publish move shifts them once the release is published. Beside them it names the report
 the gates would leave and what follows that the cut does not do itself: the tag,
-the push and the release the workflow makes once the heading reaches the default
-branch. A refused payload gives the real run's reasons and exit 2, so a host
+the push and the release once the heading reaches the default branch, each with
+who makes it, which is the `auto-release.yml` workflow where the repository has
+the one abcd writes, and otherwise the person for the tag and the push. A refused payload gives the real run's reasons and exit 2, so a host
 recomposes before anything counts, and a refused cut exits 1 as the real run's
 does. Nothing is written: no
 release record, pre-flight report, rendered archive or staged payload, and neither the
@@ -1008,8 +1010,9 @@ version-writing refuses and the escalation stands. Concretely, the cut:
 2. Leaves the **working-tree** manifests unversioned. The version is
    single-sourced in the cut artefact, so the repo's committed manifests carry
    no version and there is nothing to keep in sync on the working-tree side.
-3. Records the version and changelog entry in the marketplace metadata at the one
-   canonical `.claude-plugin/marketplace.json`, never a root-level copy. **Later
+3. Records the version and changelog entry in the artefact's copy of the
+   marketplace metadata, at the one canonical `.claude-plugin/marketplace.json`,
+   never a root-level copy; the committed catalog is not written. **Later
    phase** ([adr-20](../../decisions/adrs/0020-manifest-version-lockstep.md)):
    that entry conforms to a schema, validated programmatically by this step.
 4. Stamps nothing else. Those two locations are the whole of it, and the render
@@ -1105,9 +1108,10 @@ use hand-written prose.
 ### Release cut and retention
 
 Every cut is designed to make one released snapshot: the release
-commit, the `v<version>` tag on it, the marketplace changelog entry, and, on the
-tag, a published GitHub Release with SLSA provenance attached to the artefact
-(adr-28). The version lives only on the tag and in the cut artefact.
+commit, the `v<version>` tag on it and, on the tag, a published GitHub Release
+with SLSA provenance attached to the artefact (adr-28). The version lives only
+on the tag and in the cut artefact, and the marketplace changelog entry only in
+the staged payload's copy of the catalog.
 
 Retention is **newest-per-line**: each `MAJOR.MINOR` line keeps only its newest
 release, so shipping a patch removes the superseded patch and its Release
@@ -1136,15 +1140,18 @@ C7 and C8, spc-2610150728396006 step 4, resolving iss-2609091037191879; the
 subject is in [`37-reserve.md`](37-reserve.md), the fence in
 [`27-implement.md`](27-implement.md)). It guards the one hazard of release day:
 a change merging between the release pull request's merge and its tag, which
-makes the release workflow read the wrong commit.
+can then be published without a reviewer having read it. The release job judges
+the receipts by the commit they name, and a release run that fails or is
+replaced before it tags leaves a later push's run to tag the newer commit.
 
 The cutting session takes the hold itself, with `abcd reserve rel-vX.Y.Z`,
 before the cut's first step, and the ship sub-verb neither takes nor releases it.
 Three facts decided that, with the least change:
 
-- The tag is not pushed by abcd: the release workflow pushes it after the
-  release pull request merges, when no abcd verb is running, so there is no
-  moment in the ship sub-verb to release the hold "at the tag". The hold ends by
+- The tag is not pushed by abcd: it is pushed after the release pull request
+  merges, by the `auto-release.yml` workflow where the repository has the one
+  abcd writes and otherwise by the person, when no abcd verb is running, so
+  there is no moment in the ship sub-verb to release the hold "at the tag". The hold ends by
   itself instead, once the tag is on origin as last fetched, so no step has to
   remember to release it.
 - The ship sub-verb's emit step writes only its timing line and its ingest step writes the
@@ -1262,7 +1269,8 @@ it.
 
 `commands/launch.md` documents the publishing chain rather than deferring it.
 Its release-day runbook walks the two semantic passes, the local gate proof, the
-release pull request and its merge, the automatic tag, the
+release pull request and its merge, the tag (automatic where `auto-release.yml`
+is there), the
 build-checksum-attest-publish step, which pauses for an approval only when the
 repository's `release` environment carries a reviewer (abcd's own is set to
 carry none, adr-2610281718537125), the site deploy that follows it in the same run, and the
@@ -1290,9 +1298,9 @@ performed by a human and by CI.
   with no surprises, and no artefact is written.
 - **Given** only fix-impact intents shipped since the last release, **when**
   the cut runs, **then** the bump tier is patch and the next patch version is
-  written into the selected version location in the **release artefact** only,
-  the working-tree manifests staying unversioned, plus the canonical marketplace
-  manifest.
+  written into the **release artefact** only, at the selected version location
+  and in the artefact's copy of the canonical marketplace manifest, the
+  working-tree manifests staying unversioned.
 - **Given** a repository whose version-location contract declares
   `"publishes_plugin_archive": true` and a clean payload, **when** the cut writes
   the dated heading, **then** the catalog still names the previous release's

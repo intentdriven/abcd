@@ -2061,10 +2061,12 @@ written, naming what the person takes out of `~/.abcd.noindex/config.json` by
 hand.
 
 There is no default limit, for a Vertex account or any other: the row for no
-figure is "No weekly limit", nothing is written for it, and the screens say that
-no weekly limit is set and that calls are not held to a limit yet. A server that
-takes no key spends nothing and takes no limit: a figure given with `--home none`
-is refused, and `default`, which is no figure, is not.
+figure is "No weekly limit", which sets no figure
+(choosing it over a weekly figure already kept removes that figure and writes the
+file), and the screens say that no weekly limit is set and that calls are not held
+to a limit yet. A server that takes no key spends nothing and takes no limit: a
+figure given with `--home none` is refused, and `default`, which is no figure, is
+not.
 
 **No limit holds a call yet.** Every screen that sets or shows a day, week or
 month figure says beside it that it is kept and not yet enforced, and beside the
@@ -2084,8 +2086,10 @@ set) in place of `weekly_limit`, and `wrote`, the files it changed, empty
 where nothing did.
 
 `abcd ahoy connect <provider>` with nothing else, run at a terminal on a block
-already connected, asks the week's question again, offering the figure it has,
-and changes only the limit: no key is asked and no call is made. `--daily-limit`,
+already connected that can spend money (one that holds a key, or a Vertex block),
+asks the week's question again, offering the figure it has, and changes only the
+limit: no key is asked and no call is made. On a block that takes no key it is
+refused as already configured. `--daily-limit`,
 `--weekly-limit`, `--monthly-limit` and `--run-limit` each set a figure without
 asking, on a new block or one already configured. Each takes an amount in US
 dollars, or `default` to take the figure out, which leaves that limit unset.

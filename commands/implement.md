@@ -2341,8 +2341,9 @@ itself reads as queued (iss-2612042056121798). A records-only `make preflight`,
 beneath it, and is no running preflight to any gate; a waiter whose only command
 it is (`--wait -- make preflight`) counts at no gate of whole runs either,
 running or queued, though before that command starts it waits its turn like any
-other. The waiting line says which of the waiters ahead are
-queued and which run their command. A plain
+other. At the gate of whole runs, the
+waiting line says which of the waiters ahead are queued and which run their
+command. A plain
 `go test` that no waiter and no preflight started never waits at the gate, so
 it adds to the load the gate waits on: while the load holds the gate shut, the
 waiting line names each such run by pid ("with 2 go test runs outside the gate

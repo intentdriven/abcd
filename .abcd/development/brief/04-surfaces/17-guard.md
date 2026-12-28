@@ -560,7 +560,7 @@ operand, so a matrix report of a run named launch is refused too), and so is one
 (`agent-launch-opencode-xdg-env`), since opencode keeps its configuration, its
 stored approvals, its state and its model catalogue under them; the runner itself does
 not refuse the variables (dcn-2612100943315087). The
-five merge ids, the fifteen any-program ids, `implement-stop-store-write`,
+five merge ids, the sixteen any-program ids, `implement-stop-store-write`,
 `facilitator-store-write`, `needs-store-write`, `spend-store-write`, `lab-matrix-store-write` and `forge-review-approve` are reserved, so a
 repository's `.abcd/guard.json` cannot declare an entry under them.
 
@@ -769,7 +769,7 @@ while `readFacilitator` reads `facilitator.mode` once the draft is decoded,
 only where a tab could be judged. The hook calls them and then acts on
 the verdict, its writes (the marker, the mode set from a chip, the rows note)
 all after the decision. The question check calls the
-same two and writes nothing: no marker, no mode, no branch record, no log, so
+same three and writes nothing: no marker, no mode, no branch record, no log, so
 the status line never names a person for a question that was never asked. It
 reads the draft from the file its one argument names, or from stdin when the
 argument is `-` or absent, and takes it as the host question tool's input, `{"questions": [...]}`, decoded as the
@@ -1125,7 +1125,8 @@ question tool and the host's file-writing tools (`Write`, `Edit`, `MultiEdit`,
 the conventions ("The hold on a sub-agent's writes"); past that, a file those
 tools write is judged by what it is and where it lands: The stop's files and
 the setting naming where a stop is read, `~/.abcd.noindex/config.json`, and a
-working copy's checklist, its last good copy and its file of drop tips,
+working copy's five checklist files, `checklist.live.json`,
+`checklist.last-good.json`, `checklist.json`, `checklist.untold.json` and
 `checklist.dropped-heads.json`, are denied wherever they stand;
 on a drive's walled stage, a file outside what the stage may write is denied,
 its path judged collapsed and as the kernel walks it, a `..` after a link
@@ -1720,13 +1721,16 @@ checked, so `mkdir -p foo/{a,b}` passes and `git push {--force,} origin main`
 blocks; a group past the expansion cap is refused rather than read in part. A
 command string handed to a shell is opened and read, and so is a script file a
 shell runs: its script operand, a `source`d file, the file a redirection makes
-its standard input, a path run directly that its first bytes show is a shell
-script, and the startup files the line selects (`BASH_ENV`, `ENV`,
+its standard input, a path run directly that the guard can open, is no larger
+than 256 KiB and shows by its first bytes that it is a shell script, and the
+startup files the line selects (`BASH_ENV`, `ENV`,
 `--rcfile`/`--init-file`, and the zsh and bash startup files under an assigned
 `ZDOTDIR` or `HOME`). It is judged by the registry's command-position matches,
 which are carried out naming the script, the line and the entry (a project's
-own wrapper runs, and a script that spells out a dangerous command is still
-refused); a script
+own wrapper runs, except that one handing a here-string to `read` to set its
+variables may yet be turned away (iss-2612231632059983), and a hazard the
+registry blocks, spelled out in a script the guard reads, is still refused); a
+script
 written earlier on the same line is refused, because the file read at check
 time is not the one that runs, and a write the guard cannot place before it
 warns, every `git -C <dir>` among them, whatever its subcommand
@@ -1913,9 +1917,12 @@ body the next pass reaches, or one made after a function or a `trap` action is
 defined and before it runs); a pid list a kill reads through a variable or a file;
 a payload inside a non-shell interpreter such as `python -c`, which is
 one opaque token and today a silent allow; another interpreter's file, a
-program, the account's own startup files, file text substituted into a command
-string, and a script changed between the check and the run; and any dangerous
-form no entry describes. Nor does an allow see what a variable carries in from an earlier
+program that is no shell script, a command found through `PATH`, the account's
+own startup files, file text substituted into a command string, a path held in a
+variable or a substitution, a relative path after a `cd` the guard does not
+resolve, a shell script run directly by its own path that is over 256 KiB or
+that the guard cannot open, and a script changed between the check and the run;
+and any dangerous form no entry describes. Nor does an allow see what a variable carries in from an earlier
 command: a pid list (`p=$(pgrep make); kill $p`), a stream path handed to a
 shell, shell text run through `eval "$X"` or placed in a string a shell runs,
 or `pkill` or `killall` as a variable's value standing as the program with an

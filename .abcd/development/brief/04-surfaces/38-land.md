@@ -320,22 +320,23 @@ the base commit flags as generated, is excerpted: the changed stretches and thei
 neighbouring lines go in its place. Should the request still top the cap, more
 files are excerpted, biggest first; the diff is never shortened, and only the base
 commit's own attributes decide what is generated. Excerpted files are named to the
-model, on the return and in the receipt, and a moved file counts as one, since the
-diff holds only its edits. Where the diff already carries a file line for line, it
-is named and not printed again.
+model, on the return and in the receipt; a moved file is among them only where it
+was cut down, and is otherwise sent whole. Where a file that has to be cut has
+every line in the diff already, it is named and not printed again.
 
 An exemption written in the text counts for nothing here: an armed outside scanner
 must honour none, and one that cannot run so stops the review.
 
-Every text the request is drawn from is read for secrets as it was written: both
-versions of a touched file, the messages of the commits, the diff, and the request as
-put together. A private key found in any of these ends the run before a provider is
-called, whether the built-in rule or an armed outside scanner found it. The message
-says where to look, quotes nothing it saw there, and sends the person to a reviewer
-that runs locally. No provider's opinion is worth putting a private key at risk, and
-going without it still leaves the branch open to a reviewer on the person's own
-machine. The rule follows the finding, so a marker that prose merely mentions is
-treated like a key.
+Every text the request is drawn from is read for secrets as it was written: each
+touched file as it now stands, and as it stood before wherever the diff quotes any
+of it, the messages of the commits, the diff, and the request as put together. A
+private key found in any of these ends the run before a provider is called, whether
+the built-in rule or an armed outside scanner found it. The message says where to
+look, quotes nothing it saw there, and sends the person to a reviewer that runs
+locally. No provider's opinion is worth putting a private key at risk, and going
+without it still leaves the branch open to a reviewer on the person's own machine.
+The rule follows the finding, so a marker that prose merely mentions is treated like
+a key.
 
 Otherwise the request is masked finding by finding, as a record is, and looked over
 once: a reported value that the scanner does not know where it still stands cannot be

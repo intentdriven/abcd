@@ -230,9 +230,9 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"arguments. A records-only\n" +
 			"preflight, `preflight` its make's only goal, is told by the\n" +
 			"`make preflight-records` directly beneath it, and a waiter whose only command it\n" +
-			"is counts at no gate of whole runs either. The waiting line says which of the\n" +
-			"waiters ahead are queued and which run their command. A waiter ahead of yours\n" +
-			"still delays\n" +
+			"is counts at no gate of whole runs either. At the gate of whole runs alone, the\n" +
+			"waiting line sorts the waiters ahead into those queued and those running their\n" +
+			"command. A waiter ahead of yours still delays\n" +
 			"yours until it opens or reaches its own --timeout, whatever account it runs\n" +
 			"under and whatever its own account's wait limit is, with one exception: a\n" +
 			"waiter ahead with a higher pid, as after the process ids wrap, may run an abcd\n" +

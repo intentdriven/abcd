@@ -81,8 +81,8 @@ func newChecklistCommand(asJSON *bool) *cobra.Command {
 			"knows the list as checklist.json beside it, where a folder keeps it from\n" +
 			"writing over the list; a list such a release wrote there is read too.\n\n" +
 			"Bare `abcd checklist` counts the items by state and names the few whose next\n" +
-			"look has passed or that have been working longest; --list lists every item,\n" +
-			"its id, state and title, --state <state> those in one state, and `show <id>`\n" +
+			"look has passed or that have been working longest; --list lists every item\n" +
+			"by id and state, --state <state> the ids in one state, and `show <id>`\n" +
 			"every field of one. None of them writes anything.\n" +
 			"The reader validates and scans the file; one that fails is passed over for the\n" +
 			"last copy a checked write produced, and the first line says why. `add`, `set`\n" +
@@ -118,7 +118,7 @@ func newChecklistCommand(asJSON *bool) *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().BoolVar(&list, "list", false, "list every item, its id, state and title, one row each; writes nothing")
+	cmd.Flags().BoolVar(&list, "list", false, "list every item by id and state, one row each; writes nothing")
 	enumFlag(cmd.Flags(), &state, "state", "", "list only the items in one state: ", enumWords(checklist.States()), "")
 	cmd.AddCommand(newChecklistAddCommand(asJSON), newChecklistSetCommand(asJSON),
 		newChecklistShowCommand(asJSON), newChecklistRenderCommand(asJSON))

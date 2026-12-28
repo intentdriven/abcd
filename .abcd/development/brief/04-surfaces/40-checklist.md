@@ -531,7 +531,8 @@ merge of the files, whether to read the list or to move it, and before a move
 the questions to git and the reading of the files on record. The start's other
 reads are not yet bound to it (iss-2611100548341325). A deadline spent before
 the list's part runs none of those reads; one spent during it ends the part
-there. Either way nothing is added and no file is moved after it. Where the
+there. Either way nothing is added and no move of the files is begun after it; a move
+already begun is finished or taken back. Where the
 checkout holds abcd's folder the start says on the hook's error stream that the
 list was not read, and, where a move was cut off, that nothing was moved; the
 start goes on.

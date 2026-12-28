@@ -372,7 +372,7 @@ says so on stderr.
 
 **A record git would ignore is not written** (iss-2612232149566399). A
 repository can keep its records out of git, as setup with public visibility does
-by ignoring `/.abcd/`. A record has no way into a commit from a linked worktree
+by ignoring `/.abcd/` where git tracks nothing under it. A record has no way into a commit from a linked worktree
 there, and removing the worktree removes it. Each write listed above is
 therefore turned away in that place, and so is any other verb that puts a record
 down through the record writers' guard: exit 3, no file touched. (Not every
@@ -412,8 +412,9 @@ writes. A folder it creates a record in or moves one to refuses it on its own;
 where it changes records where they stand, it is refused only when git ignores
 every folder they may lie in. A rule for the files alone counts as one for
 their folder, and the refusal then names the file. The question is asked of the
-person's own git, their own ignore file included, and only in a linked worktree
-or on a refusal.
+person's own git, their own ignore file included. For a record verb it is put only in
+a linked worktree, or once a write is being refused; a build or a drain that
+opens lanes puts it each time it starts, a main checkout included.
 
 **Resolving** marks an issue resolved and moves it to
 `resolved/`. Impact is required, and resolving without it is refused with

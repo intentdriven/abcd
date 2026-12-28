@@ -41,12 +41,14 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"A file larger than 200 KB, or marked linguist-generated in the base commit's .gitattributes, goes\n" +
 			"as excerpts: its changed stretches and their neighbouring lines. A request stops at " + fmt.Sprint(landreview.MaxMaterialBytes) + " bytes:\n" +
 			"to get under that, further files are excerpted from the biggest down, and where no excerpting is\n" +
-			"enough the command exits 2 having sent nothing. Text the diff already carries line for line is not\n" +
-			"printed again. Excerpted files, a moved one among them, are listed in the input and in the return's header.\n" +
+			"enough the command exits 2 having sent nothing. A file that has to be cut, where the diff already\n" +
+			"shows all of it, is only named, not printed again. Excerpted files are listed in the input and in\n" +
+			"the return's header, a moved one only where it was excerpted itself.\n" +
 			"The checks still read each from end to end, and a secret on a line left out ends the review, exit 1.\n" +
 			"A file that changed while the diff shows none of its lines goes whole.\n" +
-			"Before anything leaves the machine the secret scanner abcd capture uses reads both versions of each\n" +
-			"touched file, the commit messages, the diff and the request. A private key is never masked and sent:\n" +
+			"Before anything leaves the machine the secret scanner abcd capture uses reads each touched file as\n" +
+			"it now stands, and as it stood before wherever the diff quotes any of it, with the commit messages,\n" +
+			"the diff and the request. A private key is never masked and sent:\n" +
 			"where the scanner finds one anywhere in those, the command exits 1 without calling the provider, and\n" +
 			"an opening marker written on its own in prose or code counts as one. The message says where to look\n" +
 			"and quotes nothing found there; such a branch needs a reviewer that runs locally. With no\n" +

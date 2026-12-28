@@ -110,8 +110,8 @@ not told from a person: that limit is known (iss-2612111810450785). The
 session-start hook records which checkout each session starts in, and a session
 stops counting when its host process ends. Reads are never refused.
 
-**Where git ignores the records.** A repository set up with public visibility
-ignores `/.abcd/`, so a record written in a linked worktree there reaches no
+**Where git ignores the records.** A repository set up with public visibility,
+while git tracks nothing under `.abcd/`, ignores `/.abcd/`, so a record written in a linked worktree there reaches no
 commit. A call that would write one exits 3 and puts no file down. Its message
 says which ignore file holds the rule and on which line, quoting the pattern
 when that is short and plain, and then points to the main checkout of the
