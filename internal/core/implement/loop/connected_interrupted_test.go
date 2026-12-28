@@ -48,7 +48,7 @@ func TestAStoppedScreeningLeavesTheReviewWaiting(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			t.Cleanup(scanner.SetDefaultAugmenter(func(string) scanner.Augmenter { return cancelOn{"cancel-here", cancel} }))
-			if _, err := ConnectedReview(ctx, c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route); err != nil {
+			if _, err := connectedPass(ctx, c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route); err != nil {
 				t.Fatal(err)
 			}
 			p := c.place(RoleRuthless, 0).Connected

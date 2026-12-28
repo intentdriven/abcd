@@ -162,7 +162,7 @@ func (c *connectedRun) step() StepResult {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	res, err = ConnectedReview(context.Background(), c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route)
+	res, err = connectedPass(context.Background(), c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route)
 	if err != nil {
 		c.t.Fatal(err)
 	}
