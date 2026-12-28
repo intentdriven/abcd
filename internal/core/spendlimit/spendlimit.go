@@ -105,6 +105,27 @@ func (l *Ledger) warn(s string) {
 	}
 }
 
+// UseTable makes l price from t in place of the table built into this abcd; nil
+// keeps the built-in one.
+func (l *Ledger) UseTable(t *RateTable) { l.rates = t }
+
+// TooLow is a *LimitTooLow for the first of block's figures that is smaller than
+// ceiling itself, which no turn of its period lets a call of that ceiling
+// through, and nil where every figure holds one such call. A figure that cannot
+// be read is an error.
+func (l *Ledger) TooLow(block string, ceilingMicro int64) error {
+	caps, _, err := l.caps(block)
+	if err != nil {
+		return err
+	}
+	for _, c := range caps {
+		if ceilingMicro > c.Micro {
+			return &LimitTooLow{Block: block, Period: c.Period, LimitMicro: c.Micro, CeilingMicro: ceilingMicro, Setting: c.Setting}
+		}
+	}
+	return nil
+}
+
 // SettingKey is where the person changes the block's weekly limit.
 func SettingKey(block string) string {
 	return oracle.LimitSetting(block, oracle.WeeklyLimitKey)
