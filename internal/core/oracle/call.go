@@ -66,6 +66,10 @@ type CallRecord struct {
 	// Usage is the token counts the response reported, nil when it reported
 	// none; a count it did not report is listed in Unpinned.
 	Usage *Usage `json:"usage"`
+	// Counts is the counts as the adapter read them, a count not reported nil
+	// and the total among them, for a caller that prices the call. It is not
+	// part of the record as written.
+	Counts *modelapi.Usage `json:"-"`
 	// Cost is the usage member's cost, in credits; nil when not reported.
 	Cost *Cost `json:"cost"`
 	// Unpinned lists every field of the fixed lists the call could not pin.
@@ -263,7 +267,7 @@ func callRecord(p Provider, brief modelapi.Brief, settings Settings, res modelap
 	rec := CallRecord{Provider: p.Name, API: p.API, ModelAsked: res.ModelAsked, ModelReported: res.ModelReported,
 		PromptSHA256: modelapi.PromptSHA256(brief), AdapterAdded: []string{},
 		ServedProvider: res.Provider, GenerationID: res.GenerationID, FinishReason: res.FinishReason,
-		GenerationReadback: ReadbackNotAsked}
+		Counts: res.Usage, GenerationReadback: ReadbackNotAsked}
 	local := false
 	if k, err := kindOf(p); err == nil {
 		rec.AdapterAdded = append(rec.AdapterAdded, k.AdapterAdded(p)...)

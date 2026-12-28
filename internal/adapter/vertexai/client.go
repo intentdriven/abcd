@@ -378,7 +378,12 @@ func (c *Client) Complete(ctx context.Context, req modelapi.Request, contract fu
 // with the hint for the status appended to that finished message, never
 // passed through the prefix a second time.
 func (c *Client) failedStatus(l *modelapi.Limits, resp *http.Response) error {
-	_, invalid, err := c.wire().FailedStatusRead(l, resp, func(raw []byte) bool { return keyInvalid(string(raw)) })
+	// The read is handed the body only where it arrived whole.
+	var whole, usage bool
+	_, invalid, err := c.wire().FailedStatusRead(l, resp, func(raw []byte) bool {
+		whole, usage = true, bytes.Contains(raw, []byte("usageMetadata"))
+		return keyInvalid(string(raw))
+	})
 	keyRefused := keyRefusal(resp.StatusCode, invalid)
 	msg := err
 	if h := hint(resp.StatusCode, keyRefused); h != "" {
@@ -386,8 +391,10 @@ func (c *Client) failedStatus(l *modelapi.Limits, resp *http.Response) error {
 	}
 	out := modelapi.WithStatus(resp.StatusCode, keyRefused, msg)
 	// The service's own reason, as the wire read it, stays with the status.
+	refusal := out.(*modelapi.StatusError)
+	refusal.Whole, refusal.Usage = whole, usage
 	if st, ok := modelapi.Status(err); ok {
-		out.(*modelapi.StatusError).Said = st.Said
+		refusal.Said = st.Said
 	}
 	return out
 }

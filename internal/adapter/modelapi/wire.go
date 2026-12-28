@@ -452,10 +452,28 @@ type StatusError struct {
 	// Said is what the service's answer gave as its reason, scrubbed, ""
 	// when it gave none that could be quoted.
 	Said string
-	err  error
+	// Whole says the refusal's body arrived whole, and Usage that it reported
+	// token counts, which a spending ledger charges a refused call by. An
+	// adapter that does not say leaves both false.
+	Whole, Usage bool
+	err          error
 }
 
 func (e *StatusError) Error() string { return e.err.Error() }
+
+// RejectedAnswer is the error of an answer that arrived whole, its finish
+// reason read, and that the adapter turned down all the same: the model it
+// named and the counts it reported, by which what it cost is still worked out.
+type RejectedAnswer struct {
+	Model string
+	Usage *Usage
+	Err   error
+}
+
+func (r *RejectedAnswer) Error() string { return r.Err.Error() }
+
+// Unwrap is the refusal itself.
+func (r *RejectedAnswer) Unwrap() error { return r.Err }
 
 // WithStatus is err carrying the status code it answers, its message kept.
 func WithStatus(code int, keyRefused bool, err error) error {
