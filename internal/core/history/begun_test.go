@@ -3,6 +3,7 @@ package history
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -43,15 +44,17 @@ func (f *begunFixture) note(id, body string, host sessionname.Host) string {
 			f.t.Fatal(err)
 		}
 	}
-	if err := NoteBegun(id, f.dir, path, host); err != nil {
+	if err := NoteBegun(id, f.dir, path, host, f.table); err != nil {
 		f.t.Fatal(err)
 	}
 	return path
 }
 
+func (f *begunFixture) table() (sessionname.Table, error) { return f.tab, nil }
+
 func (f *begunFixture) recover(current string, deadline time.Time) Recovery {
 	f.t.Helper()
-	res, err := RecoverBegun(current, deadline, func() (sessionname.Table, error) { return f.tab, nil })
+	res, err := RecoverBegun(current, deadline, f.table)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -121,11 +124,14 @@ func TestRecoverBegunSavesEndedSessionsAlone(t *testing.T) {
 	if os.Geteuid() == 0 {
 		wantSaved, wantFailed, kept = 3, 2, []string{"s-current", "s-live"}
 	}
-	if res.Saved != wantSaved || res.Failed != wantFailed {
-		t.Fatalf("saved %d failed %d (%s), want %d and %d", res.Saved, res.Failed, res.Reason, wantSaved, wantFailed)
+	if res.Saved != wantSaved || len(res.Failures) != wantFailed {
+		t.Fatalf("saved %d, failures %+v; want %d saved and %d failures", res.Saved, res.Failures, wantSaved, wantFailed)
 	}
-	if strings.Contains(res.Reason, f.dir) {
-		t.Errorf("the reason repeats the transcript's path: %s", res.Reason)
+	for _, failure := range res.Failures {
+		// A locked transcript is tried again; a link and one over the cap never are.
+		if strings.Contains(failure.Reason, f.dir) || failure.GivenUp == (failure.SessionID == "s-locked") {
+			t.Errorf("failure %+v", failure)
+		}
 	}
 	if got := f.marked(); !slices.Equal(got, kept) {
 		t.Errorf("markers left = %v, want %v", got, kept)
@@ -143,7 +149,7 @@ func TestRecoverBegunTornAndMissingMarkers(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(f.dir, "s-unmarked.jsonl"), []byte("x\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if res := f.recover("", time.Now().Add(time.Minute)); res != (Recovery{}) {
+	if res := f.recover("", time.Now().Add(time.Minute)); !reflect.DeepEqual(res, Recovery{}) {
 		t.Fatalf("with no marker at all: %+v", res)
 	}
 	f.note("s-torn", "torn\n", f.dead)
@@ -154,12 +160,12 @@ func TestRecoverBegunTornAndMissingMarkers(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "s-newer"+begunSuffix),
-		[]byte(`{"schema":2,"session_id":"s-newer","source_path":"/x","host_pid":701}`), 0o600); err != nil {
+		[]byte(`{"schema":2,"session_id":"s-newer"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	res := f.recover("", time.Now().Add(time.Minute))
-	if res.Saved != 1 || res.Failed != 1 {
-		t.Fatalf("saved %d failed %d, want 1 and 1", res.Saved, res.Failed)
+	if res.Saved != 1 || len(res.Failures) != 1 || res.Failures[0].SessionID != "s-torn" {
+		t.Fatalf("%+v, want one saved and s-torn failed", res)
 	}
 	if got := pendingIDs(t); !slices.Equal(got, []string{"s-whole"}) {
 		t.Errorf("staged = %v", got)
@@ -190,11 +196,11 @@ func TestRecoverBegunWaitsForALaterPass(t *testing.T) {
 
 	// A spent deadline still saves one, and counts the ended ones it left.
 	res := f.recover("", time.Now().Add(-time.Second))
-	if res.Saved != 1 || res.Failed != 0 || res.Waiting != 2 {
+	if res.Saved != 1 || len(res.Failures) != 0 || res.Waiting != 2 {
 		t.Fatalf("spent deadline: %+v, want one saved and two waiting", res)
 	}
 	res = f.recover("", time.Now().Add(time.Minute))
-	if res.Saved != 1 || res.Waiting != 0 || res.Failed != 0 {
+	if res.Saved != 1 || res.Waiting != 0 || len(res.Failures) != 0 {
 		t.Fatalf("second pass: %+v", res)
 	}
 	if got := f.marked(); !slices.Equal(got, []string{"s-c", "s-grows"}) {
@@ -208,15 +214,60 @@ func TestRecoverBegunLeavesAMarkerRewrittenSinceTheListing(t *testing.T) {
 	f := newBegunFixture(t)
 	path := f.note("s-resumed", "one\n", f.dead)
 	res, err := RecoverBegun("", time.Now().Add(time.Minute), func() (sessionname.Table, error) {
-		if err := NoteBegun("s-resumed", f.dir, path, sessionname.Host{PID: 702, StartUnix: f.live.StartUnix}); err != nil {
+		if err := NoteBegun("s-resumed", f.dir, path, sessionname.Host{PID: 702, StartUnix: f.live.StartUnix}, f.table); err != nil {
 			t.Fatal(err)
 		}
 		return f.tab, nil
 	})
-	if err != nil || res != (Recovery{}) {
+	if err != nil || !reflect.DeepEqual(res, Recovery{}) {
 		t.Fatalf("res %+v err %v", res, err)
 	}
 	if got := f.marked(); !slices.Equal(got, []string{"s-resumed"}) {
 		t.Errorf("markers left = %v", got)
+	}
+}
+
+// A marker keeps the hosts still running as a new one is noted, drops those
+// gone, and keeps them all where the table cannot be read.
+func TestNoteBegunKeepsTheRunningHosts(t *testing.T) {
+	f := newBegunFixture(t)
+	path := f.note("s-hosts", "x\n", f.dead)
+	hosts := func() (pids []int) {
+		marker, err := begunPath("s-hosts")
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(marker)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, ok := readBegun(raw, "s-hosts")
+		if !ok {
+			t.Fatalf("unreadable marker %s", raw)
+		}
+		for _, h := range m.Hosts {
+			pids = append(pids, h.PID)
+		}
+		return pids
+	}
+	note := func(host sessionname.Host, read func() (sessionname.Table, error)) {
+		if err := NoteBegun("s-hosts", f.dir, path, host, read); err != nil {
+			t.Fatal(err)
+		}
+	}
+	note(f.live, f.table)
+	note(f.live, f.table)
+	if got := hosts(); !slices.Equal(got, []int{700}) {
+		t.Fatalf("hosts = %v, want the live one once", got)
+	}
+	unread := func() (sessionname.Table, error) { return sessionname.Table{}, os.ErrPermission }
+	other := sessionname.Host{PID: 702, StartUnix: f.live.StartUnix}
+	note(other, unread)
+	if got := hosts(); !slices.Equal(got, []int{700, 702}) {
+		t.Fatalf("hosts = %v, want both where the table cannot be read", got)
+	}
+	note(sessionname.Host{PID: 703, StartUnix: f.live.StartUnix}, f.table)
+	if got := hosts(); !slices.Equal(got, []int{700, 703}) {
+		t.Fatalf("hosts = %v, want the dead one dropped", got)
 	}
 }

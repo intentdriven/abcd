@@ -74,8 +74,9 @@ func runHookSessionEnd(cmd *cobra.Command, _ []string) error {
 		return warn("staging failed (%v); this session was not captured, and the next session start reports it", err)
 	}
 	// The transcript is staged, so the next start has nothing to recover
-	// (hook_recover.go). One file removed and its lock.
-	if err := history.ClearBegun(in.SessionID); err != nil {
+	// (hook_recover.go). It comes after the stage, so a hook the host cancels
+	// here has lost nothing.
+	if err := endStartMarker(in.SessionID); err != nil {
 		diagnosticLine(cmd.ErrOrStderr(), "abcd history: the session's start marker was not cleared (%s); a later start stages the same transcript again and stores nothing twice",
 			fsutil.RedactHome(err.Error()))
 	}

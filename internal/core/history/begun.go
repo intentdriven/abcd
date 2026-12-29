@@ -6,19 +6,23 @@ package history
 // run. A killed terminal, a crash or a host that cancels the hook leaves no
 // trace at all, so the transcript was lost with nothing to say so. The one
 // point certain to run is the session's start, so it leaves a marker: whose
-// session, where its transcript is, and the host process it runs under. A
-// successful session-end stage removes the marker. A later session start that
-// finds a marker whose host has ended stages that transcript through the same
+// session, where its transcript is, and the host processes it runs under. A
+// successful session-end stage takes its own host out of the marker, and the
+// marker goes with its last one. A later session start that finds a marker
+// whose every host has ended stages that transcript through the same
 // StagePending the end hook uses, so placement, redaction and storing are the
 // ones every captured session gets.
 //
 // Liveness is the host process, never the age of the transcript: a session
 // sitting idle, and one resumed since, both have a running host and are left
-// alone. Only markers are followed. The host's transcript folder is never
-// listed, so a lost or unreadable marker costs that one session and can never
-// import a backlog.
+// alone. One session id can be open under two hosts at once, so the marker
+// holds each, and the session has ended only when all of them have. A start
+// whose host cannot be noted removes the marker, since nothing could then tell
+// that this run is over. Only markers are followed. The host's transcript
+// folder is never listed, so a lost or unreadable marker costs that one
+// session and can never import a backlog.
 //
-// A marker holds no transcript text, only paths and a process.
+// A marker holds no transcript text, only paths and processes.
 
 import (
 	"bytes"
@@ -28,6 +32,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -48,8 +54,16 @@ const begunSuffix = ".json"
 // begunSchema is the marker's schema version.
 const begunSchema = 1
 
-// maxBegunBytes caps a marker read: a marker is two paths and a process.
+// maxBegunBytes caps a marker read: a marker is two paths and a few processes.
 const maxBegunBytes = 64 << 10
+
+// maxBegunFailures is how many saves of one ended session may fail before its
+// marker is given up.
+const maxBegunFailures = 5
+
+// maxBegunFailuresPerPass is how many failures one pass meets before it leaves
+// the rest, so a fault that stops every save cannot spend the whole start.
+const maxBegunFailuresPerPass = 5
 
 // begunClearTimeout bounds the session-end hook's wait for a marker's lock,
 // inside the host's short budget for that hook. A marker it cannot clear is
@@ -63,30 +77,58 @@ type begunMarker struct {
 	SessionID  string `json:"session_id"`
 	Cwd        string `json:"cwd,omitempty"`
 	SourcePath string `json:"source_path"`
-	// The host process, field for field as sessionname.Host holds it.
-	HostPID        int    `json:"host_pid"`
-	HostStartUnix  int64  `json:"host_start_unix"`
-	HostReadMS     int64  `json:"host_read_ms,omitempty"`
-	HostStartTicks int64  `json:"host_start_ticks,omitempty"`
-	HostBootID     string `json:"host_boot_id,omitempty"`
+	// Hosts are the host processes the session was started under and has not
+	// ended in. One that is gone is dropped when the marker is next written.
+	Hosts []begunHost `json:"hosts"`
+	// Failures counts the saves of this session that failed since it last
+	// started.
+	Failures int `json:"failures,omitempty"`
 }
 
-func (m begunMarker) host() sessionname.Host {
-	return sessionname.Host{PID: m.HostPID, StartUnix: m.HostStartUnix, Slack: time.Duration(m.HostReadMS) * time.Millisecond,
-		StartTicks: m.HostStartTicks, BootID: m.HostBootID}
+// begunHost is a host process, field for field as sessionname.Host holds it.
+type begunHost struct {
+	PID        int    `json:"host_pid"`
+	StartUnix  int64  `json:"host_start_unix"`
+	ReadMS     int64  `json:"host_read_ms,omitempty"`
+	StartTicks int64  `json:"host_start_ticks,omitempty"`
+	BootID     string `json:"host_boot_id,omitempty"`
+}
+
+func (h begunHost) host() sessionname.Host {
+	return sessionname.Host{PID: h.PID, StartUnix: h.StartUnix, Slack: time.Duration(h.ReadMS) * time.Millisecond,
+		StartTicks: h.StartTicks, BootID: h.BootID}
+}
+
+// others is the marker's hosts that are running by tab and are not self.
+func (m begunMarker) others(self sessionname.Host, tab sessionname.Table) []begunHost {
+	return slices.DeleteFunc(slices.Clone(m.Hosts), func(h begunHost) bool {
+		return sessionname.SameHost(h.host(), self) || !tab.Alive(h.host())
+	})
+}
+
+// running reports whether any host of the marker is running by tab.
+func (m begunMarker) running(tab sessionname.Table) bool {
+	return slices.ContainsFunc(m.Hosts, func(h begunHost) bool { return tab.Alive(h.host()) })
 }
 
 // Recovery is what one RecoverBegun pass did.
 type Recovery struct {
 	// Saved counts the ended sessions whose transcript this pass staged.
 	Saved int
-	// Failed counts those it could not stage, and Reason says why the last
-	// one failed. It never quotes the transcript or its path.
-	Failed int
-	Reason string
-	// Waiting counts ended sessions left for the next pass because this one's
-	// deadline had passed.
+	// Failures are those it could not stage.
+	Failures []RecoveryFailure
+	// Waiting counts ended sessions left for a later pass, because this one's
+	// deadline had passed or it had met its share of failures.
 	Waiting int
+}
+
+// RecoveryFailure is one ended session a pass could not save.
+type RecoveryFailure struct {
+	SessionID string
+	// Reason never quotes the transcript or its path.
+	Reason string
+	// GivenUp says the marker is gone, so no later pass tries the session.
+	GivenUp bool
 }
 
 // begunDirPath is the marker directory's path, creating nothing.
@@ -98,10 +140,37 @@ func begunDirPath() (string, error) {
 	return filepath.Join(base, begunDirName), nil
 }
 
+// begunPath is sessionID's marker path, creating nothing.
+func begunPath(sessionID string) (string, error) {
+	dir, err := begunDirPath()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, sessionID+begunSuffix), nil
+}
+
+// readBegun reads a marker. ok is false when the bytes are not a marker of
+// sessionID this schema or a later one wrote.
+func readBegun(raw []byte, sessionID string) (m begunMarker, ok bool) {
+	if json.Unmarshal(raw, &m) != nil || m.Schema < begunSchema || m.SessionID != sessionID {
+		return begunMarker{}, false
+	}
+	return m, m.Schema > begunSchema || m.SourcePath != "" && len(m.Hosts) > 0
+}
+
+func writeBegun(dir string, m begunMarker) error {
+	data, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	return fsutil.WriteFileAtomic(filepath.Join(dir, m.SessionID+begunSuffix), append(data, '\n'), 0o600)
+}
+
 // NoteBegun records that sessionID started under host with its transcript at
-// sourcePath, replacing any earlier marker for the session: a resumed session
-// is a running one again.
-func NoteBegun(sessionID, cwd, sourcePath string, host sessionname.Host) error {
+// sourcePath. The hosts already noted for it that readTable shows running are
+// kept beside this one; the table is read only when there is such a host to
+// judge, after the marker, and a table that cannot be read keeps them all.
+func NoteBegun(sessionID, cwd, sourcePath string, host sessionname.Host, readTable func() (sessionname.Table, error)) error {
 	if !safeIDSegment(sessionID) {
 		return errors.New("history: sessionID must be non-empty, match [A-Za-z0-9._-]+ and not be a directory reference")
 	}
@@ -121,22 +190,71 @@ func NoteBegun(sessionID, cwd, sourcePath string, host sessionname.Host) error {
 	if err := fsutil.EnsureRealDir(dir, storeDirPerm); err != nil {
 		return storeDirFault(dir, err)
 	}
-	data, err := json.Marshal(begunMarker{
-		Schema: begunSchema, SessionID: sessionID, Cwd: cwd, SourcePath: sourcePath,
-		HostPID: host.PID, HostStartUnix: host.StartUnix, HostReadMS: host.Slack.Milliseconds(),
-		HostStartTicks: host.StartTicks, HostBootID: host.BootID,
-	})
-	if err != nil {
-		return err
-	}
 	return withStagingLock(dir, sessionID, func() error {
-		return fsutil.WriteFileAtomic(filepath.Join(dir, sessionID+begunSuffix), append(data, '\n'), 0o600)
+		m := begunMarker{Schema: begunSchema, SessionID: sessionID, Cwd: cwd, SourcePath: sourcePath}
+		raw, err := fsutil.ReadGuarded(filepath.Join(dir, sessionID+begunSuffix), maxBegunBytes)
+		if old, ok := readBegun(raw, sessionID); err == nil && ok {
+			m.Hosts = slices.DeleteFunc(slices.Clone(old.Hosts), func(h begunHost) bool { return sessionname.SameHost(h.host(), host) })
+			if len(m.Hosts) > 0 {
+				if tab, err := readTable(); err == nil {
+					m.Hosts = old.others(host, tab)
+				}
+			}
+		}
+		m.Hosts = append(m.Hosts, begunHost{PID: host.PID, StartUnix: host.StartUnix, ReadMS: host.Slack.Milliseconds(),
+			StartTicks: host.StartTicks, BootID: host.BootID})
+		return writeBegun(dir, m)
 	})
 }
 
-// ClearBegun removes sessionID's marker: its transcript has been staged. A
-// session with no marker is not an error, and nothing is created for it.
-func ClearBegun(sessionID string) error {
+// EndBegun takes the host above process from out of sessionID's marker: the
+// session's transcript has been staged there. The marker is removed with its
+// last running host. A session with no marker is not an error, nothing is
+// created for it, and no table is read. A host that cannot be told leaves the
+// marker as it is.
+func EndBegun(sessionID string, from int, readTable func() (sessionname.Table, error)) error {
+	return lockedBegun(sessionID, begunClearTimeout, func(dir, path string) error {
+		raw, err := fsutil.ReadGuarded(path, maxBegunBytes)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		m, ok := readBegun(raw, sessionID)
+		if !ok {
+			return removeBegun(dir, sessionID)
+		}
+		if m.Schema > begunSchema {
+			return nil
+		}
+		tab, err := readTable()
+		if err != nil {
+			return err
+		}
+		self, err := sessionname.FindHost(tab, from)
+		if err != nil {
+			return err
+		}
+		if m.Hosts = m.others(self, tab); len(m.Hosts) == 0 {
+			return removeBegun(dir, sessionID)
+		}
+		return writeBegun(dir, m)
+	})
+}
+
+// ForgetBegun removes sessionID's marker, whatever hosts it names: for a
+// transcript being discarded, and for a run of the session no marker can
+// speak for. A session with no marker is not an error.
+func ForgetBegun(sessionID string) error {
+	return lockedBegun(sessionID, stagingLockTimeout, func(dir, _ string) error {
+		return removeBegun(dir, sessionID)
+	})
+}
+
+// lockedBegun runs fn under sessionID's marker lock, only where a marker
+// stands.
+func lockedBegun(sessionID string, timeout time.Duration, fn func(dir, path string) error) error {
 	if !safeIDSegment(sessionID) {
 		return nil
 	}
@@ -144,12 +262,11 @@ func ClearBegun(sessionID string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Lstat(filepath.Join(dir, sessionID+begunSuffix)); errors.Is(err, os.ErrNotExist) {
+	path := filepath.Join(dir, sessionID+begunSuffix)
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	return fsutil.WithFileLock(stagingLockPath(dir, sessionID), begunClearTimeout, func() error {
-		return removeBegun(dir, sessionID)
-	})
+	return fsutil.WithFileLock(stagingLockPath(dir, sessionID), timeout, func() error { return fn(dir, path) })
 }
 
 // removeBegun removes a marker and its lock, under that lock.
@@ -162,21 +279,24 @@ func removeBegun(dir, sessionID string) error {
 }
 
 // RecoverBegun stages the transcript of every marked session, other than
-// current, whose host process has ended. Each session is judged and staged
-// under its own lock, and a failure with one leaves the others to be tried.
+// current, whose host processes have all ended. Each session is judged and
+// staged under its own lock, and a failure with one leaves the others to be
+// tried.
 //
 // The markers are read before the process table: a session that started after
 // the table was read would otherwise be judged ended by it. A marker rewritten
 // in between is left for the next pass.
 //
-// The first ended session is always attempted; past deadline no further one
-// is. Staging redacts nothing: it is the end hook's copy, and the drain does
-// the rest under its own budget.
+// Past deadline no further save is begun once one has succeeded, so a session
+// that fails does not take the one a slow start is sure of; a pass stops at
+// maxBegunFailuresPerPass failures. Sessions that have failed before are tried
+// after those that have not. Staging redacts nothing: it is the end hook's
+// copy, and the drain does the rest under its own budget.
 //
-// A marker is removed once StagePending succeeds, and otherwise only when
-// nothing can ever be staged from it: the transcript was never written or is
-// gone, the marker does not parse, or the transcript is over the size cap or
-// is not a regular file. Any other failure keeps it for the next pass.
+// A marker is removed once StagePending succeeds, and otherwise when nothing
+// can ever be staged from it (the transcript was never written or is gone, the
+// marker does not parse, or the transcript is over the size cap or is not a
+// regular file) or when its save has failed maxBegunFailures times.
 func RecoverBegun(current string, deadline time.Time, readTable func() (sessionname.Table, error)) (Recovery, error) {
 	var res Recovery
 	dir, err := begunDirPath()
@@ -191,8 +311,9 @@ func RecoverBegun(current string, deadline time.Time, readTable func() (sessionn
 		return res, err
 	}
 	type listed struct {
-		id  string
-		raw []byte
+		id       string
+		raw      []byte
+		failures int
 	}
 	var markers []listed
 	for _, e := range entries {
@@ -204,21 +325,21 @@ func RecoverBegun(current string, deadline time.Time, readTable func() (sessionn
 		if err != nil {
 			continue
 		}
-		markers = append(markers, listed{id, raw})
+		m, _ := readBegun(raw, id)
+		markers = append(markers, listed{id, raw, m.Failures})
 	}
 	if len(markers) == 0 {
 		return res, nil
 	}
+	sort.SliceStable(markers, func(i, j int) bool { return markers[i].failures < markers[j].failures })
 	tab, err := readTable()
 	if err != nil {
 		return res, fmt.Errorf("history: which sessions have ended cannot be told: %w", err)
 	}
-	attempted := 0
-	fail := func(reason string) {
-		res.Failed++
-		res.Reason = reason
-	}
 	for _, l := range markers {
+		fail := func(reason string, givenUp bool) {
+			res.Failures = append(res.Failures, RecoveryFailure{SessionID: l.id, Reason: reason, GivenUp: givenUp})
+		}
 		err := withStagingLock(dir, l.id, func() error {
 			raw, err := fsutil.ReadGuarded(filepath.Join(dir, l.id+begunSuffix), maxBegunBytes)
 			if errors.Is(err, os.ErrNotExist) {
@@ -229,42 +350,53 @@ func RecoverBegun(current string, deadline time.Time, readTable func() (sessionn
 			if err != nil || !bytes.Equal(raw, l.raw) {
 				return err
 			}
-			var m begunMarker
-			if json.Unmarshal(raw, &m) != nil || m.Schema < 1 || m.SessionID != l.id || m.SourcePath == "" {
-				fail("its start marker does not parse, so where its transcript is cannot be told")
-				return removeBegun(dir, l.id)
-			}
-			// A newer schema is a newer abcd's to judge.
-			if m.Schema != begunSchema || tab.Alive(m.host()) {
+			// giveUp reports reason as the session's last word, when its
+			// marker could be removed.
+			giveUp := func(reason string) error {
+				err := removeBegun(dir, l.id)
+				fail(reason, err == nil)
 				return nil
 			}
-			if attempted > 0 && time.Now().After(deadline) {
+			m, ok := readBegun(raw, l.id)
+			if !ok {
+				return giveUp("its start marker does not parse, so where its transcript is cannot be told")
+			}
+			// A newer schema is a newer abcd's to judge.
+			if m.Schema > begunSchema || m.running(tab) {
+				return nil
+			}
+			if res.Saved > 0 && time.Now().After(deadline) || len(res.Failures) >= maxBegunFailuresPerPass {
 				res.Waiting++
 				return nil
 			}
-			attempted++
+			// again counts a failure a later pass may get past.
+			again := func(reason string) error {
+				if m.Failures++; m.Failures >= maxBegunFailures {
+					return giveUp(reason)
+				}
+				fail(reason, false)
+				return writeBegun(dir, m)
+			}
 			transcript, final, err := readEnded(m.SourcePath)
 			switch {
 			case err != nil && final:
-				fail(err.Error())
-				return removeBegun(dir, l.id)
+				return giveUp(err.Error())
 			case err != nil:
-				fail(err.Error())
-				return nil
+				return again(err.Error())
 			case transcript == nil && final:
 				return removeBegun(dir, l.id)
 			case transcript == nil:
 				return nil // still being written: the next pass looks again
 			}
 			if _, err := StagePending(PendingMeta{SessionID: l.id, Cwd: m.Cwd, SourcePath: m.SourcePath}, transcript); err != nil {
-				fail(err.Error())
-				return nil
+				return again(err.Error())
 			}
 			res.Saved++
 			return removeBegun(dir, l.id)
 		})
-		if err != nil {
-			fail(err.Error())
+		// A session already reported is not reported again for its marker.
+		if err != nil && !slices.ContainsFunc(res.Failures, func(f RecoveryFailure) bool { return f.SessionID == l.id }) {
+			fail(err.Error(), false)
 		}
 	}
 	return res, nil
