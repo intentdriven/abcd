@@ -169,7 +169,7 @@ func TestHelpInShowsTheTrackedCaveatOnlyWhereItApplies(t *testing.T) {
 	// The caveat says what the narrowed block still ignores, so it names every
 	// entry the install writes there beyond .abcd/'s own scratch (the memory/
 	// fence): saying less than the write does reads as negating it.
-	entries, narrowed := effectiveVisibilityEntries(tracked.Root(), "public", "")
+	entries, narrowed, _ := effectiveVisibilityEntries(tracked.Root(), "public", "")
 	if !narrowed {
 		t.Fatal("the tracked repository's public block was not narrowed")
 	}

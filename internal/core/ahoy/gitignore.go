@@ -46,7 +46,8 @@ var visibilityEntries = map[string][]string{
 }
 
 // effectiveVisibilityEntries resolves the entry set the visibility's rules give
-// for a repo, and whether public's set was narrowed. The table's public set
+// for a repo, whether public's set was narrowed, and whether git tracks a record
+// below .abcd/. The table's public set
 // fences the whole .abcd/ namespace — but an ignore rule cannot untrack
 // committed files, so on a repo that COMMITS the record tiers (the documented
 // three-tier layout, and this repository itself) the wholesale fence only hides
@@ -64,25 +65,26 @@ var visibilityEntries = map[string][]string{
 //
 // A run writes this set less one change: a block that holds /.abcd/ keeps it
 // until the person says yes (planIgnoreBlock, ignore_line.go).
-func effectiveVisibilityEntries(cwd, visibility, was string) (entries []string, narrowed bool) {
+func effectiveVisibilityEntries(cwd, visibility, was string) (entries []string, narrowed, records bool) {
 	declared, ok := visibilityEntries[visibility]
 	if !ok || visibility != "public" {
-		return declared, false
+		return declared, false, false
 	}
 	if !gitutil.InRepo(cwd) {
-		return declared, false
+		return declared, false, false
 	}
-	tracked := trackedBelowAbcd(cwd)
-	if len(tracked) == 0 {
-		return declared, false
+	out, err := gitutil.RunLimited(cwd, ignoreListMax, "ls-files", "-z", "--", ".abcd")
+	if err != nil || out == "" {
+		return declared, false, false
 	}
-	records := slices.ContainsFunc(tracked, inRecordTier)
+	tracked := strings.Split(out, "\x00")
+	records = slices.ContainsFunc(tracked, inRecordTier)
 	// Only the block's own lines say what abcd wrote there.
 	block, inside, _ := readIgnoreFile(cwd)
 	alreadyNarrow := was != "private" && block && !slices.ContainsFunc(inside, isFullLine) &&
 		slices.ContainsFunc(inside, isLocalTierLine) && slices.ContainsFunc(inside, isMemoryLine)
 	if !records && !alreadyNarrow {
-		return declared, false
+		return declared, false, false
 	}
 	narrowedSet := make([]string, 0, len(declared))
 	for _, e := range declared {
@@ -92,17 +94,7 @@ func effectiveVisibilityEntries(cwd, visibility, was string) (entries []string, 
 		}
 		narrowedSet = append(narrowedSet, e)
 	}
-	return narrowedSet, true
-}
-
-// trackedBelowAbcd is every file git tracks below .abcd/, none where git does
-// not say.
-func trackedBelowAbcd(cwd string) []string {
-	out, err := gitutil.RunLimited(cwd, ignoreListMax, "ls-files", "-z", "--", ".abcd")
-	if err != nil || out == "" {
-		return nil
-	}
-	return strings.Split(out, "\x00")
+	return narrowedSet, true, records
 }
 
 // canonicalGitignoreBlock returns the block lines (EOL-naive) for an entry set.

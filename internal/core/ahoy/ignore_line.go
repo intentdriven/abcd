@@ -56,6 +56,8 @@ type ignorePlan struct {
 	// rules would take it away: entries keeps the block's own lines, and
 	// replace is written only on the person's own yes.
 	replace []string
+	// records is set where the visibility is public and git tracks a record.
+	records bool
 	// held is the patterns abcd's block holds now.
 	held []string
 }
@@ -66,8 +68,8 @@ type ignorePlan struct {
 func planIgnoreBlock(cwd, visibility, was string) ignorePlan {
 	_, inside, outside := readIgnoreFile(cwd)
 	others := ignorePatterns(outside)
-	rules, _ := effectiveVisibilityEntries(cwd, visibility, was)
-	plan := ignorePlan{entries: rules, held: inside}
+	rules, _, records := effectiveVisibilityEntries(cwd, visibility, was)
+	plan := ignorePlan{entries: rules, held: inside, records: records}
 	if rules == nil || covers(others, "/.abcd/") || !slices.ContainsFunc(inside, isFullLine) || slices.ContainsFunc(rules, isFullLine) {
 		return plan
 	}

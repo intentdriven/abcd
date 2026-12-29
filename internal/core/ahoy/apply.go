@@ -1331,12 +1331,13 @@ func (a *applyCtx) stepVisibility(cfg *InstallConfig) {
 	// it leaves published from the receipt rather than from a later surprise in
 	// git status. Reached only when the write succeeded — a refused .gitignore
 	// holds no fence, and the note must not assert one.
-	if !planIgnoreBlock(a.cwd, cfg.Visibility, a.visibilityWas).narrowsPublic(cfg.Visibility) {
+	plan := planIgnoreBlock(a.cwd, cfg.Visibility, a.visibilityWas)
+	if !plan.narrowsPublic(cfg.Visibility) {
 		return
 	}
 	_, _, outside := readIgnoreFile(a.cwd)
 	switch {
-	case slices.ContainsFunc(trackedBelowAbcd(a.cwd), inRecordTier):
+	case plan.records:
 		a.refuse("visibility is public, but .abcd/ holds tracked files — an ignore rule cannot untrack committed records, so the .abcd/ fence covers only the local tier (.abcd/.work.local/; the memory/ snapshot fence is kept) and the committed record tiers remain published")
 	case !covers(ignorePatterns(outside), "/.abcd/"):
 		a.refuse("visibility is public, and abcd's block in .gitignore keeps only the local tier and /memory/ out of git: it does not keep new records below .abcd/ out; to have the line /.abcd/ back, delete the line .abcd/.work.local/ from that block and run abcd ahoy install again")
