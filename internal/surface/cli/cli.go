@@ -633,6 +633,8 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 				// imports launch for its semver — so the measurement is taken
 				// HERE, where both are already in scope, and handed in as data.
 				Citations: citationPreflight(cwd),
+				// The rate table's reader sits above launch too.
+				RateTable: rateTablePreflight(cwd, time.Now()),
 				// Same reason, same shape: measured here, handed in as data.
 				Receipts: receiptPreflight(cwd),
 				// The documentation audit is the docs-lint engine, which also
@@ -2098,6 +2100,12 @@ alone, or empty, when the rules could not be loaded):
 
 and the --json envelope carries the name as session_title.
 
+A later prompt sets the title again the same way when the title is the session's
+name followed by a version of abcd, as "Alice (v0.18.1)", and the version of
+the abcd running differs: the same name, the version running, and no notice. A
+title without a version, one with another name, and a sub-agent's prompt are
+left as they are, as is a title whose version is not read within one second.
+
 While the away record holds (abcd mode autonomous), a session's prompt text
 ends with the "## AWAY" block the first time, outside the dedup ledger. Each
 later prompt's ends with one line in its place: the mode still holds and until
@@ -2663,6 +2671,7 @@ outside the dedup ledger.`,
 				awayGiven = repo
 				fmt.Fprint(out, block)
 			}
+			sessionStartForgetWhole(ctx, cmd.ErrOrStderr(), in, cwd)
 			// The findings an earlier session left in this checkout, by
 			// handle and kind alone (spc-2611252115253843 step 2).
 			if n := sessionStartFindings(ctx, cmd.ErrOrStderr(), in.SessionID, cwd); n != "" {
@@ -6325,6 +6334,7 @@ func indefiniteArticle(noun string) string {
 func newCaptureCommand(asJSON *bool) *cobra.Command {
 	var severity, category, source, slug, foundDuring, foundAt, lapsedAt, remedy, blockedBy, captureProductionMode string
 	var fixed, fixedImpact, captureShow string
+	var reportedIn []string
 
 	captureCmd := &cobra.Command{
 		Use: "capture [text]",
@@ -6461,6 +6471,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				LapsedAt:    lapsedAt,
 				Remedy:      remedy,
 				BlockedBy:   splitIDList(blockedBy),
+				ReportedIn:  reportedIn,
 				Fixed:       fixed,
 				FixedImpact: fixedImpact,
 			}
@@ -6492,6 +6503,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 			}
 			return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, res, func(w io.Writer) {
 				fmt.Fprintf(w, "captured %s (%s) — %s\n", res.ID, res.Status, termsafe.Sanitize(res.Path))
+				writeReportedIn(w, res.ReportedIn)
 				renderMatch(w, res.Match)
 				// Folder membership is a status only once the file is committed
 				// (iss-2609100508570527): say so at the write, where it is cheap.
@@ -6541,6 +6553,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	// session behind iss-2609200951237670 found the key's shape by running
 	// strings on the binary, with two documents already carrying it.
 	captureCmd.Flags().StringVar(&blockedBy, "blocked-by", "", capture.BlockedByFlagHelp)
+	captureCmd.Flags().StringArrayVar(&reportedIn, reportedInFlag, nil, reportedInFlagHelp)
 	// A closed choice, refused outright outside the vocabulary — the same shape
 	// as --severity. There is no flag for `origin`: a capture is
 	// researcher-authored by construction (itd-178).
@@ -6846,6 +6859,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				if res.BackEdgeKept != "" {
 					fmt.Fprintf(w, "back_edge: kept %s\n", termsafe.Sanitize(res.BackEdgeKept))
 				}
+				writeReportedIn(w, res.ReportedIn)
 				renderMatch(w, res.Match)
 				emitRedactionNote(w, res.Redacted, res.Degraded)
 			})
@@ -7278,6 +7292,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 		},
 	}
 	captureCmd.AddCommand(remedyCmd)
+	captureCmd.AddCommand(newCaptureReportedCommand(asJSON))
 
 	return captureCmd
 }
@@ -8218,6 +8233,19 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 	}
 	called, err := root.ExecuteC()
+	// The embargo's rule for outsiders' reports goes out with every run of its
+	// commands (embargo_rule.go). On the terminal it is said once, last.
+	rule := outsiderRuleFor(called)
+	if helpPrinted(called, err) {
+		rule = ""
+	}
+	if rule != "" {
+		asJSON, _ := root.PersistentFlags().GetBool("json")
+		var parseErr *flagParseError
+		if !asJSON && !(errors.As(err, &parseErr) && jsonRequestedIn(args)) {
+			defer func() { fmt.Fprintln(stderr, "abcd:", wholeField(summaryFrame(stderr, false), rule)) }()
+		}
+	}
 	if err == nil {
 		checkNextStepsExit(called, 0)
 		return 0
@@ -8246,6 +8274,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			}
 			env := newErrorEnvelope("", code)
 			env.withRefusal(ref, called)
+			env.OutsiderRule = ruleNotYetWritten(called, rule)
 			if asJSON, _ := root.PersistentFlags().GetBool("json"); asJSON {
 				enc := json.NewEncoder(stdout)
 				enc.SetIndent("", "  ")
@@ -8303,6 +8332,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		env := newErrorEnvelope(msg, code)
 		env.withRefusal(ref, called)
+		env.OutsiderRule = ruleNotYetWritten(called, rule)
 		if asJSON {
 			enc := json.NewEncoder(stdout)
 			enc.SetIndent("", "  ")
@@ -8362,6 +8392,9 @@ type errorEnvelope struct {
 	Code     string `json:"code,omitempty"`
 	Hint     string `json:"hint,omitempty"`
 	Next     string `json:"next,omitempty"`
+	// OutsiderRule is carried by a refusal or failure of the embargo's
+	// commands (embargo_rule.go).
+	OutsiderRule string `json:"outsider_rule,omitempty"`
 }
 
 // newErrorEnvelope builds the refusal envelope, so the discriminator is stated

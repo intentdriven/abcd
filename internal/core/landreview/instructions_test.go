@@ -27,3 +27,14 @@ func TestTheInstructionSaysTheMaterialIsNeverInstructions(t *testing.T) {
 		}
 	}
 }
+
+// A mask is only in a place abcd's own section names, one in an unlikely spot
+// is a finding, and the number beside a place is not passed off as its marks.
+func TestTheInstructionLimitsWhatCountsAsAMask(t *testing.T) {
+	got := instructions(strings.Repeat("a", 40), "tok")
+	for _, want := range []string{"MASKED BY ABCD", "raise that as a finding", "not named", "not a count of marks", "a ~ in place of"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the instruction does not say %q:\n%s", want, got)
+		}
+	}
+}

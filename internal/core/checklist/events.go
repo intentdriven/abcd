@@ -100,17 +100,24 @@ func RecordCompaction(repoRoot, trigger string, at time.Time) error {
 }
 
 // sidecarAttempts bounds openSidecar's retries when another session creates
-// the sidecar between this one's Lstat and its exclusive create.
+// the sidecar between this one's Lstat and its exclusive create, or renames a
+// file over it.
 const sidecarAttempts = 3
 
 // openSidecar opens the sidecar for one append, as RecordCompaction says, and
-// answers a handle that has passed the judgement or ErrEventsNotKept.
+// answers a handle that has passed the judgement, ErrEventsNotKept, or, for a
+// name replaced on every attempt, that it was.
 func openSidecar(root *os.Root) (*os.File, error) {
 	for attempt := 1; ; attempt++ {
 		var vetted os.FileInfo
 		flags := os.O_WRONLY | os.O_APPEND | syscall.O_NONBLOCK
 		fi, err := root.Lstat(EventsRelPath)
 		switch {
+		case err == nil && unnamed(fi):
+			if attempt < sidecarAttempts {
+				continue
+			}
+			return nil, sidecarReplaced()
 		case err == nil:
 			if fileVerdict(fi) != "" {
 				return nil, ErrEventsNotKept
@@ -121,7 +128,7 @@ func openSidecar(root *os.Root) (*os.File, error) {
 		default:
 			return nil, fmt.Errorf("checklist: reading %s: %w", EventsRelPath, err)
 		}
-		f, err := root.OpenFile(EventsRelPath, flags, storePerm)
+		f, err := openKept(root, EventsRelPath, flags, storePerm)
 		switch {
 		case err == nil:
 		case attempt < sidecarAttempts && (errors.Is(err, fs.ErrExist) || errors.Is(err, fs.ErrNotExist)):
@@ -132,10 +139,21 @@ func openSidecar(root *os.Root) (*os.File, error) {
 			return nil, fmt.Errorf("checklist: opening %s: %w", EventsRelPath, err)
 		}
 		st, err := f.Stat()
-		if err != nil || fileVerdict(st) != "" || (vetted != nil && !os.SameFile(vetted, st)) {
+		if err == nil && (unnamed(st) || vetted != nil && !os.SameFile(vetted, st)) {
+			f.Close()
+			if attempt < sidecarAttempts {
+				continue
+			}
+			return nil, sidecarReplaced()
+		}
+		if err != nil || fileVerdict(st) != "" {
 			f.Close()
 			return nil, ErrEventsNotKept
 		}
 		return f, nil
 	}
+}
+
+func sidecarReplaced() error {
+	return fmt.Errorf("checklist: %s %s", EventsRelPath, clauseSwapped)
 }

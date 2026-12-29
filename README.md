@@ -92,7 +92,7 @@ If you wish to experiment with `abcd`, we recommend installing it as a plugin *(
 
 ### Requirements
 
-- **Git**: Always. `abcd` shells out to the `git` binary and anchors every record it keeps to a repository. In a partial clone (a repository with a promisor remote) it needs git 2.44 or later: an older git fetches a missing object through the transport the repository configures, so `abcd` refuses to read that repository's objects until git is upgraded. `abcd status` and `abcd announce` need git 2.29 or later once `origin` holds a status branch, since they name those branches on a fetch's standard input (`git fetch --stdin`). `abcd land` arms a merge only with git 2.38 or later, which computes the merge of a pull request into the default branch (`git merge-tree --write-tree`); on an older git it arms nothing and names the version it needs.
+- **Git**: Always. `abcd` shells out to the `git` binary and anchors every record it keeps to a repository. In a partial clone (a repository with a promisor remote) it needs git 2.44 or later: an older git fetches a missing object through the transport the repository configures, so `abcd` refuses to read that repository's objects until git is upgraded. `abcd status` and `abcd announce` need git 2.29 or later once `origin` holds a status branch, since they name those branches on a fetch's standard input (`git fetch --stdin`). `abcd land` arms a merge only with git 2.38 or later, which computes the merge of a pull request into the default branch (`git merge-tree --write-tree`); on an older git it arms nothing and names the version it needs. To see by content that a branch was merged by squash or rebase, `abcd` needs git 2.40 or later, which can replay the change and so make sure (`git merge-tree --merge-base`). With an older git such a branch is kept unless ancestry or the forge's record shows it merged, and where the shell guard then refuses to delete it for that reason, the refusal names the version needed.
 - **A released platform**: macOS or Linux, on amd64 or arm64. *(Windows runs the Linux route inside WSL)*.
 - **An agent harness**: The plugin route and the verbs that hand their work to a model, and nothing else.
 
@@ -176,7 +176,7 @@ Issues are everything you wish to revisit: An idea, a user-facing intent, a bug,
 abcd capture "..." --remedy "..."
 ```
 
-In a plugin session, `/abcd:capture "..." --remedy "..."` files one too, but an agent never writes a record in your main checkout: it files the issue in a worktree, a second working copy on a branch of its own. That needs a repository with at least one commit, and the issue reaches your checkout once that branch is merged.
+In a plugin session, `/abcd:capture "..." --remedy "..."` files one too, but an agent never writes a record in your main checkout: it files the issue in a worktree, a second working copy on a branch of its own. That needs a repository with at least one commit, in which git does not ignore abcd's records, and the issue reaches your checkout once that branch is merged. Where git does ignore them, as after a public setup of a repository that tracked nothing under `.abcd/`, the agent's call is refused (exit 3) and nothing is written: run the command yourself, in a terminal in your main checkout.
 
 Revisit an issue with `/abcd iss-N` (in a terminal, `abcd iss-N`) to report what that record is, where it lives, and its next move, such as graduating it into an intent, or close it with a note.
 

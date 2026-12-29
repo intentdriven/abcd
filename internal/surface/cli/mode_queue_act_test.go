@@ -72,6 +72,28 @@ func TestModeQueueUnderAutoTakesAValidActAndListsIt(t *testing.T) {
 	}
 }
 
+// TestModeQueueUnderAutoTakesAMatterWithItsReason: asked-for and critical
+// are queued, and a critical step naming no harm exits 2 and writes nothing.
+func TestModeQueueUnderAutoTakesAMatterWithItsReason(t *testing.T) {
+	awayForQueue(t)
+	autoQueueMode(t, true)
+	_, err := runCLIErr(t, "mode", "queue", "the storage format changes today", "--act", "critical")
+	if err == nil || exitCodeOf(err) != 2 || !strings.Contains(err.Error(), "names the harm") {
+		t.Fatalf("err = %v, want exit 2 asking for the harm", err)
+	}
+	for class, step := range map[string]string{
+		"asked-for": "you asked about the storage format",
+		"critical":  "the harm is lost work on every run",
+	} {
+		if _, err := runCLIErr(t, "mode", "queue", step, "--act", class); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := queuedCount(t); n != 2 {
+		t.Errorf("%d steps queued, want 2", n)
+	}
+}
+
 // TestModeQueueRefusesAnUnknownAct: an unknown class exits 2 naming the set,
 // in either mode, and writes nothing.
 func TestModeQueueRefusesAnUnknownAct(t *testing.T) {

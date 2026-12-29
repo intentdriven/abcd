@@ -474,6 +474,17 @@ func describeIntent(repoRoot, id string) (Description, error) {
 	// edit that put it there.
 	// Lifting a hold is the person's call, so a held record offers no next
 	// command at all, neither the unhold nor the move the hold blocks.
+	// A report address the rule refuses is named where a malformed hold is. A
+	// draft or planned record loses its next command with it, since the verbs
+	// that move it refuse it; an audit of a shipped one is not refused.
+	if it.ReportedInMalformed != "" {
+		move := "`reported_in:` is refused — " + it.ReportedInMalformed + "; "
+		if it.Bucket == intent.BucketDrafts || it.Bucket == intent.BucketPlanned {
+			move += "`abcd " + verbIntentPlan + "`, `abcd build`, `abcd " + verbSpecClose + "` and `abcd capture promote --intent` refuse the record; "
+			d.NextCommand = ""
+		}
+		d.NextMoves = append([]string{move + "repair the line by hand (record-lint names it)"}, d.NextMoves...)
+	}
 	if move, ok := holdMove(it, id); ok {
 		d.NextMoves = append([]string{move}, d.NextMoves...)
 		d.NextCommand = ""

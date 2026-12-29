@@ -33,6 +33,10 @@ scatter of hand-fixes manufactures a false one.
 
 **Bounds.**
 
+- A review finding is not the only trigger. A fault that a person meets raises
+  the same question, under
+  [watch the cut for what abcd could catch](watch-the-cut-for-what-abcd-could-catch.md),
+  and the check that answers it is built in the same way.
 - Genuine one-off defects with no class (a single wrong constant) are fixed
   directly; the rule binds where two or more findings share a root cause.
 - The detector need not be fully mechanical on day one — a review-blocking

@@ -116,7 +116,7 @@ func (t Terminal) numbered(a question.Ask) ([]Answer, error) {
 			case isNumber(text):
 				n, err := strconv.Atoi(text)
 				if err != nil || n < 1 || n > len(all) {
-					show(fmt.Sprintf("there is no number %s; the numbers run 1 to %d", text, len(all)))
+					show(noSuchNumber(t.Withhold, text, len(all)))
 					continue
 				}
 				chosen = n - 1
@@ -141,7 +141,9 @@ func (t Terminal) numbered(a question.Ask) ([]Answer, error) {
 		}
 		if typed != "" {
 			out = append(out, Answer{ID: a.Questions[i].ID, Value: typed, Label: termsafe.Sanitize(typed), Typed: true})
-			w.lines([]string{d.glyph + " " + q.Chip + ": " + termsafe.Sanitize(typed), ""})
+			if t.Withhold == nil || !t.Withhold(typed) {
+				w.lines([]string{d.glyph + " " + q.Chip + ": " + termsafe.Sanitize(typed), ""})
+			}
 		} else {
 			out = append(out, answerFor(a.Questions[i], all, chosen))
 			w.lines([]string{d.glyph + " " + q.Chip + ": " + all[chosen].Label, ""})

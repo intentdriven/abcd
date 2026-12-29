@@ -129,9 +129,27 @@ func hasEvidence(r Row, kind EvidenceKind, s Strength) bool {
 	return slices.ContainsFunc(r.Evidence, func(e Evidence) bool { return e.Kind == kind && e.Strength == s })
 }
 
-// treeHash is every entry under the roots: its path, mode, size, modification
-// time and content (a symlink's target), so any write a dry run made, git's
-// own index refresh included, changes it.
+// belowObjects reports whether p, under root, lies below a folder named
+// objects that a git directory holds: one with a HEAD file beside it.
+func belowObjects(root, p string) bool {
+	for d := filepath.Dir(p); len(d) >= len(root); d = filepath.Dir(d) {
+		if filepath.Base(d) != "objects" {
+			continue
+		}
+		if fi, err := os.Lstat(filepath.Join(filepath.Dir(d), "HEAD")); err == nil && fi.Mode().IsRegular() {
+			return true
+		}
+	}
+	return false
+}
+
+// treeHash records path, mode, size, modification time and content (the target,
+// for a symlink) of everything under roots, so that a dry run which wrote
+// anything, git's index refresh included, gives another result. It leaves out
+// one thing, the modification time of a regular file under a git directory's
+// objects folder. git renews that when asked to write an object it has, which a
+// replay borrowing the repository's objects can ask. Everything else recorded of
+// such a file is still compared.
 func treeHash(t *testing.T, roots ...string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
@@ -144,7 +162,11 @@ func treeHash(t *testing.T, roots ...string) map[string]string {
 			if err != nil {
 				return err
 			}
-			sum := fmt.Sprintf("%s %d %d", fi.Mode(), fi.Size(), fi.ModTime().UnixNano())
+			modified := fi.ModTime().UnixNano()
+			if fi.Mode().IsRegular() && belowObjects(root, p) {
+				modified = 0
+			}
+			sum := fmt.Sprintf("%s %d %d", fi.Mode(), fi.Size(), modified)
 			switch {
 			case fi.Mode()&fs.ModeSymlink != 0:
 				target, err := os.Readlink(p)

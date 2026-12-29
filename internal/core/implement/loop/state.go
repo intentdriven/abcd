@@ -425,10 +425,23 @@ const lockFileName = ".lock"
 // Releases that write version 34 refuse a version-35 file as a newer abcd's
 // before any strict decode.
 //
+// Version 36 let a landing keep the merge-queue watch's mark of an UNMERGEABLE
+// entry (iss-2612250957397912): a landing's `queue_stuck`, the pushed head it
+// counts for, the entry, when it was first seen so, and how many times the
+// watch tried to queue it again. Version 35 is its strict subset, read as a run
+// whose landings marked nothing, and written back at version 36; a file of
+// version 35 or lower carrying it is not one its version wrote, and is refused
+// naming it. Releases that write version 35 refuse a version-36 file as a newer
+// abcd's before any strict decode.
+//
 // A version raises when the abcd driving the run writes it. A lane's own abcd
 // may be a version ahead of its driver, and what it saves leaves the version
 // where it was (mutateReservation, iss-2611020719494343).
-const SchemaVersion = 35
+const SchemaVersion = 36
+
+// schemaVersionUnstuck is the last version before a landing could mark a stuck
+// merge-queue entry: read, never written.
+const schemaVersionUnstuck = 35
 
 // schemaVersionUnadopted is the last version before a landing could be a pull
 // request adopted from outside the loop: read, never written.
@@ -1369,6 +1382,17 @@ func (s State) adoptedLanding() string {
 	return ""
 }
 
+// queueStuck names the first landing that carries a mark of a stuck
+// merge-queue entry, which only version 36 and later write, or "".
+func (s State) queueStuck() string {
+	for _, l := range s.Lanes {
+		if l.Landing != nil && l.Landing.QueueStuck != nil {
+			return "`queue_stuck` on " + l.ID + "'s landing"
+		}
+	}
+	return ""
+}
+
 // returnDigestsWritten reports whether every validator's digest of its return
 // is one the loop writes: absent, or a SHA-256 in lower-case hex.
 func (s State) returnDigestsWritten() bool {
@@ -1860,6 +1884,7 @@ var versionChecks = []versionCheck{
 	{highest: schemaVersionUnmeetable, carries: State.unmeetable},
 	{highest: schemaVersionUnfixed, carries: State.preflightFixed},
 	{highest: schemaVersionUnadopted, carries: State.adoptedLanding},
+	{highest: schemaVersionUnstuck, carries: State.queueStuck},
 }
 
 // unwritten names the first thing the state carries that a file stating
@@ -2072,13 +2097,14 @@ func readListedStated(root *os.Root, runID string) (State, int, error) {
 		// it, and this read writes nothing.
 		st.keepStrikes()
 		st.SchemaVersion = SchemaVersion
-	case st.SchemaVersion >= schemaVersionUnbundled && st.SchemaVersion <= schemaVersionUnadopted:
+	case st.SchemaVersion >= schemaVersionUnbundled && st.SchemaVersion <= schemaVersionUnstuck:
 		// Read as the current version, a run with no members at version 29, no
 		// digest of a validator's return before version 31, no re-arm or
 		// arming time on a landing before version 32, nothing judged
 		// unmeetable before version 33, no preflight failure noted or fixed
-		// before version 34, and no pull request adopted at any of them. The
-		// next write carries it, and this read writes nothing.
+		// before version 34, no pull request adopted before version 35, and no
+		// stuck queue entry marked at any of them. The next write carries it,
+		// and this read writes nothing.
 		st.SchemaVersion = SchemaVersion
 	case st.SchemaVersion != SchemaVersion:
 		return State{}, 0, refuse("state", "", "", fmt.Sprintf("%s is schema version %d; this abcd reads versions %d to %d", rel, st.SchemaVersion, schemaVersionUnpaced, SchemaVersion),

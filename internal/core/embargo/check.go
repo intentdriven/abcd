@@ -44,6 +44,10 @@ const (
 	maxCheckGit  = 64 << 20
 )
 
+// MaxTextBytes is the largest single text the check reads, for a caller that
+// sorts out an oversize one before asking.
+const MaxTextBytes = maxCheckText
+
 // staleIntake is how old an intake may be before the check warns that the
 // deny set may miss an advisory reported since.
 const staleIntake = 24 * time.Hour
@@ -96,6 +100,10 @@ type CheckRequest struct {
 	Allow    []string
 	Records  []string
 	Now      func() time.Time
+	// Texts is text the caller already holds, each entry judged as a text of
+	// its own under the same limit as a file (MaxTextBytes). A finding in one
+	// names it "text N", N its place here from 1.
+	Texts []string
 
 	// commits reads the range; CheckContext sets it.
 	commits func(top string) ([]commitText, error)
@@ -197,7 +205,7 @@ func runCheck(req CheckRequest) (CheckResult, error) {
 		req.commits = func(string) ([]commitText, error) { return nil, nil }
 	}
 	now := clock(req.Now)
-	if strings.TrimSpace(req.Range) == "" && len(req.Files) == 0 && len(req.Records) == 0 {
+	if strings.TrimSpace(req.Range) == "" && len(req.Files) == 0 && len(req.Records) == 0 && len(req.Texts) == 0 {
 		return CheckResult{}, refusal.Wrap(refusal.EmbargoMissingInput,
 			refuse("there is nothing to check", "name a commit range with --range <a>..<b>, or a text with --file <path> (- for stdin)"))
 	}
@@ -217,6 +225,12 @@ func runCheck(req CheckRequest) (CheckResult, error) {
 	texts, err := readCheckFiles(req.Files, req.Stdin)
 	if err != nil {
 		return CheckResult{}, err
+	}
+	for i, body := range req.Texts {
+		if len(body) > maxCheckText {
+			return CheckResult{}, refuse(fmt.Sprintf("held text %d of the check is over the check's 1 MiB limit; nothing was checked", i+1), "split the text")
+		}
+		texts = append(texts, checkText{body: body, held: i + 1})
 	}
 	commits, err := req.commits(top)
 	if err != nil {
@@ -344,7 +358,10 @@ func (ds denySet) scanInputs(commits []commitText, texts []checkText) (commitFin
 	commitFindings, findings = findings, []CheckFinding{}
 	for i, t := range texts {
 		src := "stdin"
-		if t.name != "-" {
+		switch {
+		case t.held > 0:
+			src = "text " + strconv.Itoa(t.held)
+		case t.name != "-":
 			src = "file " + ds.nameOr(t.name, "argument "+strconv.Itoa(i+1))
 		}
 		findings = append(findings, ds.scan(t.body, src, "", 1)...)
@@ -420,6 +437,9 @@ func parseAllow(ids []string) (map[string]bool, []string, error) {
 type checkText struct {
 	name string
 	body string
+	// held is a CheckRequest.Texts entry's place from 1, and 0 for a text read
+	// by name.
+	held int
 }
 
 // readCheckFiles reads each named text whole, within its cap; "-" is stdin.

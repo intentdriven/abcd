@@ -81,7 +81,7 @@ Only URLs the documentation actually cites can be confirmed. The receipt records
 user for their method, and never record one: the schema has no field for it and
 loading rejects unknown keys.
 
-Ask the technical facilitator under a `Tech` chip, and confirm only on their
+Ask the technical facilitator under a `Tech` chip (while the facilitator is on auto, with the line `Only you: other-reserved, commands/docs.md confirms on your word` in the question), and confirm only on their
 word that they checked. An agent must never run `confirm` on its own initiative
 to clear a red gate.
 

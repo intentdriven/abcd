@@ -164,6 +164,23 @@ type Landing struct {
 	// as the forge reported it, and the loop never arms, syncs, holds or
 	// pushes to it.
 	AdoptedFrom string `json:"adopted_from,omitempty"`
+	// QueueStuck is the merge-queue watch's mark of an entry it saw
+	// UNMERGEABLE, and its count of tries to queue one again (queue.go).
+	QueueStuck *QueueStuck `json:"queue_stuck,omitempty"`
+}
+
+// QueueStuck is the watch's mark of an UNMERGEABLE merge-queue entry. It
+// counts for the pushed head it names and reads as none at another: pushing a
+// new head resets it.
+type QueueStuck struct {
+	Head string `json:"head"`
+	// Entry is the queue entry's node id and Since the run's time a step first
+	// saw it UNMERGEABLE; both empty once it no longer is.
+	Entry string     `json:"entry,omitempty"`
+	Since *time.Time `json:"since,omitempty"`
+	// Tries counts the kept tries to take the pull request out of the queue at
+	// Head, which maxRequeues bounds: a step that ends in a refusal keeps none.
+	Tries int `json:"tries,omitempty"`
 }
 
 // adopted reports whether the landing is a pull request adopted from outside

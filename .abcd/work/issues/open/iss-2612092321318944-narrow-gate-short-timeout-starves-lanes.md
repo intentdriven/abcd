@@ -25,3 +25,7 @@ The same limit was misread another way on 23 December: a brief gave the gate nin
 ## Figures 2026-12-24, eighth round
 
 On 24 December, from 01:52 UTC, the narrow gate let one run through at a time. Runs that waited two minutes at most kept timing out and going to the back of the queue, and nothing of theirs ran for about 20 minutes; a wait of up to 60 minutes then held one place (reported).
+
+## Figures 2026-12-24
+
+Narrow runs waiting at the load gate were starved again later on 24 December. Between 11:30Z and 11:57Z three runs ended at the gate's 9-minute timeout; at 13:15Z one with a 60-minute timeout ended without having run anything.

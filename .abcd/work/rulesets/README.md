@@ -49,8 +49,8 @@ in the tree rather than only a web console.
   hooks at all, so there this ruleset is the only refusal on the forge.
   Applied by the person on 2026-10-17 (id 25302453), with
   `gh api -X POST repos/intentdriven/abcd/rulesets --input
-  .abcd/work/rulesets/status-protection.json`; like every ruleset here it is a
-  change to the remote a person makes, and no verb of abcd's applies it. The
+  .abcd/work/rulesets/status-protection.json`; no verb of abcd's applies a
+  ruleset made by hand (who may change one is below). The
   mirror matched the live ruleset when read on 2026-10-22. Nothing on the forge
   can refuse a push that changes a file on a status branch. GitHub's push rulesets, which restrict file paths, are
   offered for private and internal repositories only, and they target no
@@ -94,6 +94,12 @@ in the tree rather than only a web console.
   against the commit its tag names, so a tag that could be moved would let an
   older genuine build pass as a newer release. Creating a tag stays open, so a
   cut still pushes its new tag.
+- `no-capital-v-tags.json` — no tag that begins with a capital `V`, and has no
+  slash in its name, can be created; **no bypass actors**. Release tags begin
+  with a small `v` and GitHub tells the two letters apart, so
+  `release-tags.json` does not reach the capital. It has been in force since
+  2026-12-25 as ruleset 30498305, and GitHub's copy, read the same day, agreed
+  with this file.
 - `repo-settings.json` — the repository-object settings, which the rulesets above
   do not cover: a ruleset is not a repository setting, and these live behind
   `GET /repos/{owner}/{repo}`. Three sections, deliberately apart. `managed` is what
@@ -132,7 +138,49 @@ in the tree rather than only a web console.
   new names with their history first, and the reservations drain as their
   holds end.
 
-Refresh the rulesets after any settings change (ids: 19969675, 21045110, 24921633, 24933439, 25302453, 26544534, 28567016):
+## What a session may change itself
+
+A session may tighten this repository's GitHub settings by hand while
+`facilitator.mode`, as origin's default branch holds it, is auto
+(dcn-2612251256027518). The grant for that is in
+[`.abcd/rules.json`](../../rules.json), read from the same branch. It reaches
+this repository's own settings, not an organisation's or an account's, and
+only changes that make them stricter. The person alone adds to the grant or
+widens it. A session may cut it back or take it out, and an edit it cannot
+judge counts as loosening. It reads the grant with the two safeguards
+`commands/guard.md` gives. Off auto, and for any other change, the person
+acts. In every mode the person's own machine settings and whatever concerns
+secrets, spending, visibility or a choice are theirs, and only they change the
+committed `.abcd/config.json` (dcn-2612231246173990).
+
+- At present abcd has no means of telling which way a change goes. Until it
+  has, only two things count as stricter: a new restriction, and a switch
+  known to protect being turned on.
+- These count as loosening: whatever is unclear; replacing or removing
+  something; adding a permission, access, a bypass, a key, an exclusion or an
+  allowed entry; making a rule cover less, or only report; and a change that
+  is looser in any part.
+- A human keeps every loosening and the undoing of a session's change. However
+  strict, a human also keeps anything that could hinder the owner in anything,
+  hold up a landing or a security repair, stop a scan or a vulnerability
+  report, or might take away somebody's access.
+- To make a change, save the full state where it will outlive the session;
+  read it again just before writing and stop if it has moved; write; read it
+  back. If that read-back is not what was meant, stop, change nothing more and
+  tell the person at once, giving the path of the saved state. If it is, bring
+  the mirror in this folder up to date in the same change (Refreshing the
+  mirrors, below) and tell the person what changed, with that path.
+- The shell guard cannot tell which way a change goes, so it may refuse one
+  that only tightens. A session never looks for another way to send a refused
+  change: it uses a form that only adds a restriction and that the guard does
+  not refuse, or else leaves the step to the person (queued with `abcd mode
+  queue` while they are away).
+- Confirming `abcd ahoy remote apply` is the person's act in every mode,
+  because abcd cannot yet tell which way its changes go.
+
+## Refreshing the mirrors
+
+Refresh the rulesets after any settings change (ids: 19969675, 21045110, 24921633, 24933439, 25302453, 26544534, 28567016, 30498305):
 
 ```sh
 gh api repos/intentdriven/abcd/rulesets/<id> \
@@ -147,6 +195,16 @@ only when its content would change:
 ```sh
 abcd ahoy remote apply
 ```
+
+Confirming that verb is the person's act. A session that has tightened a
+setting by hand under the grant above edits the file by hand instead, and only
+a key the file already holds: it sets that key to what GitHub returns on a read
+made after the change (`gh api repos/intentdriven/abcd`, and for
+`fork_pr_contributor_approval` the `approval_policy` of
+`gh api repos/intentdriven/abcd/actions/permissions/fork-pr-contributor-approval`)
+and leaves every other byte as it is. Where the file has no key for the
+setting, the session leaves the file alone and tells the person that the mirror
+is behind.
 
 The automated drift check — the live rulesets diffed against these files —
 is itd-92's remit; until it ships, the ruleset mirrors are refreshed by hand in

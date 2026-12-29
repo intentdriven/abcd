@@ -90,7 +90,7 @@ func decideSummary(ds []decisions.Decision, adrs int, now time.Time) summary.Mod
 		m.Facts = append(m.Facts, summary.Fact{Count: kept, Noun: nounFor(kept, "decision kept", "decisions kept"), Sub: "Earlier rules stand"})
 	}
 	if len(ds) == 0 {
-		m.Run.Command = `abcd decide "<text>"`
+		m.Run.Command = `abcd decide "<text>" --no-rule-text`
 		return m
 	}
 	sub := shortDate(ds[0].Date, now) + " · newest"
@@ -148,7 +148,7 @@ func decideRowsSummary(l decisions.Listing, all bool) summary.Model {
 		m.Body = []summary.Line{{Text: "Earlier history", Sub: termsafe.Sanitize(l.Frozen)}}
 	}
 	if n == 0 {
-		m.Run.Command = `abcd decide "<text>"`
+		m.Run.Command = `abcd decide "<text>" --no-rule-text`
 	}
 	return m
 }

@@ -57,11 +57,13 @@ import (
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/question"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // dispatchNote is what a configured provider does to a delegated step: a verb
@@ -81,6 +83,12 @@ type providerView struct {
 	oracle.Provider
 	KeyState string `json:"key_state"`
 	KeyHome  string `json:"key_home,omitempty"`
+	// Where the block has spending figures, the three below say of them what the
+	// setup's JSON does (otherLimits): what they do today, the environment
+	// variable its key is kept in, by name alone, and the prices of its models.
+	LimitsNote  string      `json:"limits_note,omitempty"`
+	KeyVariable string      `json:"key_variable,omitempty"`
+	Prices      *pricesView `json:"prices,omitempty"`
 }
 
 // providersBoard is `ahoy --providers`.
@@ -129,7 +137,11 @@ func runAhoyProviders(cmd *cobra.Command, cwd string, asJSON bool) error {
 	}
 	for _, p := range cfg.Providers() {
 		state, home := keyState(roots.Home, p.Key)
-		b.Providers = append(b.Providers, providerView{Provider: p, KeyState: state, KeyHome: home})
+		v := providerView{Provider: p, KeyState: state, KeyHome: home}
+		if p.DailyLimitUSD != nil || p.WeeklyLimitUSD != nil || p.MonthlyLimitUSD != nil || p.RunLimitUSD != nil || len(p.UnusableLimits) > 0 {
+			v.LimitsNote, v.KeyVariable, v.Prices = limitsNote, keyVariable(roots.Home, p.Key), pricesOf(p)
+		}
+		b.Providers = append(b.Providers, v)
 	}
 	return render(cmd.OutOrStdout(), asJSON, b, func(w io.Writer) {
 		line := func(s string) { fmt.Fprintf(w, "  %s\n", termsafe.Sanitize(s)) }
@@ -151,6 +163,18 @@ func runAhoyProviders(cmd *cobra.Command, cwd string, asJSON bool) error {
 				}
 			}
 			line(fmt.Sprintf("provider %s: %s, %s, models %s", name, p.BaseURL, key, strings.Join(p.Models, ", ")))
+			// One fault can stand for every figure of an entry, and is said once.
+			var faults []string
+			for _, u := range p.UnusableLimits {
+				faults = append(faults, u.Error())
+			}
+			slices.Sort(faults)
+			for _, fault := range slices.Compact(faults) {
+				line(fault)
+			}
+			if len(faults) > 0 {
+				line("provider " + p.Name + ": " + limitsNote)
+			}
 		}
 		deny := make([]string, len(b.Denylist))
 		for i, e := range b.Denylist {
@@ -206,14 +230,27 @@ func keyState(home, name string) (state, from string) {
 
 // newAhoyConnectCommand builds `ahoy connect <provider>`.
 func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
-	var baseURL, home, keyName, resume, answer, api, project, location, use, weeklyLimit string
-	var guide, streamUsage bool
+	var baseURL, home, keyName, resume, answer, api, project, location, use, limitsTo string
+	var guide, streamUsage, clearLimits bool
+	var limitsGiven func() []givenLimit
 	var models []string
 	var ptr credential.Pointer
 	cmd := &cobra.Command{
 		Use:  "connect [<provider>]",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// A --env or --file no pointer takes ends the call here.
+			for _, f := range []struct {
+				name, value string
+				check       func(string) error
+			}{{"env", ptr.Env, credential.CheckEnvName}, {"file", ptr.File, credential.CheckFilePath}} {
+				if !cmd.Flags().Changed(f.name) {
+					continue
+				}
+				if err := f.check(f.value); err != nil {
+					return refused(2, refusal.AhoyConnectRefused, "abcd ahoy connect: "+err.Error()+"; nothing was written")
+				}
+			}
 			if api != "" && !slices.Contains(oracle.Kinds(), api) {
 				return &exitError{Code: 2, Msg: fmt.Sprintf("abcd ahoy connect: --api %s is not one of %s",
 					termsafe.Sanitize(layered.BoundKey(api)), strings.Join(oracle.Kinds(), " | "))}
@@ -250,7 +287,18 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 			// A vertex block lists no models for its key, so at a terminal its
 			// model is typed, and off one the setup's own refusal
 			// (oracle.CheckConnect) names --model.
-			if len(models) == 0 && !atTerminal && !vertex && !useGiven && provider != "" {
+			limits := limitsGiven()
+			var besideStray []string
+			cmd.Flags().Visit(func(f *pflag.Flag) {
+				if f.Name != "limits-to" && f.Name != "clear-limits" && f.Name != "json" {
+					besideStray = append(besideStray, f.Name)
+				}
+			})
+			strayGiven := cmd.Flags().Changed("limits-to") || clearLimits
+			if clearLimits && cmd.Flags().Changed("limits-to") {
+				besideStray = append(besideStray, "limits-to")
+			}
+			if len(models) == 0 && !atTerminal && !vertex && !useGiven && len(limits) == 0 && !strayGiven && provider != "" {
 				return &exitError{Code: 2, Msg: "abcd ahoy connect: no model is named; name one with --model, " +
 					"or run the command in a terminal to pick one from the models the service lists"}
 			}
@@ -262,7 +310,8 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 				req.StreamUsage = &streamUsage
 			}
 			r := &connectRun{cmd: cmd, req: req, asJSON: *asJSON, atTerminal: atTerminal, use: use, useGiven: useGiven,
-				limitFlag: weeklyLimit, limitGiven: cmd.Flags().Changed("weekly-limit"), args: args, apiGiven: cmd.Flags().Changed("api")}
+				limits: limits, strayGiven: strayGiven, limitsTo: limitsTo, clearLimits: clearLimits, besideStray: besideStray,
+				args: args, apiGiven: cmd.Flags().Changed("api")}
 			return r.run()
 		},
 	}
@@ -280,9 +329,11 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&use, "use", "", "what the provider is used for, comma-separated: "+strings.Join(oracle.UseNames(), ", ")+
 		" (cold readings, release notes, the drain's checks), or none; written as routes to its first model in "+abcdhome.Display("config.json")+
 		"; on a provider already configured, changes only its uses, with no key and no call; a provider that holds a key takes readings and drain alone; the person's own choice, so refused off a terminal")
-	cmd.Flags().StringVar(&weeklyLimit, "weekly-limit", "", "the most the provider may spend in a week, in US dollars (a figure such as 2.50, or default to clear it: a Vertex account then has the shipped 1.00, any other account none and is refused until one is set); asked and kept now, not yet enforced by any route; "+
-		"kept only in "+abcdhome.Display("config.json")+" beside the provider's block, never in a repository; on a provider already configured, changes only its limit, "+
-		"with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal")
+	limitsGiven = addLimitFlags(cmd)
+	cmd.Flags().StringVar(&limitsTo, "limits-to", "", "give the limits kept under <provider>, a name no provider has any more, to the provider named here, which must have none of its own; "+
+		"starts no setup, and takes no other flag; the person's own choice, so refused off a terminal")
+	cmd.Flags().BoolVar(&clearLimits, "clear-limits", false, "take out the limits kept under <provider>, a name no provider has any more; "+
+		"starts no setup, and takes no other flag; the person's own choice, so refused off a terminal")
 	cmd.Flags().StringVar(&keyName, "key", "", "the credential's name (default: the provider's name)")
 	cmd.Flags().BoolVar(&streamUsage, "stream-usage", true, "whether calls ask the server for usage in the stream ("+openaiapi.StreamUsageField+"), written into the block as stream_usage; "+
 		"omitted, the verification asks, and a server that refuses it is asked once more without it and the block is written with false; refused with --api vertex, with either value")
@@ -470,7 +521,7 @@ func typedModelQuestion() question.Ask {
 		ID:   "model",
 		Chip: "Setup",
 		Material: []question.Block{{Kind: question.KindParagraph,
-			Text: "Vertex lists no models for an API key, so type the model's name, gemini-3-flash-preview for one."}},
+			Text: "Vertex lists no models for an API key, so type the model's name, gemini-3.8-flash for one."}},
 		Ask:   "Which model?",
 		Typed: "Type the model's name",
 		Later: question.Option{Value: "#later", Label: "Decide later",

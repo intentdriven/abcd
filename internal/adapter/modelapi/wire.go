@@ -96,6 +96,39 @@ type Limits struct {
 	quiet    *time.Timer
 	events   time.Duration
 	progress atomic.Bool
+	// held says the caller holds the call to its first-byte wait
+	// (HoldForAnswer). sentAt and firstByte are when the brief was sent and
+	// how long its first byte is waited for; first is how long a held call's
+	// first event is given, where that is longer than events.
+	held      bool
+	sentAt    time.Time
+	firstByte time.Duration
+	first     time.Duration
+}
+
+type heldKey struct{}
+
+// HoldForAnswer is ctx for a call whose first-byte wait is to hold until the
+// answer begins: a provider that sends its headers or a keep-alive and then
+// says nothing is not ended sooner by the limit between reads or between a
+// stream's events. A call made without it keeps those limits as they are,
+// whatever its first-byte wait.
+func HoldForAnswer(ctx context.Context) context.Context {
+	return context.WithValue(ctx, heldKey{}, true)
+}
+
+// Held reports whether ctx is HoldForAnswer's.
+func Held(ctx context.Context) bool {
+	held, _ := ctx.Value(heldKey{}).(bool)
+	return held
+}
+
+// rest is what is left of a held call's wait for an answer.
+func (l *Limits) rest() time.Duration {
+	if !l.held {
+		return 0
+	}
+	return time.Until(l.sentAt.Add(l.firstByte))
 }
 
 // StartLimits starts a call's total cap under parent; idle is the silence
@@ -103,7 +136,7 @@ type Limits struct {
 // starts when the brief is sent (Send), so checks made before it are spent
 // inside the total cap and never added to it. Stop releases them.
 func StartLimits(parent context.Context, total, idle time.Duration) *Limits {
-	l := &Limits{parent: parent, idle: idle}
+	l := &Limits{parent: parent, idle: idle, held: Held(parent)}
 	ctx, cancel := context.WithCancelCause(parent)
 	l.ctx, l.total = context.WithTimeoutCause(ctx, total, errTotal)
 	l.cancel = cancel
@@ -121,6 +154,7 @@ func (l *Limits) SetReached(r Reach) { l.reached = r }
 // Send starts the first-byte limit: the brief is about to be sent, and the
 // answer's first byte is waited for no longer than firstByte.
 func (l *Limits) Send(firstByte time.Duration) {
+	l.sentAt, l.firstByte = time.Now(), firstByte
 	l.timer = time.AfterFunc(firstByte, func() {
 		if l.begun.Load() {
 			l.cancel(errIdle)
@@ -133,19 +167,31 @@ func (l *Limits) Send(firstByte time.Duration) {
 // alive records that the server sent something, and re-arms the idle limit.
 func (l *Limits) alive() {
 	l.begun.Store(true)
-	l.timer.Reset(l.idle)
+	silence := l.idle
+	if l.quiet != nil && !l.progress.Load() {
+		silence = max(silence, l.rest())
+	}
+	l.timer.Reset(silence)
 }
 
 // WatchEvents starts the event limit: a stream that sends no event for d, its
-// keep-alive comments not counting, is ended.
+// keep-alive comments not counting, is ended. The first event of a held call
+// has whatever remains of its first-byte wait where that is longer than d.
 func (l *Limits) WatchEvents(d time.Duration) {
 	l.events = d
-	l.quiet = time.AfterFunc(d, func() { l.cancel(errEvents) })
+	first := d
+	if rest := l.rest(); rest > d {
+		first, l.first = rest, l.firstByte
+	}
+	l.quiet = time.AfterFunc(first, func() { l.cancel(errEvents) })
 }
 
 // Event records that the stream sent an event, and re-arms the event limit.
 func (l *Limits) Event() {
-	l.progress.Store(true)
+	// The first event ends a held call's longer silence.
+	if !l.progress.Swap(true) && l.held {
+		l.timer.Reset(l.idle)
+	}
 	l.quiet.Reset(l.events)
 }
 
@@ -255,6 +301,28 @@ func (e *noAnswerError) Unwrap() []error {
 	return []error{ErrNoAnswer}
 }
 
+// ErrFirstByteLimit is what a call's error wraps when a time limit ended it
+// before its answer began, whichever limit that was, for a caller that says
+// how the wait for an answer is set.
+var ErrFirstByteLimit = errors.New("modelapi: no answer began within the time limit")
+
+// ErrRefusedBeforeCall is what a call's error wraps when a check made before
+// the call turned it down, so no call that a provider charges for was made.
+var ErrRefusedBeforeCall = errors.New("modelapi: refused before the call")
+
+// refusedBeforeCall is such a refusal, its wording kept.
+type refusedBeforeCall struct{ error }
+
+func (refusedBeforeCall) Is(target error) bool { return target == ErrRefusedBeforeCall }
+
+// RefusedBeforeCall marks err as a refusal made before the call.
+func RefusedBeforeCall(err error) error { return refusedBeforeCall{err} }
+
+// firstByteError is such a refusal, its wording kept.
+type firstByteError struct{ error }
+
+func (firstByteError) Is(target error) bool { return target == ErrFirstByteLimit }
+
 // CallError is a call that ended without an answer: refused, cancelled,
 // never connected, or ended by one of its limits, each said in its own words.
 // A limit is read from the cause it cancelled the call with, never from the
@@ -277,23 +345,34 @@ func (w Wire) CallError(l *Limits, err error) error {
 	}
 	switch context.Cause(l.ctx) {
 	case errFirstByte:
-		return w.Fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", w.FirstByte, w.Host))
+		return firstByteError{w.Fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", w.FirstByte, w.Host))}
 	case errIdle:
+		if l.held && l.quiet != nil && !l.progress.Load() {
+			return firstByteError{w.Fail(fmt.Sprintf("%s went silent before its answer began, %s after the brief was sent, so the call is abandoned",
+				w.Host, time.Since(l.sentAt).Round(time.Millisecond)))}
+		}
 		return w.Fail(fmt.Sprintf("%s sent nothing for %s in the middle of its answer, so the call is abandoned", w.Host, w.Idle))
 	case errEvents:
+		waited := l.events
+		if l.first > 0 && !l.progress.Load() {
+			waited = l.first
+		}
+		var refusal error
 		switch {
 		case !l.begun.Load():
-			return w.Fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", l.events, w.Host))
+			refusal = w.Fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", waited, w.Host))
 		case l.progress.Load():
-			return w.Fail(fmt.Sprintf("%s sent only keep-alives for %s in the middle of its answer, so the call is abandoned", w.Host, l.events))
+			return w.Fail(fmt.Sprintf("%s sent only keep-alives for %s in the middle of its answer, so the call is abandoned", w.Host, waited))
+		default:
+			refusal = w.Fail(fmt.Sprintf("%s sent only keep-alives for %s and never began its answer, so the call is abandoned", w.Host, waited))
 		}
-		return w.Fail(fmt.Sprintf("%s sent only keep-alives for %s and never began its answer, so the call is abandoned", w.Host, l.events))
+		return firstByteError{refusal}
 	case errTotal:
 		switch {
 		case !l.begun.Load():
-			return w.Fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", w.Total, w.Host))
+			return firstByteError{w.Fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", w.Total, w.Host))}
 		case l.quiet != nil && !l.progress.Load():
-			return w.Fail(fmt.Sprintf("%s sent only keep-alives for %s, the call's total limit, and never began its answer, so the call is abandoned", w.Host, w.Total))
+			return firstByteError{w.Fail(fmt.Sprintf("%s sent only keep-alives for %s, the call's total limit, and never began its answer, so the call is abandoned", w.Host, w.Total))}
 		}
 		return w.Fail(fmt.Sprintf("%s was still answering at the call's total limit of %s, so the call is abandoned", w.Host, w.Total))
 	}

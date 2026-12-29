@@ -45,7 +45,9 @@ nothing an attacker could do and broke what the repository's owner had set up.
   holds: a finding that is not abcd's problem moves to `wontfix/` (or its
   advisory is closed) with the reason this rule gives, naming why it would exist
   without abcd and why abcd cannot help without changing how the repository
-  works.
+  works. An advisory from outside the project, or whose writer is not known, is
+  judged and closed on the person's word, and a session does not open it to run
+  this test ([`/abcd:embargo`](../../../commands/embargo.md), Triage).
 - Adjacent, not the same:
   [adr-42](../decisions/adrs/0042-guard-parse-layer-is-a-mistake-filter.md) makes
   the guard a mistake filter for a cooperating agent rather than a security

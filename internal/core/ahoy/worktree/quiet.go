@@ -3,7 +3,8 @@ package worktree
 // quiet.go is the quiet rule (spc-2609301811532881, step 5; decision 3): an
 // unmerged worktree in the lane is quiet when its last activity is older than
 // the quiet window and no pull request for its branch is open (where a forge
-// answered; without one the window alone decides). Prune lists each quiet
+// answered; without one the window alone decides). A forge that answers but
+// whose open pull requests cannot be read whole leaves no worktree quiet. Prune lists each quiet
 // candidate with a dossier and leaves it, unless the person names it with
 // --yes; the core never prompts. A named candidate takes prune's own archive,
 // refusals and removal, so uncommitted work stays until the person commits or
@@ -117,8 +118,9 @@ type IgnoredState struct {
 // quietness is the quiet rule's answer for one worktree.
 type quietness struct {
 	quiet bool
-	// open is a pull request open for the branch.
-	open bool
+	// open is a pull request open for the branch, and unread that the
+	// forge's open pull requests could not be read.
+	open, unread bool
 	// last is the last activity; known says it could be read.
 	last  time.Time
 	known bool
@@ -138,10 +140,10 @@ func quietFor(e entry, opts PruneOptions) quietness {
 	if e.wt.Branch == "" {
 		return quietness{detached: true}
 	}
-	q := quietness{open: e.openPR}
+	q := quietness{open: e.openPR, unread: e.openUnread}
 	q.last, q.known = lastActivity(e)
 	cutoff := opts.Now().AddDate(0, 0, -opts.QuietDays)
-	q.quiet = q.known && !q.open && q.last.Before(cutoff)
+	q.quiet = q.known && !q.open && !q.unread && q.last.Before(cutoff)
 	return q
 }
 
@@ -190,6 +192,8 @@ func notQuiet(e entry, q quietness, days int) string {
 		return named + "not quiet: its HEAD is detached, so its commits may be on no branch"
 	case q.open:
 		return named + "not quiet: a pull request for its branch is open"
+	case q.unread:
+		return named + "not quiet: whether a pull request for its branch is open could not be read"
 	case !q.known:
 		return named + "not quiet: its last activity could not be read"
 	}

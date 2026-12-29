@@ -87,7 +87,7 @@ func TestWithNoMergeQueueABranchCarryingAnArmedPullRequestsCommitsIsArmed(t *tes
 	f := newFixture(t, noQueueRuleset)
 	base := f.stack()
 	f.forge.prs = f.prFor(f.head())
-	f.forge.views = []string{viewBlocked}
+	f.forge.views = []string{viewBlocked, viewArmed}
 	f.forge.armed = listed(listedPR(5, base, "feat/base", false, true))
 	res, err := f.land(f.options())
 	if err != nil {

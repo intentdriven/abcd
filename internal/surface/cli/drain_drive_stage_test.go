@@ -1190,11 +1190,11 @@ func TestTheHooksStandAsideOnAStage(t *testing.T) {
 	t.Run("checklist", func(t *testing.T) {
 		root := checklistCheckout(t)
 		mustChecklist(t, "add", "Fix the parser's error path")
-		if sessionStartChecklist(context.Background(), io.Discard, root, 4000) == "" {
+		if got, _ := sessionStartChecklist(context.Background(), io.Discard, root, 4000); got == "" {
 			t.Fatal("another session is shown its checklist")
 		}
 		t.Setenv(runner.StageWritesEnv, root)
-		if got := sessionStartChecklist(context.Background(), io.Discard, root, 4000); got != "" {
+		if got, _ := sessionStartChecklist(context.Background(), io.Discard, root, 4000); got != "" {
 			t.Fatalf("the checklist reached a stage: %q", got)
 		}
 	})

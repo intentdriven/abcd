@@ -54,6 +54,16 @@ func claimProcs(t *testing.T, from, self int, alive ...int) {
 	standIn(t, tab, from, self)
 }
 
+// claimSameTable stands in one process table for every drive a test runs, each the
+// process the table holds as claimFirst, as the real table holds the test's own process.
+// It is for a test in which a later drive takes over a run an earlier one drove: whether
+// that driver still lives is read from the table, and a machine that refuses the read, as
+// a CI runner can, has the later drive pass the run over (iss-2612231124396447).
+func claimSameTable(t *testing.T) {
+	t.Helper()
+	claimProcs(t, claimShell, claimFirst, claimLogin, claimShell, claimFirst)
+}
+
 // claimNextStart is the table a start typed in the first terminal reads: the first drive
 // is gone, and so is anything it ran.
 func claimNextStart(t *testing.T) {
@@ -266,6 +276,7 @@ func TestAnUnsettledSignalMarkOnAnEarlierVersionIsSettledAndTaken(t *testing.T) 
 // the first time, taking a signal there, and finishes the lane after.
 func claimArmingWorld(t *testing.T) *terminalWorld {
 	t.Helper()
+	claimSameTable(t)
 	w := newTerminalWorld(t, "shape")
 	w.realWorktree()
 	armed := false
@@ -540,12 +551,10 @@ func TestAnUnreadableDrainStateTakesNothing(t *testing.T) {
 
 // claimSaveFails is a world whose first drive took a signal while an implementer was in
 // its call, in a worktree git cannot read: the mark does not settle, and the reservation
-// stays held with the work. The process table is a stand-in, the same for this drive and
-// the next: a runner that cannot read the real one would have the next drive pass the run
-// over before it looks at the mark (iss-2612140550345757).
+// stays held with the work.
 func claimSaveFails(t *testing.T) (*terminalWorld, TerminalResult) {
 	t.Helper()
-	claimProcs(t, claimShell, claimFirst, claimLogin, claimShell, claimFirst)
+	claimSameTable(t)
 	w := newTerminalWorld(t, "shape", "slow")
 	w.stopOnLaunch(t, 2)
 	res, err := RunTerminal(context.Background(), w.repo.Root(), w.options(t))

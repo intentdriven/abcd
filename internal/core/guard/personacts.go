@@ -20,6 +20,11 @@ const (
 	// abcd-land-approve names: `go run .`, or abcd built under another name.
 	approveAnyEntryID = "abcd-land-approve-any-program"
 
+	// ignoreChecksAnyEntryID is the reserved id arming past the checks is
+	// refused under, in any mode, when the program running it is not one the
+	// registry entry abcd-land-ignore-checks names.
+	ignoreChecksAnyEntryID = "abcd-land-ignore-checks-any-program"
+
 	// guardAllowAnyEntryID is the reserved id `guard allow` is refused under
 	// when the program running it is not one abcd-guard-allow names.
 	guardAllowAnyEntryID = "abcd-guard-allow-any-program"
@@ -145,6 +150,12 @@ var personActs = []personAct{
 		verbs: []string{"land"}, flags: []string{"--approve"},
 		why:       "Recording the technical facilitator's approval of a head is the person's own act: the merge gate arms what it approves, so an approval an agent records is a false record of who approved, whatever facilitator.mode says.",
 		successor: "Leave this one to the person: tell them the head you believe is ready and why, and let them run `abcd land --approve` themselves.",
+	},
+	{
+		id: ignoreChecksAnyEntryID, entry: "abcd-land-ignore-checks", family: familyMerge,
+		verbs: []string{"land"}, flags: []string{"--ignore-checks"},
+		why:       "Only a person may choose to merge while a check is unfinished, has failed or cannot be read, in any facilitator.mode: where no required check stops it, the forge goes ahead and merges.",
+		successor: "Leave this one to the person: tell them what `abcd land` named and why you believe the head is ready, and let them run `abcd land --ignore-checks` themselves.",
 	},
 	{
 		id: labMatrixApproveAnyEntryID, entry: "abcd-lab-matrix-approve", family: "lab matrix",

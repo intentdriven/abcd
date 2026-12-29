@@ -113,7 +113,7 @@ var reservedEntryIDs = []string{
 	unnamedProgramEntryID, inlineCodeEntryID, checkNoteEntryID, registryEntryID, promptToolEntryID, promptInputEntryID,
 	protectedPathEntryID, criticalRemovalEntryID, sandboxEntryID, unfixedPathEntryID, gitConfigWriteEntryID, outsideRemovalEntryID,
 	gitDirEntryID, groupBrokenEntryID, nulByteEntryID, arithmeticEntryID, deleteEntryID, treeDeleteEntryID, allowStoreEntryID, stopStoreEntryID, implementStopAnyEntryID, sharedFolderAnyEntryID,
-	mergeAutoEntryID, mergeNowEntryID, mergeEnqueueEntryID, mergeRESTEntryID, mergeUnreadEntryID, approveAnyEntryID, approveForgeEntryID,
+	mergeAutoEntryID, mergeNowEntryID, mergeEnqueueEntryID, mergeRESTEntryID, mergeUnreadEntryID, approveAnyEntryID, ignoreChecksAnyEntryID, approveForgeEntryID,
 	guardAllowAnyEntryID, ledgerFlipAnyEntryID, ledgerFlipRetiredAnyEntryID, updateTagAnyEntryID, labMatrixApproveAnyEntryID, runnerXDGAnyEntryID, functionFormEntryID,
 	needsAddAnyEntryID, needsRegisterAnyEntryID, needsWaiveAnyEntryID, experimentStartAnyEntryID,
 	facilitatorAutoAnyEntryID, facilitatorHumanAnyEntryID, facilitatorStoreEntryID, needsStoreEntryID, spendStoreEntryID, labMatrixStoreEntryID, hostUnreadableEntryID,
@@ -186,7 +186,7 @@ func (r Registry) speculateSegment(before []segment, s segment, ids []string, bu
 		}
 		// The glob record travels with the window: a globbed flag behind an
 		// unrecognised launcher is still a pattern bash expands.
-		cand := segment{tokens: tokens, chain: s.chain, piped: s.piped, speculative: true}
+		cand := segment{tokens: tokens, chain: s.chain, piped: s.piped, speculative: true, read: s.read}
 		if !noglob {
 			cand.globbed = s.globSlice(start, start+len(tokens))
 		}

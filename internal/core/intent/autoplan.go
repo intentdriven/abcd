@@ -140,6 +140,7 @@ func AutoPlanChecks(repoRoot, intentID string) (AutoPlanResult, error) {
 	res.Rows = append(res.Rows, autoPlanGroundsRow(it.ID, content))
 	res.Rows = append(res.Rows, autoPlanProvenanceRow(it.ID, content))
 	res.Rows = append(res.Rows, startHoldRow(it))
+	res.Rows = appendReportedRow(res.Rows, it)
 	blocked, err := startBlockedRow(repoRoot, corpus, it.ID, content)
 	if err != nil {
 		return AutoPlanResult{}, err

@@ -122,6 +122,11 @@ func captureWith(lock ledgerLocker, req CaptureRequest) (CaptureResult, error) {
 		}
 		req.FixedImpact = string(impact)
 	}
+	// Each outside report's address is judged, and written from its checked
+	// parts, before anything is written (itd-2612251109551385).
+	if req.ReportedIn, err = reportsForWrite(repoRoot, req.ReportedIn); err != nil {
+		return CaptureResult{}, err
+	}
 	// A found_at that names a path must name one in THIS checkout
 	// (iss-2609120511058115). Checked before the preamble, so a refused capture
 	// writes nothing at all — not even the ledger directories.
@@ -235,6 +240,7 @@ func captureWith(lock ledgerLocker, req CaptureRequest) (CaptureResult, error) {
 	}
 	result.Redacted, result.Degraded = redacted, degraded
 	result.NoLocation = strings.TrimSpace(req.FoundAt) == ""
+	result.ReportedIn = req.ReportedIn
 	// An open record of a grade the findings gate holds a cut for says so at
 	// the write, not first at launch ship (iss-2612060937498377).
 	result.HoldsCut = result.Status == StateOpen && changelog.BlockingSeverity(string(req.Severity))
@@ -355,6 +361,15 @@ func commitCaptureWith(lock ledgerLocker, repoRoot, issuesRoot string, req Captu
 		fm["resolution"], fm["impact"] = req.Fixed, req.FixedImpact
 		target, dst = StateResolved, filepath.Join(issuesRoot, statusDirName[StateResolved], filepath.Base(placeholder))
 	}
+	// The outside reports the issue came from, and the sentence their record
+	// carries (itd-2612251109551385). The sentence joins the body here, after
+	// the slug and the filing-time match have read the caller's own words.
+	body := req.Text
+	if len(req.ReportedIn) > 0 {
+		fields = append(fields, kv{issueschema.ReportedInKey, req.ReportedIn})
+		fm[issueschema.ReportedInKey] = req.ReportedIn
+		body = withReporterSentence(body)
+	}
 	if err := validateStrict(fm); err != nil {
 		return CaptureResult{}, err
 	}
@@ -362,7 +377,7 @@ func commitCaptureWith(lock ledgerLocker, repoRoot, issuesRoot string, req Captu
 		return CaptureResult{}, err
 	}
 
-	content, err := buildIssueText(fields, req.Text)
+	content, err := buildIssueText(fields, body)
 	if err != nil {
 		return CaptureResult{}, err
 	}

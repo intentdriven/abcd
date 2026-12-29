@@ -163,6 +163,7 @@ type segment struct {
 	// ones a `|` joined to it: a case pattern and its alternatives, whose
 	// words are matched against and never run.
 	casePattern bool
+	read        *markReading // casemark.go
 	// ifsAssignInText records, on the segment namesIFSInText rides on, that the
 	// text assigns IFS where no word reads it (unwordedIFSAssign).
 	ifsAssignInText bool

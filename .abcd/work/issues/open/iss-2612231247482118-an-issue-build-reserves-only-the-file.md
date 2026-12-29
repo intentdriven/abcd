@@ -17,3 +17,7 @@ A build of an issue reserves only the file the issue names, so a clash over a pa
 ## Note, 24 December 2026, fourteenth round
 
 On 24 December two approved branches conflicted only in issue files to which both had added a dated note. Asked for: a note is a file of its own, or the notes of one record join by date.
+
+## Note, 25 December 2026, twenty-third round
+
+Two reservations met on one page. The waiting branch was to land second, but the change ahead of it had to be rebuilt and slipped by a day. The two accounts then swapped places by writing to each other, about two hours after the page was wanted (measured from those notes). Asked for: the refusal says how far the holder's change has come, such as whether a review receipt or a passed full run stands for its head, where this computer can read that.

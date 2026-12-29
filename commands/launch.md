@@ -36,8 +36,12 @@ Two flows over the abcd binary, kept apart on purpose:
   release's archive, which exists.
   It **never publishes**.
 
-Neither flow publishes. Tagging is `.github/workflows/auto-release.yml`'s job, and
-it reads the dated heading `ship` writes. A third verb, **archive**, is the release
+Neither flow publishes. Where the repository has the
+`.github/workflows/auto-release.yml` abcd writes, tagging is that workflow's job:
+it reads the dated heading `ship` writes once that reaches the default branch. A
+repository that keeps its own `release.yml` or `release.yaml` is written no such
+workflow (*Scaffold*, below), and nothing tags the merge there: you tag the
+merged commit and push the tag. A third verb, **archive**, is the release
 workflow's half: it renders the plugin archive from a commit and proves the
 committed pin names either the previous release's archive or exactly this one.
 A fourth, **pin**, moves the marketplace entry to the new release's archive
@@ -110,13 +114,15 @@ runs in. Without one, the run publishes as soon as it reaches that step.
 | 1 | Run the two semantic passes; record their receipts | you, with the agent |
 | 2 | Prove the release gate locally | you, one command |
 | 3 | Open the release PR, wait for green, merge | you, in GitHub |
-| 4 | Tag the release | automatic |
+| 4 | Tag the release | automatic with `auto-release.yml`; otherwise you |
 | 5 | Build, checksum, attest, create the Release as a draft | automatic, or **stops and waits for your approval** when the `release` environment carries a reviewer |
 | 6 | Attach the website, publish the Release, deploy the website | automatic, after step 5 |
 | 7 | Update your plugin and check what you got | you, locally |
 | 8 | Run the release's retrospective and file it | you, with the agent |
 
-Steps 4-6 are one GitHub Actions run. You do not visit Cloudflare: the site
+Where `auto-release.yml` tags the merge, steps 4-6 are one GitHub Actions run.
+Where the repository has no such workflow, step 4 is yours, and what the pushed
+tag then starts is the repository's own. You do not visit Cloudflare: the site
 deploy is invoked by the release workflow, so step 6 follows step 5 in the
 same run, and an approval of step 5, where one is required, releases step 6
 with it. The Release stays an unpublished draft until step 6 has attached the
@@ -142,11 +148,13 @@ are cutting release vX.Y.Z from this copy: every other session's merges are
 held". It takes no footprint and holds for a day. If the cut runs longer,
 run the same command again from the same copy to renew it for another day.
 Unrenewed, it lapses at that time: from then no merge is held, and other
-sessions land without waiting for anyone to say so. It ends by itself once the release workflow pushes the tag `vX.Y.Z`; if you
+sessions land without waiting for anyone to say so. It ends by itself once the
+tag `vX.Y.Z` is on `origin`, pushed by the `auto-release.yml` workflow where the
+repository has the one abcd writes and otherwise by you; if you
 abandon the cut before then, release it with
 `"${CLAUDE_PLUGIN_ROOT}/abcd" reserve rel-vX.Y.Z --release --json`. `launch
-ship` does not take or release it for you: the tag is pushed by the release
-workflow, not by abcd, and the ship steps run many times in one cut. The hold
+ship` does not take or release it for you: it pushes no tag, and the ship steps
+run many times in one cut. The hold
 binds abcd's own land steps, the implement loop's and `abcd land`; a person merging by hand on the forge is not
 stopped by it, which is why step 3 still says to tell people.
 
@@ -226,6 +234,34 @@ base; the report carries the reason. A pull request still open at the freeze
 waits for the next release rather than holding this one
 (iss-2612022218224985).
 
+### Before step 1 — refresh the rate table
+
+In abcd's own repository alone. Before each cut, and at least every 14 days, read
+again every page named under `pages` in `internal/core/spendlimit/rates.json`:
+the provider's pricing page (`pricing`), its model versions page (`versions`),
+its thinking guide (`thinking`) and each model's own page. An entry's age runs
+from the oldest page it reads, so one page left out keeps it as old as it was.
+Update every price, window and limit
+that differs, and set the day under `read` of each page you read, by its UTC
+date.
+
+Fill each entry's `by_location` from the pricing page too. Where the page gives
+the model one price, `several` is `false` and nothing is listed. Where it gives
+several by location, `several` is `true` and they are listed by kind: under
+`prices`; under `long_prompt_prices` where the entry has a long-prompt price; and
+under `change_prices` and `change_long_prompt_prices` for the prices after an
+announced change. A tier lists at least two figures for every kind the entry
+prices in it, one that costs the same in two places written twice, and none for a
+kind it does not price there. The entry's own price is at least the highest
+listed. abcd refuses a table that leaves `by_location` out or breaks one of these.
+
+Then have a second reader, who has not seen your figures, read the same
+pages the same day and write down their own; compare the two field by field, and
+settle a difference from the page, never by taking one side's figure. A page that
+cannot be read, or a figure that is not on it, stops the refresh: never fill an
+entry from memory. The check holds the dates in the table and cannot tell that a
+page was read, so the dates are the reader's word.
+
 ### Before step 1 — learn the macOS suite's verdict
 
 In a repository whose release workflow runs a macOS suite (abcd's own does, in
@@ -279,11 +315,17 @@ Merge the release PR the normal way, from the PR page's **Merge pull request**
 button (or the merge queue if the repository uses one).
 
 **Then let nothing else merge until the tag exists.** This is the only part of
-release day with a trap in it. The release workflow works out which commit the
-reviewers actually read by walking back from the merge, so another PR landing in
-the gap makes it read the wrong commit, and the receipts you just recorded no
-longer match. The window lasts until the `tag` job runs, which waits for
-`verify` (and, in abcd's own workflow, the macOS suite's `macos-gate`) to pass.
+release day with a trap in it. A change that merges in the gap can be published
+with no reviewer having read it: the release job judges the receipts you just
+recorded by the commit they name, not by what merged afterwards, and if the
+release run fails or is replaced before it tags, the next push's run tags the
+newer commit, that change with it. The changelog does not list it either. Where
+`auto-release.yml` tags, the window lasts until the `tag` job runs, which waits
+for `verify` (and, in abcd's own workflow, the macOS suite's `macos-gate`) to
+pass.
+Where you tag by hand, tag the release pull request's own merge commit, not
+whatever is newest on the branch, and the window lasts until that tag is on
+`origin`.
 The release reservation you took
 before step 1 holds every other session's land step until the tag exists, and
 withdrew every merge armed or queued before it. Right before you merge the
@@ -442,8 +484,8 @@ These failures are worth recognising, because each looks like something else.
 - **The run says `Waiting` for a long time and nothing happens.** With a
   reviewer on the `release` environment, that is the approval gate, not a
   hang. Approve it.
-- **`site / render` or `site / publish` failed.** The Release is still an
-  unpublished draft, so nothing new is public and installs stay on the
+- **`site / docs`, `site / render` or `site / publish` failed.** The Release is
+  still an unpublished draft, so nothing new is public and installs stay on the
   previous release. Re-run the failed jobs of the same run (**Re-run failed
   jobs** on its page, or `gh run rerun <run-id> --failed`): the render attaches
   the website's archive to the draft and `publish` publishes it. The dispatch
@@ -478,9 +520,11 @@ These failures are worth recognising, because each looks like something else.
   the commit the workflow derived from the receipts directory. On the
   `auto-release` path the gate runs before the tag, so nothing was tagged and the
   version is still free: land a follow-up pull request carrying the missing or
-  corrected receipts, and its merge retries. A hand-pushed tag exists before the
-  gate runs, so there the version is consumed. Step 2 exists to catch this
-  before the merge — run it.
+  corrected receipts, and its merge retries. A tag pushed by hand releases
+  nothing: its own run stops at the `pushed-tag` job, and `verify` is skipped.
+  The tag stands all the same, and `auto-release` never moves it: it releases
+  from the tagged commit or not at all, so where that commit fails this gate the
+  version is consumed. Step 2 exists to catch this before the merge — run it.
 - **`verify` fails on `Plugin archive reproduces the committed pin`.** The
   catalog names neither the previous release's archive of this repository (the
   release CHANGELOG.md dates before this one) nor exactly the archive this
@@ -492,9 +536,11 @@ These failures are worth recognising, because each looks like something else.
   is still free. Land a follow-up pull request that fixes `main`: put
   `.claude-plugin/marketplace.json` back to the previous release's entry, or
   correct `repository`. Its merge re-runs `auto-release`, which tags once the
-  proof passes. A hand-pushed tag exists before `verify` runs, so there the
-  version is consumed. Catch it before the merge instead: in a source checkout
-  of the release branch,
+  proof passes. A tag pushed by hand starts no proof (`pushed-tag` refuses its
+  run and `verify` is skipped), and `auto-release` releases only from the tagged
+  commit, so where that commit fails the proof the version is consumed: cut the
+  next one. Catch it before the merge instead: in a source checkout of the
+  release branch,
   `go run ./cmd/abcd launch archive --out "$(mktemp -d)" --tag vX.Y.Z --verify --repository <owner/name>`,
   naming the repository the tag will be pushed to, exits 0 when the release
   will pass. Without `--repository` a pin whose address names another
@@ -502,11 +548,15 @@ These failures are worth recognising, because each looks like something else.
 - **A test fails after the ship pull request merged.** The commonest
   failure: in abcd's own workflow `macos-gate` stops the run when a macOS
   suite shard's tests fail, as on a test that lapsed the morning of a cut, and
-  a scaffolded `verify` stops it the same way on its own test step. Either
-  runs before the tag, so nothing was tagged and the version is still free.
-  Re-run the failed jobs of the same run (`gh run rerun <run-id> --failed`);
-  if the test fails again, land a pull request that fixes `main`, and its
-  merge re-runs `auto-release`, which tags once the tests pass. Meanwhile the
+  a scaffolded `verify` stops it the same way on its own test step. On the
+  `auto-release` path either runs before the tag, so nothing was tagged and the
+  version is still free. Re-run the failed jobs of the same run
+  (`gh run rerun <run-id> --failed`); if the test fails again, land a pull
+  request that fixes `main`, and its merge re-runs `auto-release`, which tags
+  once the tests pass. Where a pushed tag is what started `verify` (a tag pushed
+  by hand, or the repository's own release workflow calling abcd's gate), the
+  tag already exists: re-run the failed jobs the same way, and if the test fails
+  again the version is consumed, so fix `main` and cut a new one. Meanwhile the
   catalog still names the previous release (**No install window**, above), so
   installs and updates get that release, not a 404.
 - **The first release of a plugin archive.** A repository that has just
@@ -735,7 +785,16 @@ Then summarise the JSON for the user:
   where the repository names no scheduled workflow, or the latest run succeeded
   with no job on a macOS runner. Relay a
   `macos-suite` warning as plainly as a refusal: it means nobody knows whether the
-  suite passes on what is about to ship. `semantic-receipts` (`host-run`) reports which
+  suite passes on what is about to ship. `rate-table` is the table of model
+  prices built into abcd, read from the tree being cut
+  (`internal/core/spendlimit/rates.json`) by the UTC day each entry was read. It
+  refuses in `would_refuse_on`, as `rate-table: …`, a preview's entry read more
+  than 16 days before the cut and a fixed version's read more than 76, each of
+  which stops pricing within 14 days, naming the entry, its read date and the
+  refresh above; an entry whose read date is after the day of the cut; and a
+  table that cannot be read or holds no entry. It is
+  `not_armed` in a tree that holds no table, which is every repository but abcd's
+  own. `semantic-receipts` (`host-run`) reports which
   semantic receipts are recorded for the candidate commit. That row is the one a
   release fails on most expensively, so never omit it.
 - `would_publish` — **always `false`** in a dry-run: this command previews and
@@ -757,7 +816,11 @@ Then summarise the JSON for the user:
   with `--payload-dir`, and then a dirty tree is refused unless it is passed
   `--allow-dirty`). Where it is `false` the cut does not check these, the preview
   prints `the cut does not check these; settle them before you cut`, and you
-  relay that with the list.
+  relay that with the list. The rate table is the exception: `launch ship`
+  judges it whatever this field says, refusing with exit 2 and nothing written,
+  and on a provider route before the composer there is paid. Where it alone
+  refuses the preview prints no such line, and beside other refusals it prints
+  `the cut checks only the rate table; settle the rest before you cut`.
 - `warnings` — the warn-tier concerns. They refuse nothing, unless the
   repository's `.abcd/config/launch-payload.json` sets `"strict_warnings": true`,
   in which case each also appears in `would_refuse_on`.
@@ -832,8 +895,9 @@ at `ahoy install`. A repository that declares `kind: plugin` with no
 `.abcd/config/launch-payload.json` has no plugin payload to preview: the preview
 says so and names the release path a repository that ships no plugin has —
 declaring its kind as `binary` or `application`, `launch scaffold`, `launch ship`
-writing the dated CHANGELOG heading, and the auto-release workflow. Relay that;
-it is not a misconfiguration.
+writing the dated CHANGELOG heading, and the auto-release workflow (a repository
+that keeps its own release workflow is written none, and tags the merge by
+hand). Relay that; it is not a misconfiguration.
 
 The include set and the pinned scripts closure
 (`.abcd/config/scripts-closure.json`) are read only as regular files inside the
@@ -855,6 +919,18 @@ fail-closed receipt gate, which is the most expensive place to find out: the
 release run is spent, and the fix is another pull request. The emit step ends
 with this protocol as a numbered checklist, so the report you read before
 composing already says what follows it.
+
+**A computer with the write protection off cuts no release.** Where the
+environment `abcd launch ship` starts in holds `ABCD_PROTECT_RUNS=1`, which a
+repository's own script sets, and the person's `protect.off` is set in
+`~/.abcd.noindex/config.json`, every form of the verb is refused on macOS before
+anything is read or written (exit 2), the dry run included. Tell the person;
+their setting is theirs to change, and no agent writes it. No repository is read
+for the request, so an installed `abcd` started by hand, without the variable,
+does not refuse, and nothing refuses on a system abcd cannot protect (Linux
+among them). Only `protect.off` refuses it: a cut goes on where only part of the
+list is protected, as where a listed folder holds the home, and a preflight
+receipt saying `protection partial` does not stop it.
 
 ### 1. Emit the cut (deterministic, writes only its timing line)
 
@@ -893,7 +969,9 @@ otherwise asks for a release tag, tag the commit your last release was made
 from; if nothing has been released yet, tag the commit before your first
 finished record, for example `v0.0.0`, not the commit you are on, because what
 is finished before the tag is never listed. Pushing the tag starts a release
-where the tagged commit carries the release workflow. Only tags that start with
+where the tagged commit carries a release workflow that a pushed tag starts and
+that does not refuse it: abcd's own, and a scaffolded plugin workflow with
+semantic gates, refuse such a run and release nothing. Only tags that start with
 `v` are read, so a release tagged `1.4.0` needs a `v1.4.0` beside it.
 
 **The emit names the freeze it cuts from.** When `abcd reserve rel-<next_tag>`
@@ -942,6 +1020,15 @@ cut moves it to next`. A target past the cut keeps its line unmarked, and a
 refused cut derives no version and lists no move. The ingest moves exactly
 this list, so relay it as what the write will change.
 
+Relay `reports_not_read` too (one `reports:` line each in the render): a
+cited record whose report address was not read, so its line acknowledges
+nobody. Its `reason` says why: the field fails the address rule, which a
+hand repair of the record ends, git did not say where `origin` is, which
+running the cut again may, or an ssh `origin` uses an alias, a port or a
+host under the forge's, which an `origin` on the forge's own host ends, as
+does a `url.<base>.insteadOf` rule in the repository's own git
+configuration (abcd reads none from the global one).
+
 The emit render ends with the **receipts protocol**, a numbered checklist the
 binary composes from the committed `release.yml`: run each semantic gate the
 release job requires before the roll, the changelog review reading the composed
@@ -969,7 +1056,7 @@ Exit codes gate the flow:
   release in flight, a record move left uncommitted (`uncommitted-records`), a
   merged feature whose intent still sits in `planned/`, a missing surface
   baseline, a surface break with no `breaking` record, a
-  consequential finding this cycle captured and never answered, or an open
+  consequential finding outside the standing backlog left unanswered, or an open
   issue record left uncommitted (see *The findings gate* below), or a record
   citing a record the tree being cut does not hold (`unlanded-reference`, see
   *The references gate* below), or a refusal code the last release carried and
@@ -1036,13 +1123,13 @@ Both renders of the cut — in `abcd launch --dry-run` and in `abcd launch ship`
 skipped lines in the report:
 
 ```
-  findings:   failed (2 unfixed finding(s) captured since v0.7.0) (1 record(s) deleted from the ledger since v0.7.0)
+  findings:   failed (2 unfixed finding(s) recorded, raised or reopened since v0.7.0) (1 record(s) deleted from the ledger since v0.7.0)
     deferred: iss-2609012313465609 [major] — the CI split lands next cycle
 ```
 
-**What refuses.** An issue record that entered the ledger *since the anchor tag*,
-is graded `major` or `critical`, and is still in `open/`, refuses the cut under
-the refusal kind `unfixed-finding`. That kind is not about grades alone: an open
+**What refuses.** An issue record that is in `open/`, is graded `major` or
+`critical`, and is not part of the standing backlog refuses the cut under the
+refusal kind `unfixed-finding`. That kind is not about grades alone: an open
 issue record that differs from HEAD refuses under it too, at any severity (see
 *An uncommitted open record* below). A refused cut carries **no derived version**,
 so nothing downstream has a release to make. A record whose `severity` is
@@ -1057,7 +1144,8 @@ to read. Every other route leaves a trace the next reader can follow; this one
 leaves nothing to audit, which is why it is named separately: the record has to
 come back before it can be resolved, wontfixed or deferred. A first cut has no
 earlier tag to compare with, so it cannot see a finding that was deleted before
-it.
+it. Nor is every later deletion seen: a finding the tag held closed, or open
+under a lower grade, that was reopened or raised and then deleted passes.
 
 **An uncommitted open record refuses too**, under `unfixed-finding`. The gate
 reads the ledger at HEAD, so it cannot judge a finding captured, regraded,
@@ -1070,10 +1158,16 @@ finding's when either is present too, so one run names every reason, each
 once. `--allow-dirty` never waives it, because the gate
 would still read HEAD. Commit the records (or discard the change) and run again.
 
-The anchor is what bounds it. Records that already existed at the last tag are
-the standing backlog and are never this cut's to answer; only what this cycle
-itself captured is in scope. "It was already there when I started" is therefore
-not available as a defence for anything the gate names.
+The anchor is what bounds it. The standing backlog is what the last tag already
+held in `open/` under a grade that holds a cut (`major`, `critical`, or one that
+cannot be read). Those records are never this cut's to answer, whatever has been
+edited in them since, unless one that was `major` at the tag is `critical` now.
+That one, and any other open record under such a grade, is in scope: one
+first recorded since the tag, one raised to that grade since, and one that was
+closed at the tag and has been reopened. The refusal marks the last two beside
+the path, as `(raised from minor since v0.7.0)` or `(reopened since v0.7.0)`.
+"It was already there when I started" is therefore not available as a defence
+for anything the gate names.
 
 **What the render shows.** The `findings:` line gives the verdict, the count of
 unfixed findings and the anchor they were counted from, the count of deleted
@@ -1216,8 +1310,12 @@ cut exactly as the real ingest does: it prints each file the cut would write
 target moves to `next`) with its size, and, where the ship renders the plugin
 archive, that it renders it to report its digest; the catalog and the surface
 snapshot are not listed, because the ship writes neither and `launch pin` moves
-them once the release is published. Then it names the tag, push and release the
-release workflow makes once the heading reaches the default branch. A refused payload
+them once the release is published. Then it names the tag, push and release that
+follow once the heading reaches the default branch, none of them made by this
+command, and who makes each: the `auto-release.yml` workflow where the
+repository has the one abcd writes, and otherwise you, who tag the merged commit
+and push the tag, with publishing left to whatever the repository itself runs. A
+refused payload
 gives the real run's refusal, its reasons and exit 2. Where the ship renders a
 payload the pre-flight gates run as well, and the report they would leave is
 named, not written. Nothing is written: no release record, pre-flight report,
@@ -1317,7 +1415,7 @@ gate's refusal of an uncommitted record under `.abcd/work/issues/open/`
 (`unfixed-finding`; see *The findings gate*). On a ship
 that renders nothing it is an operand error, because there is no gate to
 waive. Relay the refusal and let the user decide; do not add `--allow-dirty` on
-their behalf. The ship's report, its `--json` (`parity`, `deep_smoke`) and its
+their behalf (to the technical facilitator on auto, ask with the line `Only you: other-reserved, commands/launch.md leaves this to you`). The ship's report, its `--json` (`parity`, `deep_smoke`) and its
 pre-flight report carry the parity diff and the deep tier's verdict. A page that
 would not load, or an anchor tag whose payload cannot be read, refuses the cut
 before anything is written. `--fetch-baseline` reads the anchor tag's published
@@ -1376,8 +1474,18 @@ On success it writes, in this order, only after every check has passed:
 4. **the changelog** — the dated section, spliced directly beneath
    `## [Unreleased]`, the insertion anchor, which must **exist** and be **empty**
    (a derived cut never folds hand-written prose into a generated section). It is
-   written last, so the file the tagging workflow reads lands only after the page
-   did.
+   written last, so the file that names the version to tag (the one
+   `auto-release.yml` reads, where the repository has it) lands only after the
+   page did.
+
+**The reporter's acknowledgement is the binary's, not the composer's.** Where a
+record a changelog line cites holds `reported_in` with an address in `origin`'s
+repository, the ingest appends `The reporter is acknowledged: <address>.` to that
+line before the citation, one link for each address among the cited records, and
+the digest keeps the same line. Do not write it in the payload, and do not name
+the reporter. A line the sentence would take past the line cap is refused
+(`text-oversize`): shorten its text, or, where the refusal says the addresses
+alone leave no room, the `reported_in` lists of the records it names.
 
 If a later write fails, the earlier ones are rolled back, and the report says so
 — or says `THE ROLLBACK FAILED — recover by hand` and names each file. On the
@@ -1550,9 +1658,9 @@ is refused too. So a point release on an older line, a patch to one minor
 version once a later minor version is tagged, is refused: cut the next version
 on `main` instead. Before 1.0 only the
 newest release is offered (the product thinker's ruling of 2026-10-14), and
-`ComputeRetention` refuses an out-of-order ship already. A hand-pushed tag that
-`verify` refuses is used up, because tags cannot be deleted or moved; roll the
-next version rather than push it again.
+`ComputeRetention` refuses an out-of-order ship already. A tag pushed by hand
+releases nothing and cannot be deleted or moved; where `verify` then refuses its
+commit, the version is used up, so roll the next one.
 Report a HOLD to the user and stop: a HOLD is a result, not an obstacle to route
 around, and the receipts cannot be hand-written to unblock a release.
 
@@ -1739,9 +1847,11 @@ when `--out` is inside it, and with the home directory as `~` otherwise.
   commit it releases, before anything is built and, on the path
   `auto-release.yml` calls, before the tag is made; the publish job runs it once
   more, where the verified archive is the file it checksums, attests and
-  uploads. With `--verify` the pin is the dirty-tree gate, since a payload file
-  that differs from the commit changes the digest; without it, an uncommitted
-  change in the working tree refuses the render (exit 2). `--verify` does not
+  uploads. With `--verify` no dirty-tree gate runs: a pin naming this release
+  refuses a payload file that differs from the commit, since the digest changes,
+  while a pin naming the previous release's archive is not held to this render's
+  digest and passes it, so check from a clean checkout. Without it, an
+  uncommitted change in the working tree refuses the render (exit 2). `--verify` does not
   judge the merges armed on the forge: it reproduces a committed pin and cuts
   nothing, and the commit it renders is the one pushed, which a merge armed
   since cannot change. Without `--verify` the render judges them, as the cut

@@ -105,6 +105,13 @@ type Record struct {
 	// path at the anchor, one removed since and one at neither end all leave
 	// it false, so it is set only where the answer is certain.
 	FoundAtNew bool
+	// ReportedIn is the reported_in addresses that lie in the repository
+	// origin names, in the checked form.
+	ReportedIn []string
+	// ReportsUnread is why the record's reported_in was not read, never the
+	// value: the address rule it fails, or that git did not say where origin
+	// is. It is "" where the field was read.
+	ReportsUnread string
 	// PressRelease is the body of the record's `## Press Release` section, empty
 	// when it has none. It is the source a release page's quotes are verified
 	// against, read from the same blob as Title and Summary so the page and the
@@ -306,12 +313,13 @@ func ShippedSince(root string, baseRef string) (RecordSet, error) {
 	// this cut: folder membership says it arrived since the anchor, the record says
 	// the work shipped earlier, and the record is the more specific claim.
 	probe := newPathProbe(root, baseRef)
+	origin := originOf(root)
 	for key, paths := range headRecords {
 		if _, atBase := baseRecords[key]; atBase {
 			continue
 		}
 		for _, p := range paths {
-			if rec := newRecord(root, "HEAD", baseRef, p, probe); rec.ShippedIn == "" {
+			if rec := newRecord(root, "HEAD", baseRef, p, probe, origin); rec.ShippedIn == "" {
 				set.Added = append(set.Added, rec)
 			}
 		}
@@ -328,7 +336,7 @@ func ShippedSince(root string, baseRef string) (RecordSet, error) {
 			continue
 		}
 		for _, p := range paths {
-			set.Removed = append(set.Removed, newRecord(root, baseRef, baseRef, p, nil))
+			set.Removed = append(set.Removed, newRecord(root, baseRef, baseRef, p, nil, origin))
 		}
 	}
 	sortRecords(set.Added)
@@ -424,7 +432,7 @@ const maxPathEntry = 64 << 10
 // hide the rest of the cut from the operator who has to fix it. The blob is
 // read as stored (RunCappedAsStored), so no refs/replace entry stands another
 // record in for the one ref holds.
-func newRecord(root, ref, baseRef, relPath string, probe *pathProbe) Record {
+func newRecord(root, ref, baseRef, relPath string, probe *pathProbe, origin func() (string, error)) Record {
 	rec := Record{Path: relPath, ID: recordID(relPath)}
 	blob, err := gitutil.RunCappedAsStored(root, maxRecordBytes, "cat-file", "blob", ref+":"+relPath)
 	if err != nil {
@@ -436,7 +444,9 @@ func newRecord(root, ref, baseRef, relPath string, probe *pathProbe) Record {
 	// operator who has to fix that record is helped by seeing what it says.
 	rec.Title, rec.Summary = summarise(blob, rec.ID)
 	rec.PressRelease = pressReleaseSection(blob)
-	fields := frontmatter.Fields(strings.Split(blob, "\n"))
+	lines := strings.Split(blob, "\n")
+	fields := frontmatter.Fields(lines)
+	rec.ReportedIn, rec.ReportsUnread = originReports(origin, lines)
 	// Read BEFORE the impact early-return. A record whose impact does not parse is
 	// exactly the legacy population this field exists for — an old record closed by
 	// a hygiene sweep — and returning early left it unable to declare itself out of

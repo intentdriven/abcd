@@ -305,7 +305,7 @@ func positionalSpellings(s segment, before [][]string, n int) [][]string {
 // value splits into, and unread where the line names IFS (ifs), which splits it
 // where the guard does not read.
 func positionalReading(s segment, args []string, spelled [][]string, ifs bool) (d segment, ok, unread bool) {
-	d = segment{chain: s.chain, fromFixedOutput: true, valuesPlaced: true}
+	d = segment{chain: s.chain, fromFixedOutput: true, valuesPlaced: true, read: s.read}
 	found, placed := false, false
 	// spell keeps how the word placed at j is spelled.
 	spell := func(j int, texts []string) {

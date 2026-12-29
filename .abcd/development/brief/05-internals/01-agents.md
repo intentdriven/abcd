@@ -188,11 +188,14 @@ which owns model choice, credentials and execution, and abcd consumes the
 structured result.
 
 Concrete backends are **opt-in adapters** behind the same seam, for an operator
-who wants abcd to reach a model directly. Three ship. A provider API, hosted or a
-local OpenAI-compatible server, is reached through the OpenAI-compatible adapter
+who wants abcd to reach a model directly. Four ship. Two reach a provider API,
 by pointing an agent's `oracle.roles` entry at `<provider>/<model>` on a
 connection `abcd ahoy connect` configured
-([`03-configuration.md` § The provider adapter's keys](03-configuration.md#the-provider-adapters-keys));
+([`03-configuration.md` § The provider adapter's keys](03-configuration.md#the-provider-adapters-keys)),
+and the connection's kind picks the adapter: a hosted or local OpenAI-compatible
+server is reached through the OpenAI-compatible adapter
+(`internal/adapter/openaiapi`), and Gemini on Vertex AI, with a Vertex API key,
+through the Vertex adapter (`internal/adapter/vertexai`);
 a provider that cannot be reached leaves the step to the host rather than
 blocking. A model CLI run as a subprocess is a runner that
 `roles.<role>.runner` names (`internal/core/runner`); an absent or failing

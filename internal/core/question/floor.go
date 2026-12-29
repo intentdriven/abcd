@@ -52,6 +52,17 @@ var belowFloor = []FloorWord{
 	{Word: "environment variable", Plain: "a setting a program reads when it starts"},
 	{Word: "checksum", Plain: "a fingerprint saying two copies are identical"},
 	{Word: "symbolic link", Short: []string{"symlink"}, Plain: "a file that stands for another file"},
+	{Word: "security advisory", Plain: "a notice of a safety fault, private or published"},
+	{Word: "draft advisory", Plain: "a safety notice not yet published"},
+	{Word: "private advisory", Plain: "a safety notice only its readers see"},
+	{Word: "advisory text", Plain: "the wording of a safety notice"},
+	{Word: "quality gate", Plain: "a check that must pass before work moves on"},
+	{Word: "release gate", Plain: "a check that must pass before a release"},
+	{Word: "merge gate", Plain: "a check that must pass before work is added"},
+	{Word: "build gate", Plain: "a check that must pass while the program is built"},
+	{Word: "build queue", Plain: "the line builds wait in"},
+	{Word: "job queue", Plain: "the line tasks wait in"},
+	{Word: "test queue", Plain: "the line test runs wait in"},
 	{Word: "record id", Plain: "the record's title"},
 }
 

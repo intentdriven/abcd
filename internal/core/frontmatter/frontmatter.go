@@ -23,6 +23,55 @@ import (
 // was silently disarmed by a stray space (GitHub #357).
 var keyRe = regexp.MustCompile(`^([A-Za-z0-9_]+)[ \t]*:(.*)$`)
 
+// keyLineRe is the shape of a line that opens a top-level key: a name, a colon,
+// then a space or the end of the line.
+var keyLineRe = regexp.MustCompile(`^[A-Za-z0-9_]+[ \t]*:([ \t]|$)`)
+
+// IsKeyLine reports whether line has the shape of a top-level key of its own. A
+// reader that must know where a value ends asks this: an address, or a mail
+// address followed by a colon, is not a key.
+func IsKeyLine(line string) bool {
+	return keyLineRe.MatchString(strings.TrimRight(line, "\r\n"))
+}
+
+// AloneOnItsLine reports whether nothing below line at of the block continues
+// its value: there is no line but blank ones and comments before the block
+// ends, or the value is closed on the key's own line and the next such line
+// opens a key. at is a Field's Line, which is the index of the line below the
+// key; block ends before the closing delimiter.
+//
+// The key it takes below may hold a hyphen or a dot, which IsKeyLine does not
+// take. That is safe only behind a closed value: inside an open one a line
+// such as `iss-8: old]` continues it.
+func AloneOnItsLine(block []string, at int) bool {
+	for _, l := range block[min(at, len(block)):] {
+		t := strings.TrimSpace(l)
+		if t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		return closedOnItsLine(block, at) && nextKeyRe.MatchString(strings.TrimRight(l, "\r\n"))
+	}
+	return true
+}
+
+// nextKeyRe is keyLineRe with the hyphen and the dot a name may also hold.
+var nextKeyRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*[ \t]*:([ \t]|$)`)
+
+// closedOnItsLine reports whether the value of the key on the line above at
+// leaves no flow collection or quoted scalar open.
+func closedOnItsLine(block []string, at int) bool {
+	if at < 1 || at > len(block) {
+		return true
+	}
+	_, v, _ := strings.Cut(block[at-1], ":")
+	v = strings.TrimSpace(StripComment(v))
+	if v == "" {
+		return true
+	}
+	end, opens := map[byte]string{'[': "]", '{': "}", '"': `"`, '\'': "'"}[v[0]]
+	return !opens || (len(v) > 1 && strings.HasSuffix(v, end))
+}
+
 // Field is a frontmatter key's value and its 1-based source line.
 type Field struct {
 	Value string

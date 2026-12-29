@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -35,20 +36,22 @@ const (
 // The bounds of the judgement's reads. A read past its bound is no answer,
 // and no answer is unmerged.
 const (
-	// prListLimit is how many pull requests the one forge listing asks for,
-	// newest first.
+	// prListLimit is how many pull requests of any state the forge is asked
+	// for, newest first: the proof that one merged.
 	prListLimit = 500
+	// openPRLimit is how many open pull requests the forge is asked for. A
+	// listing that holds this many is not whole, and shows no branch free of
+	// one.
+	openPRLimit = 1000
 	// reflogCap bounds a branch's reflog, an object name and a subject a
 	// line.
 	reflogCap = 1 << 20
-	// cherryCap bounds `git cherry`, one object name a line.
-	cherryCap = 1 << 20
-	// diffCap bounds a branch's whole diff and its patch id's input.
+	// diffCap bounds a branch's whole diff.
 	diffCap = 16 << 20
-	// logCap bounds the default branch's patches since the merge base.
+	// logCap bounds one read of commits' patches.
 	logCap = 32 << 20
-	// mergeBaseCap bounds the merge base's object name.
-	mergeBaseCap = 4096
+	// objectNameCap bounds one object's name.
+	objectNameCap = 4096
 )
 
 // judgement is one branch's merged judgement and how it was reached.
@@ -67,60 +70,108 @@ type pullRequest struct {
 	State             string `json:"state"`
 }
 
-// askForge asks the forge, once, for the repository's pull requests, by head
-// branch. A forge that does not answer is nil and a note saying so.
-func askForge(forge GH, dir string) (map[string][]pullRequest, string) {
-	if forge == nil {
-		return nil, "no forge answered (none was asked); merged is judged from git alone"
-	}
-	out, err := forge(dir, "pr", "list", "--state=all", fmt.Sprintf("--limit=%d", prListLimit),
-		"--json=headRefName,headRefOid,baseRefName,isCrossRepository,state")
-	if err != nil {
-		return nil, "no forge answered (" + termsafe.Sanitize(fsutil.RedactHome(firstLine(err.Error()))) + "); merged is judged from git alone"
-	}
-	var prs []pullRequest
-	if json.Unmarshal([]byte(out), &prs) != nil {
-		return nil, "no forge answered (its listing of pull requests does not parse); merged is judged from git alone"
-	}
-	by := map[string][]pullRequest{}
-	for _, pr := range prs {
-		by[pr.HeadRefName] = append(by[pr.HeadRefName], pr)
-	}
-	return by, ""
+// openPulls is what the forge said is open: the head branches of the open pull
+// requests, and unread when it was asked and its answer shows no branch free of
+// one.
+type openPulls struct {
+	heads  map[string]bool
+	unread bool
 }
 
-// openFrom reports whether the forge listed an open pull request from wt's
-// branch. A pull request from a fork's branch of the same name counts too:
-// this errs towards an active worktree, which is kept.
-func openFrom(prs map[string][]pullRequest, wt gitutil.Worktree) bool {
-	branch, ok := strings.CutPrefix(wt.Branch, "refs/heads/")
-	if !ok {
-		return false
+// askForge reads the forge's pull requests once for a run, in two calls. The
+// first takes the newest pull requests in every state and groups them by head
+// branch; a merge is found there. The second takes only the open ones
+// (iss-2612230020203792), since an open one older than all that the first call
+// returns would otherwise seem not to exist. The second is made even if the
+// first fails, and its answer counts. If neither call gives any output, no
+// listings are returned and the note says that no forge answered. Short of
+// that, a first listing that cannot be read means the forge proves no merge,
+// and an open listing that fails, cannot be parsed or is full to its limit
+// means no branch can be called free of an open pull request. The note says
+// which of the two it was.
+func askForge(forge GH, dir string) (map[string][]pullRequest, openPulls, string) {
+	noForge := func(why string) (map[string][]pullRequest, openPulls, string) {
+		return nil, openPulls{}, "no forge answered (" + why + "); merged is judged from git alone, and open pull requests were not read"
 	}
-	for _, pr := range prs[branch] {
-		if pr.State == "OPEN" {
-			return true
+	if forge == nil {
+		return noForge("none was asked")
+	}
+	// answered is whether the forge gave any output, whether or not it parses.
+	list := func(state string, limit int, fields string) (prs []pullRequest, why string, answered bool) {
+		out, err := forge(dir, "pr", "list", "--state="+state, fmt.Sprintf("--limit=%d", limit), "--json="+fields)
+		if err != nil {
+			return nil, termsafe.Sanitize(fsutil.RedactHome(firstLine(err.Error()))), false
+		}
+		if json.Unmarshal([]byte(out), &prs) != nil {
+			return nil, "its listing of pull requests does not parse", true
+		}
+		return prs, "", true
+	}
+	prs, why, answered := list("all", prListLimit, "headRefName,headRefOid,baseRefName,isCrossRepository,state")
+	open, openWhy, openAnswered := list("open", openPRLimit, "headRefName,state")
+	if openWhy == "" && len(open) >= openPRLimit {
+		openWhy = fmt.Sprintf("the forge listed %d, its limit, so more may be open", len(open))
+	}
+	if why != "" && openWhy != "" && !answered && !openAnswered {
+		return noForge(why)
+	}
+	var notes []string
+	var by map[string][]pullRequest
+	if why != "" {
+		notes = append(notes, "the forge's listing of pull requests of every state could not be read ("+why+"), so merged is judged from git alone")
+	} else {
+		by = map[string][]pullRequest{}
+		for _, pr := range prs {
+			by[pr.HeadRefName] = append(by[pr.HeadRefName], pr)
 		}
 	}
-	return false
+	pulls := openPulls{heads: map[string]bool{}}
+	if openWhy != "" {
+		pulls = openPulls{unread: true}
+		notes = append(notes, "open pull requests could not be read ("+openWhy+"), so no worktree is judged quiet")
+	} else {
+		for _, pr := range open {
+			if pr.State == "OPEN" {
+				pulls.heads[pr.HeadRefName] = true
+			}
+		}
+	}
+	return by, pulls, strings.Join(notes, "; ")
+}
+
+// from reports whether the forge listed an open pull request from wt's branch.
+// A pull request from a fork's branch of the same name counts too: this errs
+// towards an active worktree, which is kept.
+func (o openPulls) from(wt gitutil.Worktree) bool {
+	branch, ok := strings.CutPrefix(wt.Branch, "refs/heads/")
+	return ok && o.heads[branch]
 }
 
 // judge is the merged judgement of wt's branch against the default branch
 // def, read from dir, a checkout of the repository. start is the commit the
 // store recorded the branch starting at when it added the worktree, or "" for
 // none. A detached worktree, a repository with no default branch and a tip git
-// cannot name are unmerged.
-func judge(dir, def string, wt gitutil.Worktree, start string, prs map[string][]pullRequest) judgement {
+// cannot name are unmerged. Its history is read in run.
+func judge(run *Run, dir, def string, wt gitutil.Worktree, start string, prs map[string][]pullRequest) judgement {
 	branch, ok := strings.CutPrefix(wt.Branch, "refs/heads/")
 	if !ok || def == "" {
 		return judgement{}
 	}
-	tip, err := gitutil.Run(dir, "rev-parse", "--verify", "--quiet", wt.Branch+"^{commit}", "--")
-	if err != nil || !gitutil.IsFullSHA(tip) {
+	tip, err := run.readIn(dir, "", objectNameCap, "rev-parse", "--verify", "--quiet", wt.Branch+"^{commit}", "--")
+	if tip = strings.TrimSpace(tip); err != nil || !gitutil.IsFullSHA(tip) {
 		return judgement{}
 	}
-	return judgeTip(dir, def, wt.Branch, branch, tip, start, prs[branch])
+	return judgeTip(run, dir, def, wt.Branch, branch, tip, start, prs[branch])
 }
+
+// Asking is how a caller of Merged asks its question.
+type Asking int
+
+// AncestryKeeps makes ancestry enough: a tip the default branch already holds is
+// merged, even on a branch that never made a commit. The shell guard's delete
+// proof asks this way, because its question is what a delete would lose, and
+// such a branch has nothing to lose.
+const AncestryKeeps Asking = 1
 
 // Merged is the merged judgement for a caller outside the store: whether the
 // commit tip of the branch ref (refs/heads/<b> or refs/remotes/<r>/<b>) is
@@ -130,10 +181,28 @@ func judge(dir, def string, wt gitutil.Worktree, start string, prs map[string][]
 // nil when the forge was not asked; a listing that does not parse counts as
 // none. It is the one judgement the worktree store's reclaim and the shell
 // guard's delete proof share (iss-2610241239492159), erring towards unmerged
-// the same way for both. Every read of history it makes is as stored, so no
-// graft file, refs/replace entry or commit-graph makes a commit look held by
-// def that def's stored history does not hold.
-func Merged(dir, def, ref, tip string, prs []byte) (merged bool, by string) {
+// the same way for both, the proof asking with AncestryKeeps, and why says why
+// a branch is not shown merged. Every read of history it makes is as stored,
+// so no graft file, refs/replace entry or commit-graph makes a commit look
+// held by def that def's stored history does not hold.
+//
+// Each call reads afresh, for a caller that acts on the answer, and has
+// singleTime to do it in, or what is left of ctx's time where that is less; a
+// run that judges many branches asks (*Run).Merged.
+func Merged(ctx context.Context, dir, def, ref, tip string, prs []byte, asking ...Asking) (merged bool, by string, why Unshown) {
+	r, cancel := singleRun(ctx, dir)
+	defer cancel()
+	r.ancestryKeeps = slices.Contains(asking, AncestryKeeps)
+	if merged, by = r.Merged(def, ref, tip, prs); merged {
+		return true, by, 0
+	}
+	return false, "", r.unshown()
+}
+
+// Merged is the package's Merged judged within the run: its time, and the
+// patch ids it has read. A judgement the end of that time cut into, or one
+// asked after it, is not merged.
+func (r *Run) Merged(def, ref, tip string, prs []byte) (merged bool, by string) {
 	if def == "" || !gitutil.IsFullSHA(tip) {
 		return false, ""
 	}
@@ -148,13 +217,19 @@ func Merged(dir, def, ref, tip string, prs []byte) (merged bool, by string) {
 			own = append(own, pr)
 		}
 	}
-	j := judgeTip(dir, def, ref, branch, tip, "", own)
+	j := judgeTip(r, r.dir, def, ref, branch, tip, "", own)
+	if r.over() != nil {
+		return false, ""
+	}
 	return j.merged, j.by
 }
 
 // judgeTip is judge past resolving the tip: ref is the branch's full ref,
-// branch its name, and prs the forge's pull requests from it.
-func judgeTip(dir, def, ref, branch, tip, start string, prs []pullRequest) judgement {
+// branch its name, and prs the forge's pull requests from it. def is a name a
+// fetch can move while it is read, so every read of the default branch is of
+// the one commit it names when the judgement first reads it: two states of it
+// could show merged what neither holds.
+func judgeTip(run *Run, dir, def, ref, branch, tip, start string, prs []pullRequest) judgement {
 	// The forge's answer counts only at the local tip: a branch that gained
 	// commits after its pull request merged has work the merge does not hold.
 	for _, pr := range prs {
@@ -164,21 +239,40 @@ func judgeTip(dir, def, ref, branch, tip, start string, prs []pullRequest) judge
 	}
 	// The default branch, checked out in a worktree of its own, holds every
 	// commit of the default branch and none merged into it.
-	if ref == def || branch == branchName(def) {
+	isDefault := ref == def || branch == branchName(def)
+	if isDefault && !run.ancestryKeeps {
 		return judgement{}
 	}
-	if ok, err := gitutil.IsAncestorAsStored(dir, tip, def); err == nil && ok {
+	at, ok := run.commit(dir, def)
+	if !ok {
+		return judgement{}
+	}
+	if run.isAncestor(dir, tip, at) {
 		// A branch cut and never committed to is an ancestor of its base too,
-		// and so is one fast-forwarded along it since; it is merged only when
-		// it holds a commit of its own.
-		if ownCommit(dir, ref, tip, start) {
+		// and so is one fast-forwarded along it since; the store counts it
+		// merged only when it holds a commit of its own.
+		if run.ancestryKeeps || run.ownCommit(dir, ref, tip, start) {
 			return judgement{true, byAncestry}
 		}
+		// Nothing of tip's is outside def, so neither content test can
+		// find it.
+		return judgement{}
 	}
-	if rebased(dir, def, tip) || squashed(dir, def, tip) {
+	if !isDefault && (run.rebased(at, tip) || run.squashed(at, tip)) {
 		return judgement{true, byContent}
 	}
 	return judgement{}
+}
+
+// commit is the commit the name of stands for, read in dir; a name git answers
+// no commit for is a read with no answer.
+func (r *Run) commit(dir, of string) (string, bool) {
+	out, err := r.readIn(dir, "", objectNameCap, "rev-parse", "--verify", "--quiet", "--end-of-options", of+"^{commit}")
+	if out = strings.TrimSpace(out); err != nil || !gitutil.IsFullSHA(out) {
+		r.partial = true
+		return "", false
+	}
+	return out, true
 }
 
 // branchName is the default branch's name on the forge: ref with its local or
@@ -195,6 +289,23 @@ func branchName(ref string) string {
 	return ref
 }
 
+// isAncestor reports whether ancestor is an ancestor of descendant in history
+// as stored, read in dir; a read that fails or is cut short is no.
+func (r *Run) isAncestor(dir, ancestor, descendant string) bool {
+	_, err := r.readIn(dir, "", objectNameCap, "merge-base", "--is-ancestor", "--end-of-options", ancestor, descendant)
+	r.doubt(err)
+	return err == nil
+}
+
+// notAncestor reports whether git answered that commit is not an ancestor of
+// of, by naming another commit as their merge base; a read that gives no
+// answer is no, too.
+func (r *Run) notAncestor(dir, commit, of string) bool {
+	out, err := r.readIn(dir, "", objectNameCap, "merge-base", "--end-of-options", commit, of)
+	r.doubt(err)
+	return err == nil && strings.TrimSpace(out) != commit
+}
+
 // ownCommit reports whether ref's reflog proves the branch made a commit of
 // its own that its tip still holds: an entry written by a commit, a
 // cherry-pick or a merge that made a merge commit, newer than the entry that
@@ -209,9 +320,10 @@ func branchName(ref string) string {
 // the store recorded the branch starting at, a commit counts only when it is
 // not already in start, which no other branch's history can satisfy; without
 // it, the reflog must still reach the branch's beginning.
-func ownCommit(dir, ref, tip, start string) bool {
-	out, err := gitutil.RunCappedAsStored(dir, reflogCap, "log", "-g", "--format=%H%x00%gs", ref, "--")
+func (r *Run) ownCommit(dir, ref, tip, start string) bool {
+	out, err := r.readIn(dir, "", reflogCap, "log", "-g", "--format=%H%x00%gs", ref, "--")
 	if err != nil {
+		r.partial = true
 		return false
 	}
 	// Newest first. Every command that creates a branch (git branch,
@@ -240,12 +352,12 @@ func ownCommit(dir, ref, tip, start string) bool {
 		return false
 	}
 	for _, sha := range made {
-		if start != "" {
-			if before, err := gitutil.IsAncestorAsStored(dir, sha, start); err != nil || before {
-				continue
-			}
+		// A commit counts only when git says it is not in start: a read
+		// that fails there is a doubt, and the commit does not count.
+		if start != "" && !r.notAncestor(dir, sha, start) {
+			continue
 		}
-		if held, err := gitutil.IsAncestorAsStored(dir, sha, tip); err == nil && held {
+		if r.isAncestor(dir, sha, tip) {
 			return true
 		}
 	}
@@ -264,65 +376,6 @@ func madeACommit(subject string) bool {
 		return strings.Contains(subject, ": Merge made by")
 	}
 	return false
-}
-
-// rebased reports whether every commit tip holds that def does not has an
-// equivalent on def, and there is at least one: `git cherry` marks each.
-func rebased(dir, def, tip string) bool {
-	out, err := gitutil.RunCappedAsStored(dir, cherryCap, "cherry", def, tip)
-	if err != nil || out == "" {
-		return false
-	}
-	for _, line := range strings.Split(out, "\n") {
-		if !strings.HasPrefix(line, "- ") {
-			return false
-		}
-	}
-	return true
-}
-
-// squashed reports whether the branch's whole change since its merge base
-// with def is one commit on def since that base, by stable patch id.
-func squashed(dir, def, tip string) bool {
-	base, err := asStored(dir, "", mergeBaseCap, "merge-base", def, tip)
-	base = strings.TrimSpace(base)
-	if err != nil || !gitutil.IsFullSHA(base) {
-		return false
-	}
-	diff, err := asStored(dir, "", diffCap, "diff", "--no-ext-diff", "--no-textconv", "--no-color", base, tip, "--")
-	if err != nil || len(strings.TrimSpace(diff)) == 0 {
-		return false
-	}
-	want := patchIDs(dir, diff)
-	if len(want) != 1 {
-		return false
-	}
-	log, err := asStored(dir, "", logCap, "log", "-p", "--no-ext-diff", "--no-textconv", "--no-color", "--no-decorate",
-		"--format=commit %H", base+".."+def, "--")
-	if err != nil || log == "" {
-		return false
-	}
-	for _, id := range patchIDs(dir, log) {
-		if id == want[0] {
-			return true
-		}
-	}
-	return false
-}
-
-// patchIDs is `git patch-id --stable` over patch: one id per change in it.
-func patchIDs(dir, patch string) []string {
-	out, err := asStored(dir, patch, diffCap+logCap, "patch-id", "--stable")
-	if err != nil {
-		return nil
-	}
-	var ids []string
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		if id, _, ok := strings.Cut(line, " "); ok && id != "" {
-			ids = append(ids, id)
-		}
-	}
-	return ids
 }
 
 // asStored is one bounded git read of history as stored, its output verbatim.

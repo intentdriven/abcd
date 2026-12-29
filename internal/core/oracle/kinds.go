@@ -237,3 +237,9 @@ type generationReader interface {
 type localProber interface {
 	prober() *openaiapi.Client
 }
+
+// AtGoogle reports whether p is a Vertex block at one of Google's own addresses
+// for Vertex. One at any other address is at a gateway's.
+func (p Provider) AtGoogle() bool {
+	return p.Kind() == KindVertex && vertexai.GoogleHost(p.BaseURL)
+}

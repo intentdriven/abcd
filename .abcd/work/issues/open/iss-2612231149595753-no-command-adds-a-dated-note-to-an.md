@@ -28,3 +28,7 @@ Asked for beside notes: one command that edits part of a remedy and the typed li
 ## Note, 25 December 2026
 
 Asked for with the command: it reads the note from standard input with `-`; a second form renames an issue together with its text, title, slug and file name; and both say when a live reservation holds the issue, since a note on a record that a branch is about to close ends in a closed record with nobody to build it (seen twice on 24 December in one batch, reported). Three rounds of records used a script written by hand for these.
+
+## Note, 25 December 2026, twenty-first round
+
+Seen again the same day: in one morning eight records got a dated sentence and three had statements corrected, each by a small script written for it (reported). A correction of a statement is the edit of a phrase asked for in the fourteenth round, which a command that only appends does not give.

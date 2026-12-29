@@ -1071,22 +1071,126 @@ func ghAbcdBranch(in auditInput, priv bool, b abcdBranch) Finding {
 	return f
 }
 
-// refCovered reports whether a ruleset's ref conditions cover ref.
+// refCovered reports whether a ruleset's ref conditions cover ref. A pattern
+// refPattern cannot read must not claim protection GitHub may not give: as an
+// include it covers nothing, and as an exclude it leaves ref out.
 func refCovered(include, exclude []string, ref string) bool {
-	match := func(pats []string) bool {
+	match := func(pats []string, unreadable bool) bool {
 		for _, p := range pats {
-			if p == "~ALL" || refGlob(p).MatchString(ref) {
+			if p == "~ALL" {
+				return true
+			}
+			re, err := refPattern(p)
+			if err != nil {
+				if unreadable {
+					return true
+				}
+				continue
+			}
+			if re.MatchString(ref) {
 				return true
 			}
 		}
 		return false
 	}
-	return match(include) && !match(exclude)
+	return match(include, false) && !match(exclude, true)
 }
 
-// refGlob compiles a ruleset ref pattern: `**` matches any run of characters,
-// `*` any run but `/`.
-func refGlob(p string) *regexp.Regexp {
+// errRefPattern is a ruleset ref pattern GitHub does not support, one that is
+// malformed, or one longer than maxRefPatternBytes.
+var errRefPattern = errors.New("unsupported ref pattern")
+
+// maxRefPatternBytes bounds a ruleset ref pattern, because one as long as the
+// forge's answer may be (1 MiB) compiles into a program of millions of steps.
+const maxRefPatternBytes = 1024
+
+// refPattern compiles a ruleset ref pattern as GitHub reads it, by Ruby's
+// File.fnmatch with FNM_PATHNAME: `*`, `?` and a character set never match
+// `/`; a whole level `**` before a `/` is zero or more levels; any other `**`
+// is `*`. A backslash is refused wherever it stands, in a character set too,
+// because GitHub does not support it as a quoting character. A regexp matches
+// in linear time, which a pattern from the forge needs.
+func refPattern(p string) (*regexp.Regexp, error) {
+	if len(p) > maxRefPatternBytes || strings.Contains(p, `\`) {
+		return nil, errRefPattern
+	}
+	var b strings.Builder
+	b.WriteString("^")
+	levels := strings.Split(p, "/")
+	for i, level := range levels {
+		last := i == len(levels)-1
+		if level == "**" && !last {
+			b.WriteString("(?:[^/]+/)*")
+			continue
+		}
+		if err := writeRefLevel(&b, level); err != nil {
+			return nil, err
+		}
+		if !last {
+			b.WriteString("/")
+		}
+	}
+	b.WriteString("$")
+	return regexp.Compile(b.String())
+}
+
+// writeRefLevel writes one level of a ruleset ref pattern as a regexp. A brace
+// outside a character set is refused because GitHub does not support
+// FNM_EXTGLOB.
+func writeRefLevel(b *strings.Builder, level string) error {
+	for i := 0; i < len(level); i++ {
+		switch level[i] {
+		case '{':
+			return errRefPattern
+		case '*':
+			b.WriteString("[^/]*")
+		case '?':
+			b.WriteString("[^/]")
+		case '[':
+			end := strings.IndexByte(level[i:], ']')
+			if end < 0 {
+				return errRefPattern
+			}
+			if err := writeRefSet(b, level[i+1:i+end]); err != nil {
+				return err
+			}
+			i += end
+		default:
+			b.WriteString(regexp.QuoteMeta(level[i : i+1]))
+		}
+	}
+	return nil
+}
+
+// writeRefSet writes what stands between a character set's brackets as a
+// regexp class, leaving `/` out of a range that spans it. GitHub does not
+// support a complemented set, which Ruby spells with `^` or `!`.
+func writeRefSet(b *strings.Builder, set string) error {
+	if set == "" || set[0] == '^' || set[0] == '!' {
+		return errRefPattern
+	}
+	b.WriteString("[")
+	chars := []rune(set)
+	for i := 0; i < len(chars); i++ {
+		lo, hi := chars[i], chars[i]
+		if i+2 < len(chars) && chars[i+1] == '-' {
+			hi = chars[i+2]
+			i += 2
+		}
+		if lo < '/' && '/' < hi {
+			fmt.Fprintf(b, `\x{%x}-.0-\x{%x}`, lo, hi)
+			continue
+		}
+		fmt.Fprintf(b, `\x{%x}-\x{%x}`, lo, hi)
+	}
+	b.WriteString("]")
+	return nil
+}
+
+// codeownersGlob compiles a CODEOWNERS pattern: `**` matches any run of
+// characters, `*` any run but `/`, and `?` any one character. It fails on a
+// pattern that is not valid UTF-8.
+func codeownersGlob(p string) (*regexp.Regexp, error) {
 	var b strings.Builder
 	b.WriteString("^")
 	for i := 0; i < len(p); i++ {
@@ -1103,7 +1207,7 @@ func refGlob(p string) *regexp.Regexp {
 		}
 	}
 	b.WriteString("$")
-	return regexp.MustCompile(b.String())
+	return regexp.Compile(b.String())
 }
 
 // codeownersLocations are where GitHub looks for CODEOWNERS, in its order.
@@ -1184,6 +1288,7 @@ func codeownersCovers(text, path string) bool {
 }
 
 // codeownersMatch matches one CODEOWNERS pattern against a repo-relative path.
+// A pattern that does not compile matches nothing.
 func codeownersMatch(pattern, path string) bool {
 	anchored := strings.HasPrefix(pattern, "/")
 	pat := strings.TrimPrefix(pattern, "/")
@@ -1195,7 +1300,10 @@ func codeownersMatch(pattern, path string) bool {
 	if pat == "" {
 		return true
 	}
-	re := refGlob(pat)
+	re, err := codeownersGlob(pat)
+	if err != nil {
+		return false
+	}
 	segs := strings.Split(path, "/")
 	// A pattern matches the path itself or any directory above it, so a
 	// directory pattern covers what it holds.

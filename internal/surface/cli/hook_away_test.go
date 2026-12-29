@@ -66,12 +66,18 @@ func setAway(t *testing.T, args ...string) {
 // assertAwayBlock checks the away block's load-bearing sentences.
 func assertAwayBlock(t *testing.T, where, text string) {
 	t.Helper()
+	// Off auto the embargo approval is the person's to give; on auto the route
+	// has the session pass it (dcn-2612251306097571).
+	approval := "--approve"
+	if strings.Contains(text, "auto grants landing your own finished work") {
+		approval = "passing the digest yourself"
+	}
 	for _, want := range []string{
 		"## AWAY",
 		"grants no rights",
 		"abcd decide",
 		"abcd mode queue",
-		"--approve",
+		approval,
 		"embargo triage verdict",
 		"drain's hand-back",
 		"release sign-off",

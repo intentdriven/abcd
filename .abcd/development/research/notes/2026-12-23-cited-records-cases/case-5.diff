@@ -1,0 +1,199 @@
+diff --git a/internal/core/update/catalogue.go b/internal/core/update/catalogue.go
+index ccaf1a0..38d6c51 100644
+--- a/internal/core/update/catalogue.go
++++ b/internal/core/update/catalogue.go
+@@ -56,24 +56,32 @@ func (h *Hold) SetRemedy(next, done string, takesTag bool) {
+ 		parts = append(parts, done)
+ 	}
+ 	if h.Shape == HoldCatalogueBehind {
+ 		parts = append(parts, "the catalogue is repointed on its own pull request after a release publishes")
+ 	}
+ 	parts = append(parts, h.Wait+", "+next)
+ 	if h.Shape == HoldCatalogueUnreadable && takesTag {
+ 		parts = append(parts, "a release older than the one installed reads no catalogue, so to go back meanwhile, name it, as in `abcd update <tag>`")
+ 	}
+ 	h.Remedy = strings.Join(parts, "; ")
+ }
+ 
++// Waivable reports whether a person may install past h with --skip-catalogue:
++// only where the catalogue could not be read, as on a network that blocks its
++// host. A catalogue that was read and names another release, or another
++// digest, says the release is not ready, and no flag passes that.
++func (h *Hold) Waivable() bool {
++	return h != nil && h.Shape == HoldCatalogueUnreadable
++}
++
+ // The three shapes of a hold.
+ const (
+ 	// HoldCatalogueBehind: the entry names another release's archive.
+ 	HoldCatalogueBehind = "catalogue-behind"
+ 	// HoldCatalogueMismatch: the entry names the release's archive with a
+ 	// digest the release's checksums.txt does not publish for it.
+ 	HoldCatalogueMismatch = "catalogue-mismatch"
+ 	// HoldCatalogueUnreadable: the catalogue, or the checksums its digest is
+ 	// compared with, could not be read, or the release publishes no digest
+ 	// for its archive, so nothing proves the catalogue names the release. The check fails closed.
+ 	HoldCatalogueUnreadable = "catalogue-unreadable"
+ )
+diff --git a/internal/core/update/catalogue_test.go b/internal/core/update/catalogue_test.go
+index e6ad1fc..8404dbd 100644
+--- a/internal/core/update/catalogue_test.go
++++ b/internal/core/update/catalogue_test.go
+@@ -193,12 +193,31 @@ func TestHoldRemedyNamesTheWayOn(t *testing.T) {
+ 	unread.SetRemedy("run `abcd update`", "", true)
+ 	if !strings.Contains(unread.Remedy, "once the catalogue can be read, run `abcd update`") ||
+ 		!strings.Contains(unread.Remedy, "`abcd update <tag>`") {
+ 		t.Errorf("unreadable remedy = %q, want the wait and the way back", unread.Remedy)
+ 	}
+ 	// An install shape abcd update refuses (a plugin root, a Homebrew
+ 	// install) is not told to name a tag to it.
+ 	unread.SetRemedy("take a plugin update in the host", "", false)
+ 	if strings.Contains(unread.Remedy, "abcd update <tag>") || !strings.Contains(unread.Remedy, "once the catalogue can be read, take a plugin update in the host") {
+ 		t.Errorf("unreadable remedy for a shape update refuses = %q", unread.Remedy)
+ 	}
+ }
++
++// TestOnlyAnUnreadableCatalogueIsWaivable: --skip-catalogue passes a catalogue
++// that could not be read, and no hold that rests on one that was.
++func TestOnlyAnUnreadableCatalogueIsWaivable(t *testing.T) {
++	for shape, want := range map[string]bool{
++		HoldCatalogueUnreadable: true,
++		HoldCatalogueBehind:     false,
++		HoldCatalogueMismatch:   false,
++	} {
++		h := &Hold{Shape: shape, Wait: "once x"}
++		if got := h.Waivable(); got != want {
++			t.Errorf("%s waivable = %v, want %v", shape, got, want)
++		}
++	}
++	var none *Hold
++	if none.Waivable() {
++		t.Error("no hold is waivable")
++	}
++}
+diff --git a/internal/surface/cli/update.go b/internal/surface/cli/update.go
+index 7275087..7b13583 100644
+--- a/internal/surface/cli/update.go
++++ b/internal/surface/cli/update.go
+@@ -87,25 +87,25 @@ var ahoyDownloadRelease ahoy.DownloadRelease = func(tag string) (ahoy.Downloaded
+ 
+ // updater is what the verb asks of the release client: resolve a tag, compare
+ // the installed binary with it, then apply it. An interface so a test drives
+ // the swap path with no network, the way version.go's newReleaseFetcher hands
+ // back a vintage.ReleaseFetcher.
+ type updater interface {
+ 	ResolveTag(requested string) (string, error)
+ 	Check(target, tag string) (update.Report, bool, error)
+ 	Apply(target, tag string, progress io.Writer) (update.Report, error)
+ }
+ 
+ func newUpdateCommand(asJSON *bool) *cobra.Command {
+-	var yes, check, verbose bool
++	var yes, check, verbose, skipCatalogue bool
+ 	cmd := &cobra.Command{
+ 		Use: "update [tag]",
+ 		Long: "Fetches the named release (or resolves the latest, naming it before acting),\n" +
+ 			"verifies the platform binary against the same release's checksums.txt and\n" +
+ 			"against the SLSA build provenance the release workflow signed for it\n" +
+ 			"(fetched from GitHub's attestations API and checked against the Sigstore\n" +
+ 			"trusted root, pinned to intentdriven/abcd's release.yml on main and to\n" +
+ 			"the commit the release tag names), and swaps the\n" +
+ 			"PATH-installed copy atomically. A binary whose provenance cannot be\n" +
+ 			"verified, offline included, is refused with the way to install it by hand;\n" +
+ 			"nothing is swapped unverified. The verb is the only ask, but for a drive whose\n" +
+ 			"yes named the check (abcd drain --drive): abcd otherwise never checks for or\n" +
+@@ -117,25 +117,29 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
+ 			"the binary running the command, an install " + abcdhome.Display("path-entry") + " records, or\n" +
+ 			"a digest a published release still names. Anything else is refused with a\n" +
+ 			"remedy that reinstalls over it — never one that deletes it.\n\n" +
+ 			"The release it installs or verifies is recorded as this machine's newest\n" +
+ 			"(" + abcdhome.Display("release-mark") + "). A bare update whose latest release is older\n" +
+ 			"than that is refused, since the newer one may have been withdrawn; naming\n" +
+ 			"the older tag installs it and records it, which is the one way back.\n\n" +
+ 			"A release is offered only once every host plugin catalogue abcd publishes\n" +
+ 			"to, read from the release repository's default branch, names its plugin\n" +
+ 			"archive and checksum; until then the run is held: it installs nothing,\n" +
+ 			"says what it waits on, and exits 0. --check reports the same hold. A\n" +
+ 			"named release older than the one installed, the way back, reads no\n" +
+-			"catalogue for the binary's swap and is never held.\n\n" +
++			"catalogue for the binary's swap and is never held. Where the catalogue\n" +
++			"cannot be read at all, as behind a proxy that blocks its host,\n" +
++			"--skip-catalogue installs the release without it; the checksum and\n" +
++			"provenance checks are made as always, and a catalogue that was read and\n" +
++			"does not name the release still holds it.\n\n" +
+ 			"With --check it only asks: it fetches the latest release's tag once, says\n" +
+ 			"whether this binary is behind and which command takes the update for this\n" +
+ 			"install's shape, and swaps nothing.\n\n" +
+ 			"A binary already at the release is reported up to date with no question;\n" +
+ 			"at a terminal a bare update asks only when a swap would happen, naming\n" +
+ 			"both versions. The plain receipt is one line and a grey line beneath;\n" +
+ 			"--verbose adds the path, origin, digest and provenance signer, which\n" +
+ 			"--json always carries.\n\n" +
+ 			"With the binary at the release, each plugin copy the host recorded at an\n" +
+ 			"older release is levelled by the host's own plugin update command for\n" +
+ 			"that copy's scope, as the host's help shows it, run only on the person's\n" +
+ 			"yes (asked at a terminal, or --yes), with the terminal attached and no yes\n" +
+@@ -233,25 +237,34 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
+ 			// reads no catalogue (dcn-2612131251364772), and the host's plugin
+ 			// update cannot take a copy to it, since it installs only the
+ 			// release the catalogue names, so no host step is planned
+ 			// (dcn-2612131417099703).
+ 			back := requested != "" && rep.OldVersion != "" && ahoy.ReleaseOlder(tag, rep.OldVersion)
+ 			if !settled {
+ 				// A release is offered only once every host plugin catalogue
+ 				// abcd publishes to names it, a named one too: until then the
+ 				// host's plugin update installs the previous release, and the
+ 				// binary and the plugin would part. Held installs nothing and
+ 				// exits 0, as an up-to-date run does (iss-2612131157019899).
+ 				if !back {
+-					if h := holdFor(tag, requested != "", tgt, "nothing was installed"); h != nil {
++					h := holdFor(tag, requested != "", tgt, "nothing was installed")
++					if skipCatalogue && h.Waivable() {
++						fmt.Fprintf(cmd.ErrOrStderr(), "note: %s; installing %s without it (--skip-catalogue)\n",
++							wholeField(wf, h.Summary), wholeField(wf, tag))
++						h = nil
++					}
++					if h != nil {
++						if h.Waivable() {
++							h.Remedy += "; to install it now without the catalogue, run `abcd update " + tag + " --skip-catalogue`"
++						}
+ 						rep.Action, rep.Hold = update.ActionHeld, h
+ 						res.Report = rep
+ 						renderUpdateResult(cmd.OutOrStdout(), *asJSON, res)
+ 						return nil
+ 					}
+ 				}
+ 				// Name both versions before acting. On a TTY the bare form
+ 				// asks; an explicit tag was already the user's own naming.
+ 				if requested == "" && !yes && isTTY(os.Stdin) && isTTY(os.Stderr) {
+ 					res.head.done()
+ 					errw := cmd.ErrOrStderr()
+ 					st := updateStyleFor(errw)
+@@ -310,25 +323,27 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
+ 						return holdFor(tag, false, tgt, "no plugin copy was levelled")
+ 					}
+ 				}
+ 				res.Copies = levelForUpdate(cmd, in, tag, yes, *asJSON, res.head, hold, back)
+ 			}
+ 			renderUpdateResult(cmd.OutOrStdout(), *asJSON, res)
+ 			return nil
+ 		},
+ 	}
+ 	cmd.Flags().BoolVar(&yes, "yes", false, "skip the TTY confirmations: the swap to a freshly resolved tag, and levelling each plugin copy with the host's own update command")
+ 	cmd.Flags().BoolVar(&verbose, "verbose", false, "add the path, origin, digest and provenance signer to the plain receipt (--json always carries them)")
+ 	cmd.Flags().BoolVar(&check, "check", false, "fetch the latest release once and compare it with this binary, swapping nothing (it reaches the network only when invoked; abcd never fetches implicitly — adr-38); names its source and the command that takes the update")
++	cmd.Flags().BoolVar(&skipCatalogue, "skip-catalogue", false, "install the release when its plugin catalogue cannot be read; a catalogue that was read and does not name the release still holds it")
+ 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
++	cmd.MarkFlagsMutuallyExclusive("check", "skip-catalogue")
+ 	cmd.AddCommand(newUpdateNewsCommand(asJSON))
+ 	return cmd
+ }
+ 
+ // updateArgs takes at most one positional, a release tag. With news, update
+ // is a parent, so a lowercase word that is not a release tag (every release
+ // tag starts with v and a digit) is a mistyped sub-verb: refused as an unknown
+ // command, a usage error, before the dispatch and before the updater exists,
+ // rather than fetched as a release of that name. The refusal keeps cobra's
+ // unknown-command shape, so a stale binary is named (staleusage.go).
+ func updateArgs(cmd *cobra.Command, args []string) error {
+ 	if err := cobra.MaximumNArgs(1)(cmd, args); err != nil {

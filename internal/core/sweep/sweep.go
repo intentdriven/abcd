@@ -110,12 +110,26 @@ type Options struct {
 	// no row to a dry run.
 	shown map[string]string
 
+	// run is one store.Run shared by the merged judgements of every half, so that
+	// they spend one time limit and read the default branch's patch ids once. The
+	// check made just before a delete does not use it, and reads everything again.
+	run *store.Run
+
 	// forgeChecked says Forge was pinned to origin's repository already
 	// (pinnedForge), forgeKey is that repository's key, and forgeUnmatched
 	// is why it could not be, when Forge was given and now is nil.
 	forgeChecked   bool
 	forgeKey       string
 	forgeUnmatched string
+}
+
+// judgedIn is o with the run its merged judgements are made in, one for
+// every half of a sweep, ending with ctx.
+func (o Options) judgedIn(ctx context.Context, repoRoot string) Options {
+	if o.run == nil {
+		o.run = store.NewRun(ctx, repoRoot)
+	}
+	return o
 }
 
 // runDry judges every worktree of the repository at repoRoot and every entry
@@ -155,7 +169,8 @@ func judgeRepo(ctx context.Context, repoRoot string, o Options, retain bool) (Re
 		o.ignored = store.IgnoredForRemoval
 	}
 	o = o.pinnedForge(ctx, repoRoot)
-	listing, err := store.List(repoRoot, store.ListOptions{Forge: o.Forge})
+	o = o.judgedIn(ctx, repoRoot)
+	listing, err := store.List(repoRoot, store.ListOptions{Forge: o.Forge, Run: o.run})
 	if err != nil {
 		return fail(err)
 	}
@@ -184,7 +199,7 @@ func judgeRepo(ctx context.Context, repoRoot string, o Options, retain bool) (Re
 	j.cwd = fsutil.RealExistingPath(o.Cwd)
 	if o.forgeUnmatched != "" {
 		// The store asked no forge, and would say none was given.
-		listing.ForgeNote = clean(o.forgeUnmatched + "; merged is judged from git alone")
+		listing.ForgeNote = clean(o.forgeUnmatched + "; merged is judged from git alone, and open pull requests were not read")
 	}
 	res := Result{
 		Lane:                    listing.Lane,
@@ -201,10 +216,21 @@ func judgeRepo(ctx context.Context, repoRoot string, o Options, retain bool) (Re
 		if row.Action == ActionRemove {
 			row = withIgnored(row, r.Abs, o.ignored, o.keepIgnored)
 		}
+		// Still about to go: it is read for work no status lists, so the dry
+		// run says what apply's own read at the removal would
+		// (store.HoldsUnseen).
+		if row.Action == ActionRemove {
+			row = keptForUnseen(ctx, row, r.Abs)
+		}
 		if row.Action == ActionSavePatch {
 			if s, ok := sv.plan(r, &row); ok {
 				pl.salvages[i] = s
 			}
+		}
+		// A run whose context ended stops judging, as the branch halves do: a
+		// row judged as it ended could rest on a read that was cut off.
+		if err := ctx.Err(); err != nil {
+			return fail(fmt.Errorf("the run was stopped while judging the worktrees: %w", err))
 		}
 		res.Rows = append(res.Rows, row)
 	}
@@ -239,6 +265,32 @@ func withIgnored(row Row, abs string, list func(string) (store.IgnoredState, err
 	going := ignoredGoing(*st)
 	row.Reason = clean(row.Reason + "; " + going)
 	row.Evidence = append(row.Evidence, Evidence{Kind: KindIgnored, Strength: strength, Detail: clean(going)})
+	return row
+}
+
+// holdsUnseen is the store's read of a worktree for work no status lists; a
+// test stands in for one that fails, or that outlasts the run.
+var holdsUnseen = store.HoldsUnseen
+
+// keptForUnseen is row, a worktree judged spent, kept when it holds work no
+// status lists, or when that could not be read. A read cut off because the
+// run itself ended holds nothing: the row is left as it was, for the caller
+// to report the run as stopped.
+func keptForUnseen(ctx context.Context, row Row, abs string) Row {
+	read, cancel := context.WithTimeout(ctx, gitReadTimeout)
+	defer cancel()
+	hold, held := holdsUnseen(read, abs)
+	if !held || ctx.Err() != nil {
+		return row
+	}
+	row.Action = ActionKeep
+	row.Unseen = clean(hold.Short)
+	row.Reason = clean(hold.Reason())
+	strength := Proven
+	if hold.Unread {
+		strength = Hint
+	}
+	row.Evidence = append(row.Evidence, Evidence{Kind: KindState, Strength: strength, Detail: clean(hold.Failed)})
 	return row
 }
 
@@ -448,6 +500,7 @@ func runHalves(ctx context.Context, repoRoot string, o Options, apply, automatic
 	// One pin serves every half: origin's repository is asked of the forge
 	// once a run.
 	o = o.pinnedForge(ctx, repoRoot)
+	o = o.judgedIn(ctx, repoRoot)
 	halves := []struct {
 		name string
 		run  func() (Result, error)
@@ -458,7 +511,7 @@ func runHalves(ctx context.Context, repoRoot string, o Options, apply, automatic
 			}
 			return runDry(ctx, repoRoot, o)
 		}},
-		{"local branches", func() (Result, error) { return sweepBranches(ctx, repoRoot, apply, o.ours, o.shown) }},
+		{"local branches", func() (Result, error) { return sweepBranches(ctx, repoRoot, o.run, apply, o.ours, o.shown) }},
 		{"origin's branches", func() (Result, error) { return sweepRemote(ctx, repoRoot, o, apply) }},
 		{"reservations", func() (Result, error) { return sweepReservations(ctx, repoRoot, o, apply) }},
 		{"inbox", func() (Result, error) { return sweepInbox(ctx, repoRoot, o, apply) }},

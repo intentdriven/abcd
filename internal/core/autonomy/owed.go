@@ -122,6 +122,13 @@ type Owed struct {
 	// Notes say what was not read and how the set was judged instead, such
 	// as pull requests not read when the forge listing failed.
 	Notes []string `json:"notes,omitempty"`
+	// Unread are those of Notes that say a source of owed work was not read,
+	// so that more may be owed than Items counts.
+	Unread []string `json:"unread,omitempty"`
+	// NotOwed are those of Notes that name work which was read and judged not
+	// this session's. The texts that name what was not read give them too, as
+	// they are.
+	NotOwed []string `json:"not_owed,omitempty"`
 	// NextRenewal is the earliest renewal due among the live reservations
 	// under this copy's key, due or not yet; zero when there is none. The
 	// stop verdict's deadline is it less lease.Skew, when that is sooner than

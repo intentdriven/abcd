@@ -2,7 +2,6 @@ package autonomy
 
 import (
 	"strings"
-	"time"
 )
 
 // findings_hold.go — the findings list's hold joined with the stop verdict
@@ -54,19 +53,12 @@ func JudgeFindings(v Verdict, h FindingsHold, in StopInput, st SessionState, awa
 		return v
 	}
 	if away && v.Save {
-		blocks := 1
-		if in.StopHookActive {
-			blocks = st.Blocks + 1
-		}
-		limit := in.Cap
-		if limit <= 0 {
-			limit = DefaultBlockCap
-		}
-		if blocks > limit {
+		held, ok := heldAfterAll(v, in, st)
+		if !ok {
 			v.SystemMessage = joinLine(v.SystemMessage, h.Line)
 			return v
 		}
-		v.State.State, v.State.NextLook, v.State.Blocks = StateWorking, time.Time{}, blocks
+		v = held
 	}
 	// A held stop is no stop: the session goes on, so the stop the allow
 	// would have recorded is not.

@@ -42,7 +42,7 @@
     },
     {
       "path": "abcd checklist add",
-      "sentence": "Add one item to the checklist under a new stable id: Writes checklist.json and its last-good copy; refuses a schema violation or a secret, naming the field.",
+      "sentence": "Add an item under a new stable id: Writes the list, its last-good copy and checklist.dropped-heads.json; refuses a schema violation or a secret.",
       "usage": "abcd checklist add \"<title>\" [flags]",
       "flags": [
         {
@@ -87,7 +87,7 @@
     },
     {
       "path": "abcd checklist set",
-      "sentence": "Change one checklist item's state or owner refs by its id: Writes checklist.json and its last-good copy; refuses an unknown id, state or ref.",
+      "sentence": "Change an item's state or owner refs by its id: Writes the list, its last-good copy and checklist.dropped-heads.json; refuses an unknown id, state or ref.",
       "usage": "abcd checklist set <id> [--state <state>] [--owner-ref <ref>]... [--clear-owner-refs] [flags]",
       "flags": [
         {

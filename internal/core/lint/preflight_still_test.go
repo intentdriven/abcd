@@ -24,7 +24,7 @@ func TestPreflightGivesUpOnAChangedCheckout(t *testing.T) {
 		t.Error("make preflight does not export the state it began at to the stages' make")
 	}
 	recipe, ok := makeRecipe(makefile, "preflight")
-	if !ok || !strings.Contains(recipe, loadGateCall+" --timeout 12h --preflight-state='$(PREFLIGHT_BEGAN)' -- ") {
+	if !ok || !strings.Contains(recipe, loadGateCall+" --timeout 12h --preflight-state='$(PREFLIGHT_BEGAN)'$(if $(UNPROTECTED), --unprotected) --before-the-wall=preflight-wall-tests -- ") {
 		t.Errorf("preflight's first gate is not passed the state it began at:\n%s", recipe)
 	}
 	stages, ok := makeRecipe(makefile, preflightStages)

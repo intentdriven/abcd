@@ -94,6 +94,12 @@ type Intent struct {
 	// from; a later one was linked beside it. Parsed leniently: absent on every
 	// record that graduated from nothing.
 	RelatedIssues []string `json:"related_issues,omitempty"`
+	// ReportedIn is the reported_in list: the address of each outside report.
+	ReportedIn []string `json:"reported_in,omitempty"`
+	// ReportedInMalformed is the address rule a `reported_in` fails, never the
+	// value: the record loads with ReportedIn empty, and the verbs that act on
+	// it refuse (dcn-2612251330480581).
+	ReportedInMalformed string `json:"reported_in_malformed,omitempty"`
 	// Held is the reason the record is held — the value `abcd intent hold`
 	// wrote — and empty when it is not. HeldMalformed reports a `held:` key
 	// present in a shape no verb writes (blank, null, a list, a map, a block

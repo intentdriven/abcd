@@ -17,7 +17,7 @@ production_mode: hand-written
 
 ## Press Release
 
-> **The autonomous run gets a refreshed terminal interface, and a headless mode a native app can connect to.** While a drive runs at a terminal it draws a board of its runs: the runs in hand first, then those that ended in the last hour, with a key line under them that names the keys that work. `q`, or Ctrl-C once, asks before it stops anything: after the run in hand, now, or not at all, and it says what each answer means for the issue being worked. `y` lists what is waiting for the person, grouped by kind, each kind with its count and the one command that shows it, and Enter opens a run's detail. The look, standard, high contrast or plain, is chosen when the drive starts. The same run can be started with no terminal interface at all, in a headless mode that reports the same state and takes the same stops, so that a native macOS app can later connect to the command line. A full view of a drive's history, with search, filter and copy, side-by-side panes, a window of every key, a key to change the look and the terminal's own features (notifications, progress, the window's title, links) are asked for separately, on top of the board, in the draft itd-2612111629101711.
+> **The autonomous run gets a refreshed terminal interface, and a headless mode another program can drive.** While a drive runs at a terminal it draws a board of its runs: the runs in hand first, then those that ended in the last hour, with a key line under them that names the keys that work. `q`, or Ctrl-C once, asks before it stops anything: after the run in hand, now, or not at all, and it says what each answer means for the issue being worked. `y` lists what is waiting for the person, grouped by kind, each kind with its count and the one command that shows it, and Enter opens a run's detail. The look, standard, high contrast or plain, is chosen when the drive starts. The same run can be started with no terminal interface at all, in a headless mode that reports the same state and takes the same stops for the program that started it. A full view of a drive's history, with search, filter and copy, side-by-side panes, a window of every key, a key to change the look and the terminal's own features (notifications, progress, the window's title, links) are asked for separately, on top of the board, in the draft itd-2612111629101711.
 
 > Iris, a product thinker (they/them), wants a drive to finish the issue it is on and then stop, without learning a command for it: they press q, the drive asks, and they press a.
 
@@ -64,7 +64,7 @@ What is the person's, opened with `y`. It acts on nothing; Enter opens the newes
   ⏎ open one  ⎋ back
 ```
 
-A headless run, as the app that started it reads it, one JSON value a line (two of the messages, shortened; the id is an invented sample and names no record):
+A headless run, as the program that started it reads it, one JSON value a line (two of the messages, shortened; the id is an invented sample and names no record):
 
 ```text
 {"type":"state","state":{"word":"working","since":"…","stop_after":null},"lanes":{…},"lane":{…}}
@@ -88,30 +88,30 @@ lab-261121165511-eb3da77 found two things this record had wrong or open. It said
 ### Who it is for
 
 - The product thinker (Iris), who starts a drive, looks in on it and sometimes wants it to finish what it is doing and stop.
-- The technical facilitator (Nia), who watches the drive in a narrow pane, comes back to it after an hour, and who would build or use an app that shows the same state.
+- The technical facilitator (Nia), who watches the drive in a narrow pane, comes back to it after an hour, and who would build or use a program that shows the same state.
 
 ### What a person does
 
 - Presses `q` and answers the question, to stop the drive after the issue in hand or now.
 - Presses `y` to see what is waiting for them, moves with the arrows, opens a run with Enter and goes back with Esc.
 - Starts the drive with `--accessible` to choose its look.
-- Starts the run headless when an app, and not a terminal, is to show it.
+- Starts the run headless when a program, and not a terminal, is to show it.
 
 ### What a person sees
 
 - A board of the runs in hand and those that ended in the last hour, a key line that names the keys that work where they are, and a question before any stop.
 - What is theirs, grouped by kind, and one run's detail, each one key away.
-- In an app connected to a headless run: the same state, the same lanes, the same events and the same stops.
+- In a program that started a headless run: the same state, the same lanes, the same events and the same stops.
 
 ### What a person never has to know
 
 - A command or a signal for stopping after the issue in hand.
 - An Emacs or a vi key: the arrows, Enter, Esc and the letters on the key line are enough.
-- Which process the app talks to, or how.
+- Which process that program talks to, or how.
 
 ## Mechanism
 
-We expect a person to stop a drive after its lane without a lane left to take up, because the stop is asked about on the screen, its two forms are one key apart, and a stray key changes nothing until the question is answered. Shown wrong if people still interrupt the drive twice when they mean to stop it after the lane, which the run's record of how each stop was set can count. We expect a person who returns to a drive to learn what happened without the log, because the board shows what landed and ended in the last hour and counts what is theirs. Shown wrong if they still open the log first. We expect one headless interface to serve both the terminal and an app, because both then read state the loop hands out as typed values and neither reads it back out of sentences. Shown wrong if the terminal interface needs something the headless interface cannot carry.
+We expect a person to stop a drive after its lane without a lane left to take up, because the stop is asked about on the screen, its two forms are one key apart, and a stray key changes nothing until the question is answered. Shown wrong if people still interrupt the drive twice when they mean to stop it after the lane, which the run's record of how each stop was set can count. We expect a person who returns to a drive to learn what happened without the log, because the board shows what landed and ended in the last hour and counts what is theirs. Shown wrong if they still open the log first. We expect one headless interface to serve both the terminal and another program, because both then read state the loop hands out as typed values and neither reads it back out of sentences. Shown wrong if the terminal interface needs something the headless interface cannot carry.
 
 ## Scope Conditions
 
@@ -119,13 +119,13 @@ We expect a person to stop a drive after its lane without a lane left to take up
 - Where input is not a terminal, no key is read and no board or key line is drawn. The drive writes plain lines, and an interrupt or the headless mode carries the stop. <!-- cond: cond-2611251808084851 -->
 - The board of runs (dcn-2612080855587672), the status bar and their words are those of itd-2611141610192096 and itd-2611141610197753. This intent adds the keys, the stop question on the board's key line, the yours view and the headless mode. The two windows and the full-screen view it once added moved to itd-2612111629101711 on 2026-12-11 (decision 15). <!-- cond: cond-2611251808088680 -->
 - A stop after the lane in hand is recorded state a person sets, as every stop is (adr-2611050740453233). Its place among the existing stops is settled by spc-2611251808081374: every other stop still wins. <!-- cond: cond-2611251808083254 -->
-- The native app is not part of this intent. The headless mode is built so that one can connect later, on the same machine and for the same account. <!-- cond: cond-2611251808084304 -->
+- No native app is part of this intent, and abcd records no aim to have one (dcn-2612251401449816). The headless mode serves the program that starts the drive, on the same machine and for the same account. <!-- cond: cond-2611251808084304 -->
 - Ghostty is the first target for the board's keys and its stop question, and iTerm2 and Terminal.app are checked. The window sizes this condition once set, 40 columns and 10 rows for a full-screen view and 90 columns for two panes, moved with those views to itd-2612111629101711 on 2026-12-11 (decision 15). <!-- cond: cond-2612021752259387 -->
 - The drive asks the terminal nothing about what it can do: the probe that asked was deleted (40e7ab069), and the features that waited on its answer (frames written as one, a keyboard protocol, focus, links, a progress report, a notification, the window's title, a copy to the clipboard) moved with it to itd-2612111629101711 on 2026-12-11 (decision 15). The board works without each. <!-- cond: cond-2612021752252460 -->
 
 ## What's Out of Scope
 
-- The native macOS app itself.
+- A native app. abcd records no aim to have one (dcn-2612251401449816).
 - A connection from another machine or another account.
 - Answering a held issue from the yours view: picking an answer to a decision, letting the drain take an issue it held by rule, trying a lane again with an answer. It is the draft itd-2612021739206355, and the view built here lists and opens.
 - A full view of a drive's history, search, filter and copy, side-by-side panes, a window of every key, a key to change the look, and the terminal's own features (notifications, progress, the window's title, links). They moved on 2026-12-11 to the draft itd-2612111629101711 (decision 15), and so did the parts of scope conditions cond-2611251808088680, cond-2612021752259387 and cond-2612021752252460 that spoke of them; those conditions are restated above to what this intent delivers.
@@ -189,7 +189,7 @@ _All resolved on 2026-11-25: questions 1 and 3 to 6 by the product thinker, and 
    - The plain output is the accessible form: a person using a screen reader runs the drive with output that is not redrawn, and sets an option by a flag or a second command. Cost: that person has no option line and no single key.
    - A setting that keeps the keys and writes each change of option as a new plain line, with no redrawing. Cost: a third way of drawing to build and test.
    - The headless interface is the accessible form, and an app speaks for it. Cost: nothing until an app exists.
-   - Resolved (decision 5): the future app is the accessible form, and the terminal keeps plain lines; nothing extra is built in the terminal.
+   - Resolved (decision 5): the future app is the accessible form, and the terminal keeps plain lines; nothing extra is built in the terminal. That is the answer of 2026-11-25; the later rulings under decision 5 replace the part about an app.
 
 6. **Does the first interrupt change its meaning?** The terminal-output draft's DQ-11 offered "stop after the current lane" as the first interrupt's meaning. The ruling puts it in the menu.
    - An interrupt keeps today's meaning and stops at once. Cost: the quickest key still leaves a lane to take up.
@@ -216,6 +216,8 @@ Decisions 1 and 3 to 6 are the product thinker's, given in the planning intervie
 5. **The future app is the accessible form; the terminal keeps plain lines** (product thinker, 2026-11-25; formerly question 5).
    - Answer as given: where output is piped or read by a screen reader, the terminal writes plain lines, as the plain-output criterion already says. Nothing extra is built in the terminal for it, and the native app, when it exists, is the accessible way to set a stop.
    - **Ruled 2026-12-02 by the product thinker (dcn-2612022147121907): the mock holds.** Two things are built in the terminal: a high-contrast look, and a plain look that keeps the keys and adds a line for each change with no redrawing. The second is the answer to question 5 that was not taken on 2026-11-25, at the cost named there, a third way of drawing to build and test. A drive started in the plain look at a terminal reads keys. A pipe still gets plain lines and no key. **Amended 2026-12-11 (decision 15):** the plain look now reads no key either (0bcbcab4a); see decision 14.
+   - **Ruled 2026-12-25 by the product thinker (dcn-2612251401449816): no native app is an aim.** So no future app is the accessible way to set a stop. Where decisions 1 and 2 and the criteria say app, read it as whatever program started the drive.
+   - **Ruled 2026-12-26 by the product thinker (dcn-2612260937165533): the stop control goes on the dashboard.** It is wanted for a drive drawn in the plain look and comes later. Until then that look has Control-C only: once stops after the lane in hand, and cannot be taken back; twice stops now. This departs from the ruling of 2026-12-02 that the plain look keeps the keys. The draft itd-2610040740122709 carries the wanted control, and nothing in this intent builds it.
 6. **Ctrl-C takes two steps** (product thinker, 2026-11-25; formerly question 6).
    - Answer as given: the first interrupt stops the drive after the lane in hand and says so, with how to stop it now; a second interrupt stops it at once.
    - How "at once" is read (settled by the spec's review, 2026-11-25): it is the phrase this intent's question used for today's first interrupt, so the second press does today's orderly stop now (an agent in a call finishes that call, the lane is left on its branch and its reservation released), and today's hard kill moves to a third press.

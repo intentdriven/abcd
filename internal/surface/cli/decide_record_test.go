@@ -34,7 +34,7 @@ func decisionsRepo(t *testing.T) string {
 var dcnPathRe = regexp.MustCompile(`^\.abcd/work/decisions/dcn-[0-9]{16}-[a-z0-9-]+\.md$`)
 
 // TestDecideRecordsADecisionFromTheCLI: the operand form reaches
-// decisions.Record and writes one decision record, never an ADR.
+// decisions.RecordWith and writes one decision record, never an ADR.
 func TestDecideRecordsADecisionFromTheCLI(t *testing.T) {
 	repo := decisionsRepo(t)
 

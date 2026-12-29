@@ -102,6 +102,9 @@ type Issue struct {
 	Source        Source   `json:"source"`
 	FoundDuring   string   `json:"found_during"`
 	FoundAt       string   `json:"found_at,omitempty"`
+	// ReportedIn is the reported_in list: the address of each outside report
+	// the record came from.
+	ReportedIn []string `json:"reported_in,omitempty"`
 	// LapsedAt is the RFC 3339 instant at which a recorded discipline gave way —
 	// the lapse itself, never the write-up (spc-60). Required exactly when
 	// Category is lapse; optional, and rarely meaningful, for every other.
@@ -185,6 +188,9 @@ type CaptureRequest struct {
 	Slug        string // caller-supplied; normalised to kebab-case
 	FoundDuring string // required, non-empty
 	FoundAt     string // optional; "" omits the field
+	// ReportedIn is the address of each outside report the issue came from
+	// (itd-2612251109551385), written as reported_in.
+	ReportedIn []string
 	// LapsedAt is the RFC 3339 instant the discipline gave way. There is no
 	// default and none may be invented: the wall clock at write-up is exactly the
 	// value the lapse log exists to distinguish itself from (spc-60).
@@ -244,6 +250,8 @@ type CaptureResult struct {
 	Slug   string `json:"slug"`
 	Path   string `json:"path"`
 	Status State  `json:"status"` // "open", or "resolved" for a Fixed capture
+	// ReportedIn is the addresses written, none when none was given.
+	ReportedIn []string `json:"reported_in,omitempty"`
 	// Redacted counts the spans the ledger redactor rewrote on write, and
 	// Degraded is non-empty when it ran with a weakened pattern set. Both exist
 	// so a surface can SAY the text was altered: redacting in silence would edit

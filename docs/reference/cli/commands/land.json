@@ -23,6 +23,10 @@
           "type": "list"
         },
         {
+          "name": "ignore-checks",
+          "type": "bool"
+        },
+        {
           "name": "new-sheet",
           "type": "bool"
         },
@@ -83,6 +87,11 @@
         {
           "name": "allow",
           "type": "list"
+        },
+        {
+          "name": "first-byte-wait",
+          "type": "duration",
+          "default": "10m0s"
         },
         {
           "name": "model",

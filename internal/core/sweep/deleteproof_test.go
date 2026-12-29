@@ -1,11 +1,13 @@
 package sweep
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -76,6 +78,14 @@ func proofRefused(t *testing.T, p guard.DeleteProof, want string) {
 	}
 }
 
+// refusedNotShown checks that p is the refusal that found no proof, and that it
+// names into as the default branch the target was compared with.
+func refusedNotShown(t *testing.T, p guard.DeleteProof, into string) {
+	t.Helper()
+	proofRefused(t, p, "found no proof that")
+	proofRefused(t, p, " is merged into "+into+" (")
+}
+
 // TestDeleteProofJudgesALocalBranchOffline pins the local branch's proof: a
 // branch merged into origin's default branch as last fetched, by a
 // fast-forward or a squash, is safe; one holding work it lacks, the default
@@ -107,7 +117,7 @@ func TestDeleteProofJudgesALocalBranchOffline(t *testing.T) {
 			t.Errorf("%s: refused (%s), want safe", b, p.Failed)
 		}
 	}
-	proofRefused(t, prove(t, o, local("open-work")), "holds work origin/main does not")
+	refusedNotShown(t, prove(t, o, local("open-work")), "origin/main, as last fetched")
 	proofRefused(t, prove(t, o, local("main")), "the default branch")
 	proofRefused(t, prove(t, o, local("checked-out")), "checked out in the worktree")
 	p := prove(t, o, local("abcd-reserved/iss-1"))
@@ -157,7 +167,7 @@ func TestDeleteProofJudgesARemoteBranchAtOriginsTip(t *testing.T) {
 	tip := repo.Git("rev-parse", "feat")
 
 	none := forgeSaying(`[]`)
-	proofRefused(t, prove(t, DeleteProofOptions{Forge: none}, remote("feat")), "holds work origin/main does not")
+	refusedNotShown(t, prove(t, DeleteProofOptions{Forge: none}, remote("feat")), "origin/main")
 	proofRefused(t, prove(t, DeleteProofOptions{}, remote("feat")), "no forge was asked")
 	failing := viewing(func(string, ...string) (string, error) { return "", errors.New("gh: not signed in") })
 	proofRefused(t, prove(t, DeleteProofOptions{Forge: failing}, remote("feat")), "could not be asked")
@@ -181,7 +191,7 @@ func TestDeleteProofJudgesARemoteBranchAtOriginsTip(t *testing.T) {
 	repo.Git("-C", other, "push", "-q", "origin", "feat")
 	proofRefused(t, prove(t, DeleteProofOptions{Forge: merged}, remote("feat")), "has not fetched")
 	repo.Git("fetch", "-q", "origin")
-	proofRefused(t, prove(t, DeleteProofOptions{Forge: merged}, remote("feat")), "holds work origin/main does not")
+	refusedNotShown(t, prove(t, DeleteProofOptions{Forge: merged}, remote("feat")), "origin/main")
 
 	unreachable := func(string, string, []string) (map[string]string, error) { return nil, errors.New("no route") }
 	proofRefused(t, prove(t, DeleteProofOptions{Forge: merged, RemoteRefs: unreachable}, remote("feat")), "could not be read")
@@ -229,7 +239,7 @@ func TestDeleteProofJudgesAWorktreeRemoval(t *testing.T) {
 	proofRefused(t, prove(t, idle, wt(done)), "git has not committed")
 
 	unmerged := add("unmerged")
-	proofRefused(t, prove(t, idle, wt(unmerged)), "holds work origin/main does not")
+	refusedNotShown(t, prove(t, idle, wt(unmerged)), "origin/main, as last fetched")
 	untracked := add("untracked")
 	repo.Git("merge", "-q", "--ff-only", "untracked")
 	publish(repo)
@@ -342,8 +352,23 @@ func TestDeleteProofKeepsABranchItsDefaultHolds(t *testing.T) {
 			t.Errorf("%s: refused (%s), want safe", target, p.Failed)
 		}
 	}
-	proofRefused(t, prove(t, none, guard.DeleteTarget{Kind: guard.DeleteLocalBranch, Dir: repo.Root(), Branch: "nest/sub"}),
-		"holds work origin/main does not")
+	refusedNotShown(t, prove(t, none, guard.DeleteTarget{Kind: guard.DeleteLocalBranch, Dir: repo.Root(), Branch: "nest/sub"}),
+		"origin/main, as last fetched")
+}
+
+// pinHere has p match the forge to origin now, on the test's own goroutine. A
+// proof finds that match kept and reads no originAddresses, so one left behind
+// at its deadline is reading nothing the test's cleanup sets back.
+func pinHere(t *testing.T, p deleteProver, dir string) {
+	t.Helper()
+	root, err := gitutil.Toplevel(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.deadline = time.Now().Add(time.Minute)
+	if _, why := p.pinned(root); why != "" {
+		t.Fatal(why)
+	}
 }
 
 // TestDeleteProofRefusesOnceItsTimeRunsOut pins the budget: a forge slower
@@ -355,15 +380,38 @@ func TestDeleteProofRefusesOnceItsTimeRunsOut(t *testing.T) {
 	repo.Git("push", "-q", "origin", "feat")
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
-	slow := viewing(func(string, ...string) (string, error) { <-release; return `[]`, nil })
-	// The budget leaves time for origin's addresses to be read and the
-	// forge's repository matched, and none for the slow listing.
-	p := NewDeleteProver(DeleteProofOptions{Forge: slow, Budget: 2 * time.Second})
 	target := guard.DeleteTarget{Kind: guard.DeleteRemoteBranch, Dir: repo.Root(), Remote: "origin", Branch: "feat"}
-	proofRefused(t, p.ProveDelete(target), "could not be asked")
-	later := target
-	later.Branch = "later"
-	proofRefused(t, p.ProveDelete(later), "ran out")
+	// The budget is for the reads before the slow listing. One they outran
+	// never asked for it and proves nothing about it, so it is doubled.
+	for budget := 2 * time.Second; budget <= longestBudget; budget *= 2 {
+		asked := make(chan struct{}, 1)
+		slow := viewing(func(string, ...string) (string, error) {
+			select {
+			case asked <- struct{}{}:
+			default:
+			}
+			<-release
+			return `[]`, nil
+		})
+		p := NewDeleteProver(DeleteProofOptions{Forge: slow}).(deleteProver)
+		pinHere(t, p, target.Dir)
+		p.deadline = time.Now().Add(budget)
+		// The words whole: the time's own, with no read's around them.
+		if got := p.ProveDelete(target); got.Safe || got.Failed != errOutOfTime.Error() {
+			t.Fatalf("the proof past its time = %+v, want refused as %q", got, errOutOfTime)
+		}
+		later := target
+		later.Branch = "later"
+		proofRefused(t, p.ProveDelete(later), "ran out")
+		// The call to the forge runs on a goroutine of its own, which may
+		// not have started when the proof answers.
+		select {
+		case <-asked:
+			return
+		case <-time.After(time.Second):
+		}
+	}
+	t.Fatal("the reads before the listing outran every budget, so this test proves nothing")
 }
 
 // TestDeleteProofProvesEachTargetOnce pins the memo: the hook judges a line
@@ -378,9 +426,12 @@ func TestDeleteProofProvesEachTargetOnce(t *testing.T) {
 	counting := viewing(func(string, ...string) (string, error) { asked++; return `[]`, nil })
 	p := NewDeleteProver(DeleteProofOptions{Forge: counting})
 	target := guard.DeleteTarget{Kind: guard.DeleteRemoteBranch, Dir: repo.Root(), Remote: "origin", Branch: "feat"}
-	first, second := p.ProveDelete(target), p.ProveDelete(target)
-	if asked != 1 || first != second {
-		t.Errorf("the forge was asked %d times, proofs %+v and %+v; want one ask and one proof", asked, first, second)
+	first := p.ProveDelete(target)
+	once := asked
+	second := p.ProveDelete(target)
+	if once == 0 || asked != once || first != second {
+		t.Errorf("the forge was asked %d times for the first proof and %d for the second, proofs %+v and %+v; want none for the second and one proof",
+			once, asked-once, first, second)
 	}
 }
 
@@ -579,6 +630,239 @@ func TestAPushThatPrunesOrMirrorsIsRefusedUnread(t *testing.T) {
 			deleted := repo.Git("ls-remote", "origin", "refs/heads/gone") == ""
 			if deleted != c.deletes {
 				t.Errorf("git deleted origin's gone: %v, want %v", deleted, c.deletes)
+			}
+		})
+	}
+}
+
+// TestTheProofReadsReservationRecordsWithItsOwnDeadline: reservation records are
+// read under the deadline of the proof, which answers out of time past it.
+func TestTheProofReadsReservationRecordsWithItsOwnDeadline(t *testing.T) {
+	repo, origin := proofRepo(t)
+	root := repo.Root()
+	if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(localtier.RelDir)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	co := claim.Options{Now: at(time.Now()), Home: filepath.Dir(origin),
+		ForgeUser: func(string) (string, int64, error) { return "a-tester", 1, nil }}
+	if _, err := claim.Reserve(root, claim.Request{Record: "iss-2612010000000001", Footprint: []string{"a.txt"}}, co); err != nil {
+		t.Fatal(err)
+	}
+	done := filepath.Join(t.TempDir(), "done")
+	repo.Git("worktree", "add", "-q", "-b", "done", done, "main")
+	def := gitutil.TrackedDefaultBranch(root, claim.Remote)
+	wts, err := gitutil.ListWorktrees(root, proofListCap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// unread has the prover read the checkout's records itself; given has
+	// them handed to it, so it reads the worktree's own alone.
+	unread := DeleteProofOptions{Probe: ProbeOptions{Processes: cwds(), Now: stale()}}
+	given := DeleteProofOptions{Probe: idleProbe()}
+	ended := func(o DeleteProofOptions) deleteProver {
+		return deleteProver{o: o, deadline: time.Now().Add(-time.Millisecond)}
+	}
+
+	t.Run("whether they were fetched", func(t *testing.T) {
+		live := deleteProver{o: unread, deadline: time.Now().Add(time.Hour)}
+		if !live.reservationsRead(root) {
+			t.Fatal("within its deadline the proof read no fetched records, so this test proves nothing")
+		}
+		if ended(unread).reservationsRead(root) {
+			t.Error("a read past the deadline answered that the records were read")
+		}
+	})
+	for name, o := range map[string]DeleteProofOptions{"the checkout's holds": unread, "the worktree's holds": given} {
+		t.Run(name, func(t *testing.T) {
+			live := deleteProver{o: o, deadline: time.Now().Add(time.Hour)}
+			if why, held := live.held(root, def, done); held {
+				t.Fatalf("within its deadline the worktree is held (%s), so this test proves nothing", why)
+			}
+			why, held := ended(o).held(root, def, done)
+			if !held || why != errOutOfTime.Error() {
+				t.Errorf("past the deadline held = %v, %q; want held, %q", held, why, errOutOfTime)
+			}
+		})
+	}
+	// Each proof below has a deadline that its own step runs out, so it reaches
+	// the answer that step leads to.
+	target := guard.DeleteTarget{Kind: guard.DeleteWorktree, Dir: root, Path: done}
+	ranOut := guard.DeleteProof{Failed: errOutOfTime.Error(), Settle: settleOutOfTime}
+	ask := func(o DeleteProofOptions, deadline time.Time) guard.DeleteProof {
+		return deleteProver{o: o, deadline: deadline}.worktree(root, def, wts, target)
+	}
+	t.Run("the proof, its status read", func(t *testing.T) {
+		stalled, release := stallGit(t, `*'--no-optional-locks status '*`)
+		got := reaching(t, func(deadline time.Time) guard.DeleteProof {
+			return answerPast(t, release, func() guard.DeleteProof { return ask(given, deadline) })
+		}, stalled)
+		if got != ranOut {
+			t.Errorf("the proof = %+v, want %+v", got, ranOut)
+		}
+	})
+	t.Run("the proof, records unread", func(t *testing.T) {
+		stalled, release := stallGit(t, `*'%(committerdate:unix) `+claim.TrackingPrefix+`'*`)
+		got := reaching(t, func(deadline time.Time) guard.DeleteProof {
+			return answerPast(t, release, func() guard.DeleteProof { return ask(unread, deadline) })
+		}, stalled)
+		if got != ranOut {
+			t.Errorf("the proof = %+v, want %+v", got, ranOut)
+		}
+	})
+	t.Run("the proof, records given", func(t *testing.T) {
+		probed := false
+		got := reaching(t, func(deadline time.Time) guard.DeleteProof {
+			o := given
+			o.Probe.Processes = func(context.Context) ([]Process, error) {
+				probed = true
+				time.Sleep(time.Until(deadline) + 10*time.Millisecond)
+				return nil, nil
+			}
+			return ask(o, deadline)
+		}, func() bool { return probed })
+		if got != ranOut {
+			t.Errorf("the proof = %+v, want %+v", got, ranOut)
+		}
+	})
+}
+
+// longestBudget is the longest a proof here is given where its reads outran
+// every shorter budget. Some of them make a dozen git reads before the step a
+// test is about, on a computer that may be running every other test.
+const longestBudget = 32 * shortBudget
+
+// reaching answers ask with a deadline that a later step of it, which reached
+// reports, runs out. A budget the reads before that step outran is doubled.
+func reaching(t *testing.T, ask func(deadline time.Time) guard.DeleteProof, reached func() bool) guard.DeleteProof {
+	t.Helper()
+	for budget := shortBudget; budget <= longestBudget; budget *= 2 {
+		if got := ask(time.Now().Add(budget)); reached() {
+			return got
+		}
+	}
+	t.Fatal("the reads before that step outran every budget, so this test proves nothing")
+	return guard.DeleteProof{}
+}
+
+// answerPast answers ask, failing the test where it is still reading well past
+// its deadline, and then releasing the read so that it ends.
+func answerPast(t *testing.T, release func(), ask func() guard.DeleteProof) guard.DeleteProof {
+	t.Helper()
+	ch := make(chan guard.DeleteProof, 1)
+	go func() { ch <- ask() }()
+	select {
+	case p := <-ch:
+		return p
+	// Longer than any budget ask is given, so that only a read its deadline
+	// did not end comes here.
+	case <-time.After(2 * longestBudget):
+		release()
+		t.Error("the proof is still reading past its deadline")
+		return <-ch
+	}
+}
+
+// stallGit puts a git first on PATH that does not answer a call whose
+// arguments match the shell pattern until release is called; stalled reports
+// whether such a call was made since it last reported.
+func stallGit(t *testing.T, pattern string) (stalled func() bool, release func()) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git not on PATH")
+	}
+	bin, dir := t.TempDir(), t.TempDir()
+	mark, open := filepath.Join(dir, "stalled"), filepath.Join(dir, "release")
+	script := "#!/bin/sh\ncase \"$*\" in\n" + pattern + ")\n\t: > '" + mark + "'\n" +
+		"\twhile [ ! -e '" + open + "' ]; do sleep 0.05; done ;;\nesac\nexec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	release = func() { _ = os.WriteFile(open, nil, 0o600) }
+	t.Cleanup(release)
+	return func() bool { return os.Remove(mark) == nil }, release
+}
+
+// reservationListings puts a git first on PATH that logs each call and runs
+// the real one, and answers how many times the reservation records were
+// listed since it was last asked.
+func reservationListings(t *testing.T) func() int {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git not on PATH")
+	}
+	bin := t.TempDir()
+	log := filepath.Join(t.TempDir(), "calls")
+	script := "#!/bin/sh\necho \"$*\" >> '" + log + "'\nexec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return func() int {
+		raw, _ := os.ReadFile(log)
+		_ = os.WriteFile(log, nil, 0o600)
+		return strings.Count(string(raw), "%(committerdate:unix) "+claim.TrackingPrefix)
+	}
+}
+
+// TestEachReadInHeldUsesTheProofsOwnDeadline: every read of reservation records
+// that held makes is bounded by the proof's deadline.
+func TestEachReadInHeldUsesTheProofsOwnDeadline(t *testing.T) {
+	repo, origin := proofRepo(t)
+	root := repo.Root()
+	if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(localtier.RelDir)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	co := claim.Options{Now: at(time.Now()), Home: filepath.Dir(origin),
+		ForgeUser: func(string) (string, int64, error) { return "a-tester", 1, nil }}
+	// A reservation made at the main checkout stamps its fetch of the records.
+	if _, err := claim.Reserve(root, claim.Request{Record: "iss-2612010000000001", Footprint: []string{"a.txt"}}, co); err != nil {
+		t.Fatal(err)
+	}
+	// plain keeps no copy key, so the proof reads no records of its own for
+	// it; keyed keeps one, from a reservation made and released there.
+	plain, keyed := filepath.Join(t.TempDir(), "plain"), filepath.Join(t.TempDir(), "keyed")
+	repo.Git("worktree", "add", "-q", "-b", "plain", plain, "main")
+	repo.Git("worktree", "add", "-q", "-b", "keyed", keyed, "main")
+	if err := os.MkdirAll(filepath.Join(keyed, filepath.FromSlash(localtier.RelDir)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, release := range []bool{false, true} {
+		req := claim.Request{Record: "iss-2612010000000002", Footprint: []string{"b.txt"}}
+		if release {
+			req = claim.Request{Record: req.Record, Release: true}
+		}
+		if _, err := claim.Reserve(keyed, req, co); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if claim.OwnCopyKey(keyed) == "" || claim.OwnCopyKey(plain) != "" {
+		t.Fatal("the fixture's copy keys are not as named")
+	}
+	def := gitutil.TrackedDefaultBranch(root, claim.Remote)
+	listed := reservationListings(t)
+	for _, c := range []struct {
+		name, path string
+		o          DeleteProofOptions
+	}{
+		{"the checkout's reservation records", plain, DeleteProofOptions{Probe: ProbeOptions{Processes: cwds(), Now: stale()}}},
+		{"the worktree's own", keyed, DeleteProofOptions{Probe: idleProbe()}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			listed()
+			live := deleteProver{o: c.o, deadline: time.Now().Add(time.Hour)}
+			if why, held := live.held(root, def, c.path); held {
+				t.Fatalf("within its deadline the worktree is held (%s), so this test proves nothing", why)
+			}
+			if n := listed(); n == 0 {
+				t.Fatal("within its deadline the proof listed no records, so this test proves nothing")
+			}
+			ended := deleteProver{o: c.o, deadline: time.Now().Add(-time.Millisecond)}
+			ended.held(root, def, c.path)
+			if n := listed(); n != 0 {
+				t.Errorf("past the deadline the proof listed the records %d time(s), want none", n)
 			}
 		})
 	}

@@ -99,18 +99,36 @@ worktree of your own in the machine-scoped store
 add <name>`, and run the verb from the path it prints. An agent's session is
 refused naming that command; the refusal in a checkout two or more live
 sessions share names the `git worktree add` line that makes one in that store.
-A linked worktree is never refused. A person typing at a terminal,
-with no agent host's session marker set, is refused only in a checkout two or
-more live sessions share, so a person working alone is not held up; no flag or
-setting clears the refusal for a cooperating agent. An agent that clears its own
-session markers (`env -u`) is not told from a person: that limit is known
-(iss-2612111810450785). The session-start hook records which
-checkout each session starts in, and a session stops counting when its host
-process ends. Reads are never refused.
+A linked worktree meets a refusal over git's answer about the files the verb
+writes: it says they are ignored, or it gives none (below). The one other case
+is a fault in abcd, a verb missing from its table of what each writes, which
+exits 1. A person typing at a terminal, with no agent host's session marker
+set, is refused only in a checkout two or more live sessions share, so a person
+working alone is not held up; no flag or setting clears the refusal for a
+cooperating agent. An agent that clears its own session markers (`env -u`) is
+not told from a person: that limit is known (iss-2612111810450785). The
+session-start hook records which checkout each session starts in, and a session
+stops counting when its host process ends. Reads are never refused.
+
+**Where git ignores the records.** A repository set up with public visibility,
+while git tracks nothing under `.abcd/`, ignores `/.abcd/`, so a record written in a linked worktree there reaches no
+commit. A call that would write one exits 3 and puts no file down. Its message
+says which ignore file holds the rule and on which line, quoting the pattern
+when that is short and plain, and then points to the main checkout of the
+repository, with what to type in it (an ingest is instead told to begin that
+work afresh there). A bare repository has no such checkout, and the message
+states as much. Only a folder or file this verb writes counts. A practice run of
+ingesting an audit verdict or consistency findings is refused the same way, and
+so is a linked worktree where git cannot answer. An agent's session in the main
+checkout, and anyone in one two or more live sessions share, is given the same
+way out in place of a worktree. Pass the refusal on and suggest no other route:
+running that command falls to the person, who does it in the main checkout from
+a terminal of theirs (iss-2612232149566399).
+
 ## Decompose before filing (itd-84, hand-run)
 
 One proposal is rarely one record. Before running the create command below,
-run the itd-84 decomposition as an advisory analysis the human confirms —
+run the itd-84 decomposition as an advisory analysis the human confirms, under a `Product` chip —
 capture routes the pieces, it never files a monolith:
 
 1. **Route.** Split the proposal into parts and route each to its record
@@ -122,7 +140,7 @@ capture routes the pieces, it never files a monolith:
    "related". A reversal ("this reverses invariant X") is *flagged for the
    human to confirm*, never auto-classified.
 3. **Verdict.** Propose one of three outcomes — FILE-AS-IS / SPLIT / HOLD.
-   The human adopts the routing; only the part they confirm as an intent
+   The human adopts the routing, asked under a `Product` chip; only the part they confirm as an intent
    proceeds to the create command, and the other parts go to their homes in
    the same session (or are captured so they are not lost).
 4. **Grade.** Append the confirmed table — and whether the initial routing
@@ -395,12 +413,12 @@ any question is a valid answer, but silence is not consent.
 - A question is put to the person only where two or more answers are each defensible on the record; where the record settles the answer, stating it is reporting, not recommending. The options are exactly those defensible answers plus the decide-later answer, never alternatives made up to fill a set. A decision with one defensible answer is not asked: It is recorded as a decision line naming the answer and why no question was put.
 - The thing being decided is quoted in full in the question itself, in paragraphs and lists, never referred to: The criterion before "does it stand?", the paragraph before "confirm or change?", the open question before "resolve or defer?". Prose written between tool calls is invisible while the question shows, so a question about text the person cannot see cannot be answered. Material too long for one question never goes into a message before the question or into a preview: One decision's material is quoted shorter and faithfully, keeping every answer's gain and cost, and only material holding several decisions or too many answers is split into parts.
 - Every question has one layout, and abcd's question check refuses a question that breaks it, naming the part, the value, and the limit; fix each part and ask again. The header is at most twelve columns and is abcd's number for the question: "Q1", "Q1a", or "Q2/5", a letter after the number for one part of a question split in parts, and a total after the slash only when the interview's length is known; the header is what the check knows abcd's question by, and the older form with a role word first ("Product Q2", "Tech Q3", or "Setup Q1/4", the role one of Product, Tech, or Setup) is still read. The question text gives the material first, then a line starting "Now:" and a line starting "Change later:" (each saying "not applicable" where it does not apply), and ends with the question on its own line. It offers two to four options, the last "Decide later" or "None of these"; each label is at most five words, and each description at most two sentences. There is no bold (no ** or __) and no side preview, and one question, or one tab, fits thirty-two rows at eighty columns, counting the header, the host's frame, the question text, and every option's label and description. The rows limit is the one the check does not refuse on: a question over it is shown, and the agent is told afterwards to keep the next question within it. A repository may set `question.rows` from twenty-four to sixty, `question.label_words` from four to eight, and `question.description_sentences` from two to four in its `.abcd/config.json`. A person's own `~/.abcd.noindex/config.json` may set each lower, never higher.
-- In abcd's own interviews, write each question through the abcd:question-drafter agent, abcd's question writer: hand it whom the question is for, then the material to quote, in that person's words and never in internals for the product thinker, then the decision and the defensible answers. It writes the question to these rules, runs `abcd guard question` on each draft, fixes every fault the check names, and checks again until the check is clean, then returns the question with the rows the check counted. Ask only the question the writer returns, and never write or edit a question yourself. When it refuses, fix the brief and redraft it without telling the person: The writer's refusals and retries are the agent's own work, and the next thing the person sees is the question itself; a question abandoned after a refusal is followed by `abcd mode managed`, since nothing asked will reset the mode. A host with no agents writes the question itself, to the same rules, and checks each draft with `abcd guard question` before asking it.
+- In abcd's own interviews, write each question through the abcd:question-drafter agent, abcd's question writer: hand it whom the question is for, then the material to quote, in that person's words and never in internals for the product thinker, then the decision and the defensible answers, the `Setup` or `Product` chip where the command page gives one, and, where the question is the technical facilitator's and `facilitator.mode` is auto, the act reserved to the person that it asks about, with why. It writes the question to these rules, runs `abcd guard question` on each draft, fixes every fault the check names, and checks again until the check is clean, then returns the question with the rows the check counted. Ask only the question the writer returns, and never write or edit a question yourself. When it refuses, fix the brief and redraft it without telling the person: The writer's refusals and retries are the agent's own work, and the next thing the person sees is the question itself; a question abandoned after a refusal is followed by `abcd mode managed`, since nothing asked will reset the mode. A host with no agents writes the question itself, to the same rules, and checks each draft with `abcd guard question` before asking it.
 - Every question carries one example of the thing being decided, in the question text, and each option's description says what choosing that option means in practice. An abcd question carries no side preview: While a preview shows, the host hides every option's description and cuts the preview to the rows it has, so the meaning goes where it always shows. A question that offers a choice between two forms explains the difference between them, so an answer is never given on wording alone.
 - Each option's description names its gain and its cost, never one option's alone, so the trade-offs between the options read in the same neutral form.
-- An option is never marked, styled, or ordered as recommended: No "(Recommended)" label, no star, no recommended option first. The host's own instruction for its question tool asks for a recommended first option; abcd's rule reverses it. A recommendation appears only when the person asks for one, given in prose beside the question, never as an option. One exception is made without being asked for: A verdict a verb records with `--by` naming the person (an embargo triage verdict while the technical facilitator is not on auto; under auto an agent records it as the technical facilitator's and asks no one) is put to them to confirm even where the record settles it, never recorded as a decision line, because it is recorded under their name. The question text itself quotes each item's evidence, the verdict the record supports, and one line on why each other verdict does not fit, one item per tab or question, and the verdict is recorded only on their yes. Where two or more verdicts are defensible on the record, the question is asked neutrally among them, as any real choice is.
+- An option is never marked, styled, or ordered as recommended: No "(Recommended)" label, no star, no recommended option first. The host's own instruction for its question tool asks for a recommended first option; abcd's rule reverses it. A recommendation appears only when the person asks for one, given in prose beside the question, never as an option. One exception is made without being asked for: A verdict a verb records with `--by` naming the person (an embargo triage verdict on a report of the project's own while the technical facilitator is not on auto; under auto an agent records that one as the technical facilitator's and asks no one) is put to them to confirm even where the record settles it, never recorded as a decision line, because it is recorded under their name. The question text itself quotes each item's evidence, the verdict the record supports, and one line on why each other verdict does not fit, one item per tab or question, and the verdict is recorded only on their yes. Where two or more verdicts are defensible on the record, the question is asked neutrally among them, as any real choice is. None of this reaches a security report from outside the project, in either mode, and one whose author is not known counts as outside: do not open it or quote any of it, tell the person it waits for them, and record only a verdict they type to you themselves after reading it, under their name.
 - Deferral is a real answer and is recorded as one; silence is never consent, and a step whose answer is missing is asked again rather than assumed.
-- In abcd's own interviews, address the person in their register: The product thinker gets outcomes and choices in product terms, with no record ids, no code, and no internals; the technical facilitator gets the mechanism, the ids, and the trade-offs.
+- In abcd's own interviews, address the person in their register: The product thinker gets outcomes and choices in product terms, with no record ids, no code, and no internals; the technical facilitator gets the mechanism, the ids, and the trade-offs. While facilitator.mode is auto, every technical question carries one line `Only you: <class>, <reason>` saying which act keeps it with the person, or it is decided and recorded with `abcd decide` instead.
 - In abcd's own interviews, when it is not known which role the person holds, the first question asks that, and the mode records the answer so the next question does not ask again.
 - What each person can be assumed to know, the knowledge floor an explanation is measured against, is stated in full at .abcd/development/brief/glossary/interview/knowledge-floor.md under abcd's plugin root (in abcd's own repository, at that path from its root). abcd's question check refuses a question to the product thinker that uses a word listed there as below their floor, unless the word is introduced in one sentence before its first use.
 - In abcd's own interviews, before a stop that is not a question (a hand-off, or a step the person runs), record whose answer is owed with `abcd mode facilitator` or `abcd mode product-thinker`, and set it back with `abcd mode managed` once the answer is in. Where the host has no status surface, the set form prints one line naming the addressee; relay it verbatim, because that line is the whole of the fallback.
@@ -468,7 +486,7 @@ checks; the judgement is yours, as the host.
    this intent moves to its home (or is captured) before planning proceeds;
    grade the run into the calibration note either way.
 3. **Press release:** confirm or refine the user moment with the product
-   thinker, quoting the press release in the confirming question itself.
+   thinker, under a `Product` chip, quoting the press release in the confirming question itself.
 4. **Open questions:** resolve each with the product thinker, or record an explicit
    deferral in the draft. An open question that gates scope blocks planning.
 5. **Mechanism claim (prompted, nullable):** ask the product thinker why the
@@ -1307,8 +1325,8 @@ issue carrying the check. The ingest captures that issue itself — a `major`
 the remedy "fix, then re-run the audit" or "re-run the audit" — and a later
 undecided audit of the same receipt links to it while it is open, concurrent
 ingests included. A later failed audit links to it only where the release's
-findings gate would stop the next cut for it: `major` or `critical`, not in the
-ledger at the newest release tag, and not deferred for this cut. Otherwise the
+findings gate would stop the next cut for it: `major` or `critical`, outside the
+standing backlog, and not deferred for this cut. Otherwise the
 ingest files a new `major` (`critical` where an issue it replaces is), which
 names what it replaces, declines the old one as its duplicate and names the new
 one in the flag, since a failed re-run is new evidence for this cut. Where the

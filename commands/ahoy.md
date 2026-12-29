@@ -783,7 +783,7 @@ still sets the value in a scripted run, and the question returns on its own once
 a second answer has an adapter.
 
 That is a channel for passing on an answer the technical facilitator has GIVEN
-— ask the technical facilitator first, under a `Tech` chip, then pipe;
+— ask the technical facilitator first, under a `Tech` chip (while the facilitator is on auto, with the line `Only you: own-settings, these answers set up your repository` in the question), then pipe;
 it is never a licence to answer on their behalf. Note that `yes |` approves
 EVERY question, so only reach for it once they have agreed to all of them.
 
@@ -808,7 +808,7 @@ where it was answered, in `.abcd/.work.local/interviews/setup-<stamp>.json`,
 and the answers that change the machine (the status line, the machine's
 routing table) in `~/.abcd.noindex/interviews/`; a run that ends aborted or
 refused changed nothing and records nothing. Through this page, put each
-question to the user with the host's question tool, quoting the question
+question to the user with the host's question tool, under a `Setup` chip, quoting the question
 exactly as the install writes it, then pass their answers in an answers file
 and say where they were given. The plan screen is the first: relay its
 sentence of counts as its material, exactly as the install writes it, and its
@@ -848,7 +848,7 @@ the question does not offer, or a missing answer to the plan screen or a
 setting value the run would ask (the visibility, the docs
 target, deep scanning), stops the run with exit 2 before anything is
 written, naming the question's id, the flag that answers it, if any, and the
-line to add; nothing is recorded. Put that question to the user, add their
+line to add; nothing is recorded. Put that question to the user, under a `Setup` chip, add their
 answer, and run again. The questions the run itself decides to ask (the
 status line's elements, the offers, the re-founding lineage question
 `history.lineage`, the artefact kind) are checked when
@@ -1006,6 +1006,7 @@ and every pass a person starts (bare `abcd ahoy`, its `--dry-run`,
 judge it. At a terminal the install shows the explanation and asks
 `Install <tool> now: download <tool> <version> into <bin folder>, <checks>? [y/N]`.
 Through this page, ask the technical facilitator with the host's question tool
+(while the facilitator is on auto, with the line `Only you: own-settings, it installs a tool on your computer` in the question)
 instead: present the gap's `tool` explanation (what it is, whether this
 capability needs it, what works without it, the download and how far it is
 checked, any copy already installed and which copy will run, what the install
@@ -1056,7 +1057,7 @@ never changed.
 it asks `docs_lint.em_dash_in_list_item (blocking/warning) [warning]`: whether an
 em dash inside a list item, abcd's own house style rather than a currency rule,
 blocks the docs lint or only warns. Relay the question to the technical
-facilitator and pass on their answer; never answer it for them. The answer is
+facilitator, under a `Setup` chip, and pass on their answer; never answer it for them. The answer is
 written into the seeded config as that token's severity (`blocker` or `warn`),
 where the technical facilitator can change it later. `--yes` does not ask and
 seeds a warning, and the result's `notes` says so. End of input or a bare Enter takes the warning. An answer that is
@@ -1166,7 +1167,7 @@ an `artefact.missing` gap: the launch verbs choose what to preview, check and
 scaffold by the kind declared there, and refuse to guess it. Once config changes
 are approved, a repository carrying `.claude-plugin/plugin.json` is declared
 `kind: plugin` without a question. Any other is asked
-`artefact_kind (plugin/binary/application) [application]`: relay it and pass on
+`artefact_kind (plugin/binary/application) [application]`: relay it, under a `Setup` chip, and pass on
 the user's answer, never answering for them. End of input or a bare Enter takes
 `application` — gate plumbing with an empty build job, assuming nothing about the
 build. `--yes` does not ask and declares `application`, and the result's `notes`
@@ -1189,7 +1190,7 @@ one on/off prompt per part the bundled row shows after the badge (`reviews`,
 `agents`, `context`, `usage` and `spend`; default on, which `proceed` takes
 without asking). The question shows the one change: the file, and the
 `statusLine` entry's value now and after. Present the reason and the change to
-the user and relay their answer; never answer it for them.
+the user, under a `Setup` chip, and relay their answer; never answer it for them.
 
 `statusLine` is the only entry abcd writes in the harness's user settings, and
 only after a yes. Consent writes exactly two files: the user-level setting
@@ -1258,7 +1259,7 @@ be read and edited. A second, separate question offers the same
 table for the repository at `.abcd/config/oracle-routing.json`, which is
 committed, applies to everyone working in the repository, and wins over each
 machine's table. Present that text and relay the user's answer to each
-question; never answer them for the user. Each routing question, like every question
+question; never answer them for the user. Each routing question, asked under a `Setup` chip and like every question
 this page asks through your question tool, follows the asking rules in
 `commands/intent.md` (the block marked `generated: asking-rules`): the text
 being decided first, quoted in full, and the question last. Declining writes nothing and records nothing, so
@@ -1683,19 +1684,22 @@ each refuses rather than guesses:
 - the repo's `github` block must read cleanly;
 - the caller must CONFIRM the specific settings named.
 
-The confirmation is the fourth gate, not a formality: an unanswered run declines
-and changes nothing, so present the question and the repository it names to
-the technical facilitator, under a `Tech` chip, before answering it.
-`--yes` says yes in advance, and it is the technical facilitator's word to give —
-never pass it on their behalf. That holds under `facilitator.mode` auto too:
-the person ruled that auto lets an agent make a committed setting or ruleset
-change in the stricter direction only (dcn-2612111730178396), but abcd cannot
-yet tell a ruleset change's direction, so the apply stays the person's in
-every mode. A change to the committed `.abcd/config.json` is judged by `abcd
-guard settings` instead. A run that changed nothing exits NON-ZERO
-(`refused` exits 2, as a refused install does; `aborted` exits 1), so a failed
-invocation is never mistaken for a write that landed. A run with nothing to
-change exits clean.
+The confirmation is the fourth gate, not a formality: an unanswered run
+declines and changes nothing, so present the question and the repository it
+names to the technical facilitator, under a `Tech` chip (while the facilitator
+is on auto, with the line `Only you: ruleset, it changes this repository's
+forge settings` in the question), before answering it. `--yes` says yes in
+advance, and it is the technical facilitator's word to give — never pass it on
+their behalf. That holds under `facilitator.mode` auto too: abcd cannot yet
+tell which way a ruleset change goes, so the apply stays the person's in every
+mode. Nothing on this page grants an agent any change to GitHub's settings.
+Only a grant the person has made in a repository's rules, as origin's default
+branch holds them, can do that, under auto and for changes that only tighten
+them (dcn-2612251508296335). A change to the committed `.abcd/config.json` is
+judged by `abcd guard settings` instead. A run that changed nothing exits
+NON-ZERO (`refused` exits 2, as a refused install does; `aborted` exits 1), so
+a failed invocation is never mistaken for a write that landed. A run with
+nothing to change exits clean.
 
 The API host is pinned to github.com on every request. `gh` would otherwise take
 it from `GH_HOST` or from whichever host the caller is authenticated to, which
@@ -1758,7 +1762,9 @@ list, a frontier model included, is never asked for, and the record shows what
 answered; abcd bundles no vendor denylist. Everything works without one: with no provider configured, every
 delegated step runs on the host. Relay `explanation`, each of
 `providers` with its `key_state` (`set`, `not set`, `none`, or a refusal; never
-the key) and `key_home` (the home it resolves from), the `denylist` (the `oracle.denylist` entries the configuration writes, empty when none is), the `routes`, every line of `diagnostics`, and the
+the key), `key_home` (the home it resolves from) and, where it has spending
+figures, those figures with the `limits_note`, `key_variable` and `prices` the
+setup's own JSON gives (below), the `denylist` (the `oracle.denylist` entries the configuration writes, empty when none is), the `routes`, every line of `diagnostics`, and the
 `key_homes` prose verbatim: it recommends the platform keychain in prose, and
 the choice stays the person's, so never present one home as the marked option.
 Relay `dispatch` too: a delegating verb whose agent's `oracle.roles` entry
@@ -1863,12 +1869,15 @@ Gemini on Vertex AI, `--api vertex --project <project>` in place of `--base-url`
 (below). **This writes, under
 `~/.abcd.noindex/` and, for the keychain home, into the platform keychain.** Ask the
 technical facilitator which home through your question tool, under a `Tech`
-chip, after relaying `key_homes`, and offer the three without
+chip (while the facilitator is on auto, with the line `Only you: secret, it chooses where your key is kept` in the question), after relaying `key_homes`, and offer the three without
 marking one: `external` takes `--env <VARIABLE>` or
 `--file ~/<file>.json --field <dotted.field>` (abcd keeps only where the key
 is); `abcd` and `keychain` take the key piped in on stdin from a file or a
 variable, or, when the person runs the command in a terminal, pasted on hidden
-input. The setup's key step is titled "Paste the key for <provider>" with the
+input. A `--env` that is not a variable's name (letters, digits and `_`, no
+leading digit, at most 128), or a `--file` that is not a plain path written from
+`~/`, an empty one among them, ends the call before anything is asked, sent or
+written, with exit code 2. The setup's key step is titled "Paste the key for <provider>" with the
 grey hint "Paste the key, then Enter. It is never shown."; with `--json` at a
 terminal, which runs no setup screens, abcd prints one line on stderr instead,
 "Paste the key for <provider>, then Enter. It is never shown.". Either way it
@@ -2065,44 +2074,104 @@ is read or any call made.
 
 For a metered account (one that holds a key, or a Vertex block) the command
 also asks "What may <provider> spend in a week?": a typed amount in US dollars,
-a row for no answer, and, on a block that has a limit, a row that keeps the
-figure it has. The answer is kept only in the person's own
-`~/.abcd.noindex/config.json`, as `oracle.api.<provider>.weekly_limit_usd`
-beside that account's block, and never in a file of any repository; a
-repository's configuration that sets it is refused. The shipped default of 1 US
-dollar a week is the person's ruling for a Vertex account alone: for one, the
-no-answer row is that default and nothing is written for it. Every other metered
-account has no default: its no-answer row is "No limit yet", nothing is written,
-and the end screen says a route will be refused on it until a limit is set. No launch is refused on a limit yet: every screen says the limit is kept and not yet enforced. The end
-screen says the limit kept (not enforced), and the JSON carries `weekly_limit` (`usd`,
-`default`, or `refused_until_set` with no `usd` for an account with none, plus `setting`, `week_starts` and `spent_micro_usd`, what the ledger holds this week). The
-week is UTC, from Monday 00:00 to the next Monday 00:00. `abcd ahoy connect <provider>` with nothing else,
-run at a terminal on a block already connected, asks the same question again,
-offering the figure it has, and changes only the limit: no key is asked and no
-call is made. With `--json`, a run that changes only the limit gives `provider`,
-`weekly_limit_usd`, `default`, `wrote` and, for an account with no limit and no
-default, `refused_until_set` instead. `--weekly-limit <usd>` (`default` takes the member out, which leaves a Vertex
-account on the shipped default and any other account with none) answers it
-without asking, on a new block or one already configured; like `--use` it is the
-person's own choice, refused off a terminal with exit 2 and nothing written.
-**Never run `--weekly-limit` yourself**; give the person the command. A server
-that takes no key spends nothing and takes no limit.
+a row for no weekly limit, and, on a block that has one, a row that keeps the
+figure it has. Going back to the provider's name or kind and giving
+another asks the week again. The answer is kept only in the person's own
+`~/.abcd.noindex/config.json`, as `spending.<provider>.weekly_limit_usd`, and
+never in a file of any repository; a repository's configuration that carries a
+`spending` block is refused, naming the person's own file. Beside the week's
+figure stand `daily_limit_usd`, `monthly_limit_usd` and `run_limit_usd`, the
+last being the most one run may spend. The day, the week (from Monday) and the
+month each turn at 00:00 UTC.
 
-What reads the limit is `internal/core/spendlimit`: it sums the block's priced
-spend for the week from an owner-only ledger under `~/.abcd.noindex/spend/` and
-refuses a start once the week's spend has reached the limit, naming the block and
-the `oracle.api.<provider>.weekly_limit_usd` setting. A metered account that is not
-a Vertex account and has no limit set is refused outright, naming the setting and
-`abcd ahoy connect <provider> --weekly-limit <usd>`, since only Vertex has a
-default (adr-2611011231015519). The ledger folds each UTC hour into one line, so
-it stays small however many steps run, and an edit of it by a shell line or a
-file tool is refused by the guard (`spend-store-write`), and a ledger file with another hard link is refused when read, its remedy the person's. A launch reserves its per-run
-ceiling against what is left of the week before it starts (`Reserve`, refused with a
-distinct "does not fit" refusal when the ceiling exceeds what is left) and settles it at
-the priced cost when it ends, or at the whole ceiling when the cost could not be read; an
-open reservation counts at its whole ceiling until settled. Two routes will call it,
-the runner's launches and `abcd land review`; neither does yet, so today the
-limit is asked and kept and nothing refuses on it.
+A weekly figure that stands inside the provider's own block
+(`oracle.api.<provider>.weekly_limit_usd`) is read too. The lower of the two
+applies, and every write of the weekly limit takes that one out in the same
+write; keeping the figure writes nothing. A figure that is no positive amount in
+US dollars, at most 100000, is named with the reason (`unusable_limits` in the
+JSON) and stands for no figure, and the providers still load. Where the week's
+figure is one of these, the question opens on "Leave it as it is", which writes
+nothing, and offers no figure in its place: the person chooses the other row or
+types an amount.
+
+A member of a provider's entry that abcd does not know, and an entry that is no
+object, leave none of its figures usable. No command puts either right, so every
+flag that sets a figure, and the question, is refused with exit 2 and nothing
+written, naming what the person takes out of `~/.abcd.noindex/config.json` by
+hand.
+
+There is no default limit, for a Vertex account or any other: the row for no
+figure is "No weekly limit", which sets no figure
+(choosing it over a weekly figure already kept removes that figure and writes the
+file), and the screens say that no weekly limit is set and that calls are not held
+to a limit yet. A server that takes no key spends nothing and takes no limit: a
+figure given with `--home none` is refused, and `default`, which is no figure, is
+not.
+
+**No limit holds a call yet.** Every screen that sets or shows a day, week or
+month figure says beside it that it is kept and not yet enforced, and beside the
+figure for one run that it is read and no call is held by it yet. A Vertex
+account's screens have the line for one run whether or not a figure is set, and
+also give, for each of the account's models, whether it is a fixed version or a
+preview, the day its own price was read (the oldest day one of its entry's pages
+was read) and the last day abcd has a price for it. Where the key is kept in an
+environment variable the screens name the variable, never its value. A figure is
+shown with every decimal it has, and two at least. The JSON says the same:
+`weekly_limit` (`usd`, absent where no weekly limit is set, and `setting`),
+`daily_limit_usd`, `monthly_limit_usd` and `run_limit_usd` where set,
+`limits_note`, `key_variable`, and `prices` (`models`, each with its `model`,
+`preview`, `read` and `last_day`, or `no_price` with the reason). A run that
+only changes limits gives `provider` and `weekly_limit_usd` (null where none is
+set) in place of `weekly_limit`, and `wrote`, the files it changed, empty
+where nothing did.
+
+`abcd ahoy connect <provider>` with nothing else, run at a terminal on a block
+already connected that can spend money (one that holds a key, or a Vertex block),
+asks the week's question again, offering the figure it has, and changes only the
+limit: no key is asked and no call is made. On a block that takes no key it is
+refused as already configured. `--daily-limit`,
+`--weekly-limit`, `--monthly-limit` and `--run-limit` each set a figure without
+asking, on a new block or one already configured. Each takes an amount in US
+dollars, or `default` to take the figure out, which leaves that limit unset.
+
+Limits can stand under a name no provider has, after a block is renamed or
+removed by hand. `abcd ahoy connect <name> --limits-to <provider>` moves them to
+a configured provider that has none of its own, and is refused onto one that has;
+`abcd ahoy connect <name> --clear-limits` takes them out. Each takes that name
+and no other flag, and starts no setup. The JSON of both has `entry` and `wrote`;
+a move's also has `moved_to` and, for the provider moved to, everything a run that
+only changes limits gives.
+
+A new provider set up under such a name does not take the limits over unseen. At
+a terminal, `--json` included, the figures are shown, with what each limit flag
+given then changes, the environment variable the setup takes the key from, and,
+for each model already named on a Vertex account, the lines on its price given
+above; the person is then asked whether the figures hold for it, before the key is
+read or any call made; a no ends the setup. Off a terminal the setup is refused.
+Both are exit 2 with nothing written,
+naming the entry and the two flags above.
+
+What a provider may spend is the person's own choice, so every one of these flags
+is refused off a terminal with exit 2 and nothing written, like `--use`. **Never
+run one yourself**; give the person the command.
+
+What reads the limits is `internal/core/spendlimit`. Its ledger is a folder of
+owner-only files under `~/.abcd.noindex/spend/`, one for each key, named by a
+digest and never by the key, so two providers that hold one key share a file.
+That holds for a Vertex provider at one of Google's own addresses; every other
+provider has a file under its own name, and nothing made from its key is written.
+The ledger is built to hold the most a call can cost against the day, the week and the month
+before the call starts, and to put its priced cost in that place when it ends.
+Nothing calls it yet, so today the limits are asked and kept and nothing refuses
+on them. The guard refuses an edit of the ledger by a shell line or a file tool
+(`spend-store-write`), and a ledger file with another hard link is refused when
+read, its remedy the person's.
+
+The prices come from a rate table built into abcd
+(`internal/core/spendlimit/rates.json`), copied from the provider's own public
+pages with the day each was read. A fixed version's entry prices for 90 days
+after its reading and a preview's for 30. A model with no entry, or one past its
+last day, has no price.
 
 The key is read from stdin, or taken from the keychain when the person picks
 the saved key at their terminal, and nowhere else: piped, or at a terminal on
@@ -2142,7 +2211,7 @@ three homes as `connect`: `external` with `--env`, or `--file` and `--field`;
 chosen home only after the reading adapter's own verification call succeeds**
 (the provider's one short exchange, the hosting provider's account read). Ask the
 technical facilitator for the home through your question tool, under a `Tech`
-chip; never ask for the value, and never pass it yourself: give
+chip (while the facilitator is on auto, with the line `Only you: secret, it chooses where your key is kept` in the question); never ask for the value, and never pass it yourself: give
 the person the command to run in their own shell and relay `name`, `home`,
 `verified` and each `wrote` entry. A name another home already holds, or a
 different value for a name already kept, is refused: abcd never replaces a
@@ -2232,15 +2301,44 @@ every worktree names a checkout that is gone shows as "checkout not found".
 `--json` gives `store` and `lanes`, each lane with `key`, `label`, `path`,
 `reason` and `worktrees`.
 
-**The forge read.** `list` and `prune` each ask the forge once a run, through
-the person's own `gh`, for the repository's pull requests: one read-only
-`gh pr list`. `list --all` asks once for each checkout its lanes' worktrees
-name. That read is part of what both verbs do. A branch counts as merged
-when its pull request merged into the default branch with the local tip as its
-head commit, when its tip is an ancestor of the default branch and it holds a
-commit of its own, when every commit on it has an equivalent on the default
-branch (a rebase merge), or when its whole change matches one commit there by
-patch id (a squash merge). Each of these reads history as git stores it, with
+**The forge read.** `list` and `prune` each go to the forge through the person's
+own `gh`, with two read-only `gh pr list` calls a run: one for pull requests in
+every state, one for the open ones. `list --all` does the same for each
+checkout that the worktrees of its lanes name. Both verbs include those reads by
+design. `list` and `prune` spend at most ten minutes judging which branches are
+merged; a worktree they do not get to is marked not judged, and kept. The ten
+minutes do not cut off the read of a worktree's status, which has no limit of
+its own, so in a large repository a run can take longer.
+
+A branch is merged on any one of four grounds. Its pull request merged into the
+default branch with the local tip as its head commit. Or its tip is an ancestor
+of the default branch, and it holds a commit of its own. Or each of its commits
+has landed there as a commit of its own (a rebase merge), which a branch with a
+merge commit cannot show. Or its whole change has landed as one commit there (a
+squash merge).
+
+The last two are judged by content. A patch id only picks the commit to try.
+abcd replays the change on that commit's parent and counts it as landed only
+when the result is exactly that commit's tree, so white space counts, and so
+does the place in a file where an edit was made. For a squash, that commit meets
+one more test. From each earlier state in turn it must already hold the net
+change from that state to the tip, the states being the branch's own commits the
+default branch lacks and the default branch's commits it began at or merged. So a
+branch that added something and later took it out stays, where the default
+branch took only the addition. Where taking a change back leaves that commit as
+it is, what was taken back need not be on the default branch at all, and can go
+with the branch: work the branch added and itself took back again, and work it
+merged from another branch and did not keep (a merge that kept only its own
+side). Where it touches lines the default branch has since changed in its own
+way, the replay conflicts and the branch is kept, although everything it ends
+with has landed. The replay ignores
+the repository's merge drivers, so a change that needed one to land is kept. It
+takes git 2.40 or later; an older git calls nothing merged by content, and the
+forge's record and ancestry work as before. Content also needs the whole history
+and one best common ancestor: in a shallow repository, or where the two branches
+have several, it shows nothing and the branch is kept.
+
+Each of these reads history as git stores it, with
 no replace ref, graft file or commit-graph in force. A branch that was cut and
 never committed to is not merged, so a worktree just added is never reclaimed.
 When no forge answers (no `gh`, no login, no GitHub remote, or no answer in
@@ -2254,8 +2352,61 @@ real path is directly inside this repository's lane, and its own common
 directory is this checkout's. It keeps, and says why, a worktree outside the
 store (never touched), one that fails the proof, one git has locked, the one
 prune runs from, one a build loop run that has not finished holds, one another
-account owns, a dirty one, an unmerged one, and one whose notes could not be
-archived. Before it removes a worktree it copies the worktree's
+account owns, a dirty one, an unmerged one, one whose notes could not be
+archived, and one holding work no status lists.
+
+`prune` checks for two kinds of work no status lists. A file marked
+skip-worktree or assume-unchanged is one git is told not to look at: its edits show in no status,
+so a worktree reads clean with them and `git worktree remove` deletes them. A
+submodule's own uncommitted files are not read either, and a linked worktree
+keeps each submodule's repository in its own git directory, so a commit held
+only there goes with the worktree; git refuses to remove such a worktree unless
+it is forced. Immediately before each removal, and in the dry run for each
+worktree it would reclaim, `prune` reads that worktree (one git call; none for a
+worktree it only lists) and keeps it, the row's `kept_for_unseen_work` saying
+in a few words what was found, when a flagged file stands on disk, when a
+submodule is checked out in it, when its git directory still holds a `modules`
+folder (a submodule that was checked out there and no longer is), or when this
+cannot be read in full within two minutes. A file a sparse checkout leaves off
+the disk holds no edit, and a submodule never checked out holds nothing; neither
+keeps a worktree. A fenced launch that takes the worktree before this read keeps
+it too, the reason and `kept_for_unseen_work` then saying what a listing says of
+such a worktree.
+
+It does not check for a change that the repository's own clean filter takes away.
+git can read such a file as unchanged while the change is still in it, and
+`git worktree remove` then deletes it, with or without abcd.
+
+For flagged files the reason names the first five, quoted, and counts the rest;
+`git ls-files -v` in the worktree marks all of them, `S` for skip-worktree and a
+lower-case letter for assume-unchanged. Clear each flag with its own command
+(`git update-index --no-skip-worktree -- '<file>'`, `git update-index
+--no-assume-unchanged -- '<file>'`). Then, from every file `git status` shows,
+copy what is worth keeping to a place outside the worktree. Once all those
+copies are made, put each file back with `git --literal-pathspecs restore --
+'<file>'`: without that option git reads a name such as `[a].ts` as a pattern
+and restores `a.ts` too. Do not commit one only to get past this: it may be
+flagged so that it is never committed, and a new commit leaves the branch
+unmerged.
+
+A repository with `core.ignoreStat` set has git mark the files it writes
+assume-unchanged, so every new worktree there is kept. Whether to turn the
+setting off is for the repository's owner to decide, because one value in the
+repository's own config governs all its checkouts at once: an agent puts the
+question to them, under a `Tech` chip (while the facilitator is on auto, with
+the line `Only you: own-settings, it changes how git treats your repository` in
+the question), and changes nothing. With it off, those flags clear together
+with `git ls-files -z | git update-index -z --no-assume-unchanged --stdin`.
+
+For a submodule, the reason names each working tree (the first five, and counts
+the rest) and the `modules` folder, whichever are there. Copy the worktree's
+folder, and that `modules` folder where one is named, whole, to a place outside
+the worktree and its git directory. Copy rather than list branches: a commit can
+be held by a reflog or an older stash entry alone, or in a nested submodule's
+repository. abcd leaves such a worktree to a person, who, once those copies are
+made, runs `git worktree remove --force` from their own terminal.
+
+Before it removes a worktree it copies the worktree's
 `.abcd/.work.local/`, redacted, to
 `~/.abcd.noindex/notes/<root-sha>/<UTC time>-<name>/` beside a `manifest.json`,
 and the row names that entry; a file the redaction cannot vouch for (not text,
@@ -2277,15 +2428,19 @@ below does, and a trim that fails never fails the prune.
 
 An unmerged worktree is `quiet` when its last activity is older than the quiet
 window and no pull request for its branch is open; one on a detached HEAD never
-is. The window is `worktrees.quiet_days` in the repository's `.abcd/config.json`
-or in `~/.abcd.noindex/config.json`, 14 days by default, and a misspelt key or a
-value below 1 is refused. A quiet row carries a dossier: its uncommitted changes
-first, then the ignored paths outside the local tier that a removal would
+is. If the forge replied at all but the open ones are not known for certain
+(that call failed, its answer does not parse, or its list is full), no worktree
+counts as quiet. The window is `worktrees.quiet_days` in the repository's
+`.abcd/config.json` or in `~/.abcd.noindex/config.json`, 14 days by default, and
+a misspelt key or a value below 1 is refused. A quiet row carries a dossier:
+its uncommitted changes first, then the ignored paths outside the local tier that a removal would
 delete, the branch's commits not on the default branch, the diff summary, the
 record ids they cite, the last activity and a next step. A quiet worktree stays
 unless it is named with `--yes <name>` (repeatable), and a named one goes
 through the same archive and refusals as a merged one, so a dirty one still
-stays. Relay each dossier and pass `--yes` only for a worktree the person names.
+stays. Relay each dossier and pass `--yes` only for a worktree the person names
+(a question to the technical facilitator on auto carries the line
+`Only you: delete, it removes a worktree of yours`).
 Every `--yes` name is checked before anything is removed: a name the lane does
 not hold refuses the whole run, and a name that is not quiet this run is kept
 with the reason.

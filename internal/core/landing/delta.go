@@ -253,7 +253,7 @@ func recordDeltaReview(repoRoot, head, base string, returns []ReviewReturn) (str
 	// hold commits no one pushed, and the merge gate measures against origin's.
 	tip := gitutil.TrackedDefaultBranch(repoRoot, Remote)
 	if tip == "" {
-		return "", errors.New("this repository tracks no default branch of origin, so a delta cannot be judged; fetch origin first")
+		return "", errors.New(noDefaultTracked)
 	}
 	reads, _, err := readReviewReceipts(repoRoot, head)
 	if err != nil {
@@ -270,12 +270,22 @@ func recordDeltaReview(repoRoot, head, base string, returns []ReviewReturn) (str
 	}
 	delta, err := judgeDelta(repoRoot, base, head, tip)
 	if err != nil {
-		if couldNotJudge(err) {
-			return "", err
-		}
-		return "", fmt.Errorf("%w; the head needs a full review pair (abcd land --record-review)", err)
+		return "", needsFullPair(err)
 	}
 	return writeReviewRecord(repoRoot, newReviewRecord(head, entries, &delta))
+}
+
+// noDefaultTracked refuses a delta where no default branch of origin is known.
+const noDefaultTracked = "this repository tracks no default branch of origin, so a delta cannot be judged; fetch origin first"
+
+// needsFullPair words the refusal of a delta that does not stand: the reason,
+// then a full review pair as what to do. An error that means the delta could
+// not be judged at all passes through unchanged.
+func needsFullPair(err error) error {
+	if couldNotJudge(err) {
+		return err
+	}
+	return fmt.Errorf("%w; the head needs a full review pair (abcd land --record-review)", err)
 }
 
 // judgeDelta answers whether head may rest on base's full pair, with the tip of

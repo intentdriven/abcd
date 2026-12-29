@@ -282,6 +282,15 @@
       "code": "peers/outside-checkout"
     },
     {
+      "code": "records/ignore-unreadable"
+    },
+    {
+      "code": "records/ignored"
+    },
+    {
+      "code": "records/ignored-start"
+    },
+    {
       "code": "reserve/already-held"
     },
     {

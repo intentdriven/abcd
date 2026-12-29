@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -241,3 +242,59 @@ var launchReportPathRE = regexp.MustCompile(`"report_path": "[^"]*"`)
 // dropReportPath is a dry run's payload without its report directory, so two
 // runs compare equal.
 func dropReportPath(b []byte) []byte { return launchReportPathRE.ReplaceAll(b, nil) }
+
+// The cut reads the rate table whatever else it checks, so the preview never says it
+// does not check a refusal the table makes (itd-2612232132490271).
+func TestThePreviewSaysTheCutChecksTheRateTable(t *testing.T) {
+	const stale, dirty = "rate-table: gemini-9-fixed is old", "dirty-tree: scratch.txt"
+	const none, only = "the cut does not check these", "the cut checks only the rate table"
+	passed := func(rep launch.DryRunReport) (n int) {
+		for _, f := range launchSummary(launchPreview{DryRunReport: rep}).Facts {
+			if strings.HasPrefix(f.Noun, "check") {
+				n = f.Count
+			}
+		}
+		return n
+	}
+	for gate, refusal := range map[string]string{
+		"rate-table":                stale,
+		"citation-baseline":         "citation baseline: absent",
+		"installability-smoke":      "installability smoke: a page did not load",
+		"installability-smoke-deep": "installability smoke (deep): a page did not load",
+		"change-narration":          "strict change-narration: a line",
+	} {
+		gates := []launch.GateSummary{{Name: gate, Status: "ran"}}
+		if fresh, refused := passed(launch.DryRunReport{Gates: gates}), passed(launch.DryRunReport{Gates: gates, WouldRefuseOn: []string{refusal}}); fresh != 1 || refused != 0 {
+			t.Errorf("%s counts as %d and %d checks passed, want 1 and none where it refuses", gate, fresh, refused)
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		refuses []string
+		inCut   bool
+		want    string
+	}{
+		{"stale prices alone", []string{stale}, false, ""},
+		{"stale prices and a dirty tree", []string{dirty, stale}, false, only},
+		{"a dirty tree alone", []string{dirty}, false, none},
+		{"a cut that checks everything", []string{dirty, stale}, true, ""},
+		{"nothing refused", nil, false, ""},
+	} {
+		rep := launch.DryRunReport{GatesRunInCut: tc.inCut, WouldRefuseOn: tc.refuses}
+		var list, show bytes.Buffer
+		renderLaunchList(&list, launchPreview{DryRunReport: rep})
+		renderLaunchShow(&show, launchPreview{DryRunReport: rep}, "refusals")
+		screens := map[string]string{
+			"--list":          list.String(),
+			"the summary":     fmt.Sprint(launchSummary(launchPreview{DryRunReport: rep}).Warnings),
+			"--show refusals": show.String(),
+		}
+		for screen, text := range screens {
+			for _, line := range []string{none, only} {
+				if got := strings.Contains(strings.ToLower(text), line); got != (line == tc.want) {
+					t.Errorf("%s, %s: says %q is %v\n%s", tc.name, screen, line, got, text)
+				}
+			}
+		}
+	}
+}

@@ -24,8 +24,9 @@ import (
 // checkout, or one holding nothing git tracks (build output, the scratch and
 // local tiers, an ignored directory), is no concern of it; a tree holding a
 // tracked path is safe when git lists nothing under it that is not committed,
-// ignored files included; a tree holding a worktree or git's own store is
-// never safe.
+// ignored files included; git's own store, abcd's worktree store, a
+// repository's folder in it, and a tree holding a worktree of the repository
+// the command runs in or of the one the tree is in are never safe.
 //
 // It reads the line itself, the strings a `-c` launches included, as the git
 // deletes are read, with these differences, each for the false positives a
@@ -150,8 +151,10 @@ func (r Registry) TreeDeleteLesson() string {
 	})
 	return "Refused by the guard (" + treeDeleteEntryID + "), in a repository: a recursive `rm` (`-r`, `-R`, " +
 		"`--recursive`, or a find that runs one) of a path holding anything git tracks, unless git lists nothing " +
-		"under it that is not committed, ignored files included; a path holding a worktree or git's own store is " +
-		"never proven. " + sig.reason + " Instead: " + sig.successor
+		"under it that is not committed, ignored files included; never proven are git's own store, a path holding a " +
+		"worktree of the repository you are in or of the one the path is in, and abcd's worktree store or a " +
+		"repository's folder in it. The proof does not search a folder that lies in no checkout for clones or " +
+		"for another repository's worktrees, so list what it holds first. " + sig.reason + " Instead: " + sig.successor
 }
 
 // treeTargets reads every tree the line's segments remove recursively.

@@ -759,6 +759,7 @@ func TestADriveThatWentOnDoesNotNameTheDiskAtItsEnd(t *testing.T) {
 // takes up outside any drain is let go once its step returns, and no move
 // reaches it again, so it waits for the disk inside its own steps.
 func TestARunNoDrainListsWaitsForTheDiskWhereItStands(t *testing.T) {
+	claimSameTable(t)
 	w := newTerminalWorld(t)
 	first := newDiskDrive(t, w, 1*gib, time.Hour)
 	first.run(t)
@@ -1114,6 +1115,7 @@ func TestAWaitForTheDiskIsSaidAsItStartsChangesAndEnds(t *testing.T) {
 // TestARunNoDrainListsWaitsInPlaceAtItsLanding: no move steps such a run, so
 // the wait before its preflight stays where it is.
 func TestARunNoDrainListsWaitsInPlaceAtItsLanding(t *testing.T) {
+	claimSameTable(t)
 	w := newTerminalWorld(t)
 	w.needsPreflight = true
 	first := newDiskDrive(t, w, 20*gib, time.Hour)

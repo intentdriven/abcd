@@ -24,6 +24,16 @@ type execRunner struct{}
 // from a file rather than stdout so banner/log noise cannot corrupt the JSON,
 // and it is read through the guarded, capped primitive (maxReportBytes).
 func (execRunner) Run(ctx context.Context, binPath, text string) ([]byte, error) {
+	return run(ctx, binPath, text)
+}
+
+// RunIgnoringAllow is Run with --ignore-gitleaks-allow (AllowIgnorer). A
+// binary that lacks the flag exits non-zero, which fails the run.
+func (execRunner) RunIgnoringAllow(ctx context.Context, binPath, text string) ([]byte, error) {
+	return run(ctx, binPath, text, "--ignore-gitleaks-allow")
+}
+
+func run(ctx context.Context, binPath, text string, flags ...string) ([]byte, error) {
 	// A run whose context has already ended makes nothing: no directory,
 	// and no copy of the text.
 	if err := ctx.Err(); err != nil {
@@ -51,13 +61,13 @@ func (execRunner) Run(ctx context.Context, binPath, text string) ([]byte, error)
 	// argument safe to exec. The remaining arguments are fixed flags and paths
 	// under a temp dir this process just created; the transcript content is
 	// never on the command line.
-	cmd := exec.CommandContext(ctx, binPath,
+	cmd := exec.CommandContext(ctx, binPath, append([]string{
 		"dir", dir,
 		"--report-format", "json",
 		"--report-path", report,
 		"--no-banner",
 		"--exit-code", "0",
-	)
+	}, flags...)...)
 	// Run from the private temp dir, never from the caller's working directory:
 	// the capture usually runs inside the checkout being scanned, and a binary
 	// that consults its cwd (a config it looks for at ./, a tool shim) would be

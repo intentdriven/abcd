@@ -231,7 +231,10 @@ writes no decision. Recording either keeps the record writers' rule
 (iss-2612111035265445): in a repository's main checkout run by an agent's
 session, or one two or more live sessions started in, it backs off with exit
 **3** and nothing written, naming the command that makes a worktree to run it
-from.
+from. Nor will a linked worktree do for a public verdict whose files git
+ignores: that one is refused there as well, and the message says what a person
+can still do, if anything ([`06-capture.md`](06-capture.md)). A private verdict
+leaves the checkout untouched, so a linked worktree still records it.
 
 ## References
 

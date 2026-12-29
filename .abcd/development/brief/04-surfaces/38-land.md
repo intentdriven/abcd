@@ -315,17 +315,64 @@ for the review act. It asks the first model the block lists unless another of
 them is named. It sends a fixed instruction, the commit messages since the
 merge base, the full diff and the current text of each touched file that is not
 deleted, 900,000 bytes at most, with what the secret scanner finds redacted
-first. abcd writes the
+first. A file too big to travel in full (over 200 KB), or one
+the base commit flags as generated, is excerpted: the changed stretches and their
+neighbouring lines go in its place. Should the request still top the cap, more
+files are excerpted, biggest first; the diff is never shortened, and only the base
+commit's own attributes decide what is generated. Excerpted files are named to the
+model, on the return and in the receipt; a moved file is among them only where it
+was cut down, and is otherwise sent whole. Where a file that has to be cut has
+every line in the diff already, it is named and not printed again.
+
+An exemption written in the text counts for nothing here: an armed outside scanner
+must honour none, and one that cannot run so stops the review.
+
+Every text the request is drawn from is read for secrets as it was written: each
+touched file as it now stands, and as it stood before wherever the diff quotes any
+of it, the messages of the commits, the diff, and the request as put together.
+Where any of these holds what looks like part of a private key, in the clear or
+encoded, the run ends before a provider is called. Text written with escapes or in
+base64 counts where what it decodes to holds a private key's opening marker. Base64
+counts on a closing marker too, and where it opens as a private key does; a marker
+cut into pieces over several lines of it may count as well.
+The message gives the line and the text, quotes nothing it saw there, and sends the
+person to a reviewer that runs locally. The rule errs on the side of refusing: an
+opening marker that prose merely mentions, either marker mentioned in text written in
+base64, a change in or next to a certificate block, and a file of encoded values
+written one to a line, such as a signed attestation, can each end the run. No
+provider's opinion is worth putting a private key at risk, and going without it still
+leaves the branch open to a reviewer on the person's own machine.
+
+Otherwise the request is masked finding by finding, as a record is, and looked over
+once: a reported value that the scanner does not know where it still stands cannot be
+masked there, so it stops the review and the text it was found in is named. Short
+values are not searched for. A scan setting on disk that is not what the base commit
+holds stops the review, as does a symbolic link in place of a folder above one, on
+disk or in that commit, or a secret on an omitted line. The model and the return are
+both told, place by place, how many findings were masked, which need not equal the
+number of marks. A file the diff shows nothing of, although it changed, is sent whole.
+The private names list and the embargo check read the request, the touched paths and
+each touched file as separate texts.
+
+An answer has ten minutes to start, which one run may change within the thirty that
+any call gets. The first event of the answer's stream ends the wait, whatever that
+event carries; keep-alive comments do not. A
+request that went out unanswered and may be charged for is noted in the local tier
+with its provider, model, byte count, duration and kind of failure, and nothing the
+provider wrote. abcd writes the
 return's first line, which names the head, and the answer must end in one
-verdict section naming that head. The return goes under the main checkout's
+verdict section naming that head, with nothing after the verdict line. An answer counts only where the provider says the
+model finished it: one cut at a limit, ended for another cause or given no cause at
+all is refused, whatever it holds. The return goes under the main checkout's
 local tier unless another path is named, and a return already there is never
 replaced.
 
 It exits 2, with nothing sent, on the default branch, a detached HEAD,
 uncommitted changes, a branch with no commits of its own, a provider, model or
-key this machine lacks, a return that cannot be written, material over the cap,
-and a scanner or embargo check that cannot run. It exits 1 on a touched file
-that is binary, over 200 KB or named like a secret (save a path the base
+key this machine lacks, a return that cannot be written, a wait out of bounds,
+material that sending files in part cannot bring under the cap, and a scanner or
+embargo check that cannot run. It exits 1 on a touched file
+that is binary, over 1 MB or named like a secret (save a path the base
 commit's `land_review.fixture_paths` lists), a private name or embargoed text,
 a provider failure, an answer with no usable verdict and a return that cannot
 be written after the call. An unusable answer is kept beside the return's path
@@ -460,8 +507,12 @@ Its inputs:
   (the delta's line when a base is named), a place for the findings, the one
   Verdict heading and the verdict line naming the head in full, its word left to
   the reviewer. It is built from the rule the review act reads a return by, so the
-  two cannot drift: a brief filled in with a passing verdict is recorded. It writes
-  and lands nothing.
+  two cannot drift. A delta's brief is refused, in the recording's words, where
+  the delta does not stand, judged as recording it judges it, against origin's
+  default branch as last fetched: the base's full pair, the descent, the paths
+  and what the change does to each file. What the recording judges beside that,
+  the two returns and a full pair already recorded for the head, is judged there
+  alone. It writes and lands nothing.
 - **A round on the review fact sheet**, the record a hand-run lane keeps of how
   its change was reviewed (itd-2612181318193433). The act that writes a passing
   pair's receipt writes that round to the sheet too, in the same act, and a second
@@ -556,6 +607,60 @@ with no approval, so abcd enforces this itself. Every forge read the gate
 makes is read-only: REST GETs and one GraphQL query of the viewer's login,
 their fields pinned in `internal/ghcontract` after a live
 read-only call, and a forge answer that cannot be read counts for nothing.
+
+**What the step reports after arming.** The forge client does not leave a pull
+request waiting when it is already able to merge: it merges it. So the step
+takes its report from a read made after the arming call, not from what was
+asked for, and the answer is one of three: merged, armed or neither. That read
+is made when the arming command fails too, and the verb states that nothing was
+armed only if the pull request is still open and carries no arming. Should the
+read itself fail, the verb says an arming or a merge may have happened.
+
+**Checks come before arming** (iss-2612231314447367, dcn-2612250053234426).
+This applies to a pull request that the forge is not already keeping back for a
+required check. It is kept back only with no review outstanding, and then in
+either of two situations. In the first, a required check in the list has not
+passed, nothing newer of the same name ended passed, skipped or neutral, and
+the merge state is other than `CLEAN`, `UNSTABLE` and `HAS_HOOKS`. In the
+second, the state reads `BLOCKED` or `BEHIND` and the head does not yet show
+one of the checks that the base's branch protection or rulesets require.
+Neither a missing review nor a bare `BLOCKED` counts: with a review missing,
+merging over a red check would then need only the approval, and unresolved
+conversations produce `BLOCKED` too. Arming under such a hold, the step names
+the failures of checks that are not required. Apart from those, it names each
+required check whose failure no longer counts with the forge because a later
+run satisfied it.
+
+For any other pull request the verb arms in two cases only: every check on the
+list finished as a pass, a skip or a neutral result, or the list is empty (and
+the step says it saw none). Either way at least three minutes must lie between
+the reading and the later of the push and the pull request's last change,
+measured with the forge's timestamps against the local clock. Otherwise the
+step is stopped, nothing is armed and the note names what is in the way: a
+check still running or not started, a failed one, a list too young to trust,
+checks that cannot be read, or a merge state still being computed. A head that
+is not the gated one is refused, as is a conflict this read finds, and the flag
+below changes neither.
+
+The reading lives in one function of the landing package, outside the merge
+gate, because the gate also withdraws armings and a running check is no reason
+to do that. It takes in the head's check suites as well: while a later job of a
+workflow has not started, the listed checks can all be green although the suite
+is still open. A suite counts if a workflow is behind it or it holds a check
+run. A failure or cancellation drops out only when the latest run of that
+check, under an unchanged workflow and event, succeeded in another, newer
+suite. A suite that ended badly without a check run drops out only when the
+latest suite of its workflow and event is a newer one that succeeded; a skipped
+or neutral one leaves it standing. Past 100 checks the verb relies on the list
+only with a required check in the part read and the state `CLEAN` or
+`HAS_HOOKS`; past 100 suites it never does. With a required check in a cut list
+of checks and neither state reached yet, the stop's first advice is another run
+after the forge has come to report the pull request clean.
+
+Whether to go past a check is for the person alone to decide. The flag does it
+for a single run and names each check it went past, and the shell guard will
+not let an agent use it. The verb leaves an existing arming alone, and neither
+the re-arming after a release hold nor the queue watch looks at checks.
 
 ## The spot-check at a landing
 
@@ -742,6 +847,7 @@ Sub-verbs: `abcd land review`.
 | `--builder` | string |
 | `--cause` | string |
 | `--disposition` | stringArray |
+| `--ignore-checks` | bool |
 | `--new-sheet` | bool |
 | `--no-enqueue` | bool |
 | `--no-push` | bool |
@@ -759,6 +865,7 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--allow` | stringArray |
+| `--first-byte-wait` | duration |
 | `--model` | string |
 | `--out` | string |
 

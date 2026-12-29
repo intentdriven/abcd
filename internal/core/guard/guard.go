@@ -126,8 +126,13 @@ type Pattern struct {
 	// apart. The words are compared as written, before the shell expands them:
 	// `$HOME` is the word `$HOME`, and `*` the word `*`. An operand is also
 	// compared as a path with its redundant separators taken out: `//*` is
-	// the word `/*`, and `$HOME/./` the word `$HOME/`.
+	// the word `/*`, and `$HOME/./` the word `$HOME/`. Where the list holds
+	// `~`, an absolute path that names where the home stands, or a folder that
+	// holds it, is also read as the `~` path it names (homepath.go).
 	ArgValues []string `json:"arg_values,omitempty"`
+	// homes is where the home stands, for a pattern whose ArgValues name it;
+	// ReadingFrom sets it.
+	homes []homeSpelling
 	// ArgShapes constrain an OPERAND by a shape of the word as the line wrote
 	// it, which neither a fixed prefix nor an exact word can say: every listed
 	// shape must be carried by some non-flag argument. The shapes are a closed
@@ -252,6 +257,11 @@ type Registry struct {
 	SchemaVersion int              `json:"schema_version"`
 	Disabled      bool             `json:"disabled"`
 	Entries       map[string]Entry `json:"entries"`
+
+	// marks is the reading of the case-pattern mark one check is made under
+	// (casemark.go). A check sets it on its own copy of the registry; nil
+	// judges by the tokenizer's marks.
+	marks *markReading
 
 	// worktrees counts the working trees of the repository this registry was
 	// loaded for (stash.go, deletes.go); nil for a registry with no repository
@@ -622,7 +632,7 @@ func (r Registry) Check(command string) (Decision, error) {
 	if len(command) > maxCommandBytes {
 		return syntheticDecision(VerdictBlock, commandTooLongSignal(), []string{commandTooLongEntryID}), nil
 	}
-	return r.check(command)
+	return r.checkBoth(command)
 }
 
 // check is Check past the disabled switch and the length cap. The cost guards
@@ -722,6 +732,7 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 	if err != nil {
 		return verdicts{}, err
 	}
+	r.marks.read(command, segs)
 	depth := 0
 	if run != nil {
 		depth = run.depth

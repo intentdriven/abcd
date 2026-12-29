@@ -5,7 +5,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/forgerepo"
 	"github.com/intentdriven/abcd/internal/core/frontmatter"
+	"github.com/intentdriven/abcd/internal/core/issueschema"
 )
 
 // parse splits text into a frontmatter map and a body (Parse masks its
@@ -73,6 +75,24 @@ func nextLineIsIndented(lines []string, i int) bool {
 	return false
 }
 
+// indentedValueFollows is nextLineIsIndented past comment lines too: a comment
+// continues no value of reported_in, so every reader of one reads the field
+// with a comment under it alike.
+func indentedValueFollows(lines []string, i int) bool {
+	for _, l := range lines[i+1:] {
+		if t := strings.TrimSpace(l); t != "" && !strings.HasPrefix(t, "#") {
+			return strings.HasPrefix(l, " ") || strings.HasPrefix(l, "\t")
+		}
+	}
+	return false
+}
+
+// errReportedBlock is the refusal of a reported_in written below its key. It
+// names the rule and never a line.
+func errReportedBlock() error {
+	return fmt.Errorf("%w: %q: %w", ErrMalformedFrontmatter, issueschema.ReportedInKey, forgerepo.ErrReportNotList)
+}
+
 // quotedScalar reports whether a raw scalar token is double-quoted, which in
 // YAML makes it a string whatever it spells.
 func quotedScalar(rest string) bool {
@@ -90,13 +110,20 @@ func quotedScalar(rest string) bool {
 func ParseBlock(lines []string) (map[string]any, error) {
 	fm := map[string]any{}
 	i := 0
+	// lastKey is the top-level key last read. A line written below reported_in
+	// may hold a name or a mail address, so no refusal repeats one.
+	lastKey := ""
 	for i < len(lines) {
 		raw := strings.TrimRight(lines[i], "\r\n")
 		if strings.TrimSpace(raw) == "" || strings.HasPrefix(strings.TrimSpace(raw), "#") {
 			i++
 			continue
 		}
-		if strings.HasPrefix(raw, " ") || strings.HasPrefix(raw, "\t") {
+		indented := strings.HasPrefix(raw, " ") || strings.HasPrefix(raw, "\t")
+		if forgerepo.MisplacedReportKey(raw) || (lastKey == issueschema.ReportedInKey && !frontmatter.IsKeyLine(raw)) {
+			return nil, errReportedBlock()
+		}
+		if indented {
 			return nil, fmt.Errorf("%w: unexpected indented line %q", ErrMalformedFrontmatter, raw)
 		}
 		idx := strings.Index(raw, ":")
@@ -120,6 +147,26 @@ func ParseBlock(lines []string) (map[string]any, error) {
 		// sees and the file a mutation edits diverge. A duplicate key is malformed.
 		if _, dup := fm[key]; dup {
 			return nil, fmt.Errorf("%w: duplicate key %q", ErrMalformedFrontmatter, key)
+		}
+		lastKey = key
+		// reported_in is judged as its key is read, so no line of a value wrapped
+		// below it is ever repeated, and through the one reader of its value, so
+		// every reader of a record judges the text alike. A null is the empty
+		// string, as for every other key.
+		if key == issueschema.ReportedInKey {
+			if rest == "" && indentedValueFollows(lines, i) {
+				return nil, errReportedBlock()
+			}
+			list, err := forgerepo.ReportList(rest)
+			if err != nil {
+				return nil, fmt.Errorf("%w: %q: %w", ErrMalformedFrontmatter, key, err)
+			}
+			fm[key] = ""
+			if rest != "" && !frontmatter.IsNull(rest) {
+				fm[key] = append([]string{}, list...)
+			}
+			i++
+			continue
 		}
 		// `key:` with no value and NO indented line under it is a bare YAML null,
 		// not an empty object (iss-285). Taking the nested branch there made the
@@ -145,6 +192,9 @@ func ParseBlock(lines []string) (map[string]any, error) {
 				if subTrim == "" {
 					i++
 					continue
+				}
+				if forgerepo.MisplacedReportKey(subRaw) {
+					return nil, errReportedBlock()
 				}
 				sidx := strings.Index(subTrim, ":")
 				if sidx < 0 {

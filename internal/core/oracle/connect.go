@@ -106,10 +106,15 @@ type ConnectRequest struct {
 	// the verification call) before it waits, and the function it returns
 	// is called when the wait ends: a terminal's spinner.
 	Progress func(what string) (done func())
-	// WeeklyLimitUSD is the block's weekly spending limit in US dollars,
-	// written beside it as weekly_limit_usd; nil writes none, and the shipped
-	// default applies (iss-2612181504252516).
-	WeeklyLimitUSD *float64
+	// Limits are the spending figures written with the block, into its entry of
+	// spending (spending.go); one that is absent stays as an entry of that name
+	// already holds it.
+	Limits LimitFigures
+	// KeptLimits is the entry of spending that stood under Provider before the
+	// setup, as the person was shown it and agreed to it
+	// (APIConfig.KeptLimits). A setup over an entry that is not this one is
+	// refused.
+	KeptLimits json.RawMessage
 }
 
 // VerifyError is a verification call the service refused: the model asked,
@@ -186,6 +191,9 @@ type ConnectResult struct {
 	// for the front door to print on stderr; the JSON form omits them, so they
 	// are said once and never mixed into what a machine reader parses.
 	Diagnostics []string `json:"-"`
+	// LimitsBefore is the entry of spending under the provider's name as the
+	// setup's write found it, nil where there was none: UndoConnect puts it back.
+	LimitsBefore json.RawMessage `json:"-"`
 }
 
 // verifyTimeout bounds the verification call end to end, its first byte
@@ -291,16 +299,15 @@ func Connect(ctx context.Context, req ConnectRequest) (ConnectResult, error) {
 	if res.StreamUsage != nil {
 		block[streamUsageKey] = *res.StreamUsage
 	}
-	if req.WeeklyLimitUSD != nil {
-		block[WeeklyLimitKey] = *req.WeeklyLimitUSD
-	}
-	if err := writeProviderBlock(req.Roots.Home, req.Provider, block); err != nil {
+	before, err := writeProviderBlock(req.Roots.Home, req.Provider, block, req.Limits, req.KeptLimits)
+	if err != nil {
 		if len(res.Wrote) > 0 {
 			return ConnectResult{}, fmt.Errorf("%w; the key was stored in the %s home under %s, and the provider block was not written",
 				err, req.Home, req.KeyName)
 		}
 		return ConnectResult{}, err
 	}
+	res.LimitsBefore = before
 	res.Wrote = append(res.Wrote, layered.Config.MachineOrigin())
 	return res, nil
 }
@@ -338,7 +345,7 @@ func checkConnectDenied(req ConnectRequest, denylist []DenyEntry) error {
 }
 
 // loadForConnect reads the configuration in force for a setup and refuses a
-// provider it already configures.
+// provider it already configures, and limits under its name nobody agreed to.
 func loadForConnect(req ConnectRequest) (*APIConfig, error) {
 	cfg, err := LoadAPI(req.Roots)
 	if err != nil {
@@ -347,6 +354,9 @@ func loadForConnect(req ConnectRequest) (*APIConfig, error) {
 	if _, exists := cfg.providers[req.Provider]; exists {
 		return nil, fmt.Errorf("oracle adapter: provider %s is already configured in %s; "+
 			"abcd never replaces a block unasked, so edit or remove it there to change it", req.Provider, layered.Config.MachineOrigin())
+	}
+	if err := agreedLimits(layered.Config.MachineOrigin(), req.Provider, cfg.spending[req.Provider], req.KeptLimits); err != nil {
+		return nil, err
 	}
 	return cfg, nil
 }
@@ -365,12 +375,12 @@ func checkConnect(req *ConnectRequest, picking bool) error {
 	if err != nil {
 		return err
 	}
-	if req.WeeklyLimitUSD != nil {
-		if err := checkWeeklyLimit(*req.WeeklyLimitUSD); err != nil {
+	if len(req.Limits) > 0 {
+		if err := req.Limits.check(); err != nil {
 			return fmt.Errorf("oracle adapter: provider %s: %w", req.Provider, err)
 		}
-		if req.Home == KeyHomeNone {
-			return fmt.Errorf("oracle adapter: provider %s takes no key, so it spends nothing and takes no weekly limit; nothing was written", req.Provider)
+		if req.Home == KeyHomeNone && req.Limits.Any() {
+			return fmt.Errorf("oracle adapter: provider %s takes no key, so it spends nothing and takes no spending limit; nothing was written", req.Provider)
 		}
 	}
 	// The address is held to the block's own kind's check, the one the
@@ -581,13 +591,27 @@ const configLockFileName = ".config.json.lock"
 // configLockTimeout bounds the wait for another setup writing the file.
 var configLockTimeout = 5 * time.Second
 
-// writeProviderBlock sets oracle.api.<name> in ~/.abcd.noindex/config.json, keeping
-// every other key, written atomically at mode 0600. The file is read, changed
-// and renamed into place under its lock (fsutil.WithFileLockIn), so concurrent
+// writeProviderBlock sets oracle.api.<name> in ~/.abcd.noindex/config.json, with
+// figures in that name's entry of spending, keeping every other key, written
+// atomically at mode 0600. before is that entry as this write found it, nil where
+// there was none, for UndoConnect to put back; it must be kept, the entry the
+// person agreed to. The file is read, changed and renamed into place under its
+// lock (fsutil.WithFileLockIn), so concurrent
 // setups never lose each other's blocks, and a block another setup wrote
 // after this one's check is refused rather than replaced.
-func writeProviderBlock(home, name string, block map[string]any) error {
-	return editMachineOracle(home, providerBlockEdit(name, block))
+func writeProviderBlock(home, name string, block map[string]any, figures LimitFigures, kept json.RawMessage) (before json.RawMessage, err error) {
+	err = editMachineOracle(home, func(origin string, oracleObj, spending map[string]json.RawMessage) error {
+		if err := providerBlockEdit(name, block)(origin, oracleObj, spending); err != nil {
+			return err
+		}
+		before = spending[name]
+		if err := agreedLimits(origin, name, before, kept); err != nil {
+			return err
+		}
+		_, err := figures.write(origin, name, oracleObj, spending)
+		return err
+	})
+	return before, err
 }
 
 // writeProviderBlockLocked is the provider block's write under a lock the
@@ -598,8 +622,8 @@ func writeProviderBlockLocked(home string, dir *os.Root, name string, block map[
 
 // providerBlockEdit sets oracle.api.<name> to block, refusing a name the file
 // already holds.
-func providerBlockEdit(name string, block map[string]any) func(string, map[string]json.RawMessage) error {
-	return func(origin string, oracleObj map[string]json.RawMessage) error {
+func providerBlockEdit(name string, block map[string]any) machineEdit {
+	return func(origin string, oracleObj, _ map[string]json.RawMessage) error {
 		api := map[string]json.RawMessage{}
 		if v, ok := oracleObj["api"]; ok {
 			if err := json.Unmarshal(v, &api); err != nil || api == nil {
@@ -620,11 +644,16 @@ func providerBlockEdit(name string, block map[string]any) func(string, map[strin
 	}
 }
 
-// editMachineOracle changes the oracle object of ~/.abcd.noindex/config.json
-// through edit, keeping every other key, written atomically at mode 0600
-// under the file's lock: the provider block's write and the routes a setup
-// writes for its uses (uses.go) are both made through it.
-func editMachineOracle(home string, edit func(origin string, oracleObj map[string]json.RawMessage) error) error {
+// machineEdit changes the two blocks of ~/.abcd.noindex/config.json the adapter
+// writes, oracle and spending, in one write; origin names the file.
+type machineEdit func(origin string, oracleObj, spending map[string]json.RawMessage) error
+
+// editMachineOracle changes the oracle and spending objects of
+// ~/.abcd.noindex/config.json through edit, keeping every other key, written
+// atomically at mode 0600 under the file's lock: the provider block's write, the
+// routes a setup writes for its uses (uses.go) and the spending figures
+// (spending.go) are all made through it.
+func editMachineOracle(home string, edit machineEdit) error {
 	origin := layered.Config.MachineOrigin()
 	rel := abcdhome.Rel(layered.Config.MachineRel)
 	// The machine layer refuses a file behind a symlinked ~/.abcd.noindex, so a block
@@ -658,7 +687,7 @@ func editMachineOracle(home string, edit func(origin string, oracleObj map[strin
 
 // editMachineOracleLocked is editMachineOracle's read, change and write, run
 // under the file's lock.
-func editMachineOracleLocked(home string, dir *os.Root, edit func(origin string, oracleObj map[string]json.RawMessage) error) error {
+func editMachineOracleLocked(home string, dir *os.Root, edit machineEdit) error {
 	origin := layered.Config.MachineOrigin()
 	rel := abcdhome.Rel(layered.Config.MachineRel)
 	root := map[string]json.RawMessage{}
@@ -689,10 +718,23 @@ func editMachineOracleLocked(home string, dir *os.Root, edit func(origin string,
 			return fmt.Errorf("oracle adapter: %s: oracle is not an object, so the provider block was not written", origin)
 		}
 	}
-	if err := edit(origin, oracleObj); err != nil {
+	spending := map[string]json.RawMessage{}
+	if v, ok := root[spendingKey]; ok {
+		if err := json.Unmarshal(v, &spending); err != nil || spending == nil {
+			return fmt.Errorf("oracle adapter: %s: %s is not an object, so nothing was written", origin, spendingKey)
+		}
+	}
+	if err := edit(origin, oracleObj, spending); errors.Is(err, errNothingToWrite) {
+		return nil
+	} else if err != nil {
 		return err
 	}
 	if root["oracle"], err = json.Marshal(oracleObj); err != nil {
+		return err
+	}
+	if len(spending) == 0 {
+		delete(root, spendingKey)
+	} else if root[spendingKey], err = json.Marshal(spending); err != nil {
 		return err
 	}
 	body, err := json.MarshalIndent(root, "", "  ")

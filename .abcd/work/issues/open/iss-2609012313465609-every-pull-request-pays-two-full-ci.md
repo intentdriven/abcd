@@ -66,3 +66,11 @@ On 24 December one pull request opened at 12:45, finished its own checks at 13:4
 ## Note, 25 December 2026
 
 The first pull request opened after the unit and race runs left a pull request's own checks (#2235) was opened at 02:45:26, passed its checks at 02:48:32, entered the queue at 02:48:34 and merged at 03:50:30 UTC on 25 December 2026: 3 minutes on the pull request and 62 in the queue. Before, each took about an hour (reported).
+
+## Figures 2026-12-25, twentieth round
+
+In minutes, first on the pull request and then in the merge queue: #2236, 3 and 68; #2237, 3 and 61; #2240, 4 and 83, the longest so far, where the race step alone took 70 (reported).
+
+## Figures 2026-12-25, later the same day
+
+In minutes, first on the pull request and then in the merge queue, to the nearest minute, from the forge's times: #2241, 3 and 56; #2242, 4 and 81; #2243, 4 and 96; #2244, 3 and 82; #2245, 4 and 68. #2243 was taken out of the queue by hand 12 minutes in, after a job hung in its checkout, and merged 83 minutes after it was queued again. Each of #2242 to #2245 entered the queue while the one before it was still there, the last two among them, so those queue minutes include waiting behind another entry: #2244 merged 29 minutes after #2243, and #2245 12 minutes after #2244.

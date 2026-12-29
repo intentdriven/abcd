@@ -77,7 +77,7 @@ Surveyed on 2026-10-23; sources, evidence tiers and the local fit risks are in t
 ## Decisions
 
 - dcn-2612181340219095: the product thinker widened the floor: standing rules as server instructions and a `rules` tool, write tools that carry the CLI's checks and are marked destructive, and a plain statement of what the floor does not protect; the guard over the host's own commands stays with the runner, the per-host plugins and an OS sandbox.
-- dcn-2612181340221872: the product thinker made this intent and the antigravity runner the next priorities, ahead of abcd's plugin on Antigravity at parity.
+- dcn-2612181340221872: the product thinker made this intent and the antigravity runner the next priorities, ahead of abcd's plugin on Antigravity at parity. Its build was to come once the Vertex route worked. The person's order of 26 December 2026 (dcn-2612261027286072) replaces that: this connector helps neither the Vertex nor the Codex work, so it is built after both (dcn-2612261027293719).
 
 ## Audit Notes
 

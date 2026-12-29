@@ -207,6 +207,7 @@ func TestASignalHaltsTheLaneAndTheNextDriveTakesItOver(t *testing.T) {
 // the stop lifted since.
 func personHaltedLane(t *testing.T) (*terminalWorld, TerminalResult, string) {
 	t.Helper()
+	claimSameTable(t)
 	w := newTerminalWorld(t, "shape", "slow")
 	w.realWorktree()
 	home, _ := stopWorld(t, false)

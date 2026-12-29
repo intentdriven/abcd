@@ -287,7 +287,7 @@ func TestBelowFloorWordsAreWholeWords(t *testing.T) {
 		"The diffs are shown.":                {"diffs"},
 		"They are different.":                 nil,
 		"The hook-and-loop strap.":            {"hook"},
-		"The merge_queue setting.":            nil,
+		"The merge_queue setting.":            {"merge_queue"}, // a code name, not a floor word
 		"The branché café is open.":           nil,
 		"A decision, with precision.":         nil,
 		"Check out the checking-out counter.": nil,
@@ -501,6 +501,36 @@ func TestTheReviewProbeRows(t *testing.T) {
 		tab.Text = text + "\n\n" + tab.Text
 		if got := valuesOf(CheckLimits(one(tab), Default, productThinker())); !slices.Equal(got, want) && len(got)+len(want) > 0 {
 			t.Errorf("%q: words named %q, want %q", text, got, want)
+		}
+	}
+}
+
+// TestSecurityAdvisoryPlainWordsNameNoAudience: an advisory may still be a
+// private draft, so the plain words offered for it do not call it public.
+func TestSecurityAdvisoryPlainWordsNameNoAudience(t *testing.T) {
+	tab := wellBuiltTab()
+	tab.Text = "The security advisory waits for a week.\n\n" + tab.Text
+	fs := CheckLimits(one(tab), Default, productThinker())
+	if len(fs) != 1 || fs[0].Plain != "a notice of a safety fault, private or published" {
+		t.Errorf("plain words offered:\n%s", render(fs))
+	}
+}
+
+// TestSecurityAdvisoryIsBelowTheFloor (iss-2611241109321287): a safety notice
+// by its full name is refused to the product thinker, with plain words, and
+// either word alone is ordinary English that names no finding.
+func TestSecurityAdvisoryIsBelowTheFloor(t *testing.T) {
+	for text, want := range map[string][]string{
+		"The security advisory waits for a week.":               {"security advisory"},
+		"Two security advisories wait for a week.":              {"security advisories"},
+		"The gate to the garden opens at noon.":                 nil,
+		"A weather advisory is shown above the boarding gates.": nil,
+	} {
+		tab := wellBuiltTab()
+		tab.Text = text + "\n\n" + tab.Text
+		fs := CheckLimits(one(tab), Default, productThinker())
+		if got := valuesOf(fs); !slices.Equal(got, want) && len(got)+len(want) > 0 {
+			t.Errorf("%q: words named %q, want %q:\n%s", text, got, want, render(fs))
 		}
 	}
 }

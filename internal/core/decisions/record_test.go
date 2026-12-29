@@ -66,6 +66,9 @@ func status(t *testing.T, root string) []string {
 
 var recordPathRe = regexp.MustCompile(`^\.abcd/work/decisions/dcn-[0-9]{16}-[a-z0-9-]+\.md$`)
 
+// Record is a recording that keeps the line alone, as most of these cases make.
+func Record(dir, text string) (Decision, error) { return RecordWith(dir, text, Meta{}) }
+
 // TestRecordWritesOneFileAndNothingElse is A1: recording a decision adds one
 // file, named by an adr-45 id, in the folder, and changes no other path, the
 // mint lock included. The record reads back through the folder's own reader.

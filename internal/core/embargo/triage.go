@@ -21,6 +21,11 @@ import (
 // the name is refused, waiting on the person (embargo/not-on-auto): the
 // verdict stays theirs. A person's own name is taken in either mode.
 //
+// A report from outside the project is the person's to judge in either mode
+// (adr-2612241302351648, rule 5). Nothing here tells one apart yet, so the
+// name is taken on it under auto; spc-2612241812552429 step 3 builds that
+// refusal, and until then the command page holds the rule.
+//
 // The refusal is a mistake filter, not a boundary: --by is free text, so an
 // agent that writes a person's name is not stopped by it. It catches the
 // obvious spellings of the name (IsFacilitatorName), never every one.
@@ -109,6 +114,12 @@ func (s Store) recordStatus(issID string) string {
 	return ""
 }
 
+// notAbcdsReason is the reason the state keeps for a "not abcd's" verdict, its
+// two halves made one.
+func notAbcdsReason(exists, cannot string) string {
+	return "it would exist without abcd: " + exists + "; abcd cannot help without changing how the repository works: " + cannot
+}
+
 // triageFields validates a request against its verdict and returns the
 // reason the state keeps. It touches nothing, so every refusal it makes
 // writes nothing.
@@ -124,7 +135,7 @@ func triageFields(req TriageRequest) (reason string, err error) {
 				"and why abcd cannot help without changing how the repository works; nothing was written",
 				`pass --exists-without "<why>" and --cannot-help "<why>"`)
 		}
-		why = "it would exist without abcd: " + exists + "; abcd cannot help without changing how the repository works: " + cannot
+		why = notAbcdsReason(exists, cannot)
 	case VerdictNotAVulnerability, VerdictPublicTrack:
 		if why == "" {
 			return "", refuse("a "+req.Verdict+" verdict needs its reason; nothing was written", `pass --reason "<why>"`)
@@ -215,7 +226,7 @@ func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 	a := st.Advisories[i]
 	if a.ClosedAt != nil || a.PublishedAt != nil {
 		return TriageResult{}, refuse("this advisory is already closed or published on GitHub, so it takes no new verdict; nothing was written",
-			"handle what follows on GitHub")
+			"what follows on GitHub is the person's")
 	}
 	status := s.recordStatus(a.IssueID)
 	switch {
@@ -224,7 +235,7 @@ func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 			"restore the record into the store's ledger, then run it again")
 	case req.Verdict == VerdictVulnerability && status != string(capture.StateOpen):
 		return TriageResult{}, refuse("an earlier verdict moved this advisory's private record to "+status+"/, and the ledger has no reopen; nothing was written",
-			"move the record back to open/ in the store by hand, then run it again")
+			"where whoever gave that verdict wants it changed, move the record back to open/ in the store by hand, then run it again")
 	case req.Verdict != VerdictVulnerability && status == string(capture.StateResolved):
 		return TriageResult{}, refuse("this advisory's private record is resolved/; nothing was written", "its fix is recorded, so it takes no closing verdict")
 	}
@@ -264,7 +275,7 @@ func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 		// record widened before the move is not left open after it.
 		if err := os.Chmod(filepath.Join(s.Root, filepath.FromSlash(moved.Path)), recordMode); err != nil {
 			return TriageResult{}, refuse("the private record was moved to wontfix/ in the store, but could not be closed to other accounts",
-				"run `chmod -R go-rwx` on the store, then run triage again")
+				"run `chmod -R go-rwx` on the store; then whoever gave the verdict records it again")
 		}
 		status = string(capture.StateWontfix)
 	}
@@ -304,7 +315,7 @@ func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 		if draft != "" {
 			if rerr := s.restoreDraft(a.GHSAID, prevDraft, hadDraft); rerr != nil {
 				return TriageResult{}, fmt.Errorf("embargo: the verdict could not be saved (%w), and the closing draft could not be put back as it was: "+
-					"record the verdict again with `abcd embargo triage` once the store is writable", err)
+					"once the store is writable, whoever gave the verdict records it again with `abcd embargo triage`", err)
 			}
 		}
 		return TriageResult{}, err
@@ -315,7 +326,7 @@ func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 	if draft == "" {
 		if err := s.removeDraft(a.GHSAID); err != nil {
 			return TriageResult{}, refuse("the verdict was recorded, but the earlier verdict's closing draft could not be removed from the store",
-				"check the store's permissions, then record the verdict again")
+				"check the store's permissions; then whoever gave the verdict records it again")
 		}
 	}
 

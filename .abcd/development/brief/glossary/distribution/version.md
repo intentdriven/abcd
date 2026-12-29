@@ -44,7 +44,7 @@ organises what ships together; the delivery grouping is a
 
 ## Examples
 
-- "`launch ship` stamps the release artifact `0.2.0` (strict SemVer, no leading `v`) and tags the repo `v0.2.0`."
+- "`launch ship` dates the changelog heading `0.2.0` (strict SemVer, no leading `v`); the tag `v0.2.0` follows the merge, pushed by the `auto-release.yml` workflow where the repository has the one abcd writes and otherwise by the person."
 - "Users update to the latest version with `/plugin update abcd`."
 
 ## Related terms

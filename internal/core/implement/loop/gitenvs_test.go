@@ -74,11 +74,11 @@ import (
 // nonGitPrograms are the functions a drive reaches that start a program
 // named by a value, not the constant "git", each with what that program is.
 var nonGitPrograms = map[string]string{
-	"credential.runKeychain":    "the system keychain tool the credential store names",
-	"github.runContext":         "the GitHub CLI (gh)",
-	"gitleaks.(execRunner).Run": "the gitleaks binary",
-	"landing.gh":                "the GitHub CLI (gh)",
-	"runner.(launcher).run":     "an agent harness the runner admits",
+	"credential.runKeychain": "the system keychain tool the credential store names",
+	"github.runContext":      "the GitHub CLI (gh)",
+	"gitleaks.run":           "the gitleaks binary",
+	"landing.gh":             "the GitHub CLI (gh)",
+	"runner.(launcher).run":  "an agent harness the runner admits",
 }
 
 // TestEveryGitCommandADriveRunsIsInTheTable: the constructors of the git

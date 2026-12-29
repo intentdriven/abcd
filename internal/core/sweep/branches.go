@@ -18,8 +18,9 @@ package sweep
 // Every git command this file runs goes through gitutil. Its reads use the
 // isolated runner, bound to the run's context and gitReadTimeout; apply's
 // `git branch -d` uses the runner for a local write (LocalGit), bound to
-// gitutil.NetTimeout; the shared merged judgement (store.Merged) runs its own
-// git reads with no deadline. The judgement reads refs and history and writes
+// gitutil.NetTimeout. The merged judgement comes from the store's Run that the
+// whole sweep shares, so when the sweep's context ends, its reads of history,
+// ancestry and the reflog end too. It reads refs and history and writes
 // nothing; only apply's `git branch -d` changes a ref.
 //
 // sweepBranches is the local-branch half of runSweep, which Run calls.
@@ -127,6 +128,8 @@ type branchJudge struct {
 	onDefault bool
 	wts       []gitutil.Worktree
 	held      gitutil.Held
+	// run is the run the branches are judged in.
+	run *store.Run
 }
 
 // newBranchJudge reads what the local branches are judged against: the
@@ -172,12 +175,16 @@ func shortName(ref string) string {
 // judged against refuses the run. A delete git refuses keeps that branch,
 // naming git's refusal, and is the run's fault, carried as its Refusal and
 // returned as the error, so ExitCode reads ExitRefused; the other rows are
-// still acted on. ours, when set, is Options.ours: a branch judged
-// deletable that it does not name is kept, and listed saying so (leftForAPerson).
-func sweepBranches(ctx context.Context, repoRoot string, apply bool, ours func(string) bool, shown map[string]string) (Result, error) {
+// still acted on. run is the sweep's run, nil for one of its own. ours, when
+// set, is Options.ours: a branch judged deletable that it does not name is
+// kept, and listed saying so (leftForAPerson).
+func sweepBranches(ctx context.Context, repoRoot string, run *store.Run, apply bool, ours func(string) bool, shown map[string]string) (Result, error) {
 	bj, err := newBranchJudge(ctx, repoRoot)
 	if err != nil {
 		return refused(err)
+	}
+	if bj.run = run; run == nil {
+		bj.run = store.NewRun(ctx, repoRoot)
 	}
 	refs, err := listRefs(ctx, repoRoot, "refs/heads/")
 	if err != nil {
@@ -185,12 +192,13 @@ func sweepBranches(ctx context.Context, repoRoot string, apply bool, ours func(s
 	}
 	res := Result{Rows: make([]Row, 0, len(refs))}
 	for _, b := range refs {
-		// A run whose context ended stops judging: a row judged after it
-		// could rest on reads git was killed for.
+		row := bj.row(b)
+		// A run whose context ended stops judging: a row judged as it ended,
+		// or after, could rest on reads git was killed for.
 		if err := ctx.Err(); err != nil {
 			return refused(fmt.Errorf("the run was stopped while judging the local branches: %w", err))
 		}
-		res.Rows = append(res.Rows, heldToShown(leftForAPerson(bj.row(b), ours), shown))
+		res.Rows = append(res.Rows, heldToShown(leftForAPerson(row, ours), shown))
 	}
 	if !apply {
 		return res, nil
@@ -252,7 +260,7 @@ func (bj *branchJudge) row(b branchRef) Row {
 		why := fmt.Sprintf("%s commit(s) not on its upstream %s", ahead, displayRef(b.upstream))
 		return keep(why, Evidence{Kind: KindUpstream, Strength: Proven, Detail: why})
 	}
-	merged, by := store.Merged(bj.root, bj.def, b.ref, b.tip, nil)
+	merged, by := bj.run.Merged(bj.def, b.ref, b.tip, nil)
 	if !merged {
 		row.Why = WhyUnmerged
 		return keep("unmerged: the sweep cannot show it is merged into "+displayRef(bj.def),

@@ -201,7 +201,7 @@ build, vet and the `make fmt-check`, record-lint, issue-drift, docs-lint and
 site-render gates. A pull request runs no unit or race test, whatever it
 touches. A queue entry (the tree that lands), the nightly run and a run by hand
 run them too, in `ubuntu-suite` and `ubuntu-loop-race`, the loop package's race
-tests. The macOS suite runs nightly, on demand and on each release cut
+tests, timed by `.github/race-times.txt`. The macOS suite runs nightly, on demand and on each release cut
 (`release.yml`'s tag and publish jobs need `macos-gate`), in five `macos-suite`
 shards. `check` and `check-macos` report both required contexts from ubuntu,
 failing unless every job they read did what its event calls for. The shards
@@ -209,7 +209,7 @@ stand down on a pull request and on a queue entry, and say so; on a pull request
 `check` says the tests run in the queue. The workflow triggers on pull requests,
 merge-queue entries, nightly and by hand, never on a push to `main`: each commit
 there is a merge result its queue entry tested, and the nightly run checks that
-branch and saves its Go build cache for later runs. `queue-sweep.yml`, not a
+branch and saves its Go build cache. `queue-sweep.yml`, not a
 required check, cancels the runs of dropped entries on each merge-queue event.
 Separate jobs run the reviews-charter check (`scripts/check-reviews.sh`) with
 the issue-resolution gates (RS001–RS007), full-history secret scanning
@@ -227,13 +227,12 @@ Development material lives under `.abcd/`; `docs/` is user-facing only.
 - `.abcd/development/` — **durable record** (committed): brief, intents, ADRs,
   plans, research. In every repository checkout; not in the released binaries.
 - `.abcd/work/` — **shared working** (committed): `CONTEXT.md` (current
-  orientation) and `decisions/` (one record per decision, `dcn-<id>-<slug>.md`,
-  recorded with `abcd decide "<text>"` and listed by a bare `abcd decide`;
-  architecture-shaping decisions graduate to ADRs under
-  `.abcd/development/decisions/adrs/`), plus the
-  issue ledger `issues/` (working-tier data per adr-32), the reviews charter
-  `reviews/`, the branch-ruleset mirror `rulesets/`, and `intake.md`, the
-  external-contribution runbook.
+  orientation) and `decisions/` (one `dcn-<id>-<slug>.md` each, from
+  `abcd decide "<text>" --no-rule-text`, or `--rule-text <path>` per changed
+  text on who may act; bare `abcd decide` lists; architecture-shaping
+  ones become ADRs in `.abcd/development/decisions/adrs/`), the ledger
+  `issues/` (working-tier per adr-32), the reviews charter `reviews/`,
+  branch-ruleset mirror `rulesets/` and `intake.md` (external-contribution runbook).
 - `.abcd/.work.local/` — **local ephemeral** (gitignored): `NEXT.md` handover,
   `scratch/`, `logs/`, `reviews/` (intent-audit receipts), `private-names.txt`
   (per-machine banlist layer), and `transcripts/` when this checkout is declared
@@ -358,8 +357,8 @@ with `*CONCURRENCY` to force it).
   `-run` on the changed tests in `claim`, `implement/loop` and `surface/cli`.
   A command cut off has failed.
 - **Preflight judges with CI's toolchain.** `make fmt-check`, the format gate
-  CI's check job runs, is preflight's first gate, straight after the load
-  check. It resolves gofmt from the toolchain `go.mod` declares rather than from
+  CI's check job runs, is preflight's first gate, after the load check and, on
+  the full rule, the write proof (`preflight-write-proof`). It resolves gofmt from the toolchain `go.mod` declares rather than from
   PATH, because gofmt's rules move between releases and a bare `gofmt` on a
   newer machine names files CI considers correctly formatted
   (iss-2609081953452204); `make fmt` rewrites what it names, with that same
@@ -430,11 +429,11 @@ with `*CONCURRENCY` to force it).
   is fixed, or deferred out loud as a recorded decision naming the finding and
   the reason. Capturing it and shipping past it is not the second option: filing
   is a decision to make no decision. The release cut enforces the consequential
-  half — `changelog.GuardFindings` refuses a cut carrying a `major` or
-  `critical` record that entered the ledger since the anchor tag and is still in
-  `open/`, naming every one of them. Findings already in the ledger at the
-  anchor are the standing backlog and do not trip it. The way past is to fix and
-  resolve it, `wontfix` it with its reason, or add `deferred_after: <anchor
+  half — `changelog.GuardFindings` refuses a cut with a `major` or `critical`
+  record in `open/` outside the standing backlog, naming every one of them.
+  Backlog is the tag's open `major`, `critical` or unreadable; one
+  recorded, raised to these or reopened since trips it. The way past is to fix
+  and resolve it, `wontfix` it with its reason, or add `deferred_after: <anchor
   tag>` and a `deferral_reason:` to the record, which is granted for that one
   cycle and lapses when the next release re-anchors. Full statement:
   [`.abcd/development/principles/pre-existing-is-not-a-defence.md`](.abcd/development/principles/pre-existing-is-not-a-defence.md).

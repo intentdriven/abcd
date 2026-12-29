@@ -3,6 +3,8 @@ package gitutil
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -27,6 +29,30 @@ func DefaultRef(root string) string {
 // answer in time" checks ctx.Err() after it.
 func DefaultRefContext(ctx context.Context, root string) string {
 	return defaultRef(askContext(ctx, root))
+}
+
+// DefaultRefFailureContext says why a "" from DefaultRefContext is not a
+// repository with no default branch: git could not list the names the
+// resolution tries, or lists one it could not then resolve. nil means none of
+// them stands, so there is no default branch. A caller that reads something at
+// the default branch asks it, so that a git that failed is not read as a
+// repository with nothing there.
+func DefaultRefFailureContext(ctx context.Context, root string) error {
+	names := []string{"refs/remotes/origin/HEAD"}
+	for _, n := range defaultNames {
+		names = append(names, "refs/remotes/origin/"+n, "refs/heads/"+n)
+	}
+	out, err := askContext(ctx, root)(append([]string{"for-each-ref", "--format=%(refname)"}, names...)...)
+	if err != nil {
+		return err
+	}
+	// A pattern also matches the refs below it, so only a whole name counts.
+	for _, ref := range strings.Split(out, "\n") {
+		if slices.Contains(names, ref) {
+			return fmt.Errorf("git lists %s and could not resolve it", ref)
+		}
+	}
+	return nil
 }
 
 // askCapped is one ref question with no deadline, its answer refused whole

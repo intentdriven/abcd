@@ -66,3 +66,68 @@ func TestRecordReviewRefusesAKeptUnusableAnswer(t *testing.T) {
 		}
 	}
 }
+
+// The verdict line is the last line of a usable answer.
+func TestLandReviewRefusesTextAfterTheVerdictLine(t *testing.T) {
+	for name, after := range map[string]string{
+		"a sentence":      "One more thing to check.\n",
+		"a closing fence": "\n```\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, _ := landWorld(t)
+			head := headOf(t, dir)
+			f := newReviewFake(t, func() string { return shipAnswer("SHIP", head) + after })
+			reviewHome(t, f, false)
+			code, _, stderr := reserveRun(t, dir, "land", "review", "work-gemini")
+			if code != 1 || !strings.Contains(stderr, "text after the verdict line") || !strings.Contains(stderr, ".unusable.md") {
+				t.Fatalf("exit %d, stderr %q", code, stderr)
+			}
+		})
+	}
+}
+
+// A kept answer repaired as the refusal says keeps its header, so the model
+// behind it is still named: with a return of the same model it is one reviewer
+// twice.
+func TestRecordReviewNamesTheModelOfARepairedAnswer(t *testing.T) {
+	dir, _ := landWorld(t)
+	head := headOf(t, dir)
+	answer := shipAnswer("SHIP", head)
+	f := newReviewFake(t, func() string { return answer })
+	reviewHome(t, f, false)
+
+	good := filepath.Join(t.TempDir(), "return-first.md")
+	if code, _, stderr := reserveRun(t, dir, "land", "review", "work-gemini", "--out", good); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	answer = "Looks fine to me.\n"
+	out := filepath.Join(t.TempDir(), "return-second.md")
+	code, _, stderr := reserveRun(t, dir, "land", "review", "work-gemini", "--out", out)
+	if code != 1 || !strings.Contains(stderr, "remove its Unusable answer line") {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	kept, err := os.ReadFile(strings.TrimSuffix(out, ".md") + ".unusable.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	removed := 0
+	for _, line := range strings.Split(string(kept), "\n") {
+		if strings.HasPrefix(line, "Unusable answer: ") {
+			removed++
+			continue
+		}
+		lines = append(lines, line)
+	}
+	if removed != 1 {
+		t.Fatalf("the kept answer has %d label lines:\n%s", removed, kept)
+	}
+	repaired := strings.Join(lines, "\n") + "\n### Verdict\n\n**SHIP** " + head + "\n"
+	if err := os.WriteFile(out, []byte(repaired), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr := reserveRun(t, dir, "land", "--record-review", good, "--record-review", out)
+	if code == 0 || !strings.Contains(stderr, "name the same model") {
+		t.Fatalf("record-review: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+}

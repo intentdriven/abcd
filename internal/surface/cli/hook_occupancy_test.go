@@ -287,3 +287,60 @@ func TestGuardHookFailsOpenLoudOnAnUnreadableFileToolPayload(t *testing.T) {
 		}
 	}
 }
+
+// TestASharedMainCheckoutWhoseRecordsGitIgnoresNamesTheWayOut: the refusal of
+// a person there would otherwise send them to a worktree, which refuses the
+// write too (iss-2612232149566399).
+func TestASharedMainCheckoutWhoseRecordsGitIgnoresNamesTheWayOut(t *testing.T) {
+	repo, _ := sharedCheckout(t)
+	asPerson(t)
+	writeRepoFile(t, repo, ".gitignore", publicIgnore)
+	t.Chdir(repo)
+	_, err := runCLIErr(t, "capture", "a finding filed into a checkout two live sessions share", "--remedy", "keep it")
+	msg := wantIgnoredRefusal(t, err, 3, "2 live sessions work in this main checkout", "git ignores", ".gitignore line 1",
+		"type `abcd capture` with the same arguments here, as soon as fewer than two live sessions are working in this checkout", "Nothing was written")
+	if strings.Contains(msg, "git worktree add") {
+		t.Errorf("the refusal sends the person to a worktree, which would refuse too: %q", msg)
+	}
+	if recs := issueRecords(t, repo); len(recs) != 0 {
+		t.Errorf("a refused capture wrote %v", recs)
+	}
+}
+
+// TestGuardHookGivesTheWayOutWhereGitIgnoresARecord: when the hook turns down a
+// record written in a main checkout, and a linked worktree would lose it, the
+// reason given says what the person can do.
+func TestGuardHookGivesTheWayOutWhereGitIgnoresARecord(t *testing.T) {
+	repo, _ := loneSessionCheckout(t)
+	writeRepoFile(t, repo, ".gitignore", publicIgnore)
+	path := filepath.Join(repo, ".abcd", "work", "issues", "open", "iss-1-new.md")
+	stdout, stderr, code := runGuard(fileToolPayload(t, "Write", repo, path), "guard", "hook")
+	reason := mustDeny(t, stdout, stderr, code)
+	for _, want := range []string{"never in a repository's main checkout", "git ignores", ".gitignore line 1", "`/.abcd/`",
+		"The person writes this record at their own terminal in this checkout"} {
+		if !strings.Contains(reason, want) {
+			t.Errorf("the deny must say %q; reason = %q", want, reason)
+		}
+	}
+	if strings.Contains(reason, "ahoy worktree add") {
+		t.Errorf("the deny sends the agent to a worktree: %q", reason)
+	}
+}
+
+// TestGuardHookShowsNoLongPatternOfAnIgnoreFile: the denial is read by an
+// agent, and the pattern is the repository's text.
+func TestGuardHookShowsNoLongPatternOfAnIgnoreFile(t *testing.T) {
+	repo, _ := loneSessionCheckout(t)
+	writeRepoFile(t, repo, ".gitignore", longWords)
+	path := filepath.Join(repo, ".abcd", "work", "issues", "open", "iss-1-new.md")
+	stdout, stderr, code := runGuard(fileToolPayload(t, "Write", repo, path), "guard", "hook")
+	reason := mustDeny(t, stdout, stderr, code)
+	for _, want := range []string{"git ignores", ".gitignore line 1", "its pattern is left out of this message"} {
+		if !strings.Contains(reason, want) {
+			t.Errorf("the deny must say %q; reason = %q", want, reason)
+		}
+	}
+	if strings.Contains(reason, "report it done") || strings.Contains(reason, "`ignore") {
+		t.Errorf("the deny prints the pattern: %q", reason)
+	}
+}

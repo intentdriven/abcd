@@ -257,7 +257,7 @@ func TestEverySubstitutionPositionKeepsTheVerdict(t *testing.T) {
 					continue
 				}
 				subs := substitutionsOf(w)
-				if len(e.Pattern.ArgValues) > 0 && argValueMatches(e.Pattern.ArgValues, w) {
+				if len(e.Pattern.ArgValues) > 0 && argValueMatches(e.Pattern.ArgValues, nil, w) {
 					// The arg_values residual: a target word printed whole by a
 					// substitution is read by its known text, so only the glued
 					// spelling keeps the verdict (argValueMatches). That holds

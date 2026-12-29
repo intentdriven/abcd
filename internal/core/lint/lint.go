@@ -513,6 +513,16 @@ func LintAt(cfg Config, repoRoot string, now time.Time) ([]Finding, error) {
 		findings = append(findings, pq...)
 	}
 
+	// ruling_texts reads the decisions folder against the issue ledger, both
+	// work-tier, so it runs once here.
+	if rtCfg, ok := cfg.Rules[ruleRulingTexts]; ok && rtCfg.Enabled {
+		rt, err := checkRulingTexts(repoRoot, rtCfg, now)
+		if err != nil {
+			return nil, err
+		}
+		findings = append(findings, rt...)
+	}
+
 	// context_status_free targets one work-tier file (CONTEXT.md) that lives
 	// outside cfg.Roots, so it too runs once, outside the per-root loop.
 	if ctxCfg, ok := cfg.Rules["context_status_free"]; ok && ctxCfg.Enabled {

@@ -1,0 +1,178 @@
+diff --git a/internal/core/experiment/ahead_test.go b/internal/core/experiment/ahead_test.go
+new file mode 100644
+index 0000000..fd38ac7
+--- /dev/null
++++ b/internal/core/experiment/ahead_test.go
+@@ -0,0 +1,30 @@
++package experiment
++
++import "testing"
++
++// TestMarkAhead: the builder with the largest share of its tries passed is
++// ahead, by share and not by count; a tie leaves nobody ahead, and so does a
++// run of one builder.
++func TestMarkAhead(t *testing.T) {
++	for name, tc := range map[string]struct {
++		results []DetailResult
++		want    string
++	}{
++		"one passes more":      {[]DetailResult{{Model: "a", Passed: 1, Tried: 3}, {Model: "b", Passed: 3, Tried: 3}}, "b"},
++		"by share, not count":  {[]DetailResult{{Model: "a", Passed: 2, Tried: 2}, {Model: "b", Passed: 3, Tried: 5}}, "a"},
++		"a tie":                {[]DetailResult{{Model: "a", Passed: 2, Tried: 3}, {Model: "b", Passed: 2, Tried: 3}}, ""},
++		"a tie below the best": {[]DetailResult{{Model: "a", Passed: 0, Tried: 3}, {Model: "b", Passed: 0, Tried: 3}, {Model: "c", Passed: 1, Tried: 3}}, "c"},
++		"one builder":          {[]DetailResult{{Model: "a", Passed: 3, Tried: 3}}, ""},
++	} {
++		markAhead(tc.results)
++		got := ""
++		for _, r := range tc.results {
++			if r.Ahead {
++				got += r.Model
++			}
++		}
++		if got != tc.want {
++			t.Errorf("%s: ahead = %q, want %q", name, got, tc.want)
++		}
++	}
++}
+diff --git a/internal/core/experiment/details.go b/internal/core/experiment/details.go
+index f2c0273..cb025b2 100644
+--- a/internal/core/experiment/details.go
++++ b/internal/core/experiment/details.go
+@@ -1,39 +1,60 @@
+ package experiment
+ 
+ // details.go is an earlier run read for the details screen (spc-2612160118357936
+-// step 21): what it was, what each builder came to and what the machine did
+-// while it ran. It only reads. The figures are the lab's own (matrix.ReadFindings);
++// step 21): what it was, what each builder came to, which of them came out
++// ahead and what the machine did while it ran. It only reads. The figures are the lab's own (matrix.ReadFindings);
+ // every text in it is a record's or a model's and is for the front door to mask.
+ 
+ import (
+ 	"context"
+ 	"slices"
+ 	"time"
+ 
+ 	"github.com/intentdriven/abcd/internal/core/machineload"
+ 	"github.com/intentdriven/abcd/internal/core/matrix"
+ )
+ 
+ // DetailWork is one item of an earlier run's work: its id, and its short title
+ // where the records at the run's commit still say one.
+ type DetailWork struct{ ID, Title string }
+ 
+ // DetailResult is one builder's results: tries passed of tried, the median time
+ // of the tries tried, and the tries that never ran, which are in neither.
+ type DetailResult struct {
+ 	Model         string
+ 	Passed, Tried int
+ 	MedianMinutes *float64
+ 	NotRun        int
++	// Ahead: it passed a larger share of its tries than every other builder
++	// of the run. No builder is ahead where the best share is shared.
++	Ahead bool
++}
++
++// markAhead sets Ahead on the builder that passed the largest share of its
++// tries.
++func markAhead(results []DetailResult) {
++	best, at := -1, -1
++	for i, r := range results {
++		share := 100 * r.Passed / r.Tried
++		switch {
++		case share > best:
++			best, at = share, i
++		case share == best:
++			at = -1
++		}
++	}
++	if at >= 0 && len(results) > 1 {
++		results[at].Ahead = true
++	}
+ }
+ 
+ // DetailMetric is the peak of one metric of the run, the lowest for the free
+ // memory; not recorded where no reading of it was kept.
+ type DetailMetric struct {
+ 	Metric   matrix.Metric
+ 	Value    float64
+ 	Recorded bool
+ }
+ 
+ // Details is an earlier run as the details screen shows it.
+ type Details struct {
+@@ -86,21 +107,22 @@ func (h Host) Details(ctx context.Context, e EarlierRun) (Details, error) {
+ 		d.Unread = err.Error()
+ 		return d, nil
+ 	}
+ 	peaks := machineload.Peaks{}
+ 	for _, b := range found.Builders {
+ 		d.Results = append(d.Results, DetailResult{Model: b.Model, Passed: b.Passed, Tried: b.Tried, MedianMinutes: b.MedianMinutes, NotRun: len(b.NotRun)})
+ 		for m, p := range b.Peaks {
+ 			if had, ok := peaks[m]; !ok || m == matrix.MetricFreeMemory && p.Value < had.Value || m != matrix.MetricFreeMemory && p.Value > had.Value {
+ 				peaks[m] = p
+ 			}
+ 		}
+ 	}
++	markAhead(d.Results)
+ 	for _, m := range metricOrder {
+ 		p, ok := peaks[m]
+ 		d.Metrics = append(d.Metrics, DetailMetric{Metric: m, Value: p.Value, Recorded: ok})
+ 	}
+ 	if !slices.ContainsFunc(d.Metrics, func(m DetailMetric) bool { return m.Recorded }) && found.LoadLost != "" {
+ 		d.Unread = "some readings of the machine are missing: " + found.LoadLost
+ 	}
+ 	return d, nil
+ }
+diff --git a/internal/surface/cli/experiment_details.go b/internal/surface/cli/experiment_details.go
+index 55ec30e..810ff5d 100644
+--- a/internal/surface/cli/experiment_details.go
++++ b/internal/surface/cli/experiment_details.go
+@@ -1,18 +1,18 @@
+ package cli
+ 
+ // experiment_details.go is the details screen of an earlier run
+ // (itd-2612141509467149, spc-2612160118357936 step 21): d on the Earlier list
+ // opens it under the same header, ESC goes back to the same row. What a run was
+-// is the core's (core/experiment.Details); every text in it is a record's or a
++// and which builder came out ahead are the core's (core/experiment.Details); every text in it is a record's or a
+ // model's, and is masked here.
+ 
+ import (
+ 	"errors"
+ 	"fmt"
+ 	"os"
+ 	"slices"
+ 	"strings"
+ 	"time"
+ 
+ 	"github.com/intentdriven/abcd/internal/core/experiment"
+ 	"github.com/intentdriven/abcd/internal/core/matrix"
+@@ -113,24 +113,27 @@ func (x *experimentScreens) detailLines(e experiment.EarlierRun, d experiment.De
+ 	}
+ 	resultNames := builderNames(resultFindings(d.Results))
+ 	for i, r := range d.Results {
+ 		bf := matrix.BuilderFindings{Passed: r.Passed, Tried: r.Tried}
+ 		grey := "(no try ran)"
+ 		var notes []string
+ 		if r.MedianMinutes != nil {
+ 			notes = append(notes, fmt.Sprintf("median %d min", max(int(*r.MedianMinutes+0.5), 1)))
+ 		}
+ 		if r.NotRun > 0 {
+ 			notes = append(notes, fmt.Sprintf("%d not run", r.NotRun))
+ 		}
++		if r.Ahead {
++			notes = append(notes, "ahead")
++		}
+ 		if len(notes) > 0 {
+ 			grey = "(" + strings.Join(notes, ", ") + ")"
+ 		}
+ 		results.rows = append(results.rows, []detailCell{plainCell(resultNames[i]),
+ 			{text: passedOf(bf), paint: func(s string) string { return paintPassed(m, bf) }}, greyCell(grey)})
+ 	}
+ 	branches = append(branches, results)
+ 	metrics := detailBranch{label: "Metrics"}
+ 	for _, mt := range d.Metrics {
+ 		label := metricWords[mt.Metric].label
+ 		if mt.Metric == matrix.MetricFreeMemory {
+ 			label = "lowest free memory"

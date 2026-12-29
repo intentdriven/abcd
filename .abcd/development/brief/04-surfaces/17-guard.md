@@ -67,7 +67,14 @@ naming each change and why. The direction table (`internal/core/settingsdir`)
 can only hand a change back, never wave an unknown key through, and a key
 holding a dot is refused as unreadable. The check advises and does not
 enforce: nothing at land runs it (iss-2612112016576942). Rulesets and GitHub's
-own settings are not judged: they stay the person's.
+own settings are not judged: they stay the person's, with one exception. Under
+auto, where the repository's own rules on origin's default branch carry the
+person's grant, a session may make changes that only tighten them; the grant is
+the person's to make or widen (dcn-2612251508296335). Two safeguards hold
+whatever a grant says: nothing a third party wrote moves a setting, and a grant
+the log shows another brought in is none. The log cannot separate what the person did from what an
+agent did, so it confirms nobody, and a grant covers only stricter changes that
+hinder no one.
 
 Bare `abcd guard` renders the registry in force: how many hazards it refuses
 and how many it warns about, a warning when the guard is switched off or the
@@ -177,7 +184,7 @@ title is hidden from the line and the body was read whole,
 iss-2612152303037818), the warn
 `forge-text-comment` (an HTML comment in a pull request's body, which the
 rendered page hides and every gate reads, iss-2612052215175468), and the merge rule below
-(all but its `abcd-land-approve` entry), are enforced but not listed; the scripts the guard reads, the variable-built `bash -c` or `sh -c`
+(all but its `abcd-land-approve` and `abcd-land-ignore-checks` entries), are enforced but not listed; the scripts the guard reads, the variable-built `bash -c` or `sh -c`
 script that deletes, which the guard refuses as `shell-c-variable-delete`
 (iss-2610161612200864), and a shape the host's own command checker cannot read,
 which it refuses as `host-unreadable-shape` (iss-2612010917136757, below), are
@@ -387,7 +394,17 @@ flag, in either order, as the command parser reads them),
 not what the program is called, so `go run .`, a cross-compiled build, a
 wrapper script and a renamed copy are all refused (`go run ./cmd/abcd` is read
 as abcd, and the entry refuses it). A flag word a
-substitution prints is not read. The person's other acts are refused under any
+substitution prints is not read.
+
+The land verb's flag for merging while a check is unfinished, has failed or
+cannot be read ([`38-land.md`](38-land.md)) is refused to an agent in every mode
+too. Where no required check stops it, the forge goes ahead and merges, so only a
+person may make that choice. Run through the binary it is
+refused by the registry entry `abcd-land-ignore-checks`, which the `SHELL`
+domain lists, and under any other program name in code as
+`abcd-land-ignore-checks-any-program`, the words read as for the approval act.
+
+The person's other acts are refused under any
 program name the same way: allowing one delete (`abcd-guard-allow-any-program`),
 flipping a sources ledger line (`abcd-source-ledger-flip-any-program`, and
 `abcd-source-ledger-flip-retired-any-program` in the retired spelling), setting
@@ -543,7 +560,7 @@ operand, so a matrix report of a run named launch is refused too), and so is one
 (`agent-launch-opencode-xdg-env`), since opencode keeps its configuration, its
 stored approvals, its state and its model catalogue under them; the runner itself does
 not refuse the variables (dcn-2612100943315087). The
-five merge ids, the fifteen any-program ids, `implement-stop-store-write`,
+five merge ids, the sixteen any-program ids, `implement-stop-store-write`,
 `facilitator-store-write`, `needs-store-write`, `spend-store-write`, `lab-matrix-store-write` and `forge-review-approve` are reserved, so a
 repository's `.abcd/guard.json` cannot declare an entry under them.
 
@@ -582,112 +599,119 @@ managed, and the limits need no managed checkout: where neither file sets them t
 (`layered.QuestionLimits`, itd-2610301914350541): `question.Default` with the
 rows, label words and description sentences the repository's
 `.abcd/config.json` sets as `question.rows`, `question.label_words` and
-`question.description_sentences`, at the root the rules loader
-resolves rather than git's toplevel, each
-tightened where the person's own `~/.abcd.noindex/config.json` sets it lower.
-On a stage of a walled launch the check keeps abcd's defaults, reported as
-`bundled`, as the GRILL domain that stage's prompt hook injects does: the
-working tree's `.abcd/config.json` there is the lane's own writing.
-A value the resolver read and refused, outside its bounds, not a whole number,
-another key under the same namespace, or a personal value looser than
-the limit in force, refuses every abcd question with the host's deny, whatever
-the question holds and nothing falling through to the defaults: one head line,
-"Blocked by the abcd guard (question tool): a question limit in this
-repository's configuration is refused, so abcd asks no question until it is
-fixed.", the resolver's refusal naming the file, the key, the value and the
-bounds (or the limit in force and the file that set it), and one line stating
-every key's bounds from `question.Bounds`. It names no asking rule, so the
-agent fixes the file rather than redrafting the question. Where the badge shows and the mode names somebody, the question is marked open under that mode and no mode is written, so the next message's reset returns the mode to managed; elsewhere nothing is marked
-open. A layer the resolver could not read (a `.abcd/config.json` that is a
-symlink, not a regular file, not one JSON object, holds a key twice or is
-over the resolver's size cap, a `~/.abcd.noindex/config.json` the account
-cannot vouch for, or an unresolved home) leaves abcd's question checked at
-abcd's defaults, loudly: one line, "abcd guard: NOT CHECKED at this
-repository's question limits", naming the file and saying the question is
-checked at the defaults instead, leads a deny's reason or a rows note, and
-otherwise goes to stderr with exit 1, so the question is never admitted
-silently. Another tool's question runs unchecked whatever either file says. The
-addressee the product thinker's register rule reads is decided tab by tab: a
-tab with an older-form header by its own role word, never by a mode the gate
-is about to replace with it, and every other tab by the mode's person where
-the badge shows and the store was read, since a number names no person and
-the agent sets the mode before asking (decision 37), and by nobody elsewhere;
-each tab's `addressee` in the verdict is the person it was judged for; the
-binary's verb list
-is read from the command tree and passed in. The register rule refuses a record
-number, a command, and a word below the product thinker's knowledge floor
-(iss-2611252121330106). The words are one list in `internal/core/question`, which a
-test holds equal to the table the floor's own page carries
+`question.description_sentences`, at the root the rules loader resolves rather
+than git's toplevel, each tightened where the person's own
+`~/.abcd.noindex/config.json` sets it lower. On a stage of a walled launch the
+check keeps abcd's defaults, reported as `bundled`, as the GRILL domain that
+stage's prompt hook injects does: the working tree's `.abcd/config.json` there
+is the lane's own writing. A value the resolver read and refused, outside its
+bounds, not a whole number, another key under the same namespace, or a
+personal value looser than the limit in force, refuses every abcd question
+with the host's deny, whatever the question holds and nothing falling through
+to the defaults: one head line, "Blocked by the abcd guard (question tool): a
+question limit in this repository's configuration is refused, so abcd asks no
+question until it is fixed.", the resolver's refusal naming the file, the key,
+the value and the bounds (or the limit in force and the file that set it), and
+one line stating every key's bounds from `question.Bounds`. It names no asking
+rule, so the agent fixes the file rather than redrafting the question. Where the badge shows and the mode names somebody, the question is marked open under that mode and no mode is written, so the next message's reset returns the mode to managed; elsewhere nothing is marked open. A layer the resolver could not
+read (a `.abcd/config.json` that is a symlink, not a regular file, not one
+JSON object, holds a key twice or is over the resolver's size cap, a
+`~/.abcd.noindex/config.json` the account cannot vouch for, or an unresolved
+home) leaves abcd's question checked at abcd's defaults, loudly: one line,
+"abcd guard: NOT CHECKED at this repository's question limits", naming the
+file and saying the question is checked at the defaults instead, leads a
+deny's reason or a rows note, and otherwise goes to stderr with exit 1, so the
+question is never admitted silently. Another tool's question runs unchecked
+whatever either file says. The addressee the product thinker's register rule
+reads is decided tab by tab: a tab with an older-form header by its own role
+word, never by a mode the gate is about to replace with it, and every other
+tab by the mode's person where the badge shows and the store was read, since a
+number names no person and the agent sets the mode before asking (decision
+37), and by nobody elsewhere; each tab's `addressee` in the verdict is the
+person it was judged for; the binary's verb list is read from the command tree
+and passed in. The register rule refuses a record number, a command, a code
+name (a snake_case word, a camelCase word with two inner capitals, a name
+written as a call or a source path, never one in quotation marks), and a word
+below the product thinker's knowledge floor (iss-2611252121330106). The words
+are one list in `internal/core/question`, which a test holds equal to the
+table the floor's own page carries
 ([`knowledge-floor.md`](../glossary/interview/knowledge-floor.md)); each word
 found on a tab is one finding, at its first use, naming the plain words the
 list gives. A word counts whole, in any case, in the plural and in the other
 forms the list names, joined to another by a hyphen included, and not inside a
 longer word. One the tab's question text introduces in one sentence before its
-first use passes on that tab, the floor's own rule. The sentence is read by its
-shape: the word opens it, bare or after "a", and it goes on to say what the
-word is or means without using the word again, or it ends on what the thing is
-called; "the merge" is a merge the reader is taken to know, so it introduces
-nothing. A sentence opening on a term the word starts ("A push notification
-is a message the app sends.") introduces that term alone. A short form the
-list names (CI, a PR) is introduced on its own, or in the sentence introducing
-the word, and is never introduced by its own long form ("A PR is a pull
-request."). No configuration lists further words or excepts any: the question
-limits' namespace takes its three keys alone. The row limit is estimated with
-the host's frame measured at 80 by 24, and a side preview on any option is
-refused, because the host hides every option's description while a preview
-shows (the layout intent's decision 20). Every finding refuses at once with
-the host's deny, whose reason is one head line, "Blocked by the abcd guard (question tool):
-N part(s) of this question break abcd's asking rules; fix each and ask again.",
-counting every refusing finding, then one line per rule and tab
-(spc-2610301917245442, step 2): `question.GroupFindings` folds the findings
-into one group per rule and tab, in the order the first of each appeared,
-keeping the first finding and a count, and `question.RenderGroups` writes each
-group as the first finding's line (the tab, the part, the value, the limit and
-the remedy) closed by "(and N more such lines)" when the rule broke more than
-once on that tab, the register rule's naming each further value as well, each line through `termsafe.Sanitize`. The last line points
-at the question check and the writer: it says to check the next draft with
-the question check, naming its command, before asking it, or to draft it
-through the `abcd:question-drafter` agent, which does. Every rule on every tab is named, with no cut. The refusal's size
-follows the limits, not the payload: past the count findings, `CheckLimits`
-checks only the first `QuestionsPerCall[1]` tabs and the first `OptionsPerQ[1]`
-options of each, and a rule that adds one finding per line of question text,
-the em dash in a list item, is one line per tab; the register rule names each word
-once per tab, so its line is bounded by the list. A refusal is at most the
-rules times the checked tabs, the call's count finding and three fixed lines.
-The ten-line cut it replaced named only the first findings of a refusal past
-ten, and the agent fixed those, asked again, and was refused for the rest. The rows limit is the one
-finding that does not refuse on its own (iss-2610070637562567): a question
+first use passes on that tab, the floor's own rule. The sentence is read by
+its shape: the word opens it, bare or after "a", and it goes on to say what
+the word is or means without using the word again, or it ends on what the
+thing is called; "the merge" is a merge the reader is taken to know, so it
+introduces nothing. A sentence opening on a term the word starts ("A push
+notification is a message the app sends.") introduces that term alone. A short
+form the list names (CI, a PR) is introduced on its own, or in the sentence
+introducing the word, and is never introduced by its own long form ("A PR is a
+pull request."). No configuration lists further words or excepts any: the
+question limits' namespace takes its three keys alone. The row limit is
+estimated with the host's frame measured at 80 by 24, and a side preview on
+any option is refused, because the host hides every option's description while
+a preview shows (the layout intent's decision 20). The rule `auto-facilitator`
+reads `facilitator.mode` at the default branch: on auto, a tab for the
+technical facilitator is refused unless its question text holds a line `Only
+you: <class>, <reason>`. Every finding refuses at once with the host's deny,
+whose reason is one head line, "Blocked by the abcd guard (question tool): N
+part(s) of this question break abcd's asking rules; fix each and ask again."
+(the auto route in its place where `auto-facilitator` refused), counting every
+refusing finding, then one line per rule and tab (spc-2610301917245442, step
+2): `question.GroupFindings` folds the findings into one group per rule and
+tab, in the order the first of each appeared, keeping the first finding and a
+count, and `question.RenderGroups` writes each group as the first finding's
+line (the tab, the part, the value, the limit and the remedy) closed by "(and
+N more such lines)" when the rule broke more than once on that tab, the
+register rule's naming each further value as well, each line through
+`termsafe.Sanitize`. The last line, unless every tab is to be decided, points
+at the question check and the writer: it says to check the next draft with the
+question check, naming its command, before asking it, or to draft it through
+the `abcd:question-drafter` agent, which does. Every rule on every tab is
+named, with no cut. The refusal's size follows the limits, not the payload:
+past the count findings, `CheckLimits` checks only the first
+`QuestionsPerCall[1]` tabs and the first `OptionsPerQ[1]` options of each, and
+a rule that adds one finding per line of question text, the em dash in a list
+item, is one line per tab; the register rule names each word once per tab, so
+its line is bounded by the list. A refusal is at most the rules times the
+checked tabs, the call's count finding and four fixed lines. The ten-line cut
+it replaced named only the first findings of a refusal past ten, and the agent
+fixed those, asked again, and was refused for the rest. The rows limit is the
+one finding that does not refuse on its own (iss-2610070637562567): a question
 whose only findings are tabs over the rows limit is admitted as any admitted
 question is, marked open where the badge shows, and the hook prints one object
 on stdout whose `additionalContext` tells the agent, after the question
 returns, which tabs ran over, their rows and the limit, that the question was
-shown, and to check the next one with the question check before asking it
-or draft it through the `abcd:question-drafter` agent
-(`question-drafter`, `agents/question-drafter.md`), which runs that check. It
-sets no `permissionDecision`, which would bypass the host's own permission
-flow, and never tells the agent to ask again, because the person may already
-have answered. A refusal for that question was a redraft of a question the
-person was ready to answer, and a tab cut at the foot of a short window costs
-less. Beside any other finding, the rows finding is named in the deny but is not one of the parts to fix
-(iss-2610100626327722): the head line counts only the findings that refuse,
-and the rows findings follow them, one line per tab, under one line saying
-the rows limit does not refuse on its own and the question would have been
-shown. Listed among the parts to fix, it read as a cause, and the agent cut a
-question the gate would have shown. The hook refuses and never
-rewrites: the host lets a pre-tool hook replace a tool's input, and a rewritten
-question would put words in the agent's mouth that neither it nor the person
-chose. A questions field the check cannot read is not a decision: the question
-runs and the hook says so on exit 1. One exception is refused instead: An object
-of the input that carries a key twice, or a key the check reads under another
-case, is denied with the host's deny naming the key and saying to drop it, since
-the check would judge one value while the host could show the other; the
-question check exits 2 on it. A payload whose outer JSON does not decode
-is the same case: the hook reads its `tool_name` on its own, member by member,
-and a question tool fails open in the question's wording; a payload whose tool
-cannot be read fails open naming no tool. Neither echoes the decoder's text,
-which can name a Go type.
+shown, and to check the next one with the question check before asking it or
+draft it through the `abcd:question-drafter` agent (`question-drafter`,
+`agents/question-drafter.md`), which runs that check. It sets no
+`permissionDecision`, which would bypass the host's own permission flow, and
+never tells the agent to ask again, because the person may already have
+answered. A refusal for that question was a redraft of a question the person
+was ready to answer, and a tab cut at the foot of a short window costs less.
+Beside any other finding, the rows finding is named in the deny but is not one
+of the parts to fix (iss-2610100626327722): the head line counts only the
+findings that refuse, and the rows findings follow them, one line per tab,
+under one line saying the rows limit does not refuse on its own and the
+question would have been shown. Listed among the parts to fix, it read as a
+cause, and the agent cut a question the gate would have shown. The hook
+refuses and never rewrites: the host lets a pre-tool hook replace a tool's
+input, and a rewritten question would put words in the agent's mouth that
+neither it nor the person chose. A questions field the check cannot read is
+not a decision: the question runs and the hook says so on exit 1. One
+exception is refused instead: An object of the input that carries a key twice,
+or a key the check reads under another case, is denied with the host's deny
+naming the key and saying to drop it, since the check would judge one value
+while the host could show the other; the question check exits 2 on it. A
+payload whose outer JSON does not decode is the same case: the hook reads its
+`tool_name` on its own, member by member, and a question tool fails open in
+the question's wording; a payload whose tool cannot be read fails open naming
+no tool. Neither echoes the decoder's text, which can name a Go type.
 
-In a repository abcd manages, abcd's question is never refused on the mode
+In a repository abcd manages, abcd's question is never refused for the
+waiting-on mode reading `managed`
 (iss-2610100626211810): refusing it while the mode read managed refused an
 interview intermittently, whenever the mode had been reset between two
 questions. A number header names no person, so the agent sets the mode to the
@@ -740,11 +764,12 @@ else.
 spc-2610301917245442). The gate's decision is one function,
 `question.Decide`, over the field view and a `question.State` (the away
 record, whether the badge shows, the mode's person, the binary's verbs, and
-each store the reads could not make), and one surface helper,
-`questionState`, makes those reads. The hook calls the two and then acts on
+each store the reads could not make), and `questionState` makes those reads,
+while `readFacilitator` reads `facilitator.mode` once the draft is decoded,
+only where a tab could be judged. The hook calls them and then acts on
 the verdict, its writes (the marker, the mode set from a chip, the rows note)
 all after the decision. The question check calls the
-same two and writes nothing: no marker, no mode, no branch record, no log, so
+same three and writes nothing: no marker, no mode, no branch record, no log, so
 the status line never names a person for a question that was never asked. It
 reads the draft from the file its one argument names, or from stdin when the
 argument is `-` or absent, and takes it as the host question tool's input, `{"questions": [...]}`, decoded as the
@@ -788,8 +813,9 @@ composition for the structured form. The verdict holds between a verb and a hook
 same version, which is why the version is reported. Its text render prints
 the outcome, the rows of each tab, the finding lines written by
 `question.RenderGroups` from the groups the deny writes, the refusing ones
-first and those the hook does not refuse on after them, and the deny's
-pointer line, so a line the check shows is the line the hook would refuse
+first and those the hook does not refuse on after them, then the auto route
+where that rule refused and the pointer line where a tab is still to be
+asked, so a line the check shows is the line the hook would refuse
 with, byte for byte.
 
 **While the person is away** (spc-2610180914469489, "The question reroute";
@@ -821,12 +847,20 @@ technical, is decided and recorded with `abcd decide`, with its grounds and
 how to reverse it. With `facilitator.mode` on auto, the list drops the embargo
 triage verdict and the drain's hand-back, which auto grants an agent as the
 technical facilitator's (dcn-2612111730178396), beside the landing line it
-drops for the same mode. **Nothing detects the act mechanically:** the agent
+drops for the same mode. The verdict on a report from outside the project is
+not part of that grant and stays the person's, an author who is not known
+counting as outside, which the auto line says (adr-2612241302351648). It drops the embargo close's approval digest too, and
+auto grants publishing an advisory once a published release holds its fix and
+closing one whose verdict is `not-a-vulnerability`, each only with every step
+`commands/embargo.md` gives for it, under Publish or Close there, and neither
+where a step would mean opening a report from outside the project; it grants
+no other publication or outward message
+(dcn-2612251306097571). **Nothing detects the act mechanically:** the agent
 classifies its own question from the reason's list, and the guard's registry
 entries enforce only what they name, a force push and a skipped hook among
 them. An away record or lock the store refuses reads as not away: the question
-is checked as if the person were present, and the hook says so on stderr,
-with exit 1 where it would otherwise admit the question silently.
+is checked as if the person were present, and the hook says so on stderr, with
+exit 1 where it would otherwise admit the question silently.
 
 ## The created-branch recorder
 
@@ -1091,7 +1125,9 @@ question tool and the host's file-writing tools (`Write`, `Edit`, `MultiEdit`,
 the conventions ("The hold on a sub-agent's writes"); past that, a file those
 tools write is judged by what it is and where it lands: The stop's files and
 the setting naming where a stop is read, `~/.abcd.noindex/config.json`, and a
-working copy's checklist and its last good copy are denied wherever they stand;
+working copy's five checklist files, `checklist.live.json`,
+`checklist.last-good.json`, `checklist.json`, `checklist.untold.json` and
+`checklist.dropped-heads.json`, are denied wherever they stand;
 on a drive's walled stage, a file outside what the stage may write is denied,
 its path judged collapsed and as the kernel walks it, a `..` after a link
 stepping up from where the link leads, and denied too where the two forms name
@@ -1501,11 +1537,25 @@ target holds any that is kept nowhere else, and whether it does is a fact about
 the repository rather than about the command's words (iss-2610241239492159).
 So the registry's delete entries only warn, and in a repository the check and
 the hook refuse every such delete whose target is not proven safe: merged into
-origin's default branch as last fetched (by ancestry, by patch id for a
-rebased or squashed branch as the worktree store judges it, or by a pull
-request merged at the tip),
-with no open pull request, checked out in no worktree, held by no reservation,
-and, for a worktree, clean, unlocked and in use by nothing. A local branch
+origin's default branch as last fetched (by ancestry, by a pull request merged
+at the tip, or by a rebase or squash that the worktree store's judgement
+confirms by content: the branch's change, replayed on the parent of the commit
+a patch id nominates, must give that commit's tree, and a squash's commit must
+also already hold, from each earlier state, the net change from that state to
+the tip, the states being the branch's own commits the default branch lacks and
+the default branch's commits it began at or merged, so what the branch added and
+itself took back again, and work it merged from another branch and did not keep,
+need not be on the default branch and can go with it, though a change taken back
+on lines the default branch has since changed its own way makes that replay
+conflict and keeps the branch, iss-2612251828580021),
+with no open pull request from it or, on origin, into it, checked out in no
+worktree, held by no reservation, and, for a worktree, clean, unlocked, in use
+by nothing and holding no work no status lists: no file marked skip-worktree or
+assume-unchanged that stands on disk (iss-2612230851448905), no submodule
+checked out in it, and no `modules` folder in its git directory, where git keeps
+a submodule's repository. On origin the pull requests are two listings, by head
+and by base, within the proof's own time, and one that fails, does not parse or
+comes back at its limit refuses (iss-2612230851450421). A local branch
 delete is judged offline; only a delete that touches origin asks the network
 and the forge. Every check refuses when it cannot answer, and so does a line
 whose targets the guard cannot read. The refusal names the check that failed
@@ -1527,6 +1577,11 @@ is told not to look at (skip-worktree or assume-unchanged). A tree in git's own
 store is never safe, nor is one holding a working tree of the repository the
 command runs in or of the one the tree is in, or a checked-out working tree of
 another repository git records in it (a submodule or an embedded repository).
+Nor, judged by path alone before git is asked anything, is abcd's worktree
+store, a folder that holds it, or a repository's folder directly in it unless
+that folder is empty; a plain file there is judged as any other. Where a folder
+lies in no checkout, the proof does not search it for clones or for another
+repository's worktrees.
 An operand is proven as the path it names, one ending in a slash as where a
 symbolic link at its end leads, a pattern's match with more of the path after
 it followed as the walk goes through each link (a later pattern the walk
@@ -1666,13 +1721,16 @@ checked, so `mkdir -p foo/{a,b}` passes and `git push {--force,} origin main`
 blocks; a group past the expansion cap is refused rather than read in part. A
 command string handed to a shell is opened and read, and so is a script file a
 shell runs: its script operand, a `source`d file, the file a redirection makes
-its standard input, a path run directly that its first bytes show is a shell
-script, and the startup files the line selects (`BASH_ENV`, `ENV`,
+its standard input, a path run directly that the guard can open, is no larger
+than 256 KiB and shows by its first bytes that it is a shell script, and the
+startup files the line selects (`BASH_ENV`, `ENV`,
 `--rcfile`/`--init-file`, and the zsh and bash startup files under an assigned
 `ZDOTDIR` or `HOME`). It is judged by the registry's command-position matches,
 which are carried out naming the script, the line and the entry (a project's
-own wrapper runs, and a script that spells out a dangerous command is still
-refused); a script
+own wrapper runs, except that one handing a here-string to `read` to set its
+variables may yet be turned away (iss-2612231632059983), and a hazard the
+registry blocks, spelled out in a script the guard reads, is still refused); a
+script
 written earlier on the same line is refused, because the file read at check
 time is not the one that runs, and a write the guard cannot place before it
 warns, every `git -C <dir>` among them, whatever its subcommand
@@ -1705,7 +1763,22 @@ guess, over-blocking is the direction the guard takes.
 A recursive delete is read by what it deletes. Of the filesystem root or the
 home directory (`/`, `/*`, `~`, `$HOME`, `${HOME}`, each also with a trailing
 `/`, `/*` or `/*/`, and the home's dotfiles `~/.*`, `$HOME/.*`, `${HOME}/.*`,
-each also with a trailing `/`) it is a block wherever it stands, with or without `-f`. Of the directory the shell is
+each also with a trailing `/`) it is a block wherever it stands, with or without `-f`.
+The home's own path is read as `~`: an absolute path that names where the home
+stands, as `HOME` gives it and as its links resolve it (both homes in a walled
+stage), is compared as the `~` path it names. Its parts are matched one by
+one, a glob meeting a part it can match, in any letters where the file system
+folds them, and a path that ends above the home holds it and is read as `~`.
+So `/home/name`, `/home/name/*`, `/home/name/.*`, `/home` and `/home/*` are a
+block, and `/home/name/scratch/build` is not. With `HOME` empty or relative no
+path is read so. This entry does not read `find -delete` on the home, `mv` or
+`chmod -R` of it, the home reached through a second link to it, the
+home's path under `/System/Volumes/Data`, another account's home, a variable
+the line does not set, or `$HOME/..` followed by the home's name. Nor does it
+read a relative path that names the home (`../..` from a folder inside it):
+typed, such a path goes to the delete proof, and in a script nothing judges it
+as the home.
+Of the directory the shell is
 in or the one above it (`*`, `*/`, `.`, `..`, `./*`, `./*/`, `../*`, `../*/`, `.*`,
 `./.*`, and `$PWD` or `${PWD}`, each also with `/*` or `/*/`) it is a warn, graded like
 `git clean`, because that directory is usually the repository and emptying a
@@ -1820,7 +1893,8 @@ where a flag would be, which is read as an operand because that is how a commit
 message or a branch name is spelled every day; a delete target printed whole by a
 substitution (`rm -rf $(echo /)`), which is read by its known text because that
 is how an everyday delete names what it removes (`rm -rf $(find . -name
-'*.pyc')`); a target spelled any other way than the words above (`rm -rf
+'*.pyc')`); a target spelled any other way than the words above and the
+home's own path (`rm -rf
 "$DIR"/*` with `DIR` unset, `rm -rf /?*`), a `..` after a symlink, which is
 read past lexically (a link to the root under a named directory), or after a
 segment holding a variable, which is not folded (`/tmp/$X/../../*` is the root
@@ -1843,9 +1917,12 @@ body the next pass reaches, or one made after a function or a `trap` action is
 defined and before it runs); a pid list a kill reads through a variable or a file;
 a payload inside a non-shell interpreter such as `python -c`, which is
 one opaque token and today a silent allow; another interpreter's file, a
-program, the account's own startup files, file text substituted into a command
-string, and a script changed between the check and the run; and any dangerous
-form no entry describes. Nor does an allow see what a variable carries in from an earlier
+program that is no shell script, a command found through `PATH`, the account's
+own startup files, file text substituted into a command string, a path held in a
+variable or a substitution, a relative path after a `cd` the guard does not
+resolve, a shell script run directly by its own path that is over 256 KiB or
+that the guard cannot open, and a script changed between the check and the run;
+and any dangerous form no entry describes. Nor does an allow see what a variable carries in from an earlier
 command: a pid list (`p=$(pgrep make); kill $p`), a stream path handed to a
 shell, shell text run through `eval "$X"` or placed in a string a shell runs,
 or `pkill` or `killall` as a variable's value standing as the program with an

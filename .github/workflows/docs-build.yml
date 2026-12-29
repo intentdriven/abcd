@@ -54,7 +54,7 @@ jobs:
           python-version: '3.13'
       - name: Install the docs packages and build the docs
         if: steps.look.outputs.build == 'true'
-        # This job installs the list of the tree under test, where site.yml's jobs take main's, so a changed list is tried before it lands.
+        # This job installs the list of the tree under test, where site.yml's docs job takes main's, so a changed list is tried before it lands.
         run: |
           set -euo pipefail
           pip install --require-hashes --only-binary=:all: -r docs/requirements.txt

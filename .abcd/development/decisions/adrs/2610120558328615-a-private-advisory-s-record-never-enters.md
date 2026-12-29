@@ -24,7 +24,7 @@ The product thinker ruled on 2026-10-09
 that an advisory's record stays out of the public ledger until its fix lands,
 and on 2026-10-12 adopted `abcd embargo`
 ([itd-2610112239022766](../../intents/shipped/itd-2610112239022766-when-someone-reports-a-security-hole-in.md),
-refining [itd-149](../../intents/drafts/itd-149-abcd-handles-inbound-security-advisories.md))
+refining [itd-149](../../intents/planned/itd-149-abcd-handles-inbound-security-advisories.md))
 as the first rung that does it in code, including closing an advisory on GitHub
 on the person's approval.
 
@@ -108,3 +108,26 @@ caller's own identity ([adr-44](0044-remote-mutation-and-caller-identity.md)).
 - The brief carries the rule as invariant 22 in
   [`02-constraints/03-invariants.md`](../../brief/02-constraints/03-invariants.md),
   in force once this record is accepted.
+
+## Amendment — 2026-12-25: on auto the session gives two of the approvals
+
+The person ruled it (dcn-2612111025096591, dcn-2612161202217130,
+dcn-2612251306097571). Decision 4's last-but-one sentence holds while
+`facilitator.mode` is not auto. Under auto the session passes the approval
+itself to publish an advisory whose fix is in a published release, and to
+close one judged not-a-vulnerability and no other, also while the person is
+away. Neither approval is the session's to give without the steps of its act:
+those under Publish for a publication, and for a close all that the Close
+section of [`commands/embargo.md`](../../../../commands/embargo.md) sets out,
+among them that intake has nothing unread, that the closing text is held
+against every other advisory still open, and that the person is told. Before
+publishing it checks in the released code that everything the
+report describes is fixed, records the fix commits only after that check and
+only where none are recorded, and compares the text with every other advisory
+still open, so that none of them is described or pointed at; afterwards it
+reads each published advisory back. The digest still binds each act to exactly
+what was shown. The session gives neither approval where a step of its act would have
+it open a report from outside the project unattended
+([adr-2612241302351648](2612241302351648-a-model-that-has-read-an-outsider-s-text.md),
+rule 1); there the approval is the person's to give. Every other decision here
+stands.

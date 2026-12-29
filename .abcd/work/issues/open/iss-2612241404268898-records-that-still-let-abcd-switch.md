@@ -1,0 +1,15 @@
+---
+schema_version: 1
+id: "iss-2612241404268898"
+slug: "records-that-still-let-abcd-switch"
+severity: "minor"
+category: "future-work-seed"
+source: "review-followup"
+found_during: "review of dcn-2612241412591208"
+origin: researcher-authored
+production_mode: hand-written
+found_at: ".abcd/development/decisions/adrs/2610222222326104-abcd-drives-agents-with-no-host-session.md"
+remedy: "Wait until the person has marked dcn-2612241412591208 and dcn-2612241549285141 accepted; until then change none of these texts, since the two come first over each as it stands. Then amend each text the body lists to what they say, the ADR and the intents by a dated amendment, together with the ADR and the invariant of iss-2612241550456363. The ADR owed for dcn-2612162209013414 is not written under this issue."
+---
+
+The ruling of 24 December 2026 (dcn-2612241412591208) forbids abcd, for good, to choose or move to another subscription by itself. Some records in force still say that it may, and others forbid it for the first run only. For the first run only are the amendment of 4 November to adr-2610222222326104 and decision 20 of itd-2611040344170206. The places in itd-2611040344170206 that let abcd choose or move by itself are decision 13, its scope condition, the criterion for a stage with no fresh reading, the one for a tool that cannot carry the guard, and the one that waits for the first reset. The same is true of criteria 18 and 23 of itd-2612161234177016, under which a role at its cap continues in the person's session; of the fallback to the host session in itd-2609201916056194, where the host is on another subscription; of the fallback to a second provider in itd-2611150636483483, where that is another subscription; of the remedy of iss-2611032326573729; and of the drain chapter of the brief (04-surfaces/35-drain.md), both where it points to abcd choosing among several profiles by itself and where the drain judge, at a limit, still asks the host session. One record needs no amendment. Under dcn-2612170943024487 an experiment with several logins picks the one whose name comes first, and answer 8 of dcn-2612241549285141 replaces that once the person has marked that decision accepted. The spec concerned, spc-2612170936366099, was changed to follow that answer on 24 December, ahead of the other texts. That is safe because its intent, itd-2612160144594427, is held until the person has marked the answers accepted. Two more places say that work moves to the named key by itself: decision 6 of itd-2611040344170206 (dcn-2611031615094092), and that intent's criteria for a route at 95 per cent of a window. Answer 10 of dcn-2612241549285141 makes that move a choice the person turns on. That intent and itd-2611011230226453 also name, for each repository, the key for the move off a subscription. That key would become the fallback of a class. This is a proposal and not a ruling, so amend those two texts for it only once the person has marked dcn-2612241550434830 accepted as well. The second key for a key at its cap stays as it is. A reader of any of these alone would take the old rule as current.

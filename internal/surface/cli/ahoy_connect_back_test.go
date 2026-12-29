@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -266,4 +267,121 @@ func TestConnectInterruptAtAStepListExits130(t *testing.T) {
 			t.Errorf("Ctrl-C after the key was stored says: %s", said)
 		}
 	})
+}
+
+// A week answered for one provider's name is not carried to another given after
+// going back: the question is put again, for the new name. The same name keeps its
+// answer and is not asked twice.
+func TestAWeekAnsweredForOneNameIsAskedAgainForAnother(t *testing.T) {
+	for _, tc := range []struct {
+		then  string
+		asked []string
+		week  float64
+	}{{"second", []string{"first", "second"}, 4}, {"first", []string{"first"}, 3}} {
+		hermeticEnv(t)
+		t.Chdir(t.TempDir())
+		svc := newListingService(t, []string{"vendor/coder-small"}, 200)
+		f := atTerminal(t, "", nil)
+		const key = "sk-key-of-either-name-0123456789"
+		pastes(t, f, key, term.ErrBack, key)
+		limits := fakeLimit(t, limitAnswer{USD: usd(3)}, limitAnswer{USD: usd(4)})
+		uses := 0
+		connectChooseUses = func(*cobra.Command, []string, string, []oracle.Use, []string) ([]string, error) {
+			uses++
+			if uses == 1 {
+				return nil, ask.ErrBack
+			}
+			return nil, nil
+		}
+		// The name is asked only where the kind is. ESC at the key goes back to the
+		// address, and there to the name.
+		s := scriptSteps(t, "openai", "first", svc.base(), "<back>", tc.then)
+		stdout, stderr, err, _ := runConnect(t, "", "--model", "vendor/coder-small", "--home", "abcd")
+		if got := strings.Join(s.asked, ","); got != "kind,name,address,address,name" {
+			t.Errorf("then %s: the steps asked are %s", tc.then, got)
+		}
+		if err != nil {
+			t.Fatalf("then %s: %v\n%s", tc.then, err, stderr)
+		}
+		if !reflect.DeepEqual(limits.of, tc.asked) {
+			t.Errorf("then %s: the week was asked of %v, want %v", tc.then, limits.of, tc.asked)
+		}
+		if _, got := limitPlaces(t, tc.then); got["weekly_limit_usd"] != tc.week {
+			t.Errorf("then %s: spending.%s = %v, want a week of %v\n%s", tc.then, tc.then, got, tc.week, stdout)
+		}
+		if _, got := limitPlaces(t, "first"); tc.then != "first" && got != nil {
+			t.Errorf("the name gone back from keeps %v", got)
+		}
+	}
+}
+
+// TestAWeekAnsweredForOneKindIsAskedAgainForAnother: an account left with no
+// limit and then changed to another kind under the same name is another account, so
+// what was answered is dropped and the week is due again; a figure given by flag
+// stays. It calls forThisAccount itself, since a Vertex account whose kind can be
+// gone back to has Google's own address, which no test calls.
+func TestAWeekAnsweredForOneKindIsAskedAgainForAnother(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		asked bool
+		week  *float64
+		kept  bool
+	}{
+		{"left with no limit", true, nil, false},
+		{"answered with a figure", true, usd(3), false},
+		{"given by flag", false, usd(3), true},
+	} {
+		r := &connectRun{}
+		r.req.Provider, r.req.API = "vertex", oracle.KindVertex
+		r.forThisAccount()
+		r.limitAsked, r.req.Limits = tc.asked, oracle.LimitFigures{oracle.WeeklyLimitKey: tc.week}
+		r.forThisAccount()
+		if _, held := r.req.Limits[oracle.WeeklyLimitKey]; !held || r.limitAsked != tc.asked {
+			t.Errorf("%s: the same account's answer was dropped", tc.name)
+		}
+		r.req.API = ""
+		r.forThisAccount()
+		if _, held := r.req.Limits[oracle.WeeklyLimitKey]; held != tc.kept || r.limitAsked {
+			t.Errorf("%s: after the kind changed the week is held %v and asked %v, want %v and false", tc.name, held, r.limitAsked, tc.kept)
+		}
+	}
+}
+
+// TestGoingBackFromTheUsesPutsTheLimitsBack: a setup given a figure and taken
+// back at the uses step leaves no limits under a new name, and leaves the ones
+// that stood before the run as they were.
+func TestGoingBackFromTheUsesPutsTheLimitsBack(t *testing.T) {
+	for _, tc := range []struct {
+		name, stood string
+		want        map[string]any
+		// agrees answers whether to keep the limits found, which a new name is
+		// not asked.
+		agrees []bool
+	}{
+		{"a new name", `{}`, nil, nil},
+		{"limits that stood", `{"spending":{"example":{"weekly_limit_usd":20}}}`, map[string]any{"weekly_limit_usd": 20.0}, []bool{true}},
+	} {
+		hermeticEnv(t)
+		t.Chdir(t.TempDir())
+		writeLimitMachineConfig(t, tc.stood)
+		svc := newListingService(t, []string{"vendor/coder-small"}, 200)
+		f := atTerminal(t, "", nil)
+		pastes(t, f, "sk-key-taken-back-0123456789", term.ErrInterrupted)
+		connectChooseUses = func(*cobra.Command, []string, string, []oracle.Use, []string) ([]string, error) {
+			if _, limits := limitPlaces(t, "example"); limits["weekly_limit_usd"] != 3.0 {
+				t.Errorf("%s: at the uses step spending.example = %v, want the 3 given", tc.name, limits)
+			}
+			return nil, ask.ErrBack
+		}
+		scriptSteps(t, "abcd", "<back>")
+		asked := fakeConfirm(t, tc.agrees...)
+		_, _, _, _ = runConnect(t, "", "example", "--base-url", svc.base(), "--model", "vendor/coder-small", "--weekly-limit", "3")
+		if len(asked.asked) != len(tc.agrees) {
+			t.Errorf("%s: asked %q; want the limits found confirmed once, and nothing asked of a new name", tc.name, asked.asked)
+		}
+		block, limits := limitPlaces(t, "example")
+		if block != nil || !reflect.DeepEqual(limits, tc.want) {
+			t.Errorf("%s: after going back the block is %v and spending.example %v, want no block and %v", tc.name, block, limits, tc.want)
+		}
+	}
 }

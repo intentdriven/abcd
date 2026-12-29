@@ -62,7 +62,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"math"
 	"regexp"
 	"slices"
 	"sort"
@@ -86,13 +85,11 @@ const (
 	// readGenerationKey is a provider block's opt-in to the generation
 	// readback (pin.go).
 	readGenerationKey = "read_generation"
-	// WeeklyLimitKey is a provider block's weekly spending limit in US
-	// dollars (iss-2612181504252516), read from the machine's block alone: a
-	// committed file never sets anybody's spending.
+	// WeeklyLimitKey is a provider's weekly spending limit in US dollars
+	// (iss-2612181504252516), a member of its entry of spending (spending.go)
+	// and, where one was written there before, of its block. Both are read from
+	// the machine's file alone: a committed file never sets anybody's spending.
 	WeeklyLimitKey = "weekly_limit_usd"
-	// maxWeeklyLimitUSD bounds a typed figure, so a typo cannot make a limit
-	// that never bites.
-	maxWeeklyLimitUSD = 100000.0
 	// logprobModelsKey is a provider block's list of the listed models a
 	// judgement routed to is scored by log-probability (ScoresByLogprob).
 	logprobModelsKey = "logprob_models"
@@ -154,10 +151,17 @@ type Provider struct {
 	// answer token, rather than for a typed answer (itd-2609221009495079's
 	// second candidate). Empty, the default, scores none that way.
 	LogprobModels []string `json:"logprob_models,omitempty"`
-	// WeeklyLimitUSD is the block's weekly_limit_usd, nil when the person set
-	// none: the shipped default of one US dollar then applies
-	// (internal/core/spendlimit).
-	WeeklyLimitUSD *float64 `json:"weekly_limit_usd,omitempty"`
+	// The person's spending figures in US dollars (spending.go), each nil when
+	// they set none. WeeklyLimitUSD is the one in force: the lower of the figure
+	// in spending and one still in the block. LimitUSD reads a figure with whether
+	// it can be used.
+	DailyLimitUSD   *float64 `json:"daily_limit_usd,omitempty"`
+	WeeklyLimitUSD  *float64 `json:"weekly_limit_usd,omitempty"`
+	MonthlyLimitUSD *float64 `json:"monthly_limit_usd,omitempty"`
+	RunLimitUSD     *float64 `json:"run_limit_usd,omitempty"`
+	// UnusableLimits are the figures that stand in the file and cannot be used,
+	// by key.
+	UnusableLimits map[string]UnusableLimit `json:"unusable_limits,omitempty"`
 }
 
 // AsksStreamUsage reports whether a call through p asks for usage in the
@@ -241,6 +245,9 @@ type APIConfig struct {
 	// bundled is the providers oracle.bundled_context_providers names
 	// (selfcontained.go), read from the machine layer alone.
 	bundled map[string]bool
+	// spending is the person's spending block, by the name each entry is under
+	// (spending.go).
+	spending map[string]json.RawMessage
 	// Diagnostics are the non-fatal reports the read produced, one line each,
 	// for a front door to print on stderr: a route naming a provider this
 	// machine has not configured, a role outside the roster, and a skipped
@@ -266,7 +273,7 @@ type providerFile struct {
 	// LogprobModels is logprob_models, nil when the block omits it.
 	LogprobModels []string `json:"logprob_models"`
 	// WeeklyLimitUSD is weekly_limit_usd, held raw so a string or a null is
-	// refused by name; empty when the block omits it.
+	// named as unusable; empty when the block omits it.
 	WeeklyLimitUSD json.RawMessage `json:"weekly_limit_usd"`
 }
 
@@ -283,6 +290,9 @@ func LoadAPI(r layered.Roots) (*APIConfig, error) {
 		return nil, err
 	}
 	if err := c.readProviders(s); err != nil {
+		return nil, err
+	}
+	if err := c.readSpending(s); err != nil {
 		return nil, err
 	}
 	if err := c.readBundled(s); err != nil {
@@ -442,34 +452,11 @@ func (c *APIConfig) provider(name string, fd layered.Found) (Provider, error) {
 	if p.LogprobModels, err = readLogprobModels(p.Models, pf.LogprobModels); err != nil {
 		return Provider{}, err
 	}
-	if p.WeeklyLimitUSD, err = readWeeklyLimit(pf.WeeklyLimitUSD); err != nil {
-		return Provider{}, err
+	usd, why := readLimit(pf.WeeklyLimitUSD)
+	if p.WeeklyLimitUSD = usd; why != "" {
+		p.unusable(WeeklyLimitKey, UnusableLimit{Setting: apiKey + "." + name + "." + WeeklyLimitKey, Why: why})
 	}
 	return p, nil
-}
-
-// checkWeeklyLimit refuses a limit that is not a positive amount of US
-// dollars within bounds.
-func checkWeeklyLimit(usd float64) error {
-	if math.IsNaN(usd) || usd <= 0 || usd > maxWeeklyLimitUSD {
-		return fmt.Errorf("%s is %v; it is a positive amount in US dollars, at most %v a week", WeeklyLimitKey, usd, maxWeeklyLimitUSD)
-	}
-	return nil
-}
-
-// readWeeklyLimit reads a block's weekly_limit_usd: nil when absent.
-func readWeeklyLimit(raw json.RawMessage) (*float64, error) {
-	if len(raw) == 0 {
-		return nil, nil
-	}
-	var usd float64
-	if err := json.Unmarshal(raw, &usd); err != nil {
-		return nil, fmt.Errorf("%s is not a number of US dollars", WeeklyLimitKey)
-	}
-	if err := checkWeeklyLimit(usd); err != nil {
-		return nil, err
-	}
-	return &usd, nil
 }
 
 // readLogprobModels checks a block's logprob_models: each a model the block

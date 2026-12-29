@@ -62,6 +62,7 @@ var examples = map[string]string{
 	"abcd capture promote":     "abcd capture promote iss-2609010000000001",
 	"abcd capture reframe":     `abcd capture reframe --occasioned-by rdi-2609010000000001 --grounds "the reading showed the construal assumed a single operator" --open`,
 	"abcd capture remedy":      `abcd capture remedy iss-2609010000000001 "make the map before the first write"`,
+	"abcd capture reported":    "abcd capture reported iss-2609010000000001 https://github.com/owner/repo/issues/12",
 	"abcd capture resolve":     `abcd capture resolve iss-2609010000000001 "fixed by the parser change" --impact fix --dry-run`,
 	"abcd capture surprise":    `abcd capture surprise --occasioned-by rdi-2609010000000001 "the proposal nobody expected ranked first"`,
 	"abcd capture wontfix":     `abcd capture wontfix iss-2609010000000001 "the behaviour is the documented one" --dry-run`,
@@ -77,7 +78,7 @@ var examples = map[string]string{
 	"abcd dashboard status": "abcd dashboard status",
 	"abcd dashboard stop":   "abcd dashboard stop",
 
-	"abcd decide":        `abcd decide "Decisions are one flat file each"`,
+	"abcd decide":        `abcd decide "Decisions are one flat file each" --no-rule-text`,
 	"abcd decide accept": "abcd decide accept adr-2609010000000001",
 
 	"abcd disembark":               "abcd disembark",

@@ -17,3 +17,7 @@ The shell guard refuses git worktree remove for a worktree whose HEAD is on orig
 ## Figures 2026-12-23, second round
 
 One more thing that blocks a removal: scripts/abcd.sh leaves its built binary in the worktree's ignored local tier, so a session cannot remove a clean worktree it made. One session's holds 80 MB. 284 worktrees were registered and 157 in the store held such a folder, about 12 GB if all are that size (estimate). The remedy above does not name the built binary; .abcd/.work.local/bin would count as disposable too.
+
+## Figures 2026-12-24
+
+Three finished planning worktrees of one session, clean and superseded, were refused for the same reason. Each takes 224 MB. Its ignored local tier holds the built binary (79 MB), the run's own state folder, a reservation folder and at most one commit-message file, less than 4 MB beside the binary. So the files an abcd run leaves behind block the removal too, not only notes and the binary. The disk was short that afternoon, and about 670 MB stayed on it. The remedy could count the state of a run that is over, and a reservation folder whose reservation is released, as disposable.

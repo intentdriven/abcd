@@ -30,6 +30,26 @@ run; the payloads name the stage under `stage` and the spec's step under
 "${CLAUDE_PLUGIN_ROOT}/abcd" build <itd-N> [--auto-plan] [--session <id>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--take-over] --json
 ```
 
+**Records git ignores.** No commit can pick up a lane's records where git
+ignores them; setting a repository up with public visibility is one way they
+come to be ignored. `build <itd-N>`, `build <iss-N>` and `build next` therefore
+look first: with any folder the lanes write ignored (planned and shipped
+intents, specs, and open and resolved issues; only open and resolved issues when
+the build is of an issue), they exit 2 before anything is reserved, leaving
+behind no lane, agent, run folder or state (iss-2612232149566399). Ignoring
+nothing but the issue ledger is enough to stop the build of an intent that git
+carries, because findings left at a lane's round cap become open issues. A run
+that had begun is refused on its next start too. The message gives the ignore
+file and line, adds the pattern if short and plain, and offers one thing only,
+`build <id> --release`, to drop a reservation; pass it on unchanged. The
+exception is `--auto-plan` on a draft, which writes into the checkout it runs
+from and is judged only on the planned intent and spec it writes. Where those
+are ignored, its start turns away a linked worktree, and an agent's session in
+the main checkout, again with exit 2. The main checkout, where the repository
+has one, is left to a person working by hand: the start lets them through
+however many live sessions work there, and with two or more the planning step
+refuses them, exit 3. Hand the command a refusal names to that person.
+
 Pass `--session` with the host session's id when it has joined the shared run
 (`implement join`): a new run then claims the intent there for that session,
 with the run id as the lane, so a build of the same intent from any other
@@ -249,6 +269,8 @@ pass:
 - `claim_sections` — the `## Mechanism` prompt is answered (or the section
   absent) and the scope conditions are recorded.
 - `hold` — the intent carries no `held:`.
+- `reported_in` — listed only where it fails: the intent's `reported_in:` is one
+  the address rule refuses, to be repaired by hand.
 - `blocked` — nothing the intent or its open spec names in `blocked_by` is
   unsettled; an edge the spec names is reported with the spec's id. An intent
   in `shipped/` or `disciplines/` is settled; one anywhere else, or one this
@@ -469,6 +491,7 @@ other work), and writes nothing:
   present and in the vocabulary. The row checks that they are stated and
   known, not that they are true.
 - `hold` and `blocked` — as above.
+- `reported_in` — as above.
 - `kept_decisions` — as above, read on the draft alone, since a draft has no
   spec.
 - `peers` — as above.
@@ -521,15 +544,16 @@ returns are written there, as they are for the build's validators.
    changed after the loop's check.
    A main checkout an agent's session runs the step in, or two or more live
    sessions started in, is refused at that second step, under the run's lock,
-   exit 3, as every record writer is. A
-   draft that changed or moved since the start, at either stage, hands the
-   lane back as `not-planned` and plans nothing. A record the plan stage finds
+   exit 3, as every record writer is. That step turns a linked worktree down
+   too, on the same exit code, when git ignores what the plan would write. A
+   draft that changed or moved since the start, at either stage, hands the lane
+   back as `not-planned` and plans nothing. A record the plan stage finds
    already in `planned/` is handed back too, citing no verdict, since the
-   reviews did not vouch for that plan: one planned by hand before the lane
-   was marked, and one found after it, which the run cannot tell from its own
-   second step stopped after `intent plan` and before its state write. The
-   planned record stays as it is; tell the person to read it and its spec
-   before building it.
+   reviews did not vouch for that plan: one planned by hand before the lane was
+   marked, and one found after it, which the run cannot tell from its own second
+   step stopped after `intent plan` and before its state write. The planned
+   record stays as it is; tell the person to read it and its spec before
+   building it.
 
 The run is then complete, and `next` says what is left: the spec's steps and
 footprint, a commit of the plan on a branch for review, and `abcd build
@@ -1122,7 +1146,9 @@ A lane's stages run in order:
    stage naming the hand-back and each held lane. Tell the user the intent is
    handed back to them with those findings, and ask, for each held lane,
    whether it lands as it is (`implement step --release <lane-id>`) or is
-   discarded (`implement step --discard <lane-id>`); do not start another fix
+   discarded (`implement step --discard <lane-id>`) (a question to the
+   technical facilitator on auto carries the line `Only you: other-reserved,
+   commands/build.md asks you about each lane`); do not start another fix
    round. The handed-back lane keeps its worktree and branch until the person
    ends it the same way, once no lane is at work: `--discard <lane-id>` saves
    its commits to a bundle in the run's directory first. The run stays

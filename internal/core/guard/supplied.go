@@ -81,7 +81,7 @@ func suppliedMatch(p Pattern, readings []segment) (hit, named bool) {
 // program's own included, and any of them a verb.
 func xargsSupplied(s segment, x, site int) segment {
 	repl, ok, all, unsure := xargsReplacement(s, x+1, site)
-	d := segment{chain: s.chain, fromFixedOutput: true, valuesPlaced: true}
+	d := segment{chain: s.chain, fromFixedOutput: true, valuesPlaced: true, read: s.read}
 	var globbed []bool
 	add := func(t string, glob bool) {
 		d.tokens = append(d.tokens, t)

@@ -46,6 +46,7 @@ func issueFromFrontmatter(fm map[string]any, status State, path, body string) Is
 		Source:        Source(asString(fm["source"])),
 		FoundDuring:   asString(fm["found_during"]),
 		FoundAt:       asString(fm["found_at"]),
+		ReportedIn:    asStrList(fm[issueschema.ReportedInKey]),
 		LapsedAt:      asString(fm["lapsed_at"]),
 		Remedy:        issueschema.RemedyOf(fm),
 		Grounds:       groundsEntries(body),

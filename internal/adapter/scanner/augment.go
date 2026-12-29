@@ -47,6 +47,30 @@ type ContextAugmenter interface {
 	ScanContext(ctx context.Context, text, file string) []Finding
 }
 
+// ExemptionAugmenter is an Augmenter that can be told to honour no exemption
+// written in the text it reads (Scanner.IgnoreExemptions).
+type ExemptionAugmenter interface {
+	Augmenter
+	// WithoutExemptions is the augmenter honouring none. A run that cannot
+	// honour none fails, and is kept for Available like any failed run.
+	WithoutExemptions() Augmenter
+}
+
+// IgnoreExemptions has the augmenter honour no exemption written in the text
+// it scans from now on, for a caller whose text's author must not decide what
+// is masked. An augmenter that cannot be told so degrades the scanner. It is
+// called before the scanner is used.
+func (s *Scanner) IgnoreExemptions() {
+	if s.aug == nil {
+		return
+	}
+	if ea, ok := s.aug.(ExemptionAugmenter); ok {
+		s.aug = ea.WithoutExemptions()
+		return
+	}
+	s.augFail("it cannot be told to honour no exemption written in the text")
+}
+
 // ErrAugmenterNotFound is the sentinel an augmenter's Available error matches
 // when the repository configured it but its tool is not installed. It is one
 // state with one consequence per consumer: launch fails closed on it (an

@@ -116,6 +116,9 @@ this intent is the build that makes the binary hold it.
   the person, and how is a deferral made outside the scheduled stage known to bear on that cut?
 - From the security review of the stale-store test: does `intake_at` come only from an intake
   that reached the forge, so that no other write can make a stale store read as fresh?
+- From the planning of itd-149: an intake pass will hold outsiders' private reports in a file of
+  its own beside the store's state (its criterion C9). Does the cut read that file too, and does
+  a severity the reporter chose count before a person has judged the report?
 
 ## Audit Notes
 

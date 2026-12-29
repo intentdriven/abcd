@@ -137,7 +137,8 @@ func TestGuardCheckAndHookProveARealLocalBranch(t *testing.T) {
 		t.Errorf("hook, merged branch: exit %d, stderr %q; want the entry's warn", code, stderr)
 	}
 	stdout, stderr, code := runGuard(preToolUse(t, "Bash", "git branch -D open", repo.Root()), "guard", "hook")
-	if reason := mustDeny(t, stdout, stderr, code); !strings.Contains(reason, "holds work origin/main does not") {
+	if reason := mustDeny(t, stdout, stderr, code); !strings.Contains(reason, "found no proof that") ||
+		!strings.Contains(reason, " is merged into origin/main, as last fetched (") {
 		t.Errorf("hook, unmerged branch: %s", reason)
 	}
 }

@@ -569,7 +569,14 @@ func WriteFileAtomicPreserveMode(path string, data []byte) error {
 // The temp name is unpredictable so the enumerable-name swap WriteFileAtomic
 // guards against has nothing to aim at.
 func WriteFileAtomicInRoot(root *os.Root, rel string, data []byte, perm os.FileMode) error {
-	return writeAtomicInRoot(root, rel, data, perm, true, time.Time{})
+	return writeAtomicInRoot(root, rel, data, perm, true, time.Time{}, nil)
+}
+
+// WriteFileAtomicCheckedInRoot is WriteFileAtomicInRoot that asks check once the
+// new file is on the disk and only the rename is left. An error from check is
+// answered as it is, with the target as it was.
+func WriteFileAtomicCheckedInRoot(root *os.Root, rel string, data []byte, perm os.FileMode, check func() error) error {
+	return writeAtomicInRoot(root, rel, data, perm, true, time.Time{}, check)
 }
 
 // WriteRebuildableInRoot is WriteFileAtomicInRoot without the two flushes, for
@@ -579,17 +586,17 @@ func WriteFileAtomicInRoot(root *os.Root, rel string, data []byte, perm os.FileM
 // a power cut, and it saves two F_FULLFSYNCs a file on macOS, about 12 ms each:
 // a site of 6,678 files spent over two minutes on them.
 func WriteRebuildableInRoot(root *os.Root, rel string, data []byte, perm os.FileMode) error {
-	return writeAtomicInRoot(root, rel, data, perm, false, time.Time{})
+	return writeAtomicInRoot(root, rel, data, perm, false, time.Time{}, nil)
 }
 
 // WriteRebuildableAtInRoot is WriteRebuildableInRoot with the modification time
 // set before the name appears: a reader, or a crash, sees the old file or the
 // complete new one with its final time, and never the new content under another.
 func WriteRebuildableAtInRoot(root *os.Root, rel string, data []byte, perm os.FileMode, at time.Time) error {
-	return writeAtomicInRoot(root, rel, data, perm, false, at)
+	return writeAtomicInRoot(root, rel, data, perm, false, at, nil)
 }
 
-func writeAtomicInRoot(root *os.Root, rel string, data []byte, perm os.FileMode, durable bool, at time.Time) error {
+func writeAtomicInRoot(root *os.Root, rel string, data []byte, perm os.FileMode, durable bool, at time.Time, check func() error) error {
 	dir := path.Dir(rel)
 	if dir != "." {
 		if err := root.MkdirAll(dir, 0o755); err != nil {
@@ -622,6 +629,12 @@ func writeAtomicInRoot(root *os.Root, rel string, data []byte, perm os.FileMode,
 	}
 	if !at.IsZero() {
 		if err := root.Chtimes(tmpRel, at, at); err != nil {
+			_ = root.Remove(tmpRel)
+			return err
+		}
+	}
+	if check != nil {
+		if err := check(); err != nil {
 			_ = root.Remove(tmpRel)
 			return err
 		}

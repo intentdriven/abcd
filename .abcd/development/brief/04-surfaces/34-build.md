@@ -123,6 +123,8 @@ No run is created until every check passes, and each is a read (criteria 1 and 2
   ask what the record meant.
 - **hold** — the record carries no `held:`, well formed or not
   (iss-2609200830076665).
+- **reported_in** — the record's `reported_in:` is not one the address rule
+  refuses; the row is listed only where it fails (dcn-2612251330480581).
 - **blocked** — nothing the record, or its open spec, names in `blocked_by`
   is unsettled (an edge the spec names is reported with the spec's id): an
   intent in `shipped/` or `disciplines/` is settled (ruling CF2 of 2026-09-30:
@@ -416,7 +418,11 @@ repository abcd manages has one, so a run is managed-only by construction. Each
 run directory is created one level at a time and proved real, the state file is
 replaced atomically inside an `os.Root`, and the reader decodes strictly,
 refusing an unknown field, a schema version it does not know, or a file stored
-under a run id it does not name. The state is schema version 35. Version 35
+under a run id it does not name. The state is schema version 36. Version 36
+let a landing keep the merge-queue watch's mark of an `UNMERGEABLE` entry
+(iss-2612250957397912): a landing's `queue_stuck`; a file of version 35 reads
+as a run whose landings marked nothing, and one of version 35 or lower carrying
+it is refused. Version 35
 let a landing be a pull request opened outside the loop and adopted as the
 lane's (iss-2610261739363732): a landing's `adopted_from`, the adopted pull request's head branch; a file of version 34
 reads as a run whose landings adopted nothing, and one of version 34 or lower
@@ -1203,10 +1209,9 @@ The four classes are `research`, `top`, `default` and `small`, strongest first.
 `review.reviewers` is one or two classes for both roles or a list per role,
 each role taking the highest layer that sets it, else one reviewer by default,
 at the bundled `research` class (iss-2612021707229946); a second reviewer is
-the list's to ask for, as abcd's own `.abcd/config.json` does with `research`
-and `default`; `review.max_reviewers` is the machine's ceiling, 1 or 2 and 2
-when unset, which clamps a longer list, with one line on stderr naming both
-files where the list is a repository's;
+the list's to ask for; `review.max_reviewers` is the machine's ceiling, 1 or 2
+and 2 when unset, which clamps a longer list, with one line on stderr naming
+both files where the list is a repository's;
 `models.classes` is the class map and `models.effort` each class's effort (one
 of `low`, `medium`, `high`, `xhigh` and `max` for every class, or one per class,
 `high` unless named), both read from the machine's file over the bundled
@@ -1499,7 +1504,14 @@ mode is `auto`, back at `validate`, and a sync.
    Each wait of an armed lane whose default branch a merge queue gates also
    reads the pull request's place in the queue, since the forge can leave one
    there unseen (spc-2609212015054359 step 5, iss-2610090642376032). In the
-   queue, the wait names its place. Armed and `CLEAN` outside it, the land fence
+   queue, the wait names its place. A stuck entry, one the loop's account queued
+   at the pushed head that is still `UNMERGEABLE` 30 minutes after a step first
+   saw it, goes past the same fence and merge gate and only then is dequeued and
+   queued anew. Once three tries are counted at one head, the step is
+   refused, saying what to do, its entry left in the queue; no hand-back is
+   recorded, and a drain reads the lane as waiting. Only a step that ends in a recorded line
+   counts its try, so one cut off by a lost network, say, does not, and a head
+   can see more than three. Armed and `CLEAN` outside it, the land fence
    is asked as at the arming and the pull request is queued, pinned to the
    pushed head; where the forge refuses that, auto-merge is toggled once the
    arming is thirty minutes old, since the forge may queue it by itself

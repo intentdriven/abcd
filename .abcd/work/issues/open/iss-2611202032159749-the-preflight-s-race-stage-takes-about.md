@@ -39,3 +39,7 @@ The stage has grown since this was written, and not only in the loop package. By
 The larger change is one this record does not cover. The cli package's tests that must run every time take 23 to 25 minutes in one process, and the stage ends by waiting for them. So it is no longer true of the stage as a whole that such tests do not hold the difference; loop's own take about 7 minutes. iss-2612230009226782 records that part, and iss-2612230009214376 the order in which the stage runs its two parts. What this record asks for, shorter tests in the loop package, still stands. Found by the review of the commits of 7 to 20 December 2026.
 
 Added 23 December 2026: middle values of the passing full runs on 7, 20 and 23 December: whole run 62, 93 and 109 minutes, race stage 56, 85 and 100, load at the start 3.5, 4.7 and 18.5, so the first two compare best. By 20 December other packages had grown too: `core/runner` from about 400 to 1,060 s of package time, `core/guard` from 320 (12 December) to 690, `core/experiment`, which is new, to 430, and `core/matrix` from 280 to 480.
+
+## Figures 2026-12-25, nineteenth round
+
+On the night of 24 to 25 December two full runs of one account each did about 1 h 09 min of work and waited 2 h 38 min and 3 h 29 min, of which 2 h 12 min and 2 h 54 min at the race gate; a third had waited 4 h 30 min there and not started (reported). A run of the other account had waited 4 h 19 min before its race tests, by its log.

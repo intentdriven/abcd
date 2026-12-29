@@ -2216,17 +2216,21 @@ a contention (exit 3). A bare move run by an agent's session in a repository's
 main checkout, or by anyone in one two or more live sessions started in, backs
 off with exit 3 before it reads or writes anything, since the notes it takes in
 become handed_back: lines and marked issues there (iss-2612111035265445); a drive,
-which a person types, is not judged by it. It refuses a judgement's answer when the drain awaits
-none, when it is given at another path than the one the request names, when it
-cannot be read or is not exactly the request's shape, and when the remedy it
-judges has been rewritten since; each refusal writes nothing. It refuses a
-skip target that is neither an issue id nor a clean repository-relative path,
-a hold without its reason, a reason without a hold, and a skip list past its
-cap, each writing nothing. The dry run
-refuses the run's own flags. A run that
-opens nothing or merges nothing exits 0 and says why. A checkout that cannot be resolved,
-or a ledger holding one id in two status folders, is refused as every capture
-verb refuses it.
+which a person types, is not judged by it. Where git ignores the open or the
+resolved issues, both are refused at their start instead, with exit 2, whoever
+runs them and wherever they stand, since no lane's record would reach a commit:
+nothing is started or reserved, and the only way out named is the release of a
+reservation ([`06-capture.md`](06-capture.md)). A drain already going is refused
+the same way, and a practice run is not. It refuses a judgement's answer when
+the drain awaits none, when it is given at another path than the one the request
+names, when it cannot be read or is not exactly the request's shape, and when
+the remedy it judges has been rewritten since; each refusal writes nothing. It
+refuses a skip target that is neither an issue id nor a clean
+repository-relative path, a hold without its reason, a reason without a hold,
+and a skip list past its cap, each writing nothing. The dry run refuses the
+run's own flags. A run that opens nothing or merges nothing exits 0 and says
+why. A checkout that cannot be resolved, or a ledger holding one id in two
+status folders, is refused as every capture verb refuses it.
 
 ## Where this sits
 

@@ -833,7 +833,7 @@ func TestASpentDeadlineIsSilentOutsideAManagedCheckout(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var se strings.Builder
-	if got := sessionStartChecklist(ctx, &se, repo, 4000); got != "" || se.Len() != 0 {
+	if got, _ := sessionStartChecklist(ctx, &se, repo, 4000); got != "" || se.Len() != 0 {
 		t.Errorf("an unmanaged checkout heard of a spent start deadline: %q, stderr %q", got, se.String())
 	}
 	if calls, _ := os.ReadFile(log); len(calls) != 0 {

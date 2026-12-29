@@ -314,6 +314,12 @@
       "severity": "info",
       "issues_dir": ".abcd/work/issues"
     },
+    "ruling_texts": {
+      "enabled": true,
+      "severity": "blocker",
+      "since": "2026-12-31",
+      "issues_dir": ".abcd/work/issues"
+    },
     "spec_lifecycle": {
       "enabled": true,
       "severity": "blocker",

@@ -16,6 +16,16 @@ func BareTitle(title string) string {
 	return strings.TrimRight(titleSuffix.ReplaceAllString(title, ""), " ")
 }
 
+// Suffixed splits a title where the version suffix abcd sets begins: what
+// stands in front of it, byte for byte, and false when title ends in none.
+func Suffixed(title string) (name string, ok bool) {
+	at := titleSuffix.FindStringIndex(title)
+	if at == nil {
+		return "", false
+	}
+	return title[:at[0]], true
+}
+
 // Titled is the title abcd sets for name: the name and the suffix.
 func Titled(name, suffix string) string {
 	if name == "" {

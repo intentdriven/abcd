@@ -444,10 +444,12 @@ first prompt: in its prompt border and in the harness's session list, with the
 version of abcd the session runs after it, as `Alice (v0.18.1)`, or `Alice
 (v0.17.1, outdated)` when a newer copy of abcd is installed on the computer
 (run `abcd update` to level them), or `Alice (dev 4360bef39482)` for a build
-from source. The
-bundled status line hides it; a machine or repository
-`statusline.elements.session.visible: true` shows it there, directly after
-the badge.
+from source. Whenever the version abcd wrote in a title differs from the running
+one (restarting a session on an upgraded abcd brings that about), the session's
+next prompt retitles it: same name, current version. A session
+whose first title carried no version keeps it that way. The bundled status line
+hides it; a machine or repository `statusline.elements.session.visible: true`
+shows it there, directly after the badge.
 
 - **Your own name wins.** A session you name yourself, when you start it or
   at any point after, keeps your name, and abcd sets none. The one exception
@@ -724,12 +726,16 @@ Running the `install` sub-verb of `abcd ahoy` inside a repository adopts it,
 and it is how you prepare, onboard or bootstrap a repository for agent work:
 it lays down the `.abcd/` layout and the commit gates. The layout is the three
 tiers `abcd lint` checks for: `.abcd/development/` and `.abcd/work/`, the
-shared tiers, and `.abcd/.work.local/`, which stays on this machine. A missing
+shared tiers, and `.abcd/.work.local/`, which stays on this machine. The two
+shared tiers reach a clone only where git carries them: after a public setup of
+a repository that tracked nothing under `.abcd/`, git ignores the whole of
+`.abcd/`, both of them included, and no clone gets them. A missing
 tier is created with one starter file, because git keeps no empty folder and
 the tier would otherwise be missing from every clone: `.abcd/development/`
 gets a `README.md` saying what the tier holds, and `.abcd/work/` a
 `decisions/` folder whose `README.md` says how a decision is recorded. Each
-decision is a file of its own there, written by `abcd decide "<text>"`, so two
+decision is a file of its own there, written by
+`abcd decide "<text>" --no-rule-text`, so two
 branches that each record one merge without a conflict, and the install adds
 no merge attribute or driver for it. A starter file already there is left as
 it is, and so is a single `DECISIONS.md` log a repository already keeps: the
@@ -853,7 +859,15 @@ The parts, in the order abcd places them:
 The two forge badges go by what you declared in abcd's settings
 (`repo.visibility` in `.abcd/config.json`, which `--visibility public` sets):
 abcd reads no visibility from the forge, and a project not declared public is
-not offered them. The badge images are drawn when someone reads the page, so
+not offered them. That declaration does more than offer badges.
+`'<plugin-root>/abcd' ahoy install` writes an ignore rule for it, so that git
+ignores `/.abcd/` and `/memory/`: abcd's records stay out of your commits, and
+then agents' record commands, builds and drains are refused. A setting you type by hand writes no
+ignore rule until you run the install again. Where git already tracks files
+under `.abcd/`, only the local folder `.abcd/.work.local/` is ignored inside it,
+the records are committed as before and nothing is refused on their account.
+
+The badge images are drawn when someone reads the page, so
 no version number is written into the file. The licence is named only from an
 `SPDX-License-Identifier:` line in the file's first twenty lines, or from the
 standard first line of the MIT, Apache 2.0, BSD 2-Clause, BSD 3-Clause, ISC or

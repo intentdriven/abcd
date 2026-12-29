@@ -492,3 +492,54 @@ func TestACapRefusalIsNotAContextsEnd(t *testing.T) {
 		}
 	}
 }
+
+// TestViewHoldsContextReadsReservationRecordsWithItsOwnDeadline: the read the
+// proof makes with its own deadline.
+func TestViewHoldsContextReadsReservationRecordsWithItsOwnDeadline(t *testing.T) {
+	p := viewOnEveryRoute(t, false)
+	want, err := ViewHolds(p.dir, p.w.clock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls, _ := gitOnPath(t, 0, nil)
+	calls()
+	live, cancel := context.WithTimeout(context.Background(), time.Hour)
+	got, err := ViewHoldsContext(live, p.dir, p.w.clock())
+	cancel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(want.Reservations) < 5 || !reflect.DeepEqual(got, want) {
+		t.Errorf("ViewHoldsContext = %+v\nwant ViewHolds's %+v", got, want)
+	}
+	log := calls()
+
+	t.Run("ended before", func(t *testing.T) {
+		calls, _ := gitOnPath(t, 0, nil)
+		ended, cancel := context.WithCancel(context.Background())
+		cancel()
+		snap, err := ViewHoldsContext(ended, p.dir, p.w.clock())
+		if !errors.Is(err, context.Canceled) || len(snap.Reservations) != 0 {
+			t.Errorf("an ended ctx = %d reservations, %v; want none and ctx's error", len(snap.Reservations), err)
+		}
+		if n := calls(); len(n) != 0 {
+			t.Errorf("an ended ctx still started git %d time(s): %q", len(n), n)
+		}
+	})
+	t.Run("ended during", func(t *testing.T) {
+		n := slices.IndexFunc(log, argvHas(" for-each-ref --format=%(refname) %(symref) ")) + 1
+		if n == 0 {
+			t.Fatalf("the read never listed origin's default branch; the test proves nothing:\n  %s", strings.Join(log, "\n  "))
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		_, stalled := gitOnPath(t, n, cancel)
+		snap, err := ViewHoldsContext(ctx, p.dir, p.w.clock())
+		if !stalled() {
+			t.Fatalf("call %d never came; the test proves nothing", n)
+		}
+		if !errors.Is(err, context.Canceled) || len(snap.Reservations) != 0 {
+			t.Errorf("a ctx ended during the read = %d reservations, %v; want none and ctx's error", len(snap.Reservations), err)
+		}
+	})
+}

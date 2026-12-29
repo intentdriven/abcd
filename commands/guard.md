@@ -191,12 +191,20 @@ Then read the JSON (`_type` `abcd/question-check/v1`):
   checked with no mode set.
 - `addressee`, `addressee_changes` — whom each tab is for, and where an
   admitted chip would re-set the mode.
+- `auto_facilitator`, `facilitator_mode_says`, `facilitator_mode_ref`,
+  `facilitator_mode_note`, `decide_tabs` — whether the `auto-facilitator`
+  rule had a tab to judge, whose setting an auto mode is, the ref the mode was
+  read at, why it could not be looked up, and the tabs to decide rather than
+  ask.
 
 Without `--json` the verb prints what the hook would do, the limits, each
 tab's rows, then one line per rule and tab, written by the renderer the
 hook's refusal uses, so each line is the line the hook would refuse with,
-and, where there is a finding, the refusal's closing line pointing at this
-verb and the `abcd:question-drafter` agent.
+and, where a tab is still to be asked, the refusal's closing line pointing at
+this verb and the `abcd:question-drafter` agent. Where the `auto-facilitator`
+rule refused, its route comes before that line: whose setting auto is and the
+ref it was read at, the tabs to decide, the lines to correct and the tabs to
+ask again.
 
 Exit codes: `0` when the draft has no finding and every store was read,
 whatever the hook would do with it; `1` on any finding, a tab over the rows
@@ -204,13 +212,14 @@ limit alone included; `2` when the draft is not JSON, is over 1 MiB or has
 neither shape, when a question limit is refused, whatever the draft, and when
 a store could not be read, a file of the question limits included, even with
 no finding (the draft is then checked at abcd's defaults, as the hook checks
-it, and `unread` names the file). Fix
-every finding and check again until it exits `0`, then read `hook`: ask the
-`ready` input where it is given, and where the person is away (`refuse-away`,
-no `ready`) route the question with `abcd mode queue` or `abcd decide`. A draft
-the hook would let through unchecked as not abcd's (`admit-unchecked`) also
-exits `0`; head it with the question's number, such as `Q1`, if it is abcd's
-question.
+it, and `unread` names the file). Fix every finding and check again until it
+exits `0`. A tab in `decide_tabs` is not fixed: decide the matter yourself,
+log it with `abcd decide` and keep it out of the next draft. Then read `hook`:
+ask the `ready` input where it is given, and where the person is away
+(`refuse-away`, no `ready`) route the question with `abcd mode queue` or `abcd
+decide`. A draft the hook would let through unchecked as not abcd's
+(`admit-unchecked`) also exits `0`; head it with the question's number, such
+as `Q1`, if it is abcd's question.
 
 ## `settings` — may an agent commit this settings change
 
@@ -246,7 +255,20 @@ Take the person's changes out of the commit, or queue them for the person.
 The check advises; it does not enforce. Nothing at land runs it, so an agent
 that skips it is not stopped there (iss-2612112016576942). A ruleset and
 GitHub's own settings are not judged here: `ahoy remote apply` stays the
-person's.
+person's, and so does every other change to them, with one exception: under
+`facilitator.mode` auto, where the repository's own rules on origin's default
+branch carry the person's grant, a session may make changes that only tighten
+them. It reads the grant's own steps in full first. Nothing a third party has
+written moves a setting. The default branch's log
+also shows who brought the grant in, and a grant somebody else brought in, or
+one the log gives no clear answer for, is treated as absent. The log cannot separate what the person did from what an
+agent did, because an agent's commits and landings carry the person's name, so
+nothing here confirms the person. For that reason a grant reaches no further than
+stricter changes that hinder no one. The exception covers the repository's own settings only,
+never an organisation's or an account's, and a change whose direction is
+unclear, or one that could hinder the owner in anything, hold up a landing or
+a security repair, stop a scan or a vulnerability report, or that takes access
+from someone, stays the person's.
 
 ## `hook` — the host adapter
 
@@ -289,52 +311,59 @@ to another tool and runs unchecked, whatever `/abcd:mode` names, in a
 repository abcd manages or not (where the mode names somebody it is still
 marked open, with nothing else written, so the answer resets the mode; where
 that marker cannot be written, one loud line says the question was not abcd's
-and ran as normal, and that the mode was not marked for reset): the header is what the hook checks a question
-by, so the pages that teach it are what keep abcd's questions under the
-check. abcd's question is held to the field limits of the asking
-rules wherever the hook runs, in a repository abcd manages or not: the header,
-the number of questions and options, each label's words and each meaning's
-sentences, the decide-later option, no bold and no recommended mark, the `Now:`
-and `Change later:` lines, the thing quoted before the question, the rows it
-takes, and no side preview (the host hides every option's description while a
-preview shows, so the meaning goes in the description). Three of those limits are
-the repository's to set: `question.rows` (24 to 60, 32 by default),
-`question.label_words` (4 to 8, 5 by default) and
-`question.description_sentences` (2 to 4, 2 by default) in `.abcd/config.json`,
-and a person's own `~/.abcd.noindex/config.json` may set each only lower. The
-hook holds abcd's question to the limits in force there. A value outside its
-bounds, not a whole number, under any other `question` key, or set in the
-person's own file looser than the limit in force refuses every abcd question,
-naming the file, the key, the value and the bounds and no asking rule, until
-the file is fixed; a file the hook cannot read, such as a symlinked
-`.abcd/config.json` or one that is not valid JSON, holds abcd's question to
-abcd's defaults instead, with a loud `NOT CHECKED` line naming it. A question that breaks any of them is refused with the host's
-deny, whose reason is one head line, "Blocked by the abcd guard (question tool): N part(s)
-of this question break abcd's asking rules; fix each and ask again.", then one
-line per rule and tab naming the tab, the first part that broke the rule, its
-value, the limit and the remedy, and how many more such lines the rule drew on
-that tab (each further value named too, for the register rule), so one retry fixes them all. Every rule on every tab is named, and
-the head line counts every part. A refusal stays a few lines however large the
-question, because the check reads at most four tabs and four options, and a
-rule broken a thousand times on one tab, an em dash on each of a thousand list
-lines, is still one line. Its last line is "Check the next draft with `abcd
-guard question` before asking it, or draft it through the
-abcd:question-drafter agent, which does.", the words of the `question` section
-above. The rows limit is the exception: a question whose
-only finding is that a tab runs past the rows limit is shown, and the hook tells
-the agent afterwards which tab ran over, by how much, and to check the next
-question with `abcd guard question` or draft it through the
-`abcd:question-drafter` agent, which runs that check. In a question refused for another part, a tab over the rows
-limit is not one of the parts to fix and the head line does not count it: it
-follows them, under a line saying the rows limit does not refuse on its own and
-that the question would have been shown. The hook refuses and never rewrites the question.
+and ran as normal, and that the mode was not marked for reset): the header is
+what the hook checks a question by, so the pages that teach it are what keep
+abcd's questions under the check. abcd's question is held to the field limits
+of the asking rules wherever the hook runs, in a repository abcd manages or
+not: the header, the number of questions and options, each label's words and
+each meaning's sentences, the decide-later option, no bold and no recommended
+mark, the `Now:` and `Change later:` lines, the thing quoted before the
+question, the rows it takes, and no side preview (the host hides every
+option's description while a preview shows, so the meaning goes in the
+description). Three of those limits are the repository's to set:
+`question.rows` (24 to 60, 32 by default), `question.label_words` (4 to 8, 5
+by default) and `question.description_sentences` (2 to 4, 2 by default) in
+`.abcd/config.json`, and a person's own `~/.abcd.noindex/config.json` may set
+each only lower. The hook holds abcd's question to the limits in force there.
+A value outside its bounds, not a whole number, under any other `question`
+key, or set in the person's own file looser than the limit in force refuses
+every abcd question, naming the file, the key, the value and the bounds and no
+asking rule, until the file is fixed; a file the hook cannot read, such as a
+symlinked `.abcd/config.json` or one that is not valid JSON, holds abcd's
+question to abcd's defaults instead, with a loud `NOT CHECKED` line naming it.
+A question that breaks any of them is refused with the host's deny, whose
+reason is one head line, "Blocked by the abcd guard (question tool): N part(s)
+of this question break abcd's asking rules; fix each and ask again." (where
+the `auto-facilitator` rule is among them, the head line says instead that the
+facilitator is on auto, where that was read, and what to do with each tab),
+then one line per rule and tab naming the tab, the first part that broke the
+rule, its value, the limit and the remedy, and how many more such lines the
+rule drew on that tab (each further value named too, for the register rule),
+so one retry fixes every part of the tabs still to be asked. Every rule on
+every tab is named, and the head line counts every part. A refusal stays a few
+lines however large the question, because the check reads at most four tabs
+and four options, and a rule broken a thousand times on one tab, an em dash on
+each of a thousand list lines, is still one line. Its last line, unless every
+tab is to be decided, is "Check the next draft with `abcd guard question`
+before asking it, or draft it through the abcd:question-drafter agent, which
+does.", the words of the `question` section above. The rows limit is the
+exception: a question whose only finding is that a tab runs past the rows
+limit is shown, and the hook tells the agent afterwards which tab ran over, by
+how much, and to check the next question with `abcd guard question` or draft
+it through the `abcd:question-drafter` agent, which runs that check. In a
+question refused for another part, a tab over the rows limit is not one of the
+parts to fix and the head line does not count it: it follows them, under a
+line saying the rows limit does not refuse on its own and that the question
+would have been shown. The hook refuses and never rewrites the question.
 
 A number header names no person, so the agent sets `/abcd:mode` to the person
 the question is for, `product-thinker` or `facilitator`, before asking it, and
-the product thinker's register rule (no record number, no command, and no word
-below their knowledge floor that the question does not introduce) follows
+the product thinker's register rule (no record number, no command, no code
+name, and no word below their knowledge floor that the question does not
+introduce) follows
 that mode: a `Q1` tab naming a command, or a checkout, is refused while the mode
-names the product thinker and admitted while it names the facilitator. The words
+names the product thinker; while it names the facilitator this rule passes it,
+and on auto the tab also needs its `Only you:` line. The words
 are the list the floor's page carries
 (`.abcd/development/brief/glossary/interview/knowledge-floor.md` under the
 plugin root), each a finding naming the plain words to use; a whole word
@@ -350,7 +379,8 @@ word starts ("A push notification is ...") introduces that term alone. A tab hea
 the older form is judged by its own role word, so in one call a `Product Q2`
 tab is held to the product thinker's register beside a `Q1` tab asked while
 the mode names the facilitator. In a repository
-abcd manages, abcd's question is never refused on the mode. An admitted
+abcd manages, abcd's question is never refused because the mode reads
+`managed`. An admitted
 question with a number header sets nothing, leaving the mode the agent set; one
 with an older-form header sets `/abcd:mode` from its role word: `Product` to
 `product-thinker`, `Tech` and `Setup` to `facilitator`, a role naming the other
@@ -380,6 +410,21 @@ question` exits 2 on it, since the check would judge one value while the host
 could show the other; under a state naming somebody it is marked open like any
 refusal.
 
+While `facilitator.mode` resolves to auto in a repository abcd manages, a tab
+for the technical facilitator (a `Tech` header, or a number header while the
+mode points at them) is refused under `auto-facilitator` unless its question
+text holds a line `Only you: <class>, <reason>` with a reason of at least
+three words. The class is an act reserved to the person, `asked-for`, or
+`critical`, whose reason names the harm in that word. A `Setup` or `Product`
+tab is not judged, and neither is one under any other header. Choosing a header
+so that a technical question goes unjudged breaks the rule on technical
+questions: whom the question is for decides, whatever its chip says. The check
+sees the line's form only, never whether its
+class or reason is true: a false class breaks the rule. A refusal lists which
+tabs are for you to decide and gives the ref the mode came from. If nothing
+then remains to ask while the mode still names the facilitator, you are also
+told to run `abcd mode managed`.
+
 While the away mode holds (`/abcd:mode autonomous`), the hook refuses every
 question on the host's question tool whose payload it can decode, before any
 of the checks above, abcd's or another tool's, whatever its chip, with one
@@ -398,15 +443,25 @@ branch's committed `.abcd/config.json` and the machine layer resolve it, the
 list drops the landing line and says that auto grants landing the agent's own
 finished work (push, open, arm and merge) once the landing gates pass: the
 review receipts and a passing preflight. It drops the embargo triage verdict
-and the drain's hand-back too, and says auto grants both: the triage verdict is
-recorded with `--by technical-facilitator` and a hand-back's question answered
-with `/abcd:decide` (dcn-2612111730178396). The list is chosen from this copy's
-last fetch, while the guard and `abcd land` judge the mode as origin's default
+and the drain's hand-back too, and says auto grants both: the triage verdict
+is recorded with `--by technical-facilitator` and a hand-back's question
+answered with `/abcd:decide` (dcn-2612111730178396). The verdict on a report
+from outside the project is not granted, and a report whose author is not known
+counts as outside: it stays the person's, and the same line says so
+(adr-2612241302351648). It drops the embargo close's `--approve`
+digest as well, and says auto grants two acts on a private advisory:
+publishing one once a published release holds its fix, and closing one whose
+verdict is `not-a-vulnerability`, each only with every step
+`commands/embargo.md` gives for it, under Publish or Close there
+(dcn-2612251306097571). Neither is granted where a step would mean opening a
+report from outside the project. It grants no other publication or outward
+message. The list is chosen from this copy's last
+fetch, while the guard and `abcd land` judge the mode as origin's default
 branch holds it, and the grant line says so: where they refuse a landing,
-their reading stands and the step is queued. Nothing detects the act: the agent classifies its own
-question from the reason's list. An away record that cannot be read safely
-reads as not away, and the hook says so on stderr, with the warning status
-only where it would otherwise admit the question silently.
+their reading stands and the step is queued. Nothing detects the act: the
+agent classifies its own question from the reason's list. An away record that
+cannot be read safely reads as not away, and the hook says so on stderr, with
+the warning status only where it would otherwise admit the question silently.
 
 A session the person is talking to is the exception: for 15 minutes after a
 prompt they typed in it, its questions are checked as when they are present
@@ -454,8 +509,10 @@ those tools writes is not held to the registry. It is **denied**, wherever it
 stands, when it is one of the stop's files or the setting naming where a stop is
 read, `~/.abcd.noindex/config.json`, the person's tool registrations,
 `~/.abcd.noindex/needs.json`, or a working copy's
-`.abcd/.work.local/checklist.json` or `checklist.last-good.json` (only the
-`abcd checklist` verbs write those); on a drive's stage, when it lies outside
+`.abcd/.work.local/checklist.live.json`, `checklist.last-good.json`,
+`checklist.json`, `checklist.untold.json` or `checklist.dropped-heads.json`
+(only abcd's checklist verbs and
+session start write those); on a drive's stage, when it lies outside
 what the stage may write; when the guard cannot read its path to the end; and
 when it is a record, under a record family's folder (`.abcd/work/issues/`,
 `.abcd/work/decisions/`, `.abcd/development/intents/`, `.abcd/development/specs/`
@@ -464,7 +521,10 @@ whatever the count of live sessions there: only an agent writes through these
 tools, and an agent writes records only in a linked worktree, so the deny names
 `abcd ahoy worktree add <name>` (iss-2612111035265445); and when it lands in a
 main checkout two or more live sessions started in, with the refusal the record
-verbs give, naming the worktree store (iss-2610280051498465).
+verbs give, naming the worktree store (iss-2610280051498465). A working copy's
+drop tips, `.abcd/.work.local/checklist.dropped-heads.json`, are denied
+wherever they stand too, and of abcd's verbs only `abcd checklist add` and
+`abcd checklist set` write that file.
 The file's working tree is found by walking up to its `.git`, with no git
 subprocess, so otherwise a linked worktree, another file in a checkout one
 session or none works in, a path in no checkout, and the rest of a checkout's own local tier
@@ -892,9 +952,34 @@ checkout is every one.
 A target is safe when every check holds, and each check refuses when it cannot
 answer:
 
-- **Merged** into origin's default branch as last fetched: its tip is an
-  ancestor of it, or, for a rebased or squashed branch, its patches are there
-  (the worktree store's own judgement), or a pull request merged at that tip.
+- **Merged** into origin's default branch as last fetched. Any one of three
+  things shows it. The default branch already has the tip. Or, for a branch on
+  origin, a pull request merged with that tip as its head. Or the worktree
+  store's own judgement finds the branch rebased or squashed onto the default
+  branch. That last one goes by content. A matching patch id only picks the
+  commit to try: the branch's change is replayed on that commit's parent, and it
+  counts only when the result is exactly that commit's tree. A squash's commit
+  meets one more test. From each earlier state in turn it must already hold the
+  net change from that state to the tip, the states being the branch's own
+  commits the default branch lacks and the default branch's commits it began at
+  or merged. So an addition the default branch took, without the branch's later
+  removal of it, keeps the branch. Where taking a change back leaves that commit
+  as it is, what was taken back need not be on the default branch at all, and
+  can go with the branch: work the branch added and itself took back again, and
+  work it merged from another branch and did not keep (a merge that kept only
+  its own side). Where it touches lines the default branch has since changed in
+  its own way, the replay conflicts and the branch is kept, although everything
+  it ends with has landed. The replay takes git 2.40 or later.
+  Content also needs the whole history and one best common ancestor, so it
+  proves nothing in a shallow repository (cloned or fetched with a depth) or
+  where the two branches have several. A refusal here says which of five things
+  happened. No check showed the tip merged. Time ran out (put one target in
+  each delete, or leave it). A commit there has the same patch id, but this git is
+  too old to replay the change (make the delete with a newer one, from
+  2.40, or leave it). The
+  repository is shallow, so a rebase or squash cannot be checked (run
+  `git fetch --unshallow` and try again, or keep it). Or the check could not be
+  finished, at a limit or a read that failed (keep it).
 - **Origin is one repository, matched to the forge by name**, for a branch on
   origin, checked before anything else about it. Origin has one fetch address,
   and every push address names the same repository; the forge is asked for
@@ -907,7 +992,11 @@ answer:
   where origin's fetch and push addresses, as git resolves them, name the one
   repository by an address the forge answers to; elsewhere the person deletes
   the branch on the forge, or lets the one line through with `allow` below.
-- **No open pull request**, asked of the forge, for a branch on origin. A local
+- **No open pull request** from the branch and none that has it as its base,
+  asked of the forge, for a branch on origin: a branch another pull request is
+  stacked on is still needed, as `abcd sweep` judges it. A question the forge
+  does not answer, answers unreadably or answers with as many pull requests as
+  were asked for (100) refuses the delete. A local
   `git branch -D` is judged offline against `origin/<default>` as last
   fetched; only a delete that touches origin asks the network, and a tip origin
   holds that this checkout has not fetched is refused until it is.
@@ -923,6 +1012,33 @@ answer:
 - **For a worktree, clean**: nothing staged, unstaged, untracked or ignored, not
   locked, not the main working tree, and on a branch (a detached HEAD is
   refused).
+- **For a worktree, no flagged file**: no file in it is marked skip-worktree or
+  assume-unchanged, since no status lists an edit to one and `git worktree
+  remove` would delete it. A file a sparse checkout leaves off the disk holds no
+  edit and does not count. The refusal names the first of the files and counts
+  the rest: `git ls-files -v` in that worktree marks each `S` or with a
+  lower-case letter. Clear each flag with its own command (`git update-index
+  --no-skip-worktree -- '<file>'`, `git update-index --no-assume-unchanged --
+  '<file>'`), then copy what is worth keeping, from every file `git status`
+  shows, to a place outside the worktree. Once all those copies are made, put
+  each file back with `git --literal-pathspecs restore -- '<file>'`: without
+  that option git reads the name as a pattern and can restore another file. Do
+  not commit one only to get past this: it may be flagged so that it is never
+  committed, and a new commit leaves the branch unmerged. Where
+  `core.ignoreStat` is set, git marks the files it writes itself, and the
+  refusal says how to clear those together. A listing that cannot be read
+  refuses the removal.
+- **For a worktree, no submodule's work**: no submodule is checked out in it,
+  and its git directory holds no `modules` folder, where git keeps the
+  repository of a submodule checked out there once. No status here lists a
+  submodule's uncommitted files, and `git worktree remove --force`, the only
+  form git accepts for such a worktree, deletes them and any commit held only in
+  that repository. A submodule never checked out holds nothing. abcd does not
+  remove such a worktree. The refusal asks for a whole copy of the worktree's
+  folder, and of that `modules` folder where there is one, outside both, since a
+  list of branches misses a commit that a reflog, an older stash entry or a
+  nested submodule's repository holds; a person then removes the worktree from
+  their own terminal.
 
 A line whose targets the guard cannot read (a variable, a glob, a name git
 resolves from its history such as `@{-1}`, a `{}` placeholder or a delete
@@ -933,8 +1049,9 @@ and not a dry run, since the line names none of the branches it deletes
 (`--mirror` is also refused outright, under history below). A
 pushed delete of a tag or another non-branch ref (`:refs/tags/v1`) is outside
 the proof and keeps its warning. The refusal names the check that failed and
-what settles it: merge the branch, close the pull request, fetch, or remove the
-worktree first.
+what settles it: merge the branch, close the pull request or change its base,
+fetch, remove the worktree first, clear a file's flag, or leave a worktree with
+a submodule to a person.
 
 ### Recursive deletes of tracked paths
 
@@ -966,11 +1083,22 @@ remote or forge is asked. A tree is safe when:
 
 A tree in git's own store (`.git`, or anything under it) is never safe, nor is
 one that holds a working tree: the checkout the command runs in or the one the
-tree is in (`rm -rf ..` from the repository root), a linked worktree, which
-`git worktree remove` removes under the proof above, or a working tree of
+tree is in (`rm -rf ..` from the repository root), a linked worktree of either,
+which `git worktree remove` removes under the proof above, or a working tree of
 another repository git records in it (a submodule or an added embedded
 repository) that is checked out, whose own changes git does not read from the
 outer checkout.
+
+Nor is abcd's worktree store (`~/.abcd.noindex/worktrees`) ever safe, a folder
+that holds it, or a repository's folder directly in it, unless that folder is
+empty. These are judged by path alone, wherever the line is run. To clear the
+store or a repository's folder in it, remove each worktree in the repository
+that owns it, with `git worktree remove` or `abcd ahoy worktree prune` after
+its dry run; where no worktree is left, delete what stands in the folder by its
+own path, then the empty folder. Where a folder only holds the store, name what
+is to go inside it, path by path. The proof does not search a folder that lies
+in no checkout for clones or for another repository's worktrees, so list what
+it holds before deleting it.
 
 Each operand is proven as the absolute path it names, `~/` read as the home
 folder, and a `..` is taken from where a symbolic link before it leads, as the
@@ -1542,7 +1670,8 @@ line set none, and for `fpath+=(dir)`, that is the account's own directories:
 the search passes over them, the fixed directories around them are read, and
 a name only the account's directories hold stays unseen. A path run directly (`./deploy.sh`) has its first 8 KiB read only to
 classify it: a shell-family shebang, or no shebang and no NUL byte, makes it a
-shell script, read the same way; anything else is a program, allowed unread. A
+shell script, read the same way where the guard can open it and it is no larger
+than 256 KiB; anything else is allowed unread, as every program is. A
 relative path resolves against the working directory, and against a `cd` or
 `pushd` earlier on the line only when its target exists and the script is
 chained after it with `&&`; after any other `cd` the path is not resolved, and
@@ -1583,8 +1712,10 @@ a child it starts. The verdicts:
   an entry-less block inside it (a stream, a payload past the depth); a command
   the registry only warns on inside a script (`git clean` on its own scratch),
   and a speculative (Tier 2) hit, stay inside it, so running the script does
-  not warn. A project's own wrapper runs, and a script that spells out a
-  dangerous command is still refused;
+  not warn. A project's own wrapper runs, except that one handing a here-string
+  to `read` to set its variables may yet be turned away
+  (iss-2612231632059983), and a hazard the registry blocks, spelled out in a
+  script the guard reads, is still refused;
 - a script written earlier on the same line — by a redirection, or as the
   target of `tee`, `cp`, `mv`, `install`, `ln`, `dd of=`, `curl -o`/`-O`, `wget -O`,
   `sed -i`, `gsed -i`, `perl -i`, `ruby -i`, `gawk -i inplace`, `yq -i`,
@@ -1609,16 +1740,19 @@ a child it starts. The verdicts:
   it opens the file, so a substitution in it runs and the file it names is not
   one the guard can read;
 - a file a shell is handed that holds a NUL byte in its first 8 KiB is a
-  **block** (`script-unread`); one the guard cannot read, or a shell script over
-  256 KiB, is a **warn** (`script-unread`);
+  **block** (`script-unread`); a file handed to a shell or sourced that the guard
+  cannot read, or that is over 256 KiB, is a **warn** (`script-unread`). A
+  script run directly by its own path that is over that size, or that the guard
+  cannot open, is allowed unread, as every program is;
 - a script that runs a script is read in turn, sharing the two-layer depth with
   `sh -c`, and one past it is a **block**; one check reads at most 16 files and
   1 MiB, and past that it **warns** (`script-unread`).
 
 What the reading does not see: another interpreter's file (`python3 f.py`,
-`node f.js`, `ruby`, `perl`, a `Makefile`, `npm run`); a program run directly or
-found through `PATH`, including a `PATH` assignment on the line that changes
-which file a bare name finds; the files a shell loads from the account's real
+`node f.js`, `ruby`, `perl`, a `Makefile`, `npm run`); a shell script run
+directly by its own path that is over 256 KiB or that the guard cannot open; a
+program run directly or found through `PATH`, including a `PATH` assignment on
+the line that changes which file a bare name finds; the files a shell loads from the account's real
 `HOME` (`~/.bashrc`, `~/.zshenv`, `/etc/profile`), though a `source` naming one is
 read like any other; file text substituted into a command string (`eval "$(cat
 f)"`, `bash -c "$(<f)"`), which keeps its warn; a file changed between the
@@ -1955,6 +2089,20 @@ with its redundant separators taken out (`//*`, `$HOME//`, `/./*`, `/../*`),
 and one that begins at the root or the home with each `..` folded into the
 directory before it, as the path reads: `/tmp/../*` is `/*`, and `~/../*`
 globs the home's parent, which holds the home, so it is a **block** as `~` is.
+The home's own path is read as `~`: an absolute path that names where the home
+stands, as `HOME` gives it and as its links resolve it (both homes in a walled
+stage), is compared as the `~` path it names. Its parts are matched one by
+one, a glob meeting a part it can match, in any letters where the file system
+folds them, and a path that ends above the home holds it and is read as `~`.
+So `/home/name`, `/home/name/*`, `/home/name/.*`, `/home` and `/home/*` are a
+**block**, and `/home/name/scratch/build` is not. With `HOME` empty or
+relative no path is read so. This entry does not read `find -delete` on the
+home, `mv` or `chmod -R` of it, the home reached through a second link to it,
+the home's path under `/System/Volumes/Data`, another account's home, a
+variable the line does not set, or `$HOME/..` followed by the home's name. Nor
+does it read a relative path that names the home (`../..` from a folder inside
+it): typed, such a path goes to the delete proof, and in a script nothing judges
+it as the home.
 A `..` past `$PWD` or past the start of a relative path is the directory above
 the working directory, so `$PWD/../*` and `x/../../*` are a **warn** as `../*`
 is, while `x/../*`, which stays inside it, is compared as written. A target is
@@ -1992,8 +2140,8 @@ one exception, its definition being held to ledger content alone.
 What an allow still does not see is a hazard that never reaches command position
 at all: a delete target printed whole by a substitution (`rm -rf $(echo /)`),
 read by its known text the way `rm -rf $(find …)` names its targets every day,
-or spelled any other way than the words above, as is a `..` after a symlink,
-which the path is read past lexically, or after a segment holding a variable (`/tmp/$X/../*`) or a
+or spelled any other way than the words above and the home's own path, as is
+a `..` after a symlink, which the path is read past lexically, or after a segment holding a variable (`/tmp/$X/../*`) or a
 `~user` home (`~root/../../*`); one launched through a known wrapper carrying a value-taking flag the
 guard does not name (`sudo -u bob <hazard>` is seen; the bundled short form
 `sudo -Hu bob <hazard>` reaches only the warn, not the entry that names it), one
@@ -2100,6 +2248,18 @@ run any of them; tell the person which head you believe is ready and let them
 approve it. These blocks stop an agent merging or approving by mistake; they
 are not a wall against a determined one, which holds the person's own
 credentials.
+
+Arming a merge past the checks, `abcd land --ignore-checks`, is a **block** in
+every mode: where no required check stops it, the forge goes ahead and merges,
+so only a person may make that choice. The binary's spelling is the registry entry
+`abcd-land-ignore-checks`, which also matches `go run ./cmd/abcd` in a
+source checkout; under any other program name the land verb with
+`--ignore-checks` is refused as `abcd-land-ignore-checks-any-program`,
+whatever the program is called. A plain `abcd land` is allowed. Never run it;
+tell the person what `abcd land` named and why you believe the head is ready,
+and let them decide. A question that puts it to them under auto says it is
+theirs:
+`Only you: other-reserved, commands/guard.md keeps a merge past checks yours`.
 
 A `bash -c` or `sh -c` script built from variables that runs `rm`, `rmdir`,
 `shred` or `unlink` is a **block** (`shell-c-variable-delete`): what it deletes

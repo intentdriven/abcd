@@ -37,7 +37,7 @@
 # Usage:
 #   preflight-receipt.sh state          print "<HEAD> clean|dirty|hidden" for this
 #                                       tree (hidden: an index flag hides edits)
-#   preflight-receipt.sh mint "<state>" [records-only]
+#   preflight-receipt.sh mint "<state>" [records-only | proof <run>]
 #                                       mint a receipt for HEAD if the tree was
 #                                       clean at <state> and is clean at the same
 #                                       HEAD now; otherwise say why none is minted.
@@ -52,7 +52,16 @@
 #                                       a reused result counting for that exact
 #                                       tree, and records how the stages ran (reuse,
 #                                       cut, fallback or mixed) and how many packages
-#                                       each reused. Whether or not it mints, its
+#                                       each reused. With `proof <run>`, which make
+#                                       preflight gives, a full receipt needs the
+#                                       record cmd/write-proof left for that run at
+#                                       this commit: it says `protection proven`,
+#                                       `protection partial` or
+#                                       `protection unprotected` as recorded,
+#                                       nothing on a system with no wall, and none
+#                                       is minted for a run recorded as started
+#                                       --unprotected, or with no record.
+#                                       Whether or not it mints, its
 #                                       last lines then give the run's time from
 #                                       the clock ABCD_PREFLIGHT_CLOCK names, when
 #                                       make preflight named one (clock_report),
@@ -107,6 +116,11 @@ receipts_rel=".abcd/.work.local/preflight-receipts"
 # (internal/testreuse): what a full receipt reads its reuse counts from, and how
 # it knows the stages checked this exact tree.
 reuse_rel=".abcd/.work.local/preflight-reuse"
+# What cmd/write-proof recorded, one file per run, named as the run's clock is:
+# the commit, and whether the run's write protection was proven, proven of less
+# than the whole list, off by the person's own setting, skipped, or absent from
+# this system.
+protection_rel=".abcd/.work.local/preflight-protection"
 # The clock of each run (iss-2611190439574731; internal/testreuse/clock.go): one
 # file per run, named <start>-<pid> with the run's start in Unix seconds, on which
 # this script notes the waits at the load gate and the race gate, and each test
@@ -202,7 +216,7 @@ still() {
 }
 
 mint() {
-	local began="$1" scope="$2" times="$3" began_head began_tree now now_head now_tree verdict base tree unit race unit_reused unit_total unit_mode race_reused race_total race_mode tests
+	local began="$1" scope="$2" times="$3" proof="$4" run="$5" record="" began_head began_tree now now_head now_tree verdict base tree unit race unit_reused unit_total unit_mode race_reused race_total race_mode tests
 	# The command substitution that made times dropped its final newline:
 	# restored, so every line of the receipt ends in one (receipt_times).
 	[ -z "$times" ] || times="$times"$'\n'
@@ -274,11 +288,37 @@ mint() {
 		tests="$unit_mode"
 		[ "$unit_mode" = "$race_mode" ] || tests=mixed
 	fi
+	# What cmd/write-proof recorded for this run at this commit: a run it was
+	# told had the write protection switched off mints nothing, and neither does
+	# one that left no record. A run's name is its clock's, digits and a dash.
+	protection=""
+	if [ "$scope" != records-only ] && [ "$proof" = true ]; then
+		case "$run" in
+		"" | *[!0-9-]*) ;;
+		*) record="$protection_rel/$run" ;;
+		esac
+		if [ -z "$record" ] || [ ! -f "$record" ] || [ "$(sed -n 's/^commit //p' "$record")" != "$now_head" ]; then
+			echo "preflight: no push receipt minted — this run's write proof left no record for this commit,"
+			echo "           so nothing shows how the run was protected. Run \`make preflight\` again."
+			return 0
+		fi
+		case "$(sed -n 's/^protection //p' "$record")" in
+		proven) protection=$'protection proven\n' ;;
+		partial) protection=$'protection partial\n' ;;
+		unprotected) protection=$'protection unprotected\n' ;;
+		none) ;;
+		*)
+			echo "preflight: no push receipt minted — this run had the write protection switched off for it"
+			echo "           (--unprotected, \`make preflight UNPROTECTED=1\`). Run \`make preflight\` without it."
+			return 0
+			;;
+		esac
+	fi
 	mkdir -p "$receipts_rel"
 	if [ "$scope" = records-only ]; then
 		printf 'commit %s\nminted %s\nscope records-only\nverdict %s\nbase %s\n%s' "$now_head" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$verdict" "$base" "$times" >"$receipts_rel/$now_head"
 	else
-		printf 'commit %s\nminted %s\nscope full\ntests %s\nreuse unit %s of %s\nreuse race %s of %s\n%s' "$now_head" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$tests" "$unit_reused" "$unit_total" "$race_reused" "$race_total" "$times" >"$receipts_rel/$now_head"
+		printf 'commit %s\nminted %s\nscope full\ntests %s\nreuse unit %s of %s\nreuse race %s of %s\n%s%s' "$now_head" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$tests" "$unit_reused" "$unit_total" "$race_reused" "$race_total" "$protection" "$times" >"$receipts_rel/$now_head"
 	fi
 	# Keep the newest $keep receipts. The names are full commit ids, so a plain
 	# listing is safe to word-split.
@@ -286,6 +326,12 @@ mint() {
 	ls -t "$receipts_rel" | tail -n +"$((keep + 1))" | while IFS= read -r old; do
 		rm -f "${receipts_rel:?}/$old"
 	done
+	if [ -d "$protection_rel" ]; then
+		# shellcheck disable=SC2012
+		ls -t "$protection_rel" | tail -n +"$((keep + 1))" | while IFS= read -r old; do
+			rm -f "${protection_rel:?}/$old"
+		done
+	fi
 	if [ -d "$reuse_rel" ]; then
 		# shellcheck disable=SC2012
 		ls -t "$reuse_rel" | tail -n +"$((keep + 1))" | while IFS= read -r old; do
@@ -536,15 +582,18 @@ state)
 	state
 	;;
 mint)
+	scope=full proof=false run=""
 	case "$#:${3:-}" in
-	2: | 3:records-only) ;;
+	2:) ;;
+	3:records-only) scope=records-only ;;
+	4:proof) proof=true run="$4" ;;
 	*) exit 2 ;;
 	esac
 	# The clock is read first so the receipt can record its times, and printed
 	# after mint's own lines, as before. A report that fails is no time and
 	# never costs the receipt.
-	report="$(clock_report "${3:-full}")" || true
-	mint "$2" "${3:-full}" "$(receipt_times "${3:-full}" "$report")"
+	report="$(clock_report "$scope")" || true
+	mint "$2" "$scope" "$(receipt_times "$scope" "$report")" "$proof" "$run"
 	[ -z "$report" ] || printf '%s\n' "$report"
 	;;
 check)
@@ -568,7 +617,7 @@ clock)
 	clock "$2" "${3:-}"
 	;;
 *)
-	echo "usage: preflight-receipt.sh state | mint \"<state>\" [records-only] | check <commit> | still \"<state>\" | clock new|opened | clock mark|since <name>" >&2
+	echo "usage: preflight-receipt.sh state | mint \"<state>\" [records-only | proof <run>] | check <commit> | still \"<state>\" | clock new|opened | clock mark|since <name>" >&2
 	exit 2
 	;;
 esac

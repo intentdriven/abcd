@@ -1079,7 +1079,8 @@ or whose pushed head the tip origin itself reports for its default branch holds
 recorded as landed. Once nothing is left to move,
 every `step` refuses at the `handed-back` stage naming the hand-back and each
 held lane. The person decides each held lane, one per invocation, once no lane
-has work left:
+has work left (a question to the technical facilitator on auto carries the line
+`Only you: other-reserved, commands/implement.md asks you about each lane`):
 
 - `step --release <lane-id>` lands it as it is: its stage returns to `land` and
   its landing resumes at the step it stopped before.
@@ -1358,7 +1359,14 @@ over each of the run's lanes' own diff.
    never merges on its own, unless it is an issue lane's and takes one of those
    two routes. While an armed pull request waits where a merge
    queue gates the default branch, each step reads its place in the queue
-   (`gh api graphql`, as `abcd land` does) and names it. One the forge
+   (`gh api graphql`, as `abcd land` does) and names it. An entry this account
+   queued at the pushed head that is still `UNMERGEABLE` 30 minutes after a
+   step first saw it goes past the same fence and merge gate and only then is
+   dequeued and queued anew. Once three tries are counted at one pushed head the
+   step is instead refused at exit 2 saying what to do, and a drain, the entry
+   being in the queue still, reads its lane as waiting, the refusal its note. A
+   try is counted only where its step ends in a recorded line, not in a refusal
+   such as a lost network, so one head can see more than three. One the forge
    reports `CLEAN` yet outside the queue is queued, pinned to the pushed head,
    after the land fence holds as at the arming; where the forge refuses that,
    its auto-merge is withdrawn and armed again by the queue's method once the
@@ -2227,7 +2235,9 @@ started before the tripwire existed records its fingerprint at its next check
 and moves on.
 
 Look at what changed (`git config --local --list --show-origin`, the hooks
-directory, `info/attributes`), then relay the refusal to the person. Accept a
+directory, `info/attributes`), then relay the refusal to the person (a question
+to the technical facilitator on auto carries the line `Only you: own-settings,
+these git settings are yours`). Accept a
 change only on their word: `step --accept-config-change` records the settings
 as they now stand, names what it accepted on stderr, in the result's
 `accepted_config_change` under `--json` and in the run record, and takes the
@@ -2247,7 +2257,7 @@ refuses the read.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement load --site preflight|eval-harness [--json]
-"${CLAUDE_PLUGIN_ROOT}/abcd" implement load --wait [--narrow] [--timeout <duration>] [--json] [-- <command>...]
+"${CLAUDE_PLUGIN_ROOT}/abcd" implement load --wait [--narrow] [--unprotected] [--before-the-wall <target>] [--timeout <duration>] [--json] [-- <command>...]
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement load --race-gate [--timeout <duration>] [--json]
 ```
 
@@ -2304,7 +2314,8 @@ tests one at a time, as narrow runs of at most three packages, each through
 `--wait --narrow`: the first whose tests fail stops the whole run, its gate
 and stages included (interrupted first, killed five seconds later), and no
 receipt is minted; an audit run the gate refuses or times out names the
-gate's reason, the rest stop, and the whole run decides; when the whole run
+gate's reason, each line of it under `precheck-audits:` so that a drive takes
+none for the preflight's own, the rest stop, and the whole run decides; when the whole run
 ends first, its verdict stands and the audit runs still going stop, since its
 stages run every one of their tests. While it waits and runs, that waiter records
 itself in a marker under abcd's home, naming its checkout, the commit that
@@ -2331,8 +2342,9 @@ itself reads as queued (iss-2612042056121798). A records-only `make preflight`,
 beneath it, and is no running preflight to any gate; a waiter whose only command
 it is (`--wait -- make preflight`) counts at no gate of whole runs either,
 running or queued, though before that command starts it waits its turn like any
-other. The waiting line says which of the waiters ahead are
-queued and which run their command. A plain
+other. At the gate of whole runs, the
+waiting line says which of the waiters ahead are queued and which run their
+command. A plain
 `go test` that no waiter and no preflight started never waits at the gate, so
 it adds to the load the gate waits on: while the load holds the gate shut, the
 waiting line names each such run by pid ("with 2 go test runs outside the gate
@@ -2859,6 +2871,354 @@ reservation. Since the
 renewal runs through git and gh, no
 waiter counts another's git or gh child as its command, so gate make or go,
 never git or gh itself.
+
+### The write protection around a gated command
+
+A repository whose own scripts set `ABCD_PROTECT_RUNS=1` has the gate start its
+command under a write refusal held by macOS (`/usr/bin/sandbox-exec`), so it
+binds every process the command starts, and the gate itself is not under it.
+Nothing is protected on Linux yet, and a repository that does not ask is run as
+before. abcd's own `Makefile` and `scripts/abcd.sh` ask, so a test run through
+the gate needs no hand-made `sandbox-exec` around it.
+
+Refused, under `HOME` and under the account's own home, are the names below,
+what git's settings name and the places this section says are looked up. The
+list is abcd's and fixed: what this section does not give stays writable, the
+settings or sign-in file of a tool or provider not here among it.
+
+- Files: `.gitconfig`, `.gitconfig.lock`, `.zshenv`, `.zprofile`, `.zshrc`,
+  `.zlogin`, `.zlogout`, `.bashrc`, `.bash_profile`, `.bash_login`,
+  `.bash_logout`, `.bash_aliases`, `.profile`, `.zshenv.zwc`, `.zprofile.zwc`,
+  `.zshrc.zwc`, `.zlogin.zwc`, `.zlogout.zwc`, `.zcompdump`, `.zcompdump.zwc`,
+  `.inputrc`, `.bash_completion`, `.curlrc`, `.config/curlrc`, `.netrc`,
+  `.git-credentials`, `.npmrc`, `.pypirc`, `.pip/pip.conf`,
+  `.config/pip/pip.conf`, `.local/share/pip/pip.conf`,
+  `Library/Application Support/pip/pip.conf`, `.cargo/credentials.toml`,
+  `.cargo/credentials`, `.cargo/env`, `.cargo/env.fish`, `.aws/config`,
+  `.aws/credentials`, `.docker/config.json`, `.docker/daemon.json`,
+  `.local/share/opencode/auth.json`, `.opencode/opencode.json`,
+  `.opencode/opencode.jsonc`, `.claude.json`, `.claude.json.backup`,
+  `.claude/.credentials.json`, `.claude/settings.json`,
+  `.claude/settings.local.json`, `.claude/CLAUDE.md`,
+  `.claude/plugins/installed_plugins.json`,
+  `.claude/plugins/known_marketplaces.json`, `.abcd` (the name abcd's own folder
+  had before, which stops every abcd hook where it exists),
+  `.codex/config.toml`, `.codex/auth.json`,
+  `Library/Application Support/go/env`,
+  `Library/Application Support/go/telemetry/mode`, `.envrc`, `.gitmodules`,
+  `.mcp.json`, `.ripgreprc`, `pyrightconfig.json`, `.devcontainer.json`,
+  `.yarnrc`, `.yarnrc.yml`, `.pnp.cjs`, `.pnp.loader.mjs`, `.pnpmfile.cjs`,
+  `bunfig.toml`, `.bunfig.toml`, `.bazelrc`, `.bazelversion`, `.bazeliskrc`,
+  `gradle-wrapper.properties`, `maven-wrapper.properties`,
+  `.pre-commit-config.yaml`, `lefthook.yml`, `lefthook.yaml`, `.lefthook.yml`,
+  `.lefthook.yaml`, `.cargo/config.toml`, `.cargo/config`,
+  `.config/.bunfig.toml`, `.gradle/gradle.properties`, `.gradle/init.gradle`,
+  `.gradle/init.gradle.kts`, `.mavenrc`, `.m2/settings.xml`,
+  `.m2/settings-security.xml`, `.m2/toolchains.xml`, `.m2/extensions.xml`,
+  `.huskyrc`, `.direnvrc`, `.ideavimrc`, `.boto`, `CLAUDE.md`,
+  `CLAUDE.local.md`, `AGENTS.md`.
+- Folders, with everything below them: `.config/git`, `.config/gh`,
+  `.config/fish`, `.config/opencode`, `.config/gcloud`, `.config/anthropic`,
+  `.config/direnv`, `.config/pnpm`, `.config/husky`, `.ssh`, `.gnupg`, `.kube`,
+  `.aws`, `Library/LaunchAgents`, `Library/Keychains`, `.claude/agents`,
+  `.claude/commands`, `.claude/skills`, `.claude/hooks`,
+  `.claude/output-styles`, `.claude/rules`, `.local/share/bash-completion`,
+  `.local/share/fish/vendor_conf.d`, `.local/share/fish/vendor_functions.d`,
+  `.local/share/fish/vendor_completions.d`,
+  `.local/share/fish/generated_completions`, `.zsh_sessions`, `.bash_sessions`,
+  `.local/share/gh`, `.docker/cli-plugins`, `.docker/contexts`,
+  `.gradle/init.d`, `.node_modules`, `.node_libraries`, `.local/share/direnv`,
+  `Library/Preferences/pnpm`, `Library/Application Support/JetBrains`,
+  `Library/Application Support/Code/User`,
+  `Library/Application Support/Code - Insiders/User`.
+- Folders refused whole but for one the run works in: `.claude`, `.codex`,
+  `.agents`, `.opencode`, `.local/share/opencode`, `.local/state/opencode`,
+  `.cache/opencode`, `.git`, `.vscode`, `.idea`, `.husky`, `.devcontainer`,
+  `.mvn`.
+- Your own folders, with everything below them: `Desktop`, `Documents`,
+  `Downloads`, `Music`, `Pictures`, `Movies`, `Library/Mail`,
+  `Library/Messages`, `Library/Calendars`, `Library/Mobile Documents`,
+  `Library/CloudStorage`.
+- Files in abcd's own folder, `.abcd.noindex/`: `config.json`, `rules.json`,
+  `oracle-routing.json`, `statusline.json`, `load-limits`,
+  `shared-folder.json`, `needs.json`, `memory.json`, `identity.json`,
+  `trusted-roots`, `dogfood-roots`, `local-transcript-roots`, `filter-roots`,
+  `holder-id`, `holder-ids`, `credentials.json`, `credential-homes.json`,
+  `path-entry`, `cache-attestation`, `release-mark`, `release-held`,
+  `tools.json`, `shell-path.json`, `stop.json`, `stop-log.jsonl`.
+- Folders in it: `identity`, `profiles`, `sources`, `transcripts`, `memory`,
+  `backups`, `away`, `away-sentinels`, `guard-allow`, `dogfood`, `session-bin`,
+  `session-conventions`, `run`, `drive-stops`, `spend`.
+
+The folders of the agent tools are refused whole because none of them is under
+the protection, only the gate's command is. So what the host remembers for a
+project, what it installs or updates while the run goes on, its copies of
+marketplaces and what plugins keep for themselves, abcd's downloaded program
+among it, are refused with the rest, and so are opencode's data, cache and state
+folders and `.agents`. A folder of that line that holds the checkout the run
+works in or its git folder, or lies inside one, is left writable and the gate
+says so; the names listed below `.claude` and `.codex` stay refused there. In
+your home, the files the shell guard protects by name in a checkout are refused
+too, and so are its folders, but for `.cargo` and `.yarn`, which builds fill:
+their settings files are listed.
+
+The list is of what holds a tool's settings, its sign-in, what it runs as it
+starts and what it takes as instructions, below a home, for the tools it names
+and the agent tools abcd starts. What a build or a tool fills as it works or
+installs stays writable, the rest of `.cargo`, `.m2`, `.gradle`, `.docker` and
+`.cache` among it, as do Go's usage counters. A tool that none of this names has
+nothing of its own refused.
+
+Git's settings add to it. Both global files git uses are read (`~/.gitconfig`,
+and `git/config` in the XDG settings folder), or the one `GIT_CONFIG_GLOBAL`
+names. So are the system settings file of the git on `PATH`, which git is asked
+for, and the one `GIT_CONFIG_SYSTEM` names. Refused are those files, whoever
+owns them, every file they include, one included only under
+a condition among them, and what these keys name: `core.hooksPath` and
+`init.templateDir` (folders), `core.excludesFile`, `core.attributesFile`,
+`commit.template`, `gpg.ssh.allowedSignersFile` and `gpg.ssh.revocationFile`. A
+value is read in the forms git's manual gives a path: one beginning `~`, `~name`
+or `%(prefix)/` (the folder git is installed in) is expanded as git expands it,
+and one marked `:(optional)` is listed whether or not its path is there, the
+mark being part of the name in an include, as git takes it there. A relative
+value other than an include's belongs to a repository and is not listed. No
+other key is followed: a file named inside a command a setting runs, a
+credential helper's store file among them, and the programs settings name are
+not covered.
+
+Other places depend on the computer and are looked up as well. One is the
+program each `path=` line of `.abcd.noindex/path-entry` names. Another is the
+folder of each installed plugin, as `plugins/installed_plugins.json` records it
+under a home's `.claude` and under the folder `CLAUDE_CONFIG_DIR` names. One of
+these that lies inside a checkout the run works in, or holds one, is left
+writable, and the gate says so. The run stop is looked up too: the folders
+`abcd-stop-<uid>` of your account and of the person `shared-folder.json` names,
+in the folder it names and in the platform's shared folder. Where a record or
+that setting cannot be read, or git does not say where its system file is, the
+gate says so and a preflight's proof does not pass.
+
+In the lab store, `.abcd.noindex/lab/`, labs are worked in, so two things alone
+are refused: a write to the records of the matrix runs you approved, under each
+lab's `state/matrix/`, and making, moving or removing a folder or a link on the
+way to them, so a run makes no lab. That holds for a lab made while the run goes
+on. The rest of a lab, its snapshot and its built program among it, stays
+writable, and later commands run from there.
+
+A working copy is not a setting. The one the gate works in, and any other
+outside your own folders, stays writable: its git folder with that folder's
+settings and hooks, its `.abcd/` files and checklist, its records and the files
+its checks are run by, though the shell guard keeps an agent's hands off several
+of these. So do the programs on your `PATH`, but for the abcd your `path-entry`
+record names, a program a tool's settings name outside the folders above, and
+whatever a start-up file reads in from elsewhere.
+
+A checkout and its git folder lying inside a personal folder are let through:
+the checkout the gate is started in, and the one `make -C`, `--directory` or
+`go -C` moves the command to, through `env` or not. A command that reaches a
+checkout any other way, as a script that changes folder does, finds it refused.
+The gate says so where the folder it is started in, or the one the command is
+moved to, stays refused, and where its checkout cannot be looked up. A
+link is refused both as itself and as what it leads to, a folder above a listed
+path cannot be renamed, letter case makes no difference, and a listed file or
+folder that is not there cannot be made where it would lie. One can still arrive
+there inside a folder from elsewhere, as said under Not covered below.
+
+abcd's own folder is never refused whole. What abcd writes as it works stays
+writable there, and it reads some of that back to decide what to do next: the
+load gate's holds and state, a run's state and claims, a drive's hand-back
+notes, session markers, worktrees, the folders of fenced launches, the homes of
+walled stages with the shell file abcd writes into one at each launch, the
+clones and hand-offs of matrix runs, the checkouts a drive's preflight runs in,
+logs, caches, and abcd's records of its own
+work (findings, review sheets, ideas, worktree notes, lab evidence, inbox,
+history). A test can still damage these. Two other folders stay writable: `gate-tools/`,
+where the secrets check downloads its scanner and checks it against a pinned sum
+before each use, and `landing-reports/`, copies that nothing reads back as an
+instruction.
+
+An embargo store of `/abcd:embargo`, at `worktrees/<root-sha>/embargo/`, is
+refused with everything below it, though the worktrees around it stay writable:
+it holds private advisory records that git keeps no second copy of. Every store
+that is there when the gate builds its list is covered, whichever repository it
+belongs to. A store first made after that is not refused to that run.
+
+A variable in the run's environment that moves a listed path, or names one more
+place a tool reads, is followed where it names an absolute path. The usual place
+stays refused. `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and
+`XDG_CACHE_HOME` move what is listed below `.config`, `.local/share`,
+`.local/state` and `.cache`; `ZDOTDIR` moves the listed names beginning `.z`.
+For agent tools: `CLAUDE_CONFIG_DIR`, `CLAUDE_ENV_FILE`,
+`CLAUDE_CODE_PLUGIN_CACHE_DIR`, `CLAUDE_CODE_PLUGIN_SEED_DIR`,
+`CLAUDE_CODE_PLUGIN_DIRS`, `CLAUDE_CODE_CLIENT_CERT`, `CLAUDE_CODE_CLIENT_KEY`,
+`ANTHROPIC_CONFIG_DIR`, `ANTHROPIC_IDENTITY_TOKEN_FILE`, `CODEX_HOME`,
+`CODEX_SQLITE_HOME`, `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`, `OPENCODE_DB`,
+`OPENCODE_MODELS_PATH`, `OPENCODE_TUI_CONFIG`, `OPENCODE_PLUGIN_META_FILE`,
+`OPENCODE_TEST_HOME` and `OPENCODE_TEST_MANAGED_CONFIG_DIR`. For git, Go and
+shells: `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`, `GIT_TEMPLATE_DIR`, `GOENV`,
+`BASH_ENV`, `ENV`, `INPUTRC`, `BASH_COMPLETION_USER_FILE` and
+`BASH_COMPLETION_USER_DIR`. For the other tools: `CARGO_HOME`, `DOCKER_CONFIG`,
+`DOCKER_CERT_PATH`, `GH_CONFIG_DIR`, `GNUPGHOME`, `CLOUDSDK_CONFIG`,
+`BOTO_CONFIG`, `AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE`,
+`AWS_DATA_PATH`, `AWS_LOGIN_CACHE_DIRECTORY`, `NETRC`, `CURL_HOME`,
+`NPM_CONFIG_USERCONFIG`, `NPM_CONFIG_GLOBALCONFIG` and `NPM_CONFIG_PREFIX`
+(each in lower case too), `PNPM_CONFIG_HOME`, `PIP_CONFIG_FILE`, `KUBECONFIG`,
+`RIPGREP_CONFIG_PATH`, `DIRENV_CONFIG`, `GRADLE_USER_HOME`, `LEFTHOOK_CONFIG`,
+`VSCODE_APPDATA`, `VSCODE_EXTENSIONS`, `VSCODE_PORTABLE`, `IDEA_PROPERTIES` and
+`IDEA_VM_OPTIONS`. The folder `CLAUDE_CONFIG_DIR` or `CODEX_HOME` names is
+refused whole, as the one in a home is. A plugin, settings or code folder a
+variable names that holds the checkout the run works in, or lies inside it, is
+left writable and said. A file moved any other way is not covered: by another
+variable, by a tool's flag or its own settings, or by a variable a start file
+sets without exporting it to the run.
+
+Never refused: a device, so that a setting naming `/dev/null` stays writable,
+and a folder that holds a home, or a link that leads to one, which the gate says
+it leaves off. A run whose `HOME` lies inside a personal folder therefore leaves
+that whole folder unprotected. Where git cannot read its settings, not every
+file they name is protected, and the gate says so. A preflight's proof that
+cannot read them either does not pass. One that can, after a gate that could
+not, fails where it finds a path that only those settings name and can write
+it, and passes where there is none.
+
+The list also needs your account's home, which the account database gives. Where
+it gives none, your own home is missed if `HOME` is another folder: only what
+lies under `HOME` and what the variables above name is listed. The gate says so,
+and a preflight's proof does not pass.
+
+The protection also stops any setuid program from running, so a command that
+needs one fails under it. The one exception is `/bin/ps`: the gate reads with
+it, so the protection lets it out.
+
+Not covered: a second hard link a listed file already had; what a link standing
+inside a listed folder leads to; a folder, or a link to one, put where a folder
+on the way to a listed file or folder was missing, with what it already holds;
+what is made or named outside the listed folders once the list is built, as an
+embargo store, a plugin installed there or a file a setting names only now;
+what a system service writes for the command (a keychain item, preferences);
+what a program already running outside the run, a server or a helper of yours,
+writes when the run asks it to; and a delete or a write anywhere off the list,
+the rest of the home and the folders directly in it included.
+
+The gate cannot see a refused write happen, so a protected command that fails
+ends with one line saying it was protected. These run without the gate's
+protection, and each says so:
+
+- a gate already inside a sandbox, since macOS starts none inside another and
+  only that one's rules apply. It is told by the sandbox program refusing to
+  start there, and by nothing else: a program that is missing or does not start,
+  and a trial not ended in 30 seconds, as on a heavily loaded computer, stop the
+  run with the command not run. Where it is the gate's own trial, ahead of its
+  command, that ran out of time, the gate also prints a `LOAD GATE: GAVE UP`
+  line, so a drive reads it as a gate that gave up, not as a failing check, and
+  opens no fix round for it. The same load can fail a preflight in three places
+  that print no such line: in the tests of the protection, which start sandboxes
+  of their own under the same limit; in the proof, where git takes more than 10
+  seconds to give a home's settings; and after a gate that git kept waiting that
+  long. That gate says so and starts the run with a shorter list, and a proof
+  that git then answers in time can get through at a path only the settings
+  name. A drive takes any of the three for a failing check and may open a fix
+  round for a branch that has no fault;
+- a command that is `sandbox-exec`, `env` running it, or a `go test` whose
+  `-exec` runs it (a script that starts one further inside fails with
+  `Operation not permitted`);
+- `make <target>` whose recipe hands a gate `--before-the-wall`, as abcd's own
+  `make preflight` does, so that `implement load --wait -- make preflight`
+  leaves it to the preflight's own gate. Only a `make` naming that one target is
+  read so, in the folder make is started in or the one `-C` or `--directory`
+  names, and with no option but those, silence (`-s`, `--silent`, `--quiet`),
+  keeping going (`-k`, `--keep-going`), `--no-print-directory` and a
+  limit on jobs or load (`-j`, `--jobs`, `-l`, `--load-average`, `--max-load`),
+  short ones alone or run together: through a shell or another program it is protected
+  from outside, and the preflight's tests of the protection then cannot start.
+  The Makefile is read without its conditions, so a target with one rule that
+  hands a gate the flag and one that does not, as abcd's records-only preflight
+  has, is left alone under either: the gates its recipe starts then decide, and
+  a step outside them runs unprotected;
+- `--unprotected`, for one run. It goes with `--wait` and a command, and is
+  refused without one and for a target with a gate of its own. It speaks for
+  this gate alone: a gate the command starts itself, as a shell running
+  `make preflight` does, protects its own run and may mint a receipt. `make`
+  takes no such flag: abcd's `make preflight` takes `UNPROTECTED=1`, and its
+  `make precheck` has no switch for one run;
+- `protect.off: true` in the person's own `~/.abcd.noindex/config.json`. It is
+  their setting: no agent writes it, no repository file is read for it, and it
+  is read under the home the account database names, whatever `HOME` says. With
+  it, `abcd launch ship` refuses where its own environment holds
+  `ABCD_PROTECT_RUNS=1`, which a repository's own script sets, as abcd's
+  `scripts/abcd.sh` does. It reads no repository for the request, so an
+  installed `abcd` started by hand, without that variable, does not refuse.
+
+One case says nothing. A gate started where `ABCD_PROTECT_RUNS=1` is not set
+protects nothing and prints nothing about it, even in a repository whose own
+scripts set it: an installed `abcd`, or the plugin's binary, run by hand. The
+gate reads no repository for the request.
+
+`make preflight` proves the protection first among its stages, after their load
+check (`go run ./cmd/write-proof`). `make preflight-wall-tests`, with no
+protection around it, is done by then. The audit runs start beside the wait at
+the gate, each under its own gate's protection, and are not held to that: some
+may still be waiting or running when the proof runs. Those stages started by
+hand, as `make preflight-stages`, have no gate around them, so on macOS they
+fail at the proof, right after the load check. `UNPROTECTED=1` does not change
+that, and `protect.off` does. A make stopped by that failure goes no further.
+One told to keep going (`-k`) runs the other steps all the same, `smoke` and
+`evals-cold-reading` starting tests under no gate, and one told to ignore errors
+(`-i`) runs every stage. `make -k preflight` goes on too where the proof fails
+under its own gate: `smoke` and `evals-cold-reading` run their tests, under the
+protection just found wanting, the build, vet, unit and race steps do not start,
+and the run fails and mints no receipt. `scripts/abcd.sh implement load --wait
+-- make preflight-stages` runs the stages protected, with no receipt. What the
+Makefile sets for `preflight` alone is not set by that command: the Go steps run
+on whatever `go` is on `PATH`, and each of the three longest packages runs as
+one test process. The proof tries to open for writing each listed file that is
+there, writing nothing, then to make a file of its own random name in each
+listed folder. It fails at the first write that gets through, and passes only
+where the system refused at least one try and none got through. It makes nothing
+under a listed name and names each listed path it did not try or could not show
+refused. The lab store is named so, its folders of records that are there being
+tried one by one, and so is each place it leaves off for meeting a checkout the
+run works in: it leaves off what the gate did, which the gate tells its command
+in `ABCD_PROTECT_WORKS`. One that is not there does not count against `proven`:
+the verdict says nothing of it. Every other one does: a path that cannot be
+looked at, a link to something that is not there, a folder where a file is
+listed or a file where a folder is, and a try that failed for another reason, as
+on a file its own mode keeps shut. A proof makes a file only where nothing
+refuses it, and one killed between making the file and taking it away leaves it
+there, empty, its name starting `.abcd-write-proof-`; it is safe to remove.
+
+Each run's proof leaves a record of its own, and a full preflight mints its
+receipt only with that record: `protection proven`, `protection partial` where a
+listed folder was left off for holding a home, or a listed path for meeting a
+checkout the run works in, or a listed path that is there was not shown refused,
+or `protection unprotected` under `protect.off`. The test stages read the same
+record. Go's test cache holds nothing of whether a test ran under the
+protection, so the test stages of a run recorded `proven` or `partial` reuse
+only results of a run recorded the same, and in the first such preflight they
+take over no pass made any other way. The record says which of the two a run
+was, not which paths were listed: after the list grows they still take over a
+pass made under the shorter one. A pass taken over runs no test, so it writes
+nothing, and `make preflight PREFLIGHT_FRESH=1` runs every test of those stages
+again. The audit runs beside the wait are not kept apart: they may reuse a pass
+Go's test cache holds from any run. `make preflight UNPROTECTED=1` mints none;
+it reaches the stages and the tests of the protection, not the audit runs beside
+the wait, which stay protected. A records-only preflight runs no proof, and its
+receipt says nothing of the protection. A full preflight started inside a
+sandbox the gate did not start fails at `make preflight-wall-tests`, whatever
+that sandbox refuses; with `UNPROTECTED=1` or `protect.off` those tests need
+start no sandbox there, and it goes on. Where `TMPDIR` lies inside your home,
+the tests of the protection make their stand-in homes in the system's own
+temporary folder instead; a `TMPDIR` inside one of your own folders is refused
+to the stages like the rest of it.
+
+`--before-the-wall <target>` has the gate run `make <target>` first, with no
+protection around it, in the place the run already holds; the command is run
+only if that passes, and the gate says what it runs. It takes a bare target
+name, and goes with `--wait` and a command, not with `--narrow`. It is for the
+tests of the protection itself, which start a sandbox that cannot start inside
+another: abcd's own preflight runs them this way, so they add no wait at the
+gate. Its go tests find the stand-in home `ABCD_TEST_HOME` names, as every go
+test the gate starts does, and it is given `ABCD_PROTECT_SKIPPED=1` where the
+person left the run unprotected.
 
 ### Move a limit at run time, only the safer way
 

@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/ahoy/worktree"
 	"github.com/intentdriven/abcd/internal/core/checklist"
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/identity"
@@ -216,7 +217,7 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 		}
 		r.list = listOpen(ctx, forge, root, r.person, deadline)
 		if !r.list.read {
-			r.note("the pull requests were not read (%s), so the check judged from disk alone", r.list.unread)
+			r.unreadNote("the pull requests were not read (%s), so the check judged from disk alone", r.list.unread)
 			// The check's own budget, not the forge's, ended the listing:
 			// what it leaves unjudged is a reading cut short.
 			if r.expired() {
@@ -224,7 +225,7 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 			}
 		}
 		if r.list.truncated {
-			r.note("the forge listed %d open pull requests, its limit, so the listing may be truncated: a reservation no listed pull request carries is not counted as uncarried", len(r.list.prs))
+			r.unreadNote("the forge listed %d open pull requests, its limit, so the listing may be truncated: a reservation no listed pull request carries is not counted as uncarried", len(r.list.prs))
 		}
 	}
 	r.readReceiptsMinted()
@@ -255,25 +256,28 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 		return a.Record < b.Record
 	})
 	liveUnread := r.liveTried && !r.liveOK && ValidSessionID(r.me)
-	return Owed{Items: r.items, Notes: r.notes, NextRenewal: r.nextRenewal, WakeBy: r.wakeBy, HandedBack: r.handed, Incomplete: r.incomplete, Owned: owned, Checklist: r.checklist, Dropped: r.dropped, LiveUnread: liveUnread}, nil
+	return Owed{Items: r.items, Notes: r.notes, Unread: r.unread, NotOwed: r.notOwed, NextRenewal: r.nextRenewal, WakeBy: r.wakeBy, HandedBack: r.handed, Incomplete: r.incomplete, Owned: owned, Checklist: r.checklist, Dropped: r.dropped, LiveUnread: liveUnread}, nil
 }
 
 // dropChecklisted takes out of the own branches each one this copy's
-// checklist has dropped (iss-2612162309243963): an item in state dropped names
-// it as `branch:<name>` among its owner refs, with the tip it had when it was
-// dropped (Item.DroppedHeads) still its tip, and no working or waiting item
-// names it (iss-2612210144375158: a dropped item at an older or
-// unrecorded tip neither retires the branch nor keeps it). A session that recorded a branch as superseded cannot clear it by
-// itself, since deleting it is the person's act, so a branch it dropped is not
-// owed, nor counted as owned work; droppedBranches then counts what each
-// still holds unpushed, for the stop to name. Each branch so judged, another's
-// too, is kept in r.checklistDropped, for no run of it to carry a branch
-// (livework.go). A dropped item that recorded no tip, or a branch committed to
-// since, retires nothing by itself. The checklist is read
+// checklist has dropped (iss-2612162309243963): an item in state dropped
+// names it as `branch:<name>` among its owner refs, with the tip it had when
+// it was dropped (Item.DroppedHeads) still its tip, and no working or waiting
+// item names it (iss-2612210144375158: a dropped item at an older or
+// unrecorded tip neither retires the branch nor keeps it). A session that
+// recorded a branch as superseded cannot clear it by itself, since deleting
+// it is the person's act, so a branch it dropped is not owed, nor counted as
+// owned work; droppedBranches then counts what each still holds unpushed, for
+// the stop to name. Letter case is ignored when a working or waiting item is
+// matched to a branch: spellings that differ only in case can name a single
+// ref, and where abcd cannot tell, it leaves the branch owed. Each branch so
+// judged, another's too, is kept in r.checklistDropped, for no run of it to
+// carry a branch (livework.go). A dropped item that recorded no tip, or a
+// branch committed to since, retires nothing by itself. The checklist is read
 // through its package (checklist.ReadContext), under the check's ctx, and
-// only when an own branch remains; a read the deadline ended takes nothing out
-// and marks the reading cut short. What was read is kept in Owed.Checklist,
-// so the stop hook's behind check does not read it again.
+// only when an own branch remains; a read the deadline ended takes nothing
+// out and marks the reading cut short. What was read is kept in
+// Owed.Checklist, so the stop hook's behind check does not read it again.
 func (r *owedReader) dropChecklisted() {
 	if len(r.own) == 0 {
 		return
@@ -283,7 +287,13 @@ func (r *owedReader) dropChecklisted() {
 		return
 	}
 	r.checklist = &res
-	dropped, kept := map[string]bool{}, map[string]bool{}
+	if res.Unread {
+		r.note("the checklist could not be read, so any branch it dropped counts as owed again")
+	}
+	if res.TipsPassedOver {
+		r.note("the checklist's drop tips were passed over, so any branch it dropped counts as owed again")
+	}
+	dropped, kept := map[string]bool{}, []string{}
 	for _, it := range res.Checklist.Items {
 		for _, ref := range it.OwnerRefs {
 			name, ok := strings.CutPrefix(ref, "branch:")
@@ -293,7 +303,7 @@ func (r *owedReader) dropChecklisted() {
 			b := r.branches[name]
 			switch {
 			case it.State == checklist.Working || it.State == checklist.Waiting:
-				kept[name] = true
+				kept = append(kept, name)
 			case b != nil && b.head != "" && it.DroppedHeads[name] == b.head:
 				dropped[name] = true
 			}
@@ -301,7 +311,7 @@ func (r *owedReader) dropChecklisted() {
 	}
 	r.checklistDropped = map[string]bool{}
 	for name := range dropped {
-		if !kept[name] {
+		if !slices.ContainsFunc(kept, func(k string) bool { return strings.EqualFold(k, name) }) {
 			r.checklistDropped[name] = true
 		}
 	}
@@ -480,6 +490,8 @@ type owedReader struct {
 	nextRenewal time.Time  // the earliest renewal due among r.mine
 	wakeBy      time.Time  // the latest a wake may fire for r.mine (Owed.WakeBy)
 	notes       []string
+	unread      []string // the notes that say a source was not read (Owed.Unread)
+	notOwed     []string // the notes on work read and judged not owed (Owed.NotOwed)
 }
 
 type localBranch struct {
@@ -508,6 +520,27 @@ type laneReview struct {
 
 func (r *owedReader) note(format string, a ...any) {
 	r.notes = append(r.notes, fmt.Sprintf(format, a...))
+}
+
+// unreadNote is note for a source whose missing reading could hide owed work,
+// which the texts that find nothing owed then name (Owed.Unread).
+func (r *owedReader) unreadNote(format string, a ...any) {
+	r.note(format, a...)
+	r.unread = append(r.unread, r.notes[len(r.notes)-1])
+}
+
+// readWhy is the reason a note gives where a read that goes through git has
+// failed: one of three fixed phrases, picked by the kind of failure, with none
+// of the error's own text in it.
+func readWhy(err error) string {
+	var refused *localtier.Refused
+	switch {
+	case !errors.As(err, &refused):
+		return "the read failed"
+	case refused.Cause != nil:
+		return "git could not say what it tracks"
+	}
+	return "git tracks something where abcd keeps local state"
 }
 
 // git runs one git command bound to the check's context: past its deadline
@@ -562,8 +595,9 @@ func (r *owedReader) expired() bool { return r.ctx.Err() != nil }
 // first look at the deadline, before any marker is read.
 // TestLiveWorkDeadlineInTheTableRead holds the process table's read, and
 // TestLiveWorkDeadlineBeforeTheWorktreeListing the worktree listing. The
-// pull-request listing and landed's merge-driver, merge-tree and cherry reads
-// are marked by ranOut instead, and finding the checkout returns its error.
+// pull-request listing and landed's merge-driver, merge-tree, cherry and
+// worktree.Rebased reads are marked by ranOut instead, and finding the
+// checkout returns its error.
 func (r *owedReader) cutShort(failed bool) bool {
 	if failed && r.expired() {
 		r.cut = true
@@ -638,7 +672,7 @@ func (r *owedReader) readRefs() {
 			r.ranOut("the local branches")
 			return
 		}
-		r.note("the local branches could not be listed")
+		r.unreadNote("the local branches could not be listed")
 		return
 	}
 	for _, line := range strings.Split(out, "\n") {
@@ -666,11 +700,11 @@ func (r *owedReader) readReservations(o ReadOptions) {
 	}
 	snap, err := view(r.ctx, r.root, r.now)
 	if r.cutShort(err != nil) {
-		r.note("the reservations as last fetched were not read before the check's deadline, so none is counted as this copy's")
+		r.unreadNote("the reservations as last fetched were not read before the check's deadline, so none is counted as this copy's")
 		return
 	}
 	if err != nil {
-		r.note("the reservations as last fetched could not be read")
+		r.unreadNote("the reservations as last fetched could not be read")
 		return
 	}
 	for _, res := range snap.Reservations {
@@ -776,7 +810,7 @@ func (r *owedReader) readLanes() {
 	}
 	if err := localtier.UntrackedEach(r.ctx, r.root, runs...); err != nil {
 		r.cutShort(true)
-		r.note("the runs' lanes were not read: %v", err)
+		r.unreadNote("the runs' lanes were not read: %s", readWhy(err))
 		return
 	}
 	for _, e := range entries {
@@ -910,7 +944,7 @@ func (r *owedReader) recordedBranches() []string {
 	r.rootSHA = st.RootSHA()
 	list, err := st.CreatedBranches(key)
 	if err != nil {
-		r.note("this copy's created-branch list could not be read (%s)", err)
+		r.unreadNote("this copy's created-branch list could not be read (%s)", err)
 		return nil
 	}
 	var out []string
@@ -1499,7 +1533,7 @@ func (r *owedReader) forgeItems(name string, b *localBranch, head string, p pull
 			r.add(OwedItem{Kind: OwedBehind, Capped: true, Branch: name, PR: p.Number, Head: head,
 				Reason: fmt.Sprintf("pull request #%d (%s) conflicts with its base: merge it in and resolve the conflicts", p.Number, shownName(name))})
 		case "UNKNOWN", "":
-			r.note("the merge state of pull request #%d (%s) was not read (the forge has not computed it)", p.Number, shownName(name))
+			r.unreadNote("the merge state of pull request #%d (%s) was not read (the forge has not computed it)", p.Number, shownName(name))
 		}
 		return
 	}
@@ -1710,7 +1744,7 @@ func (r *owedReader) sharedWith(nums []int, head, tracking string) (on []int, un
 			if r.cutShort(true) {
 				return nil, nil, true
 			}
-			unread = append(unread, fmt.Sprintf("what it shares with #%d (%s)", n, termsafe.CleanProseLine(fsutil.RedactHome(err.Error()), 160)))
+			unread = append(unread, fmt.Sprintf("what it shares with #%d, which git could not say", n))
 			continue
 		}
 		if shared {
@@ -1784,7 +1818,7 @@ func (r *owedReader) stacked(name, head, base, baseTip string, p pullRequest, ha
 		case "BEHIND", "DIRTY":
 			need("the merge from its base", false)
 		case "UNKNOWN", "":
-			r.note("the merge state of pull request #%d (%s) was not read (the forge has not computed it)", p.Number, shownName(name))
+			r.unreadNote("the merge state of pull request #%d (%s) was not read (the forge has not computed it)", p.Number, shownName(name))
 		}
 		if checks == checksFailing {
 			need("the fixes for its failing checks", false)
@@ -1881,7 +1915,7 @@ func (r *owedReader) unpushedBy(b *localBranch, count bool) int {
 			r.ranOut("whether " + shownName(b.name) + " has landed")
 			return 0
 		}
-		r.note("%s is not counted as unpushed: it could not be told whether it has landed in %s.",
+		r.unreadNote("%s is not counted as unpushed: it could not be told whether it has landed in %s.",
 			shownName(b.name), r.defLabel())
 		return 0
 	}
@@ -1904,13 +1938,17 @@ const maxLandedOutput = 1 << 20
 // branch has nonetheless landed in the default branch as last fetched: the
 // usual shape of a branch pushed without -u, squash- or rebase-merged, and
 // its remote branch deleted and pruned. Merging it into the default branch
-// (`merge-tree --write-tree`, writing nothing, with the repository's merge
-// drivers replaced by git's built-in merge, as the conflict probe pins them)
+// (`merge-tree --write-tree`, with the repository's merge drivers replaced by
+// git's built-in merge, as the conflict probe pins them; it moves no ref and no
+// file of a checkout, though git stores the objects the merge makes)
 // changing nothing is landed, which covers a squash of several commits; a
 // clean merge that changes the tree is not landed. A merge that conflicts,
 // or fails, falls to `git cherry`: every commit already upstream by patch id
-// ('-' lines only) is landed, which covers a single commit main has edited
-// over since; otherwise it cannot be told. No default branch to compare with
+// ('-' lines only), and each confirmed by worktree.Rebased, which replays it on
+// what the landed commit was made from and takes no range with a merge commit
+// in it and nothing in a shallow repository, is landed, which covers a single
+// commit main has edited over since; otherwise it cannot be told, as with a git
+// older than 2.40, which cannot replay. No default branch to compare with
 // cannot be told either.
 func (r *owedReader) landed(b *localBranch) landedness {
 	if r.defTip == "" || r.expired() {
@@ -1948,6 +1986,11 @@ func (r *owedReader) landed(b *localBranch) landedness {
 		}
 	}
 	if lines == 0 {
+		return landedUnknown
+	}
+	// `git cherry` takes an equal patch id for an equal change and names no
+	// merge commit, so its yes is confirmed by content.
+	if !worktree.Rebased(r.ctx, r.root, r.defTip, b.head) {
 		return landedUnknown
 	}
 	return landedYes
@@ -2280,8 +2323,7 @@ func (r *owedReader) waitForCut() {
 	refs, err := r.git("for-each-ref", "--count="+strconv.Itoa(holdRefCap+1), "--format=%(refname)", claim.ReleaseTracking, claim.LegacyReleaseTracking)
 	if err != nil {
 		if !r.cutShort(true) {
-			r.note("the release reservations as last fetched could not be listed (%s), so the arming of %s is owed as before",
-				termsafe.Sanitize(fsutil.RedactHome(err.Error())), prList(armed))
+			r.note("the release reservations as last fetched could not be listed, so the arming of %s is owed as before", prList(armed))
 		}
 		return
 	}
@@ -2304,7 +2346,7 @@ func (r *owedReader) waitForCut() {
 			r.noteSightingsUntrusted("", armed)
 		default:
 			r.note("the release holds as last fetched could not be read (%s), so the arming of %s is owed as before",
-				termsafe.Sanitize(fsutil.RedactHome(err.Error())), prList(armed))
+				readWhy(err), prList(armed))
 		}
 		return
 	}
@@ -2331,7 +2373,7 @@ func (r *owedReader) waitForCut() {
 					r.noteSightingsUntrusted(wt, armed)
 				case err != nil:
 					r.note("the release holds as last fetched could not be read for the worktree %s (%s), so the arming of each pull request whose branch is checked out there is owed as before",
-						termsafe.Sanitize(fsutil.RedactHome(wt)), termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+						termsafe.Sanitize(fsutil.RedactHome(wt)), readWhy(err))
 				case !wm.Held():
 					r.noteUnsighted(wm, wt, armed)
 				}

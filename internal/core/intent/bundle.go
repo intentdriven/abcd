@@ -221,6 +221,9 @@ func stageBundleMembers(repoRoot string, corpus Corpus, ids []string, name strin
 		if err := refuseIfHeld(it, "plan"); err != nil {
 			return nil, err
 		}
+		if err := refuseMalformedReports(it, "plan"); err != nil {
+			return nil, err
+		}
 		if !slugRe.MatchString(it.Slug) {
 			return nil, fmt.Errorf("intent: %s has slug %q which must be kebab-case", it.ID, it.Slug)
 		}
@@ -623,6 +626,9 @@ func judgeBundleMembers(store spec.Store, corpus Corpus, sp spec.Spec) ([]Bundle
 		}
 		if it.Bucket == BucketPlanned {
 			if err := refuseIfHeld(it, "spec close"); err != nil {
+				return nil, nil, err
+			}
+			if err := refuseMalformedReports(it, "spec close"); err != nil {
 				return nil, nil, err
 			}
 			if open := otherOpenSpecs(claimers, sp.ID); len(open) > 0 {

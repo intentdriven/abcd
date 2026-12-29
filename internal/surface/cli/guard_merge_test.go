@@ -58,8 +58,8 @@ func withOrigin(t *testing.T, dir string) {
 // TestTheGuardHookReadsTheFacilitatorMode is spc-2610161609350616 step 5 at
 // the hook: with no facilitator.mode (human) the hook refuses an agent's
 // `gh pr merge --auto`, naming the setting that allows it; with auto on
-// origin's default branch it lets it through. The approval act is refused in
-// both.
+// origin's default branch it lets it through. The approval act and arming
+// past the checks are refused in both, and a plain land is let through.
 func TestTheGuardHookReadsTheFacilitatorMode(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	merge := strings.Join([]string{"gh", "pr", "merge", "7", "--auto", "--merge"}, " ")
@@ -85,6 +85,16 @@ func TestTheGuardHookReadsTheFacilitatorMode(t *testing.T) {
 	stdout, stderr, code = runGuard(preToolUse(t, "Bash", "abcd land --approve", auto), "guard", "hook")
 	if reason := mustDeny(t, stdout, stderr, code); !strings.Contains(reason, "abcd-land-approve") {
 		t.Fatalf("the approval act is refused in auto too: %q", reason)
+	}
+	for _, repo := range []string{dir, auto} {
+		stdout, stderr, code = runGuard(preToolUse(t, "Bash", "abcd land --ignore-checks", repo), "guard", "hook")
+		if reason := mustDeny(t, stdout, stderr, code); !strings.Contains(reason, "abcd-land-ignore-checks") {
+			t.Fatalf("arming past the checks is refused to an agent: %q", reason)
+		}
+		stdout, _, code = runGuard(preToolUse(t, "Bash", "abcd land", repo), "guard", "hook")
+		if code != 0 || strings.Contains(stdout, "deny") {
+			t.Fatalf("a plain land is let through: exit %d, stdout %q", code, stdout)
+		}
 	}
 }
 

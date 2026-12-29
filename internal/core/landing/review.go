@@ -401,6 +401,8 @@ type reviewRecordEntry struct {
 	Name    string `json:"name"`
 	Verdict string `json:"verdict"`
 	SHA256  string `json:"sha256"`
+	// InPart is the files the return's header names as sent in part.
+	InPart []string `json:"in_part,omitempty"`
 }
 
 // recordReview writes the review receipt for the commit sha in the local tier
@@ -509,7 +511,7 @@ func judgeReturns(returns []ReviewReturn, head string, states func(text string) 
 			return nil, fmt.Errorf("the return %s is the same text as %s, so it is one review given twice, not a second reviewer's", name, first)
 		}
 		seen[digest] = name
-		entries = append(entries, reviewRecordEntry{Name: r.Name, Verdict: v, SHA256: digest})
+		entries = append(entries, reviewRecordEntry{Name: r.Name, Verdict: v, SHA256: digest, InPart: inPartOf(r.Text)})
 	}
 	return entries, nil
 }

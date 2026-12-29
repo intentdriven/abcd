@@ -1,0 +1,219 @@
+{
+  "subject": {
+    "digest": {
+      "gitCommit": "6b858372e09fefed7f922f16069e392aefb38d62"
+    }
+  },
+  "verifier": {
+    "id": "iss35-brief-surface-crosscheck@release"
+  },
+  "timeVerified": "2026-12-28T05:03:18Z",
+  "verificationResult": "PROMOTE",
+  "judgeModel": "claude-opus-5-6",
+  "tier": "full",
+  "manifestHash": "sha256:592ad1d1fe877089acba0f7a751ce69ccfd323ee51d54e216fdcfd9018a2707b",
+  "policy": {
+    "detector": "iss35-brief-surface-crosscheck",
+    "version": "1",
+    "promptHash": "sha256:8d713700f71e457f8c27a655e97ddba95f4746824ab41f1e82d48a86ed1b9476",
+    "briefVersion": "0.19.3"
+  },
+  "carriedFrom": "e176e8f667d32e2b39c9f27234de33c0d90c4d6a",
+  "fixCommits": [
+    "b92aa8812dec6a4579bd6d8b2bf5496701454248",
+    "7e8598ee8f3a65b4bf9d3eee77701fc15aca998c",
+    "091b6b60dad19ea6bd8ce26aa53606a064319031",
+    "6b858372e09fefed7f922f16069e392aefb38d62"
+  ],
+  "categories": {
+    "false-claim": 16,
+    "stale-count": 3,
+    "undocumented-surface": 1
+  },
+  "failing": [
+    {
+      "id": "g1-1",
+      "category": "stale-count",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/17-guard.md:771-772",
+      "summary": "The page said the question check makes the same two calls. It makes three, as the text above the sentence already named.",
+      "disposition": "fixed",
+      "note": "fixed in 09363e5376"
+    },
+    {
+      "id": "g1-2",
+      "category": "stale-count",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/17-guard.md:563",
+      "summary": "The page counted fifteen any-program ids. The code holds sixteen since this release.",
+      "disposition": "fixed",
+      "note": "fixed in 09363e5376"
+    },
+    {
+      "id": "g1-3",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/17-guard.md:1728 and commands/guard.md:1714",
+      "summary": "The brief and the command page said a project's own wrapper runs. One that sets its variables by handing a here-string to read can still be refused.",
+      "disposition": "fixed",
+      "note": "fixed in 09363e5376"
+    },
+    {
+      "id": "g1-4",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/17-guard.md:1913-1923",
+      "summary": "The page said an allow does not see a pid list carried in a variable, with a same-line example. The guard reads and blocks that example.",
+      "disposition": "deferred",
+      "record": "iss-2611040555220611",
+      "note": "predates this release and was not counted towards the review's verdict; the open issue holds the remedy"
+    },
+    {
+      "id": "g2-1",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/38-land.md:323",
+      "summary": "The page said every moved file is listed as an excerpted one. A moved file is listed only if it was cut down; any other is sent whole.",
+      "disposition": "fixed",
+      "note": "fixed in 09363e5376"
+    },
+    {
+      "id": "g3-1",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/05-internals/03-configuration.md:2469",
+      "summary": "The page said the prompt hook fills systemMessage only for an away line. It also fills it with the notice that the session has a new name.",
+      "disposition": "fixed",
+      "note": "fixed in 09363e5376"
+    },
+    {
+      "id": "g3-2",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/05-internals/03-configuration.md:2502",
+      "summary": "The page said the plain form wraps its output only when the prompt titles the session. It also wraps it when the prompt carries a line for the person.",
+      "disposition": "fixed",
+      "note": "fixed in 09363e5376"
+    },
+    {
+      "id": "g4-1",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/06-capture.md:414-416",
+      "summary": "The page said git is asked about ignored record folders only in a linked worktree or on a refusal. A build, and a drain that opens lanes, ask at every start, in a main checkout too.",
+      "disposition": "fixed",
+      "note": "fixed in 09363e5376"
+    },
+    {
+      "id": "F1",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/26-mode.md:246",
+      "summary": "The page described only the classes of act reserved to the person. The queue verb also takes asked-for and critical, and refuses with exit 2 a step that gives no reason or, for critical, names no harm.",
+      "disposition": "fixed",
+      "note": "fixed in 79ca4e5132"
+    },
+    {
+      "id": "F2",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/26-mode.md:246-247",
+      "summary": "The page said the queue verb's help prints the closed list of classes. The help cuts it short; the explain verb prints it in full.",
+      "disposition": "fixed",
+      "note": "fixed in 79ca4e5132"
+    },
+    {
+      "id": "F3",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/03-embark.md:135-137",
+      "summary": "The page said every record writer other than embark refuses an agent's session in a main checkout. Other writers, which the capture page names, do not pass that check.",
+      "disposition": "deferred",
+      "record": "iss-2612250406442929",
+      "note": "predates this release; the open issue already names this page"
+    },
+    {
+      "id": "F4",
+      "category": "stale-count",
+      "severity": "minor",
+      "where": ".abcd/development/brief/06-delivery/01-build-sequence.md:35 and :124, .abcd/development/brief/05-internals/01-agents.md:191",
+      "summary": "Three places counted the adapter packages or opt-in adapters without the Vertex adapter, which ships and is listed on the adapters page.",
+      "disposition": "fixed",
+      "note": "fixed in 79ca4e5132"
+    },
+    {
+      "id": "F5",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/37-reserve.md:490",
+      "summary": "The page said the worktrees are listed only by the refusal at the cap and by the peers verb. Other answers that have to name or reach another copy list them too.",
+      "disposition": "fixed",
+      "note": "fixed in 79ca4e5132"
+    },
+    {
+      "id": "F6",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/06-delivery/02-verification-matrix.md:97",
+      "summary": "The matrix counted history show, inbox show and checklist show as breaches of the naming rule. Each takes a required argument and conforms.",
+      "disposition": "fixed",
+      "note": "fixed in 79ca4e5132"
+    },
+    {
+      "id": "G1",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/04-launch.md:1146 and .abcd/development/brief/04-surfaces/37-reserve.md:616",
+      "summary": "Both pages said without a condition that the release workflow pushes the tag. A repository that keeps its own release workflow is written no tagging workflow.",
+      "disposition": "fixed",
+      "note": "fixed in ca7ff55093"
+    },
+    {
+      "id": "G2",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/glossary/distribution/version.md:47",
+      "summary": "The example said launch ship tags the repository. It tags nothing.",
+      "disposition": "fixed",
+      "note": "fixed in ca7ff55093"
+    },
+    {
+      "id": "G3",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/02-constraints/01-platform.md:9",
+      "summary": "The page said launch ship pins the plugin archive's digest and that the release workflow refuses another one. Ship leaves the previous pin, which the workflow accepts; launch pin moves it afterwards.",
+      "disposition": "fixed",
+      "note": "fixed in 59e9b310b5"
+    },
+    {
+      "id": "G4",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/01-product/02-context.md:10",
+      "summary": "The page listed updating the marketplace entry among what launch ship does. Ship leaves the entry alone.",
+      "disposition": "fixed",
+      "note": "fixed in 59e9b310b5"
+    },
+    {
+      "id": "H2",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/17-guard.md:1730-1731",
+      "summary": "The chapter promised a refusal for every script that spells out a dangerous command. It holds for a script the guard reads and a hazard the registry blocks.",
+      "disposition": "fixed",
+      "note": "fixed in d9fc87103b"
+    },
+    {
+      "id": "H3",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/17-guard.md:1915-1920",
+      "summary": "The chapter's list of script files the guard does not read lacked the cases the help names.",
+      "disposition": "fixed",
+      "note": "fixed in d9fc87103b"
+    }
+  ],
+  "_reviewProvenance": "Several read-only review passes over the documentation changed since v0.19.2 (Opus 5.6, with Sonnet 5.6 for the lines Opus 5.6 had written), then this gate's own pass of the brief against the surfaces, with the corrections re-read.",
+  "writtenBy": "abcd launch receipts write"
+}

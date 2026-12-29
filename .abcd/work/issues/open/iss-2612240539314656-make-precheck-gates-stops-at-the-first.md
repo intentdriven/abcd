@@ -17,3 +17,7 @@ remedy: "Run every gate of the target and then fail with the list of those that 
 ## Note, 24 December 2026, twelfth round
 
 On 24 December an agent ran four record checks one after another after each commit of records; its own script that runs them side by side takes 24 seconds (measured; the time before was not). A run that goes through every gate could also start the record gates side by side.
+
+## Note, 25 December 2026, twenty-fourth round
+
+An expected record-lint failure kept `go build` and `go vet` from running at two commits, more than 3 minutes a pass (measured); the builder ran `make -k` and then both by hand. Asked for again: one line for each gate and its result at the end.

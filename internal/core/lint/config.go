@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -214,6 +215,9 @@ type RuleConfig struct {
 	// citation to a terminal record is legitimate everywhere else. Empty falls back
 	// to defaultContextSection.
 	Section string `json:"section"`
+	// Since is the ruling_texts start date, YYYY-MM-DD: a decision dated
+	// earlier is never judged. An armed rule declares one.
+	Since string `json:"since"`
 	// ReceiptsDir is the receipt_gate directory of sha-keyed semantic-pass
 	// receipts (VSA-shaped JSON), repo-relative (default .abcd/work/reviews).
 	// Outside Roots.
@@ -484,6 +488,7 @@ var knownRules = map[string]bool{
 	ruleIntentLayout:             true,
 	ruleSpecStepsSerial:          true,
 	ruleSpecUnsettled:            true,
+	ruleRulingTexts:              true,
 	ruleChangelogUnreleasedEmpty: true,
 	ruleLocalTierUntracked:       true,
 	ruleBriefFlagLanded:          true,
@@ -689,10 +694,14 @@ var armedInputs = map[string][]struct {
 	"surface_coverage": {
 		{"registry", func(r RuleConfig) string { return r.Registry }},
 	},
+	ruleRulingTexts: {
+		{"since", func(r RuleConfig) string { return r.Since }},
+	},
 }
 
-// validateArmedInputs refuses an ENABLED rule whose required input path is
-// blank, naming the key. A disabled rule is not checked: it runs nothing on
+// validateArmedInputs refuses an ENABLED rule whose required input is
+// blank, naming the key, and a ruling_texts start date or overdue severity it
+// cannot read. A disabled rule is not checked: it runs nothing on
 // purpose, and saying so is what enabled:false is for.
 func (c Config) validateArmedInputs() error {
 	names := make([]string, 0, len(armedInputs))
@@ -712,7 +721,25 @@ func (c Config) validateArmedInputs() error {
 			}
 		}
 	}
-	return nil
+	return c.validateRulingTexts()
+}
+
+// validateRulingTexts holds an enabled ruling_texts rule's start date to
+// YYYY-MM-DD, which it is compared as, and its overdue_severity, where set, to
+// the engine's enum.
+func (c Config) validateRulingTexts() error {
+	rc, ok := c.Rules[ruleRulingTexts]
+	if !ok || !rc.Enabled {
+		return nil
+	}
+	if _, err := time.Parse(time.DateOnly, rc.Since); err != nil {
+		return &configError{"rule " + ruleRulingTexts + " has since " + strconv.Quote(rc.Since) + "; it is a date, YYYY-MM-DD"}
+	}
+	switch rc.OverdueSeverity {
+	case "", severityBlocker, severityWarn:
+		return nil
+	}
+	return &configError{"rule " + ruleRulingTexts + " has overdue_severity " + strconv.Quote(rc.OverdueSeverity) + "; want \"blocker\" or \"warn\""}
 }
 
 // configuredPath is one repo-relative location the config names, paired with the

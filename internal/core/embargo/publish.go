@@ -66,10 +66,10 @@ func (e *PublishFailedError) Error() string {
 	if len(e.Unpublished) > 0 {
 		b.WriteString("; not published: " + strings.Join(e.Unpublished, ", "))
 	}
-	b.WriteString(" (look at the advisories on GitHub; running `abcd embargo publish` again plans only what is still unpublished)")
+	b.WriteString(" (the person looks at the advisories on GitHub; another `abcd embargo publish` plans only what is still unpublished)")
 	for _, r := range e.restores {
 		if r.RestoreWith != "" {
-			b.WriteString("; restore the record of " + r.GHSAID + " (" + r.IssueID + "), from the checkout's root: " + r.RestoreWith)
+			b.WriteString("; the person restores the record of " + r.GHSAID + " (" + r.IssueID + "), from the checkout's root: " + r.RestoreWith)
 		} else {
 			b.WriteString("; the record of " + r.GHSAID + " (" + r.IssueID + ") is not restored: " + r.Reason)
 		}

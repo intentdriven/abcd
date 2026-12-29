@@ -29,17 +29,20 @@
   // What Actions runs instead (.github/workflows/site.yml):
   //   production — on the release chain, from the tag, rendered by the released
   //     binary that workflow checksum- AND attestation-verifies; the render job
-  //     holds no credential, and a separate deploy job runs `wrangler deploy`,
-  //     which is what asserts the routes below.
+  //     holds no Cloudflare credential, and a separate deploy job runs
+  //     `wrangler deploy`, which is what asserts the routes below.
   //   preview — on every push to main, rendered from source with an
   //     "unreleased" build stamp; `wrangler versions upload`, which publishes a
   //     version and assigns it no production traffic, so a preview can never
   //     take the abcdev.app route.
+  // For both, one job builds the docs pages; it reads the repository only and
+  // runs in no environment. The render and preview jobs take its finished pages
+  // as an archive and unpack them under ./site/docs.
   //
   // Three GitHub Environments gate that workflow, and this is the only durable
   // record of how they are configured:
-  //   site-render   the render job. NO SECRETS. Deployment policy: branch
-  //                 `main` only.
+  //   site-render   the render and publish jobs. NO SECRETS. Deployment policy:
+  //                 branch `main` only.
   //   site          the deploy job. Same policy: branch `main` only;
   //                 NO required reviewer, so the emergency redeploy is never
   //                 blocked on a human. Holds CLOUDFLARE_API_TOKEN and
@@ -59,8 +62,9 @@
   // secrets — the repository's ordinary review boundary, not a new surface.
   //
   // `site-render` holds no secret but is still gated, because the render job
-  // signs artefacts and replaces a release asset; gating it after the fact, at
-  // `site`, would refuse too late to help.
+  // signs artefacts and attaches a release asset and the publish job publishes
+  // the release; gating them after the fact, at `site`, would refuse too late to
+  // help.
   //
   // Both tokens are scoped to this one Worker. Cloudflare cannot scope a token
   // to a verb, so the preview token could technically run `deploy` against it;

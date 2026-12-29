@@ -52,7 +52,7 @@ func TestDrainSummaryIsTheChosenLayout(t *testing.T) {
 		"     ├─ Planned · serious      232",
 		"     │  abcd build <id>",
 		"     ├─ Waiting on a ruling     55",
-		`     │  abcd decide "<ruling>"`,
+		`     │  abcd decide "<ruling>" --no-rule-text`,
 		"     ├─ Needs a decision        24",
 		`     │  abcd decide --adr "<title>"`,
 		"     └─ Not ready yet            6",
@@ -77,7 +77,7 @@ func TestDrainSummaryUnderAPersonFixesSeriousByHand(t *testing.T) {
 		"Notes and ideas|abcd capture promote <id>",
 		"Planned|abcd build <id>",
 		"Serious|abcd capture resolve <id>",
-		`Waiting on a ruling|abcd decide "<ruling>"`,
+		`Waiting on a ruling|abcd decide "<ruling>" --no-rule-text`,
 		`Needs a decision|abcd decide --adr "<title>"`,
 		"Not ready yet|abcd capture remedy <id>",
 	}

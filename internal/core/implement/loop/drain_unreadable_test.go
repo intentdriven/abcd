@@ -2,7 +2,6 @@ package loop
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -594,36 +593,38 @@ func TestAPeerUnreadableAtTheStartStopsTheMove(t *testing.T) {
 	}
 }
 
-// crowdOriginDefault pushes to origin's default branch a commit holding more
-// record files than a reader takes, and fetches it, so the reservations, read
-// against it, cannot be read here although every fetch succeeds. The crowd
-// sits in the intent store beside the issue ledger the commit keeps as it
-// was: a drain plans from origin's default branch (spc-2610161044461448 step
-// 1), so its issues must still read there.
-func crowdOriginDefault(t *testing.T, repo *gittest.Repo) {
+// damageOriginDefault pushes to origin's default branch a commit that adds a
+// draft intent, fetches it, and removes from this checkout's object store the
+// tree of that drafts folder, so the reservations, read against the branch,
+// cannot be read here although every fetch succeeds. The issue ledger is as
+// it was: a drain plans from origin's default branch (spc-2610161044461448
+// step 1), so its issues must still read there. It returns the name of the
+// object git cannot read.
+func damageOriginDefault(t *testing.T, repo *gittest.Repo) string {
 	t.Helper()
 	empty := gitIn(t, repo.Root(), "hash-object", "-w", "/dev/null")
-	var b strings.Builder
-	for i := 0; i <= 20000; i++ {
-		fmt.Fprintf(&b, "100644 %s\t%s/drafts/f%05d.md\n", empty, intent.IntentsRelDir, i)
-	}
-	index := filepath.Join(t.TempDir(), "crowd.index")
-	git := func(stdin string, args ...string) string {
+	index := filepath.Join(t.TempDir(), "damaged.index")
+	git := func(args ...string) string {
 		cmd := exec.Command("git", append([]string{"-C", repo.Root()}, args...)...)
 		cmd.Env = append(gittest.Env(t), "GIT_INDEX_FILE="+index)
-		cmd.Stdin = strings.NewReader(stdin)
 		out, err := cmd.Output()
 		if err != nil {
 			t.Fatalf("git %v: %v", args, err)
 		}
 		return strings.TrimSpace(string(out))
 	}
-	git("", "read-tree", "main")
-	git(b.String(), "update-index", "--index-info")
-	tree := git("", "write-tree")
-	c := gitIn(t, repo.Root(), "commit-tree", tree, "-p", "main", "-m", "many records")
+	drafts := intent.IntentsRelDir + "/drafts"
+	git("read-tree", "main")
+	git("update-index", "--add", "--cacheinfo", "100644,"+empty+","+drafts+"/unread.md")
+	tree := git("write-tree")
+	c := gitIn(t, repo.Root(), "commit-tree", tree, "-p", "main", "-m", "a draft intent")
 	gitIn(t, repo.Root(), "push", "-q", "origin", c+":refs/heads/main")
 	gitIn(t, repo.Root(), "fetch", "-q", "origin")
+	lost := gitIn(t, repo.Root(), "rev-parse", c+":"+drafts)
+	if err := os.Remove(filepath.Join(repo.Root(), ".git", "objects", lost[:2], lost[2:])); err != nil {
+		t.Fatal(err)
+	}
+	return lost
 }
 
 // TestUnreadableReservationsStopTheMove: reservations this checkout cannot
@@ -638,7 +639,7 @@ func TestUnreadableReservationsStopTheMove(t *testing.T) {
 	if _, err := claim.Reserve(repo.Root(), claim.Request{Record: "iss-2609010000009999", Footprint: []string{"docs/other.md"}}, claimOptions(time.Now())); err != nil {
 		t.Fatal(err)
 	}
-	crowdOriginDefault(t, repo)
+	unreadable := damageOriginDefault(t, repo)
 	if _, err := claim.View(repo.Root(), time.Now()); err == nil {
 		t.Fatal("the fixture's reservations read")
 	}
@@ -646,7 +647,7 @@ func TestUnreadableReservationsStopTheMove(t *testing.T) {
 		res, err := Drain(repo.Root(), Options{}, DrainOptions{})
 		r := mustRefusal(t, err)
 		if r.Contention || r.Stage != StageReservation || !strings.Contains(r.Reason, "could not read") ||
-			!strings.Contains(r.Reason, "more than 20000 record files") || !strings.Contains(r.Reason, "no reservation was made") {
+			!strings.Contains(r.Reason, unreadable) || !strings.Contains(r.Reason, "no reservation was made") {
 			t.Fatalf("move %d (%v): the refusal says what could not be read, and why: %+v", move, err, r)
 		}
 		if len(res.Passed) != 0 || res.Judging != nil || runCount(t, repo) != 0 {

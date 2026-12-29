@@ -6,8 +6,11 @@
 // is resolved by name, goes only to the provider block's own address in its
 // own header, and a block the person did not declare on their own machine is
 // refused when the configuration is read. Everything that leaves the machine
-// first passes the ledger's scanner (capture.TextRedactor). It never prints
-// and never knows a transport; the front door formats a Refusal.
+// first passes the ledger's scanner (capture.TextRedactor), its augmenter
+// honouring no exemption written in what it reads. A text that holds what
+// looks like part of a private key stops the run: a private-key finding, or one
+// of the rules scanner.KeyMaterialLine states. It never prints and never knows a
+// transport; the front door formats a Refusal.
 package landreview
 
 import (
@@ -23,8 +26,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -43,10 +48,12 @@ import (
 
 const (
 	// MaxMaterialBytes caps the whole request (instructions and input) before
-	// redaction. Over it nothing is sent.
+	// redaction. Excerpts bring a request under it where they can; where they
+	// cannot, nothing is sent.
 	MaxMaterialBytes = 900_000
-	// MaxFileBytes caps one touched file's text. A deleted file is not sent;
-	// a binary file, or one over this cap, refuses the review.
+	// MaxFileBytes is the largest text of a touched file printed in full; a
+	// larger one appears as excerpts. A deleted file is not sent, and a binary
+	// one refuses the review.
 	MaxFileBytes = 200 * 1024
 	// MaxAnswerBytes caps the answer written to a return, below the bound
 	// --record-review reads a return by.
@@ -84,27 +91,37 @@ type Options struct {
 	// Allow names advisory ids of other projects, already public, that may
 	// appear in the material, as the embargo check reads them.
 	Allow []string
+	// FirstByteWait is how long to wait for the answer's first byte, over 0
+	// and at most MaxFirstByteWait.
+	FirstByteWait time.Duration
 	// Creds resolves the key by name; nil is the person's own store.
 	Creds credential.Source
 }
 
 // Result is what a run did.
 type Result struct {
-	Head          string        `json:"head"`
-	Base          string        `json:"base"`
-	Provider      string        `json:"provider"`
-	Model         string        `json:"model"`
-	ModelReported string        `json:"model_reported,omitempty"`
-	Path          string        `json:"path"`
-	Redacted      int           `json:"redacted"`
-	Verdict       string        `json:"verdict"`
-	Tokens        *oracle.Usage `json:"tokens"`
+	Head          string `json:"head"`
+	Base          string `json:"base"`
+	Provider      string `json:"provider"`
+	Model         string `json:"model"`
+	ModelReported string `json:"model_reported,omitempty"`
+	Path          string `json:"path"`
+	Redacted      int    `json:"redacted"`
+	// maskedIn is where the request was masked, for the return's header.
+	maskedIn string
+	// InPart is the touched files sent in part.
+	InPart  []string      `json:"in_part,omitempty"`
+	Verdict string        `json:"verdict"`
+	Tokens  *oracle.Usage `json:"tokens"`
 }
 
 // Run assembles the review material for the checkout's branch, sends it to the
 // provider and writes the return.
 func Run(ctx context.Context, o Options) (Result, error) {
 	var res Result
+	if o.FirstByteWait <= 0 || o.FirstByteWait > MaxFirstByteWait {
+		return res, refuse(2, "--first-byte-wait must be over 0 and at most %s, the limit of one whole call; nothing was sent", MaxFirstByteWait)
+	}
 	root, err := gitutil.CheckoutRoot(o.Cwd, "the review return")
 	if err != nil {
 		return res, refuse(2, "%s", termsafe.Sanitize(err.Error()))
@@ -158,24 +175,120 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	if err != nil {
 		return res, refuse(2, "no random token could be made for the section markers (%s); nothing was sent", termsafe.Sanitize(err.Error()))
 	}
-	input, err := assemble(ctx, root, base, head, tok)
+	mat, err := assemble(ctx, root, base, head, tok)
 	if err != nil {
 		return res, err
 	}
 	instr := instructions(head, tok)
-	if n := len(instr) + len(input); n > MaxMaterialBytes {
-		return res, refuse(2, "the review material is %d bytes, over the cap of %d; nothing was sent", n, MaxMaterialBytes)
-	}
 	red, err := capture.NewTextRedactor(ctx, root)
 	if err != nil {
 		return res, refuse(2, "the scanner that clears what leaves this machine cannot run (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
-	clean, n, err := red.RedactCounted(input)
-	if err != nil {
-		return res, refuse(2, "the material could not be cleared of secrets (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	// The text is the branch's, so an exemption written in it counts for nothing.
+	red.IgnoreExemptions()
+	unclear := func(err error) *Refusal {
+		return refuse(2, "the material could not be cleared of secrets (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
-	res.Redacted = n
-	if err := withheld(ctx, root, tok, clean, o.Allow); err != nil {
+	// Every scan reads text nothing has changed: both versions of a touched
+	// file, then every message, then the diff, then the request as put
+	// together. Only the request is then masked, and looked over once.
+	var found secrets
+	// name says which text is read, and is asked only where a refusal needs it.
+	scan := func(text string, name func() string) (capture.Secrets, error) {
+		if err := ctx.Err(); err != nil {
+			return capture.Secrets{}, stopped(err)
+		}
+		s, err := red.Secrets(text)
+		if err != nil {
+			return s, unclear(err)
+		}
+		if s.Key > 0 {
+			return s, refuse(1, "the scanner finds what looks like part of a private key at line %d of %s, and a branch holding that goes to no provider; "+
+				"nothing was sent, and the line is not quoted here; have the branch read by a reviewer that runs locally", s.Key, name())
+		}
+		if err := found.note(s, name); err != nil {
+			return s, refuse(1, "%s; nothing was sent", err)
+		}
+		return s, nil
+	}
+	for _, f := range mat.old {
+		if _, err := scan(f.text, func() string { return named(root, f.path) + " as it was before the change" }); err != nil {
+			return res, err
+		}
+	}
+	for _, message := range mat.commits {
+		if _, err := scan(message, func() string { return "a commit message" }); err != nil {
+			return res, err
+		}
+	}
+	inPart := map[string]filePart{}
+	for _, p := range mat.parts {
+		inPart[p.path] = p
+	}
+	for _, f := range mat.files {
+		here, err := scan(f.text, func() string { return named(root, f.path) })
+		if err != nil {
+			return res, err
+		}
+		p, ok := inPart[f.path]
+		if !ok {
+			continue
+		}
+		// A secret on a line that is left out cannot be masked, being absent
+		// from the request, so the run stops.
+		if i := slices.IndexFunc(here.At, func(n int) bool { return !p.sends(n) }); i >= 0 {
+			return res, refuse(1, "the scanner finds a secret at line %d of %s, a file sent in part, in a part that is not sent; "+
+				"nothing was sent; the matched text is not shown", here.At[i], named(root, p.path))
+		}
+		res.InPart = append(res.InPart, p.path)
+	}
+	if _, err := scan(mat.diff, func() string { return "the diff" }); err != nil {
+		return res, err
+	}
+	request, err := scan(mat.sent, func() string { return "what would be sent" })
+	if err != nil {
+		return res, err
+	}
+	clean, n, err := red.RedactCounted(mat.sent)
+	if err != nil {
+		return res, unclear(err)
+	}
+	res.Redacted, res.maskedIn = n, maskedPlaces(mat.places, request.Found)
+	// The model is told the places too, in a section of the material, where a
+	// file's name is no instruction; a name is masked there like the rest.
+	if res.maskedIn != "" {
+		if res.maskedIn, _, err = red.RedactCounted(res.maskedIn); err != nil {
+			return res, unclear(err)
+		}
+		clean += "=== " + tok + " MASKED BY ABCD ===\n" + res.maskedIn + "\n"
+	}
+	from, err := found.standing(ctx, clean)
+	if err != nil {
+		return res, stopped(err)
+	}
+	if from != nil {
+		return res, refuse(1, "a secret the scanner finds in %s still stands in what would be sent, where the scanner "+
+			"does not know it by itself and so cannot mask it; nothing was sent; the matched text is not shown", from())
+	}
+	// The private names and the embargo check read what is sent, the names
+	// the change touches and each touched file whole, each a text of its own.
+	names := make([]string, len(mat.names))
+	for i, name := range mat.names {
+		names[i] = markName(name)
+	}
+	texts := []judged{{text: clean}, {text: strings.Join(names, "\n"), names: true}}
+	for _, f := range mat.files {
+		whole, _, err := red.RedactCounted(f.text)
+		if err != nil {
+			return res, unclear(err)
+		}
+		if len(whole) > embargo.MaxTextBytes {
+			return res, refuse(2, "%s is over %d KB, too large to check; nothing was sent",
+				named(root, f.path), embargo.MaxTextBytes/1024)
+		}
+		texts = append(texts, judged{text: whole, file: f.shown})
+	}
+	if err := withheld(ctx, root, tok, texts, o.Allow); err != nil {
 		return res, err
 	}
 
@@ -183,20 +296,47 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	if creds == nil {
 		creds = credential.UserStore()
 	}
-	payload, rec, err := cfg.Call(ctx, creds, oracle.CallRequest{Target: target, Brief: modelapi.Brief{Instructions: instr, Input: clean}})
+	trace, err := openTrace(mainCheckout(root), res, len(instr)+len(clean))
 	if err != nil {
-		return res, refuse(1, "%s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		return res, refuse(2, "the record a given-up call leaves cannot be written (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
+	sentCtx, wentOut := watchSend(ctx, len(clean))
+	payload, rec, err := cfg.Call(sentCtx, creds, oracle.CallRequest{Target: target, Brief: modelapi.Brief{Instructions: instr, Input: clean}},
+		modelapi.WithFirstByteTimeout(o.FirstByteWait))
+	if err != nil {
+		why := termsafe.Sanitize(fsutil.RedactHome(err.Error()))
+		kept := trace.close(err, wentOut(), errors.Is(ctx.Err(), context.Canceled))
+		if errors.Is(err, modelapi.ErrFirstByteLimit) {
+			why += fmt.Sprintf("; --first-byte-wait <duration> sets how long an answer is waited for, at most %s", MaxFirstByteWait)
+		}
+		if !kept {
+			return res, refuse(1, "%s", why)
+		}
+		at := termsafe.Sanitize(fsutil.RedactHome(trace.path()))
+		r := refuse(1, "%s; the call is recorded at %s", why, at)
+		r.Own = []string{at}
+		return res, r
+	}
+	trace.close(nil, true, false)
 	res.ModelReported, res.Tokens = rec.ModelReported, rec.Usage
 
 	answer := strings.TrimSpace(termsafe.SanitizeBlock(string(payload)))
+	// The header names each file sent in part, and the answer gets the rest.
+	// The header has room of its own, and takes from the answer's only where
+	// it outgrows that.
+	limit := min(MaxAnswerBytes, landing.MaxReviewReturnBytes-4096-len(returnText(res, "", "")))
 	over := len(answer)
-	if over > MaxAnswerBytes {
-		answer = cutAt(answer, MaxAnswerBytes)
+	if over > limit {
+		answer = cutAt(answer, limit)
 	}
 	verdict, err := checkReturn(returnText(res, "", answer), head)
-	if over > MaxAnswerBytes {
-		err = fmt.Errorf("the answer is %d bytes, over the %d a return may hold, and is cut there", over, MaxAnswerBytes)
+	if over > limit {
+		err = fmt.Errorf("the answer is %d bytes, over the %d a return may hold, and is cut there", over, limit)
+	}
+	// An answer the provider did not finish is no review, whatever it holds.
+	cut := cutShort(rec)
+	if cut != "" {
+		err = errors.New(cut)
 	}
 	if err != nil {
 		why := termsafe.Sanitize(err.Error())
@@ -206,8 +346,12 @@ func Run(ctx context.Context, o Options) (Result, error) {
 				termsafe.Sanitize(target.String()), why, termsafe.Sanitize(fsutil.RedactHome(kerr.Error())))
 		}
 		at := termsafe.Sanitize(fsutil.RedactHome(kept))
-		r := refuse(1, "the answer from %s is not a usable return: %s; no return was written; the answer is kept at %s, and is no return: to use it, fix it, take .unusable out of its name and remove its Unusable answer line",
-			termsafe.Sanitize(target.String()), why, at)
+		advice := ": to use it, fix it, take .unusable out of its name and remove its Unusable answer line"
+		if cut != "" {
+			advice = ""
+		}
+		r := refuse(1, "the answer from %s is not a usable return: %s; no return was written; the answer is kept at %s, and is no return%s",
+			termsafe.Sanitize(target.String()), why, at, advice)
 		r.Own = []string{at}
 		return res, r
 	}
@@ -228,6 +372,30 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	}
 	res.Path = path
 	return res, nil
+}
+
+// cutShort is why the answer is not a complete one, or "". Only the provider's
+// own word that the model stopped of itself shows that it is: "stop" on the
+// chat protocol, "STOP" on Vertex. No word at all does not show it.
+func cutShort(rec oracle.CallRecord) string {
+	var why string
+	switch reason := rec.FinishReason; {
+	case strings.EqualFold(reason, "stop"):
+		return ""
+	case reason == "":
+		why = "the provider did not say why the answer ended, so it is not known to be complete"
+	case strings.EqualFold(reason, "length"), strings.EqualFold(reason, "max_tokens"):
+		why = fmt.Sprintf("the answer reached the provider's limit on its tokens and is cut there (finish reason %s)", reason)
+	default:
+		why = fmt.Sprintf("the provider ended the answer before it was complete (finish reason %s)", reason)
+	}
+	if u := rec.Usage; u != nil && u.CompletionTokens > 0 {
+		why += fmt.Sprintf("; answer tokens: %d", u.CompletionTokens)
+		if u.ReasoningTokens > 0 {
+			why += fmt.Sprintf(", reasoning tokens: %d", u.ReasoningTokens)
+		}
+	}
+	return why
 }
 
 // provable proves a return can be written where this run would put it: it
@@ -262,47 +430,81 @@ func cutAt(s string, n int) string {
 	return s[:n]
 }
 
-// withheld refuses material that holds a name on this machine's private list,
-// or anything the embargo check refuses, before any call. It names where each
+// judged is one text the private names and the embargo check read. It is the
+// material that is sent, the list of touched names, or one file whole.
+type judged struct {
+	text string
+	// file is the file's name as a marker shows it; names marks the list.
+	file  string
+	names bool
+}
+
+// withheld refuses texts that hold a name on this machine's private list, or
+// anything the embargo check refuses, before any call. It names where each
 // match is and never what matched. allow names advisory ids of other projects,
-// already public, that may appear. With neither list on this machine it refuses
-// nothing.
-func withheld(ctx context.Context, root, tok, material string, allow []string) error {
-	hits, err := banlist.ScanPrivate(root, []byte(material))
-	if err != nil {
-		return refuse(2, "the private names list cannot be read (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+// already public, that may appear. The embargo check is asked once for them
+// all. With neither list on this machine it refuses nothing.
+func withheld(ctx context.Context, root, tok string, texts []judged, allow []string) error {
+	type match struct {
+		what       string
+		text, line int
+	}
+	var matches []match
+	bodies := make([]string, len(texts))
+	for i, t := range texts {
+		bodies[i] = t.text
+		hits, err := banlist.ScanPrivate(root, []byte(t.text))
+		if err != nil {
+			return refuse(2, "the private names list cannot be read (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		}
+		for _, h := range hits {
+			matches = append(matches, match{"private names list entry " + h.Key, i, h.Line})
+		}
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return refuse(2, "the embargo check cannot run: no home directory; nothing was sent")
 	}
-	held, err := embargo.CheckContext(ctx, embargo.CheckRequest{Home: home, RepoRoot: root, Files: []string{"-"}, Stdin: strings.NewReader(material), Allow: allow})
+	held, err := embargo.CheckContext(ctx, embargo.CheckRequest{Home: home, RepoRoot: root, Texts: bodies, Allow: allow})
 	if err != nil {
 		return refuse(2, "the embargo check cannot run (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
-	if len(hits) == 0 && held.Clean() {
+	for _, f := range held.Findings {
+		n, err := strconv.Atoi(strings.TrimPrefix(f.Source, "text "))
+		if err != nil || n < 1 || n > len(texts) {
+			return refuse(2, "the embargo check refuses the change and does not say where; nothing was sent")
+		}
+		matches = append(matches, match{"what the embargo check refuses (" + strings.ReplaceAll(f.Kind, "_", " ") + ")", n - 1, f.Line})
+	}
+	if len(matches) == 0 && held.Clean() {
 		return nil
 	}
-	matched := map[int]bool{}
-	for _, h := range hits {
-		matched[h.Line] = true
-	}
-	for _, f := range held.Findings {
-		matched[f.Line] = true
-	}
-	lines := strings.Split(material, "\n")
-	var found []string
-	add := func(what string, line int) {
-		s := what + " at " + placeOf(lines, tok, line, matched)
-		if !slices.Contains(found, s) {
-			found = append(found, s)
+	// A file is named only where its name matched nothing.
+	inSent, badName := map[int]bool{}, map[string]bool{}
+	for _, m := range matches {
+		switch t := texts[m.text]; {
+		case t.names:
+			badName[strings.Split(t.text, "\n")[m.line-1]] = true
+		case t.file == "":
+			inSent[m.line] = true
 		}
 	}
-	for _, h := range hits {
-		add("private names list entry "+h.Key, h.Line)
-	}
-	for _, f := range held.Findings {
-		add("what the embargo check refuses ("+strings.ReplaceAll(f.Kind, "_", " ")+")", f.Line)
+	var found []string
+	for _, m := range matches {
+		var at string
+		switch t := texts[m.text]; {
+		case t.names:
+			at = "the name of a touched file"
+		case t.file == "":
+			at = placeOf(strings.Split(t.text, "\n"), tok, m.line, inSent)
+		case badName[t.file]:
+			at = fmt.Sprintf("line %d of a touched file whose name matches too", m.line)
+		default:
+			at = fmt.Sprintf("line %d of %s", m.line, t.file)
+		}
+		if s := m.what + " at " + at; !slices.Contains(found, s) {
+			found = append(found, s)
+		}
 	}
 	if len(found) > maxPlaces {
 		found = append(found[:maxPlaces], fmt.Sprintf("%d more", len(found)-maxPlaces))
@@ -325,9 +527,18 @@ const maxPlaces = 10
 // placeOf names where line n (1-based) of the material stands, by its section
 // and the line within it. A file is named only where its name matched nothing.
 func placeOf(lines []string, tok string, n int, matched map[int]bool) string {
-	marker := "=== " + tok + " "
+	marker, run := "=== "+tok+" ", "--- "+tok+" lines "
 	section, start := "the material", 0
 	for i := 0; i < n && i < len(lines); i++ {
+		if rest, ok := strings.CutPrefix(lines[i], run); ok {
+			// The next line is the file's line the heading opens with.
+			if first, _, ok := strings.Cut(rest, "-"); ok {
+				if from, err := strconv.Atoi(first); err == nil {
+					start = i + 2 - from
+				}
+			}
+			continue
+		}
 		rest, ok := strings.CutPrefix(lines[i], marker)
 		if !ok {
 			continue
@@ -338,8 +549,13 @@ func placeOf(lines []string, tok string, n int, matched map[int]bool) string {
 			section = "the commit messages"
 		case strings.HasPrefix(rest, "DIFF"):
 			section = "the diff"
-		case strings.HasPrefix(rest, "FILE "):
-			section = strings.TrimSuffix(strings.TrimPrefix(rest, "FILE "), " ===")
+		case strings.HasPrefix(rest, "FILE "), strings.HasPrefix(rest, "PART OF FILE "):
+			if name, ok := strings.CutPrefix(rest, "FILE "); ok {
+				section = strings.TrimSuffix(name, " ===")
+			} else {
+				section = strings.TrimPrefix(rest, "PART OF FILE ")
+				section = section[:max(0, strings.LastIndex(section, " ("))]
+			}
 			if matched[i+1] {
 				section = "a touched file whose name matches too"
 			}
@@ -422,7 +638,20 @@ func newMarkerToken() (string, error) {
 // section markers of this run carry.
 func instructions(head, tok string) string {
 	return "You are a demanding senior reviewer. Review the change below: its commit messages, its full diff and the " +
-		"current full text of every file it touches. Be thorough and skeptical; do not praise.\n\n" +
+		"current text of every file it touches. Be thorough and skeptical; do not praise.\n\n" +
+		"A file whose section is headed PART OF FILE is shown in part: only the lines around its changes, each run " +
+		"under a --- " + tok + " lines a-b --- heading that gives its line numbers. The rest of that file exists, is unchanged and " +
+		"was not sent, so never report it as missing; say so where a judgement would need it. A real heading of " +
+		"lines carries the same token as the section markers. A file headed FILE NOT " +
+		"REPEATED has its whole text in the diff.\n\n" +
+		"Some text may have been masked before sending: a run of asterisks, at times with a few of the original characters " +
+		"at its ends, a bracketed word beginning redacted-, or a ~ in place of a home folder's path then stands where the " +
+		"file holds something else. Only the places named in a last section headed MASKED BY ABCD were masked. The number " +
+		"beside each is how many findings the scanner had there, the diff and the file's own section counted together. It is " +
+		"not a count of marks: overlapping findings can leave one. " +
+		"Do not judge those marks as code, and where one sits somewhere that has no reason to hold a credential or an " +
+		"identity, raise that as a finding. In a place that is not named those shapes are what the file really says, so " +
+		"judge them as any other line.\n\n" +
 		"Judge, in this order: correctness; error handling (every failure path, what is swallowed, what is left half done); " +
 		"security (trust boundaries, secrets, input parsing, subprocesses, file access); and tests (what the change adds, " +
 		"what would still pass if the change were wrong).\n\n" +
@@ -438,189 +667,6 @@ func instructions(head, tok string) string {
 		"Write the heading once only, and write nothing after the verdict line. Before that last section, write no " +
 		"heading or emphasised label that ends in SHIP or FIX FIRST, and do not repeat a line that opens with " +
 		"Reviewed head.\n"
-}
-
-// assemble builds the review input: commit messages, the full diff and the
-// current text of each touched file. Past MaxMaterialBytes it stops reading and
-// says so. Every read is of history as stored, as the landing's own checks read
-// it, so a replace ref cannot send the reviewer other text than a push carries.
-func assemble(ctx context.Context, root, base, head, tok string) (string, error) {
-	// A read that ran past the cap is told by git's own overflow, never by the
-	// length of what was kept: a cut inside a run of blanks leaves text that
-	// looks small enough.
-	gitRead := func(root string, args ...string) (string, error) {
-		out, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", MaxMaterialBytes, args...)
-		if err != nil && strings.Contains(err.Error(), "exceeded the") {
-			return "", refuse(2, "the review material is over the cap of %d bytes; nothing was sent", MaxMaterialBytes)
-		}
-		return string(out), err
-	}
-	// The token is made for this run; material that already holds it was made
-	// to forge a marker, so none of it is sent.
-	forged := func() *Refusal {
-		return refuse(1, "the change holds this run's section-marker token, so its text cannot be told from the markers; nothing was sent; run the review again")
-	}
-	var b strings.Builder
-	over := func() *Refusal {
-		return refuse(2, "the review material is at least %d bytes, over the cap of %d; nothing was sent", b.Len(), MaxMaterialBytes)
-	}
-	logOut, err := gitRead(root, "log", "--reverse", "--no-color", "--format=commit %H%n%n%B%n", base+".."+head)
-	if r, ok := err.(*Refusal); ok {
-		return "", r
-	}
-	if err != nil {
-		return "", refuse(2, "the commit messages cannot be read: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
-	}
-	if strings.Contains(logOut, tok) {
-		return "", forged()
-	}
-	fmt.Fprintf(&b, "=== %s COMMIT MESSAGES (%s..%s) ===\n%s\n\n", tok, base, head, logOut)
-	if b.Len() > MaxMaterialBytes {
-		return "", over()
-	}
-	diff, err := changeDiff(root, base, head, gitRead)
-	if r, ok := err.(*Refusal); ok {
-		return "", r
-	}
-	if err != nil {
-		return "", refuse(2, "the diff cannot be read: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
-	}
-	if strings.Contains(diff, tok) {
-		return "", forged()
-	}
-	fmt.Fprintf(&b, "=== %s DIFF (%s..%s) ===\n%s\n\n", tok, base, head, diff)
-	if b.Len() > MaxMaterialBytes {
-		return "", over()
-	}
-	// Every path the change touches, deleted ones included (a deleted file's
-	// whole text travels in the diff), is judged by its name before anything
-	// is read for sending.
-	touched, err := gitRead(root, "diff", "--name-only", "--ignore-submodules=none", "-z", "--no-renames", base+".."+head)
-	if r, ok := err.(*Refusal); ok {
-		return "", r
-	}
-	if err != nil {
-		return "", refuse(2, "the touched files cannot be listed: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
-	}
-	var secret []string
-	fixtures := declaredFixtures(ctx, root, base)
-	for _, path := range strings.Split(touched, "\x00") {
-		if path != "" && secretName(path, fixtures) {
-			secret = append(secret, strconv.Quote(path))
-		}
-	}
-	if len(secret) > 0 {
-		return "", refuse(1, "the change touches %s, named like a file that holds a secret; nothing was sent; "+
-			"a scanner catches only vendor-shaped tokens, so split it out of this branch or review it by hand; "+
-			"a test key passes only where the repository's base .abcd/config.json lists it under land_review.fixture_paths",
-			termsafe.Sanitize(strings.Join(secret, ", ")))
-	}
-	names, err := gitRead(root, "diff", "--name-only", "--ignore-submodules=none", "--diff-filter=d", "-z", "--no-renames", base+".."+head)
-	if r, ok := err.(*Refusal); ok {
-		return "", r
-	}
-	if err != nil {
-		return "", refuse(2, "the touched files cannot be listed: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
-	}
-	fmt.Fprintf(&b, "=== %s TOUCHED FILES, CURRENT TEXT AT THE HEAD ===\n", tok)
-	var unsent []string
-	for _, path := range strings.Split(names, "\x00") {
-		if path == "" {
-			continue
-		}
-		if b.Len() > MaxMaterialBytes {
-			return "", over()
-		}
-		text, skip := fileText(ctx, root, head, path)
-		if skip != "" {
-			unsent = append(unsent, fmt.Sprintf("%q (%s)", path, skip))
-			continue
-		}
-		shown := markName(path)
-		if strings.Contains(text, tok) || strings.Contains(shown, tok) {
-			return "", forged()
-		}
-		fmt.Fprintf(&b, "=== %s FILE %s ===\n%s\n=== %s END FILE %s ===\n", tok, shown, text, tok, shown)
-	}
-	if len(unsent) > 0 {
-		return "", refuse(1, "the review would judge less than the change: %s not sent as text; nothing was sent; "+
-			"a file the model cannot be given is a file no review covers, so split it out of this branch or review it by hand",
-			strings.Join(unsent, ", "))
-	}
-	if b.Len() > MaxMaterialBytes {
-		return "", over()
-	}
-	return b.String(), nil
-}
-
-// binarySniff is how many of a blob's first bytes git reads to call it binary:
-// a NUL among them.
-const binarySniff = 8000
-
-// sniffer keeps the first binarySniff bytes written to it and takes the rest.
-type sniffer struct{ b []byte }
-
-func (s *sniffer) Write(p []byte) (int, error) {
-	if room := binarySniff - len(s.b); room > 0 {
-		s.b = append(s.b, p[:min(room, len(p))]...)
-	}
-	return len(p), nil
-}
-
-// changeDiff is the change's diff, every file whose sides are all text diffed
-// as text whatever .gitattributes says of it, so a removed line is never
-// hidden behind "Binary files differ". A file with a binary side, or a
-// submodule, is diffed as git does it. A side that cannot be read to tell
-// refuses the review.
-func changeDiff(root, base, head string, gitRead func(string, ...string) (string, error)) (string, error) {
-	span := base + ".." + head
-	raw, err := gitRead(root, "diff", "--raw", "--no-abbrev", "-z", "--no-renames", "--ignore-submodules=none", span)
-	if err != nil {
-		return "", err
-	}
-	var text, other []string
-	fields := strings.Split(raw, "\x00")
-	for i := 0; i+1 < len(fields); i += 2 {
-		// ":<old mode> <new mode> <old object> <new object> <status>", then the path.
-		meta, path := strings.Fields(strings.TrimPrefix(fields[i], ":")), fields[i+1]
-		if len(meta) != 5 {
-			return "", errors.New("git listed the change in a form this abcd does not read")
-		}
-		binary := false
-		for side := 0; side < 2 && !binary; side++ {
-			switch mode := meta[side]; mode {
-			case "000000":
-			case "160000":
-				binary = true
-			default:
-				var s sniffer
-				if err := gitutil.StreamAsStored(root, &s, "cat-file", "blob", meta[2+side]); err != nil {
-					return "", refuse(1, "whether %s is text cannot be read, so its removed lines cannot be sent; nothing was sent", termsafe.Sanitize(strconv.Quote(path)))
-				}
-				binary = bytes.IndexByte(s.b, 0) >= 0
-			}
-		}
-		if binary {
-			other = append(other, ":(literal)"+path)
-		} else {
-			text = append(text, ":(literal)"+path)
-		}
-	}
-	args := []string{"diff", "--no-color", "--ignore-submodules=none", "--no-ext-diff", "--no-textconv"}
-	if len(other) == 0 {
-		return gitRead(root, append(args, "--text", span)...)
-	}
-	var out string
-	if len(text) > 0 {
-		if out, err = gitRead(root, slices.Concat(args, []string{"--text", span, "--"}, text)...); err != nil {
-			return "", err
-		}
-	}
-	rest, err := gitRead(root, slices.Concat(args, []string{span, "--"}, other)...)
-	if err != nil {
-		return "", err
-	}
-	return out + rest, nil
 }
 
 // secretNames are the base-name patterns of files that hold secrets, matched
@@ -750,14 +796,51 @@ func markName(path string) string {
 	return path
 }
 
+// maskedPlaces says where the findings on the lines found of the request
+// stand, as each place and how many stand there, or "".
+func maskedPlaces(places []placed, found []int) string {
+	var order []string
+	count := map[string]int{}
+	for _, n := range slices.Sorted(slices.Values(found)) {
+		name := places[sort.Search(len(places), func(i int) bool { return places[i].line > n })-1].name
+		if count[name] == 0 {
+			order = append(order, name)
+		}
+		count[name]++
+	}
+	for i, p := range order {
+		order[i] = fmt.Sprintf("%s %d", p, count[p])
+	}
+	return termsafe.SanitizeLine(strings.Join(order, ", "))
+}
+
+// named is a touched path as a refusal may say it: not at all where the private
+// names list matches it, or cannot be read.
+func named(root, path string) string {
+	hits, err := banlist.ScanPrivate(root, []byte(path+"\n"+markName(path)))
+	switch {
+	case err != nil:
+		return "a touched file"
+	case len(hits) > 0:
+		return "a touched file whose name the private names list matches"
+	}
+	return termsafe.Sanitize(strconv.Quote(path))
+}
+
+// stopped is the refusal of a run whose time ran out, or that was cancelled,
+// while its material was being cleared.
+func stopped(err error) *Refusal {
+	return refuse(2, "the review was stopped before anything was sent (%s)", termsafe.Sanitize(err.Error()))
+}
+
 // fileText is the text of path at head, or why it is not sent.
 func fileText(ctx context.Context, root, head, path string) (text, skip string) {
 	// The blob is read exactly as stored and whole: a read that ran past the
 	// cap is an error, never a cut-short text, and no whitespace is trimmed.
-	raw, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", MaxFileBytes, "cat-file", "blob", head+":"+path)
+	raw, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", MaxReadBytes, "cat-file", "blob", head+":"+path)
 	switch {
 	case err != nil && strings.Contains(err.Error(), "exceeded the"):
-		return "", fmt.Sprintf("over %d KB", MaxFileBytes/1024)
+		return "", fmt.Sprintf("over %d KB, too large to check", MaxReadBytes/1024)
 	case err != nil:
 		return "", "not a readable file at the head"
 	case bytes.IndexByte(raw, 0) >= 0 || !utf8.Valid(raw):
@@ -778,7 +861,9 @@ func returnText(res Result, unusable, answer string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Reviewed head: %s\n\n", res.Head)
 	if unusable != "" {
-		fmt.Fprintf(&b, "%s%s\n\n", landing.UnusableLabel, unusable)
+		// The label opens the header rather than standing apart from it, so the
+		// header is still read once a person takes the label's line out.
+		fmt.Fprintf(&b, "%s%s\n", landing.UnusableLabel, unusable)
 	}
 	fmt.Fprintf(&b, "%sprovider %s\n", landing.ReviewerLabel, res.Provider)
 	fmt.Fprintf(&b, "%s%s\n", landing.ModelAskedLabel, res.Model)
@@ -790,7 +875,12 @@ func returnText(res Result, unusable, answer string) string {
 	}
 	fmt.Fprintf(&b, "Range: %s..%s\n", res.Base, res.Head)
 	fmt.Fprintf(&b, "Redacted spans: %d\n", res.Redacted)
-	b.WriteString("Files not sent as text: none (a branch with one is refused, so none stands here)\n\n")
+	if res.maskedIn != "" {
+		fmt.Fprintf(&b, "Masked before sending, by place: %s\n", res.maskedIn)
+	}
+	b.WriteString("Files not sent as text: none (a branch with one is refused, so none stands here)\n")
+	b.WriteString(landing.InPartLine(res.InPart))
+	b.WriteString("\n")
 	b.WriteString(answer)
 	b.WriteString("\n")
 	return b.String()
@@ -804,7 +894,8 @@ func clip(s string) string {
 }
 
 // checkReturn judges a whole return: the answer's ending names the head and
-// SHIP or FIX FIRST under one exact `### Verdict` heading, and the file reads
+// SHIP or FIX FIRST under one exact `### Verdict` heading, nothing but blank
+// lines follows that verdict line, and the file reads
 // as `abcd land --record-review` reads one (the first line, the one verdict
 // section, the head in full). It returns the verdict word.
 func checkReturn(text, head string) (string, error) {
@@ -821,10 +912,10 @@ func checkReturn(text, head string) (string, error) {
 	if heading < 0 {
 		return "", errors.New("it has no ### Verdict heading")
 	}
-	next := ""
-	for _, ln := range lines[heading+1:] {
+	next, after := "", []string(nil)
+	for i, ln := range lines[heading+1:] {
 		if t := strings.TrimSpace(ln); t != "" {
-			next = t
+			next, after = t, lines[heading+2+i:]
 			break
 		}
 	}
@@ -834,6 +925,9 @@ func checkReturn(text, head string) (string, error) {
 	}
 	if m[2] != head {
 		return "", fmt.Errorf("the verdict names %s, and the head is %s", m[2], head)
+	}
+	if strings.TrimSpace(strings.Join(after, "")) != "" {
+		return "", errors.New("it has text after the verdict line")
 	}
 	if err := landing.StatesFullPair(text, head); err != nil {
 		return "", err

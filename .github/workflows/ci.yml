@@ -277,7 +277,10 @@ jobs:
     # does not judge speed (dcn-2611062201286033, which withdrew the rule that a
     # second cancellation stops a pull request). A run nearing it is reported by the
     # warning step below and answered by speed work, a queue entry dropped with no
-    # failing test is re-armed until it lands, and a real failure gets fixed.
+    # failing test is re-armed until it lands, and a real failure gets fixed. One
+    # dropped because a times step fails is the exception: no person or session
+    # re-arms it, though no test failed, while the build loop and drain still do,
+    # as itd-2611141610201875 says (dcn-2612281846047411).
     #
     # It sits just under the merge queue's check response timeout (120 minutes
     # since the person raised it from 90 on 2026-12-06, recorded in
@@ -566,6 +569,11 @@ jobs:
       # it with no test hung. This step and a macOS shard's race pass carry the
       # same count as the preflight recipe;
       # TestCIRacePassesShardLikePreflight holds them to it.
+      #
+      # tee keeps what go test printed for the times step near the end of the
+      # job; under the shell's pipefail the step still ends as go test did, and
+      # go test is still the shell's own child, where the watchdog looks for it
+      # (TestTheRaceStepsKeepWhatGoTestPrinted).
       - name: Test (race, internal)
         id: race
         if: github.event_name != 'pull_request'
@@ -580,7 +588,7 @@ jobs:
         run: |
           loop=$(go list ./internal/core/implement/loop)
           rest=$(go list ./internal/... | grep -vxF "$loop")
-          go test -race -count=1 -timeout 70m ./internal/surface/cli ./internal/core/reading ./internal/core/launch ./internal/core/lifeboat ./internal/core/lint ./internal/adapter/scanner ./internal/core/interview ./internal/core/capture ./internal/core/ahoy ./internal/core/site $rest
+          go test -race -count=1 -timeout 70m ./internal/surface/cli ./internal/core/reading ./internal/core/launch ./internal/core/lifeboat ./internal/core/lint ./internal/adapter/scanner ./internal/core/interview ./internal/core/capture ./internal/core/ahoy ./internal/core/site $rest | tee "$RUNNER_TEMP/race-times.log"
 
       # Promote-join drift gate (itd-4 AC3): both halves of every promote join
       # (`related_issues` on the intent, `related_intents` on the ledger record)
@@ -615,6 +623,33 @@ jobs:
           go run ./cmd/abcd lint site --out "$RUNNER_TEMP/site-render-check"
           go run ./cmd/abcd site build --project --base-path /abcd/ --out "$RUNNER_TEMP/project-site-render-check"
           go run ./cmd/abcd lint site --project --base-path /abcd/ --out "$RUNNER_TEMP/project-site-render-check"
+
+      # A change that makes one package's race tests much slower passes them, and
+      # the runs after it meet this job's cap (iss-2612281623599846): pull
+      # request 2272 took internal/core/checklist from 103 to 3015 seconds and
+      # merged. So each package's time, from what the race step's go test printed,
+      # is compared with the committed reference, .github/race-times.txt, after
+      # the runner's speed is divided out, and a package much slower, or on one
+      # side alone, fails the job (cmd/ci-race-times, which holds the limits). A
+      # pull request runs no race test, so the merge queue's run is where this
+      # stops a change. It comes after the record gates, so that its failure
+      # skips none of them, and runs however the steps before it ended: where the
+      # race step did not pass, it says so and compares nothing, so it judges a
+      # whole passed race step only. A person or a session does not re-arm an
+      # entry that leaves the queue because this names a package: the slowing is
+      # repaired, or the package's line raised in the same change with its
+      # reason. A reference or log it cannot read names no package, and is
+      # likewise repaired, not re-armed by hand. The build loop and drain still
+      # arm such an entry again, at most three times at one head, as
+      # itd-2611141610201875 says (dcn-2612281846047411, which narrows
+      # dcn-2611062201286033 in that one point). It reads two files, with no
+      # network and no token.
+      # TestEachRaceJobComparesItsTimes holds it.
+      - name: Race times against the reference
+        if: always()
+        env:
+          RACE_OUTCOME: ${{ steps.race.outcome }}
+        run: go run ./cmd/ci-race-times -job ubuntu-suite -log "$RUNNER_TEMP/race-times.log" -ran "$RACE_OUTCOME" -run-id "$GITHUB_RUN_ID"
 
       # Warn before the cap cancels. A check that runs past WARN_AFTER_MINUTES is ten
       # minutes from its job's ceiling, and a cancellation there carries nothing but
@@ -711,6 +746,7 @@ jobs:
       # internal/testshard, as preflight and ubuntu-suite's race step do;
       # TestCIRacePassesShardLikePreflight holds the count.
       - name: Test (race, internal/core/implement/loop)
+        id: race
         shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
@@ -719,7 +755,16 @@ jobs:
           GIT_CONFIG_COUNT: "1"
           GIT_CONFIG_KEY_0: user.useConfigOnly
           GIT_CONFIG_VALUE_0: "true"
-        run: go test -race -count=1 -timeout 70m ./internal/core/implement/loop
+        run: go test -race -count=1 -timeout 70m ./internal/core/implement/loop | tee "$RUNNER_TEMP/race-times.log"
+
+      # ubuntu-suite's comparison, against this job's lines of the reference. One
+      # package is too few to tell the runner's speed by, so its time is compared
+      # as measured.
+      - name: Race times against the reference
+        if: always()
+        env:
+          RACE_OUTCOME: ${{ steps.race.outcome }}
+        run: go run ./cmd/ci-race-times -job ubuntu-loop-race -log "$RUNNER_TEMP/race-times.log" -ran "$RACE_OUTCOME" -run-id "$GITHUB_RUN_ID"
 
       # ubuntu-suite's warning, against this job's ceiling.
       - name: Warn when the check nears its job's cap

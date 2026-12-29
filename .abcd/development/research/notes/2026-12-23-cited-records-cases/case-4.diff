@@ -1,0 +1,498 @@
+diff --git a/internal/core/cilimits/reading.go b/internal/core/cilimits/reading.go
+index a2518e8..b4f523d 100644
+--- a/internal/core/cilimits/reading.go
++++ b/internal/core/cilimits/reading.go
+@@ -21,35 +21,38 @@ import (
+ )
+ 
+ // Run is one run of the workflow as the forge lists it.
+ type Run struct {
+ 	ID         int64
+ 	Event      string
+ 	HeadBranch string
+ 	Conclusion string
+ 	CreatedAt  time.Time
+ 	URL        string
+ }
+ 
+-// Job is one job of a run, with when it started and when it ended.
++// Job is one job of a run, with the forge's number for it and when it started
++// and ended.
+ type Job struct {
++	ID         int64
+ 	Name       string
+ 	Conclusion string
+ 	Started    time.Time
+ 	Completed  time.Time
+ }
+ 
+ // Sample is one passed job's duration, from one counted run.
+ type Sample struct {
+ 	Job      string
++	JobID    int64
+ 	RunURL   string
+ 	At       time.Time
+ 	Duration time.Duration
+ }
+ 
+ // countedEvents are the events whose passed runs measure the suite: the merge
+ // queue's, the schedule's and a run a person started by hand. A pull-request
+ // run stands lanes down, so its durations do not compare (dcn-2612070904135095).
+ var countedEvents = map[string]bool{"merge_group": true, "schedule": true, "workflow_dispatch": true}
+ 
+ // queueBranchPrefix is the head branch the merge queue tests an entry on, for
+ // the default branch named after it.
+@@ -79,18 +82,18 @@ func readSamples(runs []Run, branch string, since time.Time, jobs func(Run) ([]J
+ 		if !isCounted(r, branch, since) {
+ 			continue
+ 		}
+ 		js, err := jobs(r)
+ 		if err != nil {
+ 			return nil, err
+ 		}
+ 		for _, j := range js {
+ 			d := j.Completed.Sub(j.Started)
+ 			if j.Conclusion != "success" || j.Started.IsZero() || d <= 0 {
+ 				continue
+ 			}
+-			out = append(out, Sample{Job: j.Name, RunURL: r.URL, At: j.Started, Duration: d})
++			out = append(out, Sample{Job: j.Name, JobID: j.ID, RunURL: r.URL, At: j.Started, Duration: d})
+ 		}
+ 	}
+ 	sort.SliceStable(out, func(i, k int) bool { return out[i].At.Before(out[k].At) })
+ 	return out, nil
+ }
+diff --git a/internal/core/cilimits/report.go b/internal/core/cilimits/report.go
+index c85f4c2..a02d5dc 100644
+--- a/internal/core/cilimits/report.go
++++ b/internal/core/cilimits/report.go
+@@ -17,24 +17,26 @@ import (
+ 
+ 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
+ 	"github.com/intentdriven/abcd/internal/fsutil"
+ )
+ 
+ // Forge is what the reading asks the forge, handed in by the front door: the
+ // workflow's runs created at or after since, and one run's jobs.
+ type Forge interface {
+ 	// Runs answers truncated when the forge held more runs in the window
+ 	// than one reading asks for, so the oldest of them went unread.
+ 	Runs(ctx context.Context, workflow, branch string, since time.Time) (runs []Run, truncated bool, err error)
+ 	Jobs(ctx context.Context, runID int64) ([]Job, error)
++	// Log is one job's log, as the forge keeps it.
++	Log(ctx context.Context, jobID int64) ([]byte, error)
+ }
+ 
+ // Report is one reading: the workflow and branch read, the merge queue's check
+ // timeout the mirror records, whether an envelope is set, each test job's
+ // figure and the raise prepared for it, and when it was read. Unread says in
+ // one line why nothing is reported; it never guesses.
+ type Report struct {
+ 	Workflow string    `json:"workflow,omitempty"`
+ 	Branch   string    `json:"branch,omitempty"`
+ 	ReadAt   time.Time `json:"read_at"`
+ 	Unread   string    `json:"unread,omitempty"`
+ 	// Truncated says the forge held more runs in the window than the reading
+@@ -169,32 +171,40 @@ func read(ctx context.Context, root, branch string, forge Forge, now time.Time)
+ 		return rep
+ 	}
+ 	samples, err := readSamples(counted, branch, since, func(r Run) ([]Job, error) { return forge.Jobs(ctx, r.ID) })
+ 	if err != nil {
+ 		rep.Unread = "a run's jobs were not read: " + err.Error()
+ 		return rep
+ 	}
+ 	for _, l := range limits {
+ 		f := evaluate(l, samples, now, p)
+ 		if f.Runs == 0 {
+ 			continue
+ 		}
++		// A log that cannot be read costs the figure its package's name and
++		// nothing else.
++		if log, err := forge.Log(ctx, f.slowestJob); err == nil {
++			f.SlowestPackage = slowestPackage(log)
++		}
+ 		rep.Figures = append(rep.Figures, f)
+ 		if !f.Warning {
+ 			continue
+ 		}
+ 		if rep.Next == nil {
+ 			rep.Next = map[string]string{}
+ 		}
+ 		speed := "speed work first: a shard, or a job of its own, for the slowest package"
++		if f.SlowestPackage != "" {
++			speed += " (" + f.SlowestPackage + ")"
++		}
+ 		if env == nil && rep.EnvelopeError != "" {
+ 			rep.Next[f.Job] = speed + "; no raise is proposed: the envelope could not be read (" + EnvelopeRelPath + ")"
+ 			continue
+ 		}
+ 		if env == nil {
+ 			rep.Next[f.Job] = speed + "; no raise is proposed while no envelope is set (" + EnvelopeRelPath + ")"
+ 			continue
+ 		}
+ 		r, why := propose(f, l, env, rep.QueueMinutes)
+ 		if r == nil {
+ 			rep.Next[f.Job] = speed + "; " + why
+ 			continue
+@@ -333,24 +343,27 @@ func ReadCache(root string) (*Report, error) {
+ 	if err := jsonstrict.Decode(data, &rep); err != nil {
+ 		return nil, fmt.Errorf("%s does not parse: %v", CacheRelPath, err)
+ 	}
+ 	// The kept file sits in the local tier, where anything that writes there
+ 	// can plant one, so its names are held to the shape a reading writes.
+ 	for _, f := range rep.Figures {
+ 		if f.Limit != "watchdog" && f.Limit != "job cap" {
+ 			return nil, fmt.Errorf("%s names a limit that is neither the watchdog nor a job cap", CacheRelPath)
+ 		}
+ 		if !plainJobName(f.Job) {
+ 			return nil, fmt.Errorf("%s names a job that is not a plain name of at most %d bytes", CacheRelPath, maxJobName)
+ 		}
++		if f.SlowestPackage != "" && !plainJobName(f.SlowestPackage) {
++			return nil, fmt.Errorf("%s names a package that is not a plain name of at most %d bytes", CacheRelPath, maxJobName)
++		}
+ 	}
+ 	for _, r := range rep.Raises {
+ 		if !plainJobName(r.Job) {
+ 			return nil, fmt.Errorf("%s names a job that is not a plain name of at most %d bytes", CacheRelPath, maxJobName)
+ 		}
+ 	}
+ 	return &rep, nil
+ }
+ 
+ // maxJobName bounds a job's name in a kept reading, as the forge's reader
+ // bounds it.
+ const maxJobName = 256
+diff --git a/internal/core/cilimits/report_test.go b/internal/core/cilimits/report_test.go
+index da2defd..9fd85c8 100644
+--- a/internal/core/cilimits/report_test.go
++++ b/internal/core/cilimits/report_test.go
+@@ -20,24 +20,28 @@ type fakeForge struct {
+ 	asked     int
+ }
+ 
+ func (f *fakeForge) Runs(context.Context, string, string, time.Time) ([]Run, bool, error) {
+ 	return f.runs, f.truncated, f.runsErr
+ }
+ 
+ func (f *fakeForge) Jobs(_ context.Context, id int64) ([]Job, error) {
+ 	f.asked++
+ 	return f.jobs[id], nil
+ }
+ 
++func (f *fakeForge) Log(context.Context, int64) ([]byte, error) {
++	return []byte("ok  \texample.com/loop\t61.5s\n"), nil
++}
++
+ // checkout lays out a managed checkout naming ci.yml as its scheduled
+ // workflow, with the loop job under the watchdog and a mirror holding the
+ // queue's 90 minutes.
+ func checkout(t *testing.T, envelope string) string {
+ 	t.Helper()
+ 	root := writeEnvelope(t, envelope)
+ 	files := map[string]string{
+ 		".abcd/config.json": `{"status":{"scheduled_workflow":"ci.yml"}}`,
+ 		".github/workflows/ci.yml": "env:\n  ABCD_CI_WATCHDOG_MARGIN_MINUTES: 5\njobs:\n  ubuntu-loop-race:\n    timeout-minutes: 85\n" +
+ 			"    env:\n      ABCD_CI_JOB_CAP_MINUTES: 85\n  lint:\n    timeout-minutes: 5\n",
+ 		".abcd/work/rulesets/main-protection.json": `{"rules":[{"type":"merge_queue","parameters":{"check_response_timeout_minutes":90}}]}`,
+ 	}
+diff --git a/internal/core/cilimits/slowest.go b/internal/core/cilimits/slowest.go
+new file mode 100644
+index 0000000..c626af7
+--- /dev/null
++++ b/internal/core/cilimits/slowest.go
+@@ -0,0 +1,27 @@
++package cilimits
++
++import (
++	"regexp"
++	"time"
++)
++
++// packageTime is the line go test prints for a package that passed, after the
++// time the forge stamps each line of a log with. A cached package prints no
++// time, so it is not matched.
++var packageTime = regexp.MustCompile(`(?m)(?:^|\s)ok\s+(\S+)\s+([0-9]+(?:\.[0-9]+)?s)\b`)
++
++// slowestPackage is the package go test printed the longest time for in log,
++// "" where it printed none.
++func slowestPackage(log []byte) string {
++	name, longest := "", time.Duration(0)
++	for _, m := range packageTime.FindAllSubmatch(log, -1) {
++		d, err := time.ParseDuration(string(m[2]))
++		if err != nil || !plainJobName(string(m[1])) {
++			continue
++		}
++		if d > longest {
++			name = string(m[1])
++		}
++	}
++	return name
++}
+diff --git a/internal/core/cilimits/slowest_test.go b/internal/core/cilimits/slowest_test.go
+new file mode 100644
+index 0000000..5b1b94c
+--- /dev/null
++++ b/internal/core/cilimits/slowest_test.go
+@@ -0,0 +1,18 @@
++package cilimits
++
++import "testing"
++
++// TestSlowestPackageReadsGoTestsLines: the package is read through the forge's
++// time stamp, a cached package counts for nothing, and a log with no package's
++// time names none.
++func TestSlowestPackageReadsGoTestsLines(t *testing.T) {
++	log := "2026-12-06T10:00:00.0000000Z ok  \texample.com/a\t1.204s\n" +
++		"2026-12-06T10:00:09.0000000Z ok  \texample.com/b\t(cached)\n" +
++		"2026-12-06T10:41:00.0000000Z ok  \texample.com/c\t2460.310s\n"
++	if got := slowestPackage([]byte(log)); got != "example.com/c" {
++		t.Errorf("slowestPackage = %q, want example.com/c", got)
++	}
++	if got := slowestPackage([]byte("make: nothing to do\n")); got != "" {
++		t.Errorf("slowestPackage of a log with no package = %q, want none", got)
++	}
++}
+diff --git a/internal/core/cilimits/warn.go b/internal/core/cilimits/warn.go
+index c9f5bb6..72b76aa 100644
+--- a/internal/core/cilimits/warn.go
++++ b/internal/core/cilimits/warn.go
+@@ -42,39 +42,44 @@ type Figure struct {
+ 	// SettingSeconds is the first limit's current setting.
+ 	SettingSeconds int64 `json:"setting_seconds"`
+ 	// CapMinutes is the job's cap, which a raise moves.
+ 	CapMinutes int `json:"cap_minutes"`
+ 	// Runs is how many passed runs in the window measured the job.
+ 	Runs int `json:"runs"`
+ 	// SlowestSeconds is the slowest of them, and MarginSeconds the setting
+ 	// less it (negative past the setting).
+ 	SlowestSeconds int64 `json:"slowest_seconds"`
+ 	MarginSeconds  int64 `json:"margin_seconds"`
+ 	// SlowestRun is the slowest run's page.
+ 	SlowestRun string `json:"slowest_run,omitempty"`
++	// SlowestPackage is the package go test spent longest on in that run, ""
++	// when the job's log names none or could not be read.
++	SlowestPackage string `json:"slowest_package,omitempty"`
+ 	// Trend says a line was drawn (at least MinRuns runs); SecondsPerWeek is
+ 	// its slope.
+ 	Trend          bool    `json:"trend"`
+ 	SecondsPerWeek float64 `json:"seconds_per_week"`
+ 	// Warning holds when the line reaches the setting within the horizon, or
+ 	// the slowest run stands above the fraction of it; Why says which.
+ 	Warning bool   `json:"warning"`
+ 	Why     string `json:"why,omitempty"`
+ 	// Predicted is the date the line reaches the setting, nil when no line
+ 	// was drawn or it does not rise. It may lie in the past, when the line
+ 	// already stands above the setting.
+ 	Predicted *time.Time `json:"predicted,omitempty"`
+ 	// projected is the line's value at the horizon's end, or the slowest run
+ 	// where no line was drawn: what a raise is sized against.
+ 	projected time.Duration
++	// slowestJob is the forge's number for the slowest run's job.
++	slowestJob int64
+ }
+ 
+ // evaluate applies the warning rule to limit l over the samples of its job
+ // within the window ending at now.
+ func evaluate(l Limit, samples []Sample, now time.Time, p Params) Figure {
+ 	setting := l.First()
+ 	f := Figure{Job: l.Job, Limit: l.FirstName(), SettingSeconds: int64(setting / time.Second), CapMinutes: l.CapMinutes}
+ 	since := now.Add(-p.Window)
+ 	// One run is one point however many matrix legs it ran: its slowest leg,
+ 	// so a three-leg job does not count each run three times towards MinRuns.
+ 	var runs []Sample
+ 	byRun := map[string]int{}
+@@ -91,25 +96,25 @@ func evaluate(l Limit, samples []Sample, now time.Time, p Params) Figure {
+ 				runs[k] = s
+ 			}
+ 			continue
+ 		}
+ 		byRun[key] = len(runs)
+ 		runs = append(runs, s)
+ 	}
+ 	var xs, ys []float64
+ 	var slowest time.Duration
+ 	for _, s := range runs {
+ 		f.Runs++
+ 		if s.Duration > slowest {
+-			slowest, f.SlowestRun = s.Duration, s.RunURL
++			slowest, f.SlowestRun, f.slowestJob = s.Duration, s.RunURL, s.JobID
+ 		}
+ 		xs = append(xs, s.At.Sub(now).Hours()/24)
+ 		ys = append(ys, s.Duration.Seconds())
+ 	}
+ 	f.SlowestSeconds = int64(slowest / time.Second)
+ 	f.MarginSeconds = f.SettingSeconds - f.SlowestSeconds
+ 	f.projected = slowest
+ 	if f.Runs == 0 {
+ 		return f
+ 	}
+ 	if f.Runs >= p.MinRuns {
+ 		if slope, at0, ok := fit(xs, ys); ok {
+diff --git a/internal/core/github/scheduled.go b/internal/core/github/scheduled.go
+index dd932b7..936ba29 100644
+--- a/internal/core/github/scheduled.go
++++ b/internal/core/github/scheduled.go
+@@ -201,24 +201,25 @@ const runJobsPage = 100
+ const (
+ 	maxJobLabels = 32
+ 	maxJobLabel  = 128
+ )
+ 
+ // RunJob is one job of a run as the forge reports it: its conclusion, the
+ // labels it asked a runner by, and whether a runner took it. A job GitHub never
+ // gave a runner ("was not acquired by Runner") carries no runner's number or
+ // name and ran no step. Its name and when it started and ended are what a
+ // job's duration is read from (iss-2612060929398072); a time the forge gave
+ // none for, or none in the shape of a time, is the zero time.
+ type RunJob struct {
++	ID         int64
+ 	Conclusion string
+ 	Labels     []string
+ 	Runner     bool
+ 	Name       string
+ 	Started    time.Time
+ 	Completed  time.Time
+ }
+ 
+ // maxJobName bounds a job's name as it is read: a name is compared and shown.
+ const maxJobName = 256
+ 
+ // RunJobs asks the forge for the jobs of run runID, from its latest attempt, in
+@@ -237,24 +238,25 @@ func RunJobs(ctx context.Context, cwd string, runID int64) ([]RunJob, error) {
+ 	owner, name, err := ParseRemote(origin)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+ 	q := url.Values{"filter": {"latest"}, "per_page": {strconv.Itoa(runJobsPage)}}
+ 	out, err := apiContext(ctx, cwd, nil, "repos/"+owner+"/"+name+"/actions/runs/"+strconv.FormatInt(runID, 10)+"/jobs?"+q.Encode())
+ 	if err != nil {
+ 		return nil, err
+ 	}
+ 	var page struct {
+ 		Total *int `json:"total_count"`
+ 		Jobs  *[]struct {
++			ID         int64             `json:"id"`
+ 			Status     string            `json:"status"`
+ 			Conclusion string            `json:"conclusion"`
+ 			Name       string            `json:"name"`
+ 			StartedAt  string            `json:"started_at"`
+ 			Completed  string            `json:"completed_at"`
+ 			Labels     []string          `json:"labels"`
+ 			RunnerID   *int64            `json:"runner_id"`
+ 			RunnerName *string           `json:"runner_name"`
+ 			Steps      []json.RawMessage `json:"steps"`
+ 		} `json:"jobs"`
+ 	}
+ 	if err := json.Unmarshal(out, &page); err != nil {
+@@ -272,26 +274,43 @@ func RunJobs(ctx context.Context, cwd string, runID int64) ([]RunJob, error) {
+ 			return nil, fmt.Errorf("the forge listed a job that has not completed")
+ 		}
+ 		if !runConclusionRe.MatchString(j.Conclusion) {
+ 			return nil, fmt.Errorf("the forge listed a job with no conclusion in the shape a conclusion has")
+ 		}
+ 		if len(j.Labels) > maxJobLabels || slices.ContainsFunc(j.Labels, func(l string) bool { return len(l) > maxJobLabel }) {
+ 			return nil, fmt.Errorf("the forge listed a job with more labels, or longer ones, than a runner is asked by")
+ 		}
+ 		if len(j.Name) > maxJobName {
+ 			return nil, fmt.Errorf("the forge listed a job with a name longer than %d bytes", maxJobName)
+ 		}
+ 		runner := (j.RunnerID != nil && *j.RunnerID > 0) || (j.RunnerName != nil && *j.RunnerName != "") || len(j.Steps) > 0
+-		jobs = append(jobs, RunJob{Conclusion: j.Conclusion, Labels: j.Labels, Runner: runner, Name: j.Name,
++		jobs = append(jobs, RunJob{ID: j.ID, Conclusion: j.Conclusion, Labels: j.Labels, Runner: runner, Name: j.Name,
+ 			Started: timeOrZero(j.StartedAt), Completed: timeOrZero(j.Completed)})
+ 	}
+ 	return jobs, nil
+ }
+ 
++// JobLog asks the forge for the log of job jobID in the repository origin names
++// at cwd (GET /repos/{owner}/{repo}/actions/jobs/{id}/logs).
++func JobLog(ctx context.Context, cwd string, jobID int64) ([]byte, error) {
++	if jobID <= 0 {
++		return nil, fmt.Errorf("the job's number is not one the forge gives, so it will not be used to build an API path")
++	}
++	origin, err := originURL(ctx, cwd)
++	if err != nil {
++		return nil, err
++	}
++	owner, name, err := ParseRemote(origin)
++	if err != nil {
++		return nil, err
++	}
++	return apiContext(ctx, cwd, nil, "repos/"+owner+"/"+name+"/actions/jobs/"+strconv.FormatInt(jobID, 10)+"/logs")
++}
++
+ // timeOrZero reads an RFC 3339 time, the zero time when s is not one.
+ func timeOrZero(s string) time.Time {
+ 	t, err := time.Parse(time.RFC3339, s)
+ 	if err != nil {
+ 		return time.Time{}
+ 	}
+ 	return t.UTC()
+ }
+diff --git a/internal/surface/cli/ahoy_cilimits.go b/internal/surface/cli/ahoy_cilimits.go
+index 38f2650..c012426 100644
+--- a/internal/surface/cli/ahoy_cilimits.go
++++ b/internal/surface/cli/ahoy_cilimits.go
+@@ -37,29 +37,33 @@ func (f ghLimitsForge) Runs(ctx context.Context, workflow, branch string, since
+ 		out = append(out, cilimits.Run{ID: r.ID, Event: r.Event, HeadBranch: r.HeadBranch, Conclusion: r.Conclusion, CreatedAt: r.CreatedAt, URL: r.URL})
+ 	}
+ 	return out, truncated, nil
+ }
+ 
+ func (f ghLimitsForge) Jobs(ctx context.Context, id int64) ([]cilimits.Job, error) {
+ 	jobs, err := github.RunJobs(ctx, f.root, id)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+ 	out := make([]cilimits.Job, 0, len(jobs))
+ 	for _, j := range jobs {
+-		out = append(out, cilimits.Job{Name: j.Name, Conclusion: j.Conclusion, Started: j.Started, Completed: j.Completed})
++		out = append(out, cilimits.Job{ID: j.ID, Name: j.Name, Conclusion: j.Conclusion, Started: j.Started, Completed: j.Completed})
+ 	}
+ 	return out, nil
+ }
+ 
++func (f ghLimitsForge) Log(ctx context.Context, id int64) ([]byte, error) {
++	return github.JobLog(ctx, f.root, id)
++}
++
+ // ciLimitsRead takes the reading for the checkout at cwd; a test replaces it.
+ // It answers nil outside a checkout.
+ var ciLimitsRead = func(ctx context.Context, cwd string) *cilimits.Report {
+ 	root, err := gitutil.CheckoutRoot(cwd, statuslineStore)
+ 	if err != nil {
+ 		return nil
+ 	}
+ 	if ctx == nil {
+ 		ctx = context.Background()
+ 	}
+ 	ctx, cancel := context.WithTimeout(ctx, ciLimitsBudget)
+ 	defer cancel()
+@@ -130,24 +134,27 @@ func renderCILimits(w io.Writer, rep *cilimits.Report) {
+ 		if next := rep.Next[f.Job]; f.Warning && next != "" {
+ 			fmt.Fprintf(w, "    next: %s\n", wholeField(wf, next))
+ 		}
+ 	}
+ }
+ 
+ // figureText words one figure: the job and its first limit's setting, the
+ // runs, the slowest and the margin, the trend and the date it reaches the
+ // setting, and the warning with its reason.
+ func figureText(f cilimits.Figure) string {
+ 	s := fmt.Sprintf("%s %s at %s: %d passed runs, slowest %s, margin %s", f.Job, f.Limit, minutes(f.SettingSeconds), f.Runs,
+ 		minutes(f.SlowestSeconds), minutes(f.MarginSeconds))
++	if f.SlowestPackage != "" {
++		s += ", most of it in " + f.SlowestPackage
++	}
+ 	if f.Trend {
+ 		s += fmt.Sprintf(", trend %+.0fs a week", f.SecondsPerWeek)
+ 	}
+ 	if f.Predicted != nil {
+ 		s += ", reaches it " + f.Predicted.Format("2006-01-02")
+ 	}
+ 	if f.Warning {
+ 		s += " [warning] " + f.Why
+ 	}
+ 	return s
+ }
+ 

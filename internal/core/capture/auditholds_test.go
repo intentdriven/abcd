@@ -88,14 +88,29 @@ func TestAFailedAuditDoesNotLinkToADeferredIssue(t *testing.T) {
 	assertFiledAfreshForTheGate(t, r, rcp, old)
 }
 
-func TestAFailedAuditDoesNotLinkToABacklogMinorRegradedToMajor(t *testing.T) {
+// A carrier raised to major since the tag holds the next cut, so a failed
+// re-run links to it and files no second issue.
+func TestAFailedAuditLinksToABacklogMinorRaisedToMajor(t *testing.T) {
 	r, rcp := auditOwedGitRepo(t)
 	old := ingestAs(t, r.Root(), rcp, "INCONCLUSIVE").OwedIssue
 	r.Commit("an undecided audit")
 	r.Git("tag", "v0.1.0")
 	editRecord(t, r.Root(), old, `severity: "minor"`, `severity: "major"`)
 	r.Commit("regraded by hand")
-	assertFiledAfreshForTheGate(t, r, rcp, old)
+	res := ingestAs(t, r.Root(), rcp, "NOT_MET")
+	open := openIssues(t, r.Root())
+	if !res.OwedIssueLinked || res.OwedIssue != old || len(open) != 1 || open[0].ID != old {
+		t.Fatalf("the failed re-run must link to %s and file nothing: %+v, open %+v", old, res, open)
+	}
+	assertFlagCarriedBy(t, r.Root(), old)
+	r.Commit("the failed re-run")
+	g, err := changelog.GuardFindings(r.Root(), "v0.1.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Status != changelog.FindingGuardFailed || len(g.Unfixed) != 1 || g.Unfixed[0].ID != old {
+		t.Fatalf("the release gate must stop for %s: %+v", old, g)
+	}
 }
 
 // A carrier filed since the tag holds the next cut before it is committed.

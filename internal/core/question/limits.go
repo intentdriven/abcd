@@ -40,10 +40,14 @@ type Limits struct {
 // mode names the addressee, a chip carrying it stands in for the mode (rule 9).
 const ProductRole = "Product"
 
+// TechRole is the chip role word of a technical question to the facilitator,
+// the one rule 15 reads.
+const TechRole = "Tech"
+
 // Default is the one statement of every limit.
 var Default = Limits{
 	HeaderColumns:    12,
-	ChipRoles:        []string{ProductRole, "Tech", "Setup"},
+	ChipRoles:        []string{ProductRole, TechRole, "Setup"},
 	QuestionsPerCall: [2]int{1, 4},
 	OptionsPerQ:      [2]int{2, 4},
 	LabelWords:       5,

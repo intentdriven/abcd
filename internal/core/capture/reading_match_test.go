@@ -179,6 +179,7 @@ func TestPromoteReadingItemMatchesTheDraft(t *testing.T) {
 	captureText(t, repo, ir, matchFiller2, nil)
 	res := ingestDetection(t, repo, ir, "rdg-2609300000000001", nil, readingDouble)
 	item := res.Records[0].ID
+	commitRun(t, repo, "rdg-2609300000000001")
 	if _, err := Disposition(DispositionRequest{
 		RepoRoot: repo, IssuesRoot: ir, Item: item,
 		State: issueschema.DispositionAccepted, Grounds: "the tension is real and worth acting on",

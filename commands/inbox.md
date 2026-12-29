@@ -71,6 +71,9 @@ The promotion writes records into the checkout, so it keeps the record writers'
 rule: in a repository's main checkout run by an agent's session, or one two or
 more live sessions started in, it backs off with exit 3 and nothing written,
 naming the command that makes a worktree to run it from (iss-2612111035265445).
+Where git ignores the records, a linked worktree is refused too, and the refusal
+names the command the person types in the main checkout, where the repository
+has one: relay it (iss-2612232149566399).
 
 It files a capture through the capture verb's own path and redactor, with
 `source: managed-repo`, the sender's root-commit key and the words "a managed

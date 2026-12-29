@@ -1,13 +1,16 @@
 package worktree
 
 // prune.go reclaims what has merged (spc-2609301811532881, step 4): a
-// worktree that passes the proof of belonging, whose branch has merged and
-// whose tree is clean, has its local tier archived and is then removed by
-// `git worktree remove`, never forced. Everything else stays and is named with
+// worktree that passes the proof of belonging, whose branch has merged, whose
+// tree is clean and in which unseen.go's check finds no work a status leaves
+// out (a flagged file, or a submodule's working tree or repository), has its
+// local tier archived and is then removed by `git worktree remove`, never
+// forced. Everything else stays and is named with
 // why. The store deletes only what passes its proof of belonging
 // (adr-2609091248200336), and nothing git did not delete.
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -73,16 +76,17 @@ type PruneOptions struct {
 	// Now stamps the archive entry; nil is the clock.
 	Now func() time.Time
 	// PreRemove is the caller's own check on a worktree prune is about to
-	// remove, given its absolute path: asked last, after every refusal, the
-	// merged judgement and the archive's flush, immediately before `git
-	// worktree remove`. A keep keeps the worktree with reason and takes back
+	// remove, given its absolute path: asked after every refusal, the merged
+	// judgement and the archive's flush, with only prune's read for work no
+	// status lists (HoldsUnseen) between it and `git worktree remove`. A keep
+	// keeps the worktree with reason and takes back
 	// the archive entry just written for it. A dry run asks it at the same
 	// point, so it reports the row a real run would. nil checks nothing more.
 	PreRemove func(abs string) (keep bool, reason string)
 	// Admitted, when set, binds a real run to the dry run it stands on: each
 	// worktree that dry run would reclaim, by name, with its row's Digest. A
-	// worktree is removed only when its row, judged again immediately before
-	// the removal, has the digest the dry run's had; any other is kept,
+	// worktree is removed only when its row, judged again before the removal,
+	// has the digest the dry run's had; any other is kept,
 	// naming the dry run. nil is no binding.
 	Admitted map[string]string
 	// QuietDays is the quiet window in days (QuietDays reads it): an
@@ -114,6 +118,10 @@ type PruneRow struct {
 	Notes string `json:"notes,omitempty"`
 	// Archive names the notes entry written, home-redacted.
 	Archive string `json:"archive,omitempty"`
+	// Unseen says, in a few words, what kept the row at the read for work no
+	// status lists made immediately before the removal (HoldsUnseen), "" for
+	// any other row: a keep prune chose, not a removal that failed.
+	Unseen string `json:"kept_for_unseen_work,omitempty"`
 	// Dossier is what a quiet candidate holds, so a person can choose to
 	// name it.
 	Dossier *Dossier `json:"dossier,omitempty"`
@@ -209,7 +217,7 @@ func prune(repoRoot, only string, opts PruneOptions) (Pruned, error) {
 	if only != "" {
 		pick = func(e entry) bool { return inLane(lane, only, e) }
 	}
-	es, note, err := scan(repoRoot, lane, opts.Forge, pick)
+	es, note, err := scan(repoRoot, lane, opts.Forge, pick, nil)
 	if err != nil {
 		return Pruned{}, err
 	}
@@ -238,6 +246,7 @@ func prune(repoRoot, only string, opts PruneOptions) (Pruned, error) {
 			decide(repoRoot, lane, e, opts, yes[e.name], &row)
 		}
 		row.Reason = termsafe.Sanitize(fsutil.RedactHome(row.Reason))
+		row.Unseen = termsafe.Sanitize(fsutil.RedactHome(row.Unseen))
 		out.Rows = append(out.Rows, row)
 	}
 	return out, nil
@@ -344,7 +353,7 @@ func reclaim(repoRoot string, lane Lane, e entry, opts PruneOptions, row *PruneR
 	// what went, or would go, with the worktree.
 	ignored := ignoredGoing(e.path)
 	if opts.DryRun {
-		if keptByCaller(opts, e, row) {
+		if keptByCaller(opts, e, row) || keptForUnseen(e, row) {
 			return
 		}
 		row.Outcome, row.Ignored = OutcomeWouldReclaim, ignored
@@ -362,7 +371,8 @@ func reclaim(repoRoot string, lane Lane, e entry, opts PruneOptions, row *PruneR
 			return
 		}
 	}
-	if keptByAdmitted(opts, e, row) || keptByCaller(opts, e, row) {
+	// Work no status lists is read last, closest to the removal.
+	if keptByAdmitted(opts, e, row) || keptByCaller(opts, e, row) || keptForUnseen(e, row) {
 		// The tier still stands in the kept worktree, so the entry is a
 		// second copy no removal will ever claim: taken back, it leaves no
 		// orphan in the archive. The entry was made by this run alone.
@@ -379,7 +389,8 @@ func reclaim(repoRoot string, lane Lane, e entry, opts PruneOptions, row *PruneR
 	// refuses a tree that changed since it was judged. The archive written
 	// stays, since the tier still stands in the kept worktree.
 	if opts.Admitted != nil {
-		// keptByAdmitted read them again, immediately before the removal.
+		// keptByAdmitted read them again for this row; only the caller's check
+		// and the read for unseen work have run since.
 		ignored = row.Ignored
 	}
 	if err := removeWorktree(repoRoot, e.path); err != nil {
@@ -428,6 +439,24 @@ func ignoredGoing(dir string) *IgnoredState {
 		return &s
 	}
 	return nil
+}
+
+// unseenLimit bounds prune's read of one worktree for work no status lists:
+// past it the worktree is unread, which keeps it.
+const unseenLimit = 2 * time.Minute
+
+// keptForUnseen reads e for work no status lists and, where that holds it,
+// marks row kept, saying why and what settles it.
+func keptForUnseen(e entry, row *PruneRow) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), unseenLimit)
+	defer cancel()
+	hold, held := HoldsUnseen(ctx, e.path)
+	if !held {
+		return false
+	}
+	row.Notes, row.Ignored, row.Unseen = "", nil, hold.Short
+	row.Reason = hold.Reason()
+	return true
 }
 
 // keptByCaller asks the caller's PreRemove about e and, on a keep, marks row

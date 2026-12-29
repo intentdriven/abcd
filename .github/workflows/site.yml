@@ -55,6 +55,14 @@ name: site
 # addresses here are not forwarded. A switch reaches production at the next
 # release, read from the tag's site.json.
 #
+# THE DOCS PAGES. One job, `docs`, builds them for the release, the redeploy and the
+# preview alike: it installs the packages docs/requirements.txt lists, runs mkdocs
+# and packs the pages as docs-pages.tar.gz. It reads the repository only and runs in
+# no environment. `render` and `preview` install no packages: each takes the archive,
+# refuses one holding anything but files and folders below it, and unpacks it into
+# site/docs. Where `docs` fails or is skipped, neither starts, so nothing is
+# published or deployed.
+#
 # PUBLICATION. On the release chain this workflow publishes the Release: release.yml
 # leaves it a DRAFT holding the binaries, the plugin archive, install.sh and checksums.txt and
 # hands this workflow the draft's numeric id, `render` attaches site.tar.gz, and
@@ -63,8 +71,8 @@ name: site
 # refuse when more than one Release carries the tag. So a Release is visible only once all
 # of its assets are attached, no asset is ever added to a published Release (the flow
 # immutable releases require), and the site never describes a release that is not
-# published. A failed render leaves the Release an unpublished draft: re-run the
-# failed jobs of the release run. A failed deploy leaves it published and only the
+# published. A failed docs build or render leaves the Release an unpublished draft:
+# re-run the failed jobs of the release run. A failed deploy leaves it published and only the
 # website behind. The emergency redeploy and a re-run against a Release that is
 # already published attach nothing and publish nothing: they deploy the site alone,
 # from the in-run artefact. A site failure cannot change a byte of what the release
@@ -73,7 +81,7 @@ name: site
 # workflow's failure is the caller's failure.
 #
 # THE ENVIRONMENT CONTRACT (dashboard state, recorded here because the tree is the
-# only durable record of it). THREE environments:
+# only durable record of it). THREE environments (`resolve` and `docs` run in none):
 #
 #   `site-render`   the render and publish jobs. NO SECRETS AT ALL. Deployment
 #                   policy: branch `main` only.
@@ -99,12 +107,10 @@ name: site
 # boundary — the same one release.yml already rests on — not a new surface.
 #
 # WHY `site-render` EXISTS THOUGH IT HOLDS NO SECRET. render carries contents: write,
-# id-token and attestations: write — it signs artefacts and replaces a release asset.
-# Ungated, a run dispatched from an arbitrary branch would reach it and could attest
-# and attach arbitrary bytes to a real release; `site`'s gate on the job after it
-# refuses too late, because the asset has already been clobbered. The same `main`-only
-# policy refuses that run before it writes anything. render needs no credential and is
-# given none, so gating it costs nothing and compromising it yields nothing.
+# id-token and attestations: write — it signs artefacts and attaches a release asset —
+# and publish carries contents: write. The `main`-only policy refuses a run from any
+# other ref before either job writes anything; `site`'s gate on the job after them
+# would refuse too late to help.
 #
 # The preview secrets carry DIFFERENT NAMES from the production ones on purpose. A
 # secret reference that resolves to nothing is empty, not an error, so identically
@@ -390,15 +396,79 @@ jobs:
           echo "deploy=true" >> "$GITHUB_OUTPUT"
           echo "production: rendering abcdev.app from $tag ($sha) with that release's own binary."
 
-  # Render production, with NO deploy credential anywhere in the job.
-  #
-  # This split from `deploy` below is the point of the design, not tidiness. Rendering
-  # runs third-party build code — `pip install` resolves and executes whatever
-  # docs/requirements.txt names, and mkdocs runs its own plugins — and that code must
-  # never share a job with the Cloudflare token. So the credentialed job runs no build
-  # code at all, and this job holds no credential: it publishes site.tar.gz as a
-  # release asset and hands the same bytes to `deploy` as a workflow artifact, so the
-  # bytes that reach abcdev.app are the bytes this job produced.
+  # Build the docs pages, once, for whichever path this run takes. This job installs
+  # the listed packages and runs mkdocs. It reads the repository only and runs in no
+  # environment; `render` and `preview` take its pages as an archive.
+  docs:
+    needs: resolve
+    if: ${{ needs.resolve.outputs.deploy == 'true' || needs.resolve.outputs.mode == 'preview' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read        # check out the docs; publishes nothing
+    steps:
+      - name: Check out the commit whose docs are built
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The resolved tag commit on the production paths, the one `render` checks
+          # out; the pushed commit for a preview, where `resolve` hands on no sha.
+          ref: ${{ needs.resolve.outputs.sha || github.sha }}
+          # Full history: the list of packages is read from this run's own commit.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          # The version the Cloudflare build image ships, so a local reproduction of
+          # this build renders docs/ the same way.
+          python-version: '3.13'
+
+      - name: Build the docs into site/docs
+        # docs/requirements.txt gives every package of the docs build its version
+        # and hashes, and pip installs that list and nothing else. It is read from
+        # this run's own commit on main, not from the checked-out tag, so a
+        # redeploy of an older release builds its pages with the same packages.
+        run: |
+          set -euo pipefail
+          list="${RUNNER_TEMP}/docs-requirements.txt"
+          if ! git show "${GITHUB_SHA}:docs/requirements.txt" > "$list" || [ ! -s "$list" ]; then
+            echo "::error::docs/requirements.txt is missing or empty at ${GITHUB_SHA}, so there is no list of packages to install"
+            exit 1
+          fi
+          pip install --require-hashes --only-binary=:all: -r "$list"
+          mkdocs build -d site/docs
+          # lint site's link-targets gate judges the /docs/ links and the
+          # redirect targets only once the docs tree is in the output: with no
+          # site/docs it counts them in a note and fails nothing. Prove the
+          # tree is there, so that gate judges every one of them.
+          test -f site/docs/index.html || {
+            echo "::error::mkdocs wrote no site/docs/index.html, so lint site could judge no /docs/ link or redirect target"
+            exit 1
+          }
+
+      - name: Pack the docs pages
+        run: |
+          set -euo pipefail
+          tar -czf docs-pages.tar.gz -C site/docs .
+
+      - name: Hand the docs pages on
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-pages
+          path: docs-pages.tar.gz
+          if-no-files-found: error
+          # A run can be re-run for 30 days, and a re-run of a failed `render`
+          # takes the pages this job left; a re-run of every job replaces them.
+          retention-days: 30
+          overwrite: true
+
+  # Render production. The released binary renders the site and the docs pages
+  # arrive finished from `docs`, so this job installs no packages. It holds the job
+  # token, which can write to the Release and sign, and no Cloudflare credential: it
+  # publishes site.tar.gz as a release asset and hands the same bytes to `deploy` as
+  # a workflow artifact, so the bytes that reach abcdev.app are the bytes this job
+  # produced.
   #
   # Once the repository is PUBLIC those bytes are also attested, and the chain is
   # complete: a visitor can check that what abcdev.app serves was built here, from
@@ -407,14 +477,14 @@ jobs:
   # binary plus this in-run handover. The structure is what makes the guarantee
   # available the day visibility flips; it is not one the private repo already has.
   render:
-    needs: resolve
+    needs: [resolve, docs]
     if: ${{ needs.resolve.outputs.deploy == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # NO SECRETS live here, and none are referenced. The environment is a GATE, not a
+    # No environment secret lives here. The environment is a GATE, not a
     # credential store: it holds this job to the same `main`-only deployment policy as
-    # `deploy`, so a run from any other ref cannot reach a job that
-    # attests artefacts and clobbers a release asset. See THE ENVIRONMENT CONTRACT.
+    # `deploy`, so a run from any other ref cannot reach a job that attests
+    # artefacts and attaches a release asset. See THE ENVIRONMENT CONTRACT.
     environment: site-render
     permissions:
       contents: write       # upload site.tar.gz to the Release (no branch push)
@@ -424,8 +494,8 @@ jobs:
       # true while the Release is a draft on the release chain: site.tar.gz was
       # attached to it, and `publish` publishes it.
       draft: ${{ steps.state.outputs.draft }}
-      # The sha256 of the site.tar.gz this job packed and attached: `publish`
-      # holds the attached archive to it.
+      # The sha256 of the site.tar.gz this job packed: `publish` holds the attached
+      # archive to it, and `deploy` the archive it serves.
       site_digest: ${{ steps.pack.outputs.digest }}
     env:
       TAG: ${{ needs.resolve.outputs.tag }}
@@ -573,40 +643,51 @@ jobs:
             --version "${TAG#v}" \
             --commit "$commit"
 
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - name: Collect the docs pages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          # The version the Cloudflare build image ships, so a local reproduction of
-          # this build renders docs/ the same way.
-          python-version: '3.13'
+          name: docs-pages
+          path: ${{ runner.temp }}/docs-artifact
 
-      - name: Build the docs into site/docs
-        # docs/requirements.txt gives every package of the docs build its version
-        # and hashes, and pip installs that list and nothing else. It is read from
-        # this run's own commit on main, not from the checked-out tag, so a
-        # redeploy of an older release builds its pages with the same packages.
+      - name: Unpack the docs pages into site/docs
+        # tar writes where a member's name says. Every member must be a file or a
+        # folder below site/docs: an absolute path, a `..`, a link or a device
+        # refuses the archive before anything is unpacked. The pages replace
+        # whatever site/docs held.
         run: |
           set -euo pipefail
-          list="${RUNNER_TEMP}/docs-requirements.txt"
-          if ! git show "${GITHUB_SHA}:docs/requirements.txt" > "$list" || [ ! -s "$list" ]; then
-            echo "::error::docs/requirements.txt is missing or empty at ${GITHUB_SHA}, so there is no list of packages to install"
-            exit 1
-          fi
-          pip install --require-hashes --only-binary=:all: -r "$list"
-          mkdocs build -d site/docs
-          # lint site's link-targets gate judges the /docs/ links and the
-          # redirect targets only once the docs tree is in the output: with no
-          # site/docs it counts them in a note and fails nothing. Prove the
-          # tree is there, so the check below judges every one of them.
+          archive="${RUNNER_TEMP}/docs-artifact/docs-pages.tar.gz"
+          names="$(tar -tzf "$archive")"
+          while IFS= read -r member; do
+            case "$member" in
+              /* | .. | ../* | */../* | */..)
+                echo "::error::refusing docs-pages.tar.gz: '$member' is not a path below site/docs"
+                exit 1
+                ;;
+            esac
+          done <<<"$names"
+          types="$(tar -tvzf "$archive" | awk '{print substr($1,1,1)}' | sort -u)"
+          while IFS= read -r t; do
+            case "$t" in
+              '' | - | d) ;;
+              *)
+                echo "::error::refusing docs-pages.tar.gz: a member is not a file or a folder (type '$t')"
+                exit 1
+                ;;
+            esac
+          done <<<"$types"
+          rm -rf site/docs
+          mkdir -p site/docs
+          tar -xzf "$archive" -C site/docs
           test -f site/docs/index.html || {
-            echo "::error::mkdocs wrote no site/docs/index.html, so lint site could judge no /docs/ link or redirect target"
+            echo "::error::docs-pages.tar.gz holds no index.html, so lint site could judge no /docs/ link or redirect target"
             exit 1
           }
 
       - name: Check the rendered site
         # The provenance audit: unsourced text, docs-lint over rendered prose, CLI
         # snippet drift, the cross-reference ratchet, the mobile audit (adr-47 3). It
-        # runs AFTER the docs build so it sees the whole tree that will be deployed.
+        # runs AFTER the docs pages are in, so it sees the whole tree to be deployed.
         run: |
           set -euo pipefail
           # The listing probe again (the agent listing, else the plain one); see the
@@ -672,7 +753,8 @@ jobs:
       - name: Pack the rendered site
         id: pack
         # The archive's sha256 is a job output: `publish` holds the site.tar.gz
-        # attached to the Release to exactly these bytes.
+        # attached to the Release to exactly these bytes, and `deploy` the one it
+        # serves.
         run: |
           set -euo pipefail
           tar -czf site.tar.gz -C site .
@@ -1034,9 +1116,23 @@ jobs:
         # Refuse, rather than rely on tar's own stripping: GNU and BSD tar differ in
         # what they strip and warn about, and a warning in a log nobody reads is not a
         # control. Verified against absolute-path, `..`, symlink and hardlink archives.
+        #
+        # The archive is the one `render` packed: its sha256 is the one that job
+        # handed on.
+        env:
+          SITE_DIGEST: ${{ needs.render.outputs.site_digest }}
         run: |
           set -euo pipefail
           archive="${RUNNER_TEMP}/site-artifact/site.tar.gz"
+          sha_re='^[0-9a-f]{64}$'
+          if [[ ! $SITE_DIGEST =~ $sha_re ]]; then
+            echo "::error::the render handed on no sha256 of the site.tar.gz it packed."
+            exit 1
+          fi
+          if [ "$(sha256sum "$archive" | awk '{print $1}')" != "$SITE_DIGEST" ]; then
+            echo "::error::refusing site.tar.gz: it is not the archive the render packed."
+            exit 1
+          fi
           names="$(tar -tzf "$archive")"
           while IFS= read -r member; do
             [ -n "$member" ] || continue
@@ -1112,15 +1208,11 @@ jobs:
   # there are no released bytes to verify), stamped "unreleased", and uploaded as a
   # Worker VERSION — never assigned production traffic, never on the abcdev.app route.
   #
-  # ASYMMETRY, deliberate: production is split into an uncredentialed `render` and a
-  # credentialed `deploy`; preview is one job, so its Cloudflare token does sit in the
-  # same job as `pip install` and mkdocs. The split is not repeated here because the
-  # thing it protects is different in kind — the production token can move the
-  # abcdev.app route, the preview token cannot reach a job that ever runs on a tag —
-  # and a second pair of jobs per push to main buys little for that. If the preview
-  # token is ever widened, or the preview target becomes public, split this too.
+  # Production is two jobs, `render` and `deploy`; preview is one. It builds the
+  # binary and renders the site from the pushed commit, takes the docs pages from
+  # `docs`, so it installs no packages, and uploads with the preview-named secrets.
   preview:
-    needs: resolve
+    needs: [resolve, docs]
     if: ${{ needs.resolve.outputs.mode == 'preview' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -1182,28 +1274,44 @@ jobs:
           commit="$(git rev-parse --verify HEAD)"
           ./abcd site build --out site --preview --commit "$commit"
 
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - name: Collect the docs pages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          python-version: '3.13'
+          name: docs-pages
+          path: ${{ runner.temp }}/docs-artifact
 
-      - name: Build the docs into site/docs
-        # The list read as in `render`, from this run's own commit.
+      - name: Unpack the docs pages into site/docs
+        # tar writes where a member's name says. Every member must be a file or a
+        # folder below site/docs: an absolute path, a `..`, a link or a device
+        # refuses the archive before anything is unpacked. The pages replace
+        # whatever site/docs held.
         run: |
           set -euo pipefail
-          list="${RUNNER_TEMP}/docs-requirements.txt"
-          if ! git show "${GITHUB_SHA}:docs/requirements.txt" > "$list" || [ ! -s "$list" ]; then
-            echo "::error::docs/requirements.txt is missing or empty at ${GITHUB_SHA}, so there is no list of packages to install"
-            exit 1
-          fi
-          pip install --require-hashes --only-binary=:all: -r "$list"
-          mkdocs build -d site/docs
-          # lint site's link-targets gate judges the /docs/ links and the
-          # redirect targets only once the docs tree is in the output: with no
-          # site/docs it counts them in a note and fails nothing. Prove the
-          # tree is there, so the check below judges every one of them.
+          archive="${RUNNER_TEMP}/docs-artifact/docs-pages.tar.gz"
+          names="$(tar -tzf "$archive")"
+          while IFS= read -r member; do
+            case "$member" in
+              /* | .. | ../* | */../* | */..)
+                echo "::error::refusing docs-pages.tar.gz: '$member' is not a path below site/docs"
+                exit 1
+                ;;
+            esac
+          done <<<"$names"
+          types="$(tar -tvzf "$archive" | awk '{print substr($1,1,1)}' | sort -u)"
+          while IFS= read -r t; do
+            case "$t" in
+              '' | - | d) ;;
+              *)
+                echo "::error::refusing docs-pages.tar.gz: a member is not a file or a folder (type '$t')"
+                exit 1
+                ;;
+            esac
+          done <<<"$types"
+          rm -rf site/docs
+          mkdir -p site/docs
+          tar -xzf "$archive" -C site/docs
           test -f site/docs/index.html || {
-            echo "::error::mkdocs wrote no site/docs/index.html, so lint site could judge no /docs/ link or redirect target"
+            echo "::error::docs-pages.tar.gz holds no index.html, so lint site could judge no /docs/ link or redirect target"
             exit 1
           }
 

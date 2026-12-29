@@ -1,7 +1,7 @@
 ---
 name: capture
 description: "File an issue from quoted text, or render the ledger's status bare: Writes one record, open or resolved; refuses a missing --remedy, a lone word or no checkout."
-argument-hint: "[<text> --remedy <fix> [--fixed <what fixed it> --impact <impact>]] | list --open|--resolved|--wontfix|--all [--critical] [--major] [--minor] [--nitpick] | link <iss-N> [--blocked-by <iss-M,...>] [--unblock <iss-M,...>] | promote <iss-N> [--grounds \"<token>: <text>\"] [--intent <itd-N>] | promote <rdi-N> [--intent <itd-N>] | resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds \"<token>: <text>\"] [--intent <itd-N>] [--spec <spc-N>] [--commit <sha>] [--dry-run] | wontfix <iss-N> <reason> [--duplicates <iss-N|itd-N,...>] [--dry-run] | defer <iss-N> --after <vX.Y.Z> --reason <text> | remedy <iss-N> <text> | disposition <rdi-N> --state <accepted|rejected|declined|held> | admit <rdi-N> --grounds \"<why>\" | surprise --occasioned-by <rdi-N|adm-N|dsp-N> \"<what>\" | reframe --occasioned-by <rdi-N|dsp-N|srp-N> --grounds \"<why>\" [--open] | reframe --complete <rfm-N> | mentions [--ref <branch>] [--code | --record] | migrate [--apply] | owed [--settled] | owed --untested|--doubt|--handed-up|--private - | owed <handle>... --captured <iss-N>|--settled <record>|--refuted <test>|--own <run>|--not-a-finding <reason>|--private"
+argument-hint: "[<text> --remedy <fix> [--reported-in <address>] [--fixed <what fixed it> --impact <impact>]] | list --open|--resolved|--wontfix|--all [--critical] [--major] [--minor] [--nitpick] | link <iss-N> [--blocked-by <iss-M,...>] [--unblock <iss-M,...>] | promote <iss-N> [--grounds \"<token>: <text>\"] [--intent <itd-N>] | promote <rdi-N> [--intent <itd-N>] | resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds \"<token>: <text>\"] [--intent <itd-N>] [--spec <spc-N>] [--commit <sha>] [--dry-run] | wontfix <iss-N> <reason> [--duplicates <iss-N|itd-N,...>] [--dry-run] | defer <iss-N> --after <vX.Y.Z> --reason <text> | remedy <iss-N> <text> | reported <iss-N> <address> | disposition <rdi-N> --state <accepted|rejected|declined|held> | admit <rdi-N> --grounds \"<why>\" | surprise --occasioned-by <rdi-N|adm-N|dsp-N> \"<what>\" | reframe --occasioned-by <rdi-N|dsp-N|srp-N> --grounds \"<why>\" [--open] | reframe --complete <rfm-N> | mentions [--ref <branch>] [--code | --record] | migrate [--apply] | owed [--settled] | owed --untested|--doubt|--handed-up|--private - | owed <handle>... --captured <iss-N>|--settled <record>|--refuted <test>|--own <run>|--not-a-finding <reason>|--private"
 block: people
 ---
 
@@ -117,14 +117,31 @@ worktree of your own in the machine-scoped store
 add <name>`, and run the verb from the path it prints. An agent's session is
 refused naming that command; the refusal in a checkout two or more live
 sessions share names the `git worktree add` line that makes one in that store.
-A linked worktree is never refused. A person typing at a terminal,
-with no agent host's session marker set, is refused only in a checkout two or
-more live sessions share, so a person working alone is not held up; no flag or
-setting clears the refusal for a cooperating agent. An agent that clears its own
-session markers (`env -u`) is not told from a person: that limit is known
-(iss-2612111810450785). The session-start hook records which
-checkout each session starts in, and a session stops counting when its host
-process ends. Reads are never refused.
+What turns a linked worktree down is git's answer on the files to be written:
+that they are ignored, or none at all (below). The one other case is a fault in
+abcd, a verb missing from its table of what each writes, which exits 1. A
+person typing at a terminal, with no agent host's session marker set, is
+refused only in a checkout two or more live sessions share, so a person working
+alone is not held up; no flag or setting clears the refusal for a cooperating
+agent. An agent that clears its own session markers (`env -u`) is not told from
+a person: that limit is known (iss-2612111810450785). The session-start hook
+records which checkout each session starts in, and a session stops counting
+when its host process ends. Reads are never refused.
+
+**Where git ignores the records.** A repository set up with public visibility,
+while git tracks nothing under `.abcd/`, ignores `/.abcd/`, so a record written in a linked worktree there reaches no
+commit. A call that would write one exits 3 and puts no file down. Its message
+says which ignore file holds the rule and on which line, quoting the pattern
+when that is short and plain, and then points to the main checkout of the
+repository, with what to type in it. A bare repository has no such checkout, and
+the message states as much. Only a folder or file this verb writes counts. A
+practice run of `resolve` or `wontfix` is refused the same way, and so is a
+linked worktree where git cannot answer. `migrate` without `--apply` only
+reports, and is not refused. An agent's session in the main checkout, and anyone
+in one two or more live sessions share, is given the same way out in place of a
+worktree. Pass the refusal on and suggest no other route: running that command
+falls to the person, who does it in the main checkout from a terminal of theirs
+(iss-2612232149566399).
 ## Capture an issue
 
 Append a structured issue from free-form text:
@@ -185,6 +202,23 @@ says (on stderr in the plain render) that once committed it holds the next
 release cut until it is fixed, wontfixed or deferred with `abcd capture defer`.
 Relay that too.
 
+`--reported-in <address>` names the outside report the issue came from; give
+it once for each address; one record holds ten at most. An address has to use
+`https`, lie in the same repository as the `origin` remote, and point by
+number at one issue, pull request or discussion; a user, port, query or
+fragment in it is refused. The record gets `reported_in` and the sentence
+"Please credit whoever reported this in the same change that fixes it."
+That sentence is the body's last paragraph, except where the body has a
+`## Grounds` section, which it then precedes. A refused address writes nothing and is not repeated in the
+refusal; relay the rule it names. Where git does not say where `origin` is, in
+time or at all, the refusal says that instead, the address is left unchecked,
+and the same command is the thing to run again. Where an ssh `origin` names
+the same path under an ssh alias, on a port or on a host under the forge's,
+the two cannot be compared and the refusal says that; an `origin` on the
+forge's own host ends it, as does a `url.<base>.insteadOf` rule in the
+repository's own git configuration (abcd reads no rule from the person's
+global one). Never put the reporter's name or mail address in the record.
+
 `--category lapse` takes `--lapsed-at`, which has no default: a lapse capture
 that omits it records no instant, never the write-up time. The refusal on an
 omitted instant is parked (iss-2609091009111294) until the rethink of the reading
@@ -231,7 +265,7 @@ Nothing is refused or dropped. The JSON's `match` object carries `matches`
 `threshold`, and `skipped` when nothing was compared: a text with fewer than
 eight distinct terms, a record set that could not be read, or a match
 configuration the reader refuses. Relay each match with its id and relation,
-and ask the technical facilitator to confirm it, under a `Tech` chip. A confirmed link is left as it is; a wrong one is removed by deleting its
+and ask the technical facilitator to confirm it, under a `Tech` chip; while `facilitator.mode` is auto, confirm or remove it yourself and ask no one. A confirmed link is left as it is; a wrong one is removed by deleting its
 line, which leaves an ordinary record. The match
 never proposes `reverses` or `supersedes`: a reversal is a person's judgement.
 
@@ -721,9 +755,9 @@ points at nothing.
 "${CLAUDE_PLUGIN_ROOT}/abcd" capture defer <iss-N> --after <vX.Y.Z> --reason "<why it is carried past this cut>" --json
 ```
 
-The release cut refuses to ship past a `major` or `critical` record captured
-since the last release and still open, and one sanctioned way past it is a
-deferral stated out loud. `defer` writes it: `deferred_after` (the anchor tag)
+The release cut refuses to ship past a `major` or `critical` record that was
+captured, raised to that grade or reopened since the last release and is still
+open, and one sanctioned way past it is a deferral stated out loud. `defer` writes it: `deferred_after` (the anchor tag)
 and `deferral_reason` in the record's frontmatter, and a dated
 `## Deferral <date>` section appended to its body. The record stays in `open/`.
 A second deferral past the same anchor replaces that cycle's pair and section
@@ -759,6 +793,19 @@ already skips it), a malformed or unknown id, and a record that is not open.
 When a person comes to write the real fix for a record filed with `none (filed
 automatically)`, offer to run a state-of-the-art research pass first (principle
 `prefer-sota`) before they write it, and let them decline.
+
+## Add the address of an outside report
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" capture reported <iss-N> <address> --json
+```
+
+`reported` adds an address to the `reported_in` of an open issue, with the
+sentence where the body lacks it. The same rules apply, the limit of ten among
+them. An address the record already holds writes nothing (`already_there`); a
+record that is not open is refused. An issue that was promoted earlier does
+not pass the address on to its intent (iss-2612251756368086). Report the `id`,
+`reported_in` and `path`.
 
 ## Answer a reading item
 
@@ -804,6 +851,17 @@ of its own. The machine's proposal of a repeat is the `duplicates:` or
 `refines:` link `reading ingest` writes onto the item; a recurrence the
 researcher confirms is cited here.
 
+`disposition` and `admit` exit 2, writing nothing, on an item whose reading run
+has no `run.json`, and so does a `--recurs` citation of such an item; `--recurs`
+also refuses an id the ledger does not hold. Relay the refusal. An interrupted
+ingest (bare `abcd reading` lists it) is run again in the checkout that ran it,
+and the new ids are used. A finished one is never ingested again, which would
+write its items twice: its folder is brought from that checkout or a commit.
+Someone else may be working in that checkout, and any ingest run in it also
+undoes the other ingests left half done there, so ask before touching it.
+With neither way open the item cannot be answered: capture what it found as a
+new issue.
+
 `--hold-frame-location` and `--hold-moscow` are **reserved and dormant**: the
 grammars are stated and a populated value is refused until activation is ruled.
 No state means "already covered": an item nobody has answered is reported as
@@ -840,8 +898,9 @@ floor as every other grounds argument. Everything the verb refuses writes
 nothing: an item at another position (answer it with `disposition` instead), an
 item already admitted, a standing disposition in any other state (the refusal
 names it and its state), more than one standing answer, a blank or degenerate
-ground, a ground that differs from a standing acceptance's, and any admission
-before the comparative run. Declining is not this verb: it is `disposition
+ground, a ground that differs from a standing acceptance's, any admission
+before the comparative run, and an item whose run has no `run.json`, as under
+disposition above. Declining is not this verb: it is `disposition
 <rdi-N> --state declined --grounds "<why>"`.
 
 ## Record a surprise
@@ -1030,6 +1089,21 @@ the linked record is appended beside it, stamped forward, and the result reports
 `back_edge_kept` (`back_edge: kept <id>` in the plain rendering). Report that
 line when it is present.
 
+Promotion carries those of the issue's `reported_in` addresses that lie in the
+repository `origin` names into the draft it mints, or adds them, none twice,
+to the intent `--intent` names, with the sentence, which stands at the end of
+`## Why This Matters`, or else before `## Audit Notes`, or else at the end. An
+address of another repository stays on the issue and is not reported. The
+promotion is refused, with nothing written, where the addresses cannot be
+compared with `origin` (git does not say where it is, or its host looks like
+an ssh alias) and where the intent would hold more than ten. Report
+`reported_in` when the result carries it. An intent whose own `reported_in`
+fails the address rule refuses the promotion: relay the rule it names and have
+the line repaired by hand. The same holds where the promotion would have to
+write `reported_in` or `related_issues` and the intent has blanks between that
+key and its colon, or its value goes on below the key's line, as a list written
+one item per line does.
+
 ## Migrate the retired back-links
 
 `promoted_to: itd-M` on a ledger record and `promoted_from: <id>` on an intent
@@ -1135,6 +1209,10 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
     - `abcd capture reframe --complete <rfm-N>`, once the reframe has been worked through.
 - `abcd capture remedy <iss-N> <text> [flags]`
   - An example call is `abcd capture remedy iss-2609010000000001 "make the map before the first write"`.
+  - What usually follows:
+    - `abcd reserve <iss-N> --footprint <path>`, before starting the fix.
+- `abcd capture reported <iss-N> <address> [flags]`
+  - An example call is `abcd capture reported iss-2609010000000001 https://github.com/owner/repo/issues/12`.
   - What usually follows:
     - `abcd reserve <iss-N> --footprint <path>`, before starting the fix.
 - `abcd capture resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds "<token>: <text>"] [--intent itd-N] [--spec spc-N] [--commit sha] [--shipped-in vX.Y.Z] [--dry-run] [flags]`

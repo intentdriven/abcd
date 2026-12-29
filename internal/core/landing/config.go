@@ -635,6 +635,32 @@ func AutoForSessions(ctx context.Context, root string) (Facilitator, error) {
 	return resolveMode(vals, in), nil
 }
 
+// ReadForSessions is AutoForSessions' reading with nothing kept, for a reader
+// that writes nothing (abcd's question check, which the hook and `abcd guard
+// question` share): the default branch's committed .abcd/config.json as last
+// fetched and the machine layer, and ref, the short name of the ref that
+// branch was read at. A refused home reads as the resolver settles it, on
+// purpose and without any error. A repository that has no default branch yet
+// returns the zero Facilitator, which is not auto, with ErrNoDefaultBranch,
+// so the reader can say why no mode was read. Any other error means the mode
+// is not known: a git that failed rather than found no default branch among
+// them.
+func ReadForSessions(ctx context.Context, root string) (f Facilitator, ref string, err error) {
+	r, _, err := defaultTipRoots(ctx, root)
+	if errors.Is(err, ErrNoDefaultBranch) {
+		if failed := gitutil.DefaultRefFailureContext(ctx, root); failed != nil {
+			return Facilitator{}, "", fmt.Errorf("git could not say which the default branch is, so its %s was not read: %w", KeyFacilitatorMode, failed)
+		}
+	}
+	if err != nil {
+		return Facilitator{}, "", err
+	}
+	if f, err = readModeContext(ctx, r); err != nil {
+		return Facilitator{}, "", err
+	}
+	return f, r.RepoAtName, nil
+}
+
 // LiveMerging is the presence line's merging element on the board, read: the
 // repository's facilitator.mode through the resolver the merge gate reads with
 // (shownFacilitator), as the board's own line reads it, its git questions

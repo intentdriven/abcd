@@ -11,8 +11,8 @@ import (
 
 // A launch reserves its per-run ceiling against what is left of the week
 // before it starts, and settles the reservation at the priced cost when it
-// ends (adr-2611011231015519, dcn-2612181440273922). The default limit of a
-// Vertex block, one US dollar, is used throughout.
+// ends (adr-2611011231015519, dcn-2612181440273922). A limit of one US
+// dollar is used throughout.
 
 func TestReserveFitsAgainstWhatIsLeftOfTheWeek(t *testing.T) {
 	l := fixture(t, "", wed)
@@ -35,10 +35,10 @@ func TestReserveFitsAgainstWhatIsLeftOfTheWeek(t *testing.T) {
 	if !errors.As(err, &fit) || errors.As(err, &reached) {
 		t.Fatalf("a third 0.4 = %v, want a *DoesNotFit and not a *LimitReached", err)
 	}
-	if fit.Block != "gem" || fit.CeilingMicro != 400_000 || fit.SpentMicro != 800_000 || fit.LimitMicro != 1_000_000 {
+	if fit.Block != "gem" || fit.CeilingMicro != 400_000 || fit.ChargedMicro != 0 || fit.HeldMicro != 800_000 || fit.LimitMicro != 1_000_000 {
 		t.Fatalf("DoesNotFit = %+v", fit)
 	}
-	for _, want := range []string{"gem", "oracle.api.gem.weekly_limit_usd", "--weekly-limit", "$0.20"} {
+	for _, want := range []string{"gem", "spending.gem.weekly_limit_usd", "--weekly-limit", "$0.20"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal %q does not say %q", err, want)
 		}
@@ -55,17 +55,32 @@ func TestReserveFitsAgainstWhatIsLeftOfTheWeek(t *testing.T) {
 	}
 }
 
-func TestAReservationUpToTheLimitFitsAndThenTheLimitIsReached(t *testing.T) {
+// The limit is reached once what was charged reaches it, and not while a call that
+// is still open holds all of it.
+func TestAReservationUpToTheLimitFitsAndTheLimitIsReachedOnceItIsCharged(t *testing.T) {
 	l := fixture(t, "", wed)
-	if _, err := l.Reserve("gem", 1.0); err != nil {
+	r, err := l.Reserve("gem", 1.0)
+	if err != nil {
 		t.Fatalf("a ceiling equal to what is left fits: %v", err)
 	}
 	var reached *LimitReached
+	var held *HeldByOpen
+	for name, do := range map[string]func() error{
+		"Check":   func() error { return l.Check("gem") },
+		"Reserve": func() error { _, err := l.Reserve("gem", 0.01); return err },
+	} {
+		if err := do(); !errors.As(err, &held) || errors.As(err, &reached) {
+			t.Errorf("%s while the call is open = %v, want a *HeldByOpen and not a *LimitReached", name, err)
+		}
+	}
+	if err := r.Settle(1.0, true); err != nil {
+		t.Fatal(err)
+	}
 	if err := l.Check("gem"); !errors.As(err, &reached) {
-		t.Fatalf("Check = %v, want the limit reached", err)
+		t.Errorf("Check once it is charged = %v, want the limit reached", err)
 	}
 	if _, err := l.Reserve("gem", 0.01); !errors.As(err, &reached) {
-		t.Fatalf("Reserve with nothing left = %v, want a *LimitReached", err)
+		t.Errorf("Reserve once it is charged = %v, want a *LimitReached", err)
 	}
 }
 
@@ -118,14 +133,20 @@ func TestAnOpenReservationOfACrashedRunStillCountsAtItsCeiling(t *testing.T) {
 	if _, err := l.Reserve("gem", 0.7); err != nil {
 		t.Fatal(err)
 	}
-	// Thirty hours later, from a new process: still open, still its ceiling.
-	later := &Ledger{Roots: l.Roots, Now: func() time.Time { return wed.Add(30 * time.Hour) }}
+	// Thirty hours later, from a new process, the run's own gone: the whole
+	// ceiling is charged, so the cap refuses and no open call is blamed.
+	later := as(at(l, wed.Add(30*time.Hour)), isOwner(4002))
 	if got, _ := later.Spent("gem"); got != 700_000 {
-		t.Fatalf("Spent = %d, want the open ceiling, 700000", got)
+		t.Fatalf("Spent = %d, want the ceiling, 700000", got)
 	}
 	var fit *DoesNotFit
-	if _, err := later.Reserve("gem", 0.4); !errors.As(err, &fit) {
-		t.Fatalf("Reserve = %v, want a *DoesNotFit", err)
+	var held *HeldByOpen
+	if _, err := later.Reserve("gem", 0.4); !errors.As(err, &fit) || errors.As(err, &held) {
+		t.Fatalf("Reserve = %v, want a *DoesNotFit and not a *HeldByOpen", err)
+	}
+	// The week it was charged in is the one it was found in, and no later one.
+	if got, err := at(later, wed.AddDate(0, 0, 7)).Spent("gem"); err != nil || got != 0 {
+		t.Fatalf("Spent = %d, %v a week later", got, err)
 	}
 }
 
@@ -146,6 +167,24 @@ func TestAReservationFoldsWithTheWeekOnceSettledAndStaysBounded(t *testing.T) {
 	}
 	if got, _ := l.Spent("gem"); got != 50 {
 		t.Fatalf("Spent = %d", got)
+	}
+	// Folding keeps the hours it was opened and settled in, and leaves an open
+	// one alone.
+	if _, err := l.Reserve("gem", 0.000002); err != nil {
+		t.Fatal(err)
+	}
+	r, err := l.Reserve("gem", 0.000003)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.l = at(l, wed.Add(time.Hour))
+	if err := r.Settle(0.000003, true); err != nil {
+		t.Fatal(err)
+	}
+	es := lines(t, l, "gem.jsonl")
+	h := wed.Truncate(time.Hour)
+	if len(es) != 3 || !es[0].Settled.Equal(h) || !es[1].At.Equal(h) || !es[1].Settled.Equal(h.Add(time.Hour)) || !es[2].Open {
+		t.Fatalf("entries = %+v, want the hour's fold, the one settled an hour later, and the open one", es)
 	}
 }
 
