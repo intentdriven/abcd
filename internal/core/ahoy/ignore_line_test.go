@@ -253,6 +253,37 @@ func TestChangingToPrivateKeepsTheIgnoreLineUntilAYes(t *testing.T) {
 	}
 }
 
+// TestACommittedRecordInAPublicRepositoryIsNotHidden: the person answers public
+// where git already tracks a record. Setup writes no /.abcd/ line, asks nothing
+// about one, and finds no drift and no offer afterwards, with no setting beside
+// the visibility to say the record is committed.
+func TestACommittedRecordInAPublicRepositoryIsNotHidden(t *testing.T) {
+	setupHermetic(t)
+	repo := gittest.NewRepo(t)
+	repo.Write(trackedRecord, "# A finding\n")
+	repo.Commit("record")
+	p := &ignorePrompter{terminal: true}
+	if _, err := Install(repo.Root(), InstallOptions{VerifyProvenance: acceptProvenance}, p); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.lineAsked) != 0 {
+		t.Errorf("asked about the line: %q", p.lineAsked)
+	}
+	wantBlock(t, repo, ".abcd/.work.local/", "/memory/")
+	if gitCheckIgnored(t, repo, untrackedRecord) {
+		t.Error("git ignores a new record")
+	}
+	det, err := Detect(repo.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range det.Gaps {
+		if g.ID == "visibility.gitignore_drift" || g.ID == IgnoreLineGapID {
+			t.Errorf("setup reports %s: %s", g.ID, g.Detail)
+		}
+	}
+}
+
 // TestANarrowBlockStaysUnasked: a repository that commits its records, and one
 // whose block is already narrow while git tracks a file below .abcd/, keep the
 // block as it is.

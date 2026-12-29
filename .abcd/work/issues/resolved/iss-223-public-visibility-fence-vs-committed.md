@@ -13,6 +13,10 @@ related_intents: [itd-159]
 deferred_after: "v0.11.1"
 deferral_reason: "ruling owed to the product thinker (renewed by run A 2026-09-29 after the v0.10.0 grant lapsed at the v0.11.0 anchor): In the itd-159 planning interview: is the committed-record declaration a switch value or an exception to the public-visibility fence?"
 remedy: "Waits on the itd-159 planning interview: if a switch value: the visibility table gains a committed-record value that suppresses the /.abcd/ and /memory/ fence; if an exception: a declared marker in the repo's .abcd/ exempts the fence under the public value; either way a test in internal/core/ahoy proves ahoy install on a committed-record repo writes no fence and reports no drift."
+resolution: "Setup in a public repository where git tracks a record below .abcd/ writes the narrower block, with no line for all of .abcd/, and reports no drift for it. Where the block already holds that line, setup asks before replacing it, at a terminal only, naming the files git would stop ignoring; until a yes the line stays and no drift is reported. The answer the person gives is the declaration that the records are committed: there is no further visibility value."
+impact: fix
+resolved_by:
+  commit: "a88f514983"
 ---
 
 the managed .gitignore visibility table has no mode for a public repo that commits its record: on abcd-cli (public, single-repo-curated-release, .abcd/** deliberately in-tree) ahoy install applied the public policy and fenced /.abcd/ and /memory/, contradicting the repo's own boundary that the record is present in every checkout. The visibility table needs a committed-record declaration (config or marker) that suppresses the fence
