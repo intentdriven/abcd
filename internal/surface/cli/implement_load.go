@@ -22,6 +22,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/machineload"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/core/tools"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -185,8 +186,9 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 	var narrowSequence string
 	var preflightState string
 	var timeout time.Duration
+	var gateDir string
 	cmd := &cobra.Command{
-		Use: "load --site preflight|eval-harness | --wait [--narrow] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>]",
+		Use: "load --site preflight|eval-harness | --wait [--narrow] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] | --gate <dir>",
 		Long: "Read the machine's load averages and process table once and warn when a program\n" +
 			"outside the running work has used nearly all the CPU it could get for longer than\n" +
 			"the stray limit, or when the one-minute load average is above the extreme limit.\n" +
@@ -274,6 +276,14 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"each back-off. It gives up after --timeout (" + implement.WaitDefaultTimeout.String() + " by default), exiting 1 and\n" +
 			"naming what it was still waiting on. --json reports what it waited on and for\n" +
 			"how long.\n\n" +
+			"A waiter whose environment names a gate directory (" + runner.GateDirEnv + ") reads\n" +
+			"neither the machine nor the hold, since inside a fence it would see the fence's\n" +
+			"own processes and could write no hold: it asks through the directory and waits\n" +
+			"for the answer, then runs its command. A waiter that cannot write its hold, and\n" +
+			"is named no directory, refuses and opens nothing. --gate <dir> is the other end,\n" +
+			"which abcd itself starts for each request, outside the fence: it judges the gate\n" +
+			"in the asking waiter's place, writes the answer in <dir>, and holds until its\n" +
+			"standard input closes. It takes no other flag and no command.\n\n" +
 			"With --race-gate in place of --wait it waits at the race gate, which `make\n" +
 			"preflight` runs before its race stage. It takes no command after `--`: it gates\n" +
 			"the race stage that follows it, and a race run of your own goes through\n" +
@@ -517,6 +527,12 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("gate") {
+				if wait || race || narrowMark || len(args) > 0 || cmd.Flags().NFlag() > 1 {
+					return &exitError{Code: 2, Msg: "abcd implement load: --gate serves one request and takes no other flag and no command (nothing waited for)"}
+				}
+				return runLoadGate(cmd, gateDir)
+			}
 			if narrowMark && (!wait || race) {
 				return &exitError{Code: 2, Msg: "abcd implement load: " + machineload.NarrowMark + " asks for the narrow gate, so it goes with --wait and no --race-gate (nothing waited for)"}
 			}
@@ -593,8 +609,30 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().DurationVar(&timeout, "timeout", implement.WaitDefaultTimeout, "with --wait or --race-gate, give up after this long and exit 1; at the race gate only time the race queue ahead is not progressing counts, up to "+strconv.Itoa(implement.WaitRaceCeilingFactor)+" times this in all")
 	cmd.Flags().Bool(unprotectedFlag, false, "with --wait and a command, put no write protection of this gate's around it, and say so; a preflight's stages run as the command mint no receipt, while a gate the command starts itself protects and mints by its own flags")
 	cmd.Flags().String(beforeWallFlag, "", "with --wait and a command, first run make on this `target` outside the write protection, in the same place at the gate; the command runs only if it passes")
+	cmd.Flags().StringVar(&gateDir, "gate", "", "serve one request of a fenced command's gate, from the `dir` abcd made for it, holding the gate until standard input closes; abcd starts this itself")
 	cmd.AddCommand(newImplementLoadLimitCommand(asJSON))
 	return cmd
+}
+
+// runLoadGate is `implement load --gate`: the waiter abcd starts outside a
+// fence for one request (implement.ServeGate). It holds until its standard
+// input closes, which abcd's end of it does when the asker's command is over,
+// and with abcd itself.
+func runLoadGate(cmd *cobra.Command, dir string) error {
+	released := make(chan struct{})
+	in := cmd.InOrStdin()
+	go func() {
+		defer close(released)
+		_, _ = io.Copy(io.Discard, in)
+	}()
+	req := implement.WaitRequest{
+		Read: loadReader, ReadArgs: loadArgsReader, Now: loadNow, Sleep: loadSleep, Jitter: loadJitter,
+		Mark: loadMark, ReadHead: loadReadHead,
+	}
+	if err := implement.ServeGate(dir, req, released); err != nil {
+		return &exitError{Code: 1, Msg: "abcd implement load --gate: " + fsutil.RedactHome(err.Error())}
+	}
+	return nil
 }
 
 // runLoadWait is `implement load --wait`: it formats implement.WaitLoad's
@@ -665,8 +703,16 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 	// (iss-2610261837062463). Every line the waiter itself says on standard
 	// error goes through errOut too, so none is written beside a renewal's.
 	errOut := sharedStderr(cmd.ErrOrStderr())
-	stopRenewal := startHoldRenewal(errOut)
+	// A waiter named a gate directory renews nothing: inside a fence it can
+	// reach no remote, and whoever serves the directory renews its own holds.
+	stopRenewal := func() {}
+	if os.Getenv(runner.GateDirEnv) == "" {
+		stopRenewal = startHoldRenewal(errOut)
+	}
 	defer stopRenewal()
+	req.OnAsk = func() {
+		fmt.Fprintf(errOut, "abcd implement load %s: asking the gate outside the fence, and waiting for its answer\n", flag)
+	}
 	// The marker's note is said at the look that could not write it, not when
 	// the wait returns: a preflight can stay queued for hours.
 	req.OnMarkNote = func(note string) { fmt.Fprintf(errOut, "abcd implement load %s: %s\n", flag, note) }
@@ -695,6 +741,9 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 	if narrow && res.Status == implement.WaitOpen {
 		if why := narrowRefused(command); why != "" {
 			stopRenewal()
+			if res.Asked && res.EndMark != nil {
+				res.EndMark()
+			}
 			return fallBackToWhole(errOut, why)
 		}
 	}
@@ -723,7 +772,7 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 		unmark = res.Unmark
 	}
 	stopWatch := func() {}
-	if res.Hold != nil && res.Hold.Form == implement.HoldCommand {
+	if !res.Asked && res.Hold != nil && res.Hold.Form == implement.HoldCommand {
 		stopWatch = startQuietWatch(errOut, *res.Hold, res.HoldGates)
 	}
 	var env []string
@@ -744,7 +793,7 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 	if res.EndMark != nil {
 		res.EndMark()
 	}
-	if res.Hold != nil && res.Hold.Form == implement.HoldCommand {
+	if !res.Asked && res.Hold != nil && res.Hold.Form == implement.HoldCommand {
 		home, _ := abcdhome.MachineHome()
 		if err := implement.ReleaseWaitHold(home, *res.Hold); err != nil {
 			fmt.Fprintf(errOut, "abcd implement load --wait: the hold %s could not be released (%v); it lapses once this process is gone\n",
@@ -1158,7 +1207,11 @@ func timedOutLine(res implement.WaitResult) string {
 	if res.PausedS > 0 {
 		paused = fmt.Sprintf(" (%s of it paused while the race queue ahead progressed)", seconds(res.PausedS).Round(time.Second))
 	}
-	return fmt.Sprintf(loadGateTimedOutMark+" after %s%s: exit 1, nothing ran: %s", waited, paused, waitConditions(res))
+	on := waitConditions(res)
+	if res.Asked && len(res.Still) == 0 {
+		on = "the gate outside the fence did not answer"
+	}
+	return fmt.Sprintf(loadGateTimedOutMark+" after %s%s: exit 1, nothing ran: %s", waited, paused, on)
 }
 
 // gaveUpLine is the closing line of a preflight's wait that gave up its place

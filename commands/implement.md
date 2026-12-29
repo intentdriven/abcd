@@ -2259,6 +2259,7 @@ refuses the read.
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement load --site preflight|eval-harness [--json]
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement load --wait [--narrow] [--unprotected] [--before-the-wall <target>] [--timeout <duration>] [--json] [-- <command>...]
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement load --race-gate [--timeout <duration>] [--json]
+"${CLAUDE_PLUGIN_ROOT}/abcd" implement load --gate <dir>
 ```
 
 `make preflight` runs this first and the eval harness runs it once at its
@@ -2872,6 +2873,33 @@ renewal runs through git and gh, no
 waiter counts another's git or gh child as its command, so gate make or go,
 never git or gh itself.
 
+### A waiter inside a fence
+
+A waiter never judges the machine from inside a fence: it would see the
+fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
+
+- A waiter whose environment names a gate directory (`ABCD_STAGE_GATE`, set
+  by whoever started the fenced command) asks through it. It writes a request
+  holding only the gate (first, race or narrow), its timeout and, for a narrow
+  run, the command's words, which key the narrow budget and are never run;
+  says it is asking; and runs its command once the answer is open. A request
+  that does not parse, names no gate, carries a timeout past 24 hours, or
+  comes while another from the same command waits for its answer is answered
+  as shut, and the waiter exits 1 naming why.
+- A waiter that cannot write its hold and is named no directory refuses,
+  naming the fence, and opens nothing, at each of the three gates.
+- Outside, abcd starts `implement load --gate <dir>` for each request, from its
+  own binary. It judges the gate as the asking waiter, which abcd finds in the
+  process tree of the command it started, never from anything the command
+  wrote. So the asking waiter is the one entry in the queue, seen by every
+  account's waiters as any waiter is; the hold is written in its name and
+  holds while its command runs; and the waiter outside is no waiter in the
+  process table. It releases when the asker says its command has ended, when
+  the asker is gone, or when the fenced command ends.
+
+`--gate` is abcd's to run; a person or an agent has no reason to. It takes no
+other flag and no command.
+
 ### The write protection around a gated command
 
 A repository whose own scripts set `ABCD_PROTECT_RUNS=1` has the gate start its
@@ -3450,7 +3478,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 - `abcd implement leave --session <id> [flags]`
   - An example call is `abcd implement leave --session s-example`.
   - Nothing usually follows: the session has left the run and holds no claim; nothing usually follows.
-- `abcd implement load --site preflight|eval-harness | --wait [--narrow] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] [flags]`
+- `abcd implement load --site preflight|eval-harness | --wait [--narrow] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] | --gate <dir> [flags]`
   - An example call is `abcd implement load --site preflight`.
   - What usually follows:
     - `abcd implement load --wait --narrow --timeout <duration> -- <command>`, to run a test command once there is capacity.

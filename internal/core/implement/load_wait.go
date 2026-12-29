@@ -1,11 +1,13 @@
 package implement
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math/rand/v2"
 	"os"
 	"os/exec"
@@ -472,6 +474,12 @@ type WaitRequest struct {
 	// ReadTree reads a checkout's HEAD and its first path that differs from
 	// HEAD; nil is readPreflightTree, git through the isolated environment.
 	ReadTree func(dir string) (TreeState, error)
+	// HoldDir is the directory a hold names where it is not Dir: the outer
+	// waiter of a gate directory runs outside the checkout it holds for.
+	HoldDir string
+	// OnAsk, when set, is called once when the wait is asked through a gate
+	// directory (runner.GateDirEnv) rather than judged here.
+	OnAsk func()
 }
 
 // TreeState is a checkout's HEAD and the first path git status lists, "" when
@@ -624,10 +632,16 @@ type WaitResult struct {
 	// written, and why; "" when it was, or when this wait writes none. The
 	// wait goes on either way.
 	MarkNote string `json:"mark_note,omitempty"`
-	// EndMark removes the whole run's marker: the command form calls it once
-	// its command has exited, whatever the hold's form (a settle hold's
-	// release is not the command's end). It may be called more than once;
-	// nil when this wait writes no marker.
+	// Asked says the gate was judged outside a fence and asked through a gate
+	// directory: the hold is the outer waiter's, never this one's to watch or
+	// release.
+	Asked bool `json:"asked_outside,omitempty"`
+	// EndMark ends what this wait left in force for its command: it removes
+	// the whole run's marker, or, asked through a gate directory, tells the
+	// outer waiter the command has ended. The command form calls it once its
+	// command has exited, whatever the hold's form (a settle hold's release is
+	// not the command's end). It may be called more than once; nil when this
+	// wait left neither.
 	EndMark func() `json:"-"`
 }
 
@@ -692,6 +706,11 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 		res.Reason = "skipped on a CI runner (" + reason + "): a fresh runner runs no other session's work, so there is nothing to wait for"
 		return res, nil
 	}
+	// A command that was named a gate directory never judges the machine
+	// itself (load_ask.go).
+	if dir := getenv(runner.GateDirEnv); dir != "" {
+		return askGate(req, dir, res, now, sleep)
+	}
 	home := req.Home
 	if home == "" {
 		h, err := abcdhome.MachineHome()
@@ -707,10 +726,16 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 		return res, errors.New("the home directory lies inside a working tree, so the load gate keeps no hold there; run with your own home; nothing was waited for")
 	}
 	root, err := fsutil.EnsureHomeScope(home, abcdhome.Rel(), abcdhome.DirMode)
+	if errors.Is(err, fs.ErrPermission) {
+		return res, holdRefused(err)
+	}
 	if err != nil {
 		return res, fmt.Errorf("nothing was waited for: %w", err)
 	}
 	defer root.Close()
+	if err := holdWritable(root, req.Self.PID); err != nil {
+		return res, holdRefused(err)
+	}
 	// The preflight's whole run records itself from its first reading of the
 	// table until its command ends (wholeRunMark); a wait that does not open
 	// removes it. Another whole-form command writes none and says nothing.
@@ -1461,7 +1486,7 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 			shut = append(shut, WaitOnMemory)
 			return nil
 		}
-		own := WaitHolder{PID: req.Self.PID, Opened: t, Until: t.Add(WaitSettle), Form: HoldSettle, Gate: res.Gate, Dir: req.Dir}
+		own := WaitHolder{PID: req.Self.PID, Opened: t, Until: t.Add(WaitSettle), Form: HoldSettle, Gate: res.Gate, Dir: cmp.Or(req.HoldDir, req.Dir)}
 		if req.Narrow {
 			own.Until, own.Sequence = t.Add(WaitNarrowSettle), req.Sequence
 		}

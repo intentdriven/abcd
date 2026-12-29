@@ -3129,6 +3129,13 @@
           "hidden": false
         },
         {
+          "name": "gate",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "narrow",
           "shorthand": "",
           "type": "bool",
