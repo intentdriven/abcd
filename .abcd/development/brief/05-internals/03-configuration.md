@@ -601,6 +601,26 @@ rather than skipped:
   `runner` namespace it is read from `~/.abcd.noindex/config.json` alone and
   refused in `.abcd/config.json`, and a run's declaration cannot name one
   (`internal/core/runner/config.go`, `internal/core/matrix/localserver.go`).
+- **The fence's settings are the person's alone**
+  (itd-2610161621364075, spc-2610161751056096 step 6). Three keys under
+  `runner.sandbox` say what a fence around a launched agent is to be:
+  - `off`: `true` runs launches without a fence, `false` asks for one. Unset is
+    a third value of its own, read as neither.
+  - `backend`: the program that makes the fence. It is `srt` when unset, and a
+    name abcd does not know is refused, naming the known ones.
+  - `hosts`: a list of hosts added to those a fenced launch may reach, each
+    `host[:port]`, or `*.` before a name of two parts or more. `*`, a bare
+    top-level domain, an address with a scheme and every other shape are
+    refused by the entry's place in the list, its value not repeated, since it
+    could hold a password. The rule is the one the fence's policy applies to
+    the list (`fence.AddedHost`).
+
+  Like the rest of the `runner` namespace they are read from
+  `~/.abcd.noindex/config.json` alone and refused in `.abcd/config.json`, naming
+  the machine's file, and no flag sets them, so neither a repository's files nor
+  a command line turns a fence off. The keys are read and checked, and nothing
+  acts on them: a launch starts the same whatever they say
+  (`internal/core/runner/config_sandbox.go`).
 - **A local pin names a model on this machine down to its weights**
   (iss-2610161734428291, itd-2610161733316518's local cells). On a block whose
   `base_url` is on this machine, `oracle.api.<provider>.pins.<model>` declares
@@ -1998,8 +2018,8 @@ from either layer holds, and the `statusline` table, the machine's file and
 then the repository's working-tree file, `visible: false` from either layer
 hiding an element; the
 provider blocks, `oracle.rp`, `oracle.bundled_context_providers`, the whole
-`runner` namespace (`runner.fallback_host`, every `runner.<name>` and
-`runner.local_servers`),
+`runner` namespace (`runner.fallback_host`, every `runner.<name>`,
+`runner.local_servers` and `runner.sandbox`),
 `interview.list`, `matrix.spend_cap` (a repository's figure refused),
 `matrix.cost_per_copy` (a repository's ignored and named),
 `review.max_reviewers`, `models.classes` and `models.effort` (a repository's skipped with a warning),
