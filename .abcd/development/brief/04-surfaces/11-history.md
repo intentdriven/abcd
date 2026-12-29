@@ -236,6 +236,19 @@ transcript still in the machine-level pending directory. Both create nothing
 and move nothing: on a fresh machine each leaves the home directory as it found
 it.
 
+## A session whose end hook never ran
+
+The end hook is not certain to run, and the start hook is. So each session start
+in a repository with a root commit leaves a marker keyed by session id, naming
+the transcript and the host process, in a machine-level folder of the user-level
+store; a session-end that stages the transcript clears it. A later start stages
+the transcript of every marked session whose host process has ended, through the
+same pending lane the end hook writes, so placement and redaction are unchanged,
+and says in one line how many it saved and how many it could not
+(iss-2608210934566224). It redacts nothing itself. It follows markers only and
+never searches the host's transcript folder, so a lost marker costs one session
+and can import no backlog.
+
 ## Why capture is split across two hooks
 
 The session-end hook entrypoint only **stages** the raw transcript, into a machine-level pending directory rather than beside the records.

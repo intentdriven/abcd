@@ -69,6 +69,25 @@ no-op, one carrying different bytes replaces the staged copy, so each has one
 staged copy and the newer snapshot wins. `staged` shows what has ended but is
 not yet stored, and counts the transcripts still pending; `drain` files the pending ones and finishes the rest without waiting for another session.
 
+A session whose end hook never ran (a killed terminal, a crash, an update
+followed by a quit, a hook the host cancelled) is saved by a later start. Each
+SessionStart in a repository with a commit leaves a marker under
+`~/.abcd.noindex/transcripts/begun/`, holding the session id, the two paths and
+the host process, and no transcript text; a session-end that stages the
+transcript removes it. The next SessionStart in any such repository takes each
+marker whose host process has ended and stages that transcript as the end hook
+would have, so it is filed, redacted and stored like any other, and one line
+says how many were saved and how many could not be. A session whose host is
+still running is left alone, whether it is idle, resumed or another one beside
+this one; so is a transcript that changes while it is read. A session whose
+host process could not be identified gets no marker. A marker goes once its
+transcript is staged, or once nothing can be: the transcript is gone or empty,
+the marker does not parse, or the transcript is over the size cap or not a
+regular file. Any other failure keeps it for the next start. The start begins no
+further save once five seconds have passed since abcd started, and the rest wait.
+Only markers are followed: the host's transcript folder is never searched, so a
+session that left no marker is stored with `history capture`.
+
 How long a staged file lives is bounded on four fronts, because for a while it
 was not bounded at all: the drain ran only from a hook of the repository the
 file belongs to, so a repository nobody opened again kept its raw transcripts

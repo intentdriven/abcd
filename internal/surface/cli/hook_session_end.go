@@ -73,6 +73,12 @@ func runHookSessionEnd(cmd *cobra.Command, _ []string) error {
 		}
 		return warn("staging failed (%v); this session was not captured, and the next session start reports it", err)
 	}
+	// The transcript is staged, so the next start has nothing to recover
+	// (hook_recover.go). One file removed and its lock.
+	if err := history.ClearBegun(in.SessionID); err != nil {
+		diagnosticLine(cmd.ErrOrStderr(), "abcd history: the session's start marker was not cleared (%s); a later start stages the same transcript again and stores nothing twice",
+			fsutil.RedactHome(err.Error()))
+	}
 	staged := hookStageResult{Hook: "session-end", Captured: true, SessionID: res.Staged.SessionID, Bytes: res.Staged.Bytes}
 	switch {
 	case !res.Wrote:
@@ -105,7 +111,7 @@ func placePendingNotices() []string {
 		notices = append(notices, fmt.Sprintf("abcd history: the record of session transcripts missed at session end could not be read (%s).",
 			termsafe.Sanitize(fsutil.RedactHome(err.Error()))))
 	} else if ok {
-		notices = append(notices, fmt.Sprintf("abcd history: %d session transcript(s) could not be staged at session end and are lost; the last was %s (%s).",
+		notices = append(notices, fmt.Sprintf("abcd history: %d session transcript(s) could not be staged at session end; the last was %s (%s).",
 			miss.Count, termsafe.Sanitize(miss.LastWho), termsafe.Sanitize(fsutil.RedactHome(miss.LastReason))))
 	}
 	res, err := history.PlacePending(resolveCwdRepo)
