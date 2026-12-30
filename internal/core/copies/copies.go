@@ -163,6 +163,40 @@ type Inventory struct {
 	ProjectOlder bool `json:"project_older"`
 	// HostRecord is the record read, in tilde form.
 	HostRecord string `json:"host_record,omitempty"`
+	// running is the binary answering, for the title alone (TitleSuffix);
+	// unexported, so no output carries it. Answering keeps meaning the plugin
+	// the host loaded.
+	running running
+}
+
+// running is what the binary answering says of itself: the release it names,
+// or that it is a build from source and, when known, the commit it stands for.
+type running struct {
+	release string
+	source  bool
+	commit  string
+}
+
+// readRunning asks the binary's own version and revision first. A dogfood or
+// source build is compiled without a revision stamp, so where the running file
+// is one of those it counts as built from source, and the commit recorded for
+// that build fills the gap. The zero value says nothing is known of it.
+func readRunning(src Sources) running {
+	if v := Normalize(src.RunningVersion); v != "" {
+		return running{release: v}
+	}
+	commit, built := shortCommit(src.RunningRevision), false
+	for _, b := range []struct{ path, commit string }{
+		{src.DogfoodBuild, src.DogfoodCommit}, {src.SourceBuild, src.SourceCommit},
+	} {
+		if b.path != "" && sameFile(b.path, src.Executable) {
+			built = true
+			if commit == "" {
+				commit = shortCommit(b.commit)
+			}
+		}
+	}
+	return running{source: built || commit != "" || src.RunningVersion != "", commit: commit}
 }
 
 // Sources is what the front door resolved.
@@ -362,6 +396,7 @@ func Read(src Sources) Inventory {
 		}
 	}
 	r := &reader{src: src, dates: dates}
+	inv.running = readRunning(src)
 
 	r.readPlugins(&inv)
 	r.readAnswerRoot(&inv)
@@ -689,11 +724,26 @@ func (inv Inventory) Answering() (Copy, bool) {
 	return Copy{}, false
 }
 
-// Outdated reports whether the copy answering is a release older than another
-// installed copy.
+// Outdated reports whether the release the session title names is older than
+// another installed copy.
 func (inv Inventory) Outdated() bool {
-	c, ok := inv.Answering()
-	return ok && c.Release && c.Version != "" && inv.Newest != "" && older(c.Version, inv.Newest)
+	v, newest := inv.titleRelease(), inv.Newest
+	if newest == "" {
+		newest = inv.Version
+	}
+	return v != "" && newest != "" && older(v, newest)
+}
+
+// titleRelease is the release the session title names: the running binary's,
+// else the answering copy's; "" when neither names one.
+func (inv Inventory) titleRelease() string {
+	if inv.running.release != "" {
+		return inv.running.release
+	}
+	if c, ok := inv.Answering(); ok && c.Release {
+		return c.Version
+	}
+	return ""
 }
 
 // newestCopy is a copy standing at the newest version, preferring a plugin.
@@ -723,28 +773,35 @@ func (inv Inventory) copyOf(k ...Kind) (Copy, bool) {
 // LevelCommand is the one command that levels the copies.
 const LevelCommand = "abcd update"
 
-// TitleSuffix is what the session title carries after the name: the answering
-// copy's version, " (v0.18.1)", with ", outdated" when it is older than another
-// installed copy, or " (dev <commit>)" for a build from source. "" when the
-// answering copy's version was not read.
+// TitleSuffix is what the session title carries after the name, for the abcd
+// that is running: its release, " (v0.18.1)", with ", outdated" when it is
+// older than another installed copy, or " (dev <commit>)" for a build from
+// source. The running binary says which, since a plugin's manifest can name
+// another release than its binary and a build answers beside a plugin root;
+// where nothing is known of it, the copy answering does. "" when no version was
+// read.
 func TitleSuffix(inv Inventory) string {
-	c, ok := inv.Answering()
-	if !ok {
-		return ""
+	if r := inv.running; r.source {
+		return devSuffix(r.commit)
 	}
-	if c.Release && c.Version != "" {
+	if v := inv.titleRelease(); v != "" {
 		if inv.Outdated() {
-			return " (" + c.Version + ", outdated)"
+			return " (" + v + ", outdated)"
 		}
-		return " (" + c.Version + ")"
+		return " (" + v + ")"
 	}
-	if !c.Release {
-		if c.Commit != "" {
-			return " (dev " + c.Commit + ")"
-		}
-		return " (dev)"
+	if c, ok := inv.Answering(); ok && !c.Release {
+		return devSuffix(c.Commit)
 	}
 	return ""
+}
+
+// devSuffix is the title's suffix for a build from source.
+func devSuffix(commit string) string {
+	if commit != "" {
+		return " (dev " + commit + ")"
+	}
+	return " (dev)"
 }
 
 // Summary is the comparison's sentence. It never calls a version current or

@@ -43,7 +43,7 @@ the one command to run next:
          ├─ Planned · serious      232
          │  abcd build <id>
          ├─ Waiting on a ruling     55
-         │  abcd decide "<ruling>"
+         │  abcd decide "<ruling>" --no-rule-text
          ├─ Needs a decision        24
          │  abcd decide --adr "<title>"
          └─ Not ready yet            6
@@ -60,11 +60,15 @@ table under "The rule" below), and `--show <kind>` lists the issues of one:
 | `notes` | Notes and ideas | `category` | `abcd capture promote <id>` |
 | `planned` | Planned | `promoted` | `abcd build <id>` |
 | `serious` | Serious | `severity`, `security` | `abcd capture resolve <id>` after a fix by hand; under `facilitator.mode` auto, `abcd build <id>`, so it shares the planned row as "Planned · serious" |
-| `ruling` | Waiting on a ruling | `waits-on-ruling` | `abcd decide "<ruling>"` |
+| `ruling` | Waiting on a ruling | `waits-on-ruling` | `abcd decide "<ruling>" --no-rule-text` |
 | `decision` | Needs a decision | `decision-needed` | `abcd decide --adr "<title>"` |
 | `not-ready` | Not ready yet | `blocked`, `remedy` | `abcd capture remedy <id>` |
 | `deferred` | Deferred | `deferred` | none: the deferral lapses at the next release |
 | `unreadable` | Unreadable | `unreadable`, `not-open` | `abcd lint` |
+
+Where the repository arms `ruling_texts`, a ruling that changes who approves or
+does an act takes `--rule-text <path>` for each such text in place of
+`--no-rule-text`, with `--rule-issue <iss-N>` for one it leaves as it was.
 
 Kinds that share a command share a row; a row counting nothing is left out, and
 with nothing to fix the Run line names the largest row's command. The
@@ -182,7 +186,8 @@ where the output is, or that none was kept where the drive has no log. It is han
 failure it is when make itself ran and failed (exit status 2) twice in a row on one head with
 the disk short, the second run having started with a further 4 GiB free above the floor; and
 from the fourth ending in a row with the disk short on one head, whatever its status. A
-preflight that ends with room starts both counts again. A gate inside make that gave up is
+preflight that ends with room starts both counts again. A gate inside make that timed out
+or gave up waiting, closing with a `LOAD GATE TIMED OUT` or `LOAD GATE: GAVE UP` line, is
 waited on at the floor, and is not taken for make's own failure.
 
 Change `load.preflights` only when no drive runs: a drive holds the load settings it started
@@ -191,10 +196,11 @@ change the setting.
 
 Among its limits: a refusal by the load gate followed by a reading at or above the floor is
 still read as the preflight's own failure (iss-2612100008146974). A gate inside make that
-refuses for the disk ends make with exit status 2, so a second in a row opens a fix round for
-code with no fault. An agent started just above the floor can still have its receipt refused,
-and three in a row hand the lane back. The drain's judge is an agent, and the drive does not
-look at the disk before it.
+refuses for the disk prints neither of those lines and ends make with exit status 2,
+so a second in a row opens a fix round for code with no fault. An agent started just
+above the floor can still have its receipt refused, and three in a row hand the lane
+back. The drain's judge is an agent, and the drive does not look at the disk before
+it.
 
 It runs on a subscription alone, on one separate login: a directory under
 `~/.abcd.noindex/profiles/` that `abcd start` makes (`/abcd:start`), or the person by
@@ -1346,7 +1352,8 @@ on, and for a `promoted` one, which intent it goes through; a person's own
 While the technical facilitator is not on auto, a hand-back is a person's
 decision: do not act on the list. Under `facilitator.mode` auto it is the
 technical facilitator's, and an agent takes it: answer a `decision-needed`
-question with `abcd decide "<text>"`, its grounds and how to reverse it, then
+question with `abcd decide "<text>" --no-rule-text` (`--rule-text <path>` in
+place of that flag for a text it changes on who approves or does an act), its grounds and how to reverse it, then
 take the `decision_needed:` field out of the issue; give a `waits-on-ruling`
 issue its ruling the same way and rewrite the remedy with `abcd capture remedy`.
 The rule's own floors, the `security`, `severity` and `category` hand-backs, are
@@ -1793,7 +1800,14 @@ what it did in `next`:
   a person to re-arm it. One the forge refused to queue whose
   auto-merge the step toggled, and whose new arming the forge then refused,
   is read as `dropped` too, `next` saying the loop left it disarmed and
-  naming the `gh pr merge` command that arms it again. One that merged
+  naming the `gh pr merge` command that arms it again. So is one the step
+  took out of the queue to queue again, its entry stuck `UNMERGEABLE`
+  (`commands/implement.md`), where the forge then refused both to queue and
+  to arm it. Once three tries are counted, the step at a stuck entry still in the
+  queue is refused, saying what to do, and records no hand-back,
+  and where the network dropped while the loop was taking one out or
+  putting it back, the pull request may be queued or armed. Either way the lane
+  reads as waiting and stays renewed, `next` saying what to do. One that merged
   after the move fetched the default branch is finished by that step and
   named among the finished lanes. One merged by
   a squash or rebase, its head not on the default branch, is named and no

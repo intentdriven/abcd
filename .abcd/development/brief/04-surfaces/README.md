@@ -31,7 +31,7 @@ it does not order the table.
 | 2 | `/abcd:disembark` | shipped | Carry the reasoning out of a project into a portable lifeboat, without writing to the project | [`02-disembark.md`](02-disembark.md) |
 | 10 | `/abcd:docs` | shipped | Find documentation that has gone stale, and maintain the citation baseline | [`10-docs.md`](10-docs.md) |
 | 35 | `/abcd:drain` | shipped | Work the open ledger unattended: preview with `--dry-run` which open issues a machine may fix alone and in what order, then run it one lane at a time, routing every hand-back by its kind | [`35-drain.md`](35-drain.md) |
-| 37 | `/abcd:embargo` | shipped | Keep a privately reported security advisory off the public ledger until its fix ships, then close or publish it on your approval of exactly what it shows | [`37-embargo.md`](37-embargo.md) |
+| 37 | `/abcd:embargo` | shipped | Keep a privately reported security advisory off the public ledger until its fix ships, then close or publish it on an approval of exactly what it shows: yours, or the session's own where auto grants the act | [`37-embargo.md`](37-embargo.md) |
 | 3 | `/abcd:embark` | shipped | Unpack a lifeboat's records into another repository, refusing the whole write on any conflict | [`03-embark.md`](03-embark.md) |
 | 45 | `/abcd:experiment` | shipped | Read back what a comparison of models on this repository's own work found, and keep the start of one to the person | [`45-experiment.md`](45-experiment.md) |
 | 41 | `/abcd:explain` | shipped | Ask the running binary how to call one of its commands, or what shape an input must take at the schema version it reads, instead of trusting a page that may be older | [`41-explain.md`](41-explain.md) |

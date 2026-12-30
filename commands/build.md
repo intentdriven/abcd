@@ -1146,7 +1146,9 @@ A lane's stages run in order:
    stage naming the hand-back and each held lane. Tell the user the intent is
    handed back to them with those findings, and ask, for each held lane,
    whether it lands as it is (`implement step --release <lane-id>`) or is
-   discarded (`implement step --discard <lane-id>`); do not start another fix
+   discarded (`implement step --discard <lane-id>`) (a question to the
+   technical facilitator on auto carries the line `Only you: other-reserved,
+   commands/build.md asks you about each lane`); do not start another fix
    round. The handed-back lane keeps its worktree and branch until the person
    ends it the same way, once no lane is at work: `--discard <lane-id>` saves
    its commits to a bundle in the run's directory first. The run stays

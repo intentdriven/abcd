@@ -27,7 +27,8 @@ moves a person between the two views. With auto on for the facilitator, their
 view keeps back everything that is not a person's to do, leaving the return of
 the role and the acts a command page reserves to the person. Someone who wants
 to see abcd at work can turn on a detail mode in their own settings, which no
-repository's settings can turn on for them. It brings back all that the view
+repository's settings can turn on for them; the mode and its setting are still to
+be built. It brings back all that the view
 holds, later additions included. It lets a person see more, as far as their
 device is allowed, and gives no one a new right to act.
 

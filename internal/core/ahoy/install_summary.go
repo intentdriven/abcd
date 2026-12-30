@@ -106,7 +106,7 @@ var writeKindHelp = map[writeKind]SummaryItem{
 	writeDecisionsFolder: {
 		What:   "Started .abcd/work/decisions/, the folder for the decisions made in this repository, with a README saying what it holds.",
 		Why:    "Each decision is a file of its own there, committed, so it survives a fresh clone, the next session can find it, and two branches that each record one merge without a conflict.",
-		Action: "Commit it. Record a decision with abcd decide \"<text>\", and list them with abcd decide.",
+		Action: "Commit it. Record a decision with abcd decide \"<text>\" --no-rule-text, and list them with abcd decide.",
 	},
 	writeNameGuard: {
 		What:   "Added a check that runs before every commit and merge and stops one that contains a name you have banned.",

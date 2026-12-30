@@ -17,3 +17,7 @@ The shell guard refuses commands whose text is harmless, such as a quoted here-d
 ## Figures 2026-12-23, fourth round
 
 Reported again on 23 December: a here-document whose text holds a backtick is refused also when it only appends to a note, and each case costs one more round.
+
+## Note, 25 December 2026, twenty-fourth round
+
+A reviewing agent has no editor tool, so the way out the refusal points to is closed to it: a return file written from the shell that holds backticks is refused, and both readers of one branch lost time to that. Two builders counted seven refusals between them in three hours for edit scripts fed to Python through a here-document.

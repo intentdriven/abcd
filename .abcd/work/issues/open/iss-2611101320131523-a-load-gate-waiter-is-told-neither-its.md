@@ -21,3 +21,7 @@ On 23 December a waiting run was stopped and queued again after each of four cha
 ## Note, 25 December 2026
 
 The waiting line should say what stands ahead, not only the position: for each run ahead, the branch, the stage it is on and the parts left, by name for runs of the reader's own account and by count for others. On 25 December 2026 three sessions reported that the line does not say whose run is ahead or what remains of it. One found that out by tracing processes and their folders, and its estimate of its start was wrong twice (reported). Test, failing first: a waiter behind one run of its own account and one of another reads the first by branch, stage and parts left, and the second only as a count.
+
+## Note, 25 December 2026, twenty-fourth round
+
+The load limit was the cause a second account supposed when, for hours on end, runs got through the narrow gate only singly. With the whole machine shared among two places for full runs, two full runs leave one place for small runs once the load nears the core count, and the waiting line prints that lowered figure as the limit without saying why it is lower (read in internal/core/implement/load_narrow.go and internal/surface/cli/implement_load.go). The same report held that a full run which only waits for the race stage still counts. By the code it does not where the person admits more than one full run; it does where they admit one. The lines also list every process ahead by number: one builder's two logs held 92 such lines, and a count would have been enough (measured).

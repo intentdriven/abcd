@@ -16,6 +16,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/machineload"
+	"github.com/intentdriven/abcd/internal/core/writewall"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
@@ -337,8 +338,11 @@ func TestEnv(env []string, goBin string) ([]string, error) {
 			continue
 		}
 		// The variable has done its work: a test is to see the same environment
-		// wherever it runs.
-		if !strings.HasPrefix(kv, TestHomeEnv+"=") {
+		// wherever it runs. The write protection's two variables are the gate's
+		// and the proof's alone, too.
+		switch name, _, _ := strings.Cut(kv, "="); name {
+		case TestHomeEnv, writewall.ProtectEnv, writewall.SkippedEnv:
+		default:
 			out = append(out, kv)
 		}
 	}

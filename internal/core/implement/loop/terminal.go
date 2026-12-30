@@ -3177,8 +3177,9 @@ func (t *terminal) sayFinished(finished []DrainFinished) {
 }
 
 // sayParked says two notes of a move's parked lanes, and no other: the line of
-// an act the watch made on a lane (an arming made again, a queuing, a toggle),
-// and the report of a lane read dropped, which names the failed check and the
+// an act the watch made on a lane (an arming made again, a queuing, a toggle)
+// or its report of one needing a person that is, or may still be, in the queue
+// (Refusal.sayWaiting), and the report of a lane read dropped, which names the failed check and the
 // commands that re-run it and arm it again. Each is said once while it stands,
 // kept per run as a finished lane's is. A parked lane's ordinary reading
 // (waiting, conflicting, syncing, unread) is the listing's and not an event:

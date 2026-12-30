@@ -33,7 +33,8 @@ the preview and the cut report and never refuse on.
 ## When to use
 
 Use "release" for a published, version-tagged snapshot cut from the repo, and for
-the act of publishing one via `launch ship`.
+the act of publishing one, which starts with `launch ship` and is finished after
+the merge, outside that verb.
 
 ## When NOT to use
 

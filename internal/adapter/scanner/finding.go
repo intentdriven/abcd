@@ -102,6 +102,11 @@ type Finding struct {
 	// write path verifies by its bytes (UnsealedAugmented) rather than by the
 	// native re-scan.
 	augmented bool
+
+	// lengthened marks a private-key finding carried past the pattern's own
+	// match to an END marker that match does not reach (pem.go). The lines
+	// below its line are still read as under the match alone.
+	lengthened bool
 }
 
 // MarshalJSON redacts the raw secret material before a Finding reaches any

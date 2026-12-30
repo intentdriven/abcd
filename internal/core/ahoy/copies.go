@@ -29,18 +29,65 @@ func Copies(cwd string) copies.Inventory { return CopiesContext(context.Backgrou
 // lists it), and only where the person keeps a dogfood list; binding it is
 // that package's change.
 func CopiesContext(ctx context.Context, cwd string) copies.Inventory {
-	return copies.Read(copySources(ctx, cwd))
+	src := copySources(ctx, cwd)
+	setPlannedDogfood(&src, absFolder(cwd))
+	return copies.Read(src)
+}
+
+// TitleCopiesContext is CopiesContext for the session title, which needs the
+// build that is running rather than the build a hook standing in cwd should
+// run. It names a dogfood build only where the running binary is one, as told
+// by where in the store that binary sits (dogfood.BuildOf), so it reads no
+// dogfood list and makes none of dogfood.Resolve's git calls.
+func TitleCopiesContext(ctx context.Context, cwd string) copies.Inventory {
+	src := copySources(ctx, cwd)
+	setRunningDogfood(&src)
+	return copies.Read(src)
+}
+
+// absFolder is cwd as an absolute path, or cwd as given where none can be
+// worked out.
+func absFolder(cwd string) string {
+	abs, err := filepath.Abs(cwd)
+	if err != nil {
+		return cwd
+	}
+	return abs
+}
+
+// setPlannedDogfood sets the dogfood build the person's list gives a hook
+// standing in cwd.
+func setPlannedDogfood(src *copies.Sources, cwd string) {
+	home, refused := homeScope()
+	if refused != "" {
+		return
+	}
+	if plan := dogfood.Resolve(home, cwd); plan.Binary != "" {
+		src.DogfoodBuild = plan.Binary
+		if plan.Checkout != nil {
+			src.DogfoodCommit = plan.Checkout.Commit
+		}
+	}
+}
+
+// setRunningDogfood sets the dogfood build the running binary is, when it is one.
+func setRunningDogfood(src *copies.Sources) {
+	home, refused := homeScope()
+	if refused != "" {
+		return
+	}
+	if _, commit, ok := dogfood.BuildOf(home, src.Executable); ok {
+		src.DogfoodBuild, src.DogfoodCommit = src.Executable, commit
+	}
 }
 
 // copySources resolves where each copy lives: the host's configuration
 // folder, the project folders, the plugin root a hook was handed, the running
-// binary, the first abcd on PATH, the source checkout's own build, the
-// dogfood build, and the download records that date a binary.
+// binary, the first abcd on PATH, the source checkout's own build and the
+// download records that date a binary. The dogfood build is its caller's to
+// set (setPlannedDogfood, setRunningDogfood).
 func copySources(ctx context.Context, cwd string) copies.Sources {
-	abs, err := filepath.Abs(cwd)
-	if err != nil {
-		abs = cwd
-	}
+	abs := absFolder(cwd)
 	cur := currentVintage()
 	src := copies.Sources{
 		ConfigDir:       hostConfigDir(),
@@ -97,13 +144,7 @@ func copySources(ctx context.Context, cwd string) copies.Sources {
 		}
 		break
 	}
-	if home, refused := homeScope(); refused == "" {
-		if plan := dogfood.Resolve(home, abs); plan.Binary != "" {
-			src.DogfoodBuild = plan.Binary
-			if plan.Checkout != nil {
-				src.DogfoodCommit = plan.Checkout.Commit
-			}
-		}
+	if _, refused := homeScope(); refused == "" {
 		if p := userCacheAttestationPath(); p != "" {
 			if _, ok := readCacheAttestation(); ok {
 				src.DownloadRecords = append(src.DownloadRecords, p)
@@ -235,4 +276,13 @@ func SetHostHelpForTest(h copies.HostHelp) (restore func()) {
 	prev := readHostHelp
 	readHostHelp = func(string) copies.HostHelp { return h }
 	return func() { readHostHelp = prev }
+}
+
+// SetExecutableForTest makes path the running binary the copies are read from,
+// and returns the restore: a test that stands a build in for the one answering
+// a hook. Production never calls it.
+func SetExecutableForTest(path string) (restore func()) {
+	prev := osExecutable
+	osExecutable = func() (string, error) { return path, nil }
+	return func() { osExecutable = prev }
 }

@@ -37,7 +37,11 @@ each read from the machine layer alone, a repository's key named as ignored
 (`internal/core/implement/load_memory.go`), the Go build cache's
 `load.go_cache_limit_gib`, read from the machine layer alone, 1 to 1048576 and 100
 by default, never from a repository, with no environment variable
-(`internal/core/ahoy/worktree/cachetrim.go`), the quiet window of `ahoy worktree
+(`internal/core/ahoy/worktree/cachetrim.go`), `protect.off`, read from the
+machine layer under the account's own home alone, false by default, which
+switches off the load gate's write protection on the person's computer
+(`internal/core/writewall`; see [`27-implement.md`](../04-surfaces/27-implement.md)),
+the quiet window of `ahoy worktree
 prune`, `worktrees.quiet_days` (how many days without activity make an
 unmerged worktree with no open pull request quiet: 1 to 36500 and 14 by
 default; `internal/core/ahoy/worktree/quiet.go`), the record slug cap
@@ -415,12 +419,6 @@ rather than skipped:
         "models": ["typesafe/jev-1.13"], // the allowlist: the only models it may serve
         "stream_usage": false,           // optional, default true: false stops asking for
                                          //   usage in the stream, for a server that refuses it
-        "weekly_limit_usd": 2.5,         // optional: the most it may spend in a week (UTC, Monday
-                                         //   00:00), a positive amount in US dollars; machine layer
-                                         //   only, set by `abcd ahoy connect`. Default 1 for a
-                                         //   Vertex block alone; any other metered block with none
-                                         //   is to be refused until one is set (adr-2611011231015519);
-                                         //   kept now, and no launch is refused on it yet
         "pins": {                        // optional, OpenRouter's base URL only: one per listed model
           "typesafe/jev-1.13": {
             "order": ["deepinfra"],      // exactly one provider
@@ -453,16 +451,38 @@ rather than skipped:
     "roles": { "scribe": "openrouter/typesafe/jev-1.13" },            // an agent in the roster; a keyed
     "judgements": { "duplicate-match": "shadow:openrouter/typesafe/jev-1.13" } // provider's routes: machine only;
                                          //   host | shadow:<provider>/<model> | <provider>/<model>
+  },
+  "spending": {                          // MACHINE LAYER ONLY, by provider block name; each figure
+    "openrouter": {                      //   optional, a positive amount in US dollars
+      "daily_limit_usd": 1,              // the most it may spend in a UTC day
+      "weekly_limit_usd": 2.5,           // in a UTC week from Monday; no default for any block
+      "monthly_limit_usd": 8,            // in a UTC month
+      "run_limit_usd": 1                 // the most one run may spend
+    }
   }
 }
 ```
+
+- **What a provider may spend stands outside its block.** A provider block admits
+  only the members abcd knows, so a figure inside it would make an abcd that does
+  not know the figure refuse every provider on the machine; a top-level block it
+  does not know it passes over. The adapter reads `spending` with `oracle.api`,
+  from the machine's file alone, and a repository's configuration that carries
+  the block refuses the read. A `weekly_limit_usd` that stands in a provider block
+  is read too: the lower of the two applies, and every write of the weekly figure
+  takes it out in the same locked write. A figure that is no positive amount, or an
+  entry with a member abcd does not know, is named as unusable in its place and
+  fails nothing else; such an entry is written to by nothing, and what the person
+  takes out by hand is named. `abcd ahoy connect` writes the figures, and sets a
+  new provider up over an entry of its name only once the person has seen it and
+  agreed. They are kept and no call is held to one yet.
 
 - **A provider block sits on the machine alone.** It names the address a key is
   sent to, so a repository's `.abcd/config.json` declaring `oracle.api` is
   refused: a checkout must never be able to aim the person's key at a server of
   its choosing. `abcd ahoy connect` writes the block once its verification
   succeeds (asked at most twice, below). It also writes the uses' routes and the
-  weekly limit, and is the one command that writes `~/.abcd.noindex/config.json`.
+  limits, and is the one command that writes `~/.abcd.noindex/config.json`.
 - **A block names its API kind** (adr-2612081302311943). With no `api` member a
   block is `openai`, the chat-completions kind above, and reads exactly as
   before; `"api": "openai"` is the same block. `"api": "vertex"` is Gemini on
@@ -491,7 +511,7 @@ rather than skipped:
   form, since the dialler maps any other form before it connects) and ends in
   at most one dot, so the read judges the host the call reaches.
   A model id is one path segment: letters, digits, `.`, `_` and `-`, at most
-  128. A vertex block reads `api`, `base_url`, `key`, `models` and `weekly_limit_usd` alone, and
+  128. A vertex block reads `api`, `base_url`, `key`, `models` and a `weekly_limit_usd` that stands there, and
   refuses each OpenAI-compatible member, naming it and why: `pins` (OpenRouter
   routing and local pins are chat-completions only), `read_generation`
   (OpenRouter's generation record), `stream_usage` (Vertex reports usage in
@@ -1623,7 +1643,17 @@ the clock or the network. What reruns on every check is what is declared or foun
 The hosted run is the backstop: every hosted test step, the eval lanes' included,
 passes `-count=1`. The unit and race tests run on every merge-queue entry, on the
 result that lands, and in each release cut's gates; a pull request runs the eval
-lanes and no unit or race test. A working tree that differs from HEAD runs in the worktree reusing
+lanes and no unit or race test. The two Linux jobs that run the race tests on an
+entry then hold each package's time to a committed reference,
+`.github/race-times.txt`: a package both more than three times and more than 300
+seconds slower than its line, once the runner's speed is divided out, or on one
+side alone, fails the job, and so the entry. The reference follows no run, so a
+change that means to slow a package raises its line in its own diff, with its
+reason. A person or a session does not re-arm an entry that leaves the queue on
+such a finding, or over a reference or log the comparison cannot read: it is
+repaired. The build loop and drain still arm it again, at most three times at
+one head, as itd-2611141610201875 says (dcn-2612281846047411). A working tree
+that differs from HEAD runs in the worktree reusing
 nothing, since its edits are what to test, and so does a directory refused or a list
 unread. `make preflight PREFLIGHT_FRESH=1` reuses nothing, for a person who wants that:
 the full rule whatever the change, a records-only one included, with `tests cut` on
@@ -1802,13 +1832,21 @@ worktree keeps its own, and it is **never committed**:
 
 ```
 .abcd/.work.local/
-  checklist.json             the list, written only by the checklist verbs
+  checklist.live.json        the list, written only by the checklist verbs
   checklist.last-good.json   the same checked bytes, kept as the fallback
+  checklist.json/            a folder that keeps an earlier abcd off the list
   checklist.lock             held across each read-change-write cycle
+  checklist.dropped-heads.json
+                             the tip each dropped item's branch had at the drop,
+                             or when it was added to the dropped item
   checklist.events.jsonl     one line per compaction, appended by the hook
+  checklist.untold.json      the files kept beside the list that nobody has
+                             been told of yet
+  checklist.taken-*.json     what a move took from checklist.json, while the
+                             list does not hold all of it
 ```
 
-`checklist.json` is one JSON document under the schema `abcd/checklist/v1`:
+`checklist.live.json` is one JSON document under the schema `abcd/checklist/v1`:
 `schema`, `updated_at` (RFC 3339), `updated_by` (the last writer's session id,
 or the name the away record gives it where the host exports none) and `items`. An item carries `id` (a short slug, stable once minted), `title` (one
 line of at most 200 characters), `state` (`working`, `waiting`, `done` or
@@ -1822,13 +1860,24 @@ document or a field the schema does not name refuses the file. Each line of
 `schema`, `at`, `event` (`compact`) and `trigger` (`manual`, `auto` or
 `other`).
 
-Three properties are load-bearing:
+Five properties are load-bearing:
 
+- **Earlier releases are kept off the list.** A release from before the move
+  saves twice, onto `checklist.json` and then, if that worked, onto the last
+  good copy, each time by renaming a new file into place. It did so even after
+  failing to make sense of the list already there (iss-2612241040232726). So
+  the list is now `checklist.live.json`, and a directory sits at
+  `checklist.json`. The operating system will not rename a file onto a
+  directory: such a release errors at its first step, leaves the copy alone,
+  and can still show what the copy holds
+  ([the old name](../04-surfaces/40-checklist.md#the-old-name)).
 - **The reader is the enforcement.** A file written past the verbs reaches the
   reader unchecked, so the reader takes only a file a checked write in this
-  working copy could have made, validates and scans it, and falls back to the
-  last good copy judged the same way, then to nothing; it never writes, so a
-  read never promotes a file to last good.
+  working copy could have made, validates and scans it, and answers every entry
+  the files that pass hold, the last good copy ranking last, then nothing; it
+  writes none of these files, so a read never promotes a file to last good,
+  though to ask the volume about two spellings of a name it may make a file in
+  the local tier and remove it.
 - **Every write is checked whole and lands atomically.** A write validates and
   scans every field before any byte reaches the disk, writes the file 0600
   through an atomic replace, and writes the same bytes as the last good copy; a
@@ -1888,6 +1937,22 @@ Three properties are load-bearing:
   is caught only by review of its diff. While the file lists any call, some
   hook git calls still run with no deadline.
 
+`checklist.dropped-heads.json` is one JSON document under the schema
+`abcd/checklist-dropped-heads/v1`: `schema` and `items`, which maps a dropped
+item's `id` to its branch names, each to the full object name of one commit:
+where the branch pointed at the drop, or, for a branch that joined a dropped
+item afterwards, at the moment it joined. A write keeps the entries it finds,
+save in the two cases below, so one can outlast the item's time as dropped, and
+it is heeded only where its item has the state dropped and lists the entry's
+branch. The two cases: a commit read under a new spelling of the branch takes
+the old entry's place, and an id that a join of list files gives to another
+piece of work loses the entries recorded under it, after the file is copied
+beside. It is decoded, validated
+and scanned as the list is. It is a file of its own because a release that
+does not know a key refuses the whole list (iss-2612241552008275); a list that
+still holds `dropped_heads` in an item is read, and the next write, or the
+session start that moves the list, takes them here.
+
 ## The two `.abcd/` scopes
 
 abcd keeps **one namespace pattern instantiated at two scopes**, under two names:
@@ -1898,16 +1963,21 @@ that is genuinely machine-wide. `/abcd:ahoy` classifies the folder it runs in an
 acts on the scope that applies.
 
 **User scope, `~/.abcd.noindex/`** — one per machine, machine-local shared state only: the
-history registry, the transcript corpus, the voyage operations namespace, the
-lab store, the worktree store (`ahoy worktree add`, `list` and `prune`, and the
-build loop's lanes) and its notes archive (`notes/<root-sha>/`, which `ahoy
+history registry in `history/`, the transcript corpus in
+`transcripts/<root-sha>/`, the voyage operations namespace in
+`voyage/<root-sha>/`, the lab store in `lab/<root-sha>/<lab-id>/`, the worktree
+store in `worktrees/<root-sha>/<name>/` (`ahoy worktree add`, `list` and `prune`,
+and the build loop's lanes) and its notes archive (`notes/<root-sha>/`, which `ahoy
 worktree prune` writes before it removes a worktree, and into which `abcd sweep
---apply` saves a dirty worktree's salvage), the run state an autonomous run's sessions share
-([`../04-surfaces/27-implement.md`](../04-surfaces/27-implement.md)), the inbox of reports managed repositories file back to abcd
+--apply` saves a dirty worktree's salvage), the run state an autonomous run's
+sessions share in `runs/<root-sha>/`
+([`../04-surfaces/27-implement.md`](../04-surfaces/27-implement.md)), the inbox
+of reports managed repositories file back to abcd in `inbox/`
 ([`../04-surfaces/29-report.md`](../04-surfaces/29-report.md)), the setup
 answers that change the machine in `interviews/` (one record per install run
-that asked them), the copies of the harness's settings file in `backups/`
-(taken before the status line changes it, the newest 10 kept), the machine layer of the layered configuration in `config.json`
+that asked them), the copies of the harness's settings file and of the shell
+startup file in `backups/` (taken before abcd changes either, the newest 10 of
+each kept), the machine layer of the layered configuration in `config.json`
 (its readers are every key read through the layered reader,
 `internal/core/layered`: the provider adapter's `oracle` keys, the reviewer
 route's `oracle.review`, the filing-time match's `match`, the
@@ -1957,9 +2027,14 @@ machine figure lowers the reservation cap, which is the repository's
 `reservation.max_live` at origin's default branch, else ten, and one stderr
 line from `abcd reserve` and `abcd peers` says why; the load gate refuses such
 a home outright, before it creates anything under it, since a hold kept there
-would queue apart from the machine's. Its only
-writer is `ahoy connect` (the provider block, its uses' routes and its weekly
-limit), and every other config read
+would queue apart from the machine's. `protect.off` is honoured from the machine
+layer too, but under the home the account database names and never under `HOME`
+(`writewall.AccountHome`), so a drive's stage home and a `HOME` pointed elsewhere
+neither hide the person's setting nor stand in for it; a file it cannot read, a
+key under `protect` that nothing reads or a value that is not true or false
+leaves the protection on, with a note. The only
+writer of `config.json` is `ahoy connect` (the provider block, its uses' routes
+and its limits), and every other config read
 resolves the repo-scope `.abcd/config.json` alone), the machine layer of the
 model-tier routing table in `oracle-routing.json` (read beneath the
 repository's `.abcd/config/oracle-routing.json`, and written owner-only on the
@@ -2018,6 +2093,7 @@ holds in `load-wait.json`, `load-wait-race.json` and `load-wait-narrow.json` (ta
 `load-wait-narrow-carry.json`, its memory admission in `load-memory-admit.json`
 (under `load-memory-admit.lock`), when the Go build cache's trim last ran and
 what it answered in `go-cache-trim.json` (under `go-cache-trim.lock`), the
+empty directory a lane's detached trim runs from in `go-cache-trim.d/`, the
 markers of the preflights' test stages queued or running in `whole-runs/`, the
 check directory those stages run from in `tests/<root-sha>/` ([the check
 directory](#the-check-directory)), each landing's kept receipt in
@@ -2033,7 +2109,7 @@ launched copies' briefs and receipts in `matrix-handoff/<root-sha>/`, the
 checkouts a driver has worked in, listed in `run-checkouts`, a drive's stop on a run whose
 state changed or could not be read in `drive-stops/`, the drain's hand-back
 notes in `handbacks/<root-sha>/`, the spot-check's high-water mark in
-`spotcheck/<root-sha>/`, the status line's kept reading of `facilitator.mode`
+`spotcheck/<root-sha>/<origin>/`, the status line's kept reading of `facilitator.mode`
 in `facilitator-mode/`, the fact sheets of how each change was reviewed in
 `review-sheets/<root-sha>/<sheet>/` (one folder a sheet, one file a round,
 disposition set or event, kept 180 days from a sheet's last write, never
@@ -2043,11 +2119,18 @@ the copies of abcd an open session's hooks run in `session-bin/`, the copies of 
 the folder this account shares with another in `shared-folder.json`, the context
 fill the status line leaves in `fill/`, the record of the line install added to a shell startup
 file in `shell-path.json`, the installed-tools record in `tools.json`, the
-tool registrations in `needs.json`, and the
+tool registrations in `needs.json`, the
 person's commit identity in `identity/<root-sha>.json` for one repository and
-`identity.json` everywhere else. It also holds the owned PATH entry and the
-caller-controlled declarations: the trusted configuration roots, the
-checkouts whose transcripts are pulled in, the checkouts whose content filters
+`identity.json` everywhere else, the copies of abcd a drive runs from in
+`run/drive-bin/` and one record a running drive in `run/drives/`, the ledger of
+what each provider account has spent in `spend/`, a release a gate downloads
+where the computer lacks the pinned one in `gate-tools/<tool>/<version>/`, the
+folders of fenced launches in `fence/` (no command makes such a launch yet), and
+the receipts of dry runs of verbs that act on no checkout in `dry-runs/`. It
+also holds the owned PATH entry (`path-entry`) and the
+caller-controlled declarations: the trusted configuration roots
+(`trusted-roots`), the checkouts whose transcripts are pulled in
+(`local-transcript-roots`), the checkouts whose content filters
 are switched back on (`filter-roots`), the checkouts whose hooks run a build of
 the reviewed default branch (`dogfood-roots`), and the holder ids of the
 person's other machines and accounts (`holder-ids`).
@@ -2415,7 +2498,7 @@ session. It writes to two streams:
 
 | Stream | What it carries | Who reads it |
 |---|---|---|
-| **stdout** | the rendered block of the domains new this turn, followed by a `## MEMORY` block of the memory notes the prompt recalls that this session has not yet been given (from `.abcd/memory.json` and `~/.abcd.noindex/memory.json`, within what the rules leave of the turn's injection budget), then the status block and, while the away mode holds, the away block. A prompt that matches no domain and recalls no note, or matches only domains and notes already injected unchanged this session, with no status and no away block to show, writes zero bytes. The exceptions are the prompt that owes the session its name (itd-2610111707085098, usually its first) and a prompt carrying the away line: stdout is then one JSON object, `{"systemMessage":<the away line>,"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":<the block>,"sessionTitle":<the name>}}`, with `systemMessage` only for an away line and `sessionTitle` only when a title is owed, which the host reads as the same context plus the line and the title, the status block included | the host, which adds it to the model's context |
+| **stdout** | the rendered block of the domains new this turn, followed by a `## MEMORY` block of the memory notes the prompt recalls that this session has not yet been given (from `.abcd/memory.json` and `~/.abcd.noindex/memory.json`, within what the rules leave of the turn's injection budget), then the status block, the checklist note where one is waiting and, while the away mode holds, the away block. A prompt that matches no domain and recalls no note, or matches only domains and notes already injected unchanged this session, with no status, no checklist note and nothing of the away block or the lines beside it to show, writes zero bytes. Two kinds of prompt are exceptions. One titles the session, either because the session is owed its name (itd-2610111707085098, usually on its first prompt) or because the version in its title has gone stale (dcn-2612250949558409); the other has a line for the person: the away line, or the notice that the session has been given another name. For both, stdout is one JSON object, `{"systemMessage":<the line>,"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":<the block>,"sessionTitle":<the name>}}`, with `systemMessage` only for such a line and `sessionTitle` only when a title is owed, which the host reads as the same context plus the line and the title, the status block included | the host, which adds it to the model's context |
 | **stderr** | one diagnostic line per prompt — the turn, the labels of the injected domains, the byte count — and, on a turn that recalls or has to leave out a note, one line naming the notes recalled and any that did not fit the budget, plus the load's notes and refusals, a `memory.json` that cannot be read among them (it recalls nothing, and the rules still inject) | the operator, out of band |
 
 **The machine reader's envelope.** With `--json`, the flag every verb takes for
@@ -2448,8 +2531,8 @@ bracket.
 
 | Field | Meaning |
 |---|---|
-| `text` | the rendered rule block followed by the `## MEMORY` block and the status block, byte for byte what the plain form writes to stdout on every prompt but the one that sets the session's name, where the plain form wraps it in the titling object: empty on a turn with nothing new |
-| `session_title` | present only on the prompt that sets the session's name: the name the plain form sets as the title |
+| `text` | the rendered rule block followed by the `## MEMORY` block, the status block and, where the prompt has them, the checklist note, the away block with the lines beside it and a new name's notice, byte for byte what the plain form writes to stdout except when the prompt titles the session or has a line for the person, for which the plain form wraps it in one JSON object: empty on a turn with nothing new |
+| `session_title` | present only when this prompt titles the session, and holds the title the plain form gives the host: for a name the session has just taken, or for the name it already has, brought up to the running version |
 | `injected` | the domains whose text `text` carries; an empty list when it carries none |
 | `recalled` | the ids of the memory notes and pages whose text `text` carries after the rules, a note by its id and a page as `page:<filename>`, beside `injected` for the domains; an empty list when it carries none |
 | `recalled_layers` | maps each id in `recalled` to its layer, `project` or `machine`, so a reader can tell the repository's committed note from the person's own; `{}` when nothing was recalled and on an envelope with `error` |
@@ -2782,7 +2865,7 @@ A Go binary plus the markdown plugin surface that shells to it:
 ```
 abcd/
 ├── .claude-plugin/                     # plugin.json + marketplace.json
-├── cmd/                                # the shipped entrypoint plus sixteen build-time binaries
+├── cmd/                                # the shipped entrypoint plus eighteen build-time binaries
 │   ├── abcd/main.go                    #   entrypoint — wires the CLI front door to the core
 │   ├── merge-check/                    #   refuses, first in `make preflight`, a branch that no longer merges with origin's default branch
 │   ├── record-lint/                    #   the record gate `make preflight` runs (06-lint.md)
@@ -2795,19 +2878,21 @@ abcd/
 │   ├── test-parallelism/               #   prints the go test -p `make preflight`'s test stages take
 │   ├── precheck-audits/                #   runs `make precheck`'s test lines at the narrow load gate, and `make preflight`'s early audits beside its wait
 │   ├── check-tests/                    #   runs `make preflight`'s test stages from the check directory, replaying what the test cache holds
+│   ├── write-proof/                    #   the preflight's proof that its run cannot write the person's listed settings and folders
 │   ├── ci-watchdog/                    #   the shell CI's test jobs run go test under, stopping a hang with its dumps before the job's cap
 │   ├── ci-shard/                       #   prints the packages one shard of CI's macOS suite tests, computed from `go list`, and with -part the part of internal/core/implement/loop's tests a shard of it runs
+│   ├── ci-race-times/                  #   holds each package's time in CI's two Linux race steps to .github/race-times.txt and fails a much slower one
 │   ├── refusal-codes-sync/             #   writes the committed refusal-code ledger, .abcd/development/release/refusal-codes.json, from internal/core/refusal
 │   ├── reuse-measure/                  #   sets the last landings' preflight reuse and check time against a baseline (itd-2611011325421304)
 │   └── record-slug-rename/             #   one-off: renames records over the repository's slug cap (iss-2610100626320367)
-│                                       #   The sixteen are developer tooling, not user surface: they run
+│                                       #   The eighteen are developer tooling, not user surface: they run
 │                                       #   from the Makefile, `go generate`, CI or by hand, and ship in no release
 ├── internal/
 │   ├── core/                           # transport-agnostic core, one package per capability
 │   │                                   #   (adr-23); each returns structured results
 │   ├── adapter/                        # the seam packages (adr-22): interface + native default
 │   │   ├── scanner/                    #   + optional plug-in. The scanner is the one capability
-│   │   ├── gitleaks/                   #   seam with a package today; gitleaks is its plug-in, and
+│   │   ├── gitleaks/                   #   seam with a package today; gitleaks (its plug-in),
 │   │   ├── hosting/                    #   hosting, modelapi, openaiapi, repoprompt, tailscale and
 │   │   ├── modelapi/                   #   vertexai are adapters outside the capability seams;
 │   │   ├── openaiapi/                  #   02-adapters.md is the catalogue

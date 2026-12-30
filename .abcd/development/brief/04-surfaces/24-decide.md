@@ -48,7 +48,7 @@ mint leaves to whoever states the decision in force (below).
 A single bare word is refused with exit 2 and nothing written, since it reads
 as a mistyped sub-verb (`abcd decide list`); one a letter or two from the accept
 sub-verb is named with a did-you-mean. Given any other quoted text as its
-one operand, the verb calls `decisions.Record`, the
+one operand, the verb calls `decisions.RecordWith`, the
 folder's one writer (`internal/core/decisions`), and the JSON form emits
 `{ "id": "dcn-<stamp>", "slug": "<kebab-case>", "date": "YYYY-MM-DD",
 "path": ".abcd/work/decisions/dcn-<stamp>-<slug>.md", "text": "<date> — <text>" }`.
@@ -72,8 +72,11 @@ filename. The file is created exclusively under a lock on the folder itself, so
 it is the only path a recording touches: nothing is appended anywhere, and two
 branches that each record a decision merge with nothing to reconcile and no
 merge attribute or driver. A record's line is never edited; a correction is a
-new record. The one edit a record takes after it is written is the review mark
-(below), three lines added before its frontmatter closes and nothing else moved.
+new record. A record takes two edits after it is written, both in its
+frontmatter: the review mark (below), added before the block closes in place of
+any lines of a mark that record-lint reports as not one; and what record-lint
+asks of a declaration of rule texts, or of the id and date of one dated after
+today.
 
 **What a record keeps beside its line** (spc-2610040741034208, step 6). Every
 field is optional and sits in the frontmatter after the three required keys, in
@@ -96,14 +99,75 @@ outside its shape reads as absent rather than refusing the record.
   `held_for: facilitator`, so it waits for the facilitator rather than being
   acted on, and the verb tells the agent so.
 
+**The texts a decision changes on who may do an act.**
+Where the repository arms record-lint's `ruling_texts` rule
+([`06-lint.md`](../05-internals/06-lint.md), §1.4) and the day is on or after
+the rule's start date, a recording says which of the repository's texts on who
+approves or does an act the decision changes, or that it changes none. One with
+neither is refused at exit 2, naming both flags, with nothing recorded.
+
+- The rule-text flag, repeatable, takes each path under the same checks as the
+  file flag, and writes `rule_texts`; the no-rule-text flag writes
+  `rule_texts: none`. The two together are refused. Each path names one file,
+  in the working tree or at the branch point, so a removed text may be named;
+  a folder, a pattern and a path that is neither are each refused as what they
+  are. The path, and each link on its way, is written as git names the file,
+  letter case and Unicode form included; another spelling is refused on every
+  file system as a path that is not there.
+- When every named text is edited on the branch since it left the default
+  branch, or in the working tree, the record carries `rule_texts_edited: true`.
+  A name that is a link, or stands under a linked folder, is edited when the
+  file it leads to is: the words are there, so a change to the link alone does
+  not count.
+  Otherwise the rule-issue flag is required, and the refusal names the texts
+  left as they were: it names an issue in `.abcd/work/issues/open/`, one filed
+  for this or already there, and writes `rule_issue`. An issue that is not open,
+  or does not name each unedited path in full, is refused.
+- The answer on each text is one of three: this branch edits it, leaves it as
+  it was, or it cannot be told, because git names no default branch, the branch
+  shows no commit in common with it, a read of git fails, or git ignores the
+  file or is told not to look at it. What the working tree shows as changed is
+  edited all the same. A text that cannot be told is not marked edited and asks
+  for the rule-issue flag, and the refusal says which answer each text got, why,
+  and what to do. A removed file is looked for at the branch point, so where
+  that is not known the refusal of its path says so.
+- A named text is one of the repository's own files. A path inside git's own
+  folder, in any letter case, is refused, and so is one that a link, at a
+  folder or at the name itself, takes out of the checkout or through that
+  folder, even where a later link leads back. A link that only spells the
+  checkout's own place is no part of the way.
+- A name that is itself a link is judged by where it leads: a file of the
+  repository is taken, a folder is refused as a folder, and a link that ends
+  nowhere or goes in a circle is refused as a path that is not there. A link the
+  change under way removes, read at the branch point, is refused whatever it led
+  to, and the refusal asks for the file instead.
+- A held decision (a one-way door on auto) is not acted on, so the hold is
+  worked out before the declaration is judged: no refusal tells it to edit a
+  text, it names the issue, and it is refused while a named text is changed or
+  cannot be told to be left as it was, so a new rule text is never recorded
+  beside a decision nobody has confirmed. Here a change to any link the reading
+  passes, at a folder or at the name, counts as one to the text.
+  record-lint reports one that carries the edited mark all the same, and says of
+  an overdue issue that the decision waits and the texts stay.
+- A keep answer names the decision's rule texts, and its issue, to be put back.
+- Where the rule is not armed, or starts later, nothing is asked and the three
+  flags may still be given. A lint configuration that cannot be loaded asks for
+  nothing: the decision is recorded and the fault is said on standard error.
+- A verdict's pointer, the one decision abcd composes itself
+  ([`18-ideate.md`](18-ideate.md)), carries `rule_texts: none`.
+- A record is taken on trust: its declaration, edited mark, named issue, review
+  mark and date are judged by their form, and nothing checks later that what
+  they say is so, or what became of a held or withdrawn decision's texts.
+
 **The review mark** (D39). The reviewed flag, given a decision's id, writes
 `reviewed_by`, the fixed words `the person` (never a name or login), and `reviewed_at`, the instant in
 UTC. It is a person's act: it refuses, exit 2 with nothing written, while the
 away record holds, inside a run or under an agent host's session marker, and
 unless standard input and standard output are both a terminal. It prints the
 decision's line and writes the mark only when the person types the id back. A
-mark is never overwritten, and a record whose line changed after it was shown is
-refused.
+mark is never overwritten; lines record-lint reports as not one are no mark, and
+the mark is written in their place. A record whose line changed after it was
+shown is refused.
 
 **The keep answer** (iss-2612162232239900). The mark carries a third line,
 `verdict`, the person's answer: `accepted` puts the decision in force, and a
@@ -305,9 +369,12 @@ Sub-verbs: `abcd decide accept`.
 | `--file` | stringArray |
 | `--keep` | bool |
 | `--list` | bool |
+| `--no-rule-text` | bool |
 | `--reverse` | string |
 | `--reviewed` | string |
 | `--risk` | string |
+| `--rule-issue` | string |
+| `--rule-text` | stringArray |
 
 ### `abcd decide accept`
 

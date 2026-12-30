@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/checklist"
 	"github.com/intentdriven/abcd/internal/core/runstop"
 	"github.com/intentdriven/abcd/internal/localtier"
@@ -154,7 +155,7 @@ func TestSessionStartFallsBackToTheLastGoodCopyWithoutEchoing(t *testing.T) {
 				t.Fatal(err)
 			}
 			so := hookStart(t, root, "compact")
-			_, part := checklistPart(so, "Showing the last good copy, because checklist.json ")
+			_, part := checklistPart(so, "Showing the last good copy, because checklist.live.json ")
 			if part == "" || !strings.Contains(part, "] kept-item: Kept item") {
 				t.Fatalf("the hook did not inject the last good copy with its reason:\n%s", so)
 			}
@@ -234,7 +235,7 @@ func TestSessionStartSpentDeadlineRunsNoGit(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var se bytes.Buffer
-	if got := sessionStartChecklist(ctx, &se, root, 4000); got != "" {
+	if got, _ := sessionStartChecklist(ctx, &se, root, 4000); got != "" {
 		t.Errorf("a spent deadline still rendered the checklist: %q", got)
 	}
 	if !strings.Contains(se.String(), "checklist was not read") {
@@ -875,4 +876,45 @@ func TestLinkTargetAsksTheDeadlineBeforeEachLookup(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestSessionStartChecklistSaysAListNotMovedInTime: a scan that outlasts the
+// start's time leaves the list where it was, and stderr says so.
+func TestSessionStartChecklistSaysAListNotMovedInTime(t *testing.T) {
+	root := checklistCheckout(t)
+	plantReleased(t, root, releasedList("00", checklist.Working))
+	release := make(chan struct{})
+	restore := scanner.SetDefaultAugmenter(func(string) scanner.Augmenter { return heldScan{release} })
+	t.Cleanup(func() {
+		restore()
+		close(release)
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	var se bytes.Buffer
+	if got, _ := sessionStartChecklist(ctx, &se, root, 4000); got != "" {
+		t.Errorf("a start out of time rendered the checklist: %q", got)
+	}
+	if isBlocked(root) {
+		t.Error("the list was moved after the deadline")
+	}
+	for _, want := range []string{"nothing was moved", "checklist was not read"} {
+		if !strings.Contains(se.String(), want) {
+			t.Errorf("stderr does not say %q: %q", want, se.String())
+		}
+	}
+}
+
+// heldScan is a scanner augmenter whose run does not end while the test runs.
+type heldScan struct{ release chan struct{} }
+
+func (s heldScan) Available() error { return nil }
+
+func (s heldScan) Scan(string, string) []scanner.Finding {
+	select {
+	case <-s.release:
+		runtime.Goexit()
+	case <-time.After(time.Minute):
+	}
+	return nil
 }

@@ -26,20 +26,45 @@ const landReviewTimeout = 45 * time.Minute
 func newLandReviewCommand(asJSON *bool) *cobra.Command {
 	var model, out string
 	var allow []string
+	var wait time.Duration
 	cmd := &cobra.Command{
 		Use:   "review <provider>",
 		Short: "have a configured provider review the branch and write a review return",
-		Long: "abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>]\n\n" +
+		Long: "abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>]\n\n" +
 			"Send the checkout's branch to a provider block declared in this machine's configuration\n" +
 			"for review, in one call, and write its answer as a review return for\n" +
 			"`abcd land --record-review`.\n\n" +
 			"The material is the commit messages since the merge base with origin's default branch,\n" +
-			"the full diff (a text file is diffed as text whatever .gitattributes says of it), and the current text of every file the diff touches (a deleted file is not sent;\n" +
-			"a binary file, or one over 200 KB, refuses the review), with a fixed instruction asking for\n" +
-			"a demanding review that ends in a ### Verdict section naming the head. The whole\n" +
-			"material is capped at " + fmt.Sprint(landreview.MaxMaterialBytes) + " bytes: over it, exit 2 and nothing is sent. Before anything leaves the\n" +
-			"machine it passes the secret scanner abcd capture uses, and the count of redacted spans\n" +
-			"is reported.\n\n" +
+			"the full diff (a text file is diffed as text whatever .gitattributes says of it), and the current text of every file the diff touches (of a deleted file only the diff\n" +
+			"is sent; a binary file the change adds or keeps refuses the review), with a fixed instruction asking for\n" +
+			"a demanding review that ends in a ### Verdict section naming the head.\n\n" +
+			"A file larger than 200 KB, or marked linguist-generated in the base commit's .gitattributes, goes\n" +
+			"as excerpts: its changed stretches and their neighbouring lines. A request stops at " + fmt.Sprint(landreview.MaxMaterialBytes) + " bytes:\n" +
+			"to get under that, further files are excerpted from the biggest down, and where no excerpting is\n" +
+			"enough the command exits 2 having sent nothing. A file that has to be cut, where the diff already\n" +
+			"shows all of it, is only named, not printed again. Excerpted files are listed in the input and in\n" +
+			"the return's header, a moved one only where it was excerpted itself.\n" +
+			"The checks still read each from end to end, and a secret on a line left out ends the review, exit 1.\n" +
+			"A file that changed while the diff shows none of its lines goes whole.\n" +
+			"Before anything leaves the machine the secret scanner abcd capture uses reads each touched file as\n" +
+			"it now stands, and as it stood before wherever the diff quotes any of it, with the commit messages,\n" +
+			"the diff and the request. A private key is never masked and sent:\n" +
+			"where any of those holds what looks like part of one, in the clear or encoded, the command exits 1\n" +
+			"without calling the provider. The message gives the line and the text and quotes nothing found\n" +
+			"there; such a branch needs a reviewer that runs locally. Text written with escapes or in base64\n" +
+			"counts where what it decodes to holds a private key's opening marker. Base64 counts on a closing\n" +
+			"marker too, and where it opens as a private key does; a marker cut into pieces over several lines\n" +
+			"of it may count as well. The check errs on the side of refusing: an opening marker merely\n" +
+			"mentioned, either marker mentioned in text written in base64, a change in or next to a\n" +
+			"certificate block, or a file of encoded values one to a line, such as a signed attestation, can\n" +
+			"each do it. With no such text found, what the scanner reports in the request is masked where it\n" +
+			"stands.\n" +
+			"Where the repository arms gitleaks, it honours no gitleaks:allow comment here, and one that cannot\n" +
+			"run so ends the run. A reported value (8 characters or more) still standing after masking ends the\n" +
+			"run, exit 1, as do a scan setting on disk (.abcd/config/pii.json or .abcd/config/gitleaks.json,\n" +
+			"ignored copies included) that is not what the base commit holds, and a folder above one that is a\n" +
+			"symbolic link, on disk or in that commit. The count of redacted spans is reported, and the model\n" +
+			"and the return are told where the findings stand.\n\n" +
 			"The call goes through the oracle seam: the key is resolved by name from your credential\n" +
 			"store and sent only to the provider block's own address, and only a block declared in the\n" +
 			"machine's configuration is used (a repository's is refused). The model is the block's\n" +
@@ -47,20 +72,26 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"The return's first line, Reviewed head: <full sha>, is written by abcd, not taken from the\n" +
 			"model; a header names the provider, the model asked and reported, and tokens. The answer\n" +
 			"must end under one ### Verdict heading with **SHIP** <full sha> or **FIX FIRST** <full\n" +
-			"sha> naming the head; otherwise exit 1, no return is written and the answer is kept\n" +
+			"sha> naming the head, with nothing after that line, from a model the provider says finished\n" +
+			"(not cut at a token limit or ended for another cause); otherwise exit 1, no return is written and the answer is kept\n" +
 			"beside the target as <name>.unusable.md (then <name>-2.unusable.md), an answer over the\n" +
 			"size a return may hold cut there and saying so at its top. Where the return would go is\n" +
 			"proven writable before anything is sent; a write that fails after all keeps the answer\n" +
 			"in the local tier and names the path. The default path is\n" +
 			"<main checkout>/.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md.\n" +
 			"A review return records no one's identity beyond its file name.\n\n" +
+			"--first-byte-wait sets how long this one run gives the answer to start, never beyond " + landreview.MaxFirstByteWait.String() + ",\n" +
+			"which is all any call gets. The first event of the answer's stream ends that wait, whatever it carries;\n" +
+			"keep-alive comments do not. A request that went out and drew no answer is noted in a file under\n" +
+			"<main checkout>/.abcd/.work.local/logs/land-review/ (provider, model, head, bytes, time held, kind of\n" +
+			"failure; nothing the provider wrote), since it can be charged for all the same.\n\n" +
 			"A return already there is never replaced: a second review of the head is written beside it.\n" +
 			"A pair whose returns name the same model is refused by --record-review.\n\n" +
 			"Refused, exit 2, before anything is sent: on the default branch, a detached HEAD, a tree\n" +
 			"with uncommitted changes, a branch with no commits beyond the default, an unknown or\n" +
 			"repository-declared provider, a model the block does not list, a key not stored, an --out\n" +
-			"that exists or a return that cannot be written where it would go, and material over the cap. Exit 1: a touched file whose text cannot be sent\n" +
-			"(binary, not UTF-8, over 200 KB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, .env-*, .env_*, *.env, .envrc, *.env.*, *.pem, *.key,\n" +
+			"that exists or a return that cannot be written where it would go, a --first-byte-wait outside its bounds, and material over the cap. Exit 1: a touched file whose text cannot be sent\n" +
+			"(binary, not UTF-8, over " + fmt.Sprint(landreview.MaxReadBytes>>20) + " MB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, .env-*, .env_*, *.env, .envrc, *.env.*, *.pem, *.key,\n" +
 			"*.ppk, *.p8, id_rsa*, id_ed25519*, id_ecdsa*, id_dsa* (a *.pub is sent only as id_*, *.key.pub or *.pem.pub), ssh_host_*_key, *_key, *.p12, *.pfx, *.jks, *.keystore, .netrc, _netrc, .npmrc, .pgpass,\n" +
 			".pypirc, .dockercfg, .htpasswd, .git-credentials, .vault-token, .yarnrc.yml, kubeconfig*, credentials, credentials.*, secrets.* and secret.* ending in .yml .yaml .json .toml .ini .env .txt .properties or .xml, accessKeys.csv, *.tfvars, *.tfvars.json, *.tfstate, *.tfstate.*,\n" +
 			"credentials*.json, client_secret*.json, application_default_credentials.json, service-account*.json, service_account*.json, serviceaccount*.json\n" +
@@ -86,7 +117,7 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			}
 			ctx, cancel := context.WithTimeout(parent, landReviewTimeout)
 			defer cancel()
-			res, err := landreview.Run(ctx, landreview.Options{Cwd: cwd, Provider: args[0], Model: model, Out: out, Allow: allow, Creds: dispatchCredentials()})
+			res, err := landreview.Run(ctx, landreview.Options{Cwd: cwd, Provider: args[0], Model: model, Out: out, Allow: allow, Creds: dispatchCredentials(), FirstByteWait: wait})
 			if err != nil {
 				code, msg := 2, err.Error()
 				var r *landreview.Refusal
@@ -108,6 +139,7 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&model, "model", "", "the model to ask, one the provider block lists (default: its first)")
 	cmd.Flags().StringVar(&out, "out", "", "write the return here instead of under the main checkout's .abcd/.work.local/reviews/")
+	cmd.Flags().DurationVar(&wait, "first-byte-wait", landreview.DefaultFirstByteWait, "how long to wait for the answer's first byte, at most 30m")
 	cmd.Flags().StringArrayVar(&allow, "allow", nil, "an advisory id of another project, already public, that may appear (repeatable)")
 	return cmd
 }
@@ -117,6 +149,9 @@ func renderLandReview(w io.Writer, res landreview.Result) {
 	path := wholeField(wf, fsutil.RedactHome(res.Path))
 	fmt.Fprintf(w, "abcd land review: %s/%s reviewed %s: %s\n", wholeField(wf, res.Provider), wholeField(wf, res.Model), res.Head, res.Verdict)
 	fmt.Fprintf(w, "  redacted: %d span(s) before sending\n", res.Redacted)
+	if n := len(res.InPart); n > 0 {
+		fmt.Fprintf(w, "  in part:  %d file(s), named in the return's header\n", n)
+	}
 	if t := res.Tokens; t != nil {
 		fmt.Fprintf(w, "  tokens:   %d prompt, %d completion, %d reasoning\n", t.PromptTokens, t.CompletionTokens, t.ReasoningTokens)
 	}

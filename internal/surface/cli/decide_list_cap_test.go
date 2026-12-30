@@ -67,7 +67,7 @@ func TestDecideListAllFront(t *testing.T) {
 	t.Setenv("COLUMNS", "")
 	root := decisionsRepo(t)
 	for i := range 21 {
-		if _, err := decisions.Record(root, fmt.Sprintf("the listing holds decision number %d", i)); err != nil {
+		if _, err := decisions.RecordWith(root, fmt.Sprintf("the listing holds decision number %d", i), decisions.Meta{}); err != nil {
 			t.Fatal(err)
 		}
 	}

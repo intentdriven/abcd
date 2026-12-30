@@ -1,22 +1,41 @@
 package sweep
 
-// deleteproof.go is the shell guard's delete proof (iss-2610241239492159):
-// the guard reads a branch delete or a worktree removal off a command line,
-// and this proves its target safe with the judgements the sweep already
-// makes: the store's merged judgement (ancestry, rebase or squash by patch
-// id, or a pull request merged at the tip) and the liveness probe. It never
-// re-makes either. Every check that cannot answer fails the proof, and every
-// failure says what would settle it.
+// deleteproof.go is the shell guard's delete proof (iss-2610241239492159).
+// The guard finds a branch delete or a worktree removal on a command line, and
+// this file decides whether the target can go without loss. It has no
+// judgement of its own for that: whether a branch is merged comes from the
+// store's merged judgement, and whether a worktree is in use from the liveness
+// probe, the same two the sweep uses.
+//
+// Merged covers a tip the default branch already has, a pull request merged at
+// that tip (asked for a branch on origin), and a rebase or squash. The last is
+// settled by content. A matching patch id only says which commit to look at;
+// the proof holds when replaying the branch's change on that commit's parent
+// produces its tree exactly, which takes git 2.40. For a squash the commit
+// must also already hold the net change to the tip from each earlier state: the
+// branch's own commits the default branch lacks, and the default branch's
+// commits it began at or merged. So what the branch added and itself took back,
+// and work it merged from another branch and did not keep, need not be on the
+// default branch and can go with it; a change taken back on lines the default
+// branch has since changed its own way conflicts instead, and the branch stays
+// (iss-2612251828580021). Content is no proof at all in a shallow repository,
+// or when the two branches have several best common ancestors.
+//
+// A check that gets no answer fails the proof, and the refusal says what would
+// settle it. It says only what could not be shown: nothing here ever reads
+// that a branch has work the default branch is missing.
 //
 // A branch is safe to delete when it is merged into origin's default branch,
-// no open pull request is on it, no worktree has it checked out, and it is
+// no open pull request is on it, and for origin's branch none has it as base,
+// no worktree has it checked out, and it is
 // not one of abcd's own coordination branches (a reservation, or a status
 // branch). A remote branch is judged at the tip origin holds now, read with
 // a time-bounded ls-remote, since `git push --delete` deletes whatever that tip
 // is; a local one is judged offline, against origin's default branch as last
 // fetched, so a local cleanup needs no network. A worktree is safe to remove
 // when it holds no file git has not committed (ignored ones included: the
-// local tier lives there), no live process or reservation holds it, and its
+// local tier lives there), none git is told not to look at, no submodule's
+// working tree or repository, no live process or reservation holds it, and its
 // branch is merged.
 
 import (
@@ -53,10 +72,15 @@ const (
 	// proofPRLimit is how many pull requests from the branch the forge is
 	// asked for.
 	proofPRLimit = 100
-	// proofBudget bounds the forge's answers across one prover, which proves
+	// proofBudget bounds the proof across one prover, which proves
 	// one command line: a host that times out a hook runs the command, so a
 	// proof that outlasts the host would let the delete through unproven.
 	proofBudget = 30 * time.Second
+	// judgementTidy is how long before the prover's deadline a delete's
+	// merged judgement ends. The hook exits soon after it answers, so a
+	// judgement still running then never removes its replay folder from the
+	// temporary folder.
+	judgementTidy = time.Second
 )
 
 // DeleteProofOptions is what the delete proof reads beyond git. Every field
@@ -75,7 +99,7 @@ type DeleteProofOptions struct {
 	// Probe is what the liveness probe reads for a worktree removal; its
 	// Reservations and Runs are read from the repository when left zero.
 	Probe ProbeOptions
-	// Budget bounds the forge's answers across the prover's life; zero is
+	// Budget bounds the proof across the prover's life; zero is
 	// proofBudget.
 	Budget time.Duration
 }
@@ -84,6 +108,9 @@ type DeleteProofOptions struct {
 type deleteProver struct {
 	o        DeleteProofOptions
 	deadline time.Time
+	// tidy is how long before deadline a merged judgement ends: judgementTidy,
+	// held here so that a test can give a slow computer longer.
+	tidy time.Duration
 	// proved holds each target's proof, so a line the hook judges against
 	// two registries (the session's and the workdir's) is proved once.
 	proved map[guard.DeleteTarget]guard.DeleteProof
@@ -108,11 +135,16 @@ func NewDeleteProver(o DeleteProofOptions) guard.DeleteProver {
 	if o.Budget <= 0 {
 		o.Budget = proofBudget
 	}
-	return deleteProver{o: o, deadline: time.Now().Add(o.Budget), proved: map[guard.DeleteTarget]guard.DeleteProof{}, pins: map[string]proverPin{}}
+	return deleteProver{o: o, deadline: time.Now().Add(o.Budget), tidy: judgementTidy, proved: map[guard.DeleteTarget]guard.DeleteProof{}, pins: map[string]proverPin{}}
 }
 
-// errOutOfTime is a forge call the prover's budget did not wait for.
+// errOutOfTime is an answer the prover's budget did not wait for.
 var errOutOfTime = errors.New("the guard's time for proving this line ran out")
+
+// settleOutOfTime is the way out of a refusal for lack of time. It offers keeping
+// the target as well as trying again, because a target that takes too long to
+// prove will take as long the next time.
+const settleOutOfTime = "Delete one target at a time and try again, or leave this one in place."
 
 // pinned is the forge pinned to the origin of the checkout at root, or why it
 // could not be, within what is left of the budget.
@@ -161,33 +193,84 @@ func unproven(failed, settle string) guard.DeleteProof {
 	return guard.DeleteProof{Failed: clean(failed), Settle: clean(settle)}
 }
 
-// keptBy reports whether every commit tip holds is kept by def: tip is an
-// ancestor of def, or the store's merged judgement (a rebase, a squash, or a
-// pull request merged at tip) finds it merged. Ancestry alone suffices here,
-// unlike the store's reclaim, which also asks for a commit of the branch's own:
-// a branch that never left def deletes nothing def lacks. Ancestry is read
-// from the commits as stored, as the store's judgement reads it.
-func keptBy(root, def, ref, tip string, prs []byte) bool {
-	if ok, err := gitutil.IsAncestorAsStored(root, tip, def); err == nil && ok {
-		return true
-	}
-	ok, _ := store.Merged(root, def, ref, tip, prs)
-	return ok
+// keptBy reports whether def keeps what the branch at tip has to keep: tip is
+// an ancestor of def, so def holds its commits themselves, or the store's
+// merged judgement (a rebase, a squash, or a pull request merged at tip) takes
+// its content as landed. After those the branch's own commits need not be on
+// def, and what the tip no longer holds may be nowhere else. Ancestry alone suffices here
+// (store.AncestryKeeps), unlike the store's reclaim, which also asks for a
+// commit of the branch's own: a branch that never left def deletes nothing def
+// lacks. The one judgement makes both, of one commit of def's, from the
+// commits as stored, and ends judgementTidy before the prover's deadline. why
+// is the store's reason where tip is not shown kept.
+func (p deleteProver) keptBy(root, def, ref, tip string, prs []byte) (kept bool, why store.Unshown) {
+	ctx, cancel := context.WithDeadline(context.Background(), p.deadline.Add(-p.tidy))
+	defer cancel()
+	kept, _, why = store.Merged(ctx, root, def, ref, tip, prs, store.AncestryKeeps)
+	return kept, why
 }
 
-// ProveDelete proves one target safe, or names the check that failed.
-func (p deleteProver) ProveDelete(t guard.DeleteTarget) guard.DeleteProof {
-	if pr, ok := p.proved[t]; ok {
-		return pr
+// notShownMerged is the refusal of a delete whose target (what) was not shown
+// merged into the default branch (into), worded by the store's reason. ways are
+// the ways a merge could have been shown, and settle what settles a plain no.
+func notShownMerged(why store.Unshown, what, into, ways, settle string) guard.DeleteProof {
+	switch why {
+	case store.OutOfTime:
+		return unproven("time ran out before abcd could tell whether "+what+" is merged into "+into,
+			settleOutOfTime)
+	case store.NeedsNewerGit:
+		return unproven("abcd cannot check whether "+what+" is merged into "+into+
+			": a commit there has the same patch id as a change of the branch's, but showing that the content matches too takes git 2.40 or later, and this git is older",
+			"Make the delete with git 2.40 or later, or leave it in place.")
+	case store.CutShort:
+		return unproven("the repository is shallow (a clone or a fetch with a depth left history out), so abcd cannot tell whether a rebase or squash landed the branch",
+			"Run `git fetch --unshallow` and try the delete again, or leave it in place.")
+	case store.NotInFull:
+		return unproven("abcd could not finish checking whether "+what+" is merged into "+into+
+			"; it reached a limit on its reads or replays, or a git read failed",
+			"Leave it in place.")
 	}
-	pr := p.prove(t)
+	return unproven("abcd found no proof that "+what+" is merged into "+into+" (none from "+ways+")", settle)
+}
+
+// ProveDelete proves one target safe, or names the check that failed. The
+// deadline is checked once more before a safe answer is given or kept.
+func (p deleteProver) ProveDelete(t guard.DeleteTarget) guard.DeleteProof {
+	pr, kept := p.proved[t]
+	if !kept {
+		pr = p.proveInTime(t)
+	}
+	if pr.Safe && !time.Now().Before(p.deadline) {
+		return unproven(errOutOfTime.Error(), settleOutOfTime)
+	}
 	p.proved[t] = pr
 	return pr
 }
 
+// proveInTime runs prove on what is left of the budget. When the deadline comes
+// with the proof unfinished, the proof is left behind, and no answer that arrives
+// after the deadline is used. Nothing is started past the deadline, so no later proof runs beside an
+// abandoned one, and pins has one writer at a time.
+func (p deleteProver) proveInTime(t guard.DeleteTarget) guard.DeleteProof {
+	if left := time.Until(p.deadline); left > 0 {
+		ch := make(chan guard.DeleteProof, 1)
+		go func() { ch <- p.prove(t) }()
+		timer := time.NewTimer(left)
+		defer timer.Stop()
+		select {
+		case pr := <-ch:
+			if time.Now().Before(p.deadline) {
+				return pr
+			}
+		case <-timer.C:
+		}
+	}
+	return unproven(errOutOfTime.Error(), settleOutOfTime)
+}
+
 func (p deleteProver) prove(t guard.DeleteTarget) guard.DeleteProof {
 	if !time.Now().Before(p.deadline) {
-		return unproven(errOutOfTime.Error(), "Run the delete again, or one target at a time.")
+		return unproven(errOutOfTime.Error(), settleOutOfTime)
 	}
 	if t.Kind == guard.DeleteTree {
 		// A recursive rm needs no remote: what it loses is in the working
@@ -316,7 +399,7 @@ func branchHazard(def string, wts []gitutil.Worktree, held gitutil.Held, branch 
 }
 
 // remoteBranch proves a branch delete on origin: at the tip origin holds
-// now, merged, with no open pull request. The ref judged is the one of
+// now, merged, with no open pull request from it or into it. The ref judged is the one of
 // origin's the push's destination names by git's rules (pushDestinations):
 // one branch, whose name the branch hazards are checked against too; a
 // destination naming a tag, a remote-tracking ref or more than one ref is not
@@ -391,20 +474,52 @@ func (p deleteProver) remoteBranch(root, def string, wts []gitutil.Worktree, wtH
 		return unproven("the forge could not be asked whether a pull request is open on it ("+firstLine(err.Error())+")",
 			"Run the delete again once gh answers here.")
 	}
-	open, err := openPullRequests(prs, t.Branch)
-	if err != nil {
+	heads, _, n, err := openByBranch(prs)
+	switch open := heads[t.Branch]; {
+	case err != nil:
 		return unproven("the forge's listing of its pull requests does not parse", "")
-	}
-	if len(open) > 0 {
+	case len(open) > 0:
 		return unproven("pull request #"+strings.Join(open, ", #")+" is open on it",
 			"Merge or close the pull request first.")
+	case n >= proofPRLimit:
+		return unproven("the forge listed "+strconv.Itoa(n)+" pull requests from it, its limit, so an open one may be left out",
+			"Leave it in place.")
 	}
-	if !keptBy(root, def, "refs/remotes/"+claim.Remote+"/"+t.Branch, tip, []byte(prs)) {
-		return unproven("its tip "+short(tip)+" holds work "+displayRef(def)+" does not "+
-			"(it is merged neither by ancestry, nor by a rebase or squash, nor by a pull request merged at that tip)",
+	if pr, bad := p.basedOn(gh, root, t.Branch); bad {
+		return pr
+	}
+	if kept, why := p.keptBy(root, def, "refs/remotes/"+claim.Remote+"/"+t.Branch, tip, []byte(prs)); !kept {
+		return notShownMerged(why, "its tip "+short(tip), displayRef(def),
+			"ancestry, from a rebase or squash, or from a pull request merged at that tip",
 			"Merge it first, or keep it.")
 	}
 	return guard.DeleteProof{Safe: true}
+}
+
+// basedOn refuses a branch an open pull request has as its base: the branch
+// is still needed though its own work has landed, as the sweep judges it
+// (iss-2612230851450421). A listing that fails, does not parse or reaches its
+// limit cannot show that none does.
+func (p deleteProver) basedOn(gh store.GH, root, branch string) (guard.DeleteProof, bool) {
+	// The branch is passed as one argument, so a name is never read as a flag.
+	out, err := p.forge(gh, root, "pr", "list", "--base="+branch, "--state", "open",
+		"--limit", strconv.Itoa(proofPRLimit), "--json", "number,headRefName,baseRefName,state")
+	if err != nil {
+		return unproven("the forge could not be asked whether an open pull request has it as base ("+firstLine(err.Error())+")",
+			"Run the delete again once gh answers here."), true
+	}
+	_, bases, n, err := openByBranch(out)
+	switch {
+	case err != nil:
+		return unproven("the forge's listing of the pull requests that have it as base does not parse", ""), true
+	case n >= proofPRLimit:
+		return unproven("the forge listed "+strconv.Itoa(n)+" open pull requests that have it as base, its limit, so more may be open",
+			"Merge or close them, or change their base, first."), true
+	case len(bases[branch]) > 0:
+		return unproven("pull request #"+strings.Join(bases[branch], ", #")+" is open with it as base",
+			"Merge or close that pull request, or change its base, first."), true
+	}
+	return guard.DeleteProof{}, false
 }
 
 // localBranch proves a forced local branch delete, offline: merged into
@@ -438,9 +553,9 @@ func (p deleteProver) localBranch(root, def string, wts []gitutil.Worktree, held
 		// No such branch: the delete removes nothing.
 		return guard.DeleteProof{Safe: true}
 	}
-	if !keptBy(root, def, ref, tip, nil) {
-		return unproven("its tip "+short(tip)+" holds work "+displayRef(def)+" does not, as last fetched "+
-			"(it is merged neither by ancestry nor by a rebase or squash)",
+	if kept, why := p.keptBy(root, def, ref, tip, nil); !kept {
+		return notShownMerged(why, "its tip "+short(tip), displayRef(def)+", as last fetched",
+			"ancestry, or from a rebase or squash",
 			"Merge it first, or fetch origin if it was merged since, or keep it.")
 	}
 	return guard.DeleteProof{Safe: true}
@@ -448,7 +563,8 @@ func (p deleteProver) localBranch(root, def string, wts []gitutil.Worktree, held
 
 // worktree proves a worktree removal: a worktree git lists, not the main
 // one, holding no uncommitted, untracked or ignored file, held by no live
-// process, run or reservation, and on a merged branch.
+// process, run or reservation, on a merged branch, and holding no work no
+// status lists (store.HoldsUnseen).
 func (p deleteProver) worktree(root, def string, wts []gitutil.Worktree, t guard.DeleteTarget) guard.DeleteProof {
 	want := fsutil.RealExistingPath(t.Path)
 	var wt *gitutil.Worktree
@@ -467,9 +583,14 @@ func (p deleteProver) worktree(root, def string, wts []gitutil.Worktree, t guard
 	case wt.Locked:
 		return unproven("git has it locked", "Leave it to whatever locked it.")
 	}
-	st, err := gitutil.Status(wt.Path, changesCap, gitutil.StatusOptions{Ignored: true})
+	ctx, cancel := context.WithDeadline(context.Background(), p.deadline)
+	defer cancel()
+	st, err := gitutil.StatusContext(ctx, wt.Path, changesCap, gitutil.StatusOptions{Ignored: true})
 	if pr, held := heldLane("it", err); held {
 		return pr
+	}
+	if ctx.Err() != nil {
+		return unproven(errOutOfTime.Error(), settleOutOfTime)
 	}
 	if err != nil {
 		return unproven("its files could not be read ("+firstLine(err.Error())+")", "")
@@ -480,19 +601,36 @@ func (p deleteProver) worktree(root, def string, wts []gitutil.Worktree, t guard
 			"Commit what belongs in the repository, move what is worth keeping to the main checkout's .abcd/.work.local/, and delete the rest, first.")
 	}
 	if !p.reservationsRead(root) {
+		if !time.Now().Before(p.deadline) {
+			return unproven(errOutOfTime.Error(), settleOutOfTime)
+		}
 		return unproven("the reservations on origin have never been fetched here, so none can be shown not to hold it",
 			"Fetch them (`abcd peers`) and run the removal again.")
 	}
 	if live, held := p.held(root, def, wt.Path); held {
+		if live == errOutOfTime.Error() {
+			return unproven(live, settleOutOfTime)
+		}
 		return unproven("it may be in use: "+live, "Let whatever holds it finish, or end it, first.")
 	}
 	if wt.Branch == "" {
 		return unproven("its HEAD is detached, so the commits it made are on no branch that can be shown merged",
 			"Put its commits on a branch and merge them, or keep it.")
 	}
-	if !keptBy(root, def, wt.Branch, wt.Head, nil) {
-		return unproven("its branch "+strings.TrimPrefix(wt.Branch, "refs/heads/")+" holds work "+displayRef(def)+
-			" does not, as last fetched", "Merge its branch first, or keep it.")
+	if kept, why := p.keptBy(root, def, wt.Branch, wt.Head, nil); !kept {
+		return notShownMerged(why, "its branch "+strings.TrimPrefix(wt.Branch, "refs/heads/"), displayRef(def)+", as last fetched",
+			"ancestry, or from a rebase or squash", "Merge its branch first, or keep it.")
+	}
+	// Read last, closest to the removal the proof lets through: what the
+	// status above does not list.
+	if hold, held := holdsUnseen(ctx, wt.Path); held {
+		if ctx.Err() != nil {
+			return unproven(errOutOfTime.Error(), settleOutOfTime)
+		}
+		if pr, fenced := heldLane("it", hold.Err); fenced {
+			return pr
+		}
+		return unproven(hold.Failed, hold.Settle)
 	}
 	return guard.DeleteProof{Safe: true}
 }
@@ -504,7 +642,9 @@ const settleTree = "Commit or stash what is worth keeping, and delete untracked 
 // holds nothing git tracks, or is in no checkout, is no concern of the proof;
 // one that holds a tracked path is safe when git lists nothing under it that
 // is not committed, ignored files included (the local tier lives under
-// .abcd/). A path in git's own store, abcd's worktree store or a
+// .abcd/), and it holds neither a tracked file git is told not to look at nor
+// another repository's working tree recorded by it, whose edits that listing
+// leaves out. A path in git's own store, abcd's worktree store or a
 // repository's folder in it (worktreeStoreHeld), or one holding a working
 // tree of the repository the command runs in or of the one the path is in, is
 // never safe: its removal takes history, or a worktree git still lists. In a
@@ -517,7 +657,7 @@ func (p deleteProver) tree(t guard.DeleteTarget) guard.DeleteProof {
 	defer cancel()
 	pr := treeProof(ctx, t)
 	if ctx.Err() != nil && !pr.Safe {
-		return unproven(errOutOfTime.Error(), "Run the delete again, or one target at a time.")
+		return unproven(errOutOfTime.Error(), settleOutOfTime)
 	}
 	return pr
 }
@@ -582,38 +722,29 @@ func treeProof(ctx context.Context, t guard.DeleteTarget) guard.DeleteProof {
 	}
 	spec := ":(" + magic + ")" + filepath.ToSlash(rel)
 	// One listing gives each tracked path's mode, which names a working tree
-	// of another repository (a gitlink, 160000), and its tag, which names a
-	// file git is told not to look at (skip-worktree S, assume-unchanged in
-	// lower case): what the status below does not read.
-	listed, err := gitutil.RunCappedBytesContext(ctx, root, changesCap, "ls-files", "-z", "--stage", "-v", "--", spec)
+	// of another repository (a gitlink), and its tag, which names a file git
+	// is told not to look at: what the status below does not read.
+	tracked, err := gitutil.ListIndex(ctx, root, changesCap, spec)
 	if err != nil {
 		return unproven("git could not list what it tracks there ("+firstLine(fsutil.RedactHome(err.Error()))+")", "")
 	}
-	if len(listed) == 0 {
+	if len(tracked) == 0 {
 		// Nothing git tracks: build output, the scratch or local tier, an
 		// untracked or ignored directory.
 		return guard.DeleteProof{Safe: true}
 	}
-	tracked, err := parseTrackedListing(listed)
-	if err != nil {
-		return unproven("git's listing of what it tracks there could not be read ("+err.Error()+")", "")
-	}
-	var unlooked []string
 	for _, tp := range tracked {
-		abs := filepath.Join(root, filepath.FromSlash(tp.Name))
-		if tp.Mode == "160000" && holdsRepository(abs) {
+		if tp.Gitlink() && gitutil.HoldsRepository(filepath.Join(root, filepath.FromSlash(tp.Name))) {
 			return unproven("it holds a working tree of another repository at "+tp.Name+
 				", whose own changes git does not read from here", "Commit and push what that repository holds, or remove it by its own path once it is clean, first; or delete only the paths you mean.")
 		}
-		if tp.Tag == 'S' || tp.Tag >= 'a' && tp.Tag <= 'z' {
-			if _, err := os.Lstat(abs); err == nil {
-				unlooked = append(unlooked, tp.Name)
-			}
-		}
 	}
-	if len(unlooked) > 0 {
-		return unproven("it holds "+strconv.Itoa(len(unlooked))+" tracked path(s) git is told not to look at (skip-worktree or assume-unchanged), among them "+
-			unlooked[0]+", so their edits are not listed", "Clear the flag (`git update-index --no-skip-worktree` or `--no-assume-unchanged`) and commit what is worth keeping, first; or delete only the paths you mean.")
+	if flagged := gitutil.Unlooked(root, tracked); len(flagged) > 0 {
+		return unproven(store.FlaggedFailed(flagged),
+			store.ClearFlags+". Then copy elsewhere what is worth keeping from every file `git status` shows, and only "+
+				"after that put each back with "+store.RestoreFile+" (without that option git reads a name as a "+
+				"pattern, and can restore a file not yet copied), or commit a change that belongs in the repository, "+
+				"first; or delete only the paths you mean.")
 	}
 	st, err := gitutil.StatusContext(ctx, root, changesCap, gitutil.StatusOptions{Ignored: true, Pathspecs: []string{spec}})
 	if err != nil {
@@ -727,48 +858,6 @@ func holdsWorktree(ctx context.Context, root, real string, fold bool) (guard.Del
 	return guard.DeleteProof{}, false
 }
 
-// trackedPath is one record of `git ls-files -z --stage -v`: its tag (H, S,
-// or a lower-case letter for assume-unchanged), its mode and its path.
-type trackedPath struct {
-	Tag  byte
-	Mode string
-	Name string
-}
-
-// parseTrackedListing reads `git ls-files -z --stage -v` output, each record
-// "<tag> <mode> <object> <stage>\t<path>" ended by a NUL. A record that does
-// not read so is an error, never passed over: the proof reads every tracked
-// path or none.
-func parseTrackedListing(out []byte) ([]trackedPath, error) {
-	var got []trackedPath
-	for _, rec := range strings.Split(string(out), "\x00") {
-		if rec == "" {
-			continue
-		}
-		meta, name, ok := strings.Cut(rec, "\t")
-		f := strings.Fields(meta)
-		if !ok || name == "" || len(f) != 4 || len(f[0]) != 1 || len(f[1]) != 6 {
-			return nil, fmt.Errorf("a record git wrote does not read as a tracked path: %q", firstLine(fsutil.RedactHome(rec)))
-		}
-		got = append(got, trackedPath{Tag: f[0][0], Mode: f[1], Name: name})
-	}
-	return got, nil
-}
-
-// holdsRepository reports whether a gitlink's path holds a working tree: a
-// .git entry, or anything at all, since a submodule not checked out is an
-// empty folder. A path that cannot be read holds one, the fail-closed side.
-func holdsRepository(abs string) bool {
-	if _, err := os.Lstat(filepath.Join(abs, ".git")); err == nil {
-		return true
-	}
-	entries, err := os.ReadDir(abs)
-	if errors.Is(err, os.ErrNotExist) {
-		return false
-	}
-	return err != nil || len(entries) > 0
-}
-
 // gitAbove reports whether dir or a directory above it holds a .git entry:
 // a checkout, whether or not git could read it.
 func gitAbove(dir string) bool {
@@ -784,27 +873,36 @@ func gitAbove(dir string) bool {
 
 // reservationsRead reports whether the liveness probe has reservations to
 // read: the options' snapshot, or one this checkout fetched. It reads them
-// through claim.ViewHolds, as held does: the proof judges the holds and when
-// they were fetched, never the generated files, which claim.View would also
-// keep in the local tier, so `guard check` and the guard hook, which prove a
-// `git worktree remove` line here, would write there (iss-2612020755476787).
+// with the proof's own deadline, through claim.ViewHoldsContext, as held
+// does: the proof judges the holds and when they were fetched, never the
+// generated files, which claim.View would also keep in the local tier, so
+// `guard check` and the guard hook, which prove a `git worktree remove` line
+// here, would write there (iss-2612020755476787).
 func (p deleteProver) reservationsRead(root string) bool {
 	if !p.o.Probe.Reservations.FetchedAt.IsZero() {
 		return true
 	}
-	snap, err := claim.ViewHolds(root, time.Now())
+	ctx, cancel := context.WithDeadline(context.Background(), p.deadline)
+	defer cancel()
+	snap, err := claim.ViewHoldsContext(ctx, root, time.Now())
 	return err == nil && !snap.FetchedAt.IsZero()
 }
 
 // held asks the liveness probe whether anything holds the worktree. Every
 // proof and every failed check holds it; the recent-write hint alone does
 // not, since it proves no holder, and a worktree is most often removed soon
-// after its last write. The reservations are read through claim.ViewHolds,
-// which writes nothing (reservationsRead).
+// after its last write. The reservations are read with the proof's own
+// deadline, through claim.ViewHoldsContext, which writes nothing
+// (reservationsRead).
 func (p deleteProver) held(root, def, path string) (string, bool) {
 	o := p.o.Probe
+	records, done := context.WithDeadline(context.Background(), p.deadline)
+	defer done()
+	if o.CopyView == nil {
+		o.CopyView = worktreeViewContext(records)
+	}
 	if o.Reservations.FetchedAt.IsZero() {
-		if snap, err := claim.ViewHolds(root, time.Now()); err == nil {
+		if snap, err := claim.ViewHoldsContext(records, root, time.Now()); err == nil {
 			o.Reservations = snap
 		}
 	}
@@ -823,6 +921,9 @@ func (p deleteProver) held(root, def, path string) (string, bool) {
 		w.Changed = changedPaths(path, def)
 	}
 	l := probe.Judge(w)
+	if records.Err() != nil {
+		return errOutOfTime.Error(), true
+	}
 	if !l.Held {
 		return "", false
 	}

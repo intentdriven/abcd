@@ -315,8 +315,9 @@ while its test lines are narrow runs like any other. A waiter whose only command
 it is (a waiting run of `make preflight`, as a drive and the cloud collect
 script start it) counts at no gate of whole runs, and its command hold shuts
 no whole run (`machineload.RecordsOnlyWaiter`); a second command beside it, or a make
-that cannot be read, counts the waiter as any other (iss-2612042056121798). The waiting line says which of the waiters
-ahead are queued and which run their command. An abcd that knows neither
+that cannot be read, counts the waiter as any other (iss-2612042056121798). At the gate of whole runs, the
+waiting line says which of the waiters ahead are queued and which run their
+command. An abcd that knows neither
 reading counts a queued waiter at its errand, and a records-only run, as
 running: beside a newer one it waits longer and never opens more runs at once. A waiter queued ahead still delays the
 ones behind it, under any account, until it opens or reaches its own timeout,
@@ -638,6 +639,159 @@ value carries when it was set and lapses a day later, and the waiting line
 names a value lowered for the run with the command that resets it
 (dcn-2612112016475223). The sub-verb is open in every facilitator mode, since
 it moves a limit only the safer way.
+
+## The write protection
+
+The gate sees every test run a repository sends through it, so it is where a
+command is kept from the person's own files (iss-2612240110361325). Where the
+repository's own scripts set `ABCD_PROTECT_RUNS=1`, the load gate's waiting form
+puts the command it starts, and nothing of its own, under a write refusal held
+by the operating system (`internal/core/writewall`). The mechanism is behind one
+seam, so the list and the gate do not depend on it: macOS's is a Seatbelt
+profile run by `/usr/bin/sandbox-exec`, which replaces itself with the command,
+so the process id, the arguments the gate and every other run read, the signals
+and the exit status are the command's. Linux has none yet. The list is fixed and
+abcd's own, and the command page gives it name by name, held to the code's by a
+test, with the places looked up on the computer and what stays writable. It
+holds the settings, sign-ins, start-up code and instructions of the tools it
+names and the agent tools abcd starts; the folders of agent tools whole, since
+no agent tool is under the wall, only the gate's command; the person's own
+folders (the run's checkout and git folder let through inside them, and those of
+the folder the command is told to move to); the program and the plugin folders
+that records on the computer give; the run stop's folders in the shared folders;
+and, in abcd's own folder, the names the command page gives, with the embargo
+stores and each lab's records of approved matrix runs. Everything else stays
+writable, working copies with their git folders, the programs on `PATH` and what
+abcd writes as it works among it, some of which abcd reads back to decide what
+to do next. A test holds to one side or the other every name this brief spells
+below abcd's folder, and every name in its two lists of what the folder holds.
+Other tests hold the list to the shell guard: each file and folder it protects
+by name, and each store it keeps from an agent, is refused in a home or named
+there with why. The variables the command page lists, each moving a listed path
+or naming one more place a tool reads, are followed where the run has them; a
+file moved any other way is not covered. A test holds the list to abcd's own
+source: each place below a home, and each variable, that it names of a tool abcd
+starts is refused, or is named in that test with why not. git's system settings
+file is asked of git, and it and what it names are listed whoever owns them. A
+folder listed whole or named by a variable, or a place looked up, that lies
+inside a checkout the run works in, or holds one, is left writable and said, and
+a lookup that fails is said and keeps the proof from passing. A file git
+includes only under a condition is read on its own, so that what it names is
+listed too. git's global files, the two in a home or the one `GIT_CONFIG_GLOBAL`
+names, are read, and of the settings that name a path only the keys the command
+page gives are followed, their values in every form git's manual gives a path.
+Paths are resolved as far as they exist, a link refused both as itself and as
+what it leads to, and every folder above a listed path kept from a rename or a
+removal, though not from being made where it is missing. A device and a folder
+holding a home, or leading to one, are never refused: the gate and the proof
+both leave such a folder off and say so. Where git cannot read its settings, not
+every file they name is listed, and that is said. Where the account database
+names no home for the account, only what `HOME` and the variables give is
+listed, that is said too, and the proof does not pass. The worktree store stays
+writable, since a run works in it, but each embargo store in it that is there
+when the list is built is refused whole ([`37-embargo.md`](37-embargo.md)); one
+first made after that is not. The lab store stays writable too, since labs are
+worked in: under each lab's `state/matrix/`, where the runs the person approved
+are recorded ([`31-lab.md`](31-lab.md)), a rule refuses every write, in a lab
+made later as well, and no folder or link on the way there can be made, moved or
+removed, so a run under the wall makes no lab. The profile leaves setuid
+programs unable to run, all but `/bin/ps`, which it lets out because the gate
+reads processes with it.
+
+Every run tries whether a sandbox can be started before it starts one, so no
+mark in an environment can claim one is there. Only the sandbox program's own
+refusal to start inside another is read as one already around the gate; any
+other failure of the trial, and rules that do not load, stop the run. A gate
+inside a sandbox, a command that starts its own, and a `make` target whose
+recipe asks a gate of its own to run another target before the wall run as they
+are and say so. A gate started where the environment does not ask protects
+nothing and says nothing, since it reads no repository for the request. A flag of
+the gate's switches the protection off for one run, around that gate's own
+command alone. A target
+is left alone where any rule of it asks a gate of its own, since the Makefile is
+read without its conditions. The gate's own trial, when it runs out of time,
+ends the gate with the line a drive reads as a gate giving up, not as a failing
+check. A trial that runs out in the tests of the protection, or git outlasting
+its limit in the proof, fails the preflight with no such line, as a failing check
+does. So can git outlasting its limit in the gate alone: the gate says so and
+starts the run with a shorter list, and a proof that git answers in time can
+then get through at a path only git's settings name. An audit run beside the
+preflight's wait that its gate did not run is printed line by line under the
+audit program's name, so the gate's line in it is not read as the preflight's.
+The person's
+`protect.off`, read from the machine layer under the
+account's own home alone, switches it off on their computer. The release cut then
+refuses only where the environment it is started in asks for the protection, as a
+repository's own script sets it; an installed abcd started by hand does not. It
+goes on where only part of the list is protected.
+
+The preflight proves the protection from inside the tree it runs in, first among
+its stages after their load check (`cmd/write-proof`, iss-2612241040255608). The
+tests of the protection itself, outside any, are done by then. The audit runs
+start beside the wait, each under its own gate's protection, and may still be
+waiting or running. The stages' make runs its prerequisites one at a time,
+whatever jobs it was asked for, so the proof comes before every stage that runs
+a test. Those stages started by hand have no gate around them, so on macOS they
+fail at the proof unless the person's `protect.off` is set. A make stopped by
+that failure goes no further; one told to keep going past a failure, or to
+ignore it, runs steps after it, some of which test under no gate. A whole
+preflight told to keep going, whose proof fails inside the gate, also runs on
+further than it should: the smoke and cold-reading lanes still run their tests,
+under the protection the proof has just found wanting, while the build, vet,
+unit and race steps do not start, and the run fails with no receipt. The proof
+never wraps itself: it opens each listed file that is there for writing without
+writing, makes only a file of a random name of its own in each listed folder,
+counts only the system's own refusal, and stops at the first write that gets
+through, so it is safe where nothing refuses it. A proof killed between making
+its file and taking it away leaves that empty file. It names each listed path it
+did not try or could not show refused, a link to something that is not there
+among the latter, the lab store and each place left off for meeting a checkout
+among the former. The gate tells its command what it let through, so that the
+proof leaves off what the gate did. The proof does not pass over a list it could
+not read whole. A path that is not there does not count against the verdict. One
+that is there and is not shown refused does, whether it cannot be looked at, is
+of another kind than listed or its try fails for a reason other than a refusal,
+so the run is not recorded as proven. Each run has a record of its own, named as
+its clock is, and the receipt `make preflight` mints needs it:
+`protection proven`, `protection partial` where a listed folder was left off for
+holding a home, or a listed path for meeting a checkout the run works in, or a
+listed path that is there was not shown refused, `protection unprotected`,
+nothing on a system with no wall, and none is minted for a preflight left
+unprotected for that run. `scripts/preflight-receipt.sh`, run by itself, asks
+for no record, and its receipt says nothing of the protection, like that of a
+system with no wall: a receipt is no boundary against whoever writes it. The
+proof removes an earlier record at the path it is given and no other file. The
+test stages read the record too: Go's test cache keys nothing on whether a test
+ran under the protection, so a run recorded as proven, or partly so, puts a
+timeout of its own in the key and reuses only results of a run recorded the
+same. That timeout says which of the two, not which list applied, so a pass made
+under a shorter list is still taken over after the list grows; it runs no test,
+so it writes nothing. The audit runs beside the wait are not keyed so, and may
+reuse a pass from any run.
+
+The tests that use the true sandbox have to start one, and macOS starts none
+inside another, so in the stages, which run under the wall, they can only skip.
+`make preflight` therefore hands its gate a make target of their own,
+`preflight-wall-tests`, to run first with nothing around it, and the stages start
+only if it passes. It runs inside the turn the gate has already given, so a
+preflight waits at the load gate no more often for it, and its time counts as
+checked, not as waited. The time limit `land` counts with is still the load
+gate's wait, the race gate's wait and one run's bound, and these tests fall
+inside the run. In a run meant to be protected, a test there that cannot start
+the sandbox fails instead of skipping. So a full preflight inside a sandbox the
+gate did not start fails there, unless the person left the run unprotected, when
+those tests need start none. Their stand-in homes are made outside the person's
+home, wherever `TMPDIR` points, since the wall they run under also refuses that
+home whole.
+
+The product thinker has agreed to abcd putting its own test runs under the
+protection macOS offers (dcn-2612261003387205). Not covered: a
+second hard link a listed file already had, a link standing inside a listed
+folder, a folder or a link put where a folder on the way to a listed file or
+folder was missing,
+what a program already running outside the run writes when asked,
+writes a system service makes for the command, and everything off the list. Owed: the release run's proof, Linux,
+a settings key for more paths, and `abcd guard try`.
 
 ## The implement loop
 
@@ -1250,12 +1404,14 @@ Sub-verbs: `abcd implement load limit`.
 
 | Flag | Type |
 |---|---|
+| `--before-the-wall` | string |
 | `--narrow` | bool |
 | `--narrow-sequence` | string |
 | `--preflight-state` | string |
 | `--race-gate` | bool |
 | `--site` | string |
 | `--timeout` | duration |
+| `--unprotected` | bool |
 | `--wait` | bool |
 
 ### `abcd implement load limit`

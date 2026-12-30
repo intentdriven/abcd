@@ -487,8 +487,14 @@ beside the number (`your holds: <holder> 7 of 10 (repository) (this copy 2,
 fifths of it that the total is shared with every session and account whose holds
 are the reader's. A sibling worktree is told apart by the copy key kept in its
 local tier, read without minting one and only for the reader's own holds; the
-key itself is never shown. The worktrees are listed only by those two readers,
-never by the view every other surface shares.
+key itself is never shown. Those two are not the only answers that list the
+worktrees. Others that have to name or reach another copy of the reader's own do
+too: an overlap's words about their own reservations, a refusal or a report
+about a record another of their copies holds (a take-over among them), a
+session's renewal of what sibling worktrees hold, and the words for a release
+reservation of their own that holds merges. The view every other surface shares
+lists none by itself, and the stop check's read of the release holds lists none
+at all.
 
 An act the judgement finds reserves afresh, a reservation over no tip or a
 released one, or a take-over, then asks the forge whether origin is a fork,
@@ -607,8 +613,9 @@ unreadable, which holds every merge. It differs from a record's reservation in f
   cap nor refused by it, and the live counts a listing shows leave it out.
 - It holds for 24 hours unless a shorter lease is named, where a record holds
   for two. A cut waits on its checks, on a reviewer and on an approval, and
-  the release tag is pushed by the release workflow after the merge, so a
-  two-hour hold could lapse in the middle of a cut. A slower cut renews it by
+  the release tag is pushed only after the merge (by the `auto-release.yml`
+  workflow where the repository has the one abcd writes, otherwise by the
+  person), so a two-hour hold could lapse in the middle of a cut. A slower cut renews it by
   reserving it again from the same copy, which pushes a fresh day; without a
   renewal nothing holds past 24 hours from its claim, or from this copy's
   first fetch of one claimed ahead, the one bound every reservation has.
@@ -627,9 +634,8 @@ say on what merges before its tag, and its own landing is that ruling; the
 release pull request itself is merged by a person and meets no land fence.
 Every other copy is held, the same person's other copy included, since the
 hazard the hold guards (a merge between the release merge and its tag, which
-makes the release workflow read the wrong commit) is the same whoever's
-session merges, and its pull request is handed to the cutting session to merge
-or hold. An unreadable release branch holds every merge for the default
+the release can then carry unreviewed) is the same whoever's session merges,
+and its pull request is handed to the cutting session to merge or hold. An unreadable release branch holds every merge for the default
 two-hour hold from its commit date, as an unreadable reservation holds its
 record, named as unreadable and never by its writer's text.
 

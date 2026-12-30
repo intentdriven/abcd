@@ -32,10 +32,13 @@ A seam is stood up by the milestone that first consumes it, never on day one:
 "wired or it isn't done" forbids the stub-interface scaffold this milestone was
 first drawn around. The scanner is the one capability seam standing — the native
 secret and PII scan, with an external backend as its config-selected plug-in.
-Five further adapter packages stand outside the capability seams: `modelapi`,
+Seven further adapter packages stand outside the capability seams: `gitleaks`,
+the external backend the scanner can be armed with; `modelapi`,
 the neutral model-API interface the oracle's single-call steps reach a model
 through, whatever protocol carries the call; `openaiapi`,
 the opt-in OpenAI-compatible provider an agent's oracle role can be pointed at;
+`vertexai`, the opt-in provider such a role can be pointed at for Gemini on
+Vertex AI with a Vertex API key;
 `hosting`, the provider seam `abcd site setup` routes a rendered site through;
 `repoprompt`, the opt-in reviewer route that sends one review request to the
 RepoPrompt MCP server a person names on their own machine; and `tailscale`, the
@@ -85,8 +88,10 @@ core and the packaging boundary holds.
   ([adr-28](../../decisions/adrs/0028-single-repo-curated-release.md)) and never
   publishes one. `abcd launch --dry-run` previews the bundle, writing nothing
   but its pre-flight report to the gitignored local tier, `abcd
-  launch ship` derives the version and writes the dated changelog heading, and a
-  workflow turns that heading into a tag and cuts the release. Packaging excludes
+  launch ship` derives the version and writes the dated changelog heading. Where
+  the project has the `auto-release.yml` abcd writes, that workflow turns the
+  heading into a tag and cuts the release; a project that keeps its own release
+  workflow is written none, and the person tags the merge. Packaging excludes
   the whole `.abcd/` namespace from the artefact, and a dry-run proves nothing
   under it leaks. There is no dev-to-public mirror: the repo is the marketplace.
 
@@ -121,9 +126,10 @@ core and the packaging boundary holds.
 - **review**: the oracle seam, **host-delegated by default**
   ([adr-25](../../decisions/adrs/0025-host-delegated-llm-default.md)): abcd emits
   a prompt, the host's subagent dispatch runs it, abcd consumes the structured
-  result. Three opt-in adapters ship for an operator who wants abcd to reach a
-  model directly: the OpenAI-compatible provider API, a model CLI runner, and
-  RepoPrompt over MCP for a build lane's reviews alone; a native adapter is a
+  result. Four opt-in adapters ship for an operator who wants abcd to reach a
+  model directly: the OpenAI-compatible provider API, Gemini on Vertex AI with a
+  Vertex API key, a model CLI runner, and RepoPrompt over MCP for a build lane's
+  reviews alone; a native adapter is a
   design target ([`../05-internals/01-agents.md`](../05-internals/01-agents.md)).
   The default install needs no API keys.
 - **MCP front door** *(design target)*: another thin door over the unchanged

@@ -10,11 +10,18 @@ package cli
 // byte what it was before naming: the host ignores a prompt-hook title equal
 // to the one a session already has, so a title set at start never reached the
 // session list (the intent's decision 9). The first prompt sets it. The host
-// takes a title from a hook only as a JSON object on stdout, so on that one
-// prompt the router's plain stdout becomes that object's additionalContext,
-// which the host injects exactly as it injects plain stdout. Every other
-// prompt leaves stdout as it was: the plain form is the default and the object
-// is the exception.
+// takes a title from a hook only as a JSON object on stdout, so on a prompt
+// that sets a title the router's plain stdout becomes that object's
+// additionalContext, which the host injects exactly as it injects plain
+// stdout. Every other prompt leaves stdout as it was: the plain form is the
+// default and the object is the exception.
+//
+// The title carries the version of abcd after the name, and a session outlives
+// it: a restart or an update runs another. So a later prompt whose title is the
+// session's name followed by a version works the version out again, and where
+// the two differ resends the title, name unchanged and version current
+// (dcn-2612250949558409). That is no rename: nothing is written to the
+// register and no notice is given.
 //
 // Every prompt also re-asserts the session's hold on its name in the register
 // (sessionname.Prompt): a hold session start could not make is made then, and
@@ -66,8 +73,10 @@ func startSessionName(cmd *cobra.Command, in hookInput, cwd string) {
 
 // promptSessionName is the prompt hook's naming: the title owed on this
 // prompt, or "", and the notice that says the session now has a new name, or
-// "". Every prompt re-asserts the session's hold on its name
-// (sessionname.Prompt); root is the repository the rules loader already
+// "". The title is owed for a name the session is to take, or for a running
+// version its title does not name (retitle). Every prompt re-asserts the
+// session's hold on its name (sessionname.Prompt); root is the repository the
+// rules loader already
 // resolved, whose persona list names a session that has to take a new name,
 // so naming asks git nothing of its own. Its notes go to stderr; it never
 // fails the hook.
@@ -82,21 +91,67 @@ func promptSessionName(cmd *cobra.Command, in hookInput, root string) (title, no
 	for _, n := range out.Notes {
 		diagnosticLine(cmd.ErrOrStderr(), "%s", n)
 	}
-	if out.Name == "" {
-		return "", out.Notice
-	}
 	where := in.Cwd
 	if where == "" {
 		where = root
 	}
+	if out.Name == "" {
+		// A prompt that could not make its hold changes nothing.
+		if len(out.Notes) > 0 {
+			return "", out.Notice
+		}
+		return retitle(cmd, m, in, where), out.Notice
+	}
 	return sessionname.Titled(out.Name, sessionTitleSuffix(cmd.Context(), where)), out.Notice
 }
 
+// retitle is the title owed because the one the session carries names another
+// version than the abcd running: the same name with the version of now, "" when
+// none is owed. abcd may reset one shape of title alone, this session's name as
+// registered and then a version suffix, and it does so on no sub-agent's prompt.
+// A check that names no version, or is not done within sessionRetitleBudget,
+// leaves the title.
+func retitle(cmd *cobra.Command, m sessionname.Machine, in hookInput, where string) string {
+	name, ok := sessionname.Suffixed(in.SessionTitle)
+	if !ok || name == "" || in.AgentID != "" || sessionname.NameOf(m, in.SessionID) != name {
+		return ""
+	}
+	base := cmd.Context()
+	if base == nil {
+		base = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(base, sessionRetitleBudget)
+	defer cancel()
+	// The read is waited for no longer than the limit, whatever it is doing:
+	// parts of it take no context. It writes nothing and the hook's process
+	// ends soon after, so a late answer is dropped.
+	read, got := sessionTitleSuffix, make(chan string, 1)
+	go func() { got <- read(ctx, where) }()
+	var suffix string
+	select {
+	case suffix = <-got:
+	case <-ctx.Done():
+	}
+	// Past the limit the read may be partial yet carry a version, so it is
+	// not used.
+	if ctx.Err() != nil || suffix == "" {
+		return ""
+	}
+	if title := sessionname.Titled(name, suffix); title != in.SessionTitle {
+		return title
+	}
+	return ""
+}
+
+// sessionRetitleBudget bounds the check a titled session's later prompts make;
+// a variable so a test pins it.
+var sessionRetitleBudget = time.Second
+
 // sessionTitleSuffix is the version the title carries after the name: the
-// answering copy's, with ", outdated" when another installed copy is newer,
+// running abcd's release, with ", outdated" when an installed copy is newer,
 // or "dev" and a commit for a build from source (dcn-2612041812481804). It
-// reads the disk, once, on the prompt that sets a title. A variable so a test
-// pins it.
+// reads the disk, on the prompt that sets a title and on each later prompt of a
+// session whose title carries a version. A variable so a test pins it.
 var sessionTitleSuffix = func(ctx context.Context, cwd string) string {
 	if cwd == "" {
 		return ""
@@ -112,12 +167,12 @@ var sessionTitleSuffix = func(ctx context.Context, cwd string) string {
 }
 
 // sessionTitleBudget bounds the title's read of the copies on the prompt
-// that sets a title.
+// that sets a name's title.
 const sessionTitleBudget = 5 * time.Second
 
 // titleCopies is the read sessionTitleSuffix makes; a variable so a test
 // sees the context it is handed.
-var titleCopies = ahoy.CopiesContext
+var titleCopies = ahoy.TitleCopiesContext
 
 // withNotice carries naming's notice on the prompt that sets a new name: in
 // the context, so the agent knows the name it now answers to, and in the

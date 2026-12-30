@@ -1,6 +1,6 @@
 package decisions
 
-// record.go is the WRITE side: Record, the one writer of a decision record
+// record.go is the WRITE side: RecordWith, the one writer of a decision record
 // (spc-2610110931381316, step 2). The verb's front door and, from step 3,
 // ideate both call it, so a decision reaches the folder through one primitive.
 //
@@ -24,17 +24,17 @@ import (
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
-// SharedTierRel is the shared working tier the folder sits in. Record creates
+// SharedTierRel is the shared working tier the folder sits in. RecordWith creates
 // the folder inside it and never creates the tier itself: once `ahoy install`
 // has laid the tier it is abcd's namespace, and outside one there is nothing to
 // commit a decision to (spec decision 10).
 const SharedTierRel = ".abcd/work"
 
-// ErrNoSharedTier is Record's refusal when the repository has no shared tier.
+// ErrNoSharedTier is RecordWith's refusal when the repository has no shared tier.
 var ErrNoSharedTier = errors.New("this repository has no shared working tier (" + SharedTierRel +
 	"/), so a decision has nowhere to be committed; run `abcd ahoy install` to lay it, then record the decision again")
 
-// ErrNoSlug is Record's refusal for a text with nothing slug-able in it: the
+// ErrNoSlug is RecordWith's refusal for a text with nothing slug-able in it: the
 // slug becomes the filename, so a text that yields none cannot be filed.
 var ErrNoSlug = errors.New("the decision's text has no letters or digits to name its file by")
 
@@ -47,13 +47,15 @@ var minter recordid.Minter
 // coincidence, redrawn rather than bumped, as the ADR store's mint does.
 const mintRetryBudget = 8
 
-// mintLockTimeout bounds how long Record waits for the folder's mint lock. A var
+// mintLockTimeout bounds how long RecordWith waits for the folder's mint lock. A var
 // so a test can shorten it.
 var mintLockTimeout = 5 * time.Second
 
-// Record writes text as a new decision record in the repository dir sits in,
-// and returns it as the reader would read it. On any refusal nothing is
-// written.
+// RecordWith writes text as a new decision record in the repository dir sits
+// in, keeping m beside the line (fields.go), and returns it as the reader would
+// read it. Each field is checked, and refused with ErrInvalidField, before
+// anything is written; the zero Meta writes the line alone. On any refusal
+// nothing is written.
 //
 // It resolves the checkout root from dir and refuses outside a checkout,
 // refuses a repository without the shared tier, and refuses a text with nothing
@@ -62,11 +64,6 @@ var mintLockTimeout = 5 * time.Second
 // committed prose and, through the slug, a filename. The id comes from the adr-45
 // mint, the date from the id's stamp, and the file is created exclusively under
 // the folder's mint lock, so no path but the record's own is touched.
-func Record(dir, text string) (Decision, error) { return RecordWith(dir, text, Meta{}) }
-
-// RecordWith is Record keeping m beside the line (fields.go): each field is
-// checked, and refused with ErrInvalidField, before anything is written, and
-// the zero Meta writes exactly what Record writes.
 func RecordWith(dir, text string, m Meta) (Decision, error) {
 	root, err := gitutil.CheckoutRoot(dir, "the decisions folder")
 	if err != nil {
@@ -139,7 +136,7 @@ func RecordWith(dir, text string, m Meta) (Decision, error) {
 
 // RequireSharedTier refuses a repository whose shared tier is absent, and one
 // whose tier is not a real directory: a link there would carry the record out of
-// the checkout. Record runs it first; a writer that must know before its own
+// the checkout. RecordWith runs it first; a writer that must know before its own
 // write whether a decision can land after it (ideate's verdict, whose pointer is
 // a decision) runs it too, so the refusal comes before anything is written.
 func RequireSharedTier(root string) error {

@@ -1,9 +1,6 @@
 package scanner
 
-import (
-	"regexp"
-	"strings"
-)
+import "strings"
 
 // gluedSweep finds the secret tokens the bounded patterns cannot see because a
 // word character sits right before them (iss-2609290541525428).
@@ -121,7 +118,7 @@ func gluedPatterns(patterns []Pattern) (out []Pattern, unbuilt []string) {
 		if !strings.HasPrefix(src[len(flags):], `\b`) {
 			continue
 		}
-		re, err := regexp.Compile(flags + src[len(flags)+len(`\b`):])
+		re, err := compileRegexp(flags + src[len(flags)+len(`\b`):])
 		if err != nil {
 			unbuilt = append(unbuilt, p.Name)
 			continue

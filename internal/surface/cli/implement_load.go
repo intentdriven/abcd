@@ -230,9 +230,9 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"arguments. A records-only\n" +
 			"preflight, `preflight` its make's only goal, is told by the\n" +
 			"`make preflight-records` directly beneath it, and a waiter whose only command it\n" +
-			"is counts at no gate of whole runs either. The waiting line says which of the\n" +
-			"waiters ahead are queued and which run their command. A waiter ahead of yours\n" +
-			"still delays\n" +
+			"is counts at no gate of whole runs either. At the gate of whole runs alone, the\n" +
+			"waiting line sorts the waiters ahead into those queued and those running their\n" +
+			"command. A waiter ahead of yours still delays\n" +
 			"yours until it opens or reaches its own --timeout, whatever account it runs\n" +
 			"under and whatever its own account's wait limit is, with one exception: a\n" +
 			"waiter ahead with a higher pid, as after the process ids wrap, may run an abcd\n" +
@@ -529,6 +529,22 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			if wait && race {
 				return &exitError{Code: 2, Msg: "abcd implement load: --race-gate waits on its own, so it takes no --wait: an older abcd reads any --wait as a waiter at its first gate (nothing waited for)"}
 			}
+			if cmd.Flags().Changed(beforeWallFlag) {
+				if !wait || len(args) == 0 || narrowMark {
+					return &exitError{Code: 2, Msg: "abcd implement load: --" + beforeWallFlag + " goes with --wait and a command after `--`, and no " + machineload.NarrowMark + " (nothing waited for)"}
+				}
+				if target, _ := cmd.Flags().GetString(beforeWallFlag); !makeTarget.MatchString(target) {
+					return &exitError{Code: 2, Msg: "abcd implement load: --" + beforeWallFlag + " takes a bare make target name: letters, digits, - and _ (nothing waited for)"}
+				}
+			}
+			if skip, _ := cmd.Flags().GetBool(unprotectedFlag); skip {
+				if !wait || len(args) == 0 {
+					return &exitError{Code: 2, Msg: "abcd implement load: --" + unprotectedFlag + " goes with --wait and a command after `--` (nothing waited for)"}
+				}
+				if target := selfGatedTarget(args); target != "" {
+					return &exitError{Code: 2, Msg: "abcd implement load: make " + target + " has a rule that asks a gate of its own for the protection, so --" + unprotectedFlag + " here reaches nothing; hand it to that gate, as abcd's own `make preflight UNPROTECTED=1` does (nothing waited for)"}
+				}
+			}
 			if wait || race {
 				if cmd.Flags().Changed("site") {
 					flag := "--wait"
@@ -575,6 +591,8 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().BoolVar(&narrowMark, "narrow", false, "with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs")
 	cmd.Flags().StringVar(&narrowSequence, "narrow-sequence", "", "with --narrow, and refused without it, one caller's token of 16 to 64 lowercase hex characters for a sequence of runs taken one at a time: the hold the run before took under the same token does not shut this one, and the runs stand aside for overdue whole runs for "+implement.WaitNarrowYieldCap.String()+" in all; the load, memory and the narrow limit still decide each")
 	cmd.Flags().DurationVar(&timeout, "timeout", implement.WaitDefaultTimeout, "with --wait or --race-gate, give up after this long and exit 1; at the race gate only time the race queue ahead is not progressing counts, up to "+strconv.Itoa(implement.WaitRaceCeilingFactor)+" times this in all")
+	cmd.Flags().Bool(unprotectedFlag, false, "with --wait and a command, put no write protection of this gate's around it, and say so; a preflight's stages run as the command mint no receipt, while a gate the command starts itself protects and mints by its own flags")
+	cmd.Flags().String(beforeWallFlag, "", "with --wait and a command, first run make on this `target` outside the write protection, in the same place at the gate; the command runs only if it passes")
 	cmd.AddCommand(newImplementLoadLimitCommand(asJSON))
 	return cmd
 }
@@ -712,7 +730,14 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 	if narrow {
 		env = implement.NarrowEnv(os.Environ())
 	}
-	code, runErr := runGatedTest(cmd, command, env, errOut, unmark)
+	var code int
+	var runErr error
+	if target, _ := cmd.Flags().GetString(beforeWallFlag); target != "" {
+		code, runErr = runBeforeTheWall(cmd, target, env, errOut)
+	}
+	if runErr == nil && code == 0 {
+		code, runErr = runGatedTest(cmd, command, env, errOut, unmark)
+	}
 	unmark()
 	// The whole run's marker goes with its command, whatever the hold's form:
 	// above one slot the hold is a settle hold, never released here.
@@ -1001,7 +1026,23 @@ func runGated(cmd *cobra.Command, command, env []string, stderr io.Writer, start
 	if err != nil {
 		return 0, err
 	}
-	c := exec.Command(bin, command[1:]...)
+	// A program that cannot be started is said as that before it is under a
+	// wall, whose own program would start and then fail.
+	if _, err := exec.LookPath(bin); err != nil {
+		return 0, err
+	}
+	argv, env, protected, err := protectGated(cmd, append([]string{bin}, command[1:]...), env, stderr)
+	if err != nil {
+		return 0, err
+	}
+	return startGated(cmd, argv, env, protected, stderr, started)
+}
+
+// startGated starts argv on the gate's own streams, passes it the signals the
+// gate gets, and gives its exit status, 128 and the signal for one that ended
+// on a signal. protected says the write protection is around it.
+func startGated(cmd *cobra.Command, argv, env []string, protected bool, stderr io.Writer, started func()) (int, error) {
+	c := exec.Command(argv[0], argv[1:]...)
 	c.Env = env
 	// The command writes to the stream beneath a --json stdout's next-steps
 	// wrapper (next_steps.go), so a terminal or a file reaches it directly, as
@@ -1016,6 +1057,7 @@ func runGated(cmd *cobra.Command, command, env []string, stderr io.Writer, start
 	started()
 	done := make(chan error, 1)
 	go func() { done <- c.Wait() }()
+	var err error
 wait:
 	for {
 		select {
@@ -1024,6 +1066,9 @@ wait:
 		case err = <-done:
 			break wait
 		}
+	}
+	if err != nil && protected {
+		fmt.Fprintln(stderr, protectedFailureNote)
 	}
 	var exit *exec.ExitError
 	switch {

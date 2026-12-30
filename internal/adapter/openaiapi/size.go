@@ -285,9 +285,9 @@ func (c *Client) checkSize(ctx context.Context, req Request) (reached reach, err
 	default:
 		fits = fmt.Sprintf("no model %s lists is served at that size", c.host)
 	}
-	return conn(), c.fail(fmt.Sprintf("the request is refused before the chat call: it comes to %d tokens "+
+	return conn(), modelapi.RefusedBeforeCall(c.fail(fmt.Sprintf("the request is refused before the chat call: it comes to %d tokens "+
 		"(%s counts the brief at %d tokens at its /tokenize, plus the %d max_tokens reserves for the answer), "+
 		"over the %d tokens %s serves %s at (%s in its model list); %s",
 		need, c.host, counted, answer, asked.tokens, c.host,
-		termsafe.Sanitize(bound(req.Model)), asked.source, fits))
+		termsafe.Sanitize(bound(req.Model)), asked.source, fits)))
 }

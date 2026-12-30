@@ -258,6 +258,11 @@ type Registry struct {
 	Disabled      bool             `json:"disabled"`
 	Entries       map[string]Entry `json:"entries"`
 
+	// marks is the reading of the case-pattern mark one check is made under
+	// (casemark.go). A check sets it on its own copy of the registry; nil
+	// judges by the tokenizer's marks.
+	marks *markReading
+
 	// worktrees counts the working trees of the repository this registry was
 	// loaded for (stash.go, deletes.go); nil for a registry with no repository
 	// behind it.
@@ -627,7 +632,7 @@ func (r Registry) Check(command string) (Decision, error) {
 	if len(command) > maxCommandBytes {
 		return syntheticDecision(VerdictBlock, commandTooLongSignal(), []string{commandTooLongEntryID}), nil
 	}
-	return r.check(command)
+	return r.checkBoth(command)
 }
 
 // check is Check past the disabled switch and the length cap. The cost guards
@@ -727,6 +732,7 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 	if err != nil {
 		return verdicts{}, err
 	}
+	r.marks.read(command, segs)
 	depth := 0
 	if run != nil {
 		depth = run.depth

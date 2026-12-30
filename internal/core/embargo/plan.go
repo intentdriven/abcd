@@ -41,9 +41,13 @@ var commitRefRe = regexp.MustCompile(`\A[0-9a-f]{7,64}\z`)
 
 // PublishRequest asks for the publication plan of the release tag Release
 // (empty: the highest vMAJOR.MINOR.PATCH tag) and, with Approve equal to the
-// plan's digest, for its publication. A host passes Approve only after the
-// person, in that session, has seen the plan and said yes to it
-// (adr-2610120558328615, decision 4). Now is the clock; nil is the system clock.
+// plan's digest, for its publication. While facilitator.mode is not auto a
+// host passes Approve only after the person, in that session, has seen the
+// plan and said yes to it (adr-2610120558328615, decision 4). Under auto the
+// session passes it itself (dcn-2612111025096591, dcn-2612251306097571), with
+// the cares the embargo command page names, and not where one would mean
+// opening an outsider's report (adr-2612241302351648). Nothing here reads the
+// mode. Now is the clock; nil is the system clock.
 type PublishRequest struct {
 	Home     string
 	RepoRoot string
@@ -317,7 +321,7 @@ func planEntry(s Store, rt *releaseTags, release string, resolved []string, a Ad
 	default:
 		return PlanEntry{}, "GitHub reports it in a state this abcd does not know", nil
 	}
-	const noPackage = "GitHub carries no package for it; set the package on GitHub, then run it again"
+	const noPackage = "GitHub carries no package for it; the person sets the package on GitHub, then it is planned again"
 	if len(remote.Vulnerabilities) == 0 {
 		return PlanEntry{}, noPackage, nil
 	}
@@ -356,11 +360,11 @@ func planEntry(s Store, rt *releaseTags, release string, resolved []string, a Ad
 			return PlanEntry{}, "", err
 		}
 		if f != nil {
-			return PlanEntry{}, fmt.Sprintf("its %s on GitHub carries a %s on line %d; correct it there, then run it again", part.name, f.kind, f.line), nil
+			return PlanEntry{}, fmt.Sprintf("its %s on GitHub carries a %s on line %d; the person corrects it there, then it is planned again", part.name, f.kind, f.line), nil
 		}
 		if m := others.matches(part.text); len(m) > 0 {
 			return PlanEntry{}, fmt.Sprintf("its %s on GitHub names another advisory still under embargo (%s on line %d), which publishing it would disclose; "+
-				"correct it there, or publish the other first, then run it again", part.name, m[0].kind, strings.Count(part.text[:m[0].start], "\n")+1), nil
+				"the person corrects it there, or publishes the other first, then it is planned again", part.name, m[0].kind, strings.Count(part.text[:m[0].start], "\n")+1), nil
 		}
 	}
 	return PlanEntry{GHSAID: a.GHSAID, IssueID: a.IssueID, FixCommit: fix, FirstTag: first, PatchedVersion: patched,
@@ -491,7 +495,7 @@ func restoreCommand(home string, s Store, rel string) (cmd, why string) {
 	cmd = "cp -- " + shown + " " + resolvedRel + "/"
 	if termsafe.Sanitize(cmd) != cmd {
 		return "", "the path of its private record in the store holds a character the terminal does not show as written, so no command is named; " +
-			"copy the record from the store's resolved/ folder into the public ledger's by hand"
+			"the person copies the record from the store's resolved/ folder into the public ledger's by hand"
 	}
 	return cmd, ""
 }

@@ -10,8 +10,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/autonomy"
+	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/recall"
 	"github.com/intentdriven/abcd/internal/core/rules"
 	"github.com/intentdriven/abcd/internal/core/runner"
@@ -156,6 +158,78 @@ func TestTheHooksWholeOutputStaysUnderTheHostCap(t *testing.T) {
 	}
 	if !strings.Contains(ctx, "abcd rules D00") {
 		t.Fatalf("a shortened domain names no command:\n%.600s", ctx)
+	}
+}
+
+// TestTheHooksWholeOutputStaysUnderTheHostCapUnderAutoAway is the same bound
+// with every block the prompt hook adds beside the rules at its largest: the
+// facilitator on auto, so the away block's route is its longer one and the
+// facilitator's line goes too, a status block holding all its lines, and the
+// line that opens the person's conversation window.
+func TestTheHooksWholeOutputStaysUnderTheHostCapUnderAutoAway(t *testing.T) {
+	ownHookBudgets(t, 10*time.Second)
+	t.Setenv("ABCD_RULES_STATE_DIR", t.TempDir())
+	w := newReserveWorld(t)
+	seed := filepath.Join(w.home, "seed")
+	writeRel(t, seed, ".abcd/config.json", `{"facilitator":{"mode":"auto"}}`+"\n")
+	gitCmd(t, seed, "add", "-A")
+	gitCommit(t, seed, "commit", "-q", "-m", "auto")
+	gitCmd(t, seed, "push", "-q", "origin", "main")
+	octo := w.clone(t, "octo", octoMail)
+	pat := w.clone(t, "pat", "5+pat@users.noreply.github.com")
+	t.Cleanup(claim.WaitPromptReadsForTest)
+	for i := range 12 {
+		if code, _, stderr := reserveRun(t, octo, "announce", "merging", fmt.Sprint(1000+i)); code != 0 {
+			t.Fatalf("announce: exit %d, %s", code, stderr)
+		}
+	}
+	if code, _, stderr := reserveRun(t, pat, "status"); code != 0 {
+		t.Fatalf("status: exit %d, %s", code, stderr)
+	}
+	home := cloneHomes[pat]
+	setFill(t, home, "capped-auto", 10)
+
+	domains := map[string]any{}
+	for i := range 30 {
+		var list []string
+		for j := range 8 {
+			list = append(list, strings.Repeat(fmt.Sprintf("d%d rule %d ", i, j), 40))
+		}
+		domains[fmt.Sprintf("D%02d", i)] = map[string]any{"recall": []string{"test"}, "rules": list}
+	}
+	body, err := json.Marshal(map[string]any{"schema_version": 1, "domains": domains})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeRepoRules(t, pat, string(body))
+	writeProjectNotes(t, pat, [3]string{"mem-2610111200000003", "A lesson", strings.TrimSpace(strings.Repeat("note words ", 180))})
+	// Set a minute ago: a prompt in a record's first second opens no
+	// conversation window.
+	aMinuteAgo := func() time.Time { return time.Now().Add(-time.Minute) }
+	if _, err := autonomy.SetAway(pat, "", true, autonomy.Options{Home: home, Now: aMinuteAgo}); err != nil {
+		t.Fatal(err)
+	}
+
+	out, errlog := runHook(t, hookInputJSON(t, "capped-auto", pat, "run the tests"), "hook", "prompt-router")
+	ctx := hookContext(t, out)
+	t.Logf("the hook wrote %d bytes of %d", len(ctx), rules.HostOutputCap)
+	if len(ctx) > rules.HostOutputCap {
+		t.Fatalf("the hook wrote %d bytes, over the host's cap of %d\nstderr:\n%s", len(ctx), rules.HostOutputCap, errlog)
+	}
+	for what, want := range map[string]string{
+		"the away block":              "## AWAY",
+		"the whole route":             "Nothing detects the act for you",
+		"the route under auto":        "The technical facilitator is on auto, and auto grants landing your own finished work",
+		"the facilitator's line":      "The technical facilitator is on auto (facilitator.mode",
+		"the conversation line":       autonomy.ConversationLine(),
+		"the status block":            claim.NotesHeading,
+		"a status block with no room": "more: `abcd status --list` lists them all",
+		"the held pushes":             "pushes wait for their return (--hold-pushes)",
+		"the memory note":             "A lesson",
+	} {
+		if !strings.Contains(ctx, want) {
+			t.Errorf("%s is missing (%q)\nstderr:\n%s", what, want, errlog)
+		}
 	}
 }
 

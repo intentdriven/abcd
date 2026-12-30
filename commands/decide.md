@@ -44,10 +44,12 @@ an older binary hoping it lists: it refuses.
 ## Record a decision
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/abcd" decide "<the decision, in one line>" --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" decide "<the decision, in one line>" --no-rule-text --json
 ```
 
 The text is one quoted operand, the decision in the words it should be read in.
+For a decision that changes a text on who approves or does an act, give
+`--rule-text <path>` for each such text in place of `--no-rule-text`.
 A decision a person made is written in your own plain words, keeping its
 meaning and naming whose it was (the product thinker ruled that ...), never
 quoted.
@@ -62,16 +64,20 @@ with a did-you-mean. The text passes the secret scanner
 before anything is written.
 
 Report the `id` and the `path` from the JSON. A record is never edited, short
-of the person's review mark below: a correction is a new decision that says
-what it corrects.
+of the person's review mark below and what record-lint's `ruling_texts` rule
+asks of its frontmatter (a declaration of rule texts added or corrected, or the
+id and date of one dated after today): a correction is a new decision that says
+what it corrects. Lines that rule reports as not the review mark stay, for the
+person's mark to replace.
 
 ### What a decision keeps beside its line
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/abcd" decide "<the decision>" --door one-way|two-way --risk high|low --reverse "<the steps that reverse it>" --file <path> --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" decide "<the decision>" --door one-way|two-way --risk high|low --reverse "<the steps that reverse it>" --file <path> --no-rule-text --json
 ```
 
-Each flag is optional, and each lands in the record's frontmatter:
+Each flag is optional, save where a repository asks for the rule-text
+declaration (below), and each lands in the record's frontmatter:
 
 - `--door`: whether the decision can be undone, `two-way` (it can) or
   `one-way` (it cannot).
@@ -82,6 +88,57 @@ Each flag is optional, and each lands in the record's frontmatter:
   the repository's root. An absolute path, one that climbs out of the
   repository, and one holding a comma, a quote, a bracket, a backslash or a
   control character are refused, and nothing is recorded.
+- `--rule-text`: a text on who approves or does an act that the decision
+  changes, repeatable, a path under the same checks as `--file`. Each names one
+  file, spelled as git spells it, of the working tree or, for a file the branch
+  removes, of the branch point. A folder, a pattern, a path found in neither,
+  one inside `.git` and one that a link takes out of the repository or into
+  `.git` are refused, and nothing is recorded. A path that is itself a link is
+  judged by where it leads: a file of the repository is taken, a folder is
+  refused as a folder, and a link that ends nowhere or goes in a circle is
+  refused. A link the branch removes is refused too: name the file it led to.
+- `--no-rule-text`: the decision changes no such text.
+- `--rule-issue`: the open issue that will reword a named text this branch
+  leaves as it was. The issue names each such path in full, or the recording
+  is refused, naming the paths it lacks.
+
+**Where the repository arms record-lint's `ruling_texts` rule**, from the
+rule's `since` date on, give `--rule-text` for each text the decision changes,
+or `--no-rule-text`: a recording with neither is refused (exit 2), naming both.
+A named text that differs on the branch from where it left the default branch,
+or in the working tree, needs no `--rule-issue`. Where the name is a link, or
+stands under a linked folder, the file it leads to is what must differ:
+changing the link alone does not count. For a text that does not differ, edit
+it first, or file the issue with `abcd capture`, listing the path, and name it. An
+`.abcd/record-lint.json` that cannot be loaded asks for nothing: the decision is
+recorded, and standard error says so.
+
+Git cannot always say whether a text differs: it may name no default branch,
+the branch may show no commit in common with it, a read may fail, or git may
+ignore the file or be told not to look at it. Such a text needs `--rule-issue`
+as an unchanged one does, and the refusal says that it cannot be told, why, and
+what to do.
+
+**A held decision changes no text.** For a one-way door on auto, do not edit a
+named text: give `--rule-issue`. While the branch changes a named text the
+recording is refused: put the text back, or record from a branch that leaves it.
+It is refused too while git cannot say that the branch leaves a named text as it
+was: do what the refusal says first.
+For a name that is a link, or stands under a linked folder, changing a link on
+the way is changing the text here too.
+Until the facilitator answers, record-lint says that the decision waits and the
+texts stay as they are.
+
+A keep answer (`--reviewed <dcn-id> --keep`) names the decision's rule texts,
+and its issue, to be put back to the earlier rule.
+
+The `ruling_texts` rule then reads the record. It reports the named issue still
+open from the eighth day after the decision; resolving it, or setting it
+`wontfix`, ends that report, and a decision the person has withdrawn is not
+chased. **A record is taken on trust**: its declaration, edited mark, named
+issue, review mark and date are judged by their form, and nothing checks later
+that what they say is so, or what became of a held or withdrawn decision's
+texts. Commit the edit with the decision.
 
 A decision recorded while a run is in progress in the checkout is stamped with
 the run, the intent it delivers and the agent (in a lane's worktree, the lane);
@@ -121,8 +178,8 @@ a person: that limit is known (iss-2612111810450785). The session-start hook
 records which checkout each session starts in, and a session stops counting
 when its host process ends. Reads are never refused.
 
-**Where git ignores the records.** A repository set up with public visibility
-ignores `/.abcd/`, so a record written in a linked worktree there reaches no
+**Where git ignores the records.** A repository set up with public visibility,
+while git tracks nothing under `.abcd/`, ignores `/.abcd/`, so a record written in a linked worktree there reaches no
 commit. A call that would write one exits 3 and puts no file down. Its message
 says which ignore file holds the rule and on which line, quoting the pattern
 when that is short and plain, and then points to the main checkout of the
@@ -177,8 +234,9 @@ shown, and `abcd decide --list --all` is the command to run next:
 and `--all` take no operand, no `--adr`, no `--reviewed` and none of a
 recording's flags (exit 2). `--json` returns `[{id, date, slug, path, text}]`,
 every decision, with or without `--list` or `--all`, each with whichever of `door`, `risk`, `reverse`, `files`, `run`,
-`agent`, `intent`, `on_auto`, `held_for`, `reviewed_by`, `reviewed_at` and
-`verdict` the record carries; a record written before those fields existed
+`agent`, `intent`, `on_auto`, `held_for`, `no_rule_text`, `rule_texts`,
+`rule_texts_edited`, `rule_issue`, `reviewed_by`, `reviewed_at` and `verdict`
+the record carries; a record written before those fields existed
 reads with none of them. A reviewed decision's row ends `[accepted]` or
 `[kept]`, and the bare summary counts the decisions kept, when there are any,
 under a grey "Earlier rules stand". A repository that kept a single `.abcd/work/DECISIONS.md`, now frozen,
@@ -199,7 +257,8 @@ exit 2 with `decide/person-only`, naming the check, and nothing is written.
 There is no `--yes`, and no flag answers for the person. The mark stamps
 `reviewed_by` (the fixed words `the person`, never a name or login), `reviewed_at` (the instant,
 UTC) and `verdict: accepted`; a decision already marked is refused
-(`decide/already-reviewed`), and an id naming no decision is refused
+(`decide/already-reviewed`), save that lines record-lint reports as not the mark
+are no mark and the mark is written in their place, and an id naming no decision is refused
 (`decide/unknown-decision`). A mark made before the verdict existed reads as
 accepted.
 
@@ -333,8 +392,12 @@ Exit codes:
   are a text or title with no slug-able characters in it, `--adr` with no title,
   more than one operand, a single bare word such as `list` (for a recording), a
   repository without the shared tier (for a recording), a `--door`, `--risk`,
-  `--reverse` or `--file` the record cannot carry, a review mark refused by one
-  of its checks, an id naming no decision, or a decision already marked, and a
+  `--reverse`, `--file`, `--rule-text` or `--rule-issue` the record cannot
+  carry, no rule-text declaration where the repository asks for one, a named
+  text left unedited with no `--rule-issue` or with one that does not name it,
+  `--rule-issue` without `--rule-text`, `--no-rule-text` beside either of them,
+  a review mark refused by one of its checks, an id naming no decision, or a
+  decision already marked, and a
   working directory with no repository above it, or one whose repository git
   will not answer for.
 - **3**: Backed off in a main checkout, run by an agent's session or shared by
@@ -363,10 +426,10 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 **Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain decide` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
-- `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id> [--keep]] [flags]`
-  - An example call is `abcd decide "Decisions are one flat file each"`.
+- `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... [--rule-text <path>]... [--rule-issue <iss-N>] [--no-rule-text] | --adr "<title>" | --list [--all] | --reviewed <dcn-id> [--keep]] [flags]`
+  - An example call is `abcd decide "Decisions are one flat file each" --no-rule-text`.
   - What usually follows:
-    - `abcd decide "<text>"`, to record the next decision.
+    - `abcd decide "<text>" --no-rule-text`, to record the next decision.
     - `abcd decide --adr "<title>"`, when a decision shapes the architecture and should be an ADR.
     - `abcd decide accept <adr-id>`, once a minted ADR's sections are written and the decision is in force.
 - `abcd decide accept <adr-id> [flags]`

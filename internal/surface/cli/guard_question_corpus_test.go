@@ -30,7 +30,7 @@ var questionRules = []question.Rule{
 	question.RuleHeader, question.RuleQuestionsPerCall, question.RuleOptions, question.RuleLabelWords,
 	question.RuleMeaningSentences, question.RuleDecideLater, question.RuleNoBold, question.RuleNeverRecommended,
 	question.RuleRegister, question.RuleNowAndChangeLater, question.RuleThingFirst, question.RuleEmDashListItem,
-	question.RuleRows, question.RuleNoPreview,
+	question.RuleRows, question.RuleNoPreview, question.RuleAutoFacilitator,
 }
 
 // questionCorpusState is one checkout state a draft is judged in. Each makes
@@ -61,6 +61,11 @@ var questionCorpusStates = []questionCorpusState{
 	}, true, mode.ProductThinker},
 	{"managed, facilitator", func(t *testing.T) string {
 		root := managedCheckout(t)
+		setMode(t, root, mode.Facilitator)
+		return root
+	}, true, mode.Facilitator},
+	{"managed, facilitator, on auto", func(t *testing.T) string {
+		root := autoCheckout(t, "auto")
 		setMode(t, root, mode.Facilitator)
 		return root
 	}, true, mode.Facilitator},
@@ -241,7 +246,7 @@ func TestGuardQuestionAndHookDecideAlike(t *testing.T) {
 						fs[i] = findingOf(f)
 					}
 					for _, g := range question.GroupFindings(fs) {
-						if !strings.Contains(reason, g.String()+"\n") {
+						if !strings.Contains(reason+"\n", g.String()+"\n") {
 							t.Errorf("the deny lacks the verb's group line %q:\n%s", g.String(), reason)
 						}
 					}
@@ -278,7 +283,7 @@ func TestGuardQuestionAndHookDecideAlike(t *testing.T) {
 						t.Error("a question was marked open with the mode store unread")
 					}
 				}
-				if rule, ok := strings.CutPrefix(name, "rule-"); ok && st.name == "unmanaged" &&
+				if rule, ok := strings.CutPrefix(name, "rule-"); ok && st.name == firesIn(rule) &&
 					!slices.ContainsFunc(res.Findings, func(f questionFindingJSON) bool { return f.Rule == rule }) {
 					t.Errorf("the %s draft draws no %s finding: %+v", name, rule, res.Findings)
 				}
@@ -291,4 +296,13 @@ func TestGuardQuestionAndHookDecideAlike(t *testing.T) {
 			})
 		}
 	}
+}
+
+// firesIn is the corpus state in which the draft of a rule must draw it: the
+// auto-facilitator rule judges only a checkout on auto, every other rule any.
+func firesIn(rule string) string {
+	if rule == string(question.RuleAutoFacilitator) {
+		return "managed, facilitator, on auto"
+	}
+	return "unmanaged"
 }

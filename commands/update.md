@@ -238,7 +238,7 @@ the check:
 "${CLAUDE_PLUGIN_ROOT}/abcd" update --check --json
 ```
 
-and put to the person, in the session, what a yes would do: the binary from
+and put to the person, in the session (a question to the technical facilitator on auto carries the line `Only you: own-settings, it replaces the abcd on this computer`), what a yes would do: the binary from
 `version` to the `check` object's `latest`, and each entry of `level` — the
 plugin copy's `scope`, `from` → `to`, its `refresh` joined with spaces (the
 host's marketplace refresh, run first) and its `argv` joined with spaces (the
@@ -417,6 +417,8 @@ repository's own changelog and nothing is fetched.
 
 **The offer is the person's to answer.** Put `offer.line` to them with the
 host's question tool, quoting it whole, with the two answers yes and not now.
+A question to the technical facilitator on auto carries the line
+`Only you: own-settings, the offer is yours to answer`.
 Then record their reply, and only their reply:
 
 ```bash
@@ -442,7 +444,7 @@ whose default changed, never one answered or deferred with decide later. The
 yes approved the run, so it asks no approval. Start the file with no answers:
 a setting value the run would ask (the visibility, the docs target, deep
 scanning) stops it with exit 2 before any write, naming that one question; put
-it to the person, add their answer, and run again. A question the run asks
+it to the person under a `Setup` chip, add their answer, and run again. A question the run asks
 later, such as the artefact kind or an offer, is checked when it is asked, and
 a stop there leaves the steps before it done.
 

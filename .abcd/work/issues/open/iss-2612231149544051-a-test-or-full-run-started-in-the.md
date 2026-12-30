@@ -39,3 +39,9 @@ A background run was again reported as passed although 2 of its 23 tests had fai
 ## Note, 24 December 2026, fifteenth round
 
 Seen again: a background run was reported as finished with exit 0 although its log ended with exit=2, because the last command of its line was `tail`. It was seen in time, by reading the log. Asked for as well: a gated run's own last line says passed or failed. Test, failing first: a run with a failing test ends in a line that says failed.
+
+## Note, 25 December 2026, twenty-fourth round
+
+Seen again by several builders. A queued log names the commit of the moment it was queued, or none, while the run compiles what the worktree holds at its turn; two logs on one branch named a commit that their runs were not going to test (measured). The queue was joined and thinned by editing shell scripts that were still being read, and a watcher written by hand reported finished runs again each time it was restarted, about eight to ten wake-ups with nothing new. Widening a waiting command meant going to the back, in one case from 13 ahead to 42 (measured).
+
+A full run also holds its worktree for as long as it waits and runs, more than 55 minutes in one case, because a moved commit or a changed file ends it. The receipt does not require that worktree: the run can be made in a second worktree detached at the same commit, and the receipt it mints there counts for the push. No abcd command makes such a worktree, and removing it removes the receipt, so it has to stay until the push is done. Asked for: a full run of a named commit in a worktree abcd makes and keeps until then.

@@ -154,7 +154,7 @@ func TestEmbargoJSONShapes(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("intake: exit %d, %s", code, stderr)
 	}
-	if got := strings.Join(jsonKeys(t, out), ","); got != "ended,held,intake_at,minted,needs_severity,next_steps,repo,restores,store,store_created,unread" {
+	if got := strings.Join(jsonKeys(t, out), ","); got != "ended,held,intake_at,minted,needs_severity,next_steps,outsider_rule,repo,restores,store,store_created,unread" {
 		t.Errorf("intake keys %s", got)
 	}
 	if strings.Contains(out, os.Getenv("HOME")) {
@@ -165,7 +165,7 @@ func TestEmbargoJSONShapes(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("clean check: exit %d", code)
 	}
-	if got := strings.Join(jsonKeys(t, out), ","); got != "allowed,commits,files,findings,intake_at,intake_stale,next_steps,no_store,under_embargo" {
+	if got := strings.Join(jsonKeys(t, out), ","); got != "allowed,commits,files,findings,intake_at,intake_stale,next_steps,no_store,outsider_rule,under_embargo" {
 		t.Errorf("check keys %s", got)
 	}
 
@@ -230,7 +230,7 @@ func TestEmbargoJSONShapes(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("publish: exit %d, %s", code, stderr)
 	}
-	if got := strings.Join(jsonKeys(t, out), ","); got != "approved,next_steps,no_draft_left,plan,published,restores" {
+	if got := strings.Join(jsonKeys(t, out), ","); got != "approved,next_steps,no_draft_left,outsider_rule,plan,published,restores" {
 		t.Errorf("publish keys %s", got)
 	}
 	var pr embargo.PublishResult
@@ -281,8 +281,8 @@ func TestEmbargoPublishRendersStoreEvidence(t *testing.T) {
 	renderEmbargoPublish(&b, embargo.PublishResult{Plan: plan, Approved: true, NoDraftLeft: true, Published: []embargo.PublishedAdvisory{
 		{GHSAID: surfaceGHSA, IssueID: "iss-1"}, {GHSAID: "GHSA-rrrr-rrrr-rrrr", IssueID: "iss-2"},
 	}, Restores: []embargo.Restore{{GHSAID: surfaceGHSA, IssueID: "iss-1", RestoreWith: restore}}})
-	if got := b.String(); !strings.Contains(got, "  "+surfaceGHSA+" (iss-1) is published; restore its record as resolved, from the checkout's root:\n    "+restore+"\n") ||
-		strings.Count(got, "restore its record") != 1 {
+	if got := b.String(); !strings.Contains(got, "  "+surfaceGHSA+" (iss-1) is published; the person restores its record as resolved, from the checkout's root:\n    "+restore+"\n") ||
+		strings.Count(got, "restores its record") != 1 {
 		t.Fatalf("the publication's text form is %q", got)
 	}
 }
@@ -296,7 +296,7 @@ func TestEmbargoRendersRestores(t *testing.T) {
 		{GHSAID: "GHSA-rrrr-rrrr-rrrr", IssueID: "iss-2", Reason: "its private record in the store carries another id; no command restoring it is named"},
 	}
 	wants := []string{
-		"  " + surfaceGHSA + " (iss-1) is published; restore its record as resolved, from the checkout's root:\n    " + restore + "\n",
+		"  " + surfaceGHSA + " (iss-1) is published; the person restores its record as resolved, from the checkout's root:\n    " + restore + "\n",
 		"  GHSA-rrrr-rrrr-rrrr (iss-2) is published, and its record is not restored: its private record in the store carries another id; no command restoring it is named\n",
 	}
 	var b bytes.Buffer

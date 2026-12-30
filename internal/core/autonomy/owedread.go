@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/ahoy/worktree"
 	"github.com/intentdriven/abcd/internal/core/checklist"
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/identity"
@@ -259,21 +260,24 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 }
 
 // dropChecklisted takes out of the own branches each one this copy's
-// checklist has dropped (iss-2612162309243963): an item in state dropped names
-// it as `branch:<name>` among its owner refs, with the tip it had when it was
-// dropped (Item.DroppedHeads) still its tip, and no working or waiting item
-// names it (iss-2612210144375158: a dropped item at an older or
-// unrecorded tip neither retires the branch nor keeps it). A session that recorded a branch as superseded cannot clear it by
-// itself, since deleting it is the person's act, so a branch it dropped is not
-// owed, nor counted as owned work; droppedBranches then counts what each
-// still holds unpushed, for the stop to name. Each branch so judged, another's
-// too, is kept in r.checklistDropped, for no run of it to carry a branch
-// (livework.go). A dropped item that recorded no tip, or a branch committed to
-// since, retires nothing by itself. The checklist is read
+// checklist has dropped (iss-2612162309243963): an item in state dropped
+// names it as `branch:<name>` among its owner refs, with the tip it had when
+// it was dropped (Item.DroppedHeads) still its tip, and no working or waiting
+// item names it (iss-2612210144375158: a dropped item at an older or
+// unrecorded tip neither retires the branch nor keeps it). A session that
+// recorded a branch as superseded cannot clear it by itself, since deleting
+// it is the person's act, so a branch it dropped is not owed, nor counted as
+// owned work; droppedBranches then counts what each still holds unpushed, for
+// the stop to name. Letter case is ignored when a working or waiting item is
+// matched to a branch: spellings that differ only in case can name a single
+// ref, and where abcd cannot tell, it leaves the branch owed. Each branch so
+// judged, another's too, is kept in r.checklistDropped, for no run of it to
+// carry a branch (livework.go). A dropped item that recorded no tip, or a
+// branch committed to since, retires nothing by itself. The checklist is read
 // through its package (checklist.ReadContext), under the check's ctx, and
-// only when an own branch remains; a read the deadline ended takes nothing out
-// and marks the reading cut short. What was read is kept in Owed.Checklist,
-// so the stop hook's behind check does not read it again.
+// only when an own branch remains; a read the deadline ended takes nothing
+// out and marks the reading cut short. What was read is kept in
+// Owed.Checklist, so the stop hook's behind check does not read it again.
 func (r *owedReader) dropChecklisted() {
 	if len(r.own) == 0 {
 		return
@@ -286,7 +290,10 @@ func (r *owedReader) dropChecklisted() {
 	if res.Unread {
 		r.note("the checklist could not be read, so any branch it dropped counts as owed again")
 	}
-	dropped, kept := map[string]bool{}, map[string]bool{}
+	if res.TipsPassedOver {
+		r.note("the checklist's drop tips were passed over, so any branch it dropped counts as owed again")
+	}
+	dropped, kept := map[string]bool{}, []string{}
 	for _, it := range res.Checklist.Items {
 		for _, ref := range it.OwnerRefs {
 			name, ok := strings.CutPrefix(ref, "branch:")
@@ -296,7 +303,7 @@ func (r *owedReader) dropChecklisted() {
 			b := r.branches[name]
 			switch {
 			case it.State == checklist.Working || it.State == checklist.Waiting:
-				kept[name] = true
+				kept = append(kept, name)
 			case b != nil && b.head != "" && it.DroppedHeads[name] == b.head:
 				dropped[name] = true
 			}
@@ -304,7 +311,7 @@ func (r *owedReader) dropChecklisted() {
 	}
 	r.checklistDropped = map[string]bool{}
 	for name := range dropped {
-		if !kept[name] {
+		if !slices.ContainsFunc(kept, func(k string) bool { return strings.EqualFold(k, name) }) {
 			r.checklistDropped[name] = true
 		}
 	}
@@ -588,8 +595,9 @@ func (r *owedReader) expired() bool { return r.ctx.Err() != nil }
 // first look at the deadline, before any marker is read.
 // TestLiveWorkDeadlineInTheTableRead holds the process table's read, and
 // TestLiveWorkDeadlineBeforeTheWorktreeListing the worktree listing. The
-// pull-request listing and landed's merge-driver, merge-tree and cherry reads
-// are marked by ranOut instead, and finding the checkout returns its error.
+// pull-request listing and landed's merge-driver, merge-tree, cherry and
+// worktree.Rebased reads are marked by ranOut instead, and finding the
+// checkout returns its error.
 func (r *owedReader) cutShort(failed bool) bool {
 	if failed && r.expired() {
 		r.cut = true
@@ -1930,13 +1938,17 @@ const maxLandedOutput = 1 << 20
 // branch has nonetheless landed in the default branch as last fetched: the
 // usual shape of a branch pushed without -u, squash- or rebase-merged, and
 // its remote branch deleted and pruned. Merging it into the default branch
-// (`merge-tree --write-tree`, writing nothing, with the repository's merge
-// drivers replaced by git's built-in merge, as the conflict probe pins them)
+// (`merge-tree --write-tree`, with the repository's merge drivers replaced by
+// git's built-in merge, as the conflict probe pins them; it moves no ref and no
+// file of a checkout, though git stores the objects the merge makes)
 // changing nothing is landed, which covers a squash of several commits; a
 // clean merge that changes the tree is not landed. A merge that conflicts,
 // or fails, falls to `git cherry`: every commit already upstream by patch id
-// ('-' lines only) is landed, which covers a single commit main has edited
-// over since; otherwise it cannot be told. No default branch to compare with
+// ('-' lines only), and each confirmed by worktree.Rebased, which replays it on
+// what the landed commit was made from and takes no range with a merge commit
+// in it and nothing in a shallow repository, is landed, which covers a single
+// commit main has edited over since; otherwise it cannot be told, as with a git
+// older than 2.40, which cannot replay. No default branch to compare with
 // cannot be told either.
 func (r *owedReader) landed(b *localBranch) landedness {
 	if r.defTip == "" || r.expired() {
@@ -1974,6 +1986,11 @@ func (r *owedReader) landed(b *localBranch) landedness {
 		}
 	}
 	if lines == 0 {
+		return landedUnknown
+	}
+	// `git cherry` takes an equal patch id for an equal change and names no
+	// merge commit, so its yes is confirmed by content.
+	if !worktree.Rebased(r.ctx, r.root, r.defTip, b.head) {
 		return landedUnknown
 	}
 	return landedYes

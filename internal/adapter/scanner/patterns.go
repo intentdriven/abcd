@@ -2,7 +2,9 @@ package scanner
 
 import (
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 )
 
 // Pattern is one compiled secret regex plus its metadata. Skip is the RE2
@@ -144,7 +146,16 @@ func pemPrivateKeyPattern() string {
 // (it is still redacted wherever a finding is). This
 // set is the built-in baseline the merged config layers on top of (the Go
 // analogue of the bundled defaults/pii.json).
+//
+// The set is built once. Each caller gets a slice of its own, so it may change
+// an entry's fields; the regexps are shared.
 func DefaultPatterns() []Pattern {
+	return slices.Clone(bundledPatterns())
+}
+
+var bundledPatterns = sync.OnceValue(buildDefaultPatterns)
+
+func buildDefaultPatterns() []Pattern {
 	p := []Pattern{
 		{
 			Name: "rp_session_key", Kind: "rp_session_key",

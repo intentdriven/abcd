@@ -21,3 +21,7 @@ Filing nine records from the round's reports needed the same again: three trees 
 ## Note, 25 December 2026
 
 Two cases on 25 December in one branch of records: a remedy that a reader proposed went against a recorded decision, and an issue filed on request doubled an open one. Each was found a round later, about 15 minutes in all (estimate). The search asked for reads the decisions as well.
+
+## Note, 26 December 2026
+
+dcn-2612260936408283 settles iss-344's question in favour, so one part of what was asked here on 24 December now has a draft to itself, itd-2612260936345078: comparing a new finding with issues not yet landed. This record keeps the rest, which is a command for searching, and the naming of open records that cite the same file.

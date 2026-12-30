@@ -26,3 +26,7 @@ The records-only run before pull request #2236 took 4 h 06 min, nearly all of it
 ## Note, 25 December 2026, twenty-third round
 
 Further figures from another account: the 28 groups of one records-only run went through the narrow gate one after another, with waits of 17 to 30 minutes each, so that one change of records alone was put at 7 to 13 hours (waits reported, total estimated).
+
+## Note, 25 December 2026, twenty-fourth round
+
+Another account measured one records-only run that waited 1 hour 38 minutes for its smoke test and then stood behind 41 others for the next.

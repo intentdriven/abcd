@@ -693,6 +693,14 @@ Ideas and methodologies that shaped the design — not code abcd depends on.
   favours its own output, on which the stance that agent roles name a need
   and never a vendor rests
   (`.abcd/development/principles/roles-name-a-need-not-a-vendor.md`).
+- **The published approval rules of three forges** — Gerrit's copying of votes by
+  kind of change, GitHub's dismissal of stale approvals and GitLab's reading of
+  patch ids, each tying an approval to content more than to one commit; read
+  when weighing whether a finished review can count after a merge, and set aside
+  because each is judged on the forge (adr-2612261029461163).
+  <https://gerrit.googlesource.com/gerrit/+/refs/heads/master/Documentation/config-labels.txt>,
+  <https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches>,
+  <https://docs.gitlab.com/user/project/merge_requests/approvals/settings/>
 
 ## References & sources
 

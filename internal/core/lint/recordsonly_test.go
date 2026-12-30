@@ -413,7 +413,8 @@ func TestPreflightRecordsRuleRunsPrechecksTests(t *testing.T) {
 	if got := gates(lines[rules[1]], "preflight"); len(got) != 0 {
 		t.Errorf("the records-only rule has prerequisites %q, which would run before its sub-make is there to say what it is", got)
 	}
-	if got, want := gates(lines[records], goal), gates(lines[stages], "preflight-stages"); !slices.Equal(got, want) {
+	full := slices.DeleteFunc(gates(lines[stages], "preflight-stages"), func(g string) bool { return g == writeProofTarget })
+	if got, want := gates(lines[records], goal), full; !slices.Equal(got, want) {
 		t.Errorf("the records-only run's gates differ from every gate the full run runs (preflight-stages's):\n%s\n%s", lines[records], lines[stages])
 	}
 	outer := []string{recordsMakeLine, `@scripts/preflight-receipt.sh mint "$(PREFLIGHT_BEGAN)" records-only`}

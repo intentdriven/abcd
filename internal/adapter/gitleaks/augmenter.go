@@ -56,6 +56,14 @@ func (a *Adapter) AugmenterFor(repoRoot string) scanner.Augmenter {
 	return g
 }
 
+// WithoutExemptions is the augmenter running gitleaks so that it honours no
+// gitleaks:allow comment (scanner.ExemptionAugmenter).
+func (g *Augmenter) WithoutExemptions() scanner.Augmenter {
+	cfg := g.cfg
+	cfg.ignoreAllow = true
+	return &Augmenter{adapter: g.adapter, repoRoot: g.repoRoot, cfg: cfg, err: g.Available()}
+}
+
 // Available reports whether the augmenter can run: nil, or the error that
 // stops it.
 func (g *Augmenter) Available() error {

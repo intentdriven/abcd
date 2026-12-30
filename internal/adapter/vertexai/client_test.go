@@ -563,3 +563,27 @@ func TestAMultiRegionRefusalNamesTheGatewayRoute(t *testing.T) {
 		}
 	}
 }
+
+// Google's own hosts for Vertex are the global, the regional and the
+// multi-region ones, however they are spelt. Any other host is a gateway's.
+func TestGoogleHostKnowsGooglesOwnAddresses(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"https://aiplatform.googleapis.com/v1/projects/p/locations/global":                  true,
+		"https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/us-central1": true,
+		"https://aiplatform.eu.rep.googleapis.com/v1/projects/p/locations/eu":               true,
+		"https://AIPlatform.GoogleAPIs.com./v1":                                             true,
+		"https://aiplatform.googleapis.com:443/v1":                                          true,
+		"https://gw.example.org/v1":                                                         false,
+		"http://127.0.0.1:8080/v1":                                                          false,
+		"https://aiplatform.googleapis.com.example.org/v1":                                  false,
+		"https://example.org/v1/projects/aiplatform.googleapis.com/locations/global":        false,
+		"https://generativelanguage.googleapis.com/v1":                                      false,
+		"https://aiplatform-googleapis.com/v1":                                              false,
+		"https://aiplatform.googleap\u0130s.com/v1":                                         false,
+		"https://aiplatform.googleapis.com../v1":                                            false,
+	} {
+		if got := GoogleHost(raw); got != want {
+			t.Errorf("GoogleHost(%q) = %v, want %v", raw, got, want)
+		}
+	}
+}

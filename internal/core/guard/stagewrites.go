@@ -508,7 +508,19 @@ func StageProgramRefusal(f *Files, line string) string {
 	if refused := f.stageLineRefusal(line); refused != nil {
 		return refused.hookText()
 	}
-	r := (&Registry{}).ReadingFrom(f)
+	return bothReadings((&Registry{}).ReadingFrom(f), func(r Registry) string {
+		return stageLineRead(r, f, line)
+	}, func(first, second string) string {
+		if first != "" {
+			return first
+		}
+		return second
+	})
+}
+
+// stageLineRead is the reading of line under one reading of the marks, the one
+// r holds.
+func stageLineRead(r Registry, f *Files, line string) string {
 	rc := newReadCtx(r.files)
 	rc.record = true
 	v, err := r.judge(line, rc, nil)

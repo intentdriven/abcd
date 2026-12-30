@@ -220,7 +220,18 @@ func approveShell(ld Loaded, files *Files, command string) Approval {
 			"the shell command cannot be approved because "+why+", so a name there could run a command the line never names.",
 			"the same work with every arithmetic operand a written number, comparing a value with `[ \"$n\" -gt 0 ]` rather than `[[ … ]]` or `(( … ))`, and a loop over `seq` rather than `for ((…))`.")
 	}
-	return approveShellAt(ld, files, command, 0, nil)
+	// The line is judged under both readings of the case-pattern mark
+	// (casemark.go), and a refusal from either stands.
+	return bothReadings(ld.Registry, func(r Registry) Approval {
+		judged := ld
+		judged.Registry = r
+		return approveShellAt(judged, files, command, 0, nil)
+	}, func(first, second Approval) Approval {
+		if !first.Allow {
+			return first
+		}
+		return second
+	})
 }
 
 // approveShellAt is approveShell at depth: a command a git setting or option

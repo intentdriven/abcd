@@ -26,3 +26,7 @@ The deferral past v0.11.1 lapsed long ago and is withdrawn, on the old-majors tr
 ## Deferral 2026-12-23
 
 Deferred past v0.19.1: Still true in part: a record written through abcd's verbs or the host's file tools is now refused to an agent in a main checkout, so it no longer lands there unnoticed after the working folder reverts. A shell command run from the reverted folder still writes or commits there with nothing said. It can wait one release: naming the worktree in each command, by absolute path or git -C, is the standing practice. It waits on itd-148 (spc-42) being delivered.
+
+## Note 2026-12-25
+
+The written half now stands. The COMMITTING domain abcd ships to every repository says to name the tree in every command, by absolute path or `git -C <path>`, since a shell's working folder can revert to the main checkout with nothing reporting it, and a prompt naming a worktree recalls it. The enforced half does not stand: nothing refuses a shell command that leaves the tree unnamed and runs from a reverted folder, so the issue stays open.

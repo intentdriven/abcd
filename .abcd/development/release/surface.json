@@ -221,6 +221,20 @@
           "hidden": false
         },
         {
+          "name": "clear-limits",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "daily-limit",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "env",
           "shorthand": "",
           "type": "string",
@@ -263,6 +277,13 @@
           "hidden": false
         },
         {
+          "name": "limits-to",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "location",
           "shorthand": "",
           "type": "string",
@@ -277,6 +298,13 @@
           "hidden": false
         },
         {
+          "name": "monthly-limit",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "project",
           "shorthand": "",
           "type": "string",
@@ -285,6 +313,13 @@
         },
         {
           "name": "resume",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "run-limit",
           "shorthand": "",
           "type": "string",
           "required": false,
@@ -1446,7 +1481,7 @@
     {
       "path": "abcd checklist add",
       "hidden": false,
-      "sentence": "Add one item to the checklist under a new stable id: Writes checklist.json and its last-good copy; refuses a schema violation or a secret, naming the field.",
+      "sentence": "Add an item under a new stable id: Writes the list, its last-good copy and checklist.dropped-heads.json; refuses a schema violation or a secret.",
       "flags": [
         {
           "name": "next-look",
@@ -1487,7 +1522,7 @@
     {
       "path": "abcd checklist set",
       "hidden": false,
-      "sentence": "Change one checklist item's state or owner refs by its id: Writes checklist.json and its last-good copy; refuses an unknown id, state or ref.",
+      "sentence": "Change an item's state or owner refs by its id: Writes the list, its last-good copy and checklist.dropped-heads.json; refuses an unknown id, state or ref.",
       "flags": [
         {
           "name": "clear-owner-refs",
@@ -1623,6 +1658,13 @@
           "hidden": false
         },
         {
+          "name": "no-rule-text",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "reverse",
           "shorthand": "",
           "type": "string",
@@ -1640,6 +1682,20 @@
           "name": "risk",
           "shorthand": "",
           "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "rule-issue",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "rule-text",
+          "shorthand": "",
+          "type": "stringArray",
           "required": false,
           "hidden": false
         }
@@ -3066,6 +3122,13 @@
       "sentence": "Check the load before abcd's tests start, or wait for capacity: Writes a run-log event, the wait's hold and reservation renewals; refuses an unknown --site.",
       "flags": [
         {
+          "name": "before-the-wall",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "narrow",
           "shorthand": "",
           "type": "bool",
@@ -3104,6 +3167,13 @@
           "name": "timeout",
           "shorthand": "",
           "type": "duration",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "unprotected",
+          "shorthand": "",
+          "type": "bool",
           "required": false,
           "hidden": false
         },
@@ -4223,6 +4293,13 @@
           "name": "allow",
           "shorthand": "",
           "type": "stringArray",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "first-byte-wait",
+          "shorthand": "",
+          "type": "duration",
           "required": false,
           "hidden": false
         },

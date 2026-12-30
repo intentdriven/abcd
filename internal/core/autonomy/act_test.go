@@ -48,6 +48,38 @@ func TestQueueStepActRefusesAStepWithNoClassUnderAuto(t *testing.T) {
 	}
 }
 
+// TestQueueStepActTakesAnAskedForOrCriticalMatter: the two classes the
+// question check takes beside the reserved acts are queued too, each with its
+// reason, so neither is decided for a person who is away.
+func TestQueueStepActTakesAnAskedForOrCriticalMatter(t *testing.T) {
+	root, o := awayFor(t)
+	for class, step := range map[string]string{
+		"asked-for": "you asked about the storage format",
+		"critical":  "the harm is lost work on every run",
+	} {
+		if _, err := QueueStepAct(root, step, class, true, o); err != nil {
+			t.Errorf("%s: %v", class, err)
+		}
+	}
+	if q := queueOf(t, root, o); len(q) != 2 {
+		t.Fatalf("queue = %+v, want both steps", q)
+	}
+	for step, class := range map[string]string{
+		"storage format":                   "asked-for",
+		"the storage format changes today": "critical",
+		"harm done":                        "critical",
+	} {
+		if _, err := QueueStepAct(root, step, class, true, o); !errors.Is(err, ErrActMatterUnsaid) {
+			t.Errorf("%s %q: err = %v, want ErrActMatterUnsaid", class, step, err)
+		}
+	}
+	for _, class := range Matters {
+		if !strings.Contains(QuestionRoute(true), "`--act "+class+"`") || strings.Contains(QuestionRoute(false), "`--act "+class+"`") {
+			t.Errorf("the route under auto alone names %s", class)
+		}
+	}
+}
+
 // TestQueueStepActKeepsTheClassWithTheStep: a valid class under auto is
 // accepted and stored with the step.
 func TestQueueStepActKeepsTheClassWithTheStep(t *testing.T) {

@@ -50,7 +50,7 @@ func lookupAuditOwed(ctx context.Context, o intent.AuditOwed) (intent.AuditCarri
 // openOwedCarriers orders them, into the one to link and those to decline. The
 // first is linked, except that a failed check is linked only to one the release
 // gate would stop the next cut for (changelog.CutHold): graded major or
-// critical, new since the last release tag, and not deferred. Where none is,
+// critical, outside the standing backlog, and not deferred. Where none is,
 // all are declined and the filer files a new one, since a failed re-run is new
 // evidence for this cut. A carrier deferred past a release this clone holds no
 // tag for is refused (liveDeferralAnchor): the newest local tag may then not be

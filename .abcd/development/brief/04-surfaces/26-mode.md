@@ -243,11 +243,16 @@ the host's cap labelled "possibly forced by the cap"), records who ended it and
 from which working copy, and closes the record, on a record whose time has
 passed as on one that holds.
 
-A queued step may name its class of act, one of a closed list that the queue
-verb's help prints; while `facilitator.mode` is auto a step with no class is
+A queued step may name its class of act, one of a closed list that the explain
+verb prints in full for the queue verb (the queue verb's own help cuts it
+short); while `facilitator.mode` is auto a step with no class is
 refused, exit 2. A step of the class for any other reserved act is refused the
 same way unless its words name the command page or the brief invariant that
-reserves it. An open step is marked settled by its handle and the words
+reserves it. The list also holds two classes that queue a matter rather than an
+act: `asked-for`, for what the person wanted to be consulted on, and
+`critical`. Such a step gives its reason in three words or more, and a critical
+one uses the word "harm" to name what is at stake; in any mode, a step that
+falls short of this is refused, exit 2. An open step is marked settled by its handle and the words
 that settle it: anyone may settle a step queued with no class, and only the
 person one with a class, or one whose class cannot be known.
 

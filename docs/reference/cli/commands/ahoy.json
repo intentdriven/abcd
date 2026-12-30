@@ -76,6 +76,14 @@
           "type": "string"
         },
         {
+          "name": "clear-limits",
+          "type": "bool"
+        },
+        {
+          "name": "daily-limit",
+          "type": "string"
+        },
+        {
           "name": "env",
           "type": "string"
         },
@@ -106,6 +114,10 @@
           "type": "string"
         },
         {
+          "name": "limits-to",
+          "type": "string"
+        },
+        {
           "name": "location",
           "type": "string"
         },
@@ -114,11 +126,19 @@
           "type": "list"
         },
         {
+          "name": "monthly-limit",
+          "type": "string"
+        },
+        {
           "name": "project",
           "type": "string"
         },
         {
           "name": "resume",
+          "type": "string"
+        },
+        {
+          "name": "run-limit",
           "type": "string"
         },
         {

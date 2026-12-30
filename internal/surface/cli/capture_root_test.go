@@ -536,6 +536,7 @@ func seedReadingItem(t *testing.T, repo string) string {
 	if err != nil {
 		t.Fatalf("seed reading item: %v", err)
 	}
+	commitReadingRun(t, repo, res.Run)
 	return res.Records[0].ID
 }
 

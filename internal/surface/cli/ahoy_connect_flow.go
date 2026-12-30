@@ -43,7 +43,8 @@ type connectOutput struct {
 	UsesSet *oracle.UsesResult `json:"uses_set,omitempty"`
 	// WeeklyLimit is the weekly spending limit in force, set for a metered account.
 	WeeklyLimit *limitView `json:"weekly_limit,omitempty"`
-	Dispatch    string     `json:"dispatch"`
+	otherLimits
+	Dispatch string `json:"dispatch"`
 }
 
 // connectRun is one setup's state: the request, where it runs, and the
@@ -69,13 +70,19 @@ type connectRun struct {
 	undone  bool
 	// usesSet is what the uses step last wrote, nil before it is answered.
 	usesSet *oracle.UsesResult
-	// limitFlag is --weekly-limit's text and limitGiven whether it was given;
-	// limit is the limit in force once read or asked (nil: the default), and
-	// limitAsked whether the question was put in this run.
-	limitFlag  string
-	limitGiven bool
-	limit      *float64
+	// limits are the limit flags given, and limitAsked is whether the weekly
+	// limit's question was put in this run.
+	limits     []givenLimit
 	limitAsked bool
+	// answeredFor is the name and the kind of the account that answer, and the
+	// limits agreed to (oracle.ConnectRequest.KeptLimits), are for.
+	answeredFor [2]string
+	// strayGiven is set by --limits-to (limitsTo, the provider it names) and
+	// --clear-limits, and besideStray are the other flags given with them.
+	strayGiven  bool
+	limitsTo    string
+	clearLimits bool
+	besideStray []string
 }
 
 // errKeyBack is ESC at a key step the setup asked again after a refusal:
@@ -111,35 +118,29 @@ func (r *connectRun) run() error {
 func (r *connectRun) runSetup() error {
 	errOut := r.cmd.ErrOrStderr()
 	var uses []string
-	if r.limitGiven {
-		lim, err := parseLimit(r.limitFlag)
-		if err != nil {
-			return refused(2, refusal.UsageInvalidFlagValue, "abcd ahoy connect: --weekly-limit "+termsafe.Sanitize(err.Error()))
+	if r.strayGiven {
+		return r.strayLimits()
+	}
+	if len(r.limits) > 0 {
+		if err := r.readLimits(); err != nil {
+			return err
 		}
-		r.limit = lim
-		if !r.atTerminal {
-			return refused(2, refusal.AhoyUseOutsideATerminal, "abcd ahoy connect: --weekly-limit sets what a provider may spend, and that is the person's own choice; "+
-				"run the command in your own terminal. Nothing was written")
-		}
-		if r.req.Provider == "" {
-			return refused(2, refusal.UsageMissingArgument, "abcd ahoy connect: --weekly-limit needs the provider's name")
-		}
+		first := "--" + r.limits[0].name
 		if cfg, err := oracle.LoadAPI(r.req.Roots); err == nil {
 			if p, ok := cfg.Provider(r.req.Provider); ok {
 				if r.useGiven {
-					return refused(2, refusal.UsageInvalidFlagValue, "abcd ahoy connect: --weekly-limit and --use on a provider already configured are two changes; make one at a time")
+					return refused(2, refusal.UsageInvalidFlagValue, "abcd ahoy connect: "+first+" and --use on a provider already configured are two changes; make one at a time")
 				}
 				return r.setLimitOnly(p, false)
 			}
 		}
-		if r.req.Home == oracle.KeyHomeNone {
-			return refused(2, refusal.UsageInvalidFlagValue, "abcd ahoy connect: --weekly-limit is refused with --home none: a server that takes no key spends nothing")
+		if r.req.Home == oracle.KeyHomeNone && r.req.Limits.Any() {
+			return refused(2, refusal.UsageInvalidFlagValue, "abcd ahoy connect: "+first+" is refused with --home none: a server that takes no key spends nothing")
 		}
-		r.req.WeeklyLimitUSD = r.limit
 	} else if r.limitOnlyRerun() {
 		// A block already connected: the name alone offers its limit.
 		if cfg, err := oracle.LoadAPI(r.req.Roots); err == nil {
-			if p, ok := cfg.Provider(r.req.Provider); ok && meteredBlock(p) {
+			if p, ok := cfg.Provider(r.req.Provider); ok && p.Metered() {
 				return r.setLimitOnly(p, true)
 			}
 		}
@@ -170,9 +171,15 @@ func (r *connectRun) runSetup() error {
 	models := r.req.Models
 	// checkFirst refuses, before the key is read or any call made, what the
 	// setup could not finish whatever the key: the request's own faults,
-	// and a --use that ruling DR5 keeps off a provider holding a key.
+	// a --use that ruling DR5 keeps off a provider holding a key, and limits
+	// kept under the name that the person, at a terminal, does not agree to.
 	checkFirst := func() error {
+		r.forThisAccount()
 		req := r.req
+		var kept oracle.Provider
+		if r.atTerminal && req.KeptLimits == nil {
+			kept, req.KeptLimits = r.keptUnder()
+		}
 		req.Models = models
 		if len(models) == 0 && r.atTerminal {
 			req.Pick = connectPick(r.cmd, r.req.Roots, r.req.BaseURL, nil)
@@ -188,6 +195,11 @@ func (r *connectRun) runSetup() error {
 						"since ruling DR5 keeps the agents that read files off it; nothing was read, sent or written", u, usesFlag(useNamesOf(offered))))
 				}
 			}
+		}
+		if req.KeptLimits != nil && r.req.KeptLimits == nil {
+			// The screen says of each model named what its price rests on.
+			kept.Models = models
+			return r.agreeToKept(kept, req.KeptLimits)
 		}
 		return nil
 	}
@@ -268,7 +280,7 @@ func (r *connectRun) runSetup() error {
 			if r.usesSet != nil {
 				routes = r.usesSet.Routes
 			}
-			if err := oracle.UndoConnect(r.req.Roots, res.Provider, routes); err != nil {
+			if err := oracle.UndoConnect(r.req.Roots, res.Provider, routes, res.LimitsBefore); err != nil {
 				// The take-back is one locked write, so a failed one changed
 				// nothing: the provider stays set up as the run left it.
 				return refused(2, refusal.AhoyConnectRefused, "abcd ahoy connect: "+res.Provider+" is set up, and its uses stay as last written, "+
@@ -316,12 +328,13 @@ func (r *connectRun) finish(res oracle.ConnectResult, uses []string, ticked *[]s
 	// stderr, in the text and the JSON form alike, and the setup stands.
 	printConfigDiagnostics(errOut, res.Diagnostics)
 	out := connectOutput{ConnectResult: res, Dispatch: dispatchNote}
-	limit, err := r.settleLimit(res)
+	p, err := r.settleLimit(res)
 	if err != nil {
 		return true, err
 	}
-	if res.KeyHome != oracle.KeyHomeNone || r.req.API == oracle.KindVertex {
-		out.WeeklyLimit = limitViewOf(limit, r.req.API == oracle.KindVertex).withWeek(r.req.Roots, res.Provider)
+	if p.Metered() {
+		out.WeeklyLimit = limitViewOf(p)
+		out.otherLimits = r.otherLimits(p)
 	}
 	answered := []string{fmt.Sprintf("%s answered in %s", res.Verified.ModelAsked, answeredIn(res.AnsweredIn))}
 	if r.trimmed {
@@ -335,7 +348,7 @@ func (r *connectRun) finish(res oracle.ConnectResult, uses []string, ticked *[]s
 		answered = append(answered, "stream_usage: false, as given")
 	}
 	if out.WeeklyLimit != nil {
-		answered = append(answered, limitLine(limit, r.req.API == oracle.KindVertex))
+		answered = append(append(answered, limitLines(p)...), r.accountLines(p)...)
 	}
 	keyed := res.KeyHome != oracle.KeyHomeNone
 	setUses := func(uses []string) error {

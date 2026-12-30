@@ -2,6 +2,533 @@
   "schema_version": 1,
   "releases": [
     {
+      "tag": "v0.19.3",
+      "base_tag": "v0.19.2",
+      "entries": [
+        {
+          "line": "**With the facilitator on auto, a technical question needs a stated reason.** abcd's question check refuses a question headed for the technical facilitator unless an `Only you:` line says why it is still the person's: an act kept for them, their wish to be asked, or a critical matter and its harm. Otherwise the asker is told to decide and record it. In a question to the product thinker, the check now refuses code names too, and more technical terms.",
+          "records": [
+            {
+              "id": "iss-2611241109321287",
+              "impact": "additive"
+            }
+          ]
+        },
+        {
+          "line": "**Choose how long a connected model has to start answering.** `abcd land review <provider> --first-byte-wait <duration>` sets the wait: 10 minutes unless you set it, and at most 30. Reaching that limit names the option, and a request that went out unanswered is noted in the local tier.",
+          "records": [
+            {
+              "id": "iss-2612241043310887",
+              "impact": "additive"
+            }
+          ]
+        },
+        {
+          "line": "**A decision can name the texts it makes out of date.** `abcd decide` takes `--rule-text`, `--no-rule-text` and `--rule-issue` for texts on who may approve or perform an act. In a repository that arms record-lint's `ruling_texts` rule, from the start date set there, a decision recorded without naming changed texts or declaring none is refused, ADRs aside, and a named text left unchanged needs an open issue that lists it.",
+          "records": [
+            {
+              "id": "iss-2612251255369938",
+              "impact": "additive"
+            }
+          ]
+        },
+        {
+          "line": "**A dropped item's commit is kept beside the checklist.** The commit its branch was at is recorded in `checklist.dropped-heads.json`, not in the list. Changing the item's state or references removes nothing from that file; a later drop, or a branch newly named, records a fresh commit, which under other capitals replaces the earlier entry.",
+          "records": [
+            {
+              "id": "iss-2612242056300798",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612242158142409",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**A checklist write stops rather than work from a partial read.** It changes nothing and says why when a list file could not be checked for secrets or could not be read for a passing reason, or when the file of dropped commits was passed over; run it again. A list file that your account's permissions keep closed is instead set aside under a name the write reports, while the list can still be read from another of its files.",
+          "records": [
+            {
+              "id": "iss-2612261451484667",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612261503101696",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612260354485206",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**Where git ignores your records, abcd no longer reports filing one that no commit can carry.** In a repository set up as public, a record command run by an agent's session, or by anyone in a linked worktree, writes nothing, names the ignore line and says what to do; working alone in the main checkout, you can still file it yourself. A drain, or a build that opens lanes, does not start and reserves nothing.",
+          "records": [
+            {
+              "id": "iss-2612232149566399",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**`abcd land review` sends a large or generated file as excerpts around its changes.** A touched file over 200 KB, or marked generated, can go in part, as can further files, biggest first, when the request would otherwise pass 900,000 bytes. Excerpted files are named to the model, in the return and in the receipt, and the secret and private-name checks still read each one whole. A file over 1 MB still refuses the review, with nothing sent.",
+          "records": [
+            {
+              "id": "iss-2612241043273192",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**An unfinished answer from a connected model does not count as a review.** `abcd land review` refuses an answer the provider does not report as finished, says why it stopped and how long it had grown, and keeps the text in a file that is not a review return.",
+          "records": [
+            {
+              "id": "iss-2612261346265172",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**A weekly figure set with `abcd ahoy connect` is stored, not yet enforced: no call is held to it.** It is now kept where an older abcd passes over it, so a figure written from now on does not make that version refuse your providers. The default figure v0.19.2 showed for a Vertex AI account is gone.",
+          "records": [
+            {
+              "id": "iss-2612232204479969",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**`abcd ahoy connect` shows what it removes.** A new choice of uses prints a line for each route it takes away, with the key that puts it back. A weekly limit you answered for one provider is asked again if you go back and change its name or kind; a figure given with the flag stays.",
+          "records": [
+            {
+              "id": "iss-2612230849145419",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612230851352765",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**The shell guard no longer refuses a project's own build wrapper**, such as `./gradlew test` or `./mvnw test`, merely because it cannot tell which program the wrapper starts.",
+          "records": [
+            {
+              "id": "iss-2612232037339598",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**The shell guard keeps a branch that an open pull request is built on.** A delete of a branch on `origin` is now refused where an open pull request uses it as its base, as well as where one uses it as its head, and where a list of those pull requests cannot be read in full.",
+          "records": [
+            {
+              "id": "iss-2612230851450421",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**A branch is called merged by its content only when that is shown.** The worktree prune, the sweep and the guard's delete check replay a change and require the exact result the default branch holds, white space included. A matching patch id alone is not enough, and a branch with a merge commit the default branch lacks is judged as a whole change. With git older than 2.40, they call nothing merged by content.",
+          "records": [
+            {
+              "id": "iss-2612240357493007",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612250414341660",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612250737114005",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**An older open pull request keeps its worktree.** Open pull requests are now read on their own, so one beyond the newest 500 of any state still counts. Where the forge answers but that read fails or fills its limit, no worktree is called quiet. Where the forge gives no answer at all, as when offline or not signed in, age alone decides. The run's note says which happened.",
+          "records": [
+            {
+              "id": "iss-2612230020203792",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**`abcd sweep` judges a repository with many old branches sooner**, as do listing and pruning worktrees. An automatic sweep whose time runs out while judging worktrees removes none of them and says it was stopped, and the proof before a worktree is deleted now keeps to its deadline while reading reservations.",
+          "records": [
+            {
+              "id": "iss-2612230106446889",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612250957413346",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The guard, sweep and ahoy pages now say what a squash-merge test lets go with a deleted branch, which branches a sweep keeps when its time runs out, and what the ten-minute limit on a worktree listing or prune covers.",
+          "records": [
+            {
+              "id": "iss-2612251829006106",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612251829061766",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612251829077535",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**A finding that turns serious after a release holds the next cut.** A finding raised to major or critical after the last release's tag, or a major or critical one reopened since, is one the next cut answers for.",
+          "records": [
+            {
+              "id": "iss-2612251647043819",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**`abcd launch ship` no longer promises a tag from a workflow you do not have.** Where there is no `auto-release.yml` of abcd's to tag a merged version, the cut, its practice run and the release-in-flight refusal no longer say that workflow will tag it.",
+          "records": [
+            {
+              "id": "iss-2612232243292255",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**While you are away, the stop check says less, less often.** With a scheduled look inside the limit it names, it gives a hold for owed work its text once in a chain of held stops. The first text is at most 2,000 bytes and counts other sessions' work without their ids or branch names, repeats are short, and the whole text comes again after a compaction or a new away record.",
+          "records": [
+            {
+              "id": "iss-2612231207304103",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612241928165053",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612242131400579",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**The away stop check says what else is owed.** Its whole text names other owed items as far as its length allows, apart from those waiting on a running preflight, and hands on one that can move first. A branch of yours contained in a branch whose preflight is running is shown as waiting.",
+          "records": [
+            {
+              "id": "iss-2612201444191976",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612200214065900",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**The away stop check says what it could not read.** A source of owed work that was not read is named when nothing is found owed, and a checklist that cannot be read is reported with the reason instead of being treated as empty.",
+          "records": [
+            {
+              "id": "iss-2612230851399298",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612230853262038",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "While you are away, a stop that ends up held no longer counts against the wakes allowed without movement, a block that a failed hand-back lets through marks nothing as already said, and the home-folder alarm is given on its own: it holds a session's stop once and then lets it end.",
+          "records": [
+            {
+              "id": "iss-2612230851374779",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612242131384760",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612222340007263",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**A session is told that the away mode ended, for the right repository.** A session that was given the away notice when it started hears at its next prompt that the mode has ended, and the notice is tracked for each repository separately.",
+          "records": [
+            {
+              "id": "iss-2612231859162549",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612231933142767",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "More of the host's own prompts, among them an observer's report, an activity digest, a sub-agent's hand-back and what an artifact page sends, are recognised as the host's, so while the away mode is on they are not read as yours.",
+          "records": [
+            {
+              "id": "iss-2612231353216703",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**An earlier abcd can no longer write over your checklist once it has moved.** This version's first write, or a session start, moves the list to `checklist.live.json` and keeps a folder at the old name. An earlier abcd in the same working copy can then still show a copy of the list, but what it tries to add or change fails; update it with `abcd update`.",
+          "records": [
+            {
+              "id": "iss-2612241040232726",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**Dropping an item no longer makes the checklist unreadable to v0.19.0 and v0.19.1.** A drop's commits are no longer written into the list or its copy. v0.19.2 does not read the file they are now in, so it still counts such a branch as owed.",
+          "records": [
+            {
+              "id": "iss-2612241552008275",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612231303092999",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**Dropped branches are tracked more faithfully.** An item in work or waiting keeps its branch owed however the name is capitalised, a second capitalisation added beside the first leaves the drop's commit with the first, and a branch's commit is read only at a drop or when the branch is newly named, so another edit does not retire work nobody dropped.",
+          "records": [
+            {
+              "id": "iss-2612261150374560",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612242056289141",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612242127518998",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd checklist show` and `set` say when the list could not be read, instead of only reporting an unknown id.",
+          "records": [
+            {
+              "id": "iss-2612261150102413",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**Work an agent hands back is saved first.** The lane's commits go into a git bundle in the run's folder before the lane is removed. The hand-back is refused, with nothing removed, if the bundle cannot be written or the worktree holds uncommitted work; files git ignores are not counted and go with the worktree.",
+          "records": [
+            {
+              "id": "iss-2612230824596066",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**Saving a lane's uncommitted work takes more care.** It refuses when the copy would leave out a changed tracked file, as with one outside a sparse checkout, and looks again before clearing the worktree, keeping everything if the work has changed by then. A file staged by hand although git ignores it is saved, and only new files held in the saved patch are removed.",
+          "records": [
+            {
+              "id": "iss-2612231540314723",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612231540338673",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612232330319295",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**`abcd drain --drive` waits for disk space.** While free space is under the load gate's floor, it waits before a lane's preflight and before it starts a lane's agent, and counts nothing against the lane. A preflight that fails while the disk is short is waited on too, up to a limit.",
+          "records": [
+            {
+              "id": "iss-2612231831480238",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "In a run with several issues, handing back one alone after they are recorded as resolved is refused with the two ways that work; and under a stop, a drain's message now says clearly why the drain left a run unhalted.",
+          "records": [
+            {
+              "id": "iss-2612230902078904",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612260035457608",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**A stuck merge-queue entry is reported as stuck.** The state report says what to do about an unmergeable entry. For one your account queued at the pushed head, the build loop takes it out and queues it again if a step still finds it stuck 30 minutes after one first saw it, and the merge gate still allows it. After three counted tries at one head the step is refused and says what to do; no hand-back is recorded.",
+          "records": [
+            {
+              "id": "iss-2612250957397912",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**A session's title names the abcd that is running.** It reads the release from the running program, shows a source or dogfood build as `dev` with its commit, and at a later prompt updates a title abcd gave when the version has changed.",
+          "records": [
+            {
+              "id": "iss-2612230851160720",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612230851171675",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612250929519312",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd status`, `abcd peers` and `abcd implement heartbeat` answer sooner where there are many worktrees, and the status block at the prompt no longer reads unavailable for that reason while another of your copies holds a release.",
+          "records": [
+            {
+              "id": "iss-2612231432434120",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**`abcd ahoy remote` reads ruleset patterns the way GitHub does**, never counts a pattern it cannot read as protection, and reports a path as not covered, instead of crashing, when a CODEOWNERS pattern is not valid UTF-8.",
+          "records": [
+            {
+              "id": "iss-2612241133110235",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612241401003611",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd ahoy` reads a commit-msg hook more accurately: a check run through a simple unquoted `${NAME:-abcd}` expansion now counts, and naming the check in an ordinary trailing comment no longer does.",
+          "records": [
+            {
+              "id": "iss-2612230546232364",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612230546258303",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**abcd has more room as a repository's records and history grow.** Record lookup and the reservation check read up to 200,000 records instead of 20,000, the built-site check reads much larger pages, and `abcd site build` no longer caps the size of the git log it reads.",
+          "records": [
+            {
+              "id": "iss-2612231845443500",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612241203075793",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612231845474218",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd implement load --narrow` accepts `-C <dir>` as the first flag after `go test` as a narrow run.",
+          "records": [
+            {
+              "id": "iss-2612160446186779",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "Refusals caused by an unreadable process table now say what the read failed with.",
+          "records": [
+            {
+              "id": "iss-2612230253219571",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd capture` refuses to disposition or admit a reading item whose reading run never committed, writes nothing and says what to do.",
+          "records": [
+            {
+              "id": "iss-2609012043443066",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The commit rules abcd gives every repository now say not to push after auto-merge is armed on a merge queue, how to push safely if you must, and to check that the merged result holds your last commit before deleting the branch.",
+          "records": [
+            {
+              "id": "iss-2609181223354098",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "abcd's texts now follow their own rule: a private report from outside the project is the person's to judge, with the facilitator on auto too.",
+          "records": [
+            {
+              "id": "iss-2612261149583745",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "In abcd's own repository, the resolution check now refuses a merge that would reopen a closed issue unnoticed, and names a way out for a branch built from merges.",
+          "records": [
+            {
+              "id": "iss-2612232158296143",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612240200150552",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd land --review-brief --rests-on <base>` now checks that the delta stands. Where it does not, no form is printed: the refusal gives the reason and names a full review pair as the next step.",
+          "records": [
+            {
+              "id": "iss-2612250053461569",
+              "impact": "fix"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "tag": "v0.19.2",
       "base_tag": "v0.19.1",
       "entries": [

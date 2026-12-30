@@ -305,12 +305,14 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"hands the lane back as stuck, releases its reservation with a tombstone marking it\n" +
 			"stuck, and takes up the next issue. At a lane's preflight every refusal counts as\n" +
 			"the same way, whatever it says: a preflight that failed, one that was not run, and a\n" +
-			"check after one that passed. A refusal that cannot change (the issue\n" +
+			"check after one that passed. Where a drive's preflight fails on a short disk, the drive\n" +
+			"waits for room instead of counting it, until make itself has failed twice running on\n" +
+			"that head, or a fourth such ending comes in a row. A refusal that cannot change (the issue\n" +
 			"finished at the lane's base or on origin's default branch, the reservation now\n" +
 			"another person's, the sync's merge conflicting in a file not declared generated)\n" +
-			"hands it back at once; the wait for a preflight receipt, an outage's wait, a land\n" +
-			"fence that cannot read origin and a release being cut that holds merges are never\n" +
-			"counted, and a\n" +
+			"hands it back at once; the wait for a preflight receipt, an outage's wait, a drive's\n" +
+			"wait for free disk space, a land fence that cannot read origin and a release being cut\n" +
+			"that holds merges are never counted, and a\n" +
 			"step that succeeds as the move hands the lane back keeps it. `abcd implement step\n" +
 			"--run <run-id> --discard <lane-id>` removes a stuck lane's worktree and branch, closes\n" +
 			"its pull request and ends its run. Every move\n" +

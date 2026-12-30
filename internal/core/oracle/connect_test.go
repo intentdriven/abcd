@@ -542,7 +542,7 @@ func TestTheProviderBlockWriteRefusesAConfigNamingAKeyTwice(t *testing.T) {
 			if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			err := writeProviderBlock(home, "desk", map[string]any{"base_url": "http://127.0.0.1:1"})
+			_, err := writeProviderBlock(home, "desk", map[string]any{"base_url": "http://127.0.0.1:1"}, nil, nil)
 			if err == nil {
 				t.Fatal("the provider block was written over a config naming a key twice")
 			}

@@ -516,11 +516,15 @@ type writtenDisposition struct {
 // called under the ledger lock, with the item head read under that lock, and
 // req already redacted.
 //
-// In order: the standing-set rules (a contest refuses; a second answer must cite
-// the one it replaces), the ordering gate, the mint — under the lock, so the
-// mint sees the tree it writes into, as mintUnusedItemID's does — the schema
-// check against the minted id, and the write.
+// In order: the commit marker of every run the answer names an item of, the
+// standing-set rules (a contest refuses; a second answer must cite the one it
+// replaces), the ordering gate, the mint — under the lock, so the mint sees the
+// tree it writes into, as mintUnusedItemID's does — the schema check against the
+// minted id, and the write.
 func writeDispositionLocked(repoRoot, issuesRoot string, head itemHead, req DispositionRequest) (writtenDisposition, error) {
+	if err := requireAnswerable(repoRoot, issuesRoot, head, req.Recurs); err != nil {
+		return writtenDisposition{}, err
+	}
 	itemDir := filepath.Join(issuesRoot, issueschema.DispositionsDir, head.item)
 	// A second answer to one item must say which one it replaces, and it must
 	// be checked HERE, under the lock: the standing disposition is a property of

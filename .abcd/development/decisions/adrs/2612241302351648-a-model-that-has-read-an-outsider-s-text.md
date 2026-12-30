@@ -1,7 +1,9 @@
 ---
 id: adr-2612241302351648
 slug: a-model-that-has-read-an-outsider-s-text
-status: proposed
+status: accepted
+accepted_by: "the person"
+accepted_at: 2026-12-26T09:35:30Z
 date: 2026-12-24
 supersedes: null
 superseded_by: null
@@ -113,10 +115,17 @@ for research are outside it and keep their own rules.
   states that limit. What a store already holds when this is built stays covered
   as it is. Fixed wording the person approved is not refused for
   sharing words with a title, whenever they approved it. Both narrow that
-  decision, and the brief's invariant 22 says so once this record is accepted.
+  decision. The brief's invariant 22 does not say so yet: step 2 of
+  spc-2612241812552429 writes that.
 - A model route that cannot be started with no tools cannot serve as the reader.
-- The brief gains an invariant stating the rule when this record is accepted;
-  until then this record states it alone.
+- Acceptance put no invariant behind the rule. Invariant 22 now covers one
+  piece of it: under auto the session neither publishes nor closes an advisory
+  by itself where a step would mean opening a report from outside the project
+  (rule 1). No invariant covers the rest: what else a model that reads such a
+  report holds and answers (rules 1 to 3), the standing yes (rule 4), and the
+  verdicts and resolutions an agent may not reach (rule 5). Adding one falls to
+  the second step of spc-2612241812552429; while that is outstanding, the
+  present record carries those parts.
 - A real hole an outsider reports privately waits for a person to judge it, even
   with the technical facilitator on auto. Whether a test of abcd's own may change
   that is for the amendment itd-2612241302336614 needs.

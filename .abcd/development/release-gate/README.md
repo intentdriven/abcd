@@ -26,7 +26,9 @@ the same commit (see *The macOS gate* below).
 
 `verify` runs no Linux test of its own. The merge queue already ran `ci.yml`'s
 `check (ubuntu-latest)` job (which passes only when `ubuntu-suite`, with format,
-build, vet and the plain and race passes, and `ubuntu-loop-race` both did) and
+build, vet, the plain and race passes and the comparison of the race times with
+their committed reference, and `ubuntu-loop-race`, with its race pass and the same
+comparison, both did) and
 its `smoke` job on exactly the commit a release cuts, because the queue merges
 the commit it tested. Running them again cost 55 to 85 Linux minutes a release
 attempt, and the only `verify` failures in a month were flaky tests on trees the
@@ -71,27 +73,24 @@ repository, which has no archive gate, relies on (iss-2609251945586202).
 
 Gate 5 runs on a real release only (a rehearsal has no release tag to bind). It
 re-renders the release's plugin archive from the tagged commit and refuses unless
-its SHA-256 is the one the ship pinned in `.claude-plugin/marketplace.json`
+`.claude-plugin/marketplace.json` pins the previous release's archive of this
+repository (the release `CHANGELOG.md` dates before this one), or exactly this
+archive's digest
 ([adr-2609231048308186](../decisions/adrs/2609231048308186-the-catalog-pins-the-latest-release-s.md)).
-The gate also checks that the pinned address is this repository's own release
-(`plugin.json`'s `repository`, from which the address derives, can name another
-repository after a rename, a transfer or a fork). On the normal path it runs
-before the tag: `auto-release.yml` calls `release.yml`, whose `tag` job needs
-`verify`. The pushed commit is not always the one the ship rendered: a
-merge-queue batch carries the ship with any other queued pull request, and one
-that touches the payload renders another digest. A refusal tags nothing and
-leaves the version free — land a follow-up pull request that re-pins (the
-refusal names the rendered digest) or reverts the payload change, and its push
-retries. Prove it on the release branch first: `go run ./cmd/abcd launch
-archive --out "$(mktemp -d)" --tag vX.Y.Z --verify --repository <owner/name>`,
-naming the repository the tag will be pushed to, exits 0 when the release will
-pass. Without `--repository` a pin whose address names another repository (a
-fork, a rename, a transfer) passes locally and is refused after the tag,
-consuming the version. From the ship's merge
-until the Release is published, the catalog on `main` names a zip that
-is not there yet; an install or update in that window fails closed and leaves an
-installed plugin on its previous release, so where the `release` environment
-carries a reviewer, approve the release deployment promptly.
+The pinned address has to be this repository's own release (`plugin.json`'s
+`repository`, from which the address derives, can name another repository after
+a rename, a transfer or a fork). On the normal path it runs before the tag:
+`auto-release.yml` calls `release.yml`, whose `tag` job needs `verify`. A refusal
+tags nothing and leaves the version free: land a follow-up pull request that puts
+the pin right, and its push retries. Prove it on the release branch first:
+`go run ./cmd/abcd launch archive --out "$(mktemp -d)" --tag vX.Y.Z --verify
+--repository <owner/name>`, naming the repository the tag will be pushed to,
+exits 0 when the release will pass. Without `--repository` a pin whose address
+names another repository (a fork, a rename, a transfer) passes locally and is
+refused by the release run, on the normal path before the tag. The ship leaves
+the catalog on the previous release's archive, which exists, and `abcd launch
+pin` moves it once the new Release is published, so an install or update in
+between gets the previous release.
 
 This list is machine-checked: the `gate_lockstep` `record-lint` rule blocks if it
 diverges from `release.yml`'s `verify` job steps (setup steps excepted). Edit both
@@ -136,11 +135,12 @@ running and every one queued before it; the release shard starts once it is firs
 
 A job's `timeout-minutes` starts when a runner takes it, so the wait for a macOS
 runner has no ceiling of its own. While a run waits, a later push to `main` queues
-behind it in `auto-release`'s concurrency group, and the window in which the catalog
-on `main` names a zip that is not there yet stays open. A rehearsal
-runs the suite as well, so a green rehearsal has exercised the gate. A scaffolded
-repository's workflows carry none of this: it asked for no macOS jobs, and a private
-repository pays for each macOS minute.
+behind it in `auto-release`'s concurrency group, and the catalog on `main` stays
+on the previous release's archive: publishing the Release does not move it, and
+`abcd launch pin`, run afterwards, does. A rehearsal runs the suite as well, so a
+green rehearsal has exercised the gate. A scaffolded repository's workflows carry
+none of this: it asked for no macOS jobs, and a private repository pays for each
+macOS minute.
 
 ## Enforced at merge only
 
@@ -479,10 +479,12 @@ release on an older line, such as v0.14.2 after v0.15.0: cut the next version on
 thinker ruled on 2026-10-14 that before 1.0 only the newest release is offered
 (the decisions log line of that date, iss-2610141938299842), and
 `launch.ComputeRetention` already refuses an out-of-order ship. On the
-auto-release path `verify` runs before the tag exists, and a tag push or a
-re-run from an existing tag gates the tagged commit itself, so a release and its
-re-run both pass. **A hand-pushed tag is used up if `verify` refuses it:** tags
-cannot be deleted or moved, so the version cannot be cut again, and the fix
+auto-release path `verify` runs before the tag exists, and a re-run from an
+existing tag gates the tagged commit itself, so a release and its re-run both
+pass. **A tag pushed by hand releases nothing** (its run stops at the
+`pushed-tag` job and `verify` is skipped), yet it stands: tags cannot be deleted
+or moved, and `auto-release` releases from the tagged commit or not at all. So
+where that commit fails this gate, the version cannot be cut again and the fix
 goes out under the next version.
 
 The `receipt_gate` rule is **disabled by default** — it must never fire on

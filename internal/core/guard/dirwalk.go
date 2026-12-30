@@ -1228,6 +1228,7 @@ func lineSplitsNames(segs []segment) bool {
 		if s.arrayOf == "options" {
 			return true
 		}
+		tally(len(s.tokens))
 		for _, t := range s.tokens {
 			if f := strings.ToLower(strings.ReplaceAll(t, "_", "")); strings.Contains(f, "wordsplit") || strings.Contains(f, "globsubst") {
 				return true
@@ -1466,6 +1467,7 @@ func (w *lineWalk) derivedFrom(word string) bool {
 				continue
 			}
 			seen[name] = true
+			tally(1)
 			if w.derivedLeft--; w.derivedLeft < 0 {
 				return true
 			}
@@ -1756,6 +1758,7 @@ func lineAssignedTexts(command, name string) (values []string, named bool) {
 		return i < 0 || strings.IndexByte(" \t\n;&|(){}'\"", command[i]) >= 0
 	}
 	for i := strings.Index(command, name); i >= 0; {
+		tally(1)
 		end := i + len(name)
 		if boundary(i-1) && (i == 0 || command[i-1] != '$') && (i < 2 || command[i-2:i] != "${") {
 			rest := command[end:]

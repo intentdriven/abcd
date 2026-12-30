@@ -250,7 +250,7 @@ the provider block (base URL, the key's name, the models) into
 repository or the harness's settings. Every fault the configuration read would
 refuse (a model an `oracle.denylist` entry matches, a malformed model, a base URL that is plain HTTP to
 another machine, a provider already configured, unless the run changes only its
-uses or its weekly limit, a key name already holding a
+uses or its limits, a key name already holding a
 different value) is refused before the call, so a setup that cannot finish is
 never billed.
 
@@ -298,7 +298,8 @@ control keys a terminal sends are dropped; a key step gone back from is asked
 again on the way forward. An answer changed after going back clears what
 rested on it: a new kind of service asks again for where it is, where the key
 lives and the model; a new key home asks again for the key; a new name asks
-again for the key; a new address asks again for the key and the model. Keys typed ahead are dropped as
+again for the key; a new address asks again for the key and the model; and a
+new kind or name asks again for the weekly limit. Keys typed ahead are dropped as
 each question appears, and for its first 300 ms ENTER is ignored, or every key
 but ESC and Ctrl-C at a question of a few answers with none to type, so
 a burst of ENTERs answers one question. A verification refused for its model
@@ -310,12 +311,16 @@ the model and the address asked.
 For an account that spends money (one that holds a key, or a `vertex` block)
 the setup at a terminal also asks, after the verification and before the uses,
 what it may spend in a week, in US dollars, and the end screen says the limit. The answer is kept in
-`~/.abcd.noindex/config.json` beside the block, never in a repository. With no
-answer a `vertex` account has the shipped limit of 1.00 and any other account
-has none. The limit is kept and not yet enforced. Naming a configured provider
-of this sort alone at a terminal asks the same question again and changes
-nothing else, with no key asked and no call made; the weekly-limit flag changes
-only the limit too, and is refused off a terminal.
+`~/.abcd.noindex/config.json` under `spending`, apart from the block, never in
+a repository. No account has a limit abcd chose: with no answer it has none. An
+account can also have a limit for a day, a month and one run, each set by a flag
+of its own. The limits are kept and not yet
+enforced. Naming a configured provider of this sort alone at a terminal asks the
+same question again and changes nothing else, with no key asked and no call made;
+the flags change only the limits too, and are refused off a terminal. Limits that
+stand under a name no provider has are moved to a provider or taken out, and a
+new provider given that name takes them over only once the person, at a terminal,
+has seen them and agreed (itd-2612232132490271).
 
 After the verification the setup asks what the provider should do: cold
 readings, release notes and the drain's checks, any number of
@@ -493,8 +498,16 @@ The appendix lists the sub-verbs and their options.
 - **Pruning** removes a worktree only when it passes the proof of belonging, is
   not in a fenced launch, locked, held by an unfinished build run, owned by another account or the
   prune's own working directory, and is clean with its branch merged, or is a
-  quiet unmerged one the person names on the command line. Each worktree gets a
-  row, `reclaimed`, `quiet` or `kept` with its reason. Before a removal it copies
+  quiet unmerged one the person names on the command line, and holds no work no
+  status lists. Each worktree gets a row, `reclaimed`, `quiet` or `kept` with
+  its reason. A tracked file marked skip-worktree or assume-unchanged that
+  stands on disk can hold an edit no status shows (iss-2612230851448905), a
+  submodule's uncommitted files are not read, and a linked worktree keeps a
+  submodule's repository in its own git directory. So each worktree about to go
+  is read for all of these immediately before its removal, and in the dry run;
+  any of them, or a read that fails or is cut, keeps the worktree and says what
+  was found. One check serves the prune, the sweep and the guard's delete proof.
+  The build loop's own removal of a lane does not make it yet. Before a removal it copies
   the local tier, redacted, into the notes archive beside a manifest, and a tier
   it cannot archive keeps the worktree. abcd's own files in the tier, which it
   makes again when needed, are left out and go with the worktree: the binary
@@ -526,19 +539,47 @@ A quiet worktree is an unmerged one whose last activity (the tip's commit time,
 the worktree's `.git` file and its changed files, whichever is latest) is older
 than `worktrees.quiet_days`, 14 by default and read through the layered
 configuration, with no pull request open for its branch; a detached HEAD is
-never quiet. Its row carries a dossier, uncommitted changes first, so the person
-can decide whether to name it. A name the lane does not hold refuses the run
-before anything is removed.
+never quiet. A forge that gives any reply, while its call for the open pull
+requests errs, returns what cannot be parsed or returns as many as it was asked
+for, leaves no worktree quiet: abcd cannot then tell which branches are free of
+one. A quiet
+row carries a dossier, uncommitted changes first, so the person can decide
+whether to name it. A name the lane does not hold refuses the run before
+anything is removed.
 
-Merged is judged once for listing and pruning alike, in this order: the forge
-records the branch's pull request merged into the default branch with the local
-tip as its head; the tip is an ancestor of the default branch and the branch
-holds a commit of its own, counted from the start the add recorded or, with
-none recorded, from its reflog; every commit has an equivalent on the default
-branch; or the branch's whole diff matches one commit there by stable patch id.
-Listing this repository and pruning each ask the forge once a run with one
-read-only `gh pr list`, and listing every lane asks once for each checkout its
-lanes' worktrees name: a fetch their documented meaning includes under
+Merged is judged once for listing and pruning alike, and the first of these
+that holds decides. The forge records the branch's pull request merged into the
+default branch with the local tip as its head. The default branch has the tip
+as an ancestor, and the branch made a commit of its own that its tip still
+holds, counted from the start the add recorded or, with none, from its reflog.
+Each commit has landed there as a commit of its own, which a branch with a
+merge commit cannot show. Or the whole diff has landed there as one commit.
+
+The last two go by content. A patch id nominates the landed commit; a replay of
+the change on that commit's parent decides, and only that commit's exact tree
+is a yes. A squash must pass one test more: from each earlier state of the
+branch in turn, the commit has to hold the net change from that state to the
+tip already, because the change since the common ancestor hides what was added
+and then removed. The states are the branch's own commits the default branch
+lacks and the default branch's commits it began at or merged. So what the branch
+added and itself took back again, and work it merged from another branch and did
+not keep, need not be on the default branch and can go with the branch. The test
+asks for each net change all the same: where taking a change back touches lines
+the default branch has since changed its own way, that replay conflicts and the
+branch is kept, although everything it ends with has landed
+(iss-2612251828580021). Content says
+nothing in a shallow repository, where the two branches have more than one best
+common ancestor, or with a git older than 2.40, which has no replay; the branch
+is then not shown merged, and stays. The forge's record and ancestry work on
+any of these. The replay runs none of the repository's merge drivers, so a
+landing that needed one is not shown either. Judging whether branches are
+merged stops after ten minutes, and a worktree not reached is listed as not
+judged and kept; the read of a worktree's status carries no deadline of its own,
+so a large repository can take a run past the ten minutes.
+Listing this repository and pruning each ask the forge once a run with a
+read-only `gh pr list`, and a second for the open ones; listing every lane asks
+so for each checkout its worktrees name:
+a fetch their documented meaning includes under
 [invariant 7](../02-constraints/03-invariants.md). With no forge answering they
 judge from git alone and say so once. The `/abcd` board's worktrees line never
 asks the forge: it counts the lane's worktrees from the peers scan the board
@@ -756,8 +797,26 @@ earlier version wrote wider is narrowed when abcd next writes it
                                  other than its own
   drive-stops/                   one file per run a drive stopped on, which holds
                                  that run until a person lifts it
+  run/                           drive-bin/, the copies of abcd a drive runs
+                                 from; drives/, one record a running drive; and
+                                 limits.json, the load limits an agent moved for
+                                 the run
+  spend/                         the ledger of what each provider account has
+                                 spent, which the day, week and month limits
+                                 are to be held against, and the date of the
+                                 newest rate table it was priced with
+  gate-tools/<tool>/<version>/   a release a gate downloads where the computer
+                                 lacks the pinned one, checked against its pinned
+                                 sum before each use
+  landing-reports/<root-sha>/    a copy of the receipt each landed head was
+                                 counted on, one file a head; nothing reads it
+                                 back as an instruction
   handbacks/<root-sha>/          a drive's hand-back notes, one <issue>.json each,
                                  which a later drain a person runs takes in
+  fence/                         the folders of fenced launches, their git
+                                 directories among them, which abcd looks for
+                                 before it starts git in a lane; no command
+                                 makes such a launch yet (spc-2610161751056096)
   agents/                        the launch ledger: one file per agent abcd starts,
                                  written before the harness starts and completed
                                  when it ends (itd-2611031342011261)
@@ -852,9 +911,10 @@ earlier version wrote wider is narrowed when abcd next writes it
                                  uninstall removes its PATH line; the newest 10
                                  of each are kept
   config.json                    the machine layer of the layered configuration,
-                                 read-only except for the provider blocks
-                                 (oracle.api.<provider>) the provider setup writes,
-                                 and the only file a provider block may sit in;
+                                 read-only except for what the provider setup
+                                 writes (the provider blocks,
+                                 oracle.api.<provider>, their uses' routes and their
+                                 limits), and the only file a provider block may sit in;
                                  that write holds .config.json.lock beside it
   memory.json                    the machine layer of the memory notes: the person's
                                  own notes, which agents write through the memory
@@ -924,6 +984,9 @@ earlier version wrote wider is narrowed when abcd next writes it
   tools.json                     the installed-tools record: the path and sha256 of
                                  each program abcd installed, which it runs or
                                  removes only while the bytes still match
+  needs.json                     where the needed tools live on this computer, and
+                                 which the person waived for a repository; the
+                                 person's to write (44-needs.md)
   identity.json                  the person's own commit identity on this machine,
                                  {"name", "email"}, written by ahoy and read by the
                                  committed pre-commit guard (itd-2610240918547728)
@@ -2139,16 +2202,21 @@ Sub-verbs: none.
 | `--answer` | string |
 | `--api` | string |
 | `--base-url` | string |
+| `--clear-limits` | bool |
+| `--daily-limit` | string |
 | `--env` | string |
 | `--field` | string |
 | `--file` | string |
 | `--guide` | bool |
 | `--home` | string |
 | `--key` | string |
+| `--limits-to` | string |
 | `--location` | string |
 | `--model` | stringArray |
+| `--monthly-limit` | string |
 | `--project` | string |
 | `--resume` | string |
+| `--run-limit` | string |
 | `--stream-usage` | bool |
 | `--use` | string |
 | `--weekly-limit` | string |

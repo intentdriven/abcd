@@ -45,6 +45,12 @@ type nextStepsWriter struct {
 	io.Writer
 	path string
 	next surface.Next
+	// stepless says the command has no entry, so no next steps are added.
+	stepless bool
+	// rule is what every document of this command carries (embargo_rule.go),
+	// and ruled that one carrying it reached the stream.
+	rule  string
+	ruled bool
 	// check is the test binary's check (nextStepsCheck) as it stood when the
 	// writer was made; nil in the binary.
 	check *nextStepsChecks
@@ -97,12 +103,14 @@ func installNextSteps(cmd *cobra.Command, asJSON bool, nextFor func(string) (sur
 		}
 	}
 	n, ok := nextFor(cmd.CommandPath())
-	if !ok {
+	rule := outsiderRuleFor(cmd)
+	if !ok && rule == "" {
 		return
 	}
 	// A root executed again keeps the leaf's writer from the run before:
 	// it is taken off rather than wrapped a second time.
-	w := &nextStepsWriter{Writer: plainStdout(cmd.OutOrStdout()), path: cmd.CommandPath(), next: n, check: nextStepsCheck}
+	w := &nextStepsWriter{Writer: plainStdout(cmd.OutOrStdout()), path: cmd.CommandPath(), next: n, stepless: !ok,
+		rule: rule, check: nextStepsCheck}
 	cmd.SetOut(w)
 	// A Run is taken in as a RunE for this run alone, which cobra prefers,
 	// so a document that cannot be written fails the run either way.
@@ -160,8 +168,7 @@ func (w *nextStepsWriter) release() error {
 	}
 	doc := w.held
 	w.held = nil
-	_, err := w.Writer.Write(doc)
-	return err
+	return w.send(doc)
 }
 
 // finish is the run's end: the held document is written with the command's
@@ -169,7 +176,7 @@ func (w *nextStepsWriter) release() error {
 // write's error is returned, for the run to fail with; a key that did not
 // reach the stream is not counted as written.
 func (w *nextStepsWriter) finish(ok bool) error {
-	if w.held != nil && ok {
+	if w.held != nil && ok && !w.stepless {
 		if spliced, err := spliceNextSteps(w.held, w.next.Steps, w.heldStyle); err == nil {
 			w.spliced = !bytes.Equal(spliced, w.held)
 			w.held = spliced
@@ -281,6 +288,13 @@ func writeDocument(w io.Writer, doc []byte, kind int, style docStyle) error {
 		_, err := w.Write(doc)
 		return err
 	}
+	if nw.rule != "" {
+		ruled, err := spliceMember(doc, outsiderRuleKey, nw.rule, style)
+		if err != nil {
+			return err
+		}
+		doc = ruled
+	}
 	if kind != docRefused && nw.check != nil && nw.check.document != nil {
 		nw.check.document(nw.path, doc)
 	}
@@ -290,7 +304,16 @@ func writeDocument(w io.Writer, doc []byte, kind int, style docStyle) error {
 	if err := nw.release(); err != nil {
 		return err
 	}
-	_, err := nw.Writer.Write(doc)
+	return nw.send(doc)
+}
+
+// send writes one document to the stream, and notes the rule as said where the
+// document carries it and the write took.
+func (w *nextStepsWriter) send(doc []byte) error {
+	_, err := w.Writer.Write(doc)
+	if err == nil && w.rule != "" && topLevelKey(bytes.TrimRight(doc, " \t\r\n"), outsiderRuleKey) {
+		w.ruled = true
+	}
 	return err
 }
 
@@ -302,40 +325,45 @@ const nextStepsKey = "next_steps"
 // JSON object, or one that already carries the key at its top level, is
 // returned as it is.
 func spliceNextSteps(doc []byte, steps []surface.NextStep, style docStyle) ([]byte, error) {
+	if steps == nil {
+		steps = []surface.NextStep{}
+	}
+	return spliceMember(doc, nextStepsKey, steps, style)
+}
+
+// spliceMember is doc with key and val added the same way.
+func spliceMember(doc []byte, key string, val any, style docStyle) ([]byte, error) {
 	end := len(bytes.TrimRight(doc, " \t\r\n"))
 	body, tail := doc[:end], doc[end:]
 	if len(body) < 2 || body[0] != '{' || body[end-1] != '}' {
 		return doc, nil
 	}
-	if topLevelKey(body, nextStepsKey) {
+	if topLevelKey(body, key) {
 		return doc, nil
 	}
-	if steps == nil {
-		steps = []surface.NextStep{}
-	}
-	var val bytes.Buffer
-	enc := json.NewEncoder(&val)
+	var encoded bytes.Buffer
+	enc := json.NewEncoder(&encoded)
 	enc.SetEscapeHTML(style.escapeHTML)
 	if style.indent {
 		enc.SetIndent("  ", "  ")
 	}
-	if err := enc.Encode(steps); err != nil {
+	if err := enc.Encode(val); err != nil {
 		return nil, err
 	}
-	value := bytes.TrimRight(val.Bytes(), "\n")
+	value := bytes.TrimRight(encoded.Bytes(), "\n")
 	inner := bytes.TrimRight(body[:end-1], " \t\r\n")
 	empty := len(bytes.TrimSpace(inner[1:])) == 0
 
 	out := make([]byte, 0, len(doc)+len(value)+32)
 	switch {
 	case style.indent && empty:
-		out = append(out, "{\n  \""+nextStepsKey+"\": "...)
+		out = append(out, "{\n  \""+key+"\": "...)
 	case style.indent:
-		out = append(append(out, inner...), ",\n  \""+nextStepsKey+"\": "...)
+		out = append(append(out, inner...), ",\n  \""+key+"\": "...)
 	case empty:
-		out = append(out, "{\""+nextStepsKey+"\":"...)
+		out = append(out, "{\""+key+"\":"...)
 	default:
-		out = append(append(out, inner...), ",\""+nextStepsKey+"\":"...)
+		out = append(append(out, inner...), ",\""+key+"\":"...)
 	}
 	out = append(out, value...)
 	if style.indent {

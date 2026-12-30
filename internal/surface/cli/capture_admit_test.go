@@ -28,6 +28,7 @@ func writeWideningFixture(t *testing.T, repo string, characterised bool) {
 		"what_admits_it: \"the constraint the record already states\"\n---\n\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	commitReadingRun(t, repo, admitRun)
 	if !characterised {
 		return
 	}

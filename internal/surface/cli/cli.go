@@ -633,6 +633,8 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 				// imports launch for its semver — so the measurement is taken
 				// HERE, where both are already in scope, and handed in as data.
 				Citations: citationPreflight(cwd),
+				// The rate table's reader sits above launch too.
+				RateTable: rateTablePreflight(cwd, time.Now()),
 				// Same reason, same shape: measured here, handed in as data.
 				Receipts: receiptPreflight(cwd),
 				// The documentation audit is the docs-lint engine, which also
@@ -2097,6 +2099,12 @@ alone, or empty, when the rules could not be loaded):
    "additionalContext": ..., "sessionTitle": ...}}
 
 and the --json envelope carries the name as session_title.
+
+A later prompt sets the title again the same way when the title is the session's
+name followed by a version of abcd, as "Alice (v0.18.1)", and the version of
+the abcd running differs: the same name, the version running, and no notice. A
+title without a version, one with another name, and a sub-agent's prompt are
+left as they are, as is a title whose version is not read within one second.
 
 While the away record holds (abcd mode autonomous), a session's prompt text
 ends with the "## AWAY" block the first time, outside the dedup ledger. Each
@@ -8213,6 +8221,19 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 	}
 	called, err := root.ExecuteC()
+	// The embargo's rule for outsiders' reports goes out with every run of its
+	// commands (embargo_rule.go). On the terminal it is said once, last.
+	rule := outsiderRuleFor(called)
+	if helpPrinted(called, err) {
+		rule = ""
+	}
+	if rule != "" {
+		asJSON, _ := root.PersistentFlags().GetBool("json")
+		var parseErr *flagParseError
+		if !asJSON && !(errors.As(err, &parseErr) && jsonRequestedIn(args)) {
+			defer func() { fmt.Fprintln(stderr, "abcd:", wholeField(summaryFrame(stderr, false), rule)) }()
+		}
+	}
 	if err == nil {
 		checkNextStepsExit(called, 0)
 		return 0
@@ -8241,6 +8262,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			}
 			env := newErrorEnvelope("", code)
 			env.withRefusal(ref, called)
+			env.OutsiderRule = ruleNotYetWritten(called, rule)
 			if asJSON, _ := root.PersistentFlags().GetBool("json"); asJSON {
 				enc := json.NewEncoder(stdout)
 				enc.SetIndent("", "  ")
@@ -8298,6 +8320,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		env := newErrorEnvelope(msg, code)
 		env.withRefusal(ref, called)
+		env.OutsiderRule = ruleNotYetWritten(called, rule)
 		if asJSON {
 			enc := json.NewEncoder(stdout)
 			enc.SetIndent("", "  ")
@@ -8357,6 +8380,9 @@ type errorEnvelope struct {
 	Code     string `json:"code,omitempty"`
 	Hint     string `json:"hint,omitempty"`
 	Next     string `json:"next,omitempty"`
+	// OutsiderRule is carried by a refusal or failure of the embargo's
+	// commands (embargo_rule.go).
+	OutsiderRule string `json:"outsider_rule,omitempty"`
 }
 
 // newErrorEnvelope builds the refusal envelope, so the discriminator is stated

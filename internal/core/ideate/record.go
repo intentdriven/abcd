@@ -285,6 +285,11 @@ func PlanRecord(repoRoot, slug string, store Store, raw []byte, at time.Time) (R
 	}, nil
 }
 
+// pointerMeta is what a verdict's pointer keeps beside its line: it files a
+// verdict on an idea and changes no text on who may do an act, and says so
+// (record-lint's ruling_texts).
+var pointerMeta = decisions.Meta{NoRuleText: true}
+
 // plannedPointer is the decision a public verdict's pointer would be
 // recorded as. The decision writer mints its id at the write, so the path
 // carries dryrun.MintedID where the id goes; the slug and the size follow
@@ -299,14 +304,14 @@ func plannedPointer(repoRoot, pointer string) (dryrun.Write, error) {
 	// The id is the family prefix and a sixteen-digit stamp, and the date
 	// ten characters, whatever the clock says, so the size is the size. The
 	// decision writer lays the record as its frontmatter (two delimiter lines
-	// of four bytes each around the id, slug and date lines), then the dated
-	// text; the delimiters are counted, not spelt, because this file judges
-	// and writes no frontmatter of its own.
+	// of four bytes each around the id, slug, date and pointerMeta lines), then
+	// the dated text; the delimiters are counted, not spelt, because this file
+	// judges and writes no frontmatter of its own.
 	id := decisions.Family + "-" + strings.Repeat("0", 16)
 	date := "0000-00-00"
 	const delimiterLines = 2 * 4
 	size := delimiterLines + len("id: "+id+"\n") + len("slug: "+slug+"\n") + len("date: "+date+"\n") +
-		len(date+" — "+text+"\n")
+		len("rule_texts: none\n") + len(date+" — "+text+"\n")
 	return dryrun.Write{
 		Path:    decisions.RelDir + "/" + decisions.Family + "-" + dryrun.MintedID + "-" + slug + ".md",
 		Action:  dryrun.Create,
@@ -362,7 +367,7 @@ func (p RecordPlan) Apply() (Result, error) {
 		}
 		return Result{}, err
 	}
-	d, err := decisions.Record(p.repoRoot, p.pointer)
+	d, err := decisions.RecordWith(p.repoRoot, p.pointer, pointerMeta)
 	if err != nil {
 		// The verdict landed but its pointer did not. Roll the verdict back rather
 		// than leave one no session will find, and say the rollback failed if it
@@ -1425,7 +1430,7 @@ func (v verdictDoc) result(slug, rel string) Result {
 
 // pointerText composes the text of the decision that makes a public verdict
 // findable. It is one line by design: a decision is a scannable entry, and the
-// verdict it points at is where the reasoning lives. decisions.Record opens it
+// verdict it points at is where the reasoning lives. decisions.RecordWith opens it
 // with the decision's date, so it carries none of its own.
 //
 // Only core-owned values reach the text: the validated slug, the registered

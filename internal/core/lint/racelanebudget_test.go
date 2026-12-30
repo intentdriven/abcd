@@ -543,12 +543,14 @@ func raceCommand(t *testing.T, where, text string) string {
 
 // racePackages returns the package arguments of the one `go test -race`
 // command in text, in the order written: every word after `go test` that is
-// neither a flag nor a flag's value. make preflight's -p is the derived
-// parallelism (`-p "$$p"`, cmd/test-parallelism), whose value is a word too.
+// neither a flag nor a flag's value, up to the `| tee` that keeps a CI pass's
+// output. make preflight's -p is the derived parallelism (`-p "$$p"`,
+// cmd/test-parallelism), whose value is a word too.
 func racePackages(t *testing.T, where, text string) []string {
 	t.Helper()
 	var pkgs []string
-	words := strings.Fields(raceCommand(t, where, text))[2:]
+	cmd, _, _ := strings.Cut(raceCommand(t, where, text), " | tee ")
+	words := strings.Fields(cmd)[2:]
 	for i := 0; i < len(words); i++ {
 		switch w := words[i]; {
 		case w == "-timeout" || w == "-p":

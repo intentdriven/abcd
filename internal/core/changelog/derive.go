@@ -331,8 +331,8 @@ func noTagAdvice(root string) (string, error) {
 	}
 	advice := "tag the commit your last release was made from; if nothing has been released yet, " +
 		"tag the commit before your first finished record, for example v0.0.0, not the commit you are on, " +
-		"because what is finished before the tag is never listed; pushing the tag starts a release where the " +
-		"tagged commit carries the release workflow"
+		"because what is finished before the tag is never listed; pushing the tag starts a release only where the " +
+		"tagged commit carries a release workflow that a pushed tag starts and that does not refuse it"
 	tags, err := gitutil.Run(root, "for-each-ref", "--format=%(refname:strip=2)", "refs/tags")
 	if err != nil {
 		return "", fmt.Errorf("listing tags: %w", err)

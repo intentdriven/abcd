@@ -253,6 +253,11 @@ func NewTextRedactor(ctx context.Context, repoRoot string) (*TextRedactor, error
 	return &TextRedactor{sc: sc}, nil
 }
 
+// IgnoreExemptions has the repository's augmenter honour no exemption written
+// in the text read from now on (scanner.Scanner.IgnoreExemptions), for text
+// that leaves this machine and whose author does not decide what is masked.
+func (r *TextRedactor) IgnoreExemptions() { r.sc.IgnoreExemptions() }
+
 // Redact is text with every span the scanner finds rewritten, or
 // ErrScannerUnavailable where the scan degraded during this text (an
 // augmenter's run failing degrades the scanner from that call on, so
@@ -282,4 +287,43 @@ func (r *TextRedactor) RedactCounted(text string) (string, int, error) {
 		return "", 0, err
 	}
 	return out, len(findings), nil
+}
+
+// Secrets is what one text holds that must not leave this machine, read without
+// rewriting it, for abcd land review.
+type Secrets struct {
+	// Found is the line, 1-based, of every finding, secret or identity, one
+	// entry each. At is the lines that carry a secret: a hard-fail or token
+	// finding that is not this machine's own identity.
+	Found, At []int
+	// Key is the lowest line holding what looks like part of a private key, 0
+	// without one: a private-key finding's line, or one scanner.KeyMaterialLine
+	// gives.
+	Key int
+	// Values is the secrets' matched bytes.
+	Values []string
+}
+
+// Secrets reads text as it stands.
+func (r *TextRedactor) Secrets(text string) (Secrets, error) {
+	findings := r.sc.ScanText(text, "issue")
+	if unavailable, reason := r.sc.Unavailable(); unavailable {
+		return Secrets{}, fmt.Errorf("%w: %s", ErrScannerUnavailable, reason)
+	}
+	var s Secrets
+	for _, f := range findings {
+		s.Found = append(s.Found, f.Line)
+		if scanner.IsPrivateKeyKind(f.Kind) && (s.Key == 0 || f.Line < s.Key) {
+			s.Key = f.Line
+		}
+		if scanner.IsIdentityKind(f.Kind) || (f.Severity != scanner.SeverityHardFail && !scanner.IsTokenKind(f.Kind)) {
+			continue
+		}
+		s.At = append(s.At, f.Line)
+		s.Values = append(s.Values, f.Matched)
+	}
+	if at := scanner.KeyMaterialLine(text); at > 0 && (s.Key == 0 || at < s.Key) {
+		s.Key = at
+	}
+	return s, nil
 }

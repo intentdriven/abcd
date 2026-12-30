@@ -493,12 +493,17 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 			"None of these comparisons looks inside a checked-out submodule, so uncommitted content\n" +
 			"inside one does not make the tree dirty and no program the submodule's own\n" +
 			"configuration names runs; a submodule moved to a different commit still does.\n\n" +
+			"Where the environment asks for the write protection (ABCD_PROTECT_RUNS=1, which a repository's\n" +
+			"own scripts set) and the person's own protect.off is set, on a system abcd can protect (macOS),\n" +
+			"every form of the verb is refused before anything is read or written (exit 2): a release is not\n" +
+			"cut from a computer whose test runs are not protected. No repository is read for the request.\n\n" +
 			"With --changelog-json, --dry-run is a practice run: the composed changelog is judged against\n" +
 			"the cut exactly as the real ingest judges it, the pre-flight gates run when the ship renders a\n" +
 			"payload, and the report names every file the cut would write and the tag, push and release\n" +
-			"the release workflow makes after it. Nothing is written: no pre-flight report, no release\n" +
-			"record, no rendered archive and no staged payload. It reads the parity baseline already in the\n" +
-			"checkout, so --fetch-baseline is refused beside it.\n\n" +
+			"that follow it, with who makes each: the auto-release workflow where the repository has the\n" +
+			"one abcd writes, and otherwise you for the tag and the push. Nothing is written: no\n" +
+			"pre-flight report, no release record, no rendered archive and no staged payload. It reads the\n" +
+			"parity baseline already in the checkout, so --fetch-baseline is refused beside it.\n\n" +
 			"A release reserved with `abcd reserve rel-<tag>` has a freeze: origin's default branch when the\n" +
 			"reservation was made, noted in that copy's local tier. The emit step names it and the time since\n" +
 			"it was taken. With --changelog-json, the practice run included, the cut's base on the default\n" +
@@ -514,6 +519,11 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 			"no line of its own; a pre-flight that ran before it keeps its line.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			// A release is not cut from a computer whose test runs are not
+			// protected (iss-2612241040255608).
+			if why := releaseUnprotected(); why != "" {
+				return &exitError{Code: 2, Msg: "abcd launch ship: " + why}
+			}
 			cwd, err := os.Getwd()
 			if err != nil {
 				return err
@@ -602,6 +612,14 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 			}
 			if err := shipRoute.admit("abcd launch ship", route); err != nil {
 				return err
+			}
+
+			// A composer on a provider is paid for its answer, so the refusal the
+			// ingest would give comes before it is called.
+			if route != nil && route.OnProvider() {
+				if err := refuseStaleRates(root); err != nil {
+					return err
+				}
 			}
 
 			// The emit step is timed once it reports a cut, a refused cut
@@ -713,6 +731,25 @@ func renderFreeze(w io.Writer, cf cutFreeze, roll bool) {
 	}
 }
 
+// refuseStaleRates refuses a cut of the tree at root where its rate table is not fit
+// to ship: its prices are about to run out, or it cannot be read. A release already in
+// flight keeps the cut's own refusal, which writes nothing either.
+func refuseStaleRates(root string) error {
+	stale := launch.RateTableRefusals(rateTablePreflight(root, time.Now()))
+	if len(stale) == 0 {
+		return nil
+	}
+	inFlight, _, err := changelog.ReleaseInFlight(root)
+	if err != nil {
+		return &exitError{Code: 2, Msg: "abcd launch ship: " + scrubPaths(err)}
+	}
+	if inFlight {
+		return nil
+	}
+	return &exitError{Code: 2, Msg: "abcd launch ship: this tree's rate table is not fit to ship, so nothing was written:\n  " +
+		termsafe.SanitizeBlock(strings.Join(stale, "\n  "))}
+}
+
 // runShipIngest is the ingest step of `abcd launch ship`: validate the composed
 // prose against the cut, write the dated heading, and — when the repository
 // declares that its release publishes the plugin archive — render that archive
@@ -753,6 +790,11 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 	if fetchBaseline && !stage {
 		return &exitError{Code: 2, Msg: "abcd launch ship: --fetch-baseline reads the baseline a payload render's parity diff " +
 			"compares against, and this ship renders no payload (no --payload-dir, and the repository does not publish a plugin archive)"}
+	}
+
+	// Refused whatever the ship renders, and whether or not a preview was read first.
+	if err := refuseStaleRates(cwd); err != nil {
+		return err
 	}
 
 	// Every render refusal that does not need a version is made BEFORE the
@@ -1263,7 +1305,7 @@ func findingsLine(g changelog.FindingGuard) string {
 		since = "the first commit"
 	}
 	if len(g.Unfixed) > 0 {
-		line += fmt.Sprintf(" (%d unfixed finding(s) captured since %s)", len(g.Unfixed), since)
+		line += fmt.Sprintf(" (%d unfixed finding(s) recorded, raised or reopened since %s)", len(g.Unfixed), since)
 	}
 	// A deletion is counted on its own line-fragment rather than folded into the
 	// unfixed count: the two are different defects with different remedies, and a

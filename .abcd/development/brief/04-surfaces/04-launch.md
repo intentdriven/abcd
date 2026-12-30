@@ -28,7 +28,8 @@ launch payload (`.abcd/config/launch-payload.json`) has nothing to preview, and
 the preview says so and names the release path a repository that ships no plugin
 has: declaring its kind as `binary` or `application`, the scaffolded release
 workflows, the dated CHANGELOG heading the cut writes, and the auto-release
-workflow that tags it.
+workflow that tags it (a repository that keeps its own release workflow is
+written none, and the person tags the merge).
 
 **Every verb runs against a declared artefact kind** (itd-2609150819432059). A
 managed repository says once what it ships, in `.abcd/config/artefact.json`:
@@ -176,8 +177,9 @@ renders the plugin archive, that render, which reports the archive's digest. It
 lists neither the catalog nor the surface snapshot, because the ship writes
 neither: the post-publish move shifts them once the release is published. Beside them it names the report
 the gates would leave and what follows that the cut does not do itself: the tag,
-the push and the release the workflow makes once the heading reaches the default
-branch. A refused payload gives the real run's reasons and exit 2, so a host
+the push and the release once the heading reaches the default branch, each with
+who makes it, which is the `auto-release.yml` workflow where the repository has
+the one abcd writes, and otherwise the person for the tag and the push. A refused payload gives the real run's reasons and exit 2, so a host
 recomposes before anything counts, and a refused cut exits 1 as the real run's
 does. Nothing is written: no
 release record, pre-flight report, rendered archive or staged payload, and neither the
@@ -202,9 +204,11 @@ refusal, so nothing unpinned can be published. The release workflow runs it in
 its `verify` job, which the tag job needs, so on the `auto-release` path a
 refusal leaves no tag; its release job runs it again on the tagged commit before
 it publishes, each run bound to the repository the workflow runs in. Bound
-to the pin, the render leaves the dirty-tree gate to it — a payload file that
-differs from the commit changes the digest and refuses; unbound, it runs the
-gate, and an uncommitted change refuses the render.
+to the pin, the render runs no dirty-tree gate: a pin naming this release
+refuses a payload file that differs from the commit, since the digest changes,
+and a pin naming the previous release's archive is not held to this render's
+digest and passes it. Unbound, it runs the gate, and an uncommitted change
+refuses the render.
 
 **The emit step ends with the receipts protocol.** After the cut's report, the
 render closes with a numbered checklist, composed in the core and carried in
@@ -670,7 +674,8 @@ refuse on. A binary or application may commit its version, and the files that
 carry one are then held to agreement instead. The preview's refusals are
 refusals of the cut only where the cut runs the pre-flight suite, which it does
 where the repository publishes its plugin archive; elsewhere the preview says
-that the cut does not check them. The preview's retention plan refuses where the existing release tags
+that the cut does not check them. The rate table's are refusals of every cut
+(itd-2612232132490271). The preview's retention plan refuses where the existing release tags
 could not be listed or the checkout is shallow, rather than reading an unread or
 partly fetched tag set as the whole release set.
 
@@ -875,7 +880,7 @@ would be wrong. There are thirteen, and an operator sees them as
 | `uncommitted-records` | a record file in a terminal folder (`intents/shipped/`, `issues/resolved/`) differs from HEAD, where the cut reads it, so a spec close or resolve left uncommitted would be missing from the cut; every path is named, and no override waives it |
 | `stale-intent` | an intent in `planned/` whose every realising spec has closed: it has at least one, and none is still open, so the record never moved to `shipped/`. A planned intent with one spec closed and another open is a partial delivery and is not refused |
 | `surface-guard` | the surface guardrail failed, or could not compare |
-| `unfixed-finding` | a consequential finding this cycle captured is still open, with no recorded decision to defer it; or an open issue record that differs from HEAD, where the gate reads the ledger, at any severity, every path named and no override waiving it |
+| `unfixed-finding` | a consequential finding this cycle captured is still open, or one it raised to that grade or reopened, with no recorded decision to defer it; or an open issue record that differs from HEAD, where the gate reads the ledger, at any severity, every path named and no override waiving it |
 | `deleted-finding` | a consequential record the anchor held in `open/` is in no status directory at HEAD: the cut removed the finding instead of answering it |
 | `unlanded-reference` | a record's prose cites a record the tree being cut does not hold: a pending reference record-lint accepted while its record was in review, or a forward-looking marker's, whose record never landed; every citing line is named, and the remedy is to land that record or correct the reference (iss-2611031731385043) |
 | `doc-fidelity` | a surface the binary ships that no brief chapter names, whatever the cut ships; or, where the cut ships an intent, the brief lags the surface it delivered or no saved docs review names the commit being cut ([`10-docs.md`](10-docs.md), itd-60) |
@@ -914,18 +919,20 @@ fails the launch under `refusal-codes`, naming every such code. A tag whose
 tree carries no ledger passes: that release carried no code to keep.
 
 **Unfixed-findings guardrail.** The cut and its read-only preview in
-the launch preview both ask one further question of the cut: of the findings **this cycle**
-produced, is any of them consequential, still open, and unanswered? A cut that
+the launch preview both ask one further question of the cut: of the findings outside
+the **standing backlog**, is any of them consequential, still open, and unanswered? A cut that
 carries one is refused, and a refused cut carries no derived version at all.
 The gate fired on this release's own first cut, so it is live behaviour rather
 than a design target.
 
-- **What counts as this cycle's** is a set difference of issue-ledger membership
-  between the anchor tag's tree and `HEAD`, keyed on the record id across all
-  three status directories. The id survives a re-slug and a move to a terminal
-  folder, which a path does not, so a standing backlog record that merely moved
-  is never reported as newly captured. The standing backlog is out of scope by
-  construction: a gate that blocked on it would refuse every release until the
+- **What counts as standing backlog** is read from the anchor tag's tree: the
+  records it held in `open/` under a grade that already held a cut, keyed on the
+  record id. The id survives a re-slug and an edit, which a path does not, so such
+  a record stays backlog however its file has changed, unless it was `major` there
+  and is `critical` now. Every other open record is the cut's to answer: one first recorded since the tag, one raised to a blocking
+  grade since, and one the tag held in a terminal folder that has been reopened.
+  The refusal marks the raised and the reopened ones. The standing backlog is out
+  of scope by construction: a gate that blocked on it would refuse every release until the
   whole ledger was drained, which is how a gate gets switched off rather than
   satisfied.
 - **What blocks** is a severity of `major` or `critical`, and also a severity
@@ -1005,8 +1012,9 @@ version-writing refuses and the escalation stands. Concretely, the cut:
 2. Leaves the **working-tree** manifests unversioned. The version is
    single-sourced in the cut artefact, so the repo's committed manifests carry
    no version and there is nothing to keep in sync on the working-tree side.
-3. Records the version and changelog entry in the marketplace metadata at the one
-   canonical `.claude-plugin/marketplace.json`, never a root-level copy. **Later
+3. Records the version and changelog entry in the artefact's copy of the
+   marketplace metadata, at the one canonical `.claude-plugin/marketplace.json`,
+   never a root-level copy; the committed catalog is not written. **Later
    phase** ([adr-20](../../decisions/adrs/0020-manifest-version-lockstep.md)):
    that entry conforms to a schema, validated programmatically by this step.
 4. Stamps nothing else. Those two locations are the whole of it, and the render
@@ -1102,13 +1110,14 @@ use hand-written prose.
 ### Release cut and retention
 
 Every cut is designed to make one released snapshot: the release
-commit, the `v<version>` tag on it, the marketplace changelog entry, and, on the
-tag, a published GitHub Release with SLSA provenance attached to the artefact
-(adr-28). The version lives only on the tag and in the cut artefact.
+commit, the `v<version>` tag on it and, on the tag, a published GitHub Release
+with SLSA provenance attached to the artefact (adr-28). The version lives only
+on the tag and in the cut artefact, and the marketplace changelog entry only in
+the staged payload's copy of the catalog.
 
 Retention is **newest-per-line**: each `MAJOR.MINOR` line keeps only its newest
-release, so shipping a patch removes the superseded patch and its Release
-assets, while shipping a new minor keeps the previous line's last release as
+release, so by design shipping a patch removes the superseded patch and its
+Release assets, while shipping a new minor keeps the previous line's last release as
 that line's terminal snapshot. Three safety rules bound the prune: the release
 just published is never pruned; pruning refuses outright if a release newer than
 the one just published already exists, because that is an out-of-order ship a
@@ -1133,15 +1142,18 @@ C7 and C8, spc-2610150728396006 step 4, resolving iss-2609091037191879; the
 subject is in [`37-reserve.md`](37-reserve.md), the fence in
 [`27-implement.md`](27-implement.md)). It guards the one hazard of release day:
 a change merging between the release pull request's merge and its tag, which
-makes the release workflow read the wrong commit.
+can then be published without a reviewer having read it. The release job judges
+the receipts by the commit they name, and a release run that fails or is
+replaced before it tags leaves a later push's run to tag the newer commit.
 
 The cutting session takes the hold itself, with `abcd reserve rel-vX.Y.Z`,
 before the cut's first step, and the ship sub-verb neither takes nor releases it.
 Three facts decided that, with the least change:
 
-- The tag is not pushed by abcd: the release workflow pushes it after the
-  release pull request merges, when no abcd verb is running, so there is no
-  moment in the ship sub-verb to release the hold "at the tag". The hold ends by
+- The tag is not pushed by abcd: it is pushed after the release pull request
+  merges, by the `auto-release.yml` workflow where the repository has the one
+  abcd writes and otherwise by the person, when no abcd verb is running, so
+  there is no moment in the ship sub-verb to release the hold "at the tag". The hold ends by
   itself instead, once the tag is on origin as last fetched, so no step has to
   remember to release it.
 - The ship sub-verb's emit step writes only its timing line and its ingest step writes the
@@ -1259,7 +1271,8 @@ it.
 
 `commands/launch.md` documents the publishing chain rather than deferring it.
 Its release-day runbook walks the two semantic passes, the local gate proof, the
-release pull request and its merge, the automatic tag, the
+release pull request and its merge, the tag (automatic where `auto-release.yml`
+is there), the
 build-checksum-attest-publish step, which pauses for an approval only when the
 repository's `release` environment carries a reviewer (abcd's own is set to
 carry none, adr-2610281718537125), the site deploy that follows it in the same run, and the
@@ -1287,9 +1300,9 @@ performed by a human and by CI.
   with no surprises, and no artefact is written.
 - **Given** only fix-impact intents shipped since the last release, **when**
   the cut runs, **then** the bump tier is patch and the next patch version is
-  written into the selected version location in the **release artefact** only,
-  the working-tree manifests staying unversioned, plus the canonical marketplace
-  manifest.
+  written into the **release artefact** only, at the selected version location
+  and in the artefact's copy of the canonical marketplace manifest, the
+  working-tree manifests staying unversioned.
 - **Given** a repository whose version-location contract declares
   `"publishes_plugin_archive": true` and a clean payload, **when** the cut writes
   the dated heading, **then** the catalog still names the previous release's
@@ -1317,7 +1330,8 @@ performed by a human and by CI.
   previous release with no breaking intent in the release, **when** the cut runs,
   **then** the surface guardrail fails the launch, the mislabel is reported, and
   nothing is published.
-- **Given** an issue record captured since the anchor tag, graded major or
+- **Given** an issue record captured, raised to a blocking grade or reopened since
+  the anchor tag, graded major or
   critical (or carrying no readable grade), still open and carrying no standing
   waiver, **when** the cut or the preview runs, **then** the cut is refused under
   `unfixed-finding`, the refusal names every such record with its grade and path,

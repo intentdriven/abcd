@@ -12,8 +12,8 @@ import (
 	"github.com/intentdriven/abcd/internal/core/recordid"
 )
 
-// readingFixture ingests one run of one detection item into a fresh ledger and
-// returns the roots plus the minted item id.
+// readingFixture ingests one run of one detection item into a fresh ledger,
+// commits the run, and returns the roots plus the minted item id.
 func readingFixture(t *testing.T, position string) (repo, ir, item string) {
 	t.Helper()
 	repo, ir = ledger(t)
@@ -29,6 +29,7 @@ func readingFixture(t *testing.T, position string) (repo, ir, item string) {
 	if len(res.Records) != 1 {
 		t.Fatalf("IngestReading wrote %d records, want 1", len(res.Records))
 	}
+	commitRun(t, repo, "rdg-2608300000000001")
 	return repo, ir, res.Records[0].ID
 }
 

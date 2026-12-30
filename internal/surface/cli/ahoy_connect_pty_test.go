@@ -350,7 +350,7 @@ func TestABurstOfEntersAnswersOneQuestion(t *testing.T) {
 	if strings.Contains(out, "What should example do?") || strings.Contains(out, "is ready") || c.cmd.ProcessState != nil {
 		t.Fatalf("the burst ran past the limit question:\n%q", out)
 	}
-	// Ctrl-C ends the limit step with the default; the next question drops
+	// Ctrl-C ends the limit step with no limit; the next question drops
 	// keys typed ahead of it too.
 	c.pty.Type(t, "\x03")
 	c.pty.WaitFor(t, mark, "What should example do?", ptyWait)

@@ -17,3 +17,7 @@ Nothing keeps a test run away from the person's own settings files. After a test
 ## Note, 24 December 2026
 
 Added 24 December 2026: Protect only the listed settings files and folders, not the whole home: Go's caches, abcd's own folder and a test's temporary folder can lie there. Keep `/bin/ps` startable: a protected full run waits at the gate again inside, and the gate reads with it. Also test an ordinary `go test` run and a protected command that waits at the gate.
+
+## Note, 25 December 2026
+
+Built on macOS, and left open: the gate puts its command under a write refusal where the repository asks, with a test that writes below a stand-in home through the gate and is refused. Two parts of the remedy are not met. The protected places are a fixed list in the code, not listed in settings. The gate cannot see a refused write, so it says one line when a protected command fails, not when a write is refused. Linux has no protection yet.

@@ -128,8 +128,8 @@ a person: that limit is known (iss-2612111810450785). The session-start hook
 records which checkout each session starts in, and a session stops counting
 when its host process ends. Reads are never refused.
 
-**Where git ignores the records.** A repository set up with public visibility
-ignores `/.abcd/`, so a record written in a linked worktree there reaches no
+**Where git ignores the records.** A repository set up with public visibility,
+while git tracks nothing under `.abcd/`, ignores `/.abcd/`, so a record written in a linked worktree there reaches no
 commit. A call that would write one exits 3 and puts no file down. Its message
 says which ignore file holds the rule and on which line, quoting the pattern
 when that is short and plain, and then points to the main checkout of the
@@ -265,7 +265,7 @@ Nothing is refused or dropped. The JSON's `match` object carries `matches`
 `threshold`, and `skipped` when nothing was compared: a text with fewer than
 eight distinct terms, a record set that could not be read, or a match
 configuration the reader refuses. Relay each match with its id and relation,
-and ask the technical facilitator to confirm it, under a `Tech` chip. A confirmed link is left as it is; a wrong one is removed by deleting its
+and ask the technical facilitator to confirm it, under a `Tech` chip; while `facilitator.mode` is auto, confirm or remove it yourself and ask no one. A confirmed link is left as it is; a wrong one is removed by deleting its
 line, which leaves an ordinary record. The match
 never proposes `reverses` or `supersedes`: a reversal is a person's judgement.
 
@@ -755,9 +755,9 @@ points at nothing.
 "${CLAUDE_PLUGIN_ROOT}/abcd" capture defer <iss-N> --after <vX.Y.Z> --reason "<why it is carried past this cut>" --json
 ```
 
-The release cut refuses to ship past a `major` or `critical` record captured
-since the last release and still open, and one sanctioned way past it is a
-deferral stated out loud. `defer` writes it: `deferred_after` (the anchor tag)
+The release cut refuses to ship past a `major` or `critical` record that was
+captured, raised to that grade or reopened since the last release and is still
+open, and one sanctioned way past it is a deferral stated out loud. `defer` writes it: `deferred_after` (the anchor tag)
 and `deferral_reason` in the record's frontmatter, and a dated
 `## Deferral <date>` section appended to its body. The record stays in `open/`.
 A second deferral past the same anchor replaces that cycle's pair and section
@@ -851,6 +851,17 @@ of its own. The machine's proposal of a repeat is the `duplicates:` or
 `refines:` link `reading ingest` writes onto the item; a recurrence the
 researcher confirms is cited here.
 
+`disposition` and `admit` exit 2, writing nothing, on an item whose reading run
+has no `run.json`, and so does a `--recurs` citation of such an item; `--recurs`
+also refuses an id the ledger does not hold. Relay the refusal. An interrupted
+ingest (bare `abcd reading` lists it) is run again in the checkout that ran it,
+and the new ids are used. A finished one is never ingested again, which would
+write its items twice: its folder is brought from that checkout or a commit.
+Someone else may be working in that checkout, and any ingest run in it also
+undoes the other ingests left half done there, so ask before touching it.
+With neither way open the item cannot be answered: capture what it found as a
+new issue.
+
 `--hold-frame-location` and `--hold-moscow` are **reserved and dormant**: the
 grammars are stated and a populated value is refused until activation is ruled.
 No state means "already covered": an item nobody has answered is reported as
@@ -887,8 +898,9 @@ floor as every other grounds argument. Everything the verb refuses writes
 nothing: an item at another position (answer it with `disposition` instead), an
 item already admitted, a standing disposition in any other state (the refusal
 names it and its state), more than one standing answer, a blank or degenerate
-ground, a ground that differs from a standing acceptance's, and any admission
-before the comparative run. Declining is not this verb: it is `disposition
+ground, a ground that differs from a standing acceptance's, any admission
+before the comparative run, and an item whose run has no `run.json`, as under
+disposition above. Declining is not this verb: it is `disposition
 <rdi-N> --state declined --grounds "<why>"`.
 
 ## Record a surprise
