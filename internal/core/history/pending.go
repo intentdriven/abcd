@@ -301,6 +301,13 @@ func PlacePending(resolve RepoResolver) (PlaceResult, error) {
 		}
 		repoRoot, rootSHA, via, why, never := placeTarget(p, resolve)
 		if never {
+			// The start marker goes first, or a later start would stage the
+			// session again. Its lock is taken before the pending one, as
+			// RecoverBegun takes them.
+			if err := ForgetBegun(p.SessionID); err != nil {
+				unplaced(fmt.Sprintf("%s, and its start marker could not be cleared (%v)", why, err))
+				continue
+			}
 			err := withStagingLock(dir, p.SessionID, func() error {
 				// Only the copy that was judged: a SessionEnd that re-fired
 				// since the listing (a resumed session, perhaps now in a
@@ -418,6 +425,11 @@ func DiscardPending(name string) (DiscardResult, error) {
 		return DiscardResult{}, err
 	}
 	res := DiscardResult{Path: path, Bytes: size}
+	marker, err := forgetDiscarded(sessionID)
+	if err != nil {
+		return DiscardResult{}, fmt.Errorf("history: discard %s: %w", name, err)
+	}
+	res.Removed = append(res.Removed, marker...)
 	err = withStagingLock(dir, sessionID, func() error {
 		if err := os.Remove(path); err != nil {
 			return err
@@ -460,12 +472,17 @@ func locatePending(name string) (dir, sessionID, path, side string, size int64, 
 }
 
 // PlanDiscardPending is DiscardPending's dry run, on PlanDiscard's terms: the
-// pending transcript and its sidecar, with nothing removed.
+// pending transcript, its sidecar and the session's start marker, with nothing
+// removed.
 func PlanDiscardPending(name string) (DiscardResult, dryrun.Plan, error) {
-	_, _, path, side, size, err := locatePending(name)
+	_, sessionID, path, side, size, err := locatePending(name)
 	if err != nil {
 		return DiscardResult{}, dryrun.Plan{}, err
 	}
-	res, plan := planRemovals(path, size, []string{side})
+	marker, err := begunPath(sessionID)
+	if err != nil {
+		return DiscardResult{}, dryrun.Plan{}, err
+	}
+	res, plan := planRemovals(path, size, []string{side, marker})
 	return res, plan, nil
 }

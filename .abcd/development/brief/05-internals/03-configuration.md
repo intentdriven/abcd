@@ -3061,7 +3061,8 @@ a 10-second `timeout`, room for its one write under the away store's lock.
 `SessionEnd` carries `hook session-end`, which stages the session's own transcript;
 `SubagentStop` carries `hook subagent-stop`, which stages a finished sub-agent's
 transcript beside it with the lineage the harness payload and its per-agent sidecar
-supply. `SessionStart` drains both through the fail-closed redaction path.
+supply. `SessionStart` drains both through the fail-closed redaction path, after
+staging the transcript of any marked session whose end hook never ran.
 `PostToolUse` is matched to the question tool alone and carries `hook
 question-answered`, which resets the mode to managed when an answer comes back
 to a question the guard marked open (iss-2610100626211810); the prompt hook

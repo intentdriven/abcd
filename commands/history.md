@@ -69,6 +69,34 @@ no-op, one carrying different bytes replaces the staged copy, so each has one
 staged copy and the newer snapshot wins. `staged` shows what has ended but is
 not yet stored, and counts the transcripts still pending; `drain` files the pending ones and finishes the rest without waiting for another session.
 
+A session whose end hook never ran (a killed terminal, a crash, an update
+followed by a quit, a hook the host cancelled) is saved by a later start. Each
+SessionStart in a repository with a commit leaves a marker under
+`~/.abcd.noindex/transcripts/begun/`, holding the session id, the two paths and
+the host processes the session is open under, and no transcript text. A
+session-end that stages the transcript takes its own host out of the marker,
+and the marker goes with the last one. The next SessionStart in any such
+repository takes each marker whose hosts have all ended and stages that
+transcript as the end hook would have, so it is filed, redacted and stored like
+any other. A session open under any running host is left alone, whether it is
+idle, resumed or another one beside this one; so is a transcript that changes
+while it is read. A start that cannot note its host removes the session's
+marker, since nothing could then tell that the run is over.
+
+One line says how many sessions were saved and how many could not be. stderr
+names each one that could not, with the reason. A save that fails is tried
+again at later starts and given up after the fifth failure; one that cannot
+ever succeed (the marker does not parse, the transcript is over the size cap or
+is not a regular file) is given up at once. A session given up is named once,
+and `history capture` takes its transcript by hand. A marker also goes when
+its transcript is gone or empty, and when the person discards a staged or
+pending transcript of that session; a discard that cannot remove the marker
+deletes nothing and says so. Once one save has succeeded, the start begins no
+further one after five seconds from abcd's start, and it stops after five
+failures; the rest wait. Only markers are followed: the host's transcript
+folder is never searched, so a session that left no marker is stored with
+`history capture`.
+
 How long a staged file lives is bounded on four fronts, because for a while it
 was not bounded at all: the drain ran only from a hook of the repository the
 file belongs to, so a repository nobody opened again kept its raw transcripts
@@ -304,8 +332,8 @@ retries it. Say which kind a failure is: they ask for different actions.
 
 **The dry run comes first, every time.** `--dry-run` makes every check the
 discard makes, refusing as it would, and names each path it would delete —
-the transcript, its sidecar and quarantine note, and the parts a drain kept of
-it — with `"dry_run": true` and `would_write` (each path with `action: delete`
+the transcript, its sidecar and quarantine note, the parts a drain kept of
+it, and the session's start marker — with `"dry_run": true` and `would_write` (each path with `action: delete`
 and its size) and `real_run` (the confirmed command it admits, the file named
 by a placeholder, and the instant `before` which it must run) in the JSON, and
 deletes nothing. It needs no `--yes`. The real
