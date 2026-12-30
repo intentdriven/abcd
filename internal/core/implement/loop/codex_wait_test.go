@@ -286,7 +286,7 @@ func TestACodexWaitGivesTheTimeToLookAgain(t *testing.T) {
 			if after := c.state(); !bytes.Equal(before, after) {
 				t.Fatalf("a step before the time wrote the state:\n%s", c.record())
 			}
-			const entry = "the ruthless-reviewer's Codex review (openai/gpt-5.1-codex) has waited since "
+			const entry = "the ruthless-reviewer's Codex review (gpt-5.1-codex) has waited since "
 			waiting := c.entries(entry)
 			*now = want
 			c.waits()

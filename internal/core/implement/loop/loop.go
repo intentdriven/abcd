@@ -225,6 +225,12 @@ type Options struct {
 	// nil for none. Drive sets it from the runner configuration, and never for
 	// a drive or a trial.
 	codexRoute func(role string) *codexAsk
+	// asked is the runner configuration Drive read, codex's roles in it; nil
+	// for a call that read none. It says who is handed a review.
+	asked *runner.Config
+	// tellsHost marks a hand-in by hand (Receipt), whose answer may tell the
+	// session to make a review still out (leftWithHost).
+	tellsHost bool
 	// remote is what a drive read when it started (remoteid.go): the
 	// settings the run's fingerprint watches, at every scope, with http.proxy
 	// and http.sslVerify, the files include settings name and the attributes
@@ -1741,7 +1747,10 @@ func advanceWith(repoRoot, runID string, steps Stages, o Options, routed func(ro
 			res.Next += "; " + renewNote
 		}
 		noted := noteUnusedRoute(st, &res, overrides, unsure, now)
-		return changed || moved || renewed || noted, nil
+		// The answer may tell the host to make a review an earlier runner
+		// was handed and did not make.
+		told := st.leftWithHost(repoRoot, o, true)
+		return changed || moved || renewed || noted || told, nil
 	})
 	if err == nil && wait != nil {
 		err = wait
@@ -1870,6 +1879,7 @@ func pausedMove(st State, until time.Time) string {
 // verdict its request issued leaves one line in the run's record naming the
 // inconclusive audit, and nothing else (itd-50, criterion 5).
 func Receipt(repoRoot, runID, receiptPath string, steps Stages, o Options) (StepResult, error) {
+	o.tellsHost = true
 	res, err := receipt(repoRoot, runID, receiptPath, steps, o, nil)
 	if err != nil {
 		return res, err
@@ -1945,7 +1955,7 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 	// went is the dry run of a worktree the verifier removed, named where the
 	// run's state is not saved after it.
 	went := removalRow{}
-	err := saveRun(repoRoot, runID, o, func(root *os.Root, st *State) (bool, error) {
+	take := func(root *os.Root, st *State) (bool, error) {
 		now := o.now()
 		release, alone, aloneNote, refused = nil, nil, "", nil
 		i, k := st.findAwait(repoRoot, receipt)
@@ -2065,7 +2075,8 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 		// names the route that answered. A return handed in by hand, found
 		// standing or collected by a stop or a take-over carries none, so what
 		// the last hand-out said stands. A claim on the await is not asked: it
-		// named its runner as it was taken, and a lapsed one names nobody.
+		// named its runner as it was taken, and a place a session is then told
+		// to take is named the host's there (leftWithHost).
 		if _, reviewer := reviewerVerdicts[await.Role]; reviewer && route != nil {
 			st.madeBy(now, lane.ID, await.Receipt, route.Ran)
 		}
@@ -2129,6 +2140,13 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 		st.UpdatedAt = now
 		res = laneResult(*st, lane, performed, nil)
 		return true, nil
+	}
+	err := saveRun(repoRoot, runID, o, func(root *os.Root, st *State) (bool, error) {
+		changed, err := take(root, st)
+		if err == nil && o.tellsHost && st.leftWithHost(repoRoot, o, false) {
+			changed = true
+		}
+		return changed, err
 	})
 	if err != nil {
 		err = errAfterRemoval(err, went)

@@ -46,9 +46,12 @@ import (
 // has exactly one fallback receipt, which names the review by its return path,
 // why codex did not make it, and who did. It is written in the same locked
 // write that hands the place out or takes it from codex. Every later write that
-// hands the place out again names who is handed it (handTo), a runner's claim
-// among them, and the write that records the verdict names the route that
-// answered, where one did (madeBy).
+// hands the place out again names who is handed it, on a receipt that was
+// already there too (handTo), a runner's claim among them; a session's step or
+// hand-in by hand names the host on each place its answer leaves with the host
+// (leftWithHost); and the write that records the verdict names the route that
+// answered, where one did (madeBy). A claim whose launch started nothing puts
+// the earlier name back; a launch that ran does not.
 //
 // What a request was prepared under is asked again once codex's profile is held,
 // ahead of the one start (codexSince), as a connected review asks as its request
@@ -176,6 +179,53 @@ func (st State) unmadeAt(ret string) int {
 // made. to "" names nobody.
 func (st *State) handTo(now time.Time, lane, ret, to string) {
 	st.nameRan(now, lane, ret, to, "the %s codex did not make is now with %s, its return at %s")
+}
+
+// leftWithHost names the host on the receipt of each review codex did not make
+// that a session's answer leaves with the host, in the locked write that goes
+// with that answer: a reviewer's await, not paused, with no runner's claim
+// alive on it and nothing at its return path. A place routed to a runner is
+// that runner's, whose claim names it, unless only a restart takes it up again
+// (Await.Kept). drop takes a claim that has run out off the await, as a step
+// does; a hand-in leaves it, for a take-over to judge the agent by. A drive
+// leaves the host nothing, and a trial's role is its cell's. It reports whether
+// it changed the run.
+func (st *State) leftWithHost(repoRoot string, o Options, drop bool) bool {
+	if o.driverIsSelf || drivenBy(o) || st.Trial {
+		return false
+	}
+	now, changed := o.now(), false
+	for i, lane := range st.Lanes {
+		if lane.Stage == StageDone || lane.Stage == StageDiscarded || lane.HandBack != nil {
+			continue
+		}
+		for k, a := range lane.Awaits {
+			if _, reviewer := reviewerVerdicts[a.Role]; !reviewer || a.Paused != nil {
+				continue
+			}
+			if a.Running != nil && now.Before(a.Running.Until) {
+				continue
+			}
+			if a.Kept == "" && o.asked != nil && !leftToHost(o.asked.RouteFor(a.Role).Runner) {
+				continue
+			}
+			if received(repoRoot, a.Receipt) {
+				continue
+			}
+			lines := len(st.Record)
+			st.handTo(now, lane.ID, a.Receipt, runner.Host)
+			changed = changed || len(st.Record) != lines
+			if drop && a.Running != nil {
+				st.Lanes[i].Awaits = slices.Clone(st.Lanes[i].Awaits)
+				st.Lanes[i].Awaits[k].Running = nil
+				changed = true
+			}
+		}
+	}
+	if changed {
+		st.UpdatedAt = now
+	}
+	return changed
 }
 
 // madeBy brings the receipt of the review at ret, where codex did not make it,

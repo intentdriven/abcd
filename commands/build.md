@@ -1117,13 +1117,14 @@ cannot be used as things stand, and why (not installed, no profile or sign-in, n
 passing log for the installed version); the run goes on, and the host reviews.
 Each review of a role routed to Codex that another reviewer makes has exactly one
 receipt in the run's record: the `role`, `asked: codex`, the `reason` and its
-`detail`, the review's return path (`place`), and `ran`, who made it (`host`, a
-drive's own reviewer, the reviewer route or the connected model), set as the
-verdict is recorded. The step that hands such a review out, or takes it from
-Codex, carries it as `fallback`: tell the user the reason, and count the reviews
-in the record. A drive, a model trial and an auto-plan run ask Codex nothing,
-and Codex takes one place of a role in a round; each such review is named the
-same way.
+`detail`, the review's return path (`place`), and `ran`: who holds the review
+and, once its verdict is recorded, who made it (`host`, a drive's own reviewer,
+the reviewer route or the connected model). It is written as the review is handed
+out, again at each later hand-out, and as a route answers. The step that hands
+such a review out, or takes it from Codex, carries it as `fallback`: tell the
+user the reason, and count the reviews in the record. A drive, a model trial and
+an auto-plan run ask Codex nothing, and Codex takes one place of a role in a
+round; each such review is named the same way.
 
 **A used-up plan allowance, or a sign-in Codex reports as failed, leaves the
 place waiting.** No other reviewer is asked; tell the user the reason and, for a

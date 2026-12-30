@@ -37,6 +37,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/runner"
 )
 
 // maxGateOutputBytes bounds the failing gate output a round's route records.
@@ -99,6 +100,16 @@ type roundRouter struct {
 	connected *oracle.Connected
 	// codex says which review roles codex is asked for (codex_place.go).
 	codex func(role string) *codexAsk
+	// asked is the runner configuration the step read (Options.asked).
+	asked *runner.Config
+}
+
+// handed is who is handed a place of role that codex does not take (handedTo).
+func (rt *roundRouter) handed(role string) string {
+	if rt == nil {
+		return runner.Host
+	}
+	return handedTo(rt.asked, role)
 }
 
 // connectedSetting is the connected review in use, nil for none.
@@ -121,10 +132,10 @@ func (rt *roundRouter) codexAsked(role string) *codexAsk {
 // step read no routing, so it records nothing, and uses no connected review.
 func newRoundRouter(o Options) *roundRouter {
 	routed := o.Tiers != nil && o.Tiers.Table != nil
-	if !routed && o.Connected == nil && o.codexRoute == nil {
+	if !routed && o.Connected == nil && o.codexRoute == nil && o.asked == nil {
 		return nil
 	}
-	rt := &roundRouter{connected: o.Connected, codex: o.codexRoute}
+	rt := &roundRouter{connected: o.Connected, codex: o.codexRoute, asked: o.asked}
 	if routed {
 		rt.tiers, rt.runner = o.Tiers, o.runnerRoute
 	}

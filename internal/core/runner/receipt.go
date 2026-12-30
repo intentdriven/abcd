@@ -61,7 +61,8 @@ type FallbackReceipt struct {
 	Ran    string `json:"ran"`
 	// Place is the return path of the one review the receipt is about, on a
 	// lane's review Codex did not make (the loop's codex_place.go); Ran then
-	// names who made it once its verdict is recorded. "" on every other.
+	// names who holds it, written at each hand-out, and once its verdict is
+	// recorded who made it. "" on every other.
 	Place string `json:"place,omitempty"`
 	// Spent is what the launch spent when it was killed (ErrKilled), read
 	// from its transcript; nil for every other failure, which spent nothing

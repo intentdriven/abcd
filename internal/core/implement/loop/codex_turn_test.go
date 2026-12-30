@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -237,10 +238,16 @@ func drivesHandOut(t *testing.T) (c *codexRun, receipt string, walled *runner.Co
 // drive is one step of a drive on walled.
 func (c *codexRun) drive(walled *runner.Config) error {
 	c.t.Helper()
+	return c.driveStoring(walled, &memTranscripts{})
+}
+
+// driveStoring is drive with the store its launch's transcript goes to.
+func (c *codexRun) driveStoring(walled *runner.Config, store runner.TranscriptStore) error {
+	c.t.Helper()
 	o := c.o
 	o.driverIsSelf = true
 	_, err := Drive(context.Background(), c.repo.Root(), c.id, DefaultStages(), o,
-		Runners{Config: walled, Transcripts: &memTranscripts{}})
+		Runners{Config: walled, Transcripts: store})
 	if _, ok := AsRefusal(err); err != nil && !ok {
 		c.t.Fatal(err)
 	}
@@ -276,21 +283,6 @@ func drivesReview(t *testing.T) (c *codexRun, receipt string) {
 // killedDrive is the claim a drive killed some time ago left, lapsed since.
 func killedDrive() *RunnerClaim {
 	return &RunnerClaim{Runner: runner.Claude, Session: "a-killed-drive", Until: time.Now().Add(-time.Hour)}
-}
-
-// ranAs sets who the receipt of the review codex did not make names.
-func (c *codexRun) ranAs(who string) {
-	c.t.Helper()
-	if err := mutate(c.repo.Root(), c.id, func(_ *os.Root, st *State) (bool, error) {
-		for i := range st.Fallbacks {
-			if st.Fallbacks[i].Asked == runner.Codex {
-				st.Fallbacks[i].Ran = who
-			}
-		}
-		return true, nil
-	}); err != nil {
-		c.t.Fatal(err)
-	}
 }
 
 // wantNamed demands the one receipt of the review codex did not make names who.
@@ -361,12 +353,93 @@ func TestACollectedReviewIsNotCalledTheHosts(t *testing.T) {
 	})
 }
 
-// A claim that has lapsed names nobody: where the receipt names the host, a
-// claim a killed drive left on the place changes nothing.
+// awaitAt is the await whose return goes to receipt.
+func (c *codexRun) awaitAt(receipt string) Await {
+	c.t.Helper()
+	for _, l := range stateOnDisk(c.t, c.repo.Root(), c.id).Lanes {
+		for _, a := range l.Awaits {
+			if a.Receipt == receipt {
+				return a
+			}
+		}
+	}
+	c.t.Fatalf("no await at %s\n%s", receipt, c.record())
+	return Await{}
+}
+
+// A claim that has lapsed names nobody. A drive is killed, and a plain step in
+// a session, with no take-over, leaves its review with the host: that step drops
+// the claim and names the host, and the review the host makes is the host's. A
+// claim that is still alive stays, and so does its name.
 func TestALapsedClaimNamesNobody(t *testing.T) {
-	c, receipt := drivesReview(t)
+	for name, claim := range map[string]*RunnerClaim{"a lapsed claim": killedDrive(), "no claim yet": nil} {
+		t.Run(name, func(t *testing.T) {
+			c, receipt, _ := drivesHandOut(t)
+			c.atWork(receipt, claim)
+			c.step()
+			c.wantNamed(runner.Host)
+			if a := c.awaitAt(receipt); a.Running != nil {
+				t.Fatalf("the lapsed claim stands: %+v", a.Running)
+			}
+			c.writeReview(receipt)
+			c.handInByHand(receipt)
+			c.wantNamed(runner.Host)
+		})
+	}
+	t.Run("a live claim", func(t *testing.T) {
+		c, receipt, _ := drivesHandOut(t)
+		c.atWork(receipt, &RunnerClaim{Runner: runner.Claude, Session: "a-live-drive", Until: time.Now().Add(time.Hour)})
+		c.step()
+		c.wantNamed(runner.Claude)
+		if a := c.awaitAt(receipt); a.Running == nil {
+			t.Fatalf("the live claim is gone\n%s", c.record())
+		}
+	})
+}
+
+// A hand-in by hand answers with what is still out, so the same write names the
+// host on a review a killed drive never made.
+func TestAHandInByHandNamesTheHostOnWhatIsStillOut(t *testing.T) {
+	c, receipt, walled := drivesHandOut(t)
+	c.drive(walled) // the security review, to the drive's reviewer
+	other := c.place(RoleSecurity, 0).Return
 	c.atWork(receipt, killedDrive())
-	c.ranAs(runner.Host)
+	c.atWork(other, killedDrive())
+	body := briefReturnIn("`Reviewed head: "+c.head()+"`", strings.Replace(reviewReturn, "SHIP", "APPROVE", 1))
+	if err := os.WriteFile(filepath.Join(c.repo.Root(), filepath.FromSlash(other)), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.handInByHand(other)
+	c.wantNamed(runner.Host)
+	c.writeReview(receipt)
+	c.handInByHand(receipt)
+	c.wantNamed(runner.Host)
+}
+
+// A drain's drive takes a waiting place from codex and passes the lane to a
+// session over the other one, still out: the session's step hands the first to
+// the host, and that write names the host on its receipt.
+func TestAPlaceCodexGaveBackIsNamedAtItsHandOut(t *testing.T) {
+	c := newCodexRun(t, RoleRuthless, RoleSecurity)
+	now := c.clock()
+	codextest.Failed(t, c.fake, "You've hit your usage limit.")
+	c.step()
+	c.step()
+	c.keep(RoleSecurity, *now, nil)
+	c.claude = true
+	c.configure()
+	walled := c.walled()
+	term := &terminal{repoRoot: c.repo.Root(), o: TerminalOptions{Options: Options{Now: c.o.Now, Runners: walled},
+		Runners: Runners{Config: walled}, Stages: DefaultStages()}}
+	_, why, err := term.leftToSession(context.Background(), c.id)
+	if err != nil || !strings.Contains(why, "is out") {
+		t.Fatalf("premise: the lane goes to a session over the place still out: %q, %v", why, err)
+	}
+	c.wantNamed(runner.Claude)
+	c.step()
+	c.wantNamed(runner.Host)
+	receipt := c.place(RoleRuthless, 0).Return
+	c.writeReview(receipt)
 	c.handInByHand(receipt)
 	c.wantNamed(runner.Host)
 }
@@ -418,8 +491,16 @@ func TestAReviewHandedOutAgainNamesWhoHoldsIt(t *testing.T) {
 	}
 }
 
-// A runner started on a place handed out again is named as its claim is taken,
-// and one whose launch starts nothing gives the name back.
+// noTranscripts is a store that takes no transcript.
+type noTranscripts struct{}
+
+func (noTranscripts) Store(string, runner.Request, runner.Answer, []byte) error {
+	return errors.New("the store takes nothing")
+}
+
+// A runner started on a place handed out again is named as its claim is taken.
+// One whose launch starts nothing gives the name back; one that ran keeps it,
+// whatever came of the launch.
 func TestARunnersClaimNamesItOnTheReceipt(t *testing.T) {
 	handedAgain := func(t *testing.T) (*codexRun, string, *runner.Config) {
 		t.Helper()
@@ -431,32 +512,35 @@ func TestARunnersClaimNamesItOnTheReceipt(t *testing.T) {
 		c.wantNamed(runner.Host)
 		return c, receipt, walled
 	}
+	// A run holds two agents out, so the drive's first step hands the security
+	// review out and its second retries the code review, the longer held.
 	t.Run("a runner that is started", func(t *testing.T) {
 		c, _, walled := handedAgain(t)
+		c.drive(walled)
 		c.drive(walled)
 		c.wantNamed(runner.Claude)
 	})
 	t.Run("a launch that starts nothing", func(t *testing.T) {
-		c, receipt, walled := handedAgain(t)
-		if err := mutate(c.repo.Root(), c.id, func(_ *os.Root, st *State) (bool, error) {
-			for i := range st.Lanes {
-				for k := range st.Lanes[i].Awaits {
-					if a := &st.Lanes[i].Awaits[k]; a.Receipt == receipt {
-						a.Model = "made-up/not-admitted"
-					}
-				}
-			}
-			return true, nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if err := c.drive(walled); err == nil {
+		c, _, walled := handedAgain(t)
+		// Without the class map's routes the review set's model is refused
+		// before anything is launched.
+		unrouted := walled.WithClassRoutes(nil)
+		c.drive(unrouted)
+		if err := c.drive(unrouted); err == nil {
 			t.Fatalf("premise: the launch is refused\n%s", c.record())
 		}
 		if !strings.Contains(c.record(), "is now with claude") {
 			t.Fatalf("the claim named nobody\n%s", c.record())
 		}
 		c.wantNamed(runner.Host)
+	})
+	t.Run("a launch that ran", func(t *testing.T) {
+		c, _, walled := handedAgain(t)
+		c.drive(walled)
+		if err := c.driveStoring(walled, noTranscripts{}); err == nil || !strings.Contains(err.Error(), "was not stored") {
+			t.Fatalf("premise: the launch runs and its transcript is not stored: %v\n%s", err, c.record())
+		}
+		c.wantNamed(runner.Claude)
 	})
 }
 
@@ -514,7 +598,9 @@ func TestAPausedReviewRoutedToCodexIsNamed(t *testing.T) {
 	c.start, c.id = start, start.RunID
 	implemented(t, c.repo, c.id, DefaultStages(), "built.txt")
 	newDriveEnv(t, "notloggedin", "claude")
-	claude := runnerConfig(t, `{"runner":{"claude":{}},"roles":{"ruthless-reviewer":{"runner":"claude"}}}`, "")
+	// The review set asks for a model, which the claude runner is admitted to
+	// through its provider.
+	claude := runnerConfig(t, `{`+bundledClassProvider+`,"runner":{"claude":{}},"roles":{"ruthless-reviewer":{"runner":"claude"}}}`, "")
 	if _, err := Drive(context.Background(), c.repo.Root(), c.id, DefaultStages(), c.o,
 		Runners{Config: claude, Transcripts: &memTranscripts{}}); err != nil {
 		t.Fatal(err)

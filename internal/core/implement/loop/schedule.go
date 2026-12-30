@@ -859,6 +859,10 @@ func performMove(repoRoot string, st *State, steps Stages, w want, now time.Time
 		st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: stage, Note: note})
 		if out.unmade != nil {
 			st.nameUnmade(lane.ID, *out.unmade)
+		} else if _, reviewer := reviewerVerdicts[out.Await.Role]; reviewer {
+			// A place handed out afresh may have its receipt already, one
+			// codex gave back among them.
+			st.handTo(now, lane.ID, out.Await.Receipt, rt.handed(out.Await.Role))
 		}
 	default:
 		performed = lane.Stage

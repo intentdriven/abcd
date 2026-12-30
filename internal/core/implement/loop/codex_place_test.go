@@ -445,14 +445,15 @@ func (c *codexRun) walled() *runner.Config {
 	if err != nil {
 		c.t.Fatal(err)
 	}
+	// The one profile a drive finds has to be there before it is looked for.
+	if err := os.MkdirAll(abcdhome.Path(c.home, "profiles", "walled"), 0o700); err != nil {
+		c.t.Fatal(err)
+	}
 	p, err := runner.DriveProfile(c.home, "")
 	if err != nil {
 		c.t.Fatal(err)
 	}
 	p = p.ForCheckout(c.repo.Root())
-	if err := os.MkdirAll(abcdhome.Path(c.home, "profiles", "walled"), 0o700); err != nil {
-		c.t.Fatal(err)
-	}
 	if _, err := runner.WriteWallSettings(p, runner.SelfBinary()); err != nil {
 		c.t.Fatal(err)
 	}

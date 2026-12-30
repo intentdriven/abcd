@@ -134,6 +134,7 @@ func Drive(ctx context.Context, repoRoot, runID string, steps Stages, o Options,
 			unasked = unaskedTrial
 		}
 		o.codexRoute = codexRouted(rs.Config, unasked)
+		o.asked = asked
 		rs.Config = rs.Config.Unrouted(runner.Codex)
 		routed = func(role string) bool { return rs.Config.RouteFor(role).Runner != runner.Host }
 		overrides = asked.FlagRoutes()

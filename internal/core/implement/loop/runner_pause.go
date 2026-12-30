@@ -442,7 +442,8 @@ func dispatchAwait(ctx context.Context, repoRoot, runID string, steps Stages, o 
 	var trial bool
 	// was is who the receipt of a review codex did not make named before this
 	// claim, "" for no such receipt: a claim that starts nothing puts it back.
-	was := ""
+	// ran says the launch started its harness, which leaves the claim's name.
+	was, ran := "", false
 	err := saveRun(repoRoot, runID, o, func(root *os.Root, st *State) (bool, error) {
 		// A stop may have come since the check: under the lock it starts nothing.
 		if c, err := readControl(root, runID); err != nil {
@@ -500,7 +501,13 @@ func dispatchAwait(ctx context.Context, repoRoot, runID string, steps Stages, o 
 	if err != nil {
 		return on, err
 	}
-	release := func() error { return releaseClaim(repoRoot, runID, aw.Receipt, session, was, o) }
+	release := func() error {
+		back := was
+		if ran {
+			back = ""
+		}
+		return releaseClaim(repoRoot, runID, aw.Receipt, session, back, o)
+	}
 
 	if aw.Paused != nil && aw.Paused.Reason == runner.ReasonInvalid {
 		noteRefusedReturn(repoRoot, runID, laneID, aw)
@@ -602,6 +609,12 @@ func dispatchAwait(ctx context.Context, repoRoot, runID string, steps Stages, o 
 	out, err := d.Dispatch(runner.OnOutputHeld(ctx, func() { held.Store(true) }), req)
 	o.activityDone(lost, runID, laneID, aw.Role)
 	o.failedLaunch(aw.Role, err, out.Failure)
+	// An answer, a transcript, held output, or a failure of a harness that
+	// was started: each says the launch ran.
+	end := out.Failure
+	errors.As(err, &end)
+	ran = validating || held.Load() || tap != nil && tap.stored ||
+		end != nil && !end.Unstarted && end.Reason != runner.ReasonAbsent && !errors.Is(end, runner.ErrNotStarted)
 	if cerr := changed(); cerr != nil {
 		if rerr := release(); rerr != nil {
 			return on, errors.Join(cerr, rerr)
@@ -969,7 +982,8 @@ func keepKilled(repoRoot, runID, laneID string, aw Await, session string, fb run
 }
 
 // releaseClaim drops the claim session took on the await at receipt, when the
-// await still carries it, and hands its place back to was, who held it before.
+// await still carries it, and hands its place back to was, who held it before,
+// "" to leave the name the claim gave it.
 func releaseClaim(repoRoot, runID, receipt, session, was string, o Options) error {
 	return saveRun(repoRoot, runID, o, func(_ *os.Root, st *State) (bool, error) {
 		i, k := st.findAwait(repoRoot, receipt)
@@ -1000,14 +1014,15 @@ func pausedRoleMove(lane Lane, a Await) string {
 }
 
 // stderrTap passes a runner's transcript to the store it wraps, keeping the
-// first line the harness wrote to stderr.
+// first line the harness wrote to stderr, and that there was a transcript.
 type stderrTap struct {
-	store runner.TranscriptStore
-	first string
+	store  runner.TranscriptStore
+	first  string
+	stored bool
 }
 
 func (s *stderrTap) Store(name string, req runner.Request, ans runner.Answer, raw []byte) error {
-	s.first = firstStderrLine(raw)
+	s.first, s.stored = firstStderrLine(raw), true
 	return s.store.Store(name, req, ans, raw)
 }
 
