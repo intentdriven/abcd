@@ -1762,12 +1762,13 @@ schema version is a newer abcd's: it is refused as that before it is strictly pa
 and the person is told to run the newer abcd and not to remove the file, which
 holds that drain. A drain state git tracks came with a commit, not from this
 checkout, and is refused before it is read, naming the file and saying to
-untrack it. The state is written at its fifth schema version, and at its sixth only while it waits on a connected review (the fourth added the bundling fields, the fifth the in-work limit and the sixth that wait, all above); the second added the
+untrack it. The state is at its fifth schema version (the fourth added the bundling fields and the fifth the in-work limit, both above); the second added the
 pins, the local flag and the override field a routed judge's route record
 shares with the run state's (no drain flag sets an override);
 the third added a judge fallback receipt's `spent`, and an earlier version's state carrying it is refused, naming it; a state of the fourth version or lower is read as the fifth's strict subset and written back at
 the fifth, and a first-version one that carries any of the second's fields is refused naming the
-field, which the first version never wrote. A drain that has ended is
+field, which the first version never wrote. Only a state that waits on a
+connected review is written at the sixth (above). A drain that has ended is
 kept for reading, and the next invocation begins a new one. With no cap named,
 a drain's lanes are uncapped. The cap is set when a drain begins, and a different
 cap named to the bare verb while it runs is refused rather than ignored. A drive's
