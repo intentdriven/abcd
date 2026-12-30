@@ -245,7 +245,8 @@ func (p *drawnPrompter) PromptHelped(h ahoy.PromptHelp, choices []string, def st
 // Confirm draws the approval; deciding later declines.
 func (p *drawnPrompter) Confirm(text string) bool {
 	q := p.confirm(text)
-	a := p.putExplaining(q, hooksInFullHeading, ahoy.ArmHooksInFull(q.ID, p.cwd))
+	heading, full := confirmInFull(q.ID, p.cwd)
+	a := p.putExplaining(q, heading, full)
 	p.record(q, a.Value, "", interview.Terminal)
 	return a.Value == "yes"
 }
@@ -490,6 +491,18 @@ const planInFullHeading = "The plan in full:"
 
 // hooksInFullHeading opens the commit-checks question's full list.
 const hooksInFullHeading = "The hooks in full:"
+
+// filesInFullHeading opens the full list of the question about the /.abcd/ line.
+const filesInFullHeading = "The lines and files in full:"
+
+// confirmInFull is the list behind the approval with the id id, and the heading
+// it is written under. Most approvals have none, and nothing is then written.
+func confirmInFull(id, cwd string) (string, []question.Block) {
+	if files := ahoy.IgnoreLineInFull(id, cwd); files != nil {
+		return filesInFullHeading, files
+	}
+	return hooksInFullHeading, ahoy.ArmHooksInFull(id, cwd)
+}
 
 // writeInFull writes blocks, a question's full list (ahoy.PlanInFull), as
 // plain lines on w: heading, each paragraph on its own line after a

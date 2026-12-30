@@ -812,6 +812,38 @@ line you wrote yourself outside the fence, such as `.abcd/.work.local/`, stays
 the one in force and is not repeated inside it; the fence is written even when
 that leaves it empty, so `abcd ahoy` still finds it.
 
+With `--visibility public` the fence holds `/.abcd/`, which keeps all of
+`.abcd/` out of git, abcd's records included. Where your repository already
+commits records (git tracks a file below `.abcd/development/`, `.abcd/work/` or
+`.abcd/memory/`) when abcd first writes the fence, it lists
+`.abcd/.work.local/` there instead, since an ignore rule cannot untrack a
+committed file and would only hide each new record. A settings file that git
+tracks, such as `.abcd/config.json`, does not count.
+
+Once the fence holds `/.abcd/`, abcd replaces that line only on your own yes,
+typed at a terminal. It asks where your repository has since come to commit
+records, or where you change the visibility to private. The question names the
+lines a yes takes out, lines you added inside the fence included, counts the
+files git would stop ignoring and names the first few (a line abcd does not
+write stands in quotation marks); `?` lists every line and file. Where the
+count cannot be the whole, it says "at least". On a no the line stays.
+`.gitignore` is shared, so after you push, a yes holds for everybody who
+pulls. With `--yes`, or with no terminal, the line stays and the report says
+so. It stays too, unasked, where git cannot list the files or does not confirm
+that `.abcd/.work.local/` would still be ignored. Until your yes, the fence
+stays where it is in the file and git ignores what it did. A yes holds for the
+fence the question showed: if it changed meanwhile, nothing is taken out.
+After a yes, the report says which lines are gone and which files now show in
+`git status`, or tells you to look there where it cannot count them. Read `git
+status` before your next `git add`.
+
+`.abcd/.work.local/`, abcd's private working folder, is to stay on your
+machine. Where git would not ignore it, setup adds that one line
+to `.gitignore` where git obeys it, moving and changing nothing else, without
+asking, and says so. Where git still lists the folder with the line there, the
+report names the files under what needs you: read `git status` before your
+next `git add`.
+
 `README.md` is not among those three files. abcd writes in it only after you answer yes to
 the README question below, and only the parts you choose; the marks around
 each part name abcd, as the fence in `.gitignore` does.

@@ -269,7 +269,7 @@ Apply the install gaps the detection finds: Writes .abcd/, the name-guard hooks 
       --readme-parts string               answer the README question: the parts of README.md abcd keeps current, comma-separated, each one of release-badge | build-badge | abcd-badge | licence | links | contents | none, where none stands alone, answers no and is not asked again; stored in .abcd/config.json and honoured in any run, the approve-everything flag included
       --refuse-adopt[=true|false]         decline to adopt an unmanaged repo
       --scan-deep string                  enable deep scan: true | false
-      --visibility string                 repo visibility: private | public
+      --visibility string                 repo visibility: private | public; the .gitignore line /.abcd/ is replaced only on a yes at a terminal
       --yes[=true|false]                  approve every resolvable change category without prompting; excludes recording who you commit as on this machine (asked only at a terminal), the status line and the model-tier routing tables, which need an answered prompt (run without --yes, or answer every prompt with: yes | abcd ahoy install); it never changes the repository's git identity, which is proposed only to a person at a terminal
 ```
 
