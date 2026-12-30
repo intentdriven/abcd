@@ -1,6 +1,10 @@
 package guard
 
-import "testing"
+import (
+	"strconv"
+	"strings"
+	"testing"
+)
 
 // TestGuardCodexProfileLines is itd-2612090324132384's guard criterion, its
 // profile half, both sides in one table. The profile holds the person's
@@ -97,8 +101,12 @@ func TestGuardCodexProfileLines(t *testing.T) {
 		// Ordinary lines with many commands of unknown name fill no limit.
 		{"$GIT -C \"$d\" status; $GIT -C \"$d\" log; $GIT -C \"$d\" diff; $GIT -C \"$d\" show; $GIT -C \"$d\" fetch; $GIT -C \"$d\" branch; $GIT -C \"$d\" tag", runs},
 		{"cd ~/.abcd.noindex/worktrees && $GO test a; $GO vet b; $GO build c; $GO run d; $GO env e; $GO list f; $GO mod g", runs},
-		// Past the folders followed, the line is refused.
-		{"cd ~/.abcd.noindex/codex; command cd a; command cd b; command cd c; command cd d; command cd e; ls", refused},
+		{"cat \"$B/codex/profiles/reviewer/auth.json\"", refused},
+		// A target the reading cuts at an unquoted substitution may go on
+		// into a profile from abcd's home folder, and from nowhere else.
+		{"echo x > ~/.abcd.noindex/$(x)/codex/profiles/reviewer/config.toml", refused},
+		{"echo x > logs/$(date +%F).log", runs},
+		{"echo x > ~/.abcd.noindex/worktrees/$(date +%F).log", runs},
 
 		{"git commit -m 'docs: the profile is in ~/.abcd.noindex/codex/profiles/<name>'", runs},
 		{"git commit -m 'docs: moved a -> ~/.abcd.noindex/codex/profiles/reviewer'", runs},
@@ -128,6 +136,27 @@ func TestGuardCodexProfileLines(t *testing.T) {
 		}
 		if got := d.EntryID == codexProfileEntryID; got != c.refused || got && d.Verdict != VerdictBlock {
 			t.Errorf("%q: %s by %q, want refused %v", c.line, d.Verdict, d.EntryID, c.refused)
+		}
+	}
+}
+
+// TestGuardCodexProfileRefusesPastTheFoldersFollowed: a line that may stand in
+// more folders than the guard follows is refused, as at its other limits, and
+// one within the bound runs.
+func TestGuardCodexProfileRefusesPastTheFoldersFollowed(t *testing.T) {
+	r := Defaults()
+	for folders, refused := range map[int]bool{maxCodexFolders - 1: false, maxCodexFolders: true} {
+		var line strings.Builder
+		for i := range folders {
+			line.WriteString("command cd /" + strconv.Itoa(i) + "/.abcd.noindex; ")
+		}
+		line.WriteString("ls $f")
+		d, err := r.Check(line.String())
+		if err != nil {
+			t.Fatalf("%q: %v", line.String(), err)
+		}
+		if got := d.EntryID == codexProfileEntryID; got != refused || got && d.Verdict != VerdictBlock {
+			t.Errorf("%d folders: %s by %q, want refused %v", folders, d.Verdict, d.EntryID, refused)
 		}
 	}
 }

@@ -110,11 +110,21 @@ func (r Registry) codexProfileSignal(command string, v verdicts) (payloadSignal,
 // line fixes it. Where it does not, both the word with its quotes dropped and
 // the word as the tokenizer reads an operand, with the unknown mark where an
 // expansion or a substitution stands.
+//
+// The tokenizer ends a target at the parenthesis of an unquoted `$(`, leaving
+// its `$` last. The rest is not in the word, so it is read as an unknown word
+// there and, after text of its own, as going on into the profiles.
 func redirectWords(target pathWord) []string {
 	if target.ok {
 		return []string{target.text}
 	}
 	words := []string{strings.NewReplacer(`"`, "", `'`, "").Replace(target.raw)}
+	if before, cut := strings.CutSuffix(words[0], "$"); cut {
+		words = append(words, before+unknownText)
+		if before != "" {
+			words = append(words, before+codexHomeDir+"/"+codexProfilesDir)
+		}
+	}
 	// The line was tokenized already, so its own word tokenizes too.
 	segs, err := tokenize("w " + target.raw)
 	if err != nil {
