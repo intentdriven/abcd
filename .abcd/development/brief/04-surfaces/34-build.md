@@ -1026,15 +1026,64 @@ byte. abcd never starts, installs or configures RepoPrompt
 reviewer's place of one review role can go to a model the person connected,
 which abcd asks itself. The setting is `oracle.connected_review`, read from the
 person's own file alone
-([`03-configuration.md`](../05-internals/03-configuration.md)) by the plain step
-of a host-driven run. No provider is admitted for it, a Vertex block's
+([`03-configuration.md`](../05-internals/03-configuration.md)) by a run's start,
+by the plain step of a host-driven run, and by the unattended drive and a drain
+for a lane that waits on the review. The drive sends none of it: a lane a session
+opened, whose review waits, is held or first falls due under the drive, it passes
+over to a session ([`35-drain.md`](35-drain.md)), and the lanes it opened it
+reviews as with no setting. No provider is admitted for it, a Vertex block's
 included: the step says the setting is not yet in use, marks no place, and every
 review runs as it does with no setting.
 
+**What refuses a run at its start.** Where the setting is in use, a run that
+would send under it is refused before anything of it is written, saying why and
+what to change: the setting names no one place the role runs; the model's name
+cannot be compared with a writer's, or matches the model the implementer's
+runner is set to, which is the one writer known before anything is written; no
+reviewer of either role could open files, the connected model and RepoPrompt
+each reading only what they are sent; the provider's block takes no key where it
+is a `vertex` block or elsewhere, takes one under a kind abcd holds no spending
+limit for, or is elsewhere and not listed in
+`oracle.bundled_context_providers`, a `vertex` block counting as elsewhere; or
+the block has no weekly figure, or a figure below what the request's output
+limit alone would cost, where a price for the model is to hand. A writer not yet
+known stops nothing. The unattended drive, a planning run and a repository whose
+own file keeps the role's review with the host start as they do with no setting.
+A drain's move asks these before it reserves anything or asks a judgement, once
+a move, and stops there; the start asks them again.
+
+Each of these is asked again before each request: the review waits on it and
+nothing is sent, and a model found to match a writer holds it. Just before the
+request is handed to the send, the setting, the provider's block, the list of
+providers, the person's `oracle.bundles` list and cap and the rule that keeps
+reviews with the host are read once more: one changed or gone since the step
+read it sends nothing, and the place goes the way it goes where it changed
+before the step. The send still opens its record of the call and reads the key,
+so a change in that moment goes unseen. A hold that went out or was charged is sent
+again only by a step that names it or a setting that moves it.
+
+A provider elsewhere, a `vertex` block wherever it points among them, takes only
+the parts on the person's list for the project, within their cap
+([`oracle.bundles`](../05-internals/03-configuration.md)). A changed file the
+list or the cap would leave out is a cause in the change, so it holds the
+review; anything else left out is named to the model. The run's record names the
+list and cap applied.
+
+What a provider wrote is never part of a line that says what to do next, a
+step's or a drain's. Where a reason shows it, it stands last, marked as the
+provider's words, quoted on one line and bounded; a reported model that is no
+name is described rather than repeated. A failed call's report counts as such a
+reason unless abcd knows the whole of it to be its own text, whether the call
+failed after it left or was refused by a check before it that may quote a
+server.
+
 Where the setting is in use, the place it names is marked as the connected
 model's as that reviewer falls due, under the run's lock, and is handed to no
-agent, runner or route. A place the role does not run, or none named of two,
-refuses the step there. From the mark on, only abcd's own call fills the place:
+agent, runner or route. Where the setting does not say which place it names,
+each reviewer of the role not yet handed out is marked and waits there, and none
+goes to the host over it; one already handed to the model stays the model's. The
+model takes one place of a role in a round, never both. From the mark on, only
+abcd's own call fills the place:
 a return offered for it is refused, and a file standing at its path is set aside
 unread. The step sends at most one request in a call, after its own move, and
 also beside a wait for a landing or an opening and beside the refusal of a run
@@ -1043,16 +1092,34 @@ assembly and screening the hand-run provider review runs
 ([`38-land.md`](38-land.md)), with the role's definition, the lane's brief and
 reports, and files sent in part where the whole is over the limit; the diff is
 never cut. The reply is written to disk, signed, as it arrives and before the
-run's lock is asked for, so a busy lock or a stopped step loses nothing and a
-later step files it without asking again.
+run's lock or the spending ledger's is asked for, so a busy lock or a stopped
+step loses nothing and a later step files it without asking again.
+
+**What a request may cost.** Before a request leaves, the step sets the most it
+can cost aside on the spending ledger under `~/.abcd.noindex/spend/`: the text
+as sent, a token a byte, and the output limit the request states, at the model's
+price in the table built into abcd, under the key the provider's block names.
+The sum is held against the block's `spending` figures
+([`03-configuration.md`](../05-internals/03-configuration.md)), and a block that
+holds a key needs a weekly one. A `vertex` block needs a key as well: with none
+it refuses a run's start, and mid-run its review waits until the block names
+one, whatever its figures. With no weekly figure, a sum over what a figure
+leaves, no current price for the model or a ledger that cannot be read, nothing
+is sent and the place waits. A block of another kind with no key and no figure
+has nothing set aside. The sum is settled as the call ends: at the
+answer's own counts where it arrived whole and names the model asked; at
+nothing where the call was refused before any request, its name lookup or
+connection failed, or a whole 4xx or 5xx reply reported no usage; and otherwise
+whole. A step cut short leaves the ledger to settle it. The run record says what
+was charged. No provider is admitted, so no call made today sets anything aside.
 
 The place stands at one of five statuses, and the step's result names it:
 
 | Status | Meaning | How it moves on |
 |---|---|---|
-| `waiting` | Nothing was sent, and the reason says what is in the way: a check that cannot run, a provider not configured or not listing the model, a key that cannot be read, a server not reached, a setting that does not say which of two places. | A later step sends once that is gone. |
+| `waiting` | Nothing was sent or charged, and the reason says what is in the way: a rule that would refuse a start, a check that cannot run, a provider not configured or not listing the model, a key that cannot be read, a server not reached, a spending figure or a price that does not let the request's cost be set aside, a setting that does not say which of two places. | A later step sends once that is gone. |
 | `sent` | The request is out with no answer recorded. | A later step files a kept reply; with none after 35 minutes it is held. |
-| `held` | The request went out and brought back no usable review (a failed or cut answer, no verdict, another head, another or an unreported model), or the cause lies in the change: a file that cannot travel as text, a change too large even in parts, a model that counts as having written it. | No ordinary step sends it, and a changed setting does not move it. The person's discard of the lane ends it. |
+| `held` | The request went out and brought back no usable review (a failed or cut answer, no verdict, another head, another or an unreported model), a try was charged though nothing reached the model, or the cause lies in the change: a file that cannot travel as text, a change too large even in parts, a model that counts as having written it. | No ordinary step sends again what went out or was charged: only the step that names the lane asks the model once more, a new paid call. A setting that takes the place away or names another model is followed at the next step, as is the removed cause of a hold nothing was sent for. The person's discard of the lane ends it. |
 | `filed` | The verdict is recorded on the place's ordinary return, at its class. | The round goes on as any. |
 | `host` | A rule keeps the change from being sent, or the setting does not name the place. | The next step hands the place to the host's reviewer. |
 
@@ -1066,12 +1133,13 @@ one change gives several causes, the host comes first, then the hold, then the
 wait.
 
 The run record carries a line when the place comes to wait, is given back, is
-held or is filed, and when a file standing at its path is set aside, naming the
-provider and model. The line of a filing, and of the hold of an answer that was
-no review, also names the model reported, the tokens, the spans masked and
-where and the files sent in part; a filing's line, and every hold of a request
-that went out, says the reviewer saw only what it was sent. The filed return
-carries the same facts above the model's answer, and the verdict's route names
+held or is filed, naming the provider and model, and when a file standing at its
+path is set aside, naming the file and where it was put. The line of a filing,
+and of the hold of an answer that was no review, also names the model reported,
+the tokens, the spans masked and where, the files sent in part and what was
+charged; a filing's line, and every hold of a request that went out, says the
+reviewer saw only what it was sent. The filed return carries the same facts, the
+charge apart, above the model's answer, and the verdict's route names
 `connected` with the model reported.
 
 **The lost connection** (iss-2610080620372731). The step verb reads the shared

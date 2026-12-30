@@ -991,6 +991,9 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 					}
 					for _, l := range st.Lanes {
 						renderLaneLine(w, l)
+						if line := loop.ConnectedLine(st.RunID, l); line != "" {
+							fmt.Fprintf(w, "    %s\n", wholeField(f, line))
+						}
 					}
 					renderPending(w, st.Pending)
 					renderFallbacks(w, runner.Tally(st.Fallbacks))
@@ -1173,7 +1176,7 @@ func renderStepResult(w io.Writer, verb string, res loop.StepResult) {
 }
 
 func newImplementStepCommand(asJSON *bool) *cobra.Command {
-	var runID, release, discard, restart, yielded, preflightFailed string
+	var runID, release, discard, restart, yielded, preflightFailed, askAgain string
 	var acceptConfig, full bool
 	var stepRoute *routeFlag
 	cmd := &cobra.Command{
@@ -1399,13 +1402,32 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"itself. A repository's value is skipped with a notice, and a value of the person's that\n" +
 			"cannot be read refuses the step, naming the file and the key. It is not yet in use: no\n" +
 			"provider is admitted, a Vertex block's included, so the step says so and the host's\n" +
-			"reviewer takes the place. A place marked as the connected model's takes its verdict from\n" +
+			"reviewer takes the place. Where it is in use, a run's start is refused, saying why and what\n" +
+			"to change, when the setting names no one place the role runs, the model cannot be compared\n" +
+			"or matches the implementer's runner, no reviewer could open files, the provider takes no\n" +
+			"key, takes one abcd holds no limit for or is elsewhere and unlisted, or no weekly figure\n" +
+			"holds a request; the drive, a planning run and a repository keeping its reviews with the\n" +
+			"host start as before, and before each request each rule is asked again, where the review\n" +
+			"waits. A provider elsewhere takes only the parts on your own oracle.bundles list for the\n" +
+			"project, within its cap: a changed file they would leave out holds the review, anything\n" +
+			"else left out is named to the model, and the run record names both. The setting, the\n" +
+			"provider block, that list, cap and the host rule are read once more just before the request\n" +
+			"is sent, and one changed since the step read it sends nothing. What a provider wrote stands last in a review's why, marked\n" +
+			"as the provider's words, and in no next line. A place marked as the connected model's takes its verdict from\n" +
 			"that call and nothing else, and the result's connected says what came of it: filed;\n" +
-			"waiting, with nothing sent, so that a later step sends once the cause is gone; sent, with\n" +
-			"no answer recorded; held, after a request that brought back no usable review or for a\n" +
-			"cause in the change, which no ordinary step sends again (--discard ends the lane); or\n" +
+			"waiting, with nothing sent or charged, so that a later step sends once the cause is\n" +
+			"gone; sent, with no answer recorded; held, after a request or a charged try that brought\n" +
+			"back no usable review, or for a cause in the change; or\n" +
 			"host, where a rule keeps the change from being sent or the setting does not name the\n" +
-			"place, and the next step hands it to the host's reviewer.\n\n" +
+			"place, and the next step hands it to the host's reviewer. Before a request leaves, the\n" +
+			"most it can cost is set aside on the spending ledger, against the block's spending\n" +
+			"figures, and settled as the call ends.\n\n" +
+			"A held review moves only by a deliberate act. --ask-again <lane-id> asks the model once\n" +
+			"more, a new paid call, where every rule is met; where one is not, nothing is sent and it\n" +
+			"stays held. Settings that take the place away or name another model are followed at the\n" +
+			"next step, as is the removed cause of a hold nothing was sent for, and --discard ends the\n" +
+			"lane. The drive gives no --ask-again and sends no connected review: it passes a session's\n" +
+			"lane whose connected review waits, is held or first falls due to a session.\n\n" +
 			"The run's window clock: once the run's working window has elapsed, the call starts\n" +
 			"nothing, writes next_eligible_at (now plus the run's pause) and exits 0 naming it; an\n" +
 			"agent already started may still hand back its receipt. Before next_eligible_at the call\n" +
@@ -1518,6 +1540,16 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 				// route it replaced as the one that runs.
 				printRunnerDiagnostics(cmd, cfg)
 				routed = cfg
+			}
+			if askAgain != "" {
+				if release != "" || discard != "" || restart != "" || preflightFailed != "" {
+					return loopFail(cmd.OutOrStdout(), *asJSON, prefix, &loop.Refusal{Stage: string(loop.StageValidate),
+						Reason: "--ask-again asks one held review again, and --release, --discard, --restart and --preflight-failed name another decision",
+						Remedy: "run `abcd implement step --ask-again <lane-id>` alone; nothing was changed"})
+				}
+				if err := loop.CheckAskAgain(root, id, askAgain); err != nil {
+					return loopFail(cmd.OutOrStdout(), *asJSON, prefix, err)
+				}
 			}
 			// One driver steps a run: this session records itself as the live
 			// driver, and backs off at exit 3 while another's process is alive.
@@ -1646,7 +1678,7 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 				// The connected review follows the step's move, and runs beside
 				// a wait or a hand-back's refusal too.
 				res, err = loop.ConnectedAfterStep(ctx, root, id, res, err, loop.DefaultStages(), loop.Options{Connected: connected},
-					loop.ConnectedRoute{Roots: roots, AgentPrompt: agentPrompt})
+					loop.ConnectedRoute{Roots: roots, AgentPrompt: agentPrompt, Runners: cfg, Again: askAgain})
 				if err == nil {
 					// Only now is a role with the host known to stay there.
 					loop.ListHostRole(ctx, root, id, res, cfg)
@@ -1680,6 +1712,7 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&discard, "discard", "", "discard a held lane (lane-<n>), one handed back, or one at work in a run nothing drives: save its own commits to a bundle in the run's directory, remove its worktree and branch, then close its pull request")
 	cmd.Flags().StringVar(&restart, "restart", "", "restart a lane whose implementer died (lane-<n>) as a fresh agent from its last commit, its uncommitted work saved aside")
 	cmd.Flags().StringVar(&yielded, "yielded", "", "with --restart: the line the agent yielded with, NETWORK: <cmd>, when a network failure stopped it rather than it dying")
+	cmd.Flags().StringVar(&askAgain, "ask-again", "", "ask the connected model once more for the held review on a lane (lane-<n>), a new paid call, sent only where every rule is met")
 	cmd.Flags().StringVar(&preflightFailed, "preflight-failed", "", "the file holding the output of a preflight that failed at the landing head: open a fix round on the lane before the step")
 	cmd.Flags().BoolVar(&acceptConfig, "accept-config-change", false, "accept, once you have looked, a change to the repository's git settings that the run tripwire stopped, then take the step")
 	stepRoute = addRunnerRouteFlag(cmd, loop.RoleImplementer, loop.RoleRuthless, loop.RoleSecurity, loop.RoleAuditor)

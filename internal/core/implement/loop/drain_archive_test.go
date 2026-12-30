@@ -74,7 +74,10 @@ func TestTheEndedDrainsStateIsCopiedUnderRunDrains(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want, err := json.Marshal(st); err != nil || string(again) != string(want) {
+	// An ended drain waits on nothing, so it is stored below the newest version.
+	stored := st
+	stored.SchemaVersion = drainSchemaVersionUnreviewed
+	if want, err := json.Marshal(stored); err != nil || string(again) != string(want) {
 		t.Errorf("the copy reads back as\n%s\nwant\n%s", again, want)
 	}
 

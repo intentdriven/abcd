@@ -739,6 +739,20 @@ until a later drive routes it. A later drive comes to the lane again, where its 
 the same judge decide whether it may take it up. The drive keeps the lanes it passed over in
 its own memory, not in the run or the drain's state.
 
+**A lane whose connected review is a session's.** A drive sends no connected
+review. A lane a session opened, whose review for the named place is the
+connected model's and waits, is held or first falls due under the drive, is
+passed over in the same way, with no other reviewer taking that place; the drive
+takes its own claim off the run, so `abcd implement step --run <run-id>` in a
+session goes on with it. One thing differs from the pass above: that lane waits
+on a session and on nothing wrong with it, so the drive renews its reservation
+like its other lanes'. A busy run lock met while the drive passes such a lane
+over, or gives its place to the host, ends no drive: it goes on with its other
+lanes, lets its claim on the run go at a later move, at the latest as it ends,
+and takes no lock for a run it holds no claim on. A change a rule or your
+settings give to the host is reviewed by the drive, and so are the lanes a drive
+opened.
+
 **A lane it sets aside.** A lane that waits as long as `pace.stuck_minutes` on what the drive
 cannot end (a live driver it may not take, a take-up refused, the landing's issue record gone)
 is set aside and the drive goes on with its other lanes. It is tried again once no other lane is
@@ -1234,6 +1248,29 @@ repository allows": the person's holds are named only when the move's view of
 the reservations can tell them. The summary's `lanes:` line names the lanes
 in work, the limit's layer and the holds; `--json` carries `in_work`
 (`count`, `limit`, `layer`, `origin`) and `held` (`live`, `limit`, `layer`).
+
+What refuses a lane's start over your connected review (`/abcd:implement`) is
+the machine's and not the issue's, so a move asks it before it reserves anything
+or asks a judgement: the move stops at the `review` stage with the reason and
+the remedy, nothing reserved and nothing asked. A reservation an earlier move
+took for a judgement still awaited is released with it.
+
+A lane whose connected review waits or is held (`/abcd:implement`) is not in
+work: it keeps its reservation, the drain goes on to other issues beside it, and
+no refused step is counted against it, by number or by time, so it is not handed
+back as stuck. Every move names each such lane with why it stands and what moves
+it, and `--json` carries them as `connected` (`issue`, `run_id`, `lane`,
+`status`, `provider`, `model`, `why`). Step a waiting one again at each pass, or
+at or after `waiting_until` where the move gave one; a
+held one only after a setting of yours or a removed cause has changed it, or
+when the user asks for `--ask-again` or a discard. With three or more such
+lanes, a fixed figure, the drain opens no lane, and while even one remains it
+does not end, whether no issue is left or `--max` is reached. A move left with
+nothing to do but such lanes writes `waiting_until` (`waiting` says `review`)
+where a step may move one with no act first, a waiting review or one your
+settings now say otherwise about; with held reviews alone it writes none and
+says so, since no passage of time moves them. A drive's drain does none of
+this: it passes such a lane over to a session.
 
 ## Bundles
 
@@ -1834,7 +1871,8 @@ what it did in `next`:
   freed since.
 - **It ends.** At `--max <n>` lanes (`stopped: "cap"`), or when nothing eligible
   is left, held or not (`stopped: "empty"`), it reports and ends; `complete` is
-  `true`. The next `abcd drain` begins a new drain.
+  `true`. The next `abcd drain` begins a new drain. While a lane's connected
+  review waits or is held it does neither (Lanes in work).
 - **It stops on a lost connection.** A drain's lane waits out a lost network or
   model-service connection as any run does (`/abcd:build` names the protocol).
   Once that run gives up, after eight hours of failed hourly probes, the next
@@ -2091,8 +2129,8 @@ the landing's line, or why it did not finish the lane when `done` is `false`);
 `parked` reads every other lane parked at land from its pull request
 (`issue`, `run_id`, `pr`, `state`: `waiting`, `conflicting`, `syncing`,
 `dropped`, `closed`, `merged`, `unread` or `stop-holds`, and a `note`);
-`waiting_until` and `waiting` (`cap` or `held`) say when a waiting drain looks
-again and on what; `next_eligible_at`, `stopped` (`cap`, `empty`,
+`waiting_until` and `waiting` (`cap`, `held` or `review`) say when a waiting
+drain looks again and on what; `next_eligible_at`, `stopped` (`cap`, `empty`,
 `outage` or `origin`) and `complete` say whether it paused or ended; `counts` totals the
 drain as it stands: `lanes_opened`, `in_progress`, `pull_requests` (the lanes
 whose landing opened one; a merge is a person's gate and is not counted),

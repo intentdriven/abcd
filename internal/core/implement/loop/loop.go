@@ -959,6 +959,11 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 	if !chk.OK {
 		return StartResult{}, chk.refusal()
 	}
+	// The person's connected review is judged once the record may start,
+	// before anything of the run is written or reserved (connected_start.go).
+	if err := connectedStartRefusal(repoRoot, o, review, chk.autoPlan != nil); err != nil {
+		return StartResult{}, err
+	}
 	if o.Trial && len(chk.steps) > 1 {
 		return StartResult{}, trialSteps(chk)
 	}

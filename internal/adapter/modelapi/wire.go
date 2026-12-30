@@ -292,14 +292,27 @@ type noAnswerError struct {
 
 func (e *noAnswerError) Error() string { return e.msg }
 func (e *noAnswerError) Unwrap() []error {
+	// The message is ReachFailure's.
+	wraps := []error{ErrNoAnswer, ErrTransportWords}
 	switch e.before {
 	case ReachedNothing:
-		return []error{ErrNoAnswer, ErrUnreachable}
+		return append(wraps, ErrUnreachable)
 	case ReachedBrief:
-		return []error{ErrNoAnswer, ErrBriefCounted}
+		return append(wraps, ErrBriefCounted)
 	}
-	return []error{ErrNoAnswer}
+	return wraps
 }
+
+// ErrTransportWords is what a call's error wraps when its message holds a
+// transport fault in the transport's own words, which the other end or the way
+// there may have chosen: a certificate's names, a proxy's status. A caller that
+// repeats it marks it as not abcd's.
+var ErrTransportWords = errors.New("modelapi: the fault is said in the transport's own words")
+
+// transportError is such a fault, its wording kept.
+type transportError struct{ error }
+
+func (transportError) Is(target error) bool { return target == ErrTransportWords }
 
 // ErrFirstByteLimit is what a call's error wraps when a time limit ended it
 // before its answer began, whichever limit that was, for a caller that says
@@ -314,6 +327,9 @@ var ErrRefusedBeforeCall = errors.New("modelapi: refused before the call")
 type refusedBeforeCall struct{ error }
 
 func (refusedBeforeCall) Is(target error) bool { return target == ErrRefusedBeforeCall }
+
+// Unwrap is the refusal itself, so the mark hides nothing of it.
+func (r refusedBeforeCall) Unwrap() error { return r.error }
 
 // RefusedBeforeCall marks err as a refusal made before the call.
 func RefusedBeforeCall(err error) error { return refusedBeforeCall{err} }
@@ -333,10 +349,10 @@ func (w Wire) CallError(l *Limits, err error) error {
 	case errors.Is(err, ErrRedirect):
 		return w.Fail(w.Host + " answered with a redirect, and abcd never follows one: the base URL is pinned, so the key and the brief go nowhere else")
 	case errors.Is(l.parent.Err(), context.Canceled):
-		return w.Fail("the call to " + w.Host + " was cancelled")
+		return OwnWords(w.Fail("the call to " + w.Host + " was cancelled"))
 	case errors.Is(l.parent.Err(), context.DeadlineExceeded) && !ours(context.Cause(l.ctx)):
 		// The caller's own deadline, not one of the call's limits.
-		return w.Fail("the caller's deadline for the call to " + w.Host + " passed, so the call is abandoned")
+		return OwnWords(w.Fail("the caller's deadline for the call to " + w.Host + " passed, so the call is abandoned"))
 	case NeverConnected(err):
 		// No answer was received. A check before the call that connected
 		// means the key, and the brief a count carries, may have left this
@@ -377,7 +393,7 @@ func (w Wire) CallError(l *Limits, err error) error {
 		return w.Fail(fmt.Sprintf("%s was still answering at the call's total limit of %s, so the call is abandoned", w.Host, w.Total))
 	}
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || (errors.As(err, &ne) && ne.Timeout()) {
-		return w.Fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", w.Total, w.Host))
+		return OwnWords(w.Fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", w.Total, w.Host)))
 	}
 	return w.ReachFailure(err)
 }
@@ -390,7 +406,7 @@ func (w Wire) ReachFailure(err error) error {
 	if errors.As(err, &ue) {
 		err = ue.Err
 	}
-	return w.Fail("could not reach " + w.Host + ": " + termsafe.Sanitize(Bound(w.Scrubber.Scrub(err.Error()))))
+	return transportError{w.Fail("could not reach " + w.Host + ": " + termsafe.Sanitize(Bound(w.Scrubber.Scrub(err.Error()))))}
 }
 
 // NeverConnected reports whether err is a failure to connect at all: a name
@@ -452,10 +468,30 @@ type StatusError struct {
 	// Said is what the service's answer gave as its reason, scrubbed, ""
 	// when it gave none that could be quoted.
 	Said string
-	err  error
+	// Whole says the refusal's body arrived whole, and Usage that it reported
+	// token counts, which a spending ledger charges a refused call by. An
+	// adapter that does not say leaves both false.
+	Whole, Usage bool
+	err          error
 }
 
 func (e *StatusError) Error() string { return e.err.Error() }
+
+// RejectedAnswer is the error of an answer that arrived whole, its finish
+// reason read, and that the adapter turned down all the same: the model it
+// named and the counts it reported, by which what it cost is still worked out.
+type RejectedAnswer struct {
+	Model string
+	Usage *Usage
+	// Text says the answer had text, so counts of no output did not count it.
+	Text bool
+	Err  error
+}
+
+func (r *RejectedAnswer) Error() string { return r.Err.Error() }
+
+// Unwrap is the refusal itself.
+func (r *RejectedAnswer) Unwrap() error { return r.Err }
 
 // WithStatus is err carrying the status code it answers, its message kept.
 func WithStatus(code int, keyRefused bool, err error) error {

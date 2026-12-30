@@ -1058,8 +1058,10 @@ or configures RepoPrompt.
 `oracle.connected_review`, in the person's `~/.abcd.noindex/config.json` alone,
 gives one reviewer's place to a connected model, which `implement step` sends
 the review to itself; `/abcd:implement` says what it holds, what waits or is
-held and when the place goes back to the host. It is not yet in use: this abcd
-admits no provider for it, a Vertex block's included, so a `step` that reads the
+held and when the place goes back to the host. Where it is in use, a start the
+setting could not be kept under is refused before anything is written, saying
+why and what to change; tell the user, who changes their own settings. It is not
+yet in use: this abcd admits no provider for it, a Vertex block's included, so a `step` that reads the
 setting says so on stderr and hands you the review as usual; tell the user.
 Start no agent for a place a result's `connected` names as waiting, sent or
 held: only abcd's own call fills it.

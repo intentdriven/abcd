@@ -118,7 +118,7 @@ func TestHandBackKeepsCandidateWordings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(state), fmt.Sprintf(`"schema_version": %d,`, DrainSchemaVersion)) {
+	if !strings.Contains(string(state), fmt.Sprintf(`"schema_version": %d,`, drainSchemaVersionUnreviewed)) {
 		t.Errorf("the drain's state left its schema version:\n%.200s", state)
 	}
 	for _, w := range want {
