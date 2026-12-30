@@ -314,7 +314,7 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 		p.again = cr.Again == at.lane
 		got, err := p.fill((cr.Again == "" || p.again) && !called && !resting)
 		if err != nil {
-			return res, err
+			return res, p.sayBooked(err)
 		}
 		res.Next = joinNext(append([]string{res.Next}, p.warned...)...)
 		if got == nil {
@@ -439,6 +439,8 @@ type placeCall struct {
 	// theirs is the marked part of the reason being settled that the provider
 	// may have written (words), "" for none.
 	theirs string
+	// sum is what this call set aside, nil where it set nothing aside.
+	sum *connectedSum
 }
 
 // providerWords opens the part of a review's reason that a provider may have
@@ -681,6 +683,7 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	if err != nil {
 		return wait(p.reason(err.Error()))
 	}
+	p.sum = sum
 	connectedAfterSetAside()
 	note := ""
 	if from == ConnectedHeld {
@@ -830,6 +833,20 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	connectedAfterKeep()
 	got, err := p.answered(out, v, kept)
 	return got, answerKept(err, rel)
+}
+
+// sayBooked adds to err, which ends the step with no answer of its own, what
+// became of a sum it set aside and could not write back.
+func (p *placeCall) sayBooked(err error) error {
+	if p.sum == nil || p.sum.stays == "" {
+		return err
+	}
+	said := p.reason(p.sum.stays)
+	if rf, ok := AsRefusal(err); ok {
+		rf.Wrote = joinNext(rf.Wrote, said)
+		return err
+	}
+	return fmt.Errorf("%w; %s", err, said)
 }
 
 // answerKept adds to err, met once the model's answer was on disk at rel, that

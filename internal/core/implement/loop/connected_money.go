@@ -62,6 +62,9 @@ type connectedSum struct {
 	// keyed says the sum was set aside for a key, and marked that it is marked
 	// as released: what one left open is charged turns on both.
 	keyed, marked bool
+	// stays is what is said of the sum where it could not be written back, so
+	// that it stays booked: "" where it was.
+	stays string
 }
 
 // setAside holds the most a request of size bytes to model, asking for at most
@@ -135,10 +138,10 @@ func (s *connectedSum) release() string {
 		return ""
 	}
 	if err := s.held.Settle(0, true); err != nil && (s.marked || !s.keyed) {
-		return fmt.Sprintf("the whole %s"+chargedWhole+" once this step has ended, since it could not be given back (%v)",
+		s.stays = fmt.Sprintf("the whole %s"+chargedWhole+" once this step has ended, since it could not be given back (%v)",
 			spendlimit.USD(s.ceiling), err)
 	}
-	return ""
+	return s.stays
 }
 
 // settle ends the reservation as the call ended. It says what the record says of
@@ -149,8 +152,9 @@ func (s *connectedSum) settle(reply landreview.Reply, sendErr error) (said strin
 	}
 	cost, known := s.charge(reply, sendErr)
 	if err := s.held.Settle(float64(cost)/1e6, known); err != nil {
-		return fmt.Sprintf("the %s"+chargedWhole+" once this step has ended, since it could not be settled (%v)",
-			spendlimit.USD(s.ceiling), err), true
+		s.stays = fmt.Sprintf("the %s"+chargedWhole+" once this step has ended, since it could not be settled (%v)",
+			spendlimit.USD(s.ceiling), err)
+		return s.stays, true
 	}
 	return s.said(cost, known), !known || cost > 0
 }
