@@ -365,7 +365,7 @@ func (p *planDefaults) planValue(key, def string) (string, bool) {
 	}
 	switch {
 	case key == "visibility":
-		return "private", true
+		return visibilityDefault, true
 	case key == "docs_target":
 		return docsTargetDefault, true
 	case key == "scan_deep":

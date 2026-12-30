@@ -66,6 +66,7 @@ var blockSignalConstructors = map[string]string{
 	"spendStoreSignal":       "fixed: a write to the spend store the line names",
 	"stopStoreSignal":        "fixed: a write to the stop store the line names",
 	"labMatrixRefusal":       "fixed: a write to a lab's records the line names",
+	"mainCheckoutRefusal":    "fixed: a change the line spells, or a file a tool names, in a main checkout",
 	"heldBlock":              "fixed: a command the guard holds for its own kind",
 	"forgeDisclosureSignal":  "fixed: the forge text the line posts",
 	"forgeLeakSignal":        "fixed: the forge text the line posts",

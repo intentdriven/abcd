@@ -163,6 +163,8 @@ func armedQuestions(cwd string, det DetectionResult) []WaitingItem {
 		byGap("config.oracle_backend_missing", "oracle_backend")
 	}
 	byGap("config.scan_deep_missing", "scan_deep")
+	// The offer to replace the /.abcd/ line, asked as the block is written.
+	byGap(IgnoreLineGapID, IgnoreLineGapID)
 	if !hasPluginManifest(cwd) {
 		byGap(ArtefactMissingGapID, artefactKindKey)
 	}

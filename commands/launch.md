@@ -441,7 +441,7 @@ gets the previous release. While it is owed, `abcd status` and the prompt's
 STATUS block say so in every session (`pin_owed`, `/abcd:status`).
 
 Once the Release is published, move the plugin marketplace entry to its archive
-from a checkout of `main`, brought up to date, on a branch, and land the change.
+from a worktree of its own, brought up to `main`, and land the change.
 A release cut from a maintenance branch is pinned from that branch: `launch pin`
 refuses a tag whose commit is not on HEAD's first-parent line.
 
@@ -1986,8 +1986,8 @@ release, a served archive that fails its checksum or is not the archive the
 tagged tree renders, a failed fetch), with nothing written.
 
 Relay `version`, `pin.url`, `pin.sha256`, `previous.url` and `changed`. The
-move is a working-tree change: commit it on a branch and land it like any
-other.
+move is a working-tree change: run it in a worktree of its own, since an agent
+may not commit in the main checkout, and land it like any other.
 
 ## Manifests — the manifest lockstep check
 
@@ -2188,8 +2188,9 @@ written, and committed under the checkout's own git identity on the local branch
 The commit carries `Assisted-by: None`, or the model `--assisted-by
 <Vendor>:<model-version>` names. Inside an agent's session the flag is required
 (exit 2 without it), so pass the model you run, never `Co-Authored-By`. It pushes
-nothing and opens nothing: relay the next step it prints, `git switch
-reland/pr-<number>` then `abcd land`, after which the bot closes its own pull
+nothing and opens nothing: relay the next step it prints,
+`abcd ahoy worktree add reland-pr-<number> --branch reland/pr-<number>` then
+`abcd land` from the path it prints, after which the bot closes its own pull
 request. The workflow never runs it.
 
 While the declaration has no owner, the status board's facilitator view adds a

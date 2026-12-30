@@ -145,6 +145,7 @@ var setupConfirmIDs = []struct {
 	{OracleRoutingRepoGapID, func(s string) bool { return s == repoRoutingQuestion() }},
 	{ShellPathOfferGapID, isShellPathQuestion},
 	{HooksArmGapID, isArmHooksQuestion},
+	{IgnoreLineGapID, isIgnoreLineQuestion},
 	{StatusLineOfferGapID, isStatusLineOfferQuestion},
 	{DownloadQuestionID, isDownloadQuestion},
 	{DrainRuleOfferGapID, func(s string) bool { return s == drainRuleQuestion() }},

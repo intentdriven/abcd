@@ -1,6 +1,9 @@
 package guard
 
 import (
+	"context"
+	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -414,6 +417,51 @@ func TestGuardCodexProfileFolderWalkStaysLinear(t *testing.T) {
 			lane := Defaults().ReadingFrom(NewFiles("/Users/someone/.abcd.noindex/worktrees/abc/lane"))
 			assertWorkGrowthOn(t, lane, build, 1<<7, "the folders followed are bounded")
 		})
+	}
+}
+
+// TestGuardCodexProfileRefusedBesideTheMainCheckoutReading holds the join of
+// the two rules. A line the Codex rule refuses is refused under its id whether
+// or not the main-checkout reading runs, whether that reading refuses the line
+// too and whether git answers it. Unjudged stays the main checkout's own: set
+// where that reading refused nothing and git left a question unanswered.
+func TestGuardCodexProfileRefusedBesideTheMainCheckoutReading(t *testing.T) {
+	const read = "cat ~/.abcd.noindex/codex/profiles/reviewer/auth.json"
+	const both = "git commit -m x && " + read
+	root := t.TempDir()
+	prev := mainGit
+	t.Cleanup(func() { mainGit = prev })
+	bare := deleteRegistry(t, root, nil)
+	protected := bare.ProtectingMainCheckouts(MainCheckouts{
+		At:    func(path string) (string, string, bool) { return root, path, true },
+		Route: func(string) string { return "make a worktree" },
+	})
+	for name, tc := range map[string]struct {
+		reg               Registry
+		line              string
+		gitErr            error
+		checkout, noneSay bool
+	}{
+		"no checkout protected":       {reg: bare, line: both},
+		"a line only codex refuses":   {reg: protected, line: read},
+		"a line both rules refuse":    {reg: protected, line: both, checkout: true},
+		"git cannot say for checkout": {reg: protected, line: both, gitErr: errors.New("git cannot run"), noneSay: true},
+	} {
+		mainGit = func(context.Context, string, int, ...string) (string, error) { return "x", tc.gitErr }
+		d, err := tc.reg.Check(tc.line)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != codexProfileEntryID || d.AllowableOnce {
+			t.Errorf("%s: verdict %q under %q, allowable %v, want a block under %q that no allow passes",
+				name, d.Verdict, d.EntryID, d.AllowableOnce, codexProfileEntryID)
+		}
+		if got := slices.Contains(d.Matches, mainCheckoutEntryID); got != tc.checkout {
+			t.Errorf("%s: matches %v, want the main checkout among them %v", name, d.Matches, tc.checkout)
+		}
+		if d.Unjudged != tc.noneSay {
+			t.Errorf("%s: unjudged %v, want %v", name, d.Unjudged, tc.noneSay)
+		}
 	}
 }
 

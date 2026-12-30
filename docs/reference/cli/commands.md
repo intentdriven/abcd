@@ -269,7 +269,7 @@ Apply the install gaps the detection finds: Writes .abcd/, the name-guard hooks 
       --readme-parts string               answer the README question: the parts of README.md abcd keeps current, comma-separated, each one of release-badge | build-badge | abcd-badge | licence | links | contents | none, where none stands alone, answers no and is not asked again; stored in .abcd/config.json and honoured in any run, the approve-everything flag included
       --refuse-adopt[=true|false]         decline to adopt an unmanaged repo
       --scan-deep string                  enable deep scan: true | false
-      --visibility string                 repo visibility: private | public
+      --visibility string                 repo visibility: private | public; the .gitignore line /.abcd/ is replaced only on a yes at a terminal
       --yes[=true|false]                  approve every resolvable change category without prompting; excludes recording who you commit as on this machine (asked only at a terminal), the status line and the model-tier routing tables, which need an answered prompt (run without --yes, or answer every prompt with: yes | abcd ahoy install); it never changes the repository's git identity, which is proposed only to a person at a terminal
 ```
 
@@ -3356,12 +3356,17 @@ stop is read (the person's own, by `abcd implement stop`), when it is a
 record (under a record family's folder) in a main checkout, whatever the
 count of live sessions there, since only an agent writes through these
 tools and an agent writes records only in a linked worktree, naming the
-worktree command, and when it lands in a main checkout two or more live
+worktree command, when it is a file git tracks in the main checkout of a
+repository abcd manages (main-checkout, which a shell command that writes
+such a file or moves history or the branch there is denied with too), and
+when it lands in a main checkout two or more live
 sessions started in, with the refusal the record verbs give, naming the
 worktree store. The file's working tree is found by walking up to its .git,
-so a linked worktree, another file in a checkout one session or none works in, a path in no
-checkout, and a file in a checkout's own local tier (.abcd/.work.local/,
-which git ignores) are written silently. A file call naming no path, a
+so a linked worktree, an untracked file in a checkout one session or none
+works in, a path in no checkout, and a file in a checkout's own local tier
+(.abcd/.work.local/, which git ignores) are written silently. Where git
+cannot say whether a call changes a main checkout, nothing is refused on
+that ground and the hook says it was not checked. A file call naming no path, a
 relative path with no absolute session directory, or a count that cannot
 be made, lets the write run and warns loudly.
 

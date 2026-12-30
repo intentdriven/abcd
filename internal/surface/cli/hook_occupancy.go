@@ -563,18 +563,16 @@ func volumeReading(p string, b *readingBudget) (string, string) {
 }
 
 // fileWriteGate is the guard hook's judgement of a file the host's own tools
-// are about to write (iss-2610280051498465): the record verbs refuse a main
-// checkout two or more live sessions share, and a file written there through
-// Write or Edit lands under all of them just the same. A record's path, under
-// a record family's folder, in a main working tree is refused whatever the
-// count, since only an agent writes through these tools and an agent writes
-// records only in a linked worktree (iss-2612111035265445). The file's working
-// tree is found by walking up to its .git, with no git subprocess, and judged
-// by occupancy.Check, so a linked worktree, a checkout one session or none
-// works in, and a path in no checkout are allowed silently. A shared one is
-// the host's deny with the verbs' own refusal, naming the worktree store. A
-// call naming no file, or a count that could not be made, fails open loud. A
-// call naming a file by both file_path and notebook_path is judged on each: a
+// are about to write (iss-2610280051498465). Only an agent writes through them,
+// so three rules hold for a main working tree. A record's path, under a record
+// family's folder, is refused, since an agent writes records only in a linked
+// worktree (iss-2612111035265445). A tracked file of a repository abcd manages
+// is refused, as a shell command's write to it is (guard's main-checkout rule).
+// And in a checkout two or more live sessions share, as the record verbs refuse
+// it, any file outside the local tier is refused. A linked worktree and a path
+// in no checkout are allowed silently. A call naming no file, or a count that
+// could not be made, fails open loud. A call naming a file by both
+// file_path and notebook_path is judged on each: a
 // deny on either is the answer, and otherwise the first that fails open. The
 // readings of both are paid out of one budget, with one deadline for the call.
 // A path beginning with "~" or "~/" is judged both as written and expanded to
@@ -658,15 +656,33 @@ func fileWritePathGate(cmd *cobra.Command, tool, cwd, path string, budget *readi
 		return denyCall("Blocked by the abcd guard (" + termsafe.Sanitize(tool) + " into a record in a main checkout): " +
 			termsafe.Sanitize(fsutil.RedactHome(recordDenial(err))))
 	}
+	// A tracked file of a main checkout is an agent's to change only in a
+	// worktree, as for a shell command (guard's main-checkout rule).
+	unjudged := false
+	if !interviewerOwnRecord(path) {
+		msg, refused, silent := guardMainCheckouts().FileWrite(readings...)
+		if refused {
+			return denyCall(termsafe.Sanitize(msg))
+		}
+		unjudged = silent
+	}
+	// pass is the answer of a write nothing refuses: silent, unless git left
+	// the main checkout unjudged, which is said.
+	pass := func() error {
+		if unjudged {
+			return fileWriteFailOpen(cmd.ErrOrStderr(), "%s", guard.MainUnjudged)
+		}
+		return nil
+	}
 	m, ok := sessionNameMachine()
 	if !ok || m.Home == "" {
-		return nil
+		return pass()
 	}
 	err := occupancy.CheckPath(m.Home, path, m.ReadTable)
 	var shared *occupancy.SharedError
 	switch {
 	case err == nil:
-		return nil
+		return pass()
 	case errors.As(err, &shared):
 		return denyCall("Blocked by the abcd guard (" + termsafe.Sanitize(tool) + " into a shared main checkout): " + shared.Error())
 	}

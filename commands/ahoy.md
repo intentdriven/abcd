@@ -226,6 +226,12 @@ Which half to start with comes from the detection pass above. A
 asked to prepare the repository or adopt the conventions. An `unmanaged-repo`
 starts at Phase 0.
 
+Where the repository has a commit, either half runs in a worktree and lands as
+a change does, since both write files git tracks and abcd refuses an agent's
+change to those in a main checkout. Phase 3 says how, and what differs for a
+public repository, one without a remote and a setup already made in the main
+checkout.
+
 The preparation is an interim bridge: abcd cannot yet manage repositories
 directly, so it reads the abcd record and brings the current repository up to
 its conventions in a way the abcd CLI can later take over without unpicking. It
@@ -334,6 +340,45 @@ target's `.abcd/.work.local/scratch/` (create the directory via
 `.git/info/exclude` if needed) and present it before touching anything.
 
 ### Phase 3 — Adopt
+
+**Where the work is done.** In a repository with a commit, make a worktree
+before the setup writes anything but that report, and take every step of this
+phase in the path it prints, the binary's install included:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" ahoy worktree add adopt
+```
+
+Once `.abcd/` stands in the main checkout, abcd refuses an agent's change to a
+tracked file there, so a setup begun there stops halfway. Commit on the
+worktree's branch, land it as any other change, then bring the main checkout up
+to date with `git -C <main checkout> pull --ff-only`, which an agent may run. A
+repository with no commit yet is set up where it is: it has no worktree to work
+in. Three cases need a further step:
+
+- **A repository declared public** (`--visibility public`). Where git tracked
+  nothing under `.abcd/` before, it now ignores the whole of it, so the branch
+  does not carry it. After the pull, run
+  `abcd ahoy install --visibility public` in the main checkout, then copy the
+  worktree's `.abcd/development/`, `.abcd/work/` and `.abcd/positioning.json`
+  into the main checkout's `.abcd/`, before the worktree is removed.
+- **A repository with no remote.** Nothing lands the branch, and abcd refuses
+  an agent the merge of a local branch in the main checkout. Ask the technical
+  facilitator to run, in their own terminal,
+  `git -C <main checkout> merge --ff-only adopt`.
+- **A setup already made by hand in the main checkout.** Ask the technical
+  facilitator to deal with it there, in their own terminal. To keep it, they
+  read `git status`, then `git add` the setup's paths and `git commit`. Where
+  the same setup has already landed from a branch, `git pull --ff-only` stops on
+  their copy: they run `git stash push --include-untracked`, which sets aside
+  every uncommitted change of that checkout, pull again, and read
+  `git stash show --include-untracked -p` before they drop the entry.
+- **Both of those stops.** They are stops, not questions: before each, run
+  `abcd mode facilitator`, and `abcd mode managed` once it is done. Both stay
+  the person's in every mode, `facilitator.mode` auto too: no session runs them
+  or says yes for them, and none drops what the person set aside (a question
+  about either carries the line
+  `Only you: other-reserved, commands/ahoy.md keeps this step yours`).
 
 1. **Three tiers.** Create `.abcd/development/` (subdirectories only where
    there is content), `.abcd/work/` with a repo-specific `CONTEXT.md` (what the
@@ -755,7 +800,7 @@ explanation above it: one paragraph saying what is being decided, then one
 line per answer saying what that answer means, including what it asks of the
 user (keys, tools, cost). The explanation is the one for this repository: the
 `public` visibility answer adds that git cannot hide records it already tracks
-only where `.abcd/` holds tracked files. When you relay such a question, relay that
+only where git holds a tracked record below `.abcd/`. When you relay such a question, relay that
 explanation verbatim with it; never describe an answer in your own words, and
 never offer an answer the question does not list. The config values asked
 also name the flag that answers them without the question (`--visibility`,
@@ -864,12 +909,76 @@ listed in the plan's full list, and only `proceed`, a yes to the config-change q
 under `customise`, `approve.plan` in the answers file, or `--yes` saves it. `later`, a no or end of input drops the flag: nothing it would change
 is saved or moved, and the run names each dropped flag in a note.
 
+**The `/.abcd/` line is replaced only on its own yes.** With public visibility
+abcd's block in `.gitignore` holds `/.abcd/`, which keeps all of `.abcd/` out
+of git. Putting `.abcd/.work.local/` there lets git list what the line hid, so
+the install does it only on a yes typed at a terminal to a question of its own
+(`visibility.ignore_line`), which names the lines a yes takes out of the
+block, one the user wrote there included, counts the files git would stop
+ignoring and names the first few, puts a line abcd does not write in quotation
+marks, lists every line and file behind `?` (above the question where it is
+asked on a line), says that a no keeps the line, and says that `.gitignore` is
+shared, so after a push a yes holds for everybody who pulls. Where a line that
+is not abcd's, or one without a leading slash, goes too, the count is given as
+"at least": relay it as that, and never as the whole. The question comes up
+where the block holds the line and either git tracks a record below
+`.abcd/development/`, `.abcd/work/` or `.abcd/memory/`, or `repo.visibility`
+is `private`. The line counts as `/.abcd/`, `/.abcd/*` or `/.abcd/**`, with or
+without the leading slash. The files counted are those git will list once the
+line is gone, as git reads every ignore file, those below the root and the
+user's own included. It asks only where git confirms that `.abcd/.work.local/`
+stays ignored; otherwise the line stays and the report says why. A yes holds
+for the block the question showed: where the block changed while the question
+was open, nothing is taken out. Where the question comes up, the block stays
+where it stands until the yes and git ignores what it did: a `/memory/` line
+it lacks is added in place, unless that would change what git ignores for a
+file there now, which the report says. Elsewhere setup rewrites the block. A
+tracked settings file, such as `.abcd/config.json` or `.abcd/docs-lint.json`,
+raises nothing, and a first install with only such files tracked writes
+`/.abcd/`. `--yes`, a piped run and an answers file keep the line and list
+`visibility.ignore_line` under `optional_skipped`; relay that and tell the
+user to run `abcd ahoy install` in their own terminal. A yes that `.gitignore`
+could not take is listed as needing the user. Until the yes, `ahoy --dry-run`
+reports the gap with the same lines and files, and `.gitignore` drift only
+where the block lacks a line. Where a rewrite of the block leaves git ignoring
+less, the report's done lines name the lines gone that the new file does not
+cover, say which files git now lists or point at `git status` where they
+cannot count them, say of a line rewritten to the root's that git ignores it
+there only, and name each `!` line a rewrite takes out; past 256 lines in the
+block or 4096 in the file they say that the lines were not compared. A block
+with no `/.abcd/` line, whose `.abcd/.work.local/` line stands in it or on a
+line of the user's own above it and whose `/memory/` line stands in it or on
+such a line outside it, stays narrow, unasked, while git tracks a file below
+`.abcd/`, unless the same run changes visibility from `private` to `public`,
+which writes `/.abcd/` where no record is tracked; where no record is tracked,
+the run's note says that git does not ignore new records there and how to have
+`/.abcd/` back. A line of the user's own outside abcd's block is never
+touched. Where such a line ignores the folder `.abcd/` itself and no later `!`
+line could bring it back, there is nothing to ask; a line that ignores only
+what is inside the folder, such as `/.abcd/*`, leaves the question standing.
+
+**Git keeps ignoring `.abcd/.work.local/`.** After every install run that gets
+as far as its steps, whatever became of the question above, setup asks git
+whether it ignores abcd's local folder. Where it does not, setup adds the one
+line `.abcd/.work.local/` where git obeys it, in abcd's block where the block
+holds `/.abcd/` or that line and else after the file's last line, without
+moving the block or changing a line, needs no yes for it, since the line only
+hides, and says so in its done lines; beside a `!` line that line is not
+drift. Where git ignores the folder with the line in neither place, does not
+answer detection's reads within five seconds, or fails on the ignore question
+in a repository, or where `.gitignore` cannot be read, the report lists it as
+needing the user, and `visibility.local_tier_shown` stays in the gaps, naming
+the files git lists where git lists them: relay it before the user's next
+`git add`. A folder where git answers that it is no work tree, or refuses that
+question, has nothing to keep.
+
 **Stdin must end, or the prompt waits.** With stdin at end-of-input every
-question declines, so a run that was told nothing writes nothing — but a stdin
-that is held open and silent (a pipe from a still-running command) makes the
-prompt WAIT for the answer that never comes, rather than declining. For a run
-that must not block and must not prompt, close stdin or pre-answer everything:
-`abcd ahoy install --yes --refuse-adopt < /dev/null`.
+question declines, so a run that was told nothing writes nothing but the line
+for `.abcd/.work.local/` above, where git does not ignore that folder — but a
+stdin that is held open and silent (a pipe from a still-running command) makes
+the prompt WAIT for the answer that never comes, rather than declining. For a
+run that must not block and must not prompt, close stdin or pre-answer
+everything: `abcd ahoy install --yes --refuse-adopt < /dev/null`.
 
 `--yes` approves every resolvable category but never records who the person
 commits as (below), because that would record whatever git identity is
@@ -880,7 +989,8 @@ adds the drain eligibility record (below), because the record decides what an
 unattended agent may change in the repository. When the result carries `optional_skipped`, report it and
 offer the `yes |` form above as the way to apply it, except
 `git_identity.unrecorded`, `git_identity.repo_pin`,
-`path.shell_settings_offered`, `banlist.hooks_unarmed`, `drain_rule.offered` and
+`path.shell_settings_offered`, `banlist.hooks_unarmed`,
+`visibility.ignore_line`, `drain_rule.offered` and
 `conventions.retire_offered`, which only a person at a terminal is asked,
 `readme.offered`, which this page relays as the README question pair
 below and answers with `--readme-parts`, and `sessions.offered`, which it

@@ -63,7 +63,7 @@ subprocess/environment handling.
    and can never go green alone. Scope is exactly the issue body's recorded
    stopping point (the manual `make scaffold-sync` half); the `workflow_run`
    automation is a reviewed **dead end** — re-attempting it is a STOP.
-3. **[iss-213](../../work/issues/open/iss-213-several-agents-sharing-one-git-worktree.md)**
+3. **[iss-213](../../work/issues/resolved/iss-213-several-agents-sharing-one-git-worktree.md)**
    (process) — several agents sharing one worktree invalidated a verification
    result and nearly lost committed work. The deliverable is a protocol/guard
    change (worktree isolation as the default for parallel agents), recorded

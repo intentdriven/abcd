@@ -139,6 +139,7 @@ func detect(cwd string, judgeTools bool) (DetectionResult, error) {
 		gaps = append(gaps, detectDependencies(abs, judgeTools)...)
 		gaps = append(gaps, detectSkeleton(abs)...)
 		gaps = append(gaps, detectLocalTier(abs)...)
+		gaps = append(gaps, detectLocalTierShown(abs)...)
 		gaps = append(gaps, detectCommittedTiers(abs)...)
 		gaps = append(gaps, detectIdentity(identity, idx)...)
 		gaps = append(gaps, detectGitIdentity(abs)...)
@@ -202,11 +203,17 @@ func detect(cwd string, judgeTools bool) (DetectionResult, error) {
 // While the README question is open it also carries the README view
 // (readmeView), which the plugin page relays the question pair from, and
 // while the live brief session question is open, its view (sessionsView);
-// Detect alone, which the hooks and the status board call, derives no part.
+// while the offer to replace the /.abcd/ line is open, its gap names the files a
+// yes would uncover (nameUncovered). Detect alone, which the hooks and the
+// status board call, derives none of these.
 func DryRun(cwd string) (DetectionResult, error) {
 	det, err := detectJudged(cwd)
-	if err != nil || (!hasGapID(det.Gaps, ReadmeOfferGapID) && !hasGapID(det.Gaps, SessionsOfferGapID)) {
+	if err != nil {
 		return det, err
+	}
+	nameUncovered(cwd, det.Gaps)
+	if !hasGapID(det.Gaps, ReadmeOfferGapID) && !hasGapID(det.Gaps, SessionsOfferGapID) {
+		return det, nil
 	}
 	abs, err := filepath.Abs(cwd)
 	if err != nil {
@@ -759,11 +766,17 @@ func detectConfigValues(cwd string) []Gap {
 				"Private repo + trufflehog present — confirm deep secret scanning."))
 		}
 	}
-	// visibility.gitignore_drift only when a valid visibility is persisted.
+	// visibility.gitignore_drift only when a valid visibility is persisted, and
+	// the offer to replace the /.abcd/ line, which is kept until a yes.
 	if validVis == "private" || validVis == "public" {
 		if gitignoreBlockDrifts(cwd, validVis) {
-			gaps = append(gaps, gitignoreDriftGap(validVis))
+			gap := gitignoreDriftGap(validVis)
+			if planIgnoreBlock(cwd, validVis, validVis).replace != nil {
+				gap.FixHint = "ahoy install adds what the block lacks where it stands, unless that would change what git ignores for a file here; the line /.abcd/ stays until you say yes to replacing it."
+			}
+			gaps = append(gaps, gap)
 		}
+		gaps = append(gaps, detectIgnoreLine(cwd, validVis)...)
 	}
 	return gaps
 }

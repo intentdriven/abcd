@@ -21,7 +21,7 @@ import (
 // which stepGitIdentity asks about at a terminal.
 func personOnlyGap(id string) bool {
 	return slices.Contains(establishGapIDs, id) || id == UnrecordedGapID || id == LegacyPinGapID || id == ShellPathOfferGapID ||
-		id == HooksArmGapID
+		id == HooksArmGapID || id == IgnoreLineGapID
 }
 
 // shellSettingsAsks is the line the plan lists for the shell settings
@@ -82,7 +82,7 @@ func approvalGaps(cwd string, det DetectionResult, opts InstallOptions, target s
 // personAsks is the questions only a person answers that a run puts, each
 // group the plan's lines for one question, in the order the run asks them.
 type personAsks struct {
-	sessions, download, shell, hooks, statusLine, machineIdentity, repoIdentity, tools []string
+	ignoreLine, sessions, download, shell, hooks, statusLine, machineIdentity, repoIdentity, tools []string
 	// identityAsked is whether the machine identity question is put: the
 	// record offer only where there is an identity to propose
 	// (stepIdentityRecord), the move of a stored pin whenever it is listed.
@@ -102,18 +102,18 @@ func (q personAsks) accountAsked() bool {
 // list is every line, in the order the run asks.
 func (q personAsks) list() []string {
 	var out []string
-	for _, g := range [][]string{q.sessions, q.download, q.shell, q.hooks, q.statusLine, q.machineIdentity, q.repoIdentity, q.tools} {
+	for _, g := range [][]string{q.ignoreLine, q.sessions, q.download, q.shell, q.hooks, q.statusLine, q.machineIdentity, q.repoIdentity, q.tools} {
 		out = append(out, g...)
 	}
 	return out
 }
 
 // personOnlyAsks is the plan's list of the questions that follow whatever the
-// answer to it, in the order the run asks them: the live brief session
-// question (only in a run that asks nothing about the person's own account),
-// the abcd download, the shell settings, the commit checks, the status line, the commit identity, and one
-// question for each tool abcd offers to install. Each is listed only where
-// the run will put it.
+// answer to it, in the order the run asks them: the replacement of the /.abcd/
+// line, the live brief session question (only in a run that asks nothing about
+// the person's own account), the abcd download, the shell settings, the commit
+// checks, the status line, the commit identity, and one question for each tool
+// abcd offers to install. Each is listed only where the run will put it.
 func personOnlyAsks(cwd string, det DetectionResult, opts InstallOptions, target string) []string {
 	return personOnlyQuestions(cwd, det, opts, target).list()
 }
@@ -122,6 +122,9 @@ func personOnlyAsks(cwd string, det DetectionResult, opts InstallOptions, target
 func personOnlyQuestions(cwd string, det DetectionResult, opts InstallOptions, target string) personAsks {
 	var q personAsks
 	present := gapIDSet(det.Gaps)
+	if line := ignoreLineAsks(cwd, opts); line != "" {
+		q.ignoreLine = append(q.ignoreLine, line)
+	}
 	tag, dl := downloadOffer(cwd, det, opts, target)
 	if dl {
 		q.download = append(q.download, "the abcd download: abcd "+tag+" to "+displayPath(target))

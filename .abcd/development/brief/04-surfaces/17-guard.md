@@ -1262,11 +1262,14 @@ record family's folder (`recordid.FamilyRootDirs`), new or tracked, in a main
 checkout is denied whatever the count of live sessions there, since only an
 agent writes through these tools and an agent writes records only in a linked
 worktree, the deny naming the worktree command (`occupancy.CheckRecordPath`;
-iss-2612111035265445); in a main checkout two or more live sessions started in, outside
-that checkout's own local tier (`.abcd/.work.local/`, which git ignores), it is
-denied with the record verbs' refusal (`occupancy.CheckPath`, which walks up to
-the file's `.git` with no git subprocess; iss-2610280051498465), and anywhere
-else it is written unchecked. A call through any other tool never reaches the
+iss-2612111035265445); a file git tracks in the main checkout of a repository
+abcd manages is denied too, as is a shell command that writes one or moves
+history or the branch there (`main-checkout`, `guard.MainCheckouts`; itd-148,
+dcn-2612300323471291); in a main checkout two or more live sessions started in,
+outside that checkout's own local tier (`.abcd/.work.local/`, which git
+ignores), it is denied with the record verbs' refusal (`occupancy.CheckPath`,
+which walks up to the file's `.git` with no git subprocess;
+iss-2610280051498465), and anywhere else it is written unchecked. A call through any other tool never reaches the
 guard — a command a tool from another extension runs — and nothing warns about
 it, since nothing failed. It is the guard's standing scope, not a degradation, and the `guard:`
 line does not report it. Whether the guard should adjudicate more than the

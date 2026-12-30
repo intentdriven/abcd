@@ -346,6 +346,9 @@ func install(cwd string, opts InstallOptions, p Prompter) (res InstallResult, er
 	// inside it are only written once the .gitignore fence that keeps them
 	// untracked is on disk.
 	ac.stepLocalTier()
+	// After both, and before the private stub: whatever they did, git keeps
+	// the local tier out (ignore_tier.go).
+	ac.stepKeepLocalTier()
 	// The committed tiers the repository lint requires, with the shared tier's
 	// decisions folder (iss-2610071538028804, spc-2610110931381316).
 	ac.stepCommittedTiers()
@@ -592,6 +595,7 @@ type applyCtx struct {
 	unverifiedWhy   string          // why that copy was not verified, when a fact other than the check says so (an older release than the mark)
 
 	visibilityForced bool     // an explicit --visibility override overwrote a valid value
+	visibilityWas    string   // the visibility saved before this run, "" for none
 	docsTargetForced bool     // a --docs-target override overwrote a valid value, or this run chose the first one
 	markerRetract    []string // marker files a narrowed docs-target override de-selected
 	configMalformed  bool     // config.json could not be parsed; the refusal note was given once
@@ -811,6 +815,7 @@ func (a *applyCtx) stepConfigValues() *InstallConfig {
 	}()
 	oldDocsTarget := ic.DocsTarget
 	saved := *ic // the values on disk, before any override is applied
+	a.visibilityWas = saved.Visibility
 	visForced := a.applyOverride("visibility", visibilityChoices, &ic.Visibility)
 	// The saved docs target is read against every value setup ever wrote; an
 	// override may only name one it writes now.
@@ -1283,28 +1288,69 @@ func overrideChanges(cwd string, overrides map[string]string) []string {
 // stepVisibility rewrites the .gitignore block for the chosen visibility. It
 // also runs when an explicit --visibility override forced a new value on an
 // otherwise up-to-date repo (iss-107), so the .gitignore never drifts from the
-// freshly-set visibility.
+// freshly-set visibility, and on a yes to replacing the /.abcd/ line
+// (ignore_line.go). A rewrite that leaves git ignoring less says which files.
 func (a *applyCtx) stepVisibility(cfg *InstallConfig) {
-	if (!a.approved[ConfigChange] && !a.visibilityForced) || cfg == nil || cfg.Visibility == "" {
+	if cfg == nil || cfg.Visibility == "" {
 		return
 	}
-	wrote, err := applyVisibilityBlock(a.cwd, cfg.Visibility)
+	yes := a.askIgnoreLine(cfg.Visibility)
+	if yes == nil && !a.approved[ConfigChange] && !a.visibilityForced {
+		return
+	}
+	// Read before the write: what git ignores now is what the report compares.
+	held := planIgnoreBlock(a.cwd, cfg.Visibility, a.visibilityWas).held
+	hidden, known := ignoredBelow(a.cwd, held)
+	done, err := writeVisibilityBlock(a.cwd, cfg.Visibility, a.visibilityWas, yes)
 	if err != nil {
 		// Said, not dropped (iss-2609260057127611): without the block git is not
 		// told which abcd files stay on this machine.
 		a.refuse("could not write abcd's block into .gitignore: " + errText(err) + "; git is not told which abcd files stay on this machine")
+		if yes != nil {
+			a.needYou("Run abcd ahoy install again, once .gitignore can be written, and answer the question about the /.abcd/ line",
+				"you said yes, and .gitignore could not be written: "+causeInWords(err)+".")
+		}
 		return
 	}
-	if wrote {
-		a.note(writeGitignore, filepath.Join(a.cwd, ".gitignore"))
+	if done.changed {
+		a.needYou("Run abcd ahoy install again and answer the question about the /.abcd/ line",
+			"you said yes, but abcd's block in .gitignore changed while the question was open, so nothing was taken out of it.")
 	}
-	// A narrowed public fence is said out loud (iss-255): the reader must learn
-	// that the committed record tiers stay published, from the receipt rather
-	// than from a later surprise in git status. Reached only when the write
-	// succeeded — a refused .gitignore holds no fence, and the note must not
-	// assert one.
-	if _, narrowed := effectiveVisibilityEntries(a.cwd, cfg.Visibility); narrowed {
+	if len(done.lacks) > 0 {
+		lacks := planJoin(safeNames(done.lacks, 0))
+		a.needYou("Answer the question about the /.abcd/ line at a terminal, or add "+lacks+" to .gitignore yourself",
+			"setup did not add "+lacks+" to abcd's block in .gitignore: git would then ignore a file here that it does not ignore now, or setup could not tell.")
+	}
+	path := filepath.Join(a.cwd, ".gitignore")
+	switch {
+	case !done.wrote:
+	case done.waits:
+		a.note(writeGitignore, path)
+	default:
+		if opened := ignoresNoMore(a.cwd, held, hidden, known); opened != "" {
+			a.note(writeGitignoreOpened, path)
+			a.changes = append(a.changes, opened)
+		} else {
+			a.note(writeGitignore, path)
+		}
+		if taken := reInclusionsGone(a.cwd, held); taken != "" {
+			a.changes = append(a.changes, taken)
+		}
+	}
+	// A narrowed public fence is said out loud (iss-255): the reader learns what
+	// it leaves published from the receipt rather than from a later surprise in
+	// git status. Reached only when the write succeeded — a refused .gitignore
+	// holds no fence, and the note must not assert one.
+	plan := planIgnoreBlock(a.cwd, cfg.Visibility, a.visibilityWas)
+	if !plan.narrowsPublic(cfg.Visibility) {
+		return
+	}
+	_, _, outside := readIgnoreFile(a.cwd)
+	switch {
+	case plan.records:
 		a.refuse("visibility is public, but .abcd/ holds tracked files — an ignore rule cannot untrack committed records, so the .abcd/ fence covers only the local tier (.abcd/.work.local/; the memory/ snapshot fence is kept) and the committed record tiers remain published")
+	case !covers(ignorePatterns(outside), "/.abcd/"):
+		a.refuse("visibility is public, and abcd's block in .gitignore has no line /.abcd/: it does not keep new records below .abcd/ out; to have that line back, first add the line /.abcd/ to that block, then delete each line .abcd/.work.local/ from that block and from above it, and run abcd ahoy install again")
 	}
 }
 
@@ -2545,14 +2591,14 @@ const credentialAtRestGapID = "history.credential_at_rest"
 // stepConventionsFiles), the README question (see stepReadme) and the live
 // brief session question (see stepSessions). In the
 // order they are reported.
-var optionalGapIDs = []string{LegacyPinGapID, UnrecordedGapID, ReadmeOfferGapID, SessionsOfferGapID, ShellPathOfferGapID, HooksArmGapID, StatusLineOfferGapID, OracleRoutingMachineGapID, OracleRoutingRepoGapID, DrainRuleOfferGapID, ConventionsRetireGapID}
+var optionalGapIDs = []string{IgnoreLineGapID, LegacyPinGapID, UnrecordedGapID, ReadmeOfferGapID, SessionsOfferGapID, ShellPathOfferGapID, HooksArmGapID, StatusLineOfferGapID, OracleRoutingMachineGapID, OracleRoutingRepoGapID, DrainRuleOfferGapID, ConventionsRetireGapID}
 
 // terminalOnlyGapIDs are the optional offers put only to a person at a
 // terminal, and their categories: off one, neither the category nor the offer
 // is asked, so a piped answer stream keeps the order it had before they
 // existed. The README question has no category to ask (resolveApproval leaves
 // it out everywhere: the question is the consent).
-var terminalOnlyGapIDs = []string{LegacyPinGapID, UnrecordedGapID, ReadmeOfferGapID, SessionsOfferGapID, ShellPathOfferGapID, HooksArmGapID, DrainRuleOfferGapID, ConventionsRetireGapID}
+var terminalOnlyGapIDs = []string{IgnoreLineGapID, LegacyPinGapID, UnrecordedGapID, ReadmeOfferGapID, SessionsOfferGapID, ShellPathOfferGapID, HooksArmGapID, DrainRuleOfferGapID, ConventionsRetireGapID}
 
 var terminalOnlyCategories = []GapCategory{DrainRule, ConventionsFile}
 
@@ -2705,7 +2751,9 @@ func resolveApproval(gaps []Gap, opts InstallOptions, flagChanges []string, p Pr
 	present := map[GapCategory]bool{}
 	lines := map[GapCategory][]string{}
 	for _, g := range gaps {
-		if g.Resolvable && !personOnlyGap(g.ID) {
+		// The local tier's line needs no approval (stepKeepLocalTier), so its
+		// gap arms no rewrite of abcd's block.
+		if g.Resolvable && !personOnlyGap(g.ID) && g.ID != LocalTierShownGapID {
 			present[g.Category] = true
 			lines[g.Category] = append(lines[g.Category], g.Title)
 		}

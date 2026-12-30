@@ -152,7 +152,9 @@ func TestHostHeldCommandsDeniedWhileAway(t *testing.T) {
 func TestHostHeldCommandsAttendedUnchanged(t *testing.T) {
 	for _, tc := range hostHeldCommands {
 		t.Run(tc.name, func(t *testing.T) {
-			root := awayCheckout(t)
+			// Some of these commit, which a main checkout refuses (itd-148).
+			root := laneOf(t, awayCheckout(t))
+			t.Chdir(root)
 			outcome, reason := heldHookOutcome(t, preToolUse(t, "Bash", tc.command, root))
 			if outcome != tc.attended {
 				t.Errorf("attended outcome = %s, want %s (%s)", outcome, tc.attended, reason)
@@ -353,7 +355,8 @@ func TestHostHeldPlainCommandsPassUnattended(t *testing.T) {
 			if outcome, reason := heldHookOutcome(t, f.shell("a1", command).payload(t)); outcome == "deny" {
 				t.Errorf("a sub-agent's plain command was denied:\n%s", reason)
 			}
-			root := awayCheckout(t)
+			root := laneOf(t, awayCheckout(t))
+			t.Chdir(root)
 			if outcome, reason := heldHookOutcome(t, preToolUse(t, "Bash", command, root)); outcome == "deny" {
 				t.Errorf("an attended plain command was denied:\n%s", reason)
 			}
