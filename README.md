@@ -1,6 +1,9 @@
 <div align="center">
 
-  <img src="docs/assets/img/logo.png" alt="abcd logo" width="150">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/img/logo-dark.png">
+    <img src="docs/assets/img/logo.png" alt="abcd logo" width="150">
+  </picture>
 
   <h1>Agent-Based Configuration for Development</h1>
 
