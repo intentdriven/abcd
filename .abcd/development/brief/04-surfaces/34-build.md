@@ -418,7 +418,13 @@ repository abcd manages has one, so a run is managed-only by construction. Each
 run directory is created one level at a time and proved real, the state file is
 replaced atomically inside an `os.Root`, and the reader decodes strictly,
 refusing an unknown field, a schema version it does not know, or a file stored
-under a run id it does not name. The state is schema version 36. Version 36
+under a run id it does not name. The state is schema version 37. Version 37
+let a reviewer's place be the connected model's (itd-2612241131523235): a
+validator's `connected`, its provider, model, status and reason, when its
+request was marked as out, the public key that request's reply is signed under,
+where the reply is kept and that file's digest, and where an answer that was no
+review is kept; a file of version 36 reads as a run that gave no place to a
+connected model, and one of version 36 or lower carrying it is refused. Version 36
 let a landing keep the merge-queue watch's mark of an `UNMERGEABLE` entry
 (iss-2612250957397912): a landing's `queue_stuck`; a file of version 35 reads
 as a run whose landings marked nothing, and one of version 35 or lower carrying
@@ -1015,6 +1021,58 @@ on the host, a reviewer routed to a runner keeps its runner, and with
 `oracle.review` unset or `host` the call is the host-driven step byte for
 byte. abcd never starts, installs or configures RepoPrompt
 ([`02-adapters.md`](../05-internals/02-adapters.md)).
+
+**The connected review** (itd-2612241131523235, spc-2612281014127771). One
+reviewer's place of one review role can go to a model the person connected,
+which abcd asks itself. The setting is `oracle.connected_review`, read from the
+person's own file alone
+([`03-configuration.md`](../05-internals/03-configuration.md)) by the plain step
+of a host-driven run. No provider is admitted for it, a Vertex block's
+included: the step says the setting is not yet in use, marks no place, and every
+review runs as it does with no setting.
+
+Where the setting is in use, the place it names is marked as the connected
+model's as that reviewer falls due, under the run's lock, and is handed to no
+agent, runner or route. A place the role does not run, or none named of two,
+refuses the step there. From the mark on, only abcd's own call fills the place:
+a return offered for it is refused, and a file standing at its path is set aside
+unread. The step sends at most one request in a call, after its own move, and
+also beside a wait for a landing or an opening and beside the refusal of a run
+with a lane handed back; a pause or a stop sends nothing. The request is the one
+assembly and screening the hand-run provider review runs
+([`38-land.md`](38-land.md)), with the role's definition, the lane's brief and
+reports, and files sent in part where the whole is over the limit; the diff is
+never cut. The reply is written to disk, signed, as it arrives and before the
+run's lock is asked for, so a busy lock or a stopped step loses nothing and a
+later step files it without asking again.
+
+The place stands at one of five statuses, and the step's result names it:
+
+| Status | Meaning | How it moves on |
+|---|---|---|
+| `waiting` | Nothing was sent, and the reason says what is in the way: a check that cannot run, a provider not configured or not listing the model, a key that cannot be read, a server not reached, a setting that does not say which of two places. | A later step sends once that is gone. |
+| `sent` | The request is out with no answer recorded. | A later step files a kept reply; with none after 35 minutes it is held. |
+| `held` | The request went out and brought back no usable review (a failed or cut answer, no verdict, another head, another or an unreported model), or the cause lies in the change: a file that cannot travel as text, a change too large even in parts, a model that counts as having written it. | No ordinary step sends it, and a changed setting does not move it. The person's discard of the lane ends it. |
+| `filed` | The verdict is recorded on the place's ordinary return, at its class. | The round goes on as any. |
+| `host` | A rule keeps the change from being sent, or the setting does not name the place. | The next step hands the place to the host's reviewer. |
+
+The rules that keep a change at home are a private key or part of one, scan
+settings that differ from the base commit's, a private name, embargoed text, a
+file named like one that holds a secret, a secret that cannot be masked or
+stands in a part not sent, and the repository's own setting keeping its reviews
+with the host (`oracle.review`, or the role's `roles.<role>.runner`, set to
+`host`), read in the running checkout and at the default branch's commit. Where
+one change gives several causes, the host comes first, then the hold, then the
+wait.
+
+The run record carries a line when the place comes to wait, is given back, is
+held or is filed, and when a file standing at its path is set aside, naming the
+provider and model. The line of a filing, and of the hold of an answer that was
+no review, also names the model reported, the tokens, the spans masked and
+where and the files sent in part; a filing's line, and every hold of a request
+that went out, says the reviewer saw only what it was sent. The filed return
+carries the same facts above the model's answer, and the verdict's route names
+`connected` with the model reported.
 
 **The lost connection** (iss-2610080620372731). The step verb reads the shared
 run's outage before every move ([`27-implement.md`](27-implement.md) states the

@@ -809,6 +809,41 @@ func claimIn(d *doc, obj map[string]json.RawMessage, at string, rest []string, t
 		"%s takes: %s", d.originFor(joinKey(at, unknown[0])), d.layer, list, scope, strings.Join(keys, ", "))
 }
 
+// Spelt refuses, in every layer, a member that names a segment of key in
+// another case, or with what stands below it as one dotted key: Lookup would
+// pass it over. It is Claim's judgement of a namespace's segments, for a key
+// whose siblings another reader owns, so no other key is refused.
+func (s *Stack) Spelt(key string) error {
+	segs, err := splitKey(key)
+	if err != nil {
+		return err
+	}
+	for _, d := range []*doc{&s.flag, &s.repo, &s.machine} {
+		obj, at := d.root, ""
+		for _, seg := range segs {
+			if obj == nil {
+				break
+			}
+			if err := refuseDotted(d, obj, at, seg); err != nil {
+				return err
+			}
+			raw, ok := obj[seg]
+			if !ok {
+				if err := refuseMiscased(d, obj, at, seg); err != nil {
+					return err
+				}
+				break
+			}
+			// A value that is no object holds nothing below it; Lookup refuses it.
+			obj, at = nil, joinKey(at, seg)
+			if err := json.Unmarshal(raw, &obj); err != nil {
+				obj = nil
+			}
+		}
+	}
+	return nil
+}
+
 // refuseMiscased refuses a member of obj that names the claimed segment seg in
 // another case ("Facilitator" for facilitator). Lookup reads the exact
 // spelling, so such a member would be ignored and the layer below it would

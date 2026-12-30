@@ -2,8 +2,11 @@ name: macos-suite
 
 # One shard of abcd's macOS suite, called by the two workflows that run it, so a
 # shard's steps have one definition: ci.yml's macos-suite matrix, nightly and on
-# demand, and release.yml's macos-suite-1 to -5 jobs, on every release cut before
-# anything is tagged (dcn-2611042202509334). It starts only when called. Each input
+# demand, and release.yml's macos-suite-1 to -5 jobs, on a release cut before
+# anything is tagged, unless a passed run of the same commit stands in
+# (dcn-2612282203107814). cmd/ci-macos-standin reads this job's name and the names
+# of its test steps to tell whether a cancelled shard's tests had begun, so a step
+# that runs tests is named "Test ...". It starts only when called. Each input
 # is required, so a caller states which shard of how many, which commit, and whether
 # the Go cache may be used; a with: block that does not match these inputs fails the
 # calling run before any job starts, and TestMacOSSuiteCallersPassItsDeclaredInputs

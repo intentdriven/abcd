@@ -237,6 +237,19 @@ func TestRunnerRetryReRunsOnlyShardsThatNeverGotARunner(t *testing.T) {
 		}, rerun: true, say: []string{ciShardName(macOSShardCount)}},
 		{name: "a release whose shards never got a runner is re-run", world: releaseWorld, rerun: true,
 			say: []string{releaseShardName(2), releaseShardName(3), releaseGateName}},
+		{name: "a release whose gate passed beside a lost shard is not re-run", world: func() rrWorld {
+			w := releaseWorld()
+			w.job(releaseGateName).conclusion = "success"
+			for _, job := range []string{"tag", "release", "site"} {
+				w.job(autoReleaseCallerJob + " / " + job).conclusion = "success"
+			}
+			return w
+		}, say: []string{releaseGateName, "passed, so nothing waits on a shard it lost"}},
+		{name: "a gate that passed on an earlier attempt holds nothing now", world: func() rrWorld {
+			w := onAttempt(releaseWorld(), 2)
+			w.jobs = append(w.jobs, rrJob{name: releaseGateName, conclusion: "success", attempt: 1})
+			return w
+		}, rerun: true, say: []string{releaseShardName(2)}},
 		{name: "the second attempt is re-run, reading only its own jobs", world: func() rrWorld {
 			w := onAttempt(releaseWorld(), 2)
 			w.jobs = append(w.jobs, rrJob{name: autoReleaseCallerJob + " / verify", conclusion: "failure", attempt: 1})
