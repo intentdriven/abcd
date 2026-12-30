@@ -1,0 +1,251 @@
+package runner
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
+)
+
+// codex_review.go is one review asked of Codex by hand
+// (itd-2612090324132384, step 1b): the launch every check passed, the request on
+// its input, its answer read from abcd's own file, and the ledger entry that
+// stands from before Codex starts. What is sent, and what the answer is worth,
+// are the caller's (internal/core/landreview); a lane's review is not sent yet
+// (Run).
+
+// What a Codex review's ledger entry states of every launch.
+const (
+	codexApprovalPolicy = "never"
+	codexSent           = "the instructions and the change as cleared, not the repository; " +
+		"the model asked for and the token counts; the sign-in on refresh"
+)
+
+// CodexLaunch is what the ledger entry of a Codex review says of it
+// (itd-2612090324132384): what held Codex, what reached OpenAI and what
+// admitted the repository.
+type CodexLaunch struct {
+	Version        string `json:"version"`
+	ApprovalPolicy string `json:"approval_policy"`
+	// GuardSawCommands is false: abcd's guard does not see the commands Codex
+	// runs, and Codex's own sandbox under abcd's config.toml holds them.
+	GuardSawCommands bool `json:"guard_saw_commands"`
+	// Sent is what reached OpenAI, and Hosts every host the version's probe
+	// log lists.
+	Sent  string   `json:"sent"`
+	Hosts []string `json:"hosts"`
+	// Admitted is which of the person's settings or a forge admitted the
+	// repository, and AdmittedAt when.
+	Admitted   string    `json:"admitted"`
+	AdmittedAt time.Time `json:"admitted_at"`
+	Declined   bool      `json:"declined,omitempty"`
+}
+
+// CodexReview is one review asked of Codex.
+type CodexReview struct {
+	// Role is one of codexRoles.
+	Role string
+	// Dir is the checkout whose change is reviewed, Checkout its main checkout
+	// where Dir is a worktree of it, else "".
+	Dir, Checkout string
+	// Prompt is the whole request: the instructions and the material, cleared.
+	Prompt string
+	// Timeout bounds the wait for the profile's slot and the run where the
+	// person set no roles.<role>.timeout.
+	Timeout time.Duration
+	// Admit admits the repository against the person's list as it was read
+	// under the profile's slot, and says what admitted it.
+	Admit func(repositories []string) (string, error)
+	// Still refuses a change that is no longer the one Prompt was made from.
+	Still func() error
+	// Judge says what the answer is worth: nil for a review, and declined for
+	// one Codex would not make. It runs once, before the entry is completed.
+	Judge func(CodexReply) (declined bool, err error)
+}
+
+// CodexReply is what a launch came to.
+type CodexReply struct {
+	// Sent says codex was started on the request, so it may have left this
+	// computer. Where it is false nothing was.
+	Sent bool
+	// Text is what codex wrote as its final message, "" where it wrote none.
+	Text []byte
+	// Broke says why the run is no run that answered, "" for one that is: no
+	// completed turn, a failed turn or an empty message.
+	Broke string
+	// Model is the model asked for; codex reports none.
+	Model   string
+	Version string
+	Hosts   []string
+	Usage   *oracle.Usage
+	// Admitted is what Admit said, and AdmittedAt when.
+	Admitted   string
+	AdmittedAt time.Time
+}
+
+// NewCodexReviewer is the Codex reviewer on this computer.
+func NewCodexReviewer(c *Config) *CodexCLI { return newCodexCLI(c) }
+
+// Settings are runner.codex's profile and model as they were read, or why
+// nothing can start, naming the unset key and the person's file.
+func (x *CodexCLI) Settings() (profile, model string, err error) { return x.settings(x.config) }
+
+// Review asks Codex for one review: every check of a launch, the admission of
+// the repository, then one start and no other, whatever it answers. An error
+// with Reply.Sent false is a refusal made before anything was sent, and one of
+// Admit's or Still's is returned as it was given. With Reply.Sent true, the
+// error is Judge's.
+func (x *CodexCLI) Review(ctx context.Context, rv CodexReview) (CodexReply, error) {
+	var reply CodexReply
+	if !codexTakes(Codex, rv.Role) {
+		return reply, fail(Codex, ReasonAbsent, "%s", codexRoleRefusal())
+	}
+	timeout := rv.Timeout
+	if d, set := x.config.timeouts[rv.Role]; set {
+		timeout = d
+	}
+	if timeout <= 0 {
+		timeout = DefaultTimeout
+	}
+	req := Request{Role: rv.Role, Dir: rv.Dir, Checkout: rv.Checkout, Timeout: timeout}
+	var outcome error
+	err := x.ready(ctx, req, func(r codexReady) error {
+		admitted, err := rv.Admit(r.repositories)
+		if err != nil {
+			outcome = err
+			return nil
+		}
+		if err := rv.Still(); err != nil {
+			outcome = err
+			return nil
+		}
+		reply.Model, reply.Version, reply.Hosts = r.model, r.version, r.hosts
+		reply.Admitted, reply.AdmittedAt = admitted, time.Now().UTC().Truncate(time.Second)
+		outcome = x.launchReview(ctx, rv, r, timeout, &reply)
+		return nil
+	})
+	if err != nil {
+		return reply, err
+	}
+	return reply, outcome
+}
+
+// launchReview records the launch, starts codex once and hands the reply to
+// Judge. An error with reply.Sent false means the launch could not be recorded,
+// so nothing was started.
+func (x *CodexCLI) launchReview(ctx context.Context, rv CodexReview, r codexReady, timeout time.Duration, reply *CodexReply) error {
+	repo := rv.Checkout
+	if repo == "" {
+		repo = rv.Dir
+	}
+	route := codexVendor + "/" + r.model
+	sum := sha256.Sum256([]byte(rv.Prompt))
+	start := LaunchStart{Role: rv.Role, Runner: Codex, ModelAsked: route, Repo: repo,
+		Fallback: "codex-review-" + hex.EncodeToString(sum[:8]),
+		Codex: &CodexLaunch{Version: r.version, ApprovalPolicy: codexApprovalPolicy, Sent: codexSent, Hosts: r.hosts,
+			Admitted: reply.Admitted, AdmittedAt: reply.AdmittedAt}}
+	end, err := RecordLaunch(ctx, x.config.Ledger(), start, func(ctx context.Context) LaunchEnd {
+		reply.Sent = true
+		res, runErr := startCodex(ctx, x.launch, r.bin, codexArgs(r.dirs.work, r.dirs.answer, r.model), r.env, r.dirs.work,
+			strings.NewReader(rv.Prompt), timeout)
+		launchExited(ctx)
+		events := readCodexEvents(res.stdout)
+		reply.Text, reply.Usage = readCodexAnswer(r.dirs.answer), events.usage
+		reply.Broke = codexBroke(events, runErr, r.profile, reply.Text)
+		end := LaunchEnd{Answer: Answer{Text: string(reply.Text), Sides: Sides{ModelAsked: route, Usage: events.usage,
+			HarnessVersion: r.version}}}
+		declined, jerr := rv.Judge(*reply)
+		end.Declined = declined
+		if jerr != nil {
+			end.Err = failAt(jerr, Codex, ReasonFailed, "%s", jerr.Error())
+		}
+		return end
+	})
+	if err != nil {
+		return fail(Codex, ReasonAbsent, "%s", err.Error())
+	}
+	var fl *Failure
+	if errors.As(end.Err, &fl) && fl.cause != nil {
+		return fl.cause
+	}
+	return end.Err
+}
+
+// maxCodexAnswer bounds how much of codex's final message is read: more than a
+// return may hold, so a longer one is seen to be longer.
+const maxCodexAnswer = 4 << 20
+
+// readCodexAnswer is the final message codex wrote to abcd's file, cleaned of
+// control runes, or nothing where it wrote no file of its own.
+func readCodexAnswer(path string) []byte {
+	if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() {
+		return nil
+	}
+	f, err := os.Open(path) // #nosec G304 -- abcd's own file in the launch's folder
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f, maxCodexAnswer))
+	if err != nil {
+		return nil
+	}
+	return []byte(strings.TrimSpace(termsafe.SanitizeBlock(string(data))))
+}
+
+var (
+	codexAllowanceSpent = regexp.MustCompile(`(?i)usage limit|rate limit|quota|too many requests|\b429\b`)
+	codexSignInFailed   = regexp.MustCompile(`(?i)\b401\b|unauthori[sz]ed|\blog ?in\b|\bsign(ed)? ?in\b|authentication`)
+)
+
+// codexSaid bounds how much of codex's own error message a refusal repeats.
+const codexSaid = 400
+
+// codexBroke is why a run is no run that answered, or "". A used-up allowance
+// is named with what codex printed, the reset time among it where codex prints
+// one, and a failed sign-in with the profile and the one sign-in command.
+// Nothing is sent by another route either way.
+func codexBroke(ev codexEvents, runErr error, profile string, answer []byte) string {
+	if runErr == nil && ev.failed == "" {
+		switch {
+		case ev.completed == 0:
+			return "codex finished no turn"
+		case len(answer) == 0:
+			return "codex answered with nothing"
+		}
+		return ""
+	}
+	said := ev.failed
+	if said == "" && len(ev.errors) > 0 {
+		said = ev.errors[len(ev.errors)-1]
+	}
+	said = termsafe.Sanitize(fsutil.RedactHome(gitutil.ScrubURLCredentials(said)))
+	if len(said) > codexSaid {
+		said = strings.ToValidUTF8(said[:codexSaid], "") + "..."
+	}
+	switch {
+	case codexAllowanceSpent.MatchString(said):
+		return fmt.Sprintf("the plan's allowance on the codex profile %s is used up; codex said: %s", profile, said)
+	case codexSignInFailed.MatchString(said):
+		return fmt.Sprintf("codex says its sign-in on the codex profile %s failed (%s); sign in once, in your own terminal, with `%s`",
+			profile, said, codexSignIn(profile))
+	case said != "":
+		return "codex's turn failed: " + said
+	}
+	var fl *Failure
+	if errors.As(runErr, &fl) {
+		return fl.Detail
+	}
+	return "codex did not run to an end"
+}

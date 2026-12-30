@@ -20,8 +20,9 @@ import (
 
 // codex.go is the Codex reviewer's adapter (itd-2612090324132384): every check
 // a launch passes, made under the profile's one slot on one reading of the
-// person's settings. It sends no review yet: once every check passes it says so
-// and the role falls back.
+// person's settings. A review asked by hand is sent (codex_review.go); a
+// lane's is not yet, and once every check passes it says so and the role falls
+// back.
 
 // codexComputer is what a launch learns of the computer it is on; a test
 // stands another in.
@@ -84,8 +85,11 @@ func (x *CodexCLI) Run(ctx context.Context, req Request) (ans Answer, raw []byte
 // codexReady is a launch every check passed.
 type codexReady struct {
 	bin, version, model, profile string
-	dirs                         codexDirs
-	env                          []string
+	// hosts are those the version's probe log lists, and repositories the
+	// addresses the person names, on the reading that governs the launch.
+	hosts, repositories []string
+	dirs                codexDirs
+	env                 []string
 }
 
 // codexRefusal is a check's error as the runner's failure.
@@ -264,7 +268,12 @@ func (x *CodexCLI) ready(ctx context.Context, req Request, then func(codexReady)
 		if err := checkCodexProfile(home, profile, version, log.ProfileEntries); err != nil {
 			return err
 		}
-		return then(codexReady{bin: bin, version: version, model: model, profile: profile, dirs: dirs, env: env})
+		var repositories []string
+		if set := now.runners[Codex].codex; set != nil {
+			repositories = set.repositories
+		}
+		return then(codexReady{bin: bin, version: version, model: model, profile: profile, dirs: dirs, env: env,
+			hosts: log.Hosts, repositories: repositories})
 	})
 	if err != nil {
 		return codexRefusal(err)

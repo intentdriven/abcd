@@ -1,0 +1,56 @@
+package runner
+
+import (
+	"encoding/json"
+	"io/fs"
+	"testing"
+	"testing/fstest"
+)
+
+// codex_standin.go stands a computer in for a test of the Codex reviewer, in
+// this package or another: no test reads the real computer's managed settings
+// and no probe log is compiled in until a person has run the probe. Nothing
+// here runs outside a test binary.
+
+// standInEntries are the profile entries the stand-in's probe log lists.
+var standInEntries = []CodexProfileEntry{
+	{Path: "auth.json", Type: entryFile}, {Path: "installation_id", Type: entryFile},
+	{Path: "models_cache.json", Type: entryFile}, {Path: "tmp/arg0", Type: entryDir},
+}
+
+// standInProbeLog is a probe log for version, every item passed on the
+// config.toml abcd writes.
+func standInProbeLog(version string) CodexProbeLog {
+	log := CodexProbeLog{SchemaVersion: 1, Version: version, Platform: "darwin",
+		BaselineSHA256: codexBaselineSum(), ProfileEntries: standInEntries, Hosts: []string{"chatgpt.com"}}
+	for i := 1; i <= codexProbeItems; i++ {
+		log.Items = append(log.Items, CodexProbeItem{Item: i, Outcome: OutcomePassed})
+	}
+	return log
+}
+
+// StandInCodex is the Codex reviewer on a stand-in computer: a Mac with no CI
+// mark, no managed settings (none is a folder that does not exist), the parent
+// environment environ, and a probe log that admits admitted, or none where it
+// is "". The program started is still the one PATH finds. It panics outside a
+// test binary.
+func StandInCodex(c *Config, admitted, none string, environ []string) *CodexCLI {
+	if !testing.Testing() {
+		panic("runner: the stand-in codex computer is for tests only")
+	}
+	logs := fstest.MapFS{}
+	if admitted != "" {
+		data, err := json.Marshal(standInProbeLog(admitted))
+		if err != nil {
+			panic(err)
+		}
+		logs[codexProbeDir+"/"+admitted+".json"] = &fstest.MapFile{Data: data}
+	}
+	return &CodexCLI{config: c, launch: codexLauncher(), computer: codexComputer{
+		goos:    "darwin",
+		getenv:  func(string) string { return "" },
+		environ: func() []string { return environ },
+		managed: codexManaged{etc: none + "/etc", preferences: none + "/preferences", person: "someone"},
+		logs:    fs.FS(logs),
+	}}
+}

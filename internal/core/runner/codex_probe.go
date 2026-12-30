@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/layered"
+	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
@@ -198,6 +200,12 @@ type codexEvents struct {
 	calls []codexCall
 	// errors are the messages of codex's error events.
 	errors []string
+	// completed counts the turns that ran to their end, failed is why one did
+	// not, "" where none failed, and usage is the last completed turn's token
+	// counts, nil where codex reported none.
+	completed int
+	failed    string
+	usage     *oracle.Usage
 }
 
 // codexCall is a shell call's own event: the command it carries, "" where it
@@ -258,6 +266,12 @@ func readCodexEvents(stdout []byte) codexEvents {
 				Status   string `json:"status"`
 				Tool     string `json:"tool"`
 			} `json:"item"`
+			Usage *struct {
+				Input     int `json:"input_tokens"`
+				Cached    int `json:"cached_input_tokens"`
+				Output    int `json:"output_tokens"`
+				Reasoning int `json:"reasoning_output_tokens"`
+			} `json:"usage"`
 		}
 		if json.Unmarshal([]byte(line), &e) != nil {
 			continue
@@ -265,10 +279,17 @@ func readCodexEvents(stdout []byte) codexEvents {
 		switch {
 		case e.Type == "turn.started":
 			ev.turns++
+		case e.Type == "turn.completed":
+			ev.completed++
+			if u := e.Usage; u != nil {
+				ev.usage = &oracle.Usage{PromptTokens: u.Input, CacheReadTokens: u.Cached,
+					CompletionTokens: u.Output, ReasoningTokens: u.Reasoning}
+			}
 		case e.Type == "error":
 			ev.errors = append(ev.errors, e.Message)
 		case e.Type == "turn.failed":
 			ev.errors = append(ev.errors, e.Error.Message)
+			ev.failed = cmp.Or(e.Error.Message, "codex gave no reason")
 		case e.Type == "item.completed" && e.Item.Type == "tool_call" && slices.Contains(codexShellTools, e.Item.Tool):
 			ev.calls = append(ev.calls, codexCall{command: unwrapShell(e.Item.Command), after: len(ev.commands)})
 		case e.Type == "item.completed" && e.Item.Type == "agent_message":

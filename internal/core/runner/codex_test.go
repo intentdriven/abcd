@@ -16,29 +16,20 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/guard"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/runner/codextest"
 )
 
 const (
 	codexMachine = `{"roles":{"ruthless-reviewer":{"runner":"codex"}},` +
 		`"runner":{"codex":{"profile":"reviewer","model":"openai/gpt-5.1-codex"}}}`
-	codexTestVersion = "0.180.0"
+	codexTestVersion = codextest.Version
 )
 
 // codexLeftovers are the entries the test's probe log lists.
-var codexLeftovers = []CodexProfileEntry{
-	{Path: "auth.json", Type: entryFile}, {Path: "installation_id", Type: entryFile},
-	{Path: "models_cache.json", Type: entryFile}, {Path: "tmp/arg0", Type: entryDir},
-}
+var codexLeftovers = standInEntries
 
 // probeLogFor is a probe log for the test's version, every item passed.
-func probeLogFor() CodexProbeLog {
-	log := CodexProbeLog{SchemaVersion: 1, Version: codexTestVersion, Platform: "darwin",
-		BaselineSHA256: codexBaselineSum(), ProfileEntries: codexLeftovers, Hosts: []string{"chatgpt.com"}}
-	for i := 1; i <= codexProbeItems; i++ {
-		log.Items = append(log.Items, CodexProbeItem{Item: i, Outcome: OutcomePassed})
-	}
-	return log
-}
+func probeLogFor() CodexProbeLog { return standInProbeLog(codexTestVersion) }
 
 func logsOf(t *testing.T, log CodexProbeLog) fstest.MapFS {
 	t.Helper()
@@ -71,27 +62,10 @@ func signedInProfile(t *testing.T, home string) string {
 	return dir
 }
 
-// fakeCodex is a stand-in codex that records each call it is started with,
-// and the folder it records into.
-func fakeCodex(t *testing.T) (bin, record string) {
-	t.Helper()
-	bin, record = filepath.Join(t.TempDir(), "codex"), t.TempDir()
-	script := "#!/bin/sh\n" +
-		"printf '%s\\n' \"$*\" >> '" + record + "/calls'\n" +
-		"if [ \"$1\" = --version ]; then /usr/bin/env > '" + record + "/env-version'; echo 'codex-cli " + codexTestVersion + "'; exit 0; fi\n" +
-		"printf '%s\\n' \"$@\" > '" + record + "/argv'\n" +
-		"/usr/bin/env > '" + record + "/env'\n" +
-		"/bin/cat > '" + record + "/stdin'\n"
-	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return bin, record
-}
+// fakeCodex is the stand-in codex (codextest) and the folder it records into.
+func fakeCodex(t *testing.T) (bin, record string) { return codextest.Fake(t) }
 
-func calls(record string) []string {
-	data, _ := os.ReadFile(filepath.Join(record, "calls"))
-	return strings.FieldsFunc(string(data), func(r rune) bool { return r == '\n' })
-}
+func calls(record string) []string { return codextest.Calls(record) }
 
 // codexRig is a codex adapter on a stand-in computer.
 type codexRig struct {

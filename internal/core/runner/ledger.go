@@ -106,6 +106,9 @@ type LaunchStart struct {
 	// Key is the configured name of the key abcd handed this launch, never
 	// its value; "" when it handed none.
 	Key string
+	// Codex is what a Codex review's launch states from before it starts, nil
+	// for any other launch.
+	Codex *CodexLaunch
 }
 
 // LaunchEnd is what a launch returned.
@@ -120,6 +123,8 @@ type LaunchEnd struct {
 	// KeyWithheld says the key the launch started under was never handed over:
 	// it was refused first, and its entry names none.
 	KeyWithheld bool
+	// Declined says a Codex reviewer was asked and would not make the review.
+	Declined bool
 }
 
 // LedgerEntry is one launch: one line of one file.
@@ -157,6 +162,8 @@ type LedgerEntry struct {
 	// zero while PID is the launcher's.
 	PID          int   `json:"pid,omitempty"`
 	PIDStartUnix int64 `json:"pid_start_unix,omitempty"`
+	// Codex is what a Codex review's launch states, absent for any other.
+	Codex *CodexLaunch `json:"codex,omitempty"`
 }
 
 // Retention is how long the store keeps entries: the next writer prunes the
@@ -313,7 +320,7 @@ func (l *Ledger) begin(s LaunchStart) (*launchHandle, error) {
 		Schema: LedgerSchema, ID: id, Orchestrator: l.orchestrator(s), Repo: s.Repo,
 		Run: cleanHarness(s.Work.Run), Lane: cleanHarness(s.Work.Lane), Await: cleanHarness(s.Work.Await),
 		Role: s.Role, Runner: s.Runner, ModelAsked: s.ModelAsked, Route: route, Key: key,
-		Outcome: OutcomeRunning, StartedAt: l.now(), PID: os.Getpid(),
+		Outcome: OutcomeRunning, StartedAt: l.now(), PID: os.Getpid(), Codex: s.Codex,
 	}}
 	if err := h.write(); err != nil {
 		return nil, err
@@ -485,6 +492,11 @@ func (h *launchHandle) end(end LaunchEnd) {
 		} else {
 			e.RouteWhy = "abcd handed this launch no key and its stream shows no rate-limit window"
 		}
+	}
+	if end.Declined && e.Codex != nil {
+		declined := *e.Codex
+		declined.Declined = true
+		e.Codex = &declined
 	}
 	e.Outcome = OutcomeFinished
 	if end.Err != nil {
