@@ -43,6 +43,11 @@ func newMainCheckout(t *testing.T) mainCheckoutFixture {
 		}
 	}
 	git(base, "init", "-q", "-b", "main", f.main)
+	// gittest.Env pins no identity, and a CI runner has none to lend: the
+	// repository carries its own, for every commit and stash made in it or in
+	// its worktree.
+	git(f.main, "config", "user.name", "abcd test")
+	git(f.main, "config", "user.email", "test@example.invalid")
 	write(".gitignore", ".abcd/.work.local/\nbuild/\n*.log\n")
 	write(".abcd/config.json", "{}\n")
 	write("README.md", "one\n")
