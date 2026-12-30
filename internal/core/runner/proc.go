@@ -99,6 +99,11 @@ type launcher struct {
 	// stdoutTap, when set, is handed stdout as it is read, beside the bounded
 	// buffer; it must never fail or wait (activityTap).
 	stdoutTap io.Writer
+	// gateBin is abcd's own admitted binary, set for a launch whose waiters
+	// cannot judge the load gate themselves: the launch is named a gate
+	// directory and it is served while the launch runs (gatedir.go). ""
+	// serves none.
+	gateBin string
 }
 
 // defaultLauncher is a harness's launcher: its clock stops while the role
@@ -210,6 +215,17 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 		env = l.carry(env)
 	}
 	cmd.Env = sealedEnv(env, seal)
+	var gate *GateServer
+	if l.gateBin != "" {
+		g, err := NewGateServer(l.gateBin, dir, lastEnv(cmd.Env, StageWritesEnv))
+		if err != nil {
+			return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s was not started, since its gate directory could not be made", filepath.Base(bin))
+		}
+		// Closed on every way out; a run that ends says when the directory
+		// stayed.
+		defer func() { _ = g.Close() }()
+		gate, cmd.Env = g, sealedEnv(cmd.Env, []string{GateDirEnv + "=" + g.Dir()})
+	}
 	cmd.Stdin = nil
 	var out, errb bytes.Buffer
 	ow := &bounded{w: &out, remaining: l.maxStdout}
@@ -259,6 +275,9 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 	// drive stops it too (procgroup.SignalLed, iss-2612080850202953).
 	forget := group.track()
 	launchStarted(ctx, cmd.Process.Pid, forked)
+	if gate != nil {
+		gate.Serve(cmd.Process.Pid, forked)
+	}
 	// The clock stands still while the harness's tree waits at the load gate
 	// (gatewait.go): each look that finds a waiter queued moves the deadline
 	// by the time since the last look, up to gateCredit.
@@ -295,7 +314,7 @@ wait:
 		case at := <-looks:
 			d := at.Sub(lastLook)
 			lastLook = at
-			if left := gateCredit(timeout) - waited; left > 0 && l.gateWaiting(cmd.Process.Pid) {
+			if left := gateCredit(timeout) - waited; left > 0 && (l.gateWaiting(cmd.Process.Pid) || gate.Queued()) {
 				d = min(d, left)
 				waited += d
 				deadline = deadline.Add(d)
@@ -327,6 +346,9 @@ wait:
 		grace = pipeGrace
 	}
 	held := awaitEOF(read, grace, outR, errR)
+	if err := gate.Close(); err != nil {
+		fmt.Fprintf(ew, "abcd: %v\n", err)
+	}
 	res := procResult{stdout: out.Bytes(), stderr: errb.Bytes(), exit: -1,
 		silent: time.Since(latest(forked, ow.last, ew.last)), outputHeld: held}
 	if held {
