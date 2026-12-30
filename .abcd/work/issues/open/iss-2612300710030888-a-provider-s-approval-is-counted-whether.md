@@ -9,7 +9,7 @@ found_during: "repairs to abcd land review codex after its first reading"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/landreview/landreview.go"
-remedy: "Apply the same measure in the shared check that the Codex route applies: a SHIP counts only where the answer, outside its verdict and outside lines that repeat the request, names a file the change touches"
+remedy: "Apply the Codex route's rule (dcn-2612300709597724) in the shared check: ask for a section headed `### Files read` before the verdict, and count a SHIP only where a line of it names a file that was sent, by its exact path, with at least three words of its own beside it"
 ---
 
-A provider's approval is counted whether or not it says anything of the change: abcd land review judges a connected provider's SHIP by the verdict line alone, so an answer that names no file the change touches passes as a review
+A provider's approval is counted whether or not it says anything of the change: abcd land review judges a connected provider's SHIP by the verdict line alone, so an answer that speaks of no file it was sent passes as a review

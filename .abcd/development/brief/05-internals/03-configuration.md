@@ -928,6 +928,29 @@ every verb that reads a runner. The probe of a version needs none of them
   private admits nothing yet. It is a list of its own:
   `oracle.bundled_context_providers` and `oracle.bundles` say what a build's
   connected review sends a provider, and `land review` reads neither.
+- **What a hand run's answer is worth** (dcn-2612300709597724). The request
+  asks for a section headed `### Files read` before the verdict, with one line
+  for each file Codex was sent: the path as given, a colon, and what it checked
+  or found there, as in
+  `path/as/given.go: what you checked or found there`. It also offers the line
+  `DECLINED <head>`.
+  1. A line counts where it names a file that was sent, by its exact path, and
+     says at least three words of its own beside it, not the request's example.
+     The section counts when at least one line does.
+  2. `DECLINED <head>`, on a line of its own, makes the answer a declined review,
+     whatever else it holds.
+  3. With a section that counts, the answer is judged by the same check as a
+     provider's. No wording in it changes that.
+  4. Without one, a SHIP never makes a return: the answer is kept as unusable,
+     counts for nothing and is not tried again. A FIX FIRST stays a return, since
+     it can only hold a landing back, unless the opening declines.
+  5. The opening is read only where no section counts, for a few plain
+     first-person refusals, and only to name the answer. One that reads as
+     declined is named so, and the message says where the text is kept; a SHIP
+     beside any other opening is unusable for want of the section.
+
+  The return's header says how many of the files sent the section speaks of
+  (`Files spoken of: 7 of 9`), so that a thin review is seen.
 - **A hand run's bounds.** The wait for the profile and the run are each
   bounded by the review's `roles.<role>.timeout`, or 45 minutes where the
   person set none.

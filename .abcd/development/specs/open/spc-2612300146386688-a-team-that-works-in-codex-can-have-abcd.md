@@ -71,26 +71,31 @@ apart from a broken run (no completed turn, a failed turn, an empty message) and
 from a review with findings.
 
 The request asks openly for a code review or a security review of the sender's
-own project and gives Codex a plain way to decline. Three rules say what an
-answer is worth (dcn-2612300709597724):
+own project. It asks for a section headed `### Files read` before the verdict,
+with one line for each file Codex was sent: the path as given, a colon, and what
+it checked or found there, as in
+`path/as/given.go: what you checked or found there`. It also offers the line
+`DECLINED <head>`. Fixed parts of the answer decide what it is worth
+(dcn-2612300709597724):
 
-1. **The decline line.** A review Codex will not make is answered with the one
-   line `DECLINED <head>` and no verdict. That line, on a line of its own, makes
-   the answer a declined review whatever verdict line stands beside it.
-2. **The reading of the answer.** So does an opening that says in the first
-   person that it cannot or will not make the review or the request as a whole,
-   also after a first paragraph that is only a title or an apology, and an answer
-   that gives neither SHIP nor FIX FIRST and names no file and line. A remark
-   about a part (files not sent, callers not seen, something that could not be
-   made to fail) is no refusal.
-3. **An approval needs evidence.** A SHIP counts only where the answer, outside
-   its verdict and outside lines that repeat the request, names at least one of
-   the files the change touches (the path, or its last part where that is no
-   common word). One that does not is kept as unusable as saying nothing of the
-   change, counts for nothing and is not tried again. A FIX FIRST needs no such
-   file.
+1. **A line that counts** names a file that was sent, by its exact path, and says
+   at least three words of its own beside it, not the request's example. The
+   section counts when at least one line does.
+2. **The decline line.** `DECLINED <head>`, on a line of its own, makes the
+   answer a declined review, whatever else it holds.
+3. **With a section that counts,** the answer is judged by the same check as a
+   provider's. No wording in it changes that.
+4. **Without one,** a SHIP never makes a return: the answer is kept as unusable,
+   counts for nothing and is not tried again. A FIX FIRST stays a return, since
+   it can only hold a landing back, unless the opening declines.
+5. **The opening** is read only where no section counts, for a few plain
+   first-person refusals, and only to name the answer. One that reads as declined
+   is named so, and the message says where the text is kept; a SHIP beside any
+   other opening is unusable for want of the section.
 
-Rule 3 is this route's own: a provider's approval is judged without it
+The return's header says how many of the files sent the section speaks of
+(`Files spoken of: 7 of 9`), so that a thin review is seen. These rules are this
+route's own: a provider's approval is judged by its verdict alone
 (iss-2612300710030888).
 
 **What counts.** `abcd land --record-review` gets no rule of its own for a
