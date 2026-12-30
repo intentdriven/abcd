@@ -838,7 +838,7 @@ After a yes, the report says which lines are gone and which files now show in
 status` before your next `git add`.
 
 `.abcd/.work.local/`, abcd's private working folder, is to stay on your
-machine. Where git would not ignore it, `abcd ahoy install` adds that one line
+machine. Where git would not ignore it, setup adds that one line
 to `.gitignore` where git obeys it, moving and changing nothing else, without
 asking, and says so. Where git still lists the folder with the line there, the
 report names the files under what needs you: read `git status` before your
