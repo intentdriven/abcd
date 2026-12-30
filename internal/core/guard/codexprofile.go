@@ -1,7 +1,9 @@
 package guard
 
 import (
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -53,104 +55,163 @@ func CodexProfileStoreRefusal() string { return codexProfileReason + " " + codex
 
 // codexProfileSignal refuses a line with a word that names a codex profile, or
 // the folder of them: an operand, a redirection or an assignment, in the line
-// or in a string it has a shell run. A word holding a blank is prose or a
-// pattern, never a path on its own, and is not read. After a change of
-// directory into abcd's home folder, a relative word into codex/ counts.
+// or in a string it has a shell run. Each word is read cleaned, and a relative
+// one also from the folder an earlier cd of the line leads to. What only
+// mentions the path is not refused: a word holding a blank is prose, never a
+// path on its own; a search's pattern is no operand it opens; and a
+// redirection is the tokenizer's, so none is read out of quoted text or a
+// here-document's body.
 func (r Registry) codexProfileSignal(command string, v verdicts) (payloadSignal, bool) {
-	folded := expandAssigned(fsutil.FoldPath(command, true))
+	folded := fsutil.FoldPath(command, true)
 	if !strings.Contains(folded, codexHomeDir) && !strings.ContainsAny(folded, "*?[$") {
 		return payloadSignal{}, false
 	}
-	var words []string
+	cwd := ""
 	for _, s := range v.segs {
-		words = append(words, s.tokens...)
-	}
-	// A redirection's target is no token of its command.
-	words = append(words, redirectTargets(folded)...)
-	entered := cdsInto(folded, codexHomeDir) || cdsHome(folded)
-	for _, w := range words {
-		w = fsutil.FoldPath(w, true)
-		if strings.ContainsAny(w, " \t\n") {
-			continue
+		words := openedWords(s.tokens)
+		for _, rd := range s.redirects {
+			// A here-document's delimiter and a here-string are no files.
+			if strings.Contains(rd.op, "<<") {
+				continue
+			}
+			target := rd.target.text
+			if !rd.target.ok {
+				target = strings.NewReplacer(`"`, "", `'`, "").Replace(rd.target.raw)
+			}
+			words = append(words, target)
 		}
-		if namesCodexProfile(w) || entered && relativeIntoCodex(w) {
-			return payloadSignal{
-				id:        codexProfileEntryID,
-				verdict:   VerdictBlock,
-				family:    "codex",
-				reason:    codexProfileReason,
-				successor: codexProfileSuccessor,
-			}, true
+		for _, w := range words {
+			if reachesCodexProfile(fsutil.FoldPath(w, true), cwd) {
+				return payloadSignal{
+					id:        codexProfileEntryID,
+					verdict:   VerdictBlock,
+					family:    "codex",
+					reason:    codexProfileReason,
+					successor: codexProfileSuccessor,
+				}, true
+			}
+		}
+		if to, ok := changesTo(s.tokens); ok {
+			cwd = joinedFolder(cwd, fsutil.FoldPath(to, true))
 		}
 	}
 	return payloadSignal{}, false
 }
 
-// namesCodexProfile reports whether a folded word spells abcd's home folder
-// followed by codex, and then nothing or profiles: by name, or by a glob that
-// can match them.
-func namesCodexProfile(word string) bool {
+// reachesCodexProfile reports whether a folded word, as written or read from
+// the folder cwd, is a codex profile or the folder of them.
+func reachesCodexProfile(word, cwd string) bool {
+	if strings.ContainsAny(word, " \t\n") {
+		return false
+	}
 	for _, part := range strings.FieldsFunc(word, func(r rune) bool { return r == '=' || r == ':' || r == '@' }) {
-		c := strings.Split(strings.TrimRight(part, "/"), "/")
-		for i := 0; i+1 < len(c); i++ {
-			if !spellsHomeComponent(c[i]) || !spellsFolder(c[i+1], codexHomeDir) {
-				continue
-			}
-			if i+2 == len(c) || spellsFolder(c[i+2], codexProfilesDir) {
-				return true
-			}
+		if namesCodexProfile(part) {
+			return true
 		}
-	}
-	return false
-}
-
-// spellsFolder reports whether a path component is name, or a glob that can be.
-func spellsFolder(c, name string) bool { return c == name || globCanBe(c, name) && globHasLiteral(c) }
-
-// relativeIntoCodex reports whether a relative word, read from abcd's home
-// folder or its codex folder, is a profile or the folder of them.
-func relativeIntoCodex(word string) bool {
-	c := strings.Split(strings.TrimRight(strings.TrimPrefix(word, "./"), "/"), "/")
-	if c[0] == codexHomeDir {
-		return len(c) == 1 || spellsFolder(c[1], codexProfilesDir)
-	}
-	return c[0] == codexProfilesDir
-}
-
-// cdsHome reports whether a line changes directory into abcd's home folder
-// itself.
-func cdsHome(folded string) bool {
-	words := lineWords(lineText(folded))
-	for i := 0; i+1 < len(words); i++ {
-		if words[i] != "cd" && words[i] != "pushd" {
-			continue
-		}
-		c := strings.Split(strings.TrimRight(words[i+1], "/"), "/")
-		if spellsHomeComponent(c[len(c)-1]) {
+		if cwd != "" && !strings.HasPrefix(part, "-") && namesCodexProfile(joinedFolder(cwd, part)) {
 			return true
 		}
 	}
 	return false
 }
 
-// redirectTargets is each word a line redirects to or from, quotes off. It
-// splits at blanks, since lineWords drops the operator itself.
-func redirectTargets(folded string) []string {
-	var out []string
-	words := strings.Fields(lineText(folded))
-	for i, w := range words {
-		at := strings.LastIndexAny(w, "<>")
-		if at < 0 {
+// joinedFolder is the path to, read from cwd where it is relative, cleaned.
+func joinedFolder(cwd, to string) string {
+	if cwd != "" && !strings.HasPrefix(to, "/") && !strings.HasPrefix(to, "~") && !strings.HasPrefix(to, "$") {
+		to = cwd + "/" + to
+	}
+	return path.Clean(to)
+}
+
+// namesCodexProfile reports whether a path spells abcd's home folder followed
+// by codex and profiles, each by name or by a glob that can spell it, or ends
+// at a codex folder it spells.
+func namesCodexProfile(p string) bool {
+	c := strings.Split(path.Clean(p), "/")
+	for i := 0; i+1 < len(c); i++ {
+		if !spellsHomeComponent(c[i]) || c[i+1] != codexHomeDir && !globCanBe(c[i+1], codexHomeDir) {
 			continue
 		}
-		target := w[at+1:]
-		if target == "" && i+1 < len(words) {
-			target = words[i+1]
+		if i+2 == len(c) {
+			// A bare star here lists abcd's home, not a profile.
+			if c[i+1] == codexHomeDir || globHasLiteral(c[i+1]) {
+				return true
+			}
+			continue
 		}
-		if end := strings.IndexAny(target, ";|&()"); end >= 0 {
-			target = target[:end]
+		if c[i+2] == codexProfilesDir || globCanBe(c[i+2], codexProfilesDir) {
+			return true
 		}
-		out = append(out, target)
+	}
+	return false
+}
+
+// changesTo is the folder a cd or pushd of these words names.
+func changesTo(tokens []string) (string, bool) {
+	name, args := programOf(tokens)
+	if name != "cd" && name != "pushd" {
+		return "", false
+	}
+	for _, a := range args {
+		if !strings.HasPrefix(a, "-") {
+			return a, true
+		}
+	}
+	return "~", true
+}
+
+// programOf splits a command's words into its program's name, past leading
+// assignments, and what follows it.
+func programOf(tokens []string) (string, []string) {
+	for i, t := range tokens {
+		if name, _, ok := strings.Cut(t, "="); !ok || strings.ContainsRune(name, '/') {
+			return path.Base(t), tokens[i+1:]
+		}
+	}
+	return "", nil
+}
+
+// searchPrograms are the programs whose first operand is a pattern.
+var searchPrograms = []string{"grep", "egrep", "fgrep", "rg", "ag"}
+
+// openedWords are a command's words without the pattern a search matches:
+// every other word stands, since it may be opened, listed or written.
+func openedWords(tokens []string) []string {
+	name, args := programOf(tokens)
+	if name == "git" {
+		for len(args) > 1 && (args[0] == "-C" || args[0] == "-c") {
+			args = args[2:]
+		}
+		if len(args) == 0 || args[0] != "grep" {
+			return slices.Clone(tokens)
+		}
+		args = args[1:]
+	} else if !slices.Contains(searchPrograms, name) {
+		return slices.Clone(tokens)
+	}
+	out := slices.Clone(tokens[:len(tokens)-len(args)])
+	// A -e, or a -f naming a file of patterns, leaves no operand a pattern.
+	given := slices.ContainsFunc(args, func(a string) bool {
+		return a == "-f" || a == "--file" || strings.HasPrefix(a, "--regexp") || isPatternFlag(a)
+	})
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case isPatternFlag(a) || a == "--regexp":
+			i++
+		case strings.HasPrefix(a, "--regexp="):
+		case a == "-A" || a == "-B" || a == "-C" || a == "-m":
+			i++
+		case !strings.HasPrefix(a, "-") && !given:
+			given = true
+		default:
+			out = append(out, a)
+		}
 	}
 	return out
+}
+
+// isPatternFlag reports whether a short flag, alone or ending a cluster, takes
+// the next word as a pattern.
+func isPatternFlag(a string) bool {
+	return len(a) > 1 && a[0] == '-' && a[1] != '-' && a[len(a)-1] == 'e'
 }

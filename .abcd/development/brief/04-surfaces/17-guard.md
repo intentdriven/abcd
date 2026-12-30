@@ -426,6 +426,10 @@ limit by what it holds. A shell line that names a Codex profile under
 is refused as `codex-profile-reach`, and so is a host file tool's write into
 one: a profile holds the person's sign-in and the settings abcd starts Codex
 with ([`02-adapters.md`](../05-internals/02-adapters.md#reviewer-routes--the-command-line-runner-and-repoprompt-over-mcp)).
+Each word is read cleaned, a relative one also from the folder an earlier `cd`
+of the line leads to, and a glob that can spell a profile's folder counts. A
+line that only mentions the path runs: a commit message, a search's pattern, a
+here-document's body.
 Starting a model comparison is refused through the binary as
 `abcd-experiment-start`, whatever follows the verb but its report
 ([`45-experiment.md`](45-experiment.md)). A help flag is refused with it, since a
