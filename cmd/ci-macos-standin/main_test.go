@@ -577,6 +577,61 @@ func TestTheGateOverEveryCase(t *testing.T) {
 	}
 }
 
+// The history of scheduled ci run 52496067570, carried into a release's own run:
+// each row is one attempt's listing of shards 1 to 5, the passes of an earlier
+// attempt listed again. Shard 1 got no machine three times (cancelled after 15
+// minutes with no step) and passed at the fourth attempt, which ran it alone.
+var run52496067570 = [][shardCount]string{
+	{"nomachine", "nomachine", "pass", "nomachine", "nomachine"},
+	{"nomachine", "nomachine", "pass", "pass", "pass"},
+	{"nomachine", "pass", "pass", "pass", "pass"},
+	{"pass", "pass", "pass", "pass", "pass"},
+}
+
+// A shard lost to no machine, attempt after attempt, holds nothing once it can
+// be run: the passed shards count, only the lost one is named or stood in for,
+// and re-running the failed jobs is enough.
+func TestAShardLostThreeTimesLeavesThePassedShardsCounted(t *testing.T) {
+	after := func(attempts int) *world {
+		w := base()
+		for a, shards := range run52496067570[:attempts] {
+			for i, kind := range shards {
+				w.ownShard(i+1, kind, a+1)
+			}
+		}
+		return w
+	}
+	lostOne := results(map[int]string{1: "abandoned"})
+
+	t.Run("at attempt 3 with no run to stand in, the lost shard alone stops it", func(t *testing.T) {
+		w := after(3)
+		w.listed = []int64{ownID}
+		o := runCommand(t, w, args("gate", 3, lostOne...)...)
+		again := "gh run rerun " + strconv.FormatInt(ownID, 10) + " --failed"
+		if o.code != 1 || !strings.Contains(o.out, "shard 1 of 5 concluded 'abandoned'") || !strings.Contains(o.out, again) {
+			t.Fatalf("exit %d; want shard 1 refused and %q:\n%s", o.code, again, o.out)
+		}
+		for n := 2; n <= 5; n++ {
+			if strings.Contains(o.out, fmt.Sprintf("shard %d of 5", n)) {
+				t.Errorf("passed shard %d is named as stopping the release:\n%s", n, o.out)
+			}
+		}
+	})
+	t.Run("at attempt 3 a run of the commit stands in for the lost shard alone", func(t *testing.T) {
+		o := runCommand(t, after(3), args("gate", 3, lostOne...)...)
+		if o.code != 0 || !strings.Contains(o.out, "stood in for shard(s) 1 of 5") {
+			t.Fatalf("exit %d; want a pass standing in for shard 1:\n%s", o.code, o.out)
+		}
+	})
+	t.Run("at attempt 4 the lost shard ran alone and the gate passes", func(t *testing.T) {
+		w := after(4)
+		o := runCommand(t, w, args("gate", 4, results(nil)...)...)
+		if o.code != 0 || len(w.asked) != 0 {
+			t.Fatalf("exit %d, asked %q; want a pass with nothing asked:\n%s", o.code, w.asked, o.out)
+		}
+	})
+}
+
 // Every result that is not success stops a release that has nothing to stand in,
 // naming the shard and only that one.
 func TestTheGateNamesEachShardThatStoppedIt(t *testing.T) {
