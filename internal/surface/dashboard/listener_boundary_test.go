@@ -15,15 +15,15 @@ import (
 	"testing"
 )
 
-// abcd has two listeners, each admitted by adr-2610032150581128: the
-// dashboard, and the brief session's relay, which the record's amendment of
-// 2026-10-14 admits as the second. The scanner below holds the tree to them,
-// in the shape of the home resolver's TestOnlyTheHomeResolverNamesTheHome: it
-// parses every non-test Go file under internal/ and cmd/ (testdata skipped)
-// and reports every call that opens a listener. Only the two allowed packages
-// may make one, and the two files of probeListeners, which the record's
-// amendment of 2026-12-30 admits: each on this computer alone, for the length
-// of a sandbox trial.
+// adr-2610032150581128 admits abcd's listeners: the dashboard; the brief
+// session's relay, by its amendment of 2026-10-14; and two that only try a
+// sandbox, on this computer alone and for the length of the trial, by its
+// amendment of 2026-12-30. The scanner below holds the tree to them, in the
+// shape of the home resolver's TestOnlyTheHomeResolverNamesTheHome: it parses
+// every non-test Go file under internal/ and cmd/ (testdata skipped) and
+// reports every call that opens a listener. Besides the test doubles of
+// listenerTestDoubles, only the packages of listenerPackages and the files of
+// probeListeners may make one.
 
 // listenerFuncs are the package functions that open a listener, by import
 // path: a call through any import name of the package is judged.
@@ -73,12 +73,15 @@ var listenerTestDoubles = map[string]string{
 // computer can reach it and it is closed when the trial ends: the test holds
 // each file to one listener, spelled as heldToThisComputer reads it.
 var probeListeners = map[string]string{
-	"internal/core/runner/codex_probe.go": "the Codex probe counts whether a sandboxed command connects: on loopback, closed when the launch's run returns",
+	"internal/core/runner/codex_probe.go": "the Codex probe counts whether a sandboxed command connects: on loopback, closed when the probe returns",
 	"internal/core/writewall/confine.go":  "the confinement's own check proves a connection is refused: on loopback, closed when the check returns",
 }
 
 // heldToThisComputer counts the listeners f opens as
 // net.Listen("tcp", "127.0.0.1:0") and closes by a defer in the same function.
+// Nothing inside a function literal is read: a defer there runs when the
+// literal returns, if it is ever called, so the listener can stay open. One
+// opened inside a literal is therefore refused too.
 func heldToThisComputer(f *ast.File) int {
 	held := 0
 	for _, d := range f.Decls {
@@ -89,6 +92,8 @@ func heldToThisComputer(f *ast.File) int {
 		open := map[string]bool{}
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
 			switch s := n.(type) {
+			case *ast.FuncLit:
+				return false
 			case *ast.AssignStmt:
 				if id, ok := s.Lhs[0].(*ast.Ident); ok && len(s.Rhs) == 1 && types.ExprString(s.Rhs[0]) == `net.Listen("tcp", "127.0.0.1:0")` {
 					open[id.Name] = true
@@ -116,6 +121,8 @@ func TestProbeListenerCheckIsArmed(t *testing.T) {
 		{`l, _ := net.Listen("tcp", ":0"); defer l.Close()`, 0},
 		{`l, _ := net.Listen("tcp", "0.0.0.0:0"); defer l.Close()`, 0},
 		{`l, _ := net.Listen("tcp", "127.0.0.1:0"); _ = l`, 0},
+		{`l, _ := net.Listen("tcp", "127.0.0.1:0"); go func() { defer l.Close() }()`, 0},
+		{`func() { l, _ := net.Listen("tcp", "127.0.0.1:0"); defer l.Close() }()`, 0},
 	} {
 		f, err := parser.ParseFile(token.NewFileSet(), "x.go", "package x\nfunc f() { "+c.body+" }", parser.SkipObjectResolution)
 		if err != nil {

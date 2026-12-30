@@ -291,7 +291,7 @@ The following are non-negotiable invariants — any architectural choice that vi
    and its amendment of 2026-12-30 two on this computer's loopback address
    that only try a sandbox, in the Codex probe (`internal/core/runner`) and
    the confinement's own check (`internal/core/writewall`).
-   The same package also opens, only while the session setup waits for
+   The session package also opens, only while the session setup waits for
    GitHub's answer to the sign-in app's manifest, a listener on this
    computer's loopback address.
    The relay is started on purpose and listens on loopback unless an address
