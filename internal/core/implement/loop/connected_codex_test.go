@@ -547,13 +547,15 @@ func TestTheRuleOnFilesHoldsInASecondRound(t *testing.T) {
 // started, the host's reviewer takes its place, and the connected review then
 // goes.
 func TestARouteToCodexSetMidRunSendsNothingUntilAReviewerHasTheFiles(t *testing.T) {
-	for name, tc := range map[string]struct{ connected, mine, routed string }{
-		"codex on security": {"code", RoleRuthless, RoleSecurity},
-		"codex on code":     {"security", RoleSecurity, RoleRuthless},
+	// word is a pass in the words of the connected model's role.
+	for name, tc := range map[string]struct{ connected, mine, routed, word string }{
+		"codex on security": {"code", RoleRuthless, RoleSecurity, "SHIP"},
+		"codex on code":     {"security", RoleSecurity, RoleRuthless, "APPROVE"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := codexSetUp(t)
 			c.connects(tc.connected, "")
+			c.in.verdict = tc.word
 			c.atValidate()
 			c.routed = []string{tc.routed}
 			c.configure()

@@ -130,7 +130,7 @@ func codexSetUp(t *testing.T, routed ...string) *codexRun {
 	home := testHome(t)
 	// A remote on this computer, so nothing a start reads of it leaves it.
 	origin := filepath.Join(t.TempDir(), "origin.git")
-	repo.Git("clone", "--quiet", "--bare", ".", origin)
+	gittest.CloneBare(t, repo.Root(), origin)
 	repo.Git("remote", "add", "origin", origin)
 	return codexOn(t, repo, home, origin, routed...)
 }
