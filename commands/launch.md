@@ -131,9 +131,28 @@ with it. The Release stays an unpublished draft until step 6 has attached the
 website's archive to it, so it becomes public with every asset already
 attached; there is nothing extra to click.
 
+### Before step 1 — make the release's worktree
+
+The cut has a worktree of its own. abcd refuses an agent a commit, a switch of
+branch or a restore in a repository's main checkout (`/abcd:guard`); a person at
+their own terminal is not refused. Make the worktree first:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" ahoy worktree add release-vX.Y.Z
+```
+
+It makes a new branch of that name from the default branch, the release branch,
+and prints the worktree's path. Run the cut from that path: the reservation, so
+that the freeze is noted in the copy that cuts, then the roll, the receipts and
+their check. Every commit of the cut is made there. Any other change this page
+asks for, such as a fix to the default branch, a repair or the retrospective, is
+committed in a worktree of its own, made the same way under another name, and
+lands like any other change.
+
 ### Before step 1 — hold everyone else's merges
 
-Reserve the release before anything else, from the copy that will cut it:
+From that worktree, the copy that will cut it, reserve the release before
+anything else in the cut:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" reserve rel-vX.Y.Z --json
@@ -227,8 +246,9 @@ ways on, since a renewal after a take-over reads like one in the copy that first
 reserved the release: that copy's note, copied here, keeps the freeze, and
 `--release` then reserving again takes a new freeze and drops the old one. `--release` clears the note, and so does a `--release`
 that finds the reservation already released. Cut the release branch
-from that commit, not from a default branch that moved since. `launch ship`
-names the freeze and the time since it, and
+from that commit, not from a default branch that moved since: in the release's
+worktree, `git merge --ff-only <commit>` brings a branch made before the freeze
+up to it. `launch ship` names the freeze and the time since it, and
 the roll refuses (exit 2, nothing written) a cut whose base on the default
 branch is any other commit, naming both and how many commits the default
 branch moved, unless `--refreeze <reason>` says why the cut takes the later
@@ -295,14 +315,16 @@ everything that is not a verdict on the code: shards that never got a runner, a
 newer run still going (re-running a run's failed jobs makes one, so run
 `abcd status` again once the re-run ends), no such run in the last 48 hours, or a
 reading that is missing, stale or unreadable.
-For a failure, read the run, land the fix, dispatch again and repeat; for a shard
-stopped on its runner, dispatch again or re-run the job; for a shard that never
-got a runner, re-run that run's failed jobs (`gh run rerun <run-id> --failed`), then
-`abcd status` again. The cut's own pre-flight (step 3 of *Ship* below) refuses on
-the same failure before it writes anything.
+For a failure, read the run, land the fix from a worktree of its own, dispatch
+again and repeat; for a shard stopped on its runner, dispatch again or re-run
+the job; for a shard that never got a runner, re-run that run's failed jobs
+(`gh run rerun <run-id> --failed`), then `abcd status` again. The cut's own
+pre-flight (step 3 of *Ship* below) refuses on the same failure before it writes
+anything.
 A fix landed after the reservation moves the default branch past its freeze, and
 a release branch cut from the freeze never sees the green on the fix, so the red
-keeps refusing there. Cut the release branch from the fix instead, and pass
+keeps refusing there. Cut the release branch from the fix instead (in the
+release's worktree, `git merge --ff-only <fix>`), and pass
 `launch ship` `--refreeze <reason>`: the hold stays on and the report carries
 the reason. First list what that later base takes in, with
 `git log --oneline <freeze>..<fix>` (the freeze commit is the one the `freeze:`
@@ -496,10 +518,11 @@ retrospective is owed and names the commands. In a host session, run
 product thinker the four questions one at a time, and files the answers with
 `abcd reflect write <release-tag> --answers <file>`. With no host session, the
 person runs the same interview from a Terminal with `abcd reflect interview
-<release-tag>`, which files it through the same write. Commit the README it
-writes to `.abcd/development/retrospectives/<release-tag>/` like any other
-record. A release that shipped no intent has nothing to reflect on and owes
-none.
+<release-tag>`, which files it through the same write. The README it writes to
+`.abcd/development/retrospectives/<release-tag>/` is committed like any other
+record: write it from a worktree of its own, brought up to `main`, since an
+agent may not commit in the main checkout, and land it. A release that shipped
+no intent has nothing to reflect on and owes none.
 
 Until it is written, the board (bare `abcd`, either view) names the releases
 whose retrospective is owed, newest first: the newest three, a count of the
@@ -528,6 +551,9 @@ line on stderr and refuses nothing.
 ### When it goes wrong
 
 These failures are worth recognising, because each looks like something else.
+A repair below that takes a commit is made in a worktree of its own
+(`abcd ahoy worktree add <name>`), since an agent may not commit in the main
+checkout.
 
 - **The run says `Waiting` for a long time and nothing happens.** With a
   reviewer on the `release` environment, that is the approval gate, not a
@@ -1038,7 +1064,10 @@ With no tag of any name and no `CHANGELOG.md`, the cut is refused as
 `no-changelog`: commit one holding `## [Unreleased]` and it is a first release.
 A project that has released before fetches its tags, or tags that release's
 commit, first. A committed file that is only missing from the working tree is
-restored, and one written and not committed is committed.
+restored, and one written and not committed is committed. An agent makes such a
+commit or restore in a worktree of its own, never in the main checkout, and
+lands it before the cut; a person at their own terminal may make it where they
+stand.
 A shallow clone is told to run `git fetch --unshallow --tags`. Where a cut
 otherwise asks for a release tag, tag the commit your last release was made
 from; if nothing has been released yet, tag the commit before your first
@@ -1078,9 +1107,10 @@ staged — naming every path in the refusal's `reason`. It reads the tree throug
 the same reader as the pre-flight's dirty-tree gate, narrowed to those folders:
 dirt anywhere else is not the derivation's concern (the ingest's pre-flight
 judges the whole tree), and `--allow-dirty` does not waive it, because the cut
-would still be read from HEAD. Commit the records (or discard the change) and
-run again. The preview (`launch --dry-run`) carries the same refusal in its
-cut, rendered `REFUSED` with the paths, and still exits 0.
+would still be read from HEAD. Commit the records in the release's worktree (or
+discard the change there) and run again. The preview (`launch --dry-run`)
+carries the same refusal in its cut, rendered `REFUSED` with the paths, and
+still exits 0.
 
 The cut also lists every planned intent that names a release it must land by
 (`targets`, one `targeted:` line each in the render, and `targets_error` when
@@ -1118,7 +1148,8 @@ branch is the roll and then the receipts naming it, and carry them to any fix
 committed after, which `launch receipts` refuses until they are; disposition
 every finding as fixed, invalid or deferred, with one open issue record per
 deferred finding committed before the roll or after the receipts; then run
-`launch receipts`.
+`launch receipts`. Each of those commits is made in the release's worktree, and
+the checklist says so.
 `--json` carries it as `receipts_protocol`
 (`required_gates`, `steps`). Relay it with the cut; in a repository whose release
 workflow arms no semantic gate it says no receipt is required.
@@ -1152,13 +1183,14 @@ review is saved for HEAD:
 
 `/abcd:docs` (its `fidelity` section) says how to compose the verdict. The
 review is labelled with the commit it read and kept in the checkout's local
-tier, so a review saved on a feature branch does not carry over: a cut made on
-`main` needs one recorded there for the merge commit, which means running the
-reviewer after the merge. A head whose tree is a reviewed commit's own stands on
-that review, and the cut report says so under `docs review:` (`fidelity_note` in
-the JSON). When the brief, the command pages or the public docs at HEAD differ
-from the commit the last docs-currency or brief cross-check receipt HEAD
-commits read, the report adds a `docs owed:` line naming the gates owed and
+tier, so a review saved on a feature branch or in another worktree does not
+carry over: the release's worktree needs one recorded there for the `main`
+commit it cuts from, which means running the reviewer after the merge. A head
+whose tree is a reviewed commit's own stands on that review, and the cut report
+says so under `docs review:` (`fidelity_note` in the JSON). When the brief, the
+command pages or the public docs at HEAD differ from the commit the last
+docs-currency or brief cross-check receipt HEAD commits read, the report adds a
+`docs owed:` line naming the gates owed and
 `abcd launch receipts --carry <that commit>` (`docs_review` in the JSON, gate
 by gate); it is a report, never a refusal, and the dry run and `launch
 --dry-run` show it too, so those reviews run before cut day (see *Running the
@@ -1231,7 +1263,8 @@ That covers an uncommitted edit, an uncommitted waiver and an uncommitted
 regrade alike. It is a refusal entry of its own, beside an unfixed or deleted
 finding's when either is present too, so one run names every reason, each
 once. `--allow-dirty` never waives it, because the gate
-would still read HEAD. Commit the records (or discard the change) and run again.
+would still read HEAD. Commit the records in the release's worktree (or discard
+the change there) and run again.
 
 The anchor is what bounds it. The standing backlog is what the last tag already
 held in `open/` under a grade that holds a cut (`major`, `critical`, or one that
@@ -1256,7 +1289,8 @@ ignored. The whole verdict is on the cut's `findings` JSON key.
 **The four routes out.** Relay them; do not pick one for the user.
 
 1. **Fix it and resolve the record in this cut** — the intended answer. The
-   change and its `Resolves:` trailer land in the release branch, the record
+   change and its `Resolves:` trailer are committed in the release's worktree
+   and land in the release branch, the record
    reaches `.abcd/work/issues/resolved/`, and the gate stops seeing it.
 2. **`abcd capture wontfix`** — the recorded decision not to fix. It clears the
    gate with no special case, because the gate looks only at `open/`, and a
@@ -1648,7 +1682,8 @@ The reason codes:
 | `privacy` | would put a secret, a key, the caller's own home path or identity, or another account's home path in the page or the changelog (a username is allowed) |
 
 Then show the user the written heading and the diff, so a human reviews the release
-record before it is committed. This command never commits, tags, or publishes.
+record before it is committed, on the release branch, in the release's worktree.
+This command never commits, tags, or publishes.
 
 ## Semantic receipts — the second half of the cut
 
@@ -1670,6 +1705,8 @@ sha. So:
 3. **The captures**, when a review deferred a finding — a commit after the
    receipts holding one open issue record per deferred finding, so the merged
    tree the release job reads holds them.
+
+All three are committed in the release's worktree (*Before step 1*).
 
 On merge, `release.yml` derives the content commit from the receipts directory
 of the released tree: of the commits on the released lineage that a
@@ -1782,7 +1819,8 @@ with one of those (two deferrals to one record, say) shows only when the write
 runs the gate, which then keeps nothing. Without it, each receipt is created exclusively, never over one already
 there, and then judged by the release job's own receipt gate; if the gate
 refuses, everything the run wrote is removed and the report names why. Commit
-the receipts on top of the roll, then run `launch receipts`.
+the receipts on top of the roll, in the release's worktree, then run
+`launch receipts`.
 
 Exit codes:
 
@@ -1813,9 +1851,9 @@ reads again. A carry that moves one pass's receipt leaves the other owed
 against the commit it read, and a pass with no committed receipt the branch
 reaches, once the other's arms the check, is owed in full. Run the
 passes against the default branch's tip, commit their receipts under that
-commit's directory, and land them; on cut day `launch receipts --carry` moves
-each receipt whose reads did not change since to the content commit, and only
-what changed since is reviewed again.
+commit's directory from a worktree of its own, and land them; on cut day
+`launch receipts --carry` moves each receipt whose reads did not change since to
+the content commit, and only what changed since is reviewed again.
 
 ### Prove the gate before you merge
 
@@ -1852,7 +1890,8 @@ Exit codes:
   a receipt by the commit it names, would admit
   (dcn-2612030049218475). Nothing after the merge refuses such a fix, so this
   check is the only one: merge only on its exit 0. Relay `problems`, fix the
-  receipts commit, and run it again. It costs an amend; nothing has merged.
+  receipts commit in the release's worktree, and run it again. It costs an
+  amend; nothing has merged.
 - **2** — a structural fault (the repository or its workflow could not be read).
 
 ### Carry the receipts instead of reviewing again
@@ -1890,7 +1929,8 @@ content commit; nothing about the gate changes.
 Exit codes:
 
 - **0** — every required gate's receipt now names HEAD (or `release.yml` arms no
-  semantic gate). Commit the receipts and run `launch receipts`.
+  semantic gate). Commit the receipts in the release's worktree and run
+  `launch receipts`.
 - **1** — a gate's receipt was left: `reason` says why. Relay the paths to
   review again, or the receipt to fix.
 - **2** — `<sha>` is not the full sha of a commit this clone holds, is HEAD
@@ -2118,7 +2158,9 @@ reports that it is out of date, `abcd ahoy` included. A re-run of
 `launch scaffold` does: it refuses, naming every file that differs. `--confirm`
 rewrites all of them, a filled `build` job included, so have the operator commit
 first, then restore from git whatever they had changed on purpose and keep the
-new `auto-release.yml`. Where the repository's own release workflow calls the
+new `auto-release.yml`. Those are the operator's own steps in a terminal; where
+you take them, work in a worktree of your own, since an agent may not commit or
+restore in the main checkout. Where the repository's own release workflow calls the
 gate, the scaffold writes no `auto-release.yml` and leaves an old one as it is:
 it is the operator's to delete.
 
@@ -2180,7 +2222,8 @@ written, and committed under the checkout's own git identity on the local branch
 - a bump outside the bound, naming the clause it failed;
 - a change that conflicts with the default branch: tell the operator to redo the
   bump on the default branch with the ecosystem's own tool (`go get` and
-  `go mod tidy`, for example) and commit it as their own;
+  `go mod tidy`, for example) and commit it as their own, a step of theirs in
+  their own terminal;
 - a default branch that already holds the change;
 - a machine identity as author or committer (the attribution gate's list);
 - a branch `reland/pr-<number>` already there, which it never moves.
