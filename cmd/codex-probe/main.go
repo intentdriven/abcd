@@ -91,7 +91,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, in io.R
 	if err != nil {
 		return refuse(errors.New("no home folder is known"))
 	}
-	root, err := gitutil.Run(".", "rev-parse", "--show-toplevel")
+	root, err := gitutil.Toplevel(".")
 	if err != nil {
 		return refuse(errors.New("run it from a source checkout of abcd"))
 	}
