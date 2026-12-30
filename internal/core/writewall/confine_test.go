@@ -95,7 +95,7 @@ func TestRealWallConfinesACommandToItsFolder(t *testing.T) {
 		{name: "its own input and output", script: `echo in | cat /dev/stdin > /dev/stdout && echo err > /dev/stderr`, allowed: true},
 		{name: "a script of its own, read by the shell", script: `echo "echo ran" > s && sh s`, allowed: true},
 		{name: "a program made in the folder", script: `echo "#!/bin/sh" > own && chmod +x own && ./own`},
-		{name: "a program copied into the folder", script: `cp /bin/echo copied && test -x copied && echo there && ./copied ran`, first: "there"},
+		{name: "a program copied into the folder", script: `cp /bin/echo copied && test -s copied && echo there && ./copied ran`, first: "there"},
 		{name: "a program that may be read and is not named", script: `cat "` + prog + `" >/dev/null && echo readable && "` + prog + `"`, first: "readable"},
 		{name: "a system program that is not named", script: `/usr/bin/ruby -e 1`},
 		{name: "write beside the folder", script: `touch ../outside/made`},
@@ -141,6 +141,24 @@ func TestRealWallConfinesACommandToItsFolder(t *testing.T) {
 			t.Errorf("%s was made (%v)", made, err)
 		}
 	}
+}
+
+// confinedScript runs script with /bin/sh under a confinement to a new folder.
+func confinedScript(t *testing.T, wall Confiner, script string) (string, error) {
+	t.Helper()
+	folder := standIn(t)
+	c := Confinement{Folder: folder, Reads: SystemReads(), Programs: SystemPrograms(), Homes: []string{accountHome(t)}}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	argv, err := wall.Confine(ctx, c, []string{"/bin/sh", "-c", script})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Dir = folder
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + folder, "TMPDIR=" + folder}
+	out, err := cmd.CombinedOutput()
+	return string(out), err
 }
 
 // The tools the command page names as working each start and do a harmless

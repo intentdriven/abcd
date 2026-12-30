@@ -9,7 +9,6 @@ package writewall
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -20,24 +19,6 @@ import (
 	"time"
 	"unsafe"
 )
-
-// confinedScript runs script with /bin/sh under a confinement to a new folder.
-func confinedScript(t *testing.T, wall Confiner, script string) (string, error) {
-	t.Helper()
-	folder := standIn(t)
-	c := Confinement{Folder: folder, Reads: SystemReads(), Programs: SystemPrograms(), Homes: []string{accountHome(t)}}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	argv, err := wall.Confine(ctx, c, []string{"/bin/sh", "-c", script})
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	cmd.Dir = folder
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + folder, "TMPDIR=" + folder}
-	out, err := cmd.CombinedOutput()
-	return string(out), err
-}
 
 // newTerminal makes a terminal of the test's own and returns the name of the
 // end a program opens.
