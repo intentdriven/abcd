@@ -29,8 +29,8 @@ func underSlot(t *testing.T, do func()) {
 	}
 }
 
-// onPlace changes the run's first codex place of role on disk.
-func (c *codexRun) onPlace(role string, change func(v *ValidatorRun)) {
+// onPlace changes the run's first place of role that a model or codex holds.
+func (c *connectedRun) onPlace(role string, change func(v *ValidatorRun)) {
 	c.t.Helper()
 	err := saveRun(c.repo.Root(), c.id, c.o, func(_ *os.Root, st *State) (bool, error) {
 		for li := range st.Lanes {
@@ -46,7 +46,7 @@ func (c *codexRun) onPlace(role string, change func(v *ValidatorRun)) {
 				}
 			}
 		}
-		c.t.Fatal("no codex place of " + role)
+		c.t.Fatal("no held place of " + role)
 		return false, nil
 	})
 	if err != nil {
