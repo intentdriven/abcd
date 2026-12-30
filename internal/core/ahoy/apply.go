@@ -1291,32 +1291,39 @@ func (a *applyCtx) stepVisibility(cfg *InstallConfig) {
 	if cfg == nil || cfg.Visibility == "" {
 		return
 	}
-	replace := a.askIgnoreLine(cfg.Visibility)
-	if !replace && !a.approved[ConfigChange] && !a.visibilityForced {
+	yes := a.askIgnoreLine(cfg.Visibility)
+	if yes == nil && !a.approved[ConfigChange] && !a.visibilityForced {
 		return
 	}
 	// Read before the write: what git ignores now is what the report compares.
 	held := planIgnoreBlock(a.cwd, cfg.Visibility, a.visibilityWas).held
 	hidden, known := ignoredBelow(a.cwd, held)
-	wrote, entries, err := writeVisibilityBlock(a.cwd, cfg.Visibility, a.visibilityWas, replace)
+	done, err := writeVisibilityBlock(a.cwd, cfg.Visibility, a.visibilityWas, yes)
 	if err != nil {
 		// Said, not dropped (iss-2609260057127611): without the block git is not
 		// told which abcd files stay on this machine.
 		a.refuse("could not write abcd's block into .gitignore: " + errText(err) + "; git is not told which abcd files stay on this machine")
-		if replace {
+		if yes != nil {
 			a.needYou("Run abcd ahoy install again, once .gitignore can be written, and answer the question about the /.abcd/ line",
 				"you said yes, and .gitignore could not be written: "+causeInWords(err)+".")
 		}
 		return
 	}
-	// The plan is made again under the file's lock, and may no longer find the
-	// line to replace.
-	if replace && slices.ContainsFunc(entries, isFullLine) {
+	if done.changed {
 		a.needYou("Run abcd ahoy install again and answer the question about the /.abcd/ line",
-			"you said yes, but the line was not replaced: there was nothing to replace by then, or git did not answer.")
+			"you said yes, but abcd's block in .gitignore changed while the question was open, so nothing was taken out of it.")
 	}
-	if wrote {
-		path := filepath.Join(a.cwd, ".gitignore")
+	if len(done.lacks) > 0 {
+		lacks := planJoin(safeNames(done.lacks, 0))
+		a.needYou("Answer the question about the /.abcd/ line at a terminal, or add "+lacks+" to .gitignore yourself",
+			"setup did not add "+lacks+" to abcd's block in .gitignore: git would then ignore a file here that it does not ignore now, or setup could not tell.")
+	}
+	path := filepath.Join(a.cwd, ".gitignore")
+	switch {
+	case !done.wrote:
+	case done.waits:
+		a.note(writeGitignore, path)
+	default:
 		if opened := ignoresNoMore(a.cwd, held, hidden, known); opened != "" {
 			a.note(writeGitignoreOpened, path)
 			a.changes = append(a.changes, opened)
@@ -1326,6 +1333,9 @@ func (a *applyCtx) stepVisibility(cfg *InstallConfig) {
 		if taken := reInclusionsGone(a.cwd, held); taken != "" {
 			a.changes = append(a.changes, taken)
 		}
+	}
+	if yes != nil && !done.changed {
+		a.checkLocalTier()
 	}
 	// A narrowed public fence is said out loud (iss-255): the reader learns what
 	// it leaves published from the receipt rather than from a later surprise in

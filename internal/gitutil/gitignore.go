@@ -229,3 +229,43 @@ func IgnoredUnder(root, rel string) ([]string, error) {
 	sort.Strings(out)
 	return out, nil
 }
+
+// OwnExcludesArgs is the command-line setting that gives an isolated git the
+// person's core.excludesFile (ownExcludesFile), for a listing that must answer
+// what their own git does. It is nil where the setting is unset.
+func OwnExcludesArgs(root string) ([]string, error) {
+	return ownExcludesFile(context.Background(), root)
+}
+
+// IgnoredInTree answers which of paths git, run in the repository at root,
+// would ignore were workTree its work tree: the ignore files are read there,
+// while the repository's settings, its info/exclude and the person's own ignore
+// file stay root's. The index is not consulted. A git that cannot answer is an
+// error.
+func IgnoredInTree(root, workTree string, paths []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	if len(paths) == 0 {
+		return out, nil
+	}
+	args, err := OwnExcludesArgs(root)
+	if err != nil {
+		return nil, err
+	}
+	args = append(args, "--work-tree="+workTree, "check-ignore", "-z", "--no-index", "--stdin")
+	cmd := isolatedGit(root, args...)
+	cmd.Stdin = strings.NewReader(strings.Join(paths, "\x00") + "\x00")
+	data, err := cmd.Output()
+	var ee *exec.ExitError
+	switch {
+	case errors.As(err, &ee) && ee.ExitCode() == 1:
+		return out, nil // no path is ignored
+	case err != nil:
+		return nil, fmt.Errorf("git check-ignore: %w", err)
+	}
+	for _, p := range strings.Split(string(data), "\x00") {
+		if p != "" {
+			out[p] = true
+		}
+	}
+	return out, nil
+}

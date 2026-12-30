@@ -47,6 +47,12 @@ func ignoredWhole(line, h string) string {
 	if !isPlain(line) {
 		return ""
 	}
+	// The path of an anchored h is returned anchored, so that a ! line is
+	// judged against it as against h.
+	root := ""
+	if isAnchored(h) {
+		root = "/"
+	}
 	parts := strings.Split(bare(h), "/")
 	for i, name := range parts {
 		if !isPlain(name) {
@@ -64,7 +70,7 @@ func ignoredWhole(line, h string) string {
 		// a file.
 		isFolder := i < len(parts)-1 || strings.HasSuffix(h, "/") || isFullLine(h)
 		if name == bare(line) && (isFolder || !strings.HasSuffix(line, "/")) {
-			return at
+			return root + at
 		}
 	}
 	return ""
@@ -76,6 +82,9 @@ func ignoredWhole(line, h string) string {
 // git does counts as matching.
 func mayUndo(p, target string) bool {
 	anchored := isAnchored(p)
+	// A target without a slash lies at any depth, so a ! line naming a path
+	// reaches it by that path's last name.
+	deep := !isAnchored(target)
 	p, target = strings.ToLower(bare(p)), strings.ToLower(bare(target))
 	if strings.ContainsAny(p+target, `[\`) || strings.Contains(p, "**") {
 		return true
@@ -86,6 +95,10 @@ func mayUndo(p, target string) bool {
 		last := path.Base(p)
 		ok, err := path.Match(parts[len(parts)-1], last)
 		return ok || err != nil || !isPlain(last)
+	}
+	if deep && anchored {
+		ok, err := path.Match(path.Base(p), target)
+		return ok || err != nil
 	}
 	for i, name := range parts {
 		if anchored {

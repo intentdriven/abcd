@@ -827,11 +827,14 @@ lines a yes takes out, lines you added inside the fence included, counts the
 files git would stop ignoring and names the first few; `?` lists every line and
 file. Where the count cannot be the whole, it says "at least". On a no the line
 stays. `.gitignore` is shared, so after you push,
-a yes holds for everybody who pulls. With `--yes`, or with no terminal, or where git cannot list
-the files, the line stays and the report says so. After a yes, the report says
-which lines are gone and which files now show in `git status`, or tells you to
-look there where it cannot count them. Read `git status` before your next
-`git add`.
+a yes holds for everybody who pulls. With `--yes`, or with no terminal, the line
+stays and the report says so. It stays too, unasked, where git cannot list the
+files or does not confirm that `.abcd/.work.local/` would still be ignored. Until
+your yes, the fence stays where it is in the file and git ignores what it did. A
+yes holds for the fence the question showed: if it changed meanwhile, nothing is
+taken out. After a yes, the report says which lines are gone and which files now
+show in `git status`, or tells you to look there where it cannot count them.
+Read `git status` before your next `git add`.
 
 `README.md` is not among those three files. abcd writes in it only after you answer yes to
 the README question below, and only the parts you choose; the marks around

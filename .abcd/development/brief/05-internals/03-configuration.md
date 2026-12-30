@@ -2769,10 +2769,16 @@ would stop ignoring (`visibility.ignore_line`). A long list is cut short in the
 question and whole behind `?` and in a dry run. The count is of the files below
 abcd's own folders, so where a line that is not abcd's, or one without a leading
 slash, goes too, it is given as "at least" and no run of it says that no file is
-uncovered. Until the
-yes, every run keeps the line, no drift is reported, and the approve-everything
-flag, a piped run and a run with no terminal report the offer as skipped. Where
-git cannot list the files, nothing is asked and the report says why. A line
+uncovered. The files counted are those git will list: git itself judges the new
+file over a throwaway tree of their names and the ignore files above them, with
+the repository's `info/exclude` and the person's own ignore file. The question
+is put only where git answers and confirms that `.abcd/.work.local/` stays
+ignored, and after the write git is asked again what it lists there. A yes holds
+for the block the question showed, and takes nothing out of one that changed.
+Until the yes, the block stays where it stands and git ignores what it did: a
+line it lacks is added in place, unless that would change what git ignores for a
+file there now, so only a missing line is drift. The approve-everything flag, a
+piped run and a run with no terminal report the offer as skipped. A line
 outside the fence spares the question only where it ignores the folder `.abcd/`
 itself and no later `!` line could bring it back; one that ignores only what is
 inside the folder, such as `/.abcd/*`, does not. The same judgement decides
@@ -2782,13 +2788,15 @@ included, counts as not covered. After any rewrite that leaves git ignoring less
 the report names the lines gone, says of a line without a leading slash that git
 still ignores at the root that it now does so there only, and gives a count only
 where every line gone is one of abcd's own at the root; a `!` line a rewrite
-takes out is named too.
+takes out is named too. Past 256 lines in the block or 4096 in the file the
+lines are not compared, and the report says so.
 
 An entry the repo's `.gitignore` already lists outside abcd's fence, with the same
 meaning, is not written again inside it (iss-2610020704152047): the repo's own line
 stays the one in force, and the fence is written even when that leaves it empty, so
 detection still finds it and reports no drift. A fence an earlier install filled
-with such a copy reads as drift, and the next apply drops the copy. The match is on
+with such a copy reads as drift, and the next apply drops the copy, except in a
+fence that waits for the yes above. The match is on
 the normalised line (a leading slash is ignored where an inner slash already
 anchors the pattern), not a `git check-ignore` probe, because a probe also answers
 from the machine's global excludes and `.git/info/exclude`, which other clones do

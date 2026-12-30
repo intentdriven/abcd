@@ -878,21 +878,30 @@ count is given as "at least": relay it as that, and never as the whole. The ques
 comes up where the block holds the line and either git tracks a record below
 `.abcd/development/`, `.abcd/work/` or `.abcd/memory/`, or `repo.visibility` is
 `private`. The line counts as `/.abcd/`, `/.abcd/*` or `/.abcd/**`, with or
-without the leading slash, and where the question comes up the block stays as
-written until the yes. Elsewhere setup rewrites the block. A tracked
+without the leading slash. The files counted are those git will list once the
+line is gone, as git reads every ignore file, those below the root and the
+user's own included. It asks only where git confirms that
+`.abcd/.work.local/` stays ignored; otherwise the line stays and the report says
+why. A yes holds for the block the question showed: where the block changed
+while the question was open, nothing is taken out. After the write git is asked
+again, and any file of `.abcd/.work.local/` it lists is listed as needing the
+user. Where the question comes up, the block stays where it stands until the
+yes and git ignores what it did: a `/memory/` line it lacks is added in place,
+unless that would change what git ignores for a file there now, which the
+report says. Elsewhere setup rewrites the block. A tracked
 settings file, such as `.abcd/config.json` or `.abcd/docs-lint.json`, raises
 nothing, and a first install with only such files tracked writes `/.abcd/`.
 `--yes`, a piped run and an answers file keep the line and list
 `visibility.ignore_line` under `optional_skipped`; relay that and tell the user
-to run `abcd ahoy install` in their own terminal. Where git cannot list the
-files, nothing is asked, the line stays and the report says why, and a yes that
-`.gitignore` could not take is listed as needing the user. Until the yes,
-`ahoy --dry-run` reports the gap with the same lines and files, and no
-`.gitignore` drift. Where a rewrite of the block leaves git ignoring less, the
-report's done lines name the lines gone, say which files git now lists or point
-at `git status` where they cannot count them, say of a line rewritten to the
-root's that git ignores it there only, and name each `!` line a rewrite takes
-out. A block that itself holds both
+to run `abcd ahoy install` in their own terminal. A yes that `.gitignore` could
+not take is listed as needing the user. Until the yes, `ahoy --dry-run` reports
+the gap with the same lines and files, and `.gitignore` drift only where the
+block lacks a line. Where a rewrite of the block leaves git ignoring less, the
+report's done lines name the lines gone that the new file does not cover, say
+which files git now lists or point at `git status` where they cannot count them,
+say of a line rewritten to the root's that git ignores it there only, and name
+each `!` line a rewrite takes out; past 256 lines in the block or 4096 in the
+file they say that the lines were not compared. A block that itself holds both
 `.abcd/.work.local/` and `/memory/`, and no `/.abcd/` line, stays narrow,
 unasked, while git tracks a file below `.abcd/`, unless the same run changes
 visibility from `private` to `public`, which writes `/.abcd/` where no record is

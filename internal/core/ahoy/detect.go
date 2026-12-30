@@ -771,7 +771,7 @@ func detectConfigValues(cwd string) []Gap {
 		if gitignoreBlockDrifts(cwd, validVis) {
 			gap := gitignoreDriftGap(validVis)
 			if planIgnoreBlock(cwd, validVis, validVis).replace != nil {
-				gap.FixHint = "ahoy install rewrites the block, keeping the line /.abcd/ until you say yes to replacing it."
+				gap.FixHint = "ahoy install adds what the block lacks where it stands, unless that would change what git ignores for a file here; the line /.abcd/ stays until you say yes to replacing it."
 			}
 			gaps = append(gaps, gap)
 		}
