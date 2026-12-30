@@ -201,7 +201,7 @@ build, vet and the `make fmt-check`, record-lint, issue-drift, docs-lint and
 site-render gates. A pull request runs no unit or race test, whatever it
 touches. A queue entry (the tree that lands), the nightly run and a run by hand
 run them too, in `ubuntu-suite` and `ubuntu-loop-race`, the loop package's race
-tests. The macOS suite runs nightly, on demand and on each release cut
+tests, timed by `.github/race-times.txt`. The macOS suite runs nightly, on demand and on each release cut
 (`release.yml`'s tag and publish jobs need `macos-gate`), in five `macos-suite`
 shards. `check` and `check-macos` report both required contexts from ubuntu,
 failing unless every job they read did what its event calls for. The shards
@@ -209,7 +209,7 @@ stand down on a pull request and on a queue entry, and say so; on a pull request
 `check` says the tests run in the queue. The workflow triggers on pull requests,
 merge-queue entries, nightly and by hand, never on a push to `main`: each commit
 there is a merge result its queue entry tested, and the nightly run checks that
-branch and saves its Go build cache for later runs. `queue-sweep.yml`, not a
+branch and saves its Go build cache. `queue-sweep.yml`, not a
 required check, cancels the runs of dropped entries on each merge-queue event.
 Separate jobs run the reviews-charter check (`scripts/check-reviews.sh`) with
 the issue-resolution gates (RS001–RS007), full-history secret scanning

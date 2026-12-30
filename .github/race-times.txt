@@ -1,0 +1,189 @@
+# What each package's race tests take in CI's two Linux test jobs, one line each:
+#
+#   <job> <package> <seconds>
+#
+# The seconds are those go test printed in that job's race step, on a passed
+# merge-queue run of the default branch. A package run as several test processes
+# prints one time, that of the whole run. cmd/ci-race-times reads a run's times
+# against these after each race step, and fails a package that is both more than
+# 3 times and more than 300 seconds slower, once the runner's speed is divided
+# out, and a package on one side alone.
+#
+# The figures are what the tests take today, not what they should take:
+# internal/core/checklist's is still many times what it took before it slowed.
+#
+# They do not follow later runs. A change that means to make a package slower
+# raises its line here, with its reason, one that adds a package with tests under
+# internal/ adds its line, and one that removes a package removes its line, each
+# in its own diff. A new package's line takes its time under -race: one from
+# your own machine will do, as a run fails a package only past 3 times and 300
+# seconds above its figure, and names the figure to write. Correct it from the
+# first merge-queue run if it is far off.
+#
+# A person or a session does not re-arm a merge-queue entry that leaves on a
+# finding of this check: the slowing is repaired, or the line raised with its
+# reason. A reference or log the check cannot read names no package, and is
+# likewise repaired, not re-armed by hand. The build loop and drain still arm
+# such an entry again, at most three times at one head, as itd-2611141610201875
+# says (dcn-2612281846047411).
+ubuntu-suite internal/abcdhome 71.266
+ubuntu-suite internal/abcdrepo 1.019
+ubuntu-suite internal/actionsexpr 1.021
+ubuntu-suite internal/adapter/gitleaks 1.179
+ubuntu-suite internal/adapter/hosting/cloudflare 1.062
+ubuntu-suite internal/adapter/hosting/githubpages 1.037
+ubuntu-suite internal/adapter/modelapi 2.761
+ubuntu-suite internal/adapter/openaiapi 20.641
+ubuntu-suite internal/adapter/repoprompt 4.296
+ubuntu-suite internal/adapter/scanner 291.872
+ubuntu-suite internal/adapter/tailscale 3.064
+ubuntu-suite internal/adapter/vertexai 3.319
+ubuntu-suite internal/cienv 1.013
+ubuntu-suite internal/cloudscripts 205.790
+ubuntu-suite internal/core 1.032
+ubuntu-suite internal/core/afterupdate 1.916
+ubuntu-suite internal/core/ahoy 345.839
+ubuntu-suite internal/core/ahoy/worktree 107.831
+ubuntu-suite internal/core/assistedby 7.099
+ubuntu-suite internal/core/autonomy 274.822
+ubuntu-suite internal/core/banlist 35.733
+ubuntu-suite internal/core/board 1.452
+ubuntu-suite internal/core/capture 103.947
+ubuntu-suite internal/core/changelog 20.516
+# About ten times its time before it slowed: iss-2612281846340709 asks for faster
+# tests, and lowers this line with them.
+ubuntu-suite internal/core/checklist 1103.303
+ubuntu-suite internal/core/cilimits 1.081
+ubuntu-suite internal/core/cite 1.779
+ubuntu-suite internal/core/claim 435.875
+ubuntu-suite internal/core/condition 1.126
+ubuntu-suite internal/core/coord 1.244
+ubuntu-suite internal/core/copies 1.424
+ubuntu-suite internal/core/credential 48.924
+ubuntu-suite internal/core/decide 2.157
+ubuntu-suite internal/core/decide/judge 15.217
+ubuntu-suite internal/core/decisions 203.747
+ubuntu-suite internal/core/docfidelity 4.143
+ubuntu-suite internal/core/dogfood 24.856
+ubuntu-suite internal/core/drainrule 1.273
+ubuntu-suite internal/core/dryrun/receipt 1.090
+ubuntu-suite internal/core/embargo 145.091
+ubuntu-suite internal/core/embargo/storepath 4.076
+ubuntu-suite internal/core/experiment 391.562
+ubuntu-suite internal/core/extent 1.075
+ubuntu-suite internal/core/fence 114.388
+ubuntu-suite internal/core/fence/fencetest 1.024
+ubuntu-suite internal/core/findings 10.808
+ubuntu-suite internal/core/forgerepo 1.531
+ubuntu-suite internal/core/frontmatter 4.212
+ubuntu-suite internal/core/github 5.176
+ubuntu-suite internal/core/glossary 1.073
+ubuntu-suite internal/core/grounds 1.060
+ubuntu-suite internal/core/guard 1583.267
+ubuntu-suite internal/core/heldcall 3.008
+ubuntu-suite internal/core/history 52.612
+ubuntu-suite internal/core/homeignore 1.042
+ubuntu-suite internal/core/ideate 14.174
+ubuntu-suite internal/core/identity 12.080
+ubuntu-suite internal/core/implement 13.864
+ubuntu-suite internal/core/intent 61.552
+ubuntu-suite internal/core/intentbundle 1.021
+ubuntu-suite internal/core/interview 104.541
+ubuntu-suite internal/core/issuemention 2.699
+ubuntu-suite internal/core/issuerecord 1.059
+ubuntu-suite internal/core/issueschema 1.435
+ubuntu-suite internal/core/jsonstrict 1.023
+ubuntu-suite internal/core/lab 8.335
+ubuntu-suite internal/core/landing 250.843
+ubuntu-suite internal/core/landings 33.179
+ubuntu-suite internal/core/landreview 1.610
+ubuntu-suite internal/core/launch 311.620
+ubuntu-suite internal/core/launch/reland 4.037
+ubuntu-suite internal/core/launch/scaffold 103.899
+ubuntu-suite internal/core/layered 3.372
+ubuntu-suite internal/core/lease 1.054
+ubuntu-suite internal/core/lifeboat 109.641
+ubuntu-suite internal/core/lint 522.078
+ubuntu-suite internal/core/machineload 21.890
+ubuntu-suite internal/core/matrix 479.273
+ubuntu-suite internal/core/mdrecord 47.055
+ubuntu-suite internal/core/memnote 1.757
+ubuntu-suite internal/core/memory 32.435
+ubuntu-suite internal/core/mode 1.981
+ubuntu-suite internal/core/needs 1.270
+ubuntu-suite internal/core/occupancy 1.084
+ubuntu-suite internal/core/oracle 19.604
+ubuntu-suite internal/core/parity 25.373
+ubuntu-suite internal/core/peers 13.215
+ubuntu-suite internal/core/pendingref 1.356
+ubuntu-suite internal/core/positioning 1.263
+ubuntu-suite internal/core/provenance 1.024
+ubuntu-suite internal/core/question 12.252
+ubuntu-suite internal/core/reading 384.262
+ubuntu-suite internal/core/readingitem 1.042
+ubuntu-suite internal/core/recall 1.683
+ubuntu-suite internal/core/record 2.619
+ubuntu-suite internal/core/record/findingkey 1.024
+ubuntu-suite internal/core/record/match 1.111
+ubuntu-suite internal/core/recordid 3.154
+ubuntu-suite internal/core/reflect 5.212
+ubuntu-suite internal/core/refusal 6.682
+ubuntu-suite internal/core/release 42.191
+ubuntu-suite internal/core/releasedigest 2.185
+ubuntu-suite internal/core/relink 1.156
+ubuntu-suite internal/core/remask 1.927
+ubuntu-suite internal/core/repolint 8.033
+ubuntu-suite internal/core/report 3.810
+ubuntu-suite internal/core/reservesweep 3.967
+ubuntu-suite internal/core/reviews 2.060
+ubuntu-suite internal/core/reviewsheet 1.289
+ubuntu-suite internal/core/reviewsheet/sheetread 6.760
+ubuntu-suite internal/core/rules 6.993
+ubuntu-suite internal/core/runner 962.069
+ubuntu-suite internal/core/runstop 1.120
+ubuntu-suite internal/core/scribe 9.291
+ubuntu-suite internal/core/session 1.217
+ubuntu-suite internal/core/sessionkind 1.019
+ubuntu-suite internal/core/sessionname 2.648
+ubuntu-suite internal/core/settingsdir 1.028
+ubuntu-suite internal/core/shellpath 1.069
+ubuntu-suite internal/core/site 554.295
+ubuntu-suite internal/core/source 6.202
+ubuntu-suite internal/core/spec 2.432
+ubuntu-suite internal/core/spendlimit 17.246
+ubuntu-suite internal/core/spotcheck 64.950
+ubuntu-suite internal/core/statusblock 2.019
+ubuntu-suite internal/core/statusline 3.580
+ubuntu-suite internal/core/surface 1.094
+ubuntu-suite internal/core/sweep 71.126
+ubuntu-suite internal/core/tools 3.755
+ubuntu-suite internal/core/update 4.631
+ubuntu-suite internal/core/vintage 1.084
+ubuntu-suite internal/core/writewall 17.694
+ubuntu-suite internal/fsutil 36.316
+ubuntu-suite internal/ghcontract 1.038
+ubuntu-suite internal/gittest 35.039
+ubuntu-suite internal/gitutil 57.738
+ubuntu-suite internal/livery 1.031
+ubuntu-suite internal/localtier 1.306
+ubuntu-suite internal/procgroup 4.291
+ubuntu-suite internal/reachaudit 7.867
+ubuntu-suite internal/shellquote 7.305
+ubuntu-suite internal/surface/cli 1828.073
+ubuntu-suite internal/surface/cli/ask 52.864
+ubuntu-suite internal/surface/cli/drivekeys 1.090
+ubuntu-suite internal/surface/cli/drivescreen 222.125
+ubuntu-suite internal/surface/cli/summary 1.087
+ubuntu-suite internal/surface/dashboard 10.004
+ubuntu-suite internal/surface/session 8.031
+ubuntu-suite internal/surface/session/web 59.998
+ubuntu-suite internal/term 23.998
+ubuntu-suite internal/term/ptytest 1.832
+ubuntu-suite internal/term/vttest 1.015
+ubuntu-suite internal/termsafe 20.994
+ubuntu-suite internal/testreuse 71.093
+ubuntu-suite internal/testshard 46.037
+ubuntu-suite internal/testtiming 1.416
+ubuntu-suite internal/textwidth 1.340
+ubuntu-suite internal/urlguard 1.101
+ubuntu-loop-race internal/core/implement/loop 1416.531

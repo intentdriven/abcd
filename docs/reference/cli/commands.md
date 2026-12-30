@@ -6661,10 +6661,14 @@ it now stands, and as it stood before wherever the diff quotes any of it, with t
 the diff and the request. A private key is never masked and sent:
 where any of those holds what looks like part of one, in the clear or encoded, the command exits 1
 without calling the provider. The message gives the line and the text and quotes nothing found
-there; such a branch needs a reviewer that runs locally. The check errs on the side of refusing: a
-marker merely mentioned, a change in or next to a certificate block, or a file of encoded values
-one to a line, such as a signed attestation, can each do it. With no such text found, what the
-scanner reports in the request is masked where it stands.
+there; such a branch needs a reviewer that runs locally. Text written with escapes or in base64
+counts where what it decodes to holds a private key's opening marker. Base64 counts on a closing
+marker too, and where it opens as a private key does; a marker cut into pieces over several lines
+of it may count as well. The check errs on the side of refusing: an opening marker merely
+mentioned, either marker mentioned in text written in base64, a change in or next to a
+certificate block, or a file of encoded values one to a line, such as a signed attestation, can
+each do it. With no such text found, what the scanner reports in the request is masked where it
+stands.
 Where the repository arms gitleaks, it honours no gitleaks:allow comment here, and one that cannot
 run so ends the run. A reported value (8 characters or more) still standing after masking ends the
 run, exit 1, as do a scan setting on disk (.abcd/config/pii.json or .abcd/config/gitleaks.json,

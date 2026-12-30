@@ -23,3 +23,7 @@ Deferred past v0.18.0: A macOS shard GitHub never gave a runner is now dispatche
 ## Note, 24 December 2026, ninth round
 
 Two of the five Mac parts of a release run were dropped for want of a machine, and their repeat could start only when the whole run had ended, while the slowest part takes 77 to 92 minutes (reported).
+
+## v0.19.3, 28 December 2026
+
+The release run 52247055254 needed eight attempts, and all seven re-runs were asked for by a person or a session. The runner-retry workflow stood down on attempts 1 and 2, where a shard that had failed a test stood beside the shards no runner took, and on every later attempt because it re-runs only attempts 1 and 2 (.github/workflows/runner-retry.yml). From attempt 3 to attempt 7 only shards without a machine failed the run, and each was asked for again by hand, five more times. No abcd command does this; the loop only prints a gh run rerun line for a queue run (internal/core/implement/loop/queue.go). Release and nightly runs also share one concurrency group for each Mac shard (the shard job in .github/workflows/macos-suite.yml, called by release.yml and ci.yml), so a shard of one waits for the same shard of the other. Of the 25 hours from the release approval to publication, about 7.5 went on the release run, mostly waiting for Mac machines. iss-2612231248020576 holds the nightly side, and iss-2612170911516772 asks that a passed nightly suite of the same commit count for the release.

@@ -295,12 +295,15 @@ func runningSteps(t *testing.T, items []jobStep, ctx map[string]any) []jobStep {
 	return running
 }
 
-// goTestPasses returns the `go test` lines the steps run, in order.
+// goTestPasses returns the `go test` lines the steps run, in order, each less
+// the `| tee` that keeps a race pass's output for the times step
+// (TestTheRaceStepsKeepWhatGoTestPrinted).
 func goTestPasses(steps []jobStep) []string {
 	var passes []string
 	for _, s := range steps {
 		for _, l := range strings.Split(s.script(), "\n") {
 			if l = strings.TrimSpace(l); strings.HasPrefix(l, "go test ") {
+				l, _, _ = strings.Cut(l, " | tee ")
 				passes = append(passes, l)
 			}
 		}

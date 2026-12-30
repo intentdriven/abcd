@@ -16,6 +16,8 @@ import (
 //
 //   - a base64 run that decodes to the opening of a private key, anywhere on a
 //     line (keyopening.go);
+//   - a base64 run whose decoded text holds the opening or closing marker of a
+//     private key, the run on one line or broken over several (keyencoded.go);
 //   - the END marker of a private key with key material above it, on an earlier
 //     line or earlier on its own, whatever lines stand between them;
 //   - two or more lines in a row that hold key material;
@@ -27,12 +29,12 @@ import (
 // them. Key material is long base64 data that does not read as words. A path or
 // a long identifier is judged by that: it is none where words make up more than
 // half of it. A hexadecimal digest and a list of words are none either
-// (keyMaterialAt). Nor, but for the first rule, are the lines of a whole block
-// whose markers name a kind that is no private key (pemPublicKindRe): BEGIN and
-// END of one kind with only body-shaped lines between them, the BEGIN marker
-// alone on its line or directly behind the quote that opens a string in source
-// code. A kind not named there, and a block not whole, leave its lines to be
-// read like any others.
+// (keyMaterialAt). Nor, but for the two rules of base64 runs, are the lines of a
+// whole block whose markers name a kind that is no private key
+// (pemPublicKindRe): BEGIN and END of one kind with only body-shaped lines
+// between them, the BEGIN marker alone on its line or directly behind the quote
+// that opens a string in source code. A kind not named there, and a block not
+// whole, leave its lines to be read like any others.
 
 const (
 	// keyComments is the comment signs of more than one byte: "//", "///",
@@ -88,8 +90,9 @@ const minKeyRun = 40
 
 // KeyMaterialLine is the lowest line, 1-based, at which text holds what looks
 // like part of a private key by the rules above, or 0. A line of the END
-// marker's rule is the first that holds the material, not the marker's. A slash
-// written with a backslash before it is read as the slash. Reading time is
+// marker's rule is the first that holds the material, not the marker's; that of
+// a marker in a decoded text is the one the marker's characters start on. A
+// slash written with a backslash before it is read as the slash. Reading time is
 // linear in the text.
 func KeyMaterialLine(text string) int {
 	lines := strings.Split(strings.ReplaceAll(text, `\/`, "/"), "\n")
@@ -102,7 +105,12 @@ func KeyMaterialLine(text string) int {
 		above = lines[:at-1]
 	}
 	if opening := keyOpeningLine(above); opening > 0 {
-		return opening
+		at = opening
+	}
+	// A run broken over lines may start above a line already found and end below
+	// it, so every line is read.
+	if marker := keyEncodedLine(lines); marker > 0 && (at == 0 || marker < at) {
+		at = marker
 	}
 	return at
 }
