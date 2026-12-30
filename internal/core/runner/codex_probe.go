@@ -641,7 +641,7 @@ func (x *CodexCLI) probeSignedIn(ctx context.Context, profile, model string, too
 	defer func() { x.launch = launch }()
 	// Every check that needs no version stands before the first start of codex.
 	newDirs := func() (codexDirs, func(), error) {
-		d, done, err := makeCodexDirs(home)
+		d, done, err := makeCodexDirs(home, profile)
 		if err != nil {
 			return d, done, err
 		}

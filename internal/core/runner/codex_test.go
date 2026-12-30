@@ -257,7 +257,7 @@ func TestCodexRunsOnlyOnTheOwnMac(t *testing.T) {
 func TestCodexPassingEveryCheckStillSendsNothing(t *testing.T) {
 	rig := newCodexRig(t, codexMachine)
 	signedInProfile(t, rig.home)
-	wantAll(t, rig.refused(t).Detail, "does not send a review to codex yet")
+	wantAll(t, rig.refused(t).Detail, "does not send a build's review to codex yet", "abcd land review codex")
 	if got := calls(rig.record); !slices.Equal(got, []string{"--version"}) {
 		t.Errorf("calls = %q", got)
 	}
@@ -431,7 +431,7 @@ func TestCodexLaunchFolderIsItsOwnAndEmpty(t *testing.T) {
 	home := t.TempDir()
 	for planted, in := range map[string]string{"AGENTS.md": "work", "AGENTS.override.md": "work", ".codex/x": "work",
 		".agents/x": "work", ".zshrc": "home"} {
-		d, done, err := makeCodexDirs(home)
+		d, done, err := makeCodexDirs(home, "reviewer")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -452,7 +452,7 @@ func TestCodexLaunchFolderIsItsOwnAndEmpty(t *testing.T) {
 			t.Errorf("the launch folder is left: %v", err)
 		}
 	}
-	d, done, err := makeCodexDirs(home)
+	d, done, err := makeCodexDirs(home, "reviewer")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -538,7 +538,7 @@ func TestCodexRefusesACredentialInGitConfig(t *testing.T) {
 		"sendemail.smtppass":                    "[sendemail]\n\tsmtppass = " + secret + "\n",
 		"":                                      "[user]\n\tname = x\n",
 	} {
-		d, done, err := makeCodexDirs(t.TempDir())
+		d, done, err := makeCodexDirs(t.TempDir(), "reviewer")
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -87,9 +87,30 @@ type codexDirs struct {
 	root, work, home, state, scratch, answer string
 }
 
-// makeCodexDirs makes a launch's folders under abcd's home, and returns their
-// removal.
-func makeCodexDirs(home string) (codexDirs, func(), error) {
+// launchIDBytes is the random part of a launch folder's name, which is its hex,
+// a dot and the profile the launch is on.
+const launchIDBytes = 8
+
+// removeLeftCodexDirs removes the launch folders an abcd that was killed left
+// on profile. Its caller holds the profile's slot, so no launch of the profile
+// is running and every folder named for it is left over. What cannot be removed
+// now is met again by the next launch.
+func removeLeftCodexDirs(home, profile string) {
+	launches := abcdhome.Path(home, codexLeaf, codexLaunchesLeaf)
+	entries, err := os.ReadDir(launches)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if id, of, ok := strings.Cut(e.Name(), "."); ok && len(id) == 2*launchIDBytes && of == profile {
+			_ = os.RemoveAll(filepath.Join(launches, e.Name()))
+		}
+	}
+}
+
+// makeCodexDirs makes the folders of a launch on profile under abcd's home, and
+// returns their removal.
+func makeCodexDirs(home, profile string) (codexDirs, func(), error) {
 	none := func() {}
 	fault := errors.New("the folder of this codex launch could not be made under " + abcdhome.Display(codexLeaf, codexLaunchesLeaf))
 	scope, err := fsutil.EnsureHomeScope(home, abcdhome.Rel(codexLeaf, codexLaunchesLeaf), 0o700)
@@ -97,11 +118,11 @@ func makeCodexDirs(home string) (codexDirs, func(), error) {
 		return codexDirs{}, none, fault
 	}
 	scope.Close()
-	var id [8]byte
+	var id [launchIDBytes]byte
 	if _, err := rand.Read(id[:]); err != nil {
 		return codexDirs{}, none, fault
 	}
-	root := abcdhome.Path(home, codexLeaf, codexLaunchesLeaf, hex.EncodeToString(id[:]))
+	root := abcdhome.Path(home, codexLeaf, codexLaunchesLeaf, hex.EncodeToString(id[:])+"."+profile)
 	if err := os.Mkdir(root, 0o700); err != nil {
 		return codexDirs{}, none, fault
 	}

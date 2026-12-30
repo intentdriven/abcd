@@ -141,9 +141,14 @@ func (x *CodexCLI) Review(ctx context.Context, rv CodexReview) (CodexReply, erro
 	return reply, outcome
 }
 
+// ErrCodexStopped is a review whose context ended while codex was at work:
+// codex was ended and nothing it answered is kept.
+var ErrCodexStopped = errors.New("the codex review was stopped")
+
 // launchReview records the launch, starts codex once and hands the reply to
-// Judge. An error with reply.Sent false means the launch could not be recorded,
-// so nothing was started.
+// Judge. An error with reply.Sent false means the launch could not be recorded
+// or codex could not be started, so nothing was sent. A stopped run is not
+// judged: its error is ErrCodexStopped.
 func (x *CodexCLI) launchReview(ctx context.Context, rv CodexReview, r codexReady, timeout time.Duration, reply *CodexReply) error {
 	repo := rv.Checkout
 	if repo == "" {
@@ -155,11 +160,21 @@ func (x *CodexCLI) launchReview(ctx context.Context, rv CodexReview, r codexRead
 		Fallback: "codex-review-" + hex.EncodeToString(sum[:8]),
 		Codex: &CodexLaunch{Version: r.version, ApprovalPolicy: codexApprovalPolicy, Sent: codexSent, Hosts: r.hosts,
 			Admitted: reply.Admitted, AdmittedAt: reply.AdmittedAt}}
+	// unjudged is why a launch ended with nothing for Judge to weigh.
+	var unjudged error
 	end, err := RecordLaunch(ctx, x.config.Ledger(), start, func(ctx context.Context) LaunchEnd {
-		reply.Sent = true
 		res, runErr := startCodex(ctx, x.launch, r.bin, codexArgs(r.dirs.work, r.dirs.answer, r.model), r.env, r.dirs.work,
 			strings.NewReader(rv.Prompt), timeout)
+		if errors.Is(runErr, ErrNotStarted) {
+			unjudged = runErr
+			return LaunchEnd{Err: runErr, NotSent: true}
+		}
+		reply.Sent = true
 		launchExited(ctx)
+		if ctx.Err() != nil {
+			unjudged = ErrCodexStopped
+			return LaunchEnd{Err: failAt(ErrKilled, Codex, ReasonFailed, "%s while codex ran", ErrCodexStopped)}
+		}
 		events := readCodexEvents(res.stdout)
 		reply.Text, reply.Usage = readCodexAnswer(r.dirs.answer), events.usage
 		reply.Broke = codexBroke(events, runErr, r.profile, reply.Text)
@@ -174,6 +189,9 @@ func (x *CodexCLI) launchReview(ctx context.Context, rv CodexReview, r codexRead
 	})
 	if err != nil {
 		return fail(Codex, ReasonAbsent, "%s", err.Error())
+	}
+	if unjudged != nil {
+		return unjudged
 	}
 	var fl *Failure
 	if errors.As(end.Err, &fl) && fl.cause != nil {

@@ -67,7 +67,7 @@ func codexLauncher() launcher {
 func (x *CodexCLI) Name() string { return Codex }
 
 // Run implements Runner. It makes every check of a launch and then starts no
-// review: abcd does not send one to codex yet.
+// review: abcd does not send a build's review to codex yet.
 func (x *CodexCLI) Run(ctx context.Context, req Request) (ans Answer, raw []byte, err error) {
 	defer func() { unstarted(err) }()
 	if err := req.check(); err != nil {
@@ -77,7 +77,8 @@ func (x *CodexCLI) Run(ctx context.Context, req Request) (ans Answer, raw []byte
 		return Answer{}, nil, fail(Codex, ReasonAbsent, "%s", codexRoleRefusal())
 	}
 	err = x.ready(ctx, req, func(codexReady) error {
-		return fail(Codex, ReasonAbsent, "every check of the launch passed, and abcd does not send a review to codex yet, so nothing is sent")
+		return fail(Codex, ReasonAbsent, "every check of the launch passed, and abcd does not send a build's review to codex yet, "+
+			"so nothing is sent; `abcd land review codex` asks for one by hand")
 	})
 	return Answer{}, nil, err
 }
@@ -171,6 +172,7 @@ func (x *CodexCLI) onProfile(ctx context.Context, profile string, req Request, w
 			return errors.New("the launch could not be recorded beside the profile's slot")
 		}
 		defer func() { _ = os.Remove(note) }()
+		removeLeftCodexDirs(home, profile)
 		return fn()
 	}
 	for {
@@ -244,7 +246,7 @@ func (x *CodexCLI) ready(ctx context.Context, req Request, then func(codexReady)
 		if err := x.computer.managed.check(); err != nil {
 			return err
 		}
-		dirs, done, err := makeCodexDirs(home)
+		dirs, done, err := makeCodexDirs(home, profile)
 		if err != nil {
 			return err
 		}

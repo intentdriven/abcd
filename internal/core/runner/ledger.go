@@ -125,6 +125,9 @@ type LaunchEnd struct {
 	KeyWithheld bool
 	// Declined says a Codex reviewer was asked and would not make the review.
 	Declined bool
+	// NotSent says a Codex reviewer was not started, so nothing reached
+	// OpenAI, whatever the running entry said it would send.
+	NotSent bool
 }
 
 // LedgerEntry is one launch: one line of one file.
@@ -497,6 +500,11 @@ func (h *launchHandle) end(end LaunchEnd) {
 		declined := *e.Codex
 		declined.Declined = true
 		e.Codex = &declined
+	}
+	if end.NotSent && e.Codex != nil {
+		unsent := *e.Codex
+		unsent.Sent, unsent.Hosts = "nothing: codex was not started", []string{}
+		e.Codex = &unsent
 	}
 	e.Outcome = OutcomeFinished
 	if end.Err != nil {
