@@ -17,7 +17,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -112,6 +111,7 @@ func hostDriver() int {
 	// where the bound is what the test is about.
 	hostTermGrace, hostTermAnswer = 20*time.Second, 20*time.Second
 	hostTermAnswerMost = 40 * time.Second
+	hostTermOutMost = time.Hour
 	switch os.Getenv(hostModeEnv) {
 	case "stubborn", "chatty":
 		hostTermGrace = 600 * time.Millisecond
@@ -122,6 +122,14 @@ func hostDriver() int {
 		fallthrough
 	case "stuck":
 		hostTermGrace, hostTermAnswer = 3*time.Second, 300*time.Millisecond
+	case "held-bounded":
+		hostTermOutMost = 2 * time.Second
+		fallthrough
+	case "held":
+		// All the child writes is held for a window that takes none of it, and
+		// the window's silence ends nothing.
+		hostTermHeld = 4 << 20
+		hostTermGrace, hostTermAnswer = time.Hour, 300*time.Millisecond
 	}
 	// A child not yet collected still answers to its number.
 	var late atomic.Int32
@@ -280,6 +288,17 @@ func hostStandIn() int {
 				return 1
 			}
 		}
+
+	case "held", "held-bounded":
+		// More than a window takes unread, and then the end.
+		fmt.Printf("ready pid=%d\n", os.Getpid())
+		line := strings.Repeat("y", 1023) + "\n"
+		for range 256 {
+			if _, err := os.Stdout.WriteString(line); err != nil {
+				return 1
+			}
+		}
+		fmt.Print("the last line\n")
 
 	case "mute":
 		fmt.Print("\x1b[c")
@@ -1099,16 +1118,7 @@ func TestHostTermHandsBackAWindowStillBeingWritten(t *testing.T) {
 // TestHostTermTurnsOffWhatTheChildLeftOn: the modes a child left on are off in
 // the window when abcd returns it, after a normal end.
 func TestHostTermTurnsOffWhatTheChildLeftOn(t *testing.T) {
-	on := "\x1b[?1049h\x1b[>1u\x1b[?1000h\x1b[?1006h\x1b[?2004h\x1b[?25l\x1b]7;file://elsewhere/b\x07"
-	host, err := os.Hostname()
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	folder := "\x1b]7;" + (&url.URL{Scheme: "file", Host: host, Path: dir}).String() + "\x07"
+	on := "\x1b[?1049h\x1b[>1u\x1b[?1000h\x1b[?1006h\x1b[?2004h\x1b[?25l"
 	h := startHost(t, "emit", base64.StdEncoding.EncodeToString([]byte(on)), "", true)
 	h.clean(h.wait())
 	out := h.p.Settled(t, 100*time.Millisecond)
@@ -1116,7 +1126,7 @@ func TestHostTermTurnsOffWhatTheChildLeftOn(t *testing.T) {
 	if !ok {
 		t.Fatalf("the child's modes did not reach the window: %q", tail(out))
 	}
-	for _, want := range []string{"\x1b[<1u", "\x1b[?1049l", "\x1b[?1000l", "\x1b[?1006l", "\x1b[?2004l", "\x1b[?25h", folder, hostQuery} {
+	for _, want := range []string{"\x1b[<1u", "\x1b[?1049l", "\x1b[?1000l", "\x1b[?1006l", "\x1b[?2004l", "\x1b[?25h", hostQuery} {
 		if !strings.Contains(after, want) {
 			t.Errorf("after the child's end the window lacks %q: %q", want, after)
 		}
@@ -1304,16 +1314,7 @@ func TestHostTermActsWhileTheWindowTakesNothing(t *testing.T) {
 	for _, mode := range []string{"stuck", "stuck-shared"} {
 		t.Run(mode, func(t *testing.T) {
 			h := startOwnWindow(t, mode, "", "")
-			ready := regexp.MustCompile(`pid=(\d+)[ \r\n]`)
-			var seen []byte
-			buf := make([]byte, 64)
-			for deadline := time.Now().Add(20 * time.Second); !ready.Match(seen); time.Sleep(time.Millisecond) {
-				if time.Now().After(deadline) {
-					t.Fatalf("the child never said it was ready: %q", seen)
-				}
-				seen = append(seen, h.read(buf)...)
-			}
-			child, _ := strconv.Atoi(string(ready.FindSubmatch(seen)[1]))
+			child, _ := h.ready()
 			// The termination comes first, and the window still takes what it is
 			// sent. Then the window fills, all but one byte of it is taken, so
 			// that it reports room for less than it is offered, and nothing is
@@ -1330,38 +1331,109 @@ func TestHostTermActsWhileTheWindowTakesNothing(t *testing.T) {
 					h.read(make([]byte, waiting-1))
 				}
 			}
-			for deadline := time.Now().Add(20 * time.Second); !errors.Is(syscall.Kill(child, 0), syscall.ESRCH); time.Sleep(10 * time.Millisecond) {
-				if time.Now().After(deadline) {
-					t.Fatal("the child was not ended while the window took nothing")
-				}
-			}
-			reported := make(chan hostReport, 1)
-			go func() {
-				var rep hostReport
-				_ = json.NewDecoder(h.report).Decode(&rep)
-				reported <- rep
-			}()
-			var rep hostReport
-			select {
-			case rep = <-reported:
-			case <-time.After(40 * time.Second):
-				t.Fatal("the terminal was not handed back while the window took nothing")
-			}
-			// Only now is the window read again, so the driver can end.
-			for running := true; running; {
-				select {
-				case <-h.done:
-					running = false
-				case <-time.After(time.Millisecond):
-					h.read(buf)
-				}
-			}
+			h.childEnds(child)
+			rep, _ := h.handedBack()
 			hostClean(t, rep)
 			if rep.Signal != syscall.SIGKILL.String() || rep.Ended != syscall.SIGTERM.String() {
 				t.Errorf("signal %q, ended by %q; want a kill after SIGTERM", rep.Signal, rep.Ended)
 			}
 			if !rep.Unfinished || !rep.Unanswered {
 				t.Errorf("the caller was told unfinished %v, unanswered %v; want both", rep.Unfinished, rep.Unanswered)
+			}
+		})
+	}
+}
+
+// ready reads the window until the child has named itself, and returns its
+// number and what was read.
+func (h *hostWindow) ready() (int, []byte) {
+	h.t.Helper()
+	ready := regexp.MustCompile(`pid=(\d+)[ \r\n]`)
+	var seen []byte
+	buf := make([]byte, 64)
+	for deadline := time.Now().Add(20 * time.Second); !ready.Match(seen); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			h.t.Fatalf("the child never said it was ready: %q", seen)
+		}
+		seen = append(seen, h.read(buf)...)
+	}
+	child, _ := strconv.Atoi(string(ready.FindSubmatch(seen)[1]))
+	return child, seen
+}
+
+// childEnds waits for the child to have ended and been collected.
+func (h *hostWindow) childEnds(child int) {
+	h.t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); !errors.Is(syscall.Kill(child, 0), syscall.ESRCH); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			h.t.Fatal("the child was not ended while the window took nothing")
+		}
+	}
+}
+
+// handedBack waits for the driver's report with the window taking nothing,
+// then reads the window so the driver can end, and returns both.
+func (h *hostWindow) handedBack() (hostReport, []byte) {
+	h.t.Helper()
+	reported := make(chan hostReport, 1)
+	go func() {
+		var rep hostReport
+		_ = json.NewDecoder(h.report).Decode(&rep)
+		reported <- rep
+	}()
+	var rep hostReport
+	select {
+	case rep = <-reported:
+	case <-time.After(40 * time.Second):
+		h.t.Fatal("the terminal was not handed back while the window took nothing")
+	}
+	var got []byte
+	buf := make([]byte, 1024)
+	for running := true; running; {
+		select {
+		case <-h.done:
+			running = false
+		case <-time.After(time.Millisecond):
+		}
+		for b := h.read(buf); len(b) > 0; b = h.read(buf) {
+			got = append(got, b...)
+		}
+	}
+	return rep, got
+}
+
+// TestHostTermBoundsTheWritingAfterTheChild: what is held for the window when
+// the child has ended is written for a bounded time, and an ending signal ends
+// the writing at once. Either way the terminal is handed back and the caller
+// is told.
+func TestHostTermBoundsTheWritingAfterTheChild(t *testing.T) {
+	for _, c := range []struct {
+		name, mode string
+		signal     os.Signal
+		ended      string
+	}{
+		{"an ending signal", "held", syscall.SIGTERM, syscall.SIGTERM.String()},
+		{"the bound", "held-bounded", nil, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := startOwnWindow(t, c.mode, "", "")
+			child, seen := h.ready()
+			h.childEnds(child)
+			if c.signal != nil {
+				if err := h.cmd.Process.Signal(c.signal); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rep, got := h.handedBack()
+			hostClean(t, rep)
+			if rep.Code != 0 || rep.Ended != c.ended {
+				t.Errorf("exit %d, ended by %q; want exit 0, ended by %q", rep.Code, rep.Ended, c.ended)
+			}
+			if !rep.Unfinished {
+				t.Error("the caller was not told that the window did not take all it was owed")
+			}
+			if strings.Contains(string(seen)+string(got), "the last line") {
+				t.Error("what was held was written all the same")
 			}
 		})
 	}

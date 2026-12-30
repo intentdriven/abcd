@@ -6,16 +6,16 @@ package cli
 // terminal acts on what it reads, and some of it makes the terminal type an
 // answer, so the list holds what a full-screen program draws and asks with.
 // Nothing on it sets or reads the clipboard, has a title or the screen's
-// contents typed back, prints, moves or resizes the window, or changes its tab
-// stops.
+// contents typed back, prints, moves or resizes the window, changes its tab
+// stops, or reports a folder to it.
 //
-// Modes, keyboard settings, colours, the cursor's shape and the reported folder
-// are put back when the session ends. What outlasts it, as it does where the
-// program runs with no abcd between: the window's title, what was drawn and
-// what was erased (the erase command clears the scrollback when asked to, which
-// a redraw after a resize does), the saved cursor, notices already shown, the
-// marks round a prompt, and the cursor's blink, the wheel as arrows and the
-// width of joined characters, in which terminals differ to begin with.
+// Modes, keyboard settings, colours and the cursor's shape are put back when
+// the session ends. What outlasts it, as it does where the program runs with no
+// abcd between: the window's title, what was drawn and what was erased (the
+// erase command clears the scrollback when asked to, which a redraw after a
+// resize does), the saved cursor, notices already shown, the marks round a
+// prompt, and the cursor's blink, the wheel as arrows and the width of joined
+// characters, in which terminals differ to begin with.
 
 import (
 	"regexp"
@@ -73,7 +73,7 @@ var hostTermSequences = hostTermPatterns(map[string]string{
 	// next.
 	"A": htOne, "B": htOne, "C": htOne, "D": htOne, "E": htOne, "F": htOne,
 	"G": htOne, "H": htTwo, "I": htCount, "Z": htCount, "a": htOne, "d": htOne,
-	"e": htOne, "f": htTwo, "`": htOne, "s": htNone, "u": htNone,
+	"e": htOne, "f": htTwo, "`": htOne, "s": htTwo, "u": htNone,
 	// Erasing, inserting, deleting, repeating and scrolling, and the region
 	// that scrolls: how it redraws. "T" with five parameters starts a kind of
 	// mouse tracking, so it takes one.
@@ -102,6 +102,9 @@ var hostTermPrivate = map[int]byte{
 	1: 'l', 5: 'l', 6: 'l', 7: 'h', 25: 'h',
 	// The alternate screen, and saving the cursor on its way there.
 	47: 'l', 1047: 'l', 1049: 'l', 1048: 0,
+	// Left and right margins, set with "s", so a program can scroll one of two
+	// panes side by side; turning the mode off takes the margins with it.
+	69: 'l',
 	// Mouse reports and their forms, focus, bracketed paste, and the reports
 	// of a changed colour scheme or size.
 	9: 'l', 1000: 'l', 1002: 'l', 1003: 'l', 1005: 'l', 1006: 'l', 1015: 'l',
@@ -123,10 +126,9 @@ var hostTermCommands = hostTermPatterns(map[string]string{
 	"104": `([0-9]+(;[0-9]+)*)?`, "110": htNone, "111": htNone, "112": htNone,
 	// The mouse pointer's shape, by name.
 	"22": `[a-z_-]*`,
-	// The folder worked in, by its address; a hyperlink to the web, to mail or
-	// to a file, and its end, since a click on another kind goes to whatever
-	// program claims it; and the marks round a prompt, without settings.
-	"7": `((file|kitty-shell-cwd)://.*)?`, "8": `[^;]*;(((?i:https?|file)://|(?i:mailto):).*)?`,
+	// A hyperlink to the web or to mail, and its end; any other link is
+	// written as an end. And the marks round a prompt, without settings.
+	"8":   `[^;]*;(((?i:https?)://|(?i:mailto):).*)?`,
 	"133": `[ABC]|D(;[0-9]{1,3})?`,
 	// A notice, or progress. Some terminals read a leading number under 9 as a
 	// command of its own, so of those only progress passes.
@@ -142,9 +144,10 @@ var hostTermCommands = hostTermPatterns(map[string]string{
 const htNotice = `([defginostuw]=[^:;]*|p=(title|body|icon|buttons|close)|a=(-?focus|-report)(,(-?focus|-report))*)`
 
 // hostTermDCS matches the device strings that wrap nothing and pass: a request
-// for the style, cursor shape or scrolling region in force, a capability
-// request in hex, an image, and the older marks round a held frame.
-var hostTermDCS = regexp.MustCompile(`^(\$q(m| q|r)|\+q[0-9A-Fa-f;]*|[0-9;]*q[ -~\r\n]*|=[12]s)$`)
+// for the style, cursor shape or scrolling region in force, a request for at
+// most sixteen capabilities, each named in hex, an image, and the older marks
+// round a held frame.
+var hostTermDCS = regexp.MustCompile(`^(\$q(m| q|r)|\+q[0-9A-Fa-f]*(;[0-9A-Fa-f]*){0,15}|[0-9;]*q[ -~\r\n]*|=[12]s)$`)
 
 // hostTermLongRepeat is an image's repeat count past five digits.
 var hostTermLongRepeat = regexp.MustCompile(`![0-9]{6}`)

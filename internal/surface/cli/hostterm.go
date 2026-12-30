@@ -21,7 +21,8 @@ package cli
 // so a window that stops reading holds up no signal and no bound, and the
 // descriptor abcd shares with the shell is left as it was. Where the window
 // cannot be opened again, the shared descriptor is written to in pieces small
-// enough that one does not wait.
+// enough that one does not wait. What is held when the child ends is written
+// for at most hostTermOutMost, and an ending signal ends that writing at once.
 //
 // Signalling. The child and its group are signalled by number only until the
 // child is collected, and it is collected only after the last signal its group
@@ -51,7 +52,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -74,6 +74,11 @@ var (
 	// hostTermAnswerMost bounds either altogether.
 	hostTermAnswer     = time.Second
 	hostTermAnswerMost = 10 * time.Second
+	// hostTermOutMost bounds the writing of what is held for the window when
+	// the child has ended, and hostTermHeld is how many bytes are held for a
+	// side that is not taking them before the other side stops being read.
+	hostTermOutMost = time.Minute
+	hostTermHeld    = 64 << 10
 	// hostTermTick is called with each piece the window has taken. A test
 	// panics from it.
 	hostTermTick = func(written []byte) {}
@@ -85,9 +90,6 @@ var (
 )
 
 const (
-	// hostTermHeld is how many bytes are held for a side that is not taking
-	// them before the other side stops being read.
-	hostTermHeld = 64 << 10
 	// hostTermChunk is the most written to the window at once: less than the
 	// room a terminal that reports itself writable has, so that a write to the
 	// shared descriptor, where abcd has no handle of its own, does not wait.
@@ -150,6 +152,7 @@ type hostRelay struct {
 	exit       hostTermExit
 	killAt     time.Time
 	drainBy    time.Time
+	outBy      time.Time // when the writing of an ended child's output is given up
 	lastOutput time.Time
 
 	toChild, toWindow           []byte
@@ -163,6 +166,13 @@ type hostRelay struct {
 // and extra files; its streams and process attributes are set here, and it
 // must have no context, whose end would be waited for by exec.Cmd.Wait, which
 // is not called.
+//
+// A caller reads Unfinished and Unanswered on every return, one with an error
+// included, and tells the person. Where the hand-back was unfinished its
+// message begins with CAN (0x18), which cancels a half-sent sequence, and
+// names `reset`, the command that puts a terminal back. What the caller prints
+// before the session, the lists of what is open and closed among it, it makes
+// available again afterwards or by a command.
 func runHostTerm(cmd *exec.Cmd, person, window *os.File) (exit hostTermExit, err error) {
 	if !term.IsTerminal(person) || !term.IsTerminal(window) {
 		return hostTermExit{}, errors.New("the session runs on a terminal of abcd's own, and that needs standard input and standard output to be a terminal")
@@ -184,7 +194,6 @@ func runHostTerm(cmd *exec.Cmd, person, window *os.File) (exit hostTermExit, err
 	if fd, ok := hostOwnWindow(r.out); ok {
 		r.own, r.out = fd, fd
 	}
-	r.filter.modes.folder = hostTermFolder()
 	// What close collects is returned too.
 	defer func() {
 		r.close()
@@ -314,6 +323,13 @@ func (r *hostRelay) await(pid int) {
 	r.nudge()
 }
 
+// gone reports whether the child has ended and been collected.
+func (r *hostRelay) gone() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.collected
+}
+
 // signalGroup sends s to the child's group while the child is uncollected.
 func (r *hostRelay) signalGroup(s syscall.Signal) {
 	r.mu.Lock()
@@ -349,6 +365,13 @@ func (r *hostRelay) relay() error {
 		if r.exited {
 			if now.After(r.drainBy) {
 				r.ptyGone = true
+			}
+			if len(r.toWindow) > 0 && now.After(r.outBy) {
+				// What is not written now never is, so what it undid is
+				// undone by the reset instead.
+				r.toWindow, r.exit.Unfinished = nil, true
+				r.filter.modes.dropped()
+				return nil
 			}
 			quiet := now.Sub(r.lastOutput)
 			if len(r.toWindow) == 0 && (r.ptyGone || quiet >= hostTermIdle) || quiet > hostTermGrace {
@@ -400,6 +423,9 @@ func (r *hostRelay) relay() error {
 			case ws := <-r.ended:
 				r.exited, r.exit.Status, r.killAt = true, ws, time.Time{}
 				r.drainBy, r.lastOutput = time.Now().Add(hostTermDrain), time.Now()
+				if r.outBy.IsZero() {
+					r.outBy = time.Now().Add(hostTermOutMost)
+				}
 			default:
 				pending = false
 			}
@@ -472,10 +498,12 @@ func (r *hostRelay) signalled(s os.Signal) {
 	}
 }
 
-// terminate passes an ending signal to the child and starts its grace.
+// terminate passes an ending signal to the child and starts its grace. Where
+// the child has already ended, it ends the writing of what the child left.
 func (r *hostRelay) terminate(s syscall.Signal) {
 	r.ending(s)
-	if r.exited {
+	if r.gone() {
+		r.outBy = time.Now()
 		return
 	}
 	if r.killAt.IsZero() && !r.discard {
@@ -659,21 +687,6 @@ func openHostWindow(fd int) (int, bool) {
 		return -1, false
 	}
 	return own, true
-}
-
-// hostTermFolder is the address of the folder abcd stands in, which is the
-// shell's, to name to the window again after a child has named another. It is
-// empty where the folder cannot be told.
-func hostTermFolder() string {
-	dir, err := os.Getwd()
-	if err != nil {
-		return ""
-	}
-	host, err := os.Hostname()
-	if err != nil {
-		return ""
-	}
-	return (&url.URL{Scheme: "file", Host: host, Path: dir}).String()
 }
 
 // hostAgain reports whether a read or write came to nothing for now only.

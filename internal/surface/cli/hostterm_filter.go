@@ -388,10 +388,15 @@ func (f *hostTermFilter) close(end string) {
 			return "\x1bPtmux;" + strings.ReplaceAll(s, "\x1b", "\x1b\x1b") + "\x1b\\"
 		})
 	}
-	if pass {
+	switch {
+	case pass:
 		f.emit([]byte(introducer)...)
 		f.emit(body...)
 		f.emit([]byte(end)...)
+	case f.kind == htOSC && bytes.HasPrefix(body, []byte("8;")):
+		// A link that does not pass ends the one before it, so its text
+		// stands under no link.
+		f.emit([]byte(hostTermLinkEnd)...)
 	}
 }
 
@@ -453,15 +458,26 @@ func hostTermUndouble(p []byte) ([]byte, bool) {
 	return single, bytes.Count(p, []byte{0x1b}) == 2*bytes.Count(single, []byte{0x1b})
 }
 
+// hostTermLinkEnd ends a hyperlink.
+const hostTermLinkEnd = "\x1b]8;;\x07"
+
+// hostTermScreens are the private modes of the alternate screen, the one that
+// saves the cursor first. A terminal may know some of them and not others.
+var hostTermScreens = []int{1049, 1047, 47}
+
 // hostTermModes is what the child's output has changed, and what it has asked
 // that the terminal answers. A change once made stays noted: what the child
 // says of it later clears nothing. Only which screen is on and how many
 // keyboard flags are pushed follow the child, to say how to undo them.
 type hostTermModes struct {
-	dec       map[int]bool // private modes moved from how a terminal starts
-	alt       int          // the alternate-screen mode that is on, or 0
-	altUsed   bool
+	dec map[int]bool // private modes moved from how a terminal starts
+	alt int          // the alternate-screen mode the child takes itself to be on, or 0
+	// screens are the alternate-screen modes it has set, each true until it is
+	// reset by its own number.
+	screens   map[int]bool
+	carried   bool    // a screen was entered with origin mode on, which leaving it may bring back
 	kitty     [2]int  // keyboard flags pushed, on the main and alternate screen
+	pushed    int     // keyboard flags pushed in all
 	flags     [2]bool // keyboard flags pushed or set
 	otherKeys bool
 	keypad    bool
@@ -474,9 +490,7 @@ type hostTermModes struct {
 	link      bool            // a hyperlink opened
 	pointer   bool            // a pointer shape
 	progress  string          // what ends the progress shown, or nothing
-	reported  bool            // a folder named
 	asked     int             // primary device attributes requests
-	folder    string          // the address of abcd's own folder
 }
 
 func (m *hostTermModes) screen() int {
@@ -484,6 +498,20 @@ func (m *hostTermModes) screen() int {
 		return 1
 	}
 	return 0
+}
+
+// unsure reports whether it is open which screen is on: the child takes itself
+// to be on the main one, and has not reset a screen mode by its own number.
+func (m *hostTermModes) unsure() bool {
+	return m.alt == 0 && slices.ContainsFunc(hostTermScreens, func(n int) bool { return m.screens[n] })
+}
+
+// keyboards are the screens whose keyboard flags the child may be changing.
+func (m *hostTermModes) keyboards() []int {
+	if m.unsure() {
+		return []int{0, 1}
+	}
+	return []int{m.screen()}
 }
 
 func (m *hostTermModes) csi(key, params string) {
@@ -495,17 +523,24 @@ func (m *hostTermModes) csi(key, params string) {
 		n, _ := strconv.Atoi(fields[i])
 		return n
 	}
-	s := m.screen()
 	switch key {
 	case "?h", "?l":
 		on := key == "?h"
 		for i := range fields {
 			switch n := number(i); n {
 			case 47, 1047, 1049:
-				m.alt = 0
-				if on {
-					m.alt, m.altUsed = n, true
+				if !on {
+					m.alt = 0
+					if _, set := m.screens[n]; set {
+						m.screens[n] = false
+					}
+					continue
 				}
+				if m.screens == nil {
+					m.screens = map[int]bool{}
+				}
+				m.carried = m.carried || m.dec[6]
+				m.alt, m.screens[n] = n, true
 			default:
 				// A mode is moved where it is set to what its reset is not.
 				if back := hostTermPrivate[n]; back == 'l' && on || back == 'h' && !on {
@@ -517,12 +552,22 @@ func (m *hostTermModes) csi(key, params string) {
 			}
 		}
 	case ">u":
-		m.kitty[s]++
-		m.flags[s] = true
+		for _, s := range m.keyboards() {
+			m.kitty[s]++
+			m.flags[s] = true
+		}
+		m.pushed++
 	case "<u":
-		m.kitty[s] = max(0, m.kitty[s]-max(1, number(0)))
+		popped := 1 // unless a count is named, which may be none
+		if params != "" {
+			popped = number(0)
+		}
+		s := m.screen()
+		m.kitty[s] = max(0, m.kitty[s]-popped)
 	case "=u":
-		m.flags[s] = m.flags[s] || number(0) != 0
+		for _, s := range m.keyboards() {
+			m.flags[s] = m.flags[s] || number(0) != 0
+		}
 	case ">m":
 		m.otherKeys = m.otherKeys || number(1) != 0
 	case "h": // insert mode, the one the list holds
@@ -534,6 +579,18 @@ func (m *hostTermModes) csi(key, params string) {
 	case "c":
 		m.asked++
 	}
+}
+
+// dropped notes that output read from the child never reached the window: what
+// the child said there that it undid may still be on, so it counts as unsaid.
+func (m *hostTermModes) dropped() {
+	for n := range m.screens {
+		m.screens[n] = true
+	}
+	m.alt = 0
+	m.kitty = [2]int{m.pushed, m.pushed}
+	set := m.flags[0] || m.flags[1]
+	m.flags = [2]bool{set, set}
 }
 
 func (m *hostTermModes) escape(rest string) {
@@ -561,8 +618,6 @@ func (m *hostTermModes) osc(number, rest string, wrap func(string) string) {
 				owe("104")
 			}
 		}
-	case "7":
-		m.reported = true
 	case "10", "11", "12":
 		if rest != "?" {
 			owe("1" + number)
@@ -593,19 +648,53 @@ func (m *hostTermModes) reset() []byte {
 			b.WriteString("\x1b[=0u")
 		}
 	}
-	// Each screen keeps its own keyboard flags.
+	// Each screen keeps its own keyboard flags. A screen mode is owed by the
+	// number that set it, since a terminal may not know another.
+	var owed []int
+	for _, n := range hostTermScreens {
+		if m.screens[n] {
+			owed = append(owed, n)
+		}
+	}
+	leave := func(numbers []int) {
+		for _, n := range numbers {
+			fmt.Fprintf(&b, "\x1b[?%dl", n)
+		}
+	}
+	// Origin mode turned on for the screen being left is turned off on it, so
+	// that leaving puts back the cursor of the screen under it.
+	early := m.alt != 0 && m.dec[6] && !m.carried
 	switch {
 	case m.alt != 0:
 		keyboard(1)
-		fmt.Fprintf(&b, "\x1b[?%dl", m.alt)
-	case m.altUsed:
-		// Mode 47 changes the screen and nothing else: the cursor stays, and
-		// on the main screen its reset does nothing.
-		if m.flags[1] {
-			b.WriteString("\x1b[?47h")
-			keyboard(1)
+		if early {
+			b.WriteString("\x1b[?6l")
 		}
-		b.WriteString("\x1b[?47l")
+		leave(owed)
+	case len(m.screens) > 0:
+		// The screen to go back to is entered and left by one number: 1049
+		// where the child used it, which puts the cursor back where it was,
+		// and otherwise a number that does not move it.
+		var by int
+		for _, n := range hostTermScreens {
+			if _, set := m.screens[n]; set {
+				by = n
+				break
+			}
+		}
+		switch {
+		case m.screens[1049] || m.kitty[1] > 0 || m.flags[1]:
+			fmt.Fprintf(&b, "\x1b[?%dh", by)
+			keyboard(1)
+			fmt.Fprintf(&b, "\x1b[?%dl", by)
+			leave(slices.DeleteFunc(owed, func(n int) bool { return n == by }))
+		case len(owed) > 0:
+			leave(owed)
+		default:
+			// Mode 47 changes the screen and nothing else, so on the main
+			// screen its reset does nothing.
+			leave([]int{47})
+		}
 	}
 	keyboard(0)
 	if m.otherKeys {
@@ -614,11 +703,9 @@ func (m *hostTermModes) reset() []byte {
 	// Turning off origin mode moves the cursor home, so it is written only
 	// where the child turned it on.
 	for _, n := range slices.Sorted(maps.Keys(m.dec)) {
-		fmt.Fprintf(&b, "\x1b[?%d%c", n, hostTermPrivate[n])
-	}
-	folder := ""
-	if m.reported && m.folder != "" {
-		folder = "\x1b]7;" + m.folder + "\x07"
+		if n != 6 || !early {
+			fmt.Fprintf(&b, "\x1b[?%d%c", n, hostTermPrivate[n])
+		}
 	}
 	for _, x := range []struct {
 		left  bool
@@ -631,10 +718,9 @@ func (m *hostTermModes) reset() []byte {
 		{m.charsets[0], "\x1b(B"},
 		{m.charsets[1], "\x1b)B"},
 		{m.shifted, "\x0f"},
-		{m.link, "\x1b]8;;\x07"},
+		{m.link, hostTermLinkEnd},
 		{m.pointer, "\x1b]22;default\x07"},
 		{m.progress != "", m.progress},
-		{folder != "", folder},
 	} {
 		if x.left {
 			b.WriteString(x.write)
