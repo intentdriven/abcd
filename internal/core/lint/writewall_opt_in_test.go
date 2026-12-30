@@ -101,8 +101,10 @@ func TestPreflightRunsEveryRealWallTest(t *testing.T) {
 	if n := strings.Count(recipe, "implement load --wait"); n != 1 {
 		t.Errorf("preflight's recipe waits at the load gate %d times, want once:\n%s", n, recipe)
 	}
-	if tests, ok := makeRecipe(makefile, "preflight-wall-tests"); !ok || strings.TrimSpace(tests) != "$(REAL_WALL_TESTS)" {
-		t.Errorf("preflight-wall-tests does not run the real-wall tests and nothing else: %q", tests)
+	// The fenced lane runs beside them: it starts a sandbox of its own.
+	const outside = "$(REAL_WALL_TESTS)\n\t$(MAKE) --no-print-directory fence"
+	if tests, ok := makeRecipe(makefile, "preflight-wall-tests"); !ok || strings.TrimSpace(tests) != outside {
+		t.Errorf("preflight-wall-tests does not run the real-wall tests and the fenced lane and nothing else: %q", tests)
 	}
 	line := realWallLine(t)
 	for _, want := range []string{"ABCD_REQUIRE_REAL_WALL=", " go test ", " -run '^TestRealWall' "} {
@@ -137,5 +139,16 @@ func TestPreflightRunsEveryRealWallTest(t *testing.T) {
 		if !slices.Contains(named, pkg) {
 			t.Errorf("%s holds a real-wall test, and preflight does not run it", pkg)
 		}
+	}
+}
+
+// TestTheFencedLaneRunsItsOwnPackageAloud: the lane runs outside preflight's
+// write protection, so what it runs is held exactly: its own package and no
+// other, with -v, which is what shows the line saying it was skipped.
+func TestTheFencedLaneRunsItsOwnPackageAloud(t *testing.T) {
+	const lane = "$(PRECHECK_GATE) go test -tags fence -count=1 -timeout $(EVAL_TIMEOUT) -v ./internal/core/fence/srt"
+	recipe, ok := makeRecipe(readRepoFile(t, filepath.Join("..", "..", ".."), "Makefile"), "fence")
+	if !ok || strings.TrimSpace(recipe) != lane {
+		t.Errorf("the fenced lane's recipe is %q, want %q", recipe, lane)
 	}
 }

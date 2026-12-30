@@ -1,0 +1,260 @@
+// raise.mjs puts one fence up through the runtime's library and runs one command
+// behind it. abcd writes it, with the two files it reads, into the launch's own
+// folder, which the launch may not write, and runs it with the interpreter it
+// admitted:
+//
+//   node raise.mjs <settings.json> <rules.json> <library> -- <command> <arg>...
+//
+// settings.json is the runtime's own. rules.json is what abcd adds after the
+// runtime's rules. The environment of this process is abcd's own and fixed; the
+// command's is in ABCD_FENCE_LAUNCH_ENV, is handed over a descriptor inside the
+// fence, and is given to no program before it. Anything this script cannot do as
+// it is written ends it before the command starts.
+
+import { execFile, spawn } from 'node:child_process';
+import { createSocket } from 'node:dgram';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createServer, Server } from 'node:net';
+import { constants } from 'node:os';
+import { pathToFileURL } from 'node:url';
+
+// The shell the runtime starts inside the fence, by its full path.
+const SHELL = '/bin/bash';
+const WRAPPER = '/usr/bin/sandbox-exec';
+// The first program inside the fence: it takes the command's environment from
+// descriptor 3 and becomes the command. A name the fence set is left as it is.
+const GIVE = [
+  '/usr/bin/perl', '-e',
+  `my %fence = %ENV;
+open(my $in, q(<&=3)) or die qq(abcd fence: no environment came in: $!\n);
+{
+  local $/ = qq(\\0);
+  while (defined(my $pair = <$in>)) {
+    chomp $pair;
+    my ($name, $value) = split(/=/, $pair, 2);
+    $ENV{$name} = $value if defined $value && !exists $fence{$name};
+  }
+}
+close $in;
+exec { $ARGV[0] } @ARGV;
+print STDERR qq(abcd fence: the command could not be started: $!\n);
+exit 127;`,
+  '--',
+];
+// How long output is still read after the command ended, for what a process it
+// left behind holds open.
+const DRAIN_MS = 2000;
+
+function fail(why) {
+  process.stderr.write(`abcd fence: ${why}\n`, () => process.exit(1));
+}
+
+// quote is args as one line a POSIX shell reads back as exactly args.
+function quote(args) {
+  return args.map((a) => `'${a.replaceAll("'", `'"'"'`)}'`).join(' ');
+}
+
+// words reads back a line the runtime quoted: bare words, '...' and "'".
+// Anything else is refused.
+function words(line) {
+  const out = [];
+  let word = null;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === ' ') {
+      if (word !== null) out.push(word);
+      word = null;
+    } else if (c === "'") {
+      const end = line.indexOf("'", i + 1);
+      if (end < 0) throw new Error('an open quote');
+      word = (word ?? '') + line.slice(i + 1, end);
+      i = end;
+    } else if (line.startsWith(`"'"`, i)) {
+      word = (word ?? '') + "'";
+      i += 2;
+    } else if (/[A-Za-z0-9_./:=@+,-]/.test(c)) {
+      word = (word ?? '') + c;
+    } else {
+      throw new Error('a character no quoted word holds');
+    }
+  }
+  if (word !== null) out.push(word);
+  return out;
+}
+
+function run(argv) {
+  return new Promise((resolve, reject) => {
+    execFile(argv[0], argv.slice(1), { encoding: 'utf8', maxBuffer: 32 << 20, timeout: 20000, env: {} },
+      (err, stdout) => (err ? reject(err) : resolve(stdout)));
+  });
+}
+
+// held is every port of this computer that something listens on or has bound,
+// whatever account owns it. The reading counts only when it shows both
+// listeners opened here for it.
+async function held(command) {
+  const tcp = createServer();
+  const udp = createSocket('udp4');
+  await new Promise((resolve, reject) => tcp.once('error', reject).listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve, reject) => udp.once('error', reject).bind(0, '127.0.0.1', resolve));
+  const markers = [`tcp:${tcp.address().port}`, `udp:${udp.address().port}`];
+  let text;
+  try {
+    text = await run(command);
+  } finally {
+    tcp.close();
+    udp.close();
+  }
+  const seen = new Set();
+  for (const line of text.split('\n')) {
+    const flow = /^(tcp|udp)([46]) (.+?)<->/.exec(line.split(',')[1] ?? '');
+    if (!flow) continue;
+    const [, protocol, family, local] = flow;
+    const port = local.slice(local.lastIndexOf(family === '4' ? ':' : '.') + 1);
+    if (/^[0-9]+$/.test(port)) seen.add(`${protocol}:${port}`);
+  }
+  for (const marker of markers) {
+    if (!seen.has(marker)) {
+      throw new Error("the reading of this computer's ports does not show abcd's own listener, so it is no reading");
+    }
+    seen.delete(marker);
+  }
+  return new Set([...seen].map((s) => Number(s.slice(s.indexOf(':') + 1))));
+}
+
+function listens(port) {
+  return new Promise((resolve) => {
+    const probe = createServer();
+    probe.once('error', () => resolve(false)).listen(port, '127.0.0.1', () => probe.close(() => resolve(true)));
+  });
+}
+
+// initialize starts the runtime with its proxy on a port of abcd's range, every
+// port of which but its own proxy's a launch is refused. The runtime asks the
+// system for any port, so that one request is answered here.
+async function initialize(manager, config, [first, last]) {
+  const count = last - first + 1;
+  const from = Math.floor(Math.random() * count);
+  let port;
+  for (let i = 0; i < count && port === undefined; i++) {
+    const p = first + ((from + i) % count);
+    if (await listens(p)) port = p;
+  }
+  if (port === undefined) throw new Error("no port of the range for the launch's way out is free");
+  const listen = Server.prototype.listen;
+  Server.prototype.listen = function (...args) {
+    if (args[0] === 0 && args[1] === '127.0.0.1') args[0] = port;
+    return listen.apply(this, args);
+  };
+  try {
+    await manager.initialize(config);
+  } finally {
+    Server.prototype.listen = listen;
+  }
+  if (manager.getProxyPort() !== port || manager.getSocksProxyPort() !== port) {
+    throw new Error("the launch's way out is not on the port abcd gave it");
+  }
+}
+
+// portRules let a launch that runs tests listen on this computer and connect
+// to it, and then refuse, both ways, each port in taken and each port of the
+// range first to last but own, and to listening each port in closed and every
+// port of the range. A rule that comes later wins.
+function portRules(taken, closed, [first, last], own) {
+  const range = Array.from({ length: last - first + 1 }, (_, i) => first + i);
+  const rule = (verb, operation, filters) => (filters.length ? [`(${verb} ${operation} ${filters.join(' ')})`] : []);
+  const local = (ports) => ports.map((p) => `(local ip "*:${p}")`);
+  const remote = (ports) => ports.map((p) => `(remote ip "localhost:${p}")`);
+  const shut = [...new Set([...taken, ...range])].filter((p) => p !== own).sort((a, b) => a - b);
+  const unheard = [...new Set([...taken, ...closed, ...range])].sort((a, b) => a - b);
+  return [
+    '(allow network-bind (local ip "localhost:*"))',
+    '(allow network-inbound (local ip "localhost:*"))',
+    '(allow network-outbound (remote ip "localhost:*"))',
+    ...rule('deny', 'network-bind', local(unheard)),
+    ...rule('deny', 'network-inbound', local(unheard)),
+    ...rule('deny', 'network-outbound', remote(shut)),
+  ];
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  if (args.length < 5 || args[3] !== '--') return fail('it was not called as it is written');
+  const [settingsPath, rulesPath, libraryPath] = args;
+  const command = args.slice(4);
+  const settings = JSON.parse(readFileSync(settingsPath, 'utf8'));
+  const rules = JSON.parse(readFileSync(rulesPath, 'utf8'));
+  const launch = {};
+  for (const entry of JSON.parse(process.env.ABCD_FENCE_LAUNCH_ENV ?? '[]')) {
+    const at = entry.indexOf('=');
+    if (at > 0) launch[entry.slice(0, at)] = entry.slice(at + 1);
+  }
+  delete process.env.ABCD_FENCE_LAUNCH_ENV;
+  for (const entry of rules.env) {
+    const at = entry.indexOf('=');
+    launch[entry.slice(0, at)] ??= entry.slice(at + 1);
+  }
+
+  const library = await import(pathToFileURL(libraryPath).href);
+  const { SandboxManager, SandboxRuntimeConfigSchema, getDefaultWritePaths } = library;
+  const parsed = SandboxRuntimeConfigSchema.safeParse(settings);
+  if (!parsed.success) return fail('the runtime does not take the settings abcd wrote');
+  await initialize(SandboxManager, parsed.data, rules.proxy_ports);
+  if (rules.report) {
+    const own = getDefaultWritePaths({ denyRead: parsed.data.filesystem.denyRead, allowRead: parsed.data.filesystem.allowRead });
+    writeFileSync(rules.report, JSON.stringify({ own_writes: own }), { flag: 'wx', mode: 0o600 });
+  }
+
+  const line = words(await SandboxManager.wrapWithSandbox(quote([...GIVE, ...command]), SHELL));
+  const at = line.indexOf(WRAPPER);
+  // The assignments before the wrapper are the runtime's own, and are given to
+  // the wrapper as its environment, so none of them is an argument of anything.
+  const set = line.slice(1, at).map((entry) => /^([A-Za-z_][A-Za-z0-9_]*)=([\s\S]*)$/.exec(entry));
+  if (!/(^|\/)env$/.test(line[0] ?? '') || at < 1 || line.lastIndexOf(WRAPPER) !== at || line.length !== at + 6 ||
+    line[at + 1] !== '-p' || line[at + 3] !== SHELL || line[at + 4] !== '-c' || set.includes(null)) {
+    return fail("the runtime's command is not of the shape abcd knows");
+  }
+  const profile = [line[at + 2]];
+  if (rules.runs_tests) {
+    // The last thing read before the fence goes up. The launch's own way out
+    // is the one port left out.
+    const taken = await held(rules.listeners);
+    const own = SandboxManager.getProxyPort();
+    taken.delete(own);
+    profile.push(...portRules(taken, rules.closed_ports, rules.proxy_ports, own));
+  }
+  profile.push(...rules.profile);
+  line[at + 2] = profile.join('\n');
+
+  // Pipes of the command's own: the runtime's proxy and the command would
+  // otherwise share one, and output can be lost on it.
+  const env = Object.fromEntries(set.map((m) => [m[1], m[2]]));
+  const child = spawn(WRAPPER, line.slice(at + 1), { env, stdio: ['inherit', 'pipe', 'pipe', 'pipe'] });
+  child.stdio[3].on('error', () => {});
+  child.stdio[3].end(Object.entries(launch).map(([name, value]) => `${name}=${value}\0`).join(''));
+  child.stdout.pipe(process.stdout, { end: false });
+  child.stderr.pipe(process.stderr, { end: false });
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+  const pass = (signal) => child.kill(signal);
+  for (const s of signals) process.on(s, pass);
+  child.once('error', (e) => fail(`the command could not be started: ${e.message}`));
+  child.once('exit', (code, signal) => {
+    let ended = false;
+    const end = async () => {
+      if (ended) return;
+      ended = true;
+      await SandboxManager.reset().catch(() => {});
+      process.stdout.write('', () => process.stderr.write('', () => {
+        if (!signal) process.exit(code ?? 1);
+        // A command that a signal ended is never reported as one that exited.
+        for (const s of signals) process.removeAllListeners(s);
+        process.kill(process.pid, signal);
+        setTimeout(() => process.exit(128 + (constants.signals[signal] ?? 0)), 500);
+      }));
+    };
+    child.once('close', end);
+    setTimeout(end, DRAIN_MS);
+  });
+}
+
+main().catch((e) => fail(e.message));

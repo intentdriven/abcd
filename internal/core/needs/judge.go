@@ -419,6 +419,12 @@ func (r Rule) within(paths ...string) *Refusal {
 	return nil
 }
 
+// OthersCanWrite reports whether group or other can write what fi describes, by
+// the rule Admit holds a program to. It is for a caller that walks a whole
+// folder a program loads from, and judges each entry without Admit's look at
+// the route to it.
+func (r Rule) OthersCanWrite(fi os.FileInfo) bool { return r.writable(fi) }
+
 // writable reports whether group or other can write what fi describes,
 // darwin's admin group aside.
 func (r Rule) writable(fi os.FileInfo) bool {
