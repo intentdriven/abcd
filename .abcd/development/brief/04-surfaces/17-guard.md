@@ -529,12 +529,13 @@ the option takes a value. An option that names the pattern or a file of
 patterns, or that lists files or file types, leaves no other word a pattern, and
 the file of patterns is judged as opened. With an option that is not on the
 list, every word of the search is judged. The rule catches a mistake and is no
-full barrier. A line that may run its commands in more folders than the guard
-follows, or in deeper ones, is refused, whether by the changes of directory it spells or by commands
-whose program it does not name. A line with a loop, a function or a trap meets
-those limits in its first two readings, which add folders each time, so about
-half as many changes of directory reach them; a later reading follows folders
-within them.
+full barrier. A line may run its commands in more folders than the guard
+follows, or in deeper ones, by the changes of directory it spells or by commands
+whose program it does not name. Their number alone refuses nothing: the line is
+judged from the folders followed, and is refused too where a word of it could
+name a profile from one left out, which is a path to `codex/profiles` or to
+`profiles` and what is below it, with a glob or an unknown word counted in one of
+those two places.
 Starting a model comparison is refused through the binary as
 `abcd-experiment-start`, whatever follows the verb but its report
 ([`45-experiment.md`](45-experiment.md)). A help flag is refused with it, since a

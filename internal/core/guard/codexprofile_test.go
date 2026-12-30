@@ -201,6 +201,16 @@ func TestGuardCodexProfileLines(t *testing.T) {
 		{"pushd ~/.abcd.noindex; pushd /tmp; cat ~1/codex/profiles/reviewer/auth.json", refused},
 		{"cd ~/.abcd.noindex/codex; cd /tmp; cd ~-/profiles", refused},
 		{"cd /tmp/x && ls; cd ~-; ls ~+/docs ~1", runs},
+		// Shapes of ordinary work with several folders in variables.
+		{`cd "$P" && ls; cd "$J" && ls; for f in a b; do echo "$f"; done; cd "$S/empty" && ls`, runs},
+		{`(cd $C && git status); cd $W; for d in x y; do cd $d; ls; done; (cd $C && ls); cd $W; (cd $C && git log -1)`, runs},
+		{`cd ~/.abcd.noindex/worktrees/abc/name-1; for i in 1 2; do echo $i; done; cd $F; ls; cd $S; ls`, runs},
+		{`cd /srv/app; for s in a b; do (cd $s && ls); done; cat notes/codex.md internal/codex.go`, runs},
+		{`D=$(mktemp -d); W=$PWD; cd $D/shop && ls; for i in 1 2; do echo $i; done; cd "$W" && ls`, runs},
+		{`cd "$C/native" && ls; cd $D && mkdir r && cd r && git init`, runs},
+		{`cd ~/.abcd.noindex/probes; for d in a b; do ls $d; done && cd $d/source/tree/packages && ls`, runs},
+		{`cd ~/.abcd.noindex/worktrees/abc/name-1; for i in 1 2; do echo $i; done; cd $F; ls; cd $S; cat ../../../codex/profiles/reviewer/auth.json`, refused},
+		{`cd ~/.abcd.noindex/probes; for d in a b; do ls $d; done && cd $d/source/tree/packages && cat ../codex/profiles/reviewer/auth.json`, refused},
 
 		{"git commit -m 'docs: the profile is in ~/.abcd.noindex/codex/profiles/<name>'", runs},
 		{"git commit -m 'docs: moved a -> ~/.abcd.noindex/codex/profiles/reviewer'", runs},
@@ -285,23 +295,38 @@ func TestGuardCodexProfileLinesFromASessionUnderAbcdsHome(t *testing.T) {
 	}
 }
 
-// TestGuardCodexProfileRefusesPastTheFoldersFollowed:a line that may stand in
-// more folders than the guard follows is refused, as at its other limits, and
-// one within the bound runs.
+// TestGuardCodexProfileRefusesPastTheFoldersFollowed: a line that may stand in
+// more folders than the guard follows is refused where a word of it could name a
+// profile from one of those left out, and runs where none could, however many
+// folders it changes into.
 func TestGuardCodexProfileRefusesPastTheFoldersFollowed(t *testing.T) {
 	r := Defaults()
-	for folders, refused := range map[int]bool{maxCodexFolders - 1: false, maxCodexFolders: true} {
+	for _, c := range []struct {
+		folders int
+		last    string
+		refused bool
+	}{
+		{maxCodexFolders - 1, "ls profiles", false},
+		{maxCodexFolders, "ls profiles", true},
+		{maxCodexFolders, "ls profiles/reviewer", true},
+		{maxCodexFolders, "cat codex/profiles/reviewer/auth.json", true},
+		{maxCodexFolders, "cat $x/profiles/reviewer/auth.json", true},
+		{maxCodexFolders, "cat codex/$x/reviewer/auth.json", true},
+		{maxCodexFolders, "ls $f", false},
+		{maxCodexFolders, "cat notes/codex.md internal/codex/x.go; ls */*", false},
+		{2 * maxCodexFolders, "git status; ls ./cmd/$x", false},
+	} {
 		var line strings.Builder
-		for i := range folders {
+		for i := range c.folders {
 			line.WriteString("command cd /" + strconv.Itoa(i) + "/.abcd.noindex; ")
 		}
-		line.WriteString("ls $f")
+		line.WriteString(c.last)
 		d, err := r.Check(line.String())
 		if err != nil {
 			t.Fatalf("%q: %v", line.String(), err)
 		}
-		if got := d.EntryID == codexProfileEntryID; got != refused || got && d.Verdict != VerdictBlock {
-			t.Errorf("%d folders: %s by %q, want refused %v", folders, d.Verdict, d.EntryID, refused)
+		if got := d.EntryID == codexProfileEntryID; got != c.refused || got && d.Verdict != VerdictBlock {
+			t.Errorf("%d folders, then %q: %s by %q, want refused %v", c.folders, c.last, d.Verdict, d.EntryID, c.refused)
 		}
 	}
 }
@@ -311,21 +336,16 @@ func TestGuardCodexProfileRefusesPastTheFoldersFollowed(t *testing.T) {
 // does not name may be a cd, so the refusal says that too.
 func TestGuardCodexProfileFolderRefusalSpeaksOfPrograms(t *testing.T) {
 	r := Defaults()
-	for _, line := range []string{
-		"cd ~/.abcd.noindex/codex/launches/$id && $GO test a; $GO vet b; $GO build c; $GO run d; $GO env e",
-		strings.Repeat("$GIT -C \"$a.$b\" status; ", maxCodexFolders+1),
-	} {
-		d, err := r.Check(line)
-		if err != nil {
-			t.Fatalf("%q: %v", line, err)
-		}
-		if d.EntryID != codexProfileEntryID || d.Verdict != VerdictBlock {
-			t.Errorf("%q: %s by %q, want refused at the folders followed", line, d.Verdict, d.EntryID)
-			continue
-		}
-		if d.Reason != codexFoldersReason || !strings.Contains(d.Reason, "program") {
-			t.Errorf("%q: the refusal does not speak of an unnamed program: %q", line, d.Reason)
-		}
+	line := strings.Repeat("$GIT -C \"$a.$b\" status; ", maxCodexFolders+1) + "ls profiles"
+	d, err := r.Check(line)
+	if err != nil {
+		t.Fatalf("%q: %v", line, err)
+	}
+	if d.EntryID != codexProfileEntryID || d.Verdict != VerdictBlock {
+		t.Fatalf("%q: %s by %q, want refused at the folders followed", line, d.Verdict, d.EntryID)
+	}
+	if d.Reason != codexFoldersReason || !strings.Contains(d.Reason, "program") {
+		t.Errorf("%q: the refusal does not speak of an unnamed program: %q", line, d.Reason)
 	}
 }
 
