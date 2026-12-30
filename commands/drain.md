@@ -1796,7 +1796,9 @@ what it did in `next`:
   the forge gives the reason `manual`, an arming a person withdrew or made
   after the removal, and a fourth removal at one head are never armed again:
   the lane is read as `dropped`, `next` naming the forge's reason, the failed check, the `gh run rerun` and `gh pr merge`
-  commands and why it was not armed again; it is still renewed and waits for
+  commands and why it was not armed again, and saying to read the failed run's
+  log before the re-run, since a check that judges the tree ends the same at
+  the same head; it is still renewed and waits for
   a person to re-arm it. One the forge refused to queue whose
   auto-merge the step toggled, and whose new arming the forge then refused,
   is read as `dropped` too, `next` saying the loop left it disarmed and

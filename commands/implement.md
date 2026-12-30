@@ -1397,7 +1397,9 @@ over each of the run's lanes' own diff.
    naming the forge's reason, the check that failed on its last merge group
    (from the queue's workflow runs and that commit's check runs, quoted as
    the forge names it), why the loop does not arm it again and how many
-   times it already did: re-run the check with the `gh run rerun <id>
+   times it already did: read the failed run's log first, since a check that
+   judges the tree ends the same at the same head and calls for a repair;
+   otherwise re-run the check with the `gh run rerun <id>
    --failed` the refusal names, arm it again with the `gh pr merge` command
    it names, then `step` again. While another session's release cut holds
    every merge, which withdraws armed merges and re-arms them after, that is
