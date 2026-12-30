@@ -584,30 +584,39 @@ review is skipped.
   record and in the message.
 
   The request asks openly for a code review or a security review of the sender's
-  own project. It asks for a section headed `### Files read` before the verdict,
-  with one line for each file Codex was sent: the path as given, a colon, and
-  what it checked or found there, as in
-  `path/as/given.go: what you checked or found there`. It also offers the line
-  `DECLINED <head>`. Fixed parts of the answer decide what it is worth
-  (dcn-2612300709597724):
+  own project. Its material carries the section to fill in, finished: the
+  heading `### Files read` and one line for each path the change touches, each
+  once, as `What was read in file <path>:`, the path as the cleared request
+  shows it. A moved file is one line, under its new path; a deleted file's line
+  says `(deleted)` after its colon. Codex is asked to copy the section ahead of
+  the verdict and to write after each colon, in words of its own, what it
+  checked or found there. It is also offered the line `DECLINED <head>`. Fixed
+  parts of the answer decide what it is worth (dcn-2612300709597724):
 
-  1. **A line that counts** names a file that was sent, by its exact path, and
-     says at least three words of its own beside it, not the request's example.
-     The section counts when at least one line does.
+  1. **A line that counts** names a path as the request's line does, with or
+     without the words ahead of it, and says at least three words of its own
+     after the colon. What the request wrote there, and the words it asks with
+     (`what you checked or found there`), are not its own. The section counts
+     when at least one line does.
   2. **The decline line.** `DECLINED <head>`, on a line of its own, makes the
      answer a declined review, whatever else it holds.
   3. **With a section that counts,** the answer is judged by the same check as a
      provider's. No wording in it changes that.
   4. **Without one,** a SHIP never makes a return: the answer is kept as
-     unusable, counts for nothing and is not tried again. A FIX FIRST stays a
-     return, since it can only hold a landing back, unless the opening declines.
-  5. **The opening** is read only where no section counts, for a few plain
-     first-person refusals, and only to name the answer. One that reads as
-     declined is named so, and the message says where the text is kept; a SHIP
-     beside any other opening is unusable for want of the section.
+     unusable, counts for nothing and is not tried again. A well-formed FIX
+     FIRST for this head is a return whatever it says, save beside the decline
+     line, since it can only hold a landing back. No answer without the section
+     comes with advice for making a return of it, and `abcd land
+     --record-review` refuses a return whose header says that none of the paths
+     were spoken of.
+  5. **The opening** is read only for an answer that has no section that counts
+     and no such FIX FIRST, for a few plain first-person refusals, and only to
+     name it: one that reads as declined is named so, and the message says where
+     the text is kept.
 
-  The return's header says how many of the files sent the section speaks of
-  (`Files spoken of: 7 of 9`), so that a thin review is seen.
+  The return's header says how many of the paths the change touches the section
+  speaks of (`Files spoken of: 7 of 9`), so that a thin review is seen. abcd
+  does not judge what the words in a line say (iss-2612300811395043).
 
   The checks run holding the profile's one slot, on one reading of the settings
   taken once the slot is held. First stands everything that needs no version,
