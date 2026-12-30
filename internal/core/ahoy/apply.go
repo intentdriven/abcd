@@ -1350,7 +1350,7 @@ func (a *applyCtx) stepVisibility(cfg *InstallConfig) {
 	case plan.records:
 		a.refuse("visibility is public, but .abcd/ holds tracked files — an ignore rule cannot untrack committed records, so the .abcd/ fence covers only the local tier (.abcd/.work.local/; the memory/ snapshot fence is kept) and the committed record tiers remain published")
 	case !covers(ignorePatterns(outside), "/.abcd/"):
-		a.refuse("visibility is public, and abcd's block in .gitignore has no line /.abcd/: it does not keep new records below .abcd/ out; to have that line back, delete each line .abcd/.work.local/ from that block and from above it, then run abcd ahoy install again")
+		a.refuse("visibility is public, and abcd's block in .gitignore has no line /.abcd/: it does not keep new records below .abcd/ out; to have that line back, first add the line /.abcd/ to that block, then delete each line .abcd/.work.local/ from that block and from above it, and run abcd ahoy install again")
 	}
 }
 

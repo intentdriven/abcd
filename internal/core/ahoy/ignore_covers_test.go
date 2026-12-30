@@ -433,8 +433,9 @@ func TestTheNoteOfANarrowBlockIsTrue(t *testing.T) {
 
 // TestTheNoteNamesALineStandingAboveTheBlock: setup writes a narrow block
 // without the local tier's line where the person's own line lists it above, so
-// with no record tracked the note sends the person above the block too, and
-// doing that gives the full line back.
+// with no record tracked the note sends the person above the block too. Followed
+// in its order it gives the full line back, and git ignores the local folder
+// after each step.
 func TestTheNoteNamesALineStandingAboveTheBlock(t *testing.T) {
 	setupHermetic(t)
 	repo := gittest.NewRepo(t)
@@ -450,11 +451,22 @@ func TestTheNoteNamesALineStandingAboveTheBlock(t *testing.T) {
 	// take out of the block.
 	repo.Write(".gitignore", strings.Replace(readIgnore(t, repo), "/memory/\n", "/memory/\nstale/\n", 1))
 	said := strings.Join(installPublic(t, repo).Notes, "\n")
-	if !strings.Contains(said, "does not keep new records") || !strings.Contains(said, "from that block and from above it") {
-		t.Errorf("the run says %q", said)
+	for _, want := range []string{
+		"does not keep new records",
+		"first add the line /.abcd/ to that block, then delete each line .abcd/.work.local/ from that block and from above it",
+	} {
+		if !strings.Contains(said, want) {
+			t.Errorf("the run's note lacks %q: %q", want, said)
+		}
 	}
 	wantBlock(t, repo, "/memory/")
-	repo.Write(".gitignore", strings.Replace(readIgnore(t, repo), ".abcd/.work.local/\n", "", 1))
+	repo.Write(laterFile, "x\n")
+	for _, step := range [][2]string{{"/memory/\n", "/.abcd/\n/memory/\n"}, {".abcd/.work.local/\n", ""}} {
+		repo.Write(".gitignore", strings.Replace(readIgnore(t, repo), step[0], step[1], 1))
+		if !gitCheckIgnored(t, repo, laterFile) {
+			t.Fatalf("git stops ignoring the local folder; .gitignore:\n%s", readIgnore(t, repo))
+		}
+	}
 	installPublic(t, repo)
 	wantBlock(t, repo, "/.abcd/", "/memory/")
 }
