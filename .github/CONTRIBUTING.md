@@ -35,7 +35,8 @@ inbound = outbound statement is the whole of it.
     (below) runs the tests on your own machine before you push.
 
   The suite runs on macOS nightly, on demand and on each release cut before
-  anything is tagged, race-enabled and split across parallel jobs that
+  anything is tagged (there a passed run of the same commit stands in for a part
+  that could not run), race-enabled and split across parallel jobs that
   `check (macos-latest)` reports for outside a release: on a pull request and on
   a queue entry that context reports without running, and says so.
 - **Merge queue.** Merging goes through the queue ("Merge when ready"): the

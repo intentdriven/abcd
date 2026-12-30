@@ -542,7 +542,14 @@ func reviewerPhrase(index int, class, model, effort string) string {
 }
 
 // phrase is reviewerPhrase for the validator.
-func (v ValidatorRun) phrase() string { return reviewerPhrase(v.Reviewer, v.Class, v.Model, v.Effort) }
+// A place the connected model holds names that model: the class's was never
+// asked.
+func (v ValidatorRun) phrase() string {
+	if v.connectedModels() {
+		return fmt.Sprintf("reviewer %d, the connected model %s at %s", v.Reviewer, v.Connected.Model, v.Connected.Provider)
+	}
+	return reviewerPhrase(v.Reviewer, v.Class, v.Model, v.Effort)
+}
 
 // recordModelStatus records, on a review set's reviewer whose verdict the
 // loop has just recorded, how far its model is known: unsent when the
@@ -746,6 +753,9 @@ func (s State) reviewersUnwritten() string {
 		for ri, r := range l.Validation {
 			for vi, v := range r.Validators {
 				at := fmt.Sprintf("%s's round %d validator %d (the %s)", l.ID, r.Round, vi+1, v.Role)
+				if p := v.Connected; p != nil && !slices.Contains(connectedStatuses, p.Status) {
+					return at + " carries a connected review status the loop never writes"
+				}
 				if !s.modelsWritten(l, ri, v) {
 					return at + " carries writers or models the rest of the file does not give"
 				}
