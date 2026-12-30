@@ -937,6 +937,9 @@ every verb that reads a runner. The probe of a version needs none of them
      without the words ahead of it, and says at least three words of its own
      after the colon, not what the request wrote there or asks with (`what you
      checked or found there`). The section counts when at least one line does.
+     Each line of the answer speaks for one line of the section only, the
+     longest path it names, and two paths shown alike are two lines and need
+     two.
   2. `DECLINED <head>`, on a line of its own, makes the answer a declined
      review, whatever else it holds.
   3. With a section that counts, the answer is judged by the same check as a

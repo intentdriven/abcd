@@ -84,7 +84,9 @@ answer decide what it is worth (dcn-2612300709597724):
    without the words ahead of it, and says at least three words of its own after
    the colon. What the request wrote there, and the words it asks with (`what
    you checked or found there`), are not its own. The section counts when at
-   least one line does.
+   least one line does. Each line of the answer speaks for one line of the
+   section only, the longest path it names, and two paths shown alike are two
+   lines and need two.
 2. **The decline line.** `DECLINED <head>`, on a line of its own, makes the
    answer a declined review, whatever else it holds.
 3. **With a section that counts,** the answer is judged by the same check as a
@@ -106,10 +108,11 @@ not judge what the words in a line say (iss-2612300811395043). These rules are
 this route's own: a provider's approval is judged by its verdict alone
 (iss-2612300710030888).
 
-**What counts.** `abcd land --record-review` gets no rule of its own for a
-Codex return. Until Claude, Gemini and Codex have been compared on a few real
-changes, the two Claude reviews are the ones that count; that is the session's
-duty.
+**What counts.** `abcd land --record-review` has one rule for a Codex return:
+it refuses one whose header says that none of the paths the change touches were
+spoken of (rule 4 above). Until Claude, Gemini and Codex have been compared on
+a few real changes, the two Claude reviews are the ones that count; that is the
+session's duty.
 
 ## How each criterion is met
 
