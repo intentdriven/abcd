@@ -103,7 +103,7 @@ var notNames = strings.Fields(`
 	oracle.connected_review oracle.review oracle.rp pace protect protect.off question
 	reservation.fork_origin reservation.github_username reservation.max_live
 	review.judge review.max_reviewers review.reviewers roles runner
-	runner.<name> runner.fallback_host runner.local_servers statusline
+	runner.<name> runner.fallback_host runner.local_servers runner.sandbox statusline
 	sweep.automatic worktrees.quiet_days
 `)
 

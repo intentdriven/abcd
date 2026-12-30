@@ -2,6 +2,7 @@ package cli
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -16,7 +17,7 @@ func TestNoFlagSetsTheFenceSettings(t *testing.T) {
 	walk = func(c *cobra.Command) {
 		for _, set := range []*pflag.FlagSet{c.Flags(), c.PersistentFlags()} {
 			set.VisitAll(func(f *pflag.Flag) {
-				if slices.Contains(banned, f.Name) {
+				if slices.Contains(banned, f.Name) || strings.Contains(f.Name, "sandbox") || strings.Contains(f.Name, "fence") {
 					t.Errorf("%s takes --%s", c.CommandPath(), f.Name)
 				}
 			})

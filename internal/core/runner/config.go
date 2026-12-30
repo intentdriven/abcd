@@ -205,9 +205,6 @@ func Load(r layered.Roots) (*Config, error) {
 	if err := s.Claim(runnerKey, append([]string{fallbackKey, localServersKey, sandboxKey}, runnerNames...)...); err != nil {
 		return nil, fmt.Errorf("runner: %w", err)
 	}
-	if err := s.Claim(runnerKey+"."+sandboxKey, offKey, backendKey, hostsKey); err != nil {
-		return nil, fmt.Errorf("runner: %w", err)
-	}
 	for _, n := range runnerNames {
 		if err := s.Claim(runnerKey+"."+n, modelKey); err != nil {
 			return nil, fmt.Errorf("runner: %w", err)
@@ -239,7 +236,7 @@ func Load(r layered.Roots) (*Config, error) {
 	if err := c.readLocalServers(s); err != nil {
 		return nil, err
 	}
-	if err := c.readSandbox(s); err != nil {
+	if err := c.readSandbox(s, r.Home); err != nil {
 		return nil, err
 	}
 	if err := c.readRoles(s); err != nil {
