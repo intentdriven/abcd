@@ -1,14 +1,42 @@
 package cli
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/core/layered"
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
+
+// implement status reads the machine layer for how long a launch may last, and
+// says what that reading refused: a HOME inside a git working tree is not read
+// as this machine's layer, and one stderr line says so, with stdout still one
+// JSON document.
+func TestImplementStatusSaysWhenTheHomeIsNotRead(t *testing.T) {
+	buildRepo(t)
+	plantHome(t)
+	stdout, stderr, err := runCLISplit(t, "implement", "status", "--json")
+	if err != nil {
+		t.Fatalf("implement status: %v\n%s", err, stderr)
+	}
+	_, note := layered.MachineRoots(os.Getenv("HOME"))
+	want := "abcd: " + termsafe.Sanitize(fsutil.RedactHome(note))
+	if note == "" || !slices.Contains(strings.Split(stderr, "\n"), want) || strings.Count(stderr, "HOME lies inside the git working tree") != 1 ||
+		strings.Contains(stderr, "abcd: abcd:") {
+		t.Fatalf("stderr does not say the home was not read in the one line\n%s\nwith abcd: once:\n%s", want, stderr)
+	}
+	if !json.Valid([]byte(stdout)) {
+		t.Fatalf("stdout is not one JSON document:\n%s", stdout)
+	}
+}
 
 // layerNotesFunc is the function that returns the layers' resolution notes,
 // and the index of the notes among its results. The audit starts from it: a
@@ -461,6 +489,7 @@ func TestTheFunctionsThatResolveLayersArePinned(t *testing.T) {
 		"newAhoyWorktreePruneCommand: layered.RootsFor: notes printed",
 		"newBuildCommand: layered.RootsFor: notes printed",
 		"newBuildNextCommand: layered.RootsFor: notes printed",
+		"newImplementStatusCommand: layered.RootsFor: notes printed",
 		"newImplementStepCommand: layered.RootsFor: notes discarded",
 		"newImplementStepCommand: layered.RootsFor: notes printed",
 		"newImplementStepCommand: layered.RootsFor: notes printed",

@@ -952,7 +952,10 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 			yours := driveYoursIn(root, cmd.ErrOrStderr())
 			// How long a launch may last, for the line of a review out with
 			// codex; none read leaves the bundled times.
-			statusRoots, _ := layered.RootsFor(root)
+			statusRoots, notes := layered.RootsFor(root)
+			for _, n := range notes {
+				fmt.Fprintln(cmd.ErrOrStderr(), noteLine(n))
+			}
 			statusRunners, _ := loop.LoadRunners(statusRoots)
 			for i := range runs {
 				for j := range runs[i].Lanes {
