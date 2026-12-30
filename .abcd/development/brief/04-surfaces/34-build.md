@@ -420,18 +420,21 @@ replaced atomically inside an `os.Root`, and the reader decodes strictly,
 refusing an unknown field, a schema version it does not know, or a file stored
 under a run id it does not name. The state is schema version 38. Version 38
 let a reviewer's place be Codex's (itd-2612090324132384): the `codex` mark on a
-validator's `connected`, and `not_before`, the time Codex is started on a
-waiting place again. A file of version 37 reads as a run that gave no place to
-Codex and is written back at version 38; one of version 37 or lower carrying
-either is refused, naming it. A Codex place's `status` is `waiting` (not sent:
+validator's `connected`, `not_before`, the time Codex is started on a waiting
+place again, the `profile` that wait is for and `waiting_since`, when it began;
+and a fallback receipt's `place`, the return path of the one review Codex did
+not make. A file of version 37 reads as a run that gave no place to Codex and is
+written back at version 38; one of version 37 or lower carrying any of them is
+refused, naming it. A Codex place's `status` is `waiting` (not sent:
 due, or held back until `not_before` by a used-up allowance or a failed
 sign-in), `sent` (marked before Codex is started; a later step records the answer
 kept beside the return, and with none, once no launch could still answer, gives
 the place to the host), `filed` (the verdict is recorded on the place) or `host`
 (the host's reviewer has it, with `why` and, for an answer that was no review,
 `kept`); `held` is the connected model's alone. A step's result carries
-`waiting_until`, the time to look again, while a Codex or connected review of
-the run waits, and a held review gives none. Version 37
+`waiting_until`, the time to look again, while a connected review of the run
+waits, or a Codex review waits and nothing else in the run can be done; a held
+review gives none. Version 37
 let a reviewer's place be the connected model's (itd-2612241131523235): a
 validator's `connected`, its provider, model, status and reason, when its
 request was marked as out, the public key that request's reply is signed under,

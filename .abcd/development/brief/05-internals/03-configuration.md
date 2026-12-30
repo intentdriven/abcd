@@ -944,20 +944,33 @@ every verb that reads a runner. The probe of a version needs none of them
   name ambiguous, and nothing is sent.
   Both lists, the list and cap, the route, the profile, the model and the
   repository's rule to keep a review at the host are read again once the launch
-  holds the profile, and any difference sends nothing.
+  holds the profile, and any difference sends nothing; so is the time to look
+  again, so a launch queued behind one that met the limit sends nothing.
   It runs on the person's subscription, so nothing is booked in the spending
-  ledger. A used-up allowance or a sign-in reported as failed leaves the place
-  waiting until the reset time Codex names, or fifteen minutes on; every other
-  refusal or failure, a declined review among them, gives it to the host's
-  reviewer with a fallback receipt, and an answer that was no review is kept
-  beside the run as unusable. A start says when Codex cannot be used as things
-  stand. A drive and a trial ask Codex nothing, and each review routed to Codex
-  that the host takes is named in the run's record.
-- **Setting it up** takes, in order: these keys; a passing probe log for the
-  installed Codex version built into the installed abcd
-  (`scripts/probe-codex.sh`, in a source checkout, which makes the profile); and
-  the profile signed in once by the person, with
-  `CODEX_HOME=~/.abcd.noindex/codex/profiles/<profile> codex login`.
+  ledger. A start says when Codex cannot be used as things stand.
+- **A build's waits.** A used-up allowance or a sign-in reported as failed
+  leaves the place waiting. Codex prints a reset time in whole minutes, rounded
+  down, in the zone of its own process, so abcd starts it in UTC and reads the
+  time there, and takes it only when it is at most eight days ahead, waiting for
+  the named minute to end; otherwise the wait is fifteen minutes. The wait is
+  the profile's and holds back the start of Codex and nothing else: a step, the
+  status line and a drain go on with any other work in the run, and give the
+  time only where nothing else can be done. A change to either list, the role's
+  route, the profile or the repository's rule ends the wait at once.
+- **A review Codex did not make.** Every other refusal or failure, a declined
+  review among them, gives the place to the host's reviewer, and an answer that
+  was no review is kept beside the run as unusable. A drive, a trial and an
+  auto-plan run ask Codex nothing, and Codex takes one place of a role in a
+  round. Each review of a role routed to Codex that another reviewer makes has
+  exactly one fallback receipt, naming its return path, why, and who made it:
+  written in the locked write that hands the place out or takes it from Codex,
+  and brought to who did by the write that records the verdict.
+- **Setting it up** takes, in order: these keys; the profile made by
+  `scripts/probe-codex.sh`, in a source checkout of abcd, since nothing in an
+  installed abcd makes it; the profile signed in once by the person, with
+  `CODEX_HOME=~/.abcd.noindex/codex/profiles/<profile> codex login`; the script
+  again, which writes the probe log for the installed Codex version; and that
+  log built into the installed abcd.
 - **What a hand run's answer is worth** (dcn-2612300709597724). The request's
   material carries the section to fill in: the heading `### Files read` and one
   line for each path the change touches, each once, as `What was read in file

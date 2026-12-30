@@ -1095,13 +1095,18 @@ type none of it and sign in to nothing. In `~/.abcd.noindex/config.json`:
   `codex`, and `runner.codex.repositories` every address git would fetch from or
   push to in this repository. A start that routes a review to Codex with either
   missing is refused before anything is written, naming the key and what to add.
-- **Sign the profile in** once, in their own terminal, with
-  `CODEX_HOME=~/.abcd.noindex/codex/profiles/<profile> codex login`.
+- **Make the profile and sign it in,** in this order, each by the person in
+  their own terminal. It needs a source checkout of abcd: nothing in an
+  installed abcd makes the profile.
+  1. `scripts/probe-codex.sh`, in the source checkout: it makes the profile and
+     says to sign it in.
+  2. `CODEX_HOME=~/.abcd.noindex/codex/profiles/<profile> codex login`, once.
+  3. `scripts/probe-codex.sh` again: it probes on that sign-in and writes the
+     log.
 - **A passing probe log for the installed Codex version has to be part of the
-  installed abcd.** `scripts/probe-codex.sh`, run by the person in a source
-  checkout of abcd, makes the profile (and first says to sign it in) and writes
-  the log; the log is reviewed, committed and built into the abcd they run. A new
-  Codex version needs a new log.
+  installed abcd.** The log the script writes is reviewed, committed and built
+  into the abcd they run. A new Codex version needs a new log, and so the script
+  again.
 
 The configuration chapter
 (`.abcd/development/brief/05-internals/03-configuration.md`, "The Codex
@@ -1110,19 +1115,28 @@ reviewer's keys") says what each key admits.
 **A Codex review is never quietly another reviewer's.** A start says when Codex
 cannot be used as things stand, and why (not installed, no profile or sign-in, no
 passing log for the installed version); the run goes on, and the host reviews.
-Each review that goes to the host although its role is routed to Codex has a
-`fallback` (the `role`, `asked: codex`, the `reason`, `ran: host`) in a step's
-result and in the run's record: tell the user the reason, and count them there. A
-drive and a model trial ask Codex nothing, and their reviews are named the same
-way.
+Each review of a role routed to Codex that another reviewer makes has exactly one
+receipt in the run's record: the `role`, `asked: codex`, the `reason` and its
+`detail`, the review's return path (`place`), and `ran`, who made it (`host`, a
+drive's own reviewer, the reviewer route or the connected model), set as the
+verdict is recorded. The step that hands such a review out, or takes it from
+Codex, carries it as `fallback`: tell the user the reason, and count the reviews
+in the record. A drive, a model trial and an auto-plan run ask Codex nothing,
+and Codex takes one place of a role in a round; each such review is named the
+same way.
 
 **A used-up plan allowance, or a sign-in Codex reports as failed, leaves the
-place waiting.** The result's `waiting_until` is the time to look again: the
-reset time Codex names, otherwise fifteen minutes on. An `implement step` before
-it starts no Codex; take the next one at or after it. A connected review that
-waits gives the same field. No other reviewer is asked; tell the user the reason
-and, for a sign-in, the command it names. A review that is held has no time: it
-waits for the act named for it.
+place waiting.** No other reviewer is asked; tell the user the reason and, for a
+sign-in, the command it names. The wait holds back the start of Codex and
+nothing else: while a step can hand out or do any other work in the run, take
+that step, and no time is given. Once nothing else can be done, the result's
+`waiting_until` is the time to look again: the end of the minute Codex names as
+its reset, when that is ahead and at most eight days on, otherwise fifteen
+minutes on. An `implement step` before it starts no Codex; take the next one at
+or after it. A change to your lists for Codex, the role's route, the profile or
+the repository's rule ends the wait at once: step straight away, and the step
+acts on the change. A connected review that waits gives the same field. A review
+that is held has no time: it waits for the act named for it.
 
 **A step that starts Codex is long.** For each open Codex place it can wait for
 the profile (another build on it) up to the review's bound and then run up to the
@@ -1137,8 +1151,9 @@ timeout, and read its result when it ends. If it is cut off:
   waiting. An answer that had arrived is on disk, and the next step records it.
 - **killed outright** (or the computer stops): the place stays `sent`. The next
   step records the answer if one was kept; otherwise it says Codex may still
-  answer, and once no launch of it could (125 minutes after it was started, with
-  no timeout set) gives the place to the host with a `fallback`.
+  answer and from when to ask again: once no launch of it could (125 minutes
+  after it was started, with no timeout set), a step gives the place to the host
+  with a `fallback`.
 
 Every other refusal or failure, a declined review and an answer that is no review
 among them, gives the place to the host's reviewer with a `fallback`, and the next

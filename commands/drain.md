@@ -755,9 +755,9 @@ opened.
 
 **A lane whose review is Codex's.** A drive asks Codex nothing: in a lane it
 drives, a role routed to `codex` is reviewed as it would be with no route, and
-each such review is named in the run's record with the reason. A Codex place a
-session left waiting is given to the host and reviewed by the drive, and a lane
-with a Codex launch still out is passed over to a session.
+each such review is named in the run's record with the reason and who made it. A
+Codex place a session left waiting is reviewed by the drive, and a lane with a
+Codex launch still out is passed over to a session.
 
 **A lane it sets aside.** A lane that waits as long as `pace.stuck_minutes` on what the drive
 cannot end (a live driver it may not take, a take-up refused, the landing's issue record gone)
@@ -1263,14 +1263,16 @@ the remedy, nothing reserved and nothing asked. A reservation an earlier move
 took for a judgement still awaited is released with it.
 
 A lane whose connected review waits or is held (`/abcd:implement`), or whose
-Codex review waits on a plan allowance or a sign-in (`/abcd:build`), is not in
-work: it keeps its reservation, the drain goes on to other issues beside it, and
+Codex review waits on a plan allowance or a sign-in (`/abcd:build`) while its run
+has no other work, is not in work: it keeps its reservation, the drain goes on to other issues beside it, and
 no refused step is counted against it, by number or by time, so it is not handed
 back as stuck. Every move names each such lane with why it stands and what moves
 it, and `--json` carries them as `connected` (`issue`, `run_id`, `lane`,
 `status`, `provider`, `model`, `why`). Step a waiting one again at each pass, or
 at or after `waiting_until` where the move gave one, which for a waiting Codex
-review is no earlier than the reset time Codex named; a
+review is no earlier than the reset time Codex named. A change to your lists for
+Codex, the route, the profile or the repository's rule ends that wait at once: a
+move made then follows it. A
 held one only after a setting of yours or a removed cause has changed it, or
 when the user asks for `--ask-again` or a discard. With three or more such
 lanes, a fixed figure, the drain opens no lane, and while even one remains it
