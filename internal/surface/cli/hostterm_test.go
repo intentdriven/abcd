@@ -315,12 +315,18 @@ func hostStandIn() int {
 		}
 
 	case "flood":
-		line := strings.Repeat("x", 1023) + "\n"
-		lines, _ := strconv.Atoi(arg)
-		for range lines {
-			_, _ = os.Stdout.WriteString(line)
+		// Output processing off, and the line ends written here: with it on,
+		// macOS writes a second carriage return for some line ends when the
+		// terminal's queue fills, with or without a relay, and every byte the
+		// window gets is to be compared.
+		if _, err := xterm.MakeRaw(1); err != nil {
+			return 1
 		}
-		fmt.Println("END-OF-FLOOD")
+		lines, _ := strconv.Atoi(arg)
+		for i := range lines {
+			_, _ = os.Stdout.WriteString(hostFloodLine(i))
+		}
+		_, _ = os.Stdout.WriteString("END-OF-FLOOD\r\n")
 
 	case "panic":
 		fmt.Printf("\x1b[?1049h\x1b[?1000hready pid=%d PANIC-NOW\n", os.Getpid())
@@ -858,15 +864,47 @@ func TestHostTermKeepsTheClipboardFromTheWindow(t *testing.T) {
 	}
 }
 
+// hostFloodLine is line i of the "flood" stand-in. Each carries its number, so
+// a line repeated, lost or out of its place shows in the content.
+func hostFloodLine(i int) string {
+	return fmt.Sprintf("%06d", i) + strings.Repeat("x", 1017) + "\r\n"
+}
+
+// hostFlooded is what the window is owed for the "flood" stand-in of that many
+// lines: what the child wrote, then the relay's reset and its closing query,
+// and nothing else.
+func hostFlooded(lines int) string {
+	var b strings.Builder
+	for i := range lines {
+		b.WriteString(hostFloodLine(i))
+	}
+	b.WriteString("END-OF-FLOOD\r\n")
+	b.Write(newHostTermFilter(false).reset())
+	b.WriteString(hostQuery)
+	return b.String()
+}
+
+// hostSameBytes holds the window's bytes to want, byte for byte, and names the
+// first place they differ.
+func hostSameBytes(t *testing.T, window, got, want string) {
+	t.Helper()
+	if got == want {
+		return
+	}
+	i := 0
+	for i < min(len(got), len(want)) && got[i] == want[i] {
+		i++
+	}
+	around := func(s string) string { return s[max(0, i-40):min(len(s), i+200)] }
+	t.Errorf("%s got %d bytes, want %d; they differ at byte %d:\n got %q\nwant %q", window, len(got), len(want), i, around(got), around(want))
+}
+
 // TestHostTermDeliversEverything: what the child wrote before it ended all
-// reaches the window.
+// reaches the window, once and in order.
 func TestHostTermDeliversEverything(t *testing.T) {
 	h := startHost(t, "flood", "1024", "", true)
 	h.clean(h.wait())
-	out := h.p.Settled(t, 200*time.Millisecond)
-	if n := strings.Count(out, "x"); n != 1023*1024 || !strings.Contains(out, "END-OF-FLOOD") {
-		t.Errorf("the window got %d of %d bytes, end seen %v", n, 1023*1024, strings.Contains(out, "END-OF-FLOOD"))
-	}
+	hostSameBytes(t, "the window", h.p.Settled(t, 200*time.Millisecond), hostFlooded(1024))
 
 	// A slow window: the child ends while abcd still holds much of what it
 	// wrote, and takes longer over it than the reading of a terminal is bounded.
@@ -884,9 +922,9 @@ func TestHostTermDeliversEverything(t *testing.T) {
 	for b := slow.read(buf); len(b) > 0; b = slow.read(buf) {
 		got = append(got, b...)
 	}
-	if n := bytes.Count(got, []byte("x")); n != 1023*192 || !bytes.Contains(got, []byte("END-OF-FLOOD")) {
-		t.Errorf("the slow window got %d of %d bytes, end seen %v", n, 1023*192, bytes.Contains(got, []byte("END-OF-FLOOD")))
-	}
+	// This window never answers the query, so it is also told that answers
+	// are still to come.
+	hostSameBytes(t, "the slow window", string(got), hostFlooded(192)+hostTermLate)
 }
 
 // TestHostTermReadsOffWhatTheTerminalStillAnswers: a child that asks and ends
