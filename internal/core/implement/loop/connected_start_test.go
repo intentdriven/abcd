@@ -225,7 +225,7 @@ func TestAStartThatKeepsTheConnectedRulesGoesAhead(t *testing.T) {
 // A price too old to be trusted prices nothing, so the start says so.
 func TestAStartUnderAPriceOutOfDateIsRefused(t *testing.T) {
 	repo := briefRepo(t, agentsMarked)
-	_, err := startUnder(t, repo, startSetup{}, Options{now: func() time.Time { return time.Now().AddDate(0, 6, 0) }})
+	_, err := startUnder(t, repo, startSetup{}, Options{Now: func() time.Time { return time.Now().AddDate(0, 6, 0) }})
 	rf, ok := AsRefusal(err)
 	if !ok || rf.Stage != StageReview || !strings.Contains(rf.Reason, "no current price") || !strings.Contains(rf.Remedy, "update abcd") {
 		t.Fatalf("err = %v, want a refusal over the price's age", err)
