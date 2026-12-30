@@ -414,19 +414,13 @@ func PlanReceiptWrite(root string, req ReceiptWriteRequest, cutOutputs CutOutput
 		returns[g] = r
 	}
 
-	version, err := ReleasedVersion(root, head)
+	version, tagged, err := VersionTagged(root, head)
 	if err != nil {
 		return w, err
 	}
 	w.Version = version
-	tags, err := listReleaseTags(root)
-	if err != nil {
-		return w, fmt.Errorf("listing the release tags: %w", err)
-	}
-	for _, t := range tags {
-		if t.version.String() == version {
-			return w, fmt.Errorf("HEAD is no roll: v%s, the newest release CHANGELOG.md names, is already tagged; the receipts are written for the roll of the release being cut", version)
-		}
+	if tagged {
+		return w, fmt.Errorf("HEAD is no roll: v%s, the newest release CHANGELOG.md names, is already tagged; the receipts are written for the roll of the release being cut", version)
 	}
 
 	read := req.Read

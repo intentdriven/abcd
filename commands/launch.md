@@ -102,10 +102,11 @@ what you click, what runs on its own, and where it stops and waits for you. Read
 it if you are cutting a release and are not the person who built the machinery.
 
 Nothing here publishes by accident. The release is decided at the merge, which
-stops for the technical facilitator and passes the required checks and the merge
-queue. Publishing cannot be undone, so a repository can add a second stop after
-the merge: A required reviewer on the deployment environment its release job
-runs in. Without one, the run publishes as soon as it reaches that step.
+waits for the sign-off on the cut (step 2a) and passes the required checks and
+the merge queue. Publishing cannot be undone, so a repository can add a second
+stop after the merge: A required reviewer on the deployment environment its
+release job runs in. Without one, the run publishes as soon as it reaches that
+step.
 
 ### The shape of it
 
@@ -113,7 +114,8 @@ runs in. Without one, the run publishes as soon as it reaches that step.
 | --- | --- | --- |
 | 1 | Run the two semantic passes; record their receipts | you, with the agent |
 | 2 | Prove the release gate locally | you, one command |
-| 3 | Open the release PR, wait for green, merge | you, in GitHub |
+| 2a | Sign off the cut, once step 2 exits 0 | you; the agent under your standing permission |
+| 3 | Open the release PR, wait for green, merge | you, in GitHub, or the agent under that permission |
 | 4 | Tag the release | automatic with `auto-release.yml`; otherwise you |
 | 5 | Build, checksum, attest, create the Release as a draft | automatic, or **stops and waits for your approval** when the `release` environment carries a reviewer |
 | 6 | Attach the website, publish the Release, deploy the website | automatic, after step 5 |
@@ -309,10 +311,49 @@ too, and let the reason name each commit it lists. Releasing the reservation to
 take a new freeze is no way past here: the release ends the hold and re-arms
 every pull request it withdrew before the new freeze is taken.
 
+### Step 2a — the sign-off, after the receipts
+
+The sign-off is asked for last. Ask the person who approves the cut only when
+`abcd launch receipts` (step 2) exits 0 on the head to be merged: every review
+`release.yml` requires, in abcd's own repository both docs reviews, then has a
+passing receipt naming the content commit, and nothing that review reads has
+changed between that commit and the head. A review that runs after the yes
+brings corrections, and each one needs its reviewers again
+(iss-2612281624101979). A later commit that changes what a review reads makes
+that review owed again, and the sign-off waits for the check to exit 0 once
+more. The preview's `semantic-receipts` row says which of the two states holds.
+Only the sign-off waits: an owed review never refuses the reservation, or its
+renewal, take-over, admission or release. abcd cannot stop the question being
+asked early, so hold it yourself.
+
+The yes is the person's. One thing lifts it: their standing permission to
+release while the technical facilitator is on auto, recorded in the
+repository's own rules (`.abcd/rules.json`) and naming the repository it was
+given for, by owner and name. Only the person gives or widens one; a session
+never writes one of its own accord. Read it only as origin's default branch
+holds it, at the time of the step:
+
+1. Check with `git remote get-url origin` that origin is the repository the
+   permission names. A copy under another owner gets nothing from it.
+2. Fetch the default branch (`git fetch origin <branch>`), then read the rule
+   with `git show FETCH_HEAD:.abcd/rules.json` and `facilitator.mode` with
+   `git show FETCH_HEAD:.abcd/config.json`, never from the checkout's copy. A
+   rule or a decision on another branch, or in an old checkout, gives nothing.
+3. If the fetch or a read fails, or the default branch commits no
+   `facilitator.mode`, there is no permission: ask the person.
+
+Where the permission holds and the mode reads `auto`, take the step yourself on
+the same condition, and tell the person when the release is out, or that it
+slipped. abcd reads no such permission and grants none, so auto alone is not
+one. The permission covers the sign-off and no other act, and every gate still
+has to pass. A required reviewer on the release environment (step 5) still waits
+for that reviewer.
+
 ### Step 3 — merging, and the one hazard
 
 Merge the release PR the normal way, from the PR page's **Merge pull request**
-button (or the merge queue if the repository uses one).
+button (or the merge queue if the repository uses one). Where step 2a was yours
+under the person's permission, land it the way you land your own finished work.
 
 **Then let nothing else merge until the tag exists.** This is the only part of
 release day with a trap in it. A change that merges in the gap can be published
@@ -794,8 +835,12 @@ Then summarise the JSON for the user:
   refresh above; an entry whose read date is after the day of the cut; and a
   table that cannot be read or holds no entry. It is
   `not_armed` in a tree that holds no table, which is every repository but abcd's
-  own. `semantic-receipts` (`host-run`) reports which
-  semantic receipts are recorded for the candidate commit. That row is the one a
+  own. `semantic-receipts` (`host-run`) runs the check `launch receipts` runs on
+  this checkout and says whether the sign-off on the cut may be asked (step 2a):
+  it may where the receipt of every review `release.yml` requires names the
+  content commit with a passing result, and otherwise the row says the sign-off
+  waits and names each review still owed. A content commit whose version is
+  already tagged is no roll, so there it waits too. That row is the one a
   release fails on most expensively, so never omit it.
 - `would_publish` — **always `false`** in a dry-run: this command previews and
   never publishes, so it is not a verdict on the release. Read `gates` and
@@ -1766,7 +1811,8 @@ CHANGELOG.md names an earlier release, is refused until `git fetch --tags`.
 Exit codes:
 
 - **0** — the release job's receipt gate admits this state (or `release.yml` arms
-  no semantic gate, and nothing is required). Merge.
+  no semantic gate, and nothing is required). The sign-off may be asked now
+  (step 2a); merge once it is given.
 - **1** — it would refuse. The report names each missing or non-PROMOTE receipt
   and the full sha of the commit it must name (`commit`; `derived` says whether it
   came from the receipts directory or is the roll at `HEAD`, before any receipt

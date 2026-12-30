@@ -455,7 +455,10 @@ verdict is `not-a-vulnerability`, each only with every step
 `commands/embargo.md` gives for it, under Publish or Close there
 (dcn-2612251306097571). Neither is granted where a step would mean opening a
 report from outside the project. It grants no other publication or outward
-message. The list is chosen from this copy's last
+message. Its publishing line leaves out a release that a standing permission
+recorded in the repository's own rules on its default branch covers: the route
+grants none, and step 2a of [`/abcd:launch`](launch.md) says how one is read.
+The list is chosen from this copy's last
 fetch, while the guard and `abcd land` judge the mode as origin's default
 branch holds it, and the grant line says so: where they refuse a landing,
 their reading stands and the step is queued. Nothing detects the act: the
