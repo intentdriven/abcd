@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,6 +79,45 @@ func TestASumThatStaysBookedIsSaidWhenThePlaceIsGone(t *testing.T) {
 			if n := strings.Count(out.Next, "set aside is charged"); n != 1 {
 				t.Errorf("the sum is said %d times: %s", n, out.Next)
 			}
+		})
+	}
+}
+
+// TestACallWhosePlaceIsGoneIsNamedWithItsCost: another process discards the
+// lane while the request is out. No result holds the request, so the step's
+// answer names who was asked and what it cost.
+func TestACallWhosePlaceIsGoneIsNamedWithItsCost(t *testing.T) {
+	for name, tc := range map[string]struct {
+		fail func(w http.ResponseWriter)
+		cost string
+	}{
+		"answered": {nil, "cost $"},
+		"failed": {func(w http.ResponseWriter) {
+			if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
+				conn.Close()
+			}
+		}, "set aside is charged"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newConnectedRun(t, `["top"]`, "code", "")
+			c.in.fail = tc.fail
+			res, err := advance(c.repo.Root(), c.id, DefaultStages(), c.o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lane := currentLane(t, c.repo, c.id).ID
+			old := connectedAfterCall
+			t.Cleanup(func() { connectedAfterCall = old })
+			connectedAfterCall = func() { c.discardLane(lane) }
+			out, err := connectedPass(context.Background(), c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n := len(c.in.requests()); n != 1 {
+				t.Fatalf("premise: requests = %d", n)
+			}
+			wantSays(t, "next", out.Next, lane+": this step asked "+c.o.Connected.Provider+" ("+c.o.Connected.Model+")",
+				"filed no result of it", tc.cost)
 		})
 	}
 }

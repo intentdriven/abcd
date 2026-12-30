@@ -322,9 +322,9 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 		// A request made is the step's one, though its place may be gone.
 		called = called || p.called
 		if got == nil {
-			// The place is gone, and no result is left to say what stays
-			// booked.
-			res.Next = joinNext(res.Next, p.booked())
+			// The place is gone, and no result is left to say what was asked
+			// for or what stays booked.
+			res.Next = joinNext(res.Next, p.unfiled())
 			continue
 		}
 		res.Next = joinNext(res.Next, p.aside)
@@ -450,6 +450,9 @@ type placeCall struct {
 	applied string
 	// sum is what this call set aside, nil where it set nothing aside.
 	sum *connectedSum
+	// askedOf is the provider and model of a request that went out or was
+	// charged, "" for none, and askedCost what is said of its cost.
+	askedOf, askedCost string
 }
 
 // providerWords opens the part of a review's reason that a provider may have
@@ -835,6 +838,9 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		own, theirs := p.callWords(sendErr, reply.Sent)
 		p.theirs = theirs
 		charge, why := p.reason(said), p.reason(own)
+		if reply.Sent || charged {
+			p.askedOf, p.askedCost = fmt.Sprintf("%s (%s)", s.Provider, s.Model), charge
+		}
 		if !reply.Sent {
 			p.unsent = true
 			if !charged {
@@ -860,6 +866,7 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	connectedBeforeSettle()
 	said, _ := sum.settle(reply, nil)
 	charge := p.reason(said)
+	p.askedOf, p.askedCost = fmt.Sprintf("%s (%s)", s.Provider, s.Model), charge
 	if err != nil {
 		return p.settle(out, ConnectedSent, ConnectedHeld,
 			joinNext("the reply could not be kept, so it is not judged: "+p.reason(err.Error()), charge))
@@ -878,6 +885,16 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	connectedAfterKeep()
 	got, err := p.answered(out, v, kept)
 	return got, answerKept(err, rel)
+}
+
+// unfiled is what is said where a call leaves no result: the request it made,
+// if it made one, with its cost, and otherwise what stays booked.
+func (p *placeCall) unfiled() string {
+	if p.askedOf == "" {
+		return p.booked()
+	}
+	return joinNext(fmt.Sprintf("%s: this step asked %s for the connected review and filed no result of it, its place being gone or taken",
+		p.at.lane, p.askedOf), p.askedCost)
 }
 
 // booked is what became of a sum the step set aside and could not write back,
