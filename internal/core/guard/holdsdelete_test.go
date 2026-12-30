@@ -29,6 +29,7 @@ func TestHoldsDeleteNamesADeleteHoweverItIsSpelled(t *testing.T) {
 		`git remote prune origin`,
 		`git push origin :a`,
 		`git push --delete origin a`,
+		`git push -d origin a`,
 		`git worktree remove a`,
 		`git rm a`,
 		`git reflog expire --all`,

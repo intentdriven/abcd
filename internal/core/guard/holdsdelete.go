@@ -66,7 +66,7 @@ func deleteWord(text string) string {
 			return lower
 		case git && slices.Contains(gitDeletes, lower):
 			return "git " + lower
-		case git && branch && (w == "-d" || w == "-D"):
+		case git && (branch || push) && (w == "-d" || w == "-D"):
 			return "git " + w
 		case git && push && len(w) > 1 && w[0] == ':':
 			return "git push " + w

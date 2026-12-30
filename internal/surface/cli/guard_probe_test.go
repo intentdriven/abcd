@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -108,21 +109,21 @@ func (p *askedProver) ProveDelete(guard.DeleteTarget) guard.DeleteProof {
 	return guard.DeleteProof{Safe: true}
 }
 
-// Judging a line asks nothing outside: no delete prover is attached, so a
-// branch delete in the short form is refused unasked. The line is judged and
-// never started, and names a remote and a branch the fixture does not have.
+// Judging a line asks nothing outside: no delete prover is attached, so the
+// registry refuses a branch delete in the short form unasked. The judging is
+// asked itself, since the probe's word check refuses the line before it. The
+// line is only read, and names a remote and a branch the fixture does not have.
 func TestGuardProbeJudgesABranchDeleteWithoutAProver(t *testing.T) {
-	wall := &deadWall{}
-	probeFixture(t, wall)
+	probeFixture(t, &deadWall{})
 	prover := &askedProver{}
 	withProver(t, prover)
-	out, err := runCLIStdinErr(t, "git push -d no-such-remote no-such-branch\n", "guard", "probe", "-")
-	if exitCodeOf(err) != 1 || wall.asked != 0 || prover.asked != 0 {
-		t.Fatalf("exit %d after %d asks of the wall and %d of the prover (%v), want the line refused unasked",
-			exitCodeOf(err), wall.asked, prover.asked, err)
+	check, err := probeCheck(io.Discard)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(string(out), "nothing was run") {
-		t.Errorf("the answer does not say nothing ran:\n%s", out)
+	d, err := check("git push -d no-such-remote no-such-branch")
+	if err != nil || d.Verdict != guard.VerdictBlock || prover.asked != 0 {
+		t.Fatalf("verdict %q after %d asks of the prover (%v), want the line blocked unasked", d.Verdict, prover.asked, err)
 	}
 }
 
