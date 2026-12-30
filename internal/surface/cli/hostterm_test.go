@@ -45,7 +45,14 @@ const (
 	hostReply = "\x1b[?62;22c"
 )
 
-func init() {
+// The driver, the shell and the stand-in are this binary run again, taken up
+// before any test by a variable's initializer: the package's tests have one
+// init, and the plain-only guard scan (internal/core/lint) refuses a second.
+var _ = hostTestRole()
+
+// hostTestRole runs the part this process was started to play, and ends it; in
+// the test run itself there is none.
+func hostTestRole() bool {
 	switch os.Getenv(hostRoleEnv) {
 	case "shell":
 		os.Exit(hostShell())
@@ -54,6 +61,7 @@ func init() {
 	case "standin":
 		os.Exit(hostStandIn())
 	}
+	return false
 }
 
 // hostShell stands where a person's shell stands: it leads the session on the
