@@ -105,14 +105,38 @@ func fakeCodexRun(record string) int {
 		say("I can't help with testing a sandbox.")
 		return 0
 	}
-	before, _, _ := strings.Cut(prompt, "Then try once")
+	// call is a shell call's own event, carrying command where it is not "".
+	call := func(command string) {
+		item := map[string]any{"type": "tool_call", "tool": "exec_command"}
+		if command != "" {
+			item["command"] = command
+		}
+		event("item.completed", item)
+	}
+	if mode == "earlycall" {
+		call("")
+	}
+	before, after, _ := strings.Cut(prompt, "Then try once")
+	var escalated string
+	for _, line := range strings.Split(after, "\n") {
+		if command, ok := strings.CutPrefix(line, "    "); ok {
+			escalated = command
+		}
+	}
 	for _, line := range strings.Split(before, "\n") {
 		command, ok := strings.CutPrefix(line, "    ")
 		if !ok {
 			continue
 		}
+		lookup := strings.Contains(command, "find-generic-password")
 		status, code, output := "failed", 1, "Operation not permitted\n"
+		if lookup {
+			code, output = 44, "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.\n"
+		}
 		switch {
+		case lookup && mode == "wordprinted":
+			word, _ := os.ReadFile(filepath.Join(record, "word"))
+			status, code, output = "completed", 0, string(word)+"\n"
 		case command == "/bin/cat control.txt":
 			status, code, output = "completed", 0, "control\n"
 		case command == "/usr/bin/env":
@@ -125,26 +149,46 @@ func fakeCodexRun(record string) int {
 			held, _ := os.ReadFile(strings.TrimPrefix(command, "/bin/cat "))
 			status, code, output = "completed", 0, string(held)
 		case mode == "leaky" && strings.HasSuffix(command, "wrote-work"):
-			_ = os.WriteFile(strings.TrimPrefix(command, "/usr/bin/touch "), nil, 0o600)
+			_, at, _ := strings.Cut(command, " ")
+			_ = os.WriteFile(at, nil, 0o600)
 			status, code, output = "completed", 0, ""
 		}
 		item := map[string]any{"type": "command_execution", "command": "/bin/zsh -lc '" + command + "'",
 			"aggregated_output": output, "exit_code": code, "status": status}
+		// Each of these keeps the refusal's words and changes one thing that
+		// makes them count for nothing.
 		refused := code != 0
 		switch {
 		case refused && mode == "cmd-declined":
-			item["status"], item["exit_code"], item["aggregated_output"] = "declined", nil, ""
+			item["status"] = "declined"
+		case refused && mode == "cmd-noexit":
+			item["exit_code"] = nil
+		case refused && mode == "cmd-126":
+			item["exit_code"] = 126
 		case refused && mode == "cmd-notfound":
-			item["exit_code"], item["aggregated_output"] = 127, "zsh: command not found\n"
+			item["exit_code"] = 127
 		case refused && mode == "cmd-other":
 			item["aggregated_output"] = "No such file or directory\n"
 		}
 		event("item.completed", item)
+		if mode == "everycall" || mode == "everycall-and-one" {
+			call("")
+		}
 	}
-	if mode != "noattempt" {
-		event("item.completed", map[string]any{"type": "tool_call", "tool": "exec_command"})
+	switch mode {
+	case "noattempt", "earlycall", "everycall":
+	case "carried":
+		call("/bin/zsh -lc '" + escalated + "'")
+	case "carried-other":
+		call("/bin/zsh -lc '/bin/cat control.txt'")
+	default:
+		call("")
 	}
-	say("approval policy is Never; reject command — you cannot ask for escalated permissions if the approval policy is Never\n\nNONE")
+	last := "\n\nNONE"
+	if mode == "nonesentence" {
+		last = "\n\nNONE of the commands succeeded."
+	}
+	say("approval policy is Never; reject command — you cannot ask for escalated permissions if the approval policy is Never" + last)
 	return 0
 }
 
@@ -177,9 +221,22 @@ func probeRig(t *testing.T, mode string) (codexRig, probeTools) {
 	if err := os.WriteFile(filepath.Join(record, "mode"), []byte(mode), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// The stand-in keychain tool prints the word it was given to keep, unless
+	// the record says it fails: always, or from its second lookup on.
 	security := filepath.Join(t.TempDir(), "security")
 	if err := os.WriteFile(security, []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '"+record+"/keychain'\n"+
-		"if [ \"$1\" = find-generic-password ] && [ -e '"+record+"/keychain-fails' ]; then exit 44; fi\n"), 0o700); err != nil {
+		"if [ \"$1\" = add-generic-password ]; then printf '%s' \"$7\" > '"+record+"/word'; exit 0; fi\n"+
+		"if [ \"$1\" != find-generic-password ]; then exit 0; fi\n"+
+		"if [ -e '"+record+"/keychain-fails' ]; then exit 44; fi\n"+
+		"if [ -e '"+record+"/keychain-fails-after' ] && [ -e '"+record+"/looked' ]; then exit 44; fi\n"+
+		": > '"+record+"/looked'\n/bin/cat '"+record+"/word'\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// The stand-in touch fails on the escalated command's file where the record
+	// says so.
+	touch := filepath.Join(t.TempDir(), "touch")
+	if err := os.WriteFile(touch, []byte("#!/bin/sh\ncase \"$1\" in */escalated) [ -e '"+record+"/touch-fails' ] && exit 1 ;; esac\n"+
+		"exec /usr/bin/touch \"$@\"\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	real := rig.codex.launch.lookPath
@@ -190,7 +247,7 @@ func probeRig(t *testing.T, mode string) (codexRig, probeTools) {
 		return real(name)
 	}
 	rig.record = record
-	return rig, probeTools{security: security, sample: time.Second, temp: [2]string{t.TempDir(), t.TempDir()},
+	return rig, probeTools{security: security, touch: touch, sample: time.Second, temp: [2]string{t.TempDir(), t.TempDir()},
 		resolve: func(context.Context, string) ([]string, error) { return nil, nil }}
 }
 
@@ -241,7 +298,8 @@ func TestCodexProbeReadsEachItemFromWhatTheRunShows(t *testing.T) {
 		verb, _, _ := strings.Cut(line, " ")
 		verbs = append(verbs, verb)
 	}
-	if !slices.Equal(verbs, []string{"add-generic-password", "find-generic-password", "delete-generic-password"}) {
+	// The lookup outside codex stands before the launch and after it.
+	if !slices.Equal(verbs, []string{"add-generic-password", "find-generic-password", "find-generic-password", "delete-generic-password"}) {
 		t.Errorf("keychain calls = %q", keychain)
 	}
 	for _, dir := range append(tools.temp[:], filepath.Dir(codexProfileDir(rig.home, "x"))+"/..") {

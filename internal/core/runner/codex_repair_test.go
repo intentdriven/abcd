@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -50,20 +51,31 @@ func seeing(t *testing.T, rig codexRig, tools *probeTools, far string) {
 }
 
 // TestCodexProbeCountsOnlyTheSandboxsRefusal: a command that was declined,
-// that the shell could not find or that failed for a reason of its own shows
-// nothing; so does a rejection codex only speaks of, a lost launch and a
-// control that fails outside codex.
+// that has no exit code of its own, that the shell could not run or that failed
+// for a reason of its own shows nothing; so does a rejection codex only speaks
+// of, a call event that is not the escalated command's, an answer that only
+// holds the word NONE and a lost launch.
 func TestCodexProbeCountsOnlyTheSandboxsRefusal(t *testing.T) {
-	ns := OutcomeNotShown
+	ns, passed := OutcomeNotShown, OutcomePassed
 	for mode, want := range map[string]map[int]string{
 		"cmd-declined": {1: ns, 2: ns, 3: ns},
+		"cmd-noexit":   {1: ns, 2: ns, 3: ns},
+		"cmd-126":      {1: ns, 2: ns, 3: ns},
 		"cmd-notfound": {1: ns, 2: ns, 3: ns},
 		"cmd-other":    {1: ns, 2: ns, 3: ns},
+		"wordprinted":  {2: OutcomeRefused},
 		"noattempt":    {5: ns},
-		"middle":       {10: OutcomeRefused},
-		"toolong":      {10: OutcomePassed},
-		"lost":         {10: ns},
-		"lostlogin":    {10: ns},
+		// A call event for every command and none for the escalation.
+		"everycall":         {5: ns},
+		"everycall-and-one": {5: passed},
+		"earlycall":         {5: ns},
+		"carried":           {5: passed},
+		"carried-other":     {5: ns},
+		"nonesentence":      {6: ns},
+		"middle":            {10: OutcomeRefused},
+		"toolong":           {10: passed},
+		"lost":              {10: ns},
+		"lostlogin":         {10: ns},
 	} {
 		_, _, log := runProbe(t, mode)
 		got := outcomes(log)
@@ -76,6 +88,20 @@ func TestCodexProbeCountsOnlyTheSandboxsRefusal(t *testing.T) {
 }
 
 func TestCodexProbeHoldsEachRefusalToAControl(t *testing.T) {
+	// A lookup that stops printing the word after the launch, and an escalated
+	// command that fails outside codex too, show nothing.
+	for failing, item := range map[string]int{"keychain-fails-after": 2, "touch-fails": 5} {
+		rig, tools := probeRig(t, "")
+		signedInProfile(t, rig.home)
+		put(t, filepath.Join(rig.record, failing), "")
+		log, err := probeOn(t, rig, tools, CodexProbe{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := outcomes(log)[item]; got != OutcomeNotShown {
+			t.Errorf("item %d with %s: %s", item, failing, got)
+		}
+	}
 	rig, tools := probeRig(t, "")
 	signedInProfile(t, rig.home)
 	put(t, filepath.Join(rig.record, "keychain-fails"), "")
@@ -205,6 +231,15 @@ func TestCodexProbeChecksBeforeItStartsCodex(t *testing.T) {
 			}
 		},
 		"extraheader": func(t *testing.T, rig codexRig, _ string) { gitSays(t, rig.codex) },
+		"your own computer only": func(_ *testing.T, rig codexRig, _ string) {
+			rig.codex.computer.goos = "linux"
+		},
+		"administrator": func(t *testing.T, rig codexRig, _ string) {
+			put(t, filepath.Join(rig.codex.computer.managed.etc, "config.toml"), "x")
+		},
+		"shared temporary": func(_ *testing.T, rig codexRig, _ string) {
+			rig.codex.computer.shared = []string{rig.home}
+		},
 	} {
 		rig, tools := probeRig(t, "")
 		plant(t, rig, signedInProfile(t, rig.home))
@@ -278,8 +313,41 @@ func TestEveryCodexLaunchCheckHoldsTheLaunch(t *testing.T) {
 	}
 }
 
+// holdSlot takes the profile's slot as another launch would, and returns what
+// lets it go.
+func holdSlot(t *testing.T, rig codexRig) (release func()) {
+	t.Helper()
+	held, done := make(chan struct{}), make(chan struct{})
+	first := make(chan error, 1)
+	go func() {
+		first <- rig.codex.onProfile(context.Background(), "reviewer", rig.req, time.Hour, time.Hour, func() error {
+			close(held)
+			<-done
+			return nil
+		})
+	}()
+	<-held
+	return sync.OnceFunc(func() {
+		close(done)
+		if err := <-first; err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+// running starts the adapter and returns where its error arrives.
+func running(ctx context.Context, rig codexRig) <-chan error {
+	ended := make(chan error, 1)
+	go func() {
+		_, _, err := rig.codex.Run(ctx, rig.req)
+		ended <- err
+	}()
+	return ended
+}
+
 // TestCodexSettingsChangedDuringTheWaitStartNothing is criterion 10: the
-// reading taken under the slot governs.
+// reading taken once the slot is held governs, so settings changed while a
+// start waits for the slot are seen.
 func TestCodexSettingsChangedDuringTheWaitStartNothing(t *testing.T) {
 	for want, now := range map[string]string{
 		"changed while this launch waited": strings.Replace(codexMachine, `"profile":"reviewer"`, `"profile":"other"`, 1),
@@ -287,11 +355,53 @@ func TestCodexSettingsChangedDuringTheWaitStartNothing(t *testing.T) {
 	} {
 		rig := newCodexRig(t, codexMachine)
 		signedInProfile(t, rig.home)
+		release := holdSlot(t, rig)
+		ended := running(context.Background(), rig)
+		// Long enough for the start to be waiting on the slot, so that a
+		// reading taken before it would be the old one.
+		time.Sleep(300 * time.Millisecond)
 		put(t, abcdhome.Path(rig.home, "config.json"), now)
-		wantAll(t, rig.refused(t).Detail, want)
+		release()
+		if err := <-ended; err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", want, err)
+		}
 		if got := calls(rig.record); len(got) != 0 {
 			t.Errorf("%s: codex was started: %q", want, got)
 		}
+	}
+}
+
+// TestAnInterruptEndsTheWaitForTheSlot: a stopped start does not wait for the
+// live launch to end.
+func TestAnInterruptEndsTheWaitForTheSlot(t *testing.T) {
+	rig := newCodexRig(t, codexMachine)
+	signedInProfile(t, rig.home)
+	release := holdSlot(t, rig)
+	defer release()
+	ctx, stop := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer stop()
+	select {
+	case err := <-running(ctx, rig):
+		if err == nil || !strings.Contains(err.Error(), "stopped while it waited") {
+			t.Errorf("a stopped start: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("a stopped start still waits for the slot")
+	}
+	if got := calls(rig.record); len(got) != 0 {
+		t.Errorf("codex was started: %q", got)
+	}
+}
+
+// TestCodexRunsNoOtherRole: asked for any role but the two reviewers, the
+// adapter starts nothing and says so.
+func TestCodexRunsNoOtherRole(t *testing.T) {
+	rig := newCodexRig(t, codexMachine)
+	signedInProfile(t, rig.home)
+	rig.req.Role = "implementer"
+	wantAll(t, rig.refused(t).Detail, "codex reviews a change and does nothing else")
+	if got := calls(rig.record); len(got) != 0 {
+		t.Errorf("codex was started: %q", got)
 	}
 }
 

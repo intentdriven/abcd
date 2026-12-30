@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"io"
 	"os"
 	"strings"
 	"syscall"
@@ -36,12 +37,34 @@ func TestTheProbeIsThePersonsToRun(t *testing.T) {
 // TestTheProbeAsksForTheModelAtTheTerminal.
 func TestTheProbeAsksForTheModelAtTheTerminal(t *testing.T) {
 	var out strings.Builder
-	got, err := askModel(strings.NewReader(" openai/gpt-x \n"), &out)()
+	ctx := context.Background()
+	got, err := askModel(ctx, strings.NewReader(" openai/gpt-x \n"), &out)()
 	if err != nil || got != "openai/gpt-x" || !strings.Contains(out.String(), "openai/") {
 		t.Errorf("asked = %q, %v, %q", got, err, out.String())
 	}
-	if _, err := askModel(strings.NewReader(""), &out)(); err == nil || !strings.Contains(err.Error(), "--model") {
+	if _, err := askModel(ctx, strings.NewReader(""), &out)(); err == nil || !strings.Contains(err.Error(), "--model") {
 		t.Errorf("no answer: %v, want a refusal naming --model", err)
+	}
+}
+
+// TestAnInterruptEndsTheModelQuestion: the probe stops with no line typed.
+func TestAnInterruptEndsTheModelQuestion(t *testing.T) {
+	in, typed := io.Pipe()
+	defer func() { _ = typed.Close() }()
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	ended := make(chan error, 1)
+	go func() {
+		_, err := askModel(ctx, in, io.Discard)()
+		ended <- err
+	}()
+	select {
+	case err := <-ended:
+		if err == nil || !strings.Contains(err.Error(), "stopped") {
+			t.Errorf("asked and stopped: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the question waits for a line after the probe was stopped")
 	}
 }
 

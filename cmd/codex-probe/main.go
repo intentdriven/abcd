@@ -33,12 +33,27 @@ func probeContext() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGHUP, syscall.SIGTERM)
 }
 
-// askModel asks at the terminal which model the probe's launches name.
-func askModel(in io.Reader, out io.Writer) func() (string, error) {
+// askModel asks at the terminal which model the probe's launches name. The wait
+// for the answer ends with ctx.
+func askModel(ctx context.Context, in io.Reader, out io.Writer) func() (string, error) {
 	return func() (string, error) {
 		_, _ = fmt.Fprint(out, "Which model shall the probe ask for? Type it as openai/<model>: ")
-		line, _ := bufio.NewReader(in).ReadString('\n')
-		if line = strings.TrimSpace(line); line == "" {
+		answer := make(chan string, 1)
+		// A read of a terminal cannot be ended, so it is left to end with the
+		// program.
+		go func() {
+			line, _ := bufio.NewReader(in).ReadString('\n')
+			answer <- strings.TrimSpace(line)
+		}()
+		var line string
+		select {
+		case line = <-answer:
+		case <-ctx.Done():
+		}
+		if ctx.Err() != nil {
+			return "", errors.New("the probe was stopped")
+		}
+		if line == "" {
 			return "", errors.New("no model was given; type one, or pass --model openai/<model>")
 		}
 		return line, nil
@@ -81,7 +96,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, in io.R
 		return refuse(errors.New("run it from a source checkout of abcd"))
 	}
 	log, err := runner.ProbeCodex(ctx, runner.CodexProbe{Home: home, Repo: root, Profile: profile, Model: model,
-		Ask: askModel(in, out), Say: func(s string) { _, _ = fmt.Fprintln(out, s) }})
+		Ask: askModel(ctx, in, out), Say: func(s string) { _, _ = fmt.Fprintln(out, s) }})
 	if err != nil {
 		return refuse(err)
 	}

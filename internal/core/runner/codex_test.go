@@ -109,7 +109,7 @@ func newCodexRig(t *testing.T, machine string) codexRig {
 		t.Fatalf("load: %v", err)
 	}
 	bin, record := fakeCodex(t)
-	l := defaultLauncher()
+	l := codexLauncher()
 	l.lookPath = func(name string) (string, error) {
 		if name == codexBinary {
 			return bin, nil
@@ -535,7 +535,7 @@ func TestOneCodexLaunchOnAProfile(t *testing.T) {
 	held, release := make(chan struct{}), make(chan struct{})
 	first := make(chan error, 1)
 	go func() {
-		first <- rig.codex.onProfile("reviewer", rig.req, time.Hour, time.Hour, func() error {
+		first <- rig.codex.onProfile(context.Background(), "reviewer", rig.req, time.Hour, time.Hour, func() error {
 			close(held)
 			<-release
 			return nil
@@ -543,7 +543,8 @@ func TestOneCodexLaunchOnAProfile(t *testing.T) {
 	}()
 	<-held
 	ran := false
-	err := rig.codex.onProfile("reviewer", rig.req, 200*time.Millisecond, time.Hour, func() error { ran = true; return nil })
+	err := rig.codex.onProfile(context.Background(), "reviewer", rig.req, 200*time.Millisecond, time.Hour,
+		func() error { ran = true; return nil })
 	close(release)
 	if ferr := <-first; ferr != nil {
 		t.Fatal(ferr)

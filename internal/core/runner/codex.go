@@ -46,7 +46,11 @@ type CodexCLI struct {
 	computer codexComputer
 }
 
-func buildCodex(c *Config, _ RunnerConfig) Runner {
+func buildCodex(c *Config, _ RunnerConfig) Runner { return newCodexCLI(c) }
+
+// newCodexCLI is the reviewer on this computer, for a review and for the probe
+// alike.
+func newCodexCLI(c *Config) *CodexCLI {
 	return &CodexCLI{config: c, launch: codexLauncher(), computer: thisComputer()}
 }
 
@@ -133,11 +137,15 @@ type codexHolder struct {
 	Deadline time.Time `json:"deadline"`
 }
 
+// codexSlotLook is how long a wait for the slot runs before ctx is looked at
+// again.
+const codexSlotLook = 200 * time.Millisecond
+
 // onProfile runs fn holding profile's one slot (dcn-2612161504056801), its
 // record saying the slot is held for at most holds. A live launch is waited for
 // as long as wait, then the refusal names it, how long was waited and its
-// deadline.
-func (x *CodexCLI) onProfile(profile string, req Request, wait, holds time.Duration, fn func() error) error {
+// deadline. The wait ends with ctx.
+func (x *CodexCLI) onProfile(ctx context.Context, profile string, req Request, wait, holds time.Duration, fn func() error) error {
 	home := x.config.home
 	scope, err := fsutil.EnsureHomeScope(home, abcdhome.Rel(codexLeaf, codexLocksLeaf), 0o700)
 	if err != nil {
@@ -147,7 +155,9 @@ func (x *CodexCLI) onProfile(profile string, req Request, wait, holds time.Durat
 	lock := abcdhome.Path(home, codexLeaf, codexLocksLeaf, profile+".lock")
 	note := abcdhome.Path(home, codexLeaf, codexLocksLeaf, profile+".launch.json")
 	waited := time.Now()
-	err = fsutil.WithFileLock(lock, wait, func() error {
+	ran := false
+	held := func() error {
+		ran = true
 		now := time.Now().UTC().Truncate(time.Second)
 		data, err := json.Marshal(codexHolder{Role: req.Role, Dir: req.Dir, Started: now, Deadline: now.Add(holds)})
 		if err != nil {
@@ -158,9 +168,18 @@ func (x *CodexCLI) onProfile(profile string, req Request, wait, holds time.Durat
 		}
 		defer func() { _ = os.Remove(note) }()
 		return fn()
-	})
-	if !errors.Is(err, fsutil.ErrLockContention) {
-		return err
+	}
+	for {
+		if ctx.Err() != nil {
+			return fmt.Errorf("the launch was stopped while it waited for the codex profile %s", profile)
+		}
+		err = fsutil.WithFileLock(lock, max(0, min(codexSlotLook, wait-time.Since(waited))), held)
+		if ran || !errors.Is(err, fsutil.ErrLockContention) {
+			return err
+		}
+		if time.Since(waited) >= wait {
+			break
+		}
 	}
 	who := "another launch, whose record could not be read"
 	if data, rerr := os.ReadFile(note); rerr == nil && len(data) < 1<<14 {
@@ -189,7 +208,7 @@ func (x *CodexCLI) ready(ctx context.Context, req Request, then func(codexReady)
 	if timeout <= 0 {
 		timeout = DefaultTimeout
 	}
-	err = x.onProfile(profile, req, timeout, timeout, func() error {
+	err = x.onProfile(ctx, profile, req, timeout, timeout, func() error {
 		home := x.config.home
 		now, err := Load(layered.Roots{Repo: req.Dir, Home: home})
 		if err != nil {
