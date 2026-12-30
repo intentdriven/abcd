@@ -38,6 +38,7 @@ var variablesLeftOut = map[string]string{
 	"ANTHROPIC_BASE_URL":                  "holds an address and names no file",
 	"OPENCODE_REPO_CLONE_GITHUB_BASE_URL": "holds an address and names no file",
 	"CLAUDE_PLUGIN_ROOT":                  "names a plugin's folder to its own hooks; the host's record of installed plugins names each",
+	"CLAUDE_PROJECT_DIR":                  "names the project folder a session was opened on, set by the host for its hooks; no tool's settings move with it",
 }
 
 // toolSettings is what the source under internal/ and cmd/ names of the tools
