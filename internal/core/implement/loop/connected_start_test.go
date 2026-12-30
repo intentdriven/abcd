@@ -349,7 +349,8 @@ func TestAStartUnderAUsedUpWeeklyFigureWarns(t *testing.T) {
 	}
 	t.Run("used up", func(t *testing.T) {
 		got := said(t, 5)
-		for _, want := range []string{"connected review", "work-gemini", "weekly limit", "Monday 00:00 UTC"} {
+		// The ledger names a spent figure by its period, not by the limit's name.
+		for _, want := range []string{"connected review", "work-gemini", "this week", "Monday 00:00 UTC"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("the start says %q, want %q in it", got, want)
 			}
