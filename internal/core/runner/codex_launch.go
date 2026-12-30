@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/core/tools"
 )
 
 // codex_launch.go is the one launch line and environment abcd starts Codex on
@@ -39,11 +41,21 @@ const codexZone = "UTC"
 
 // codexSearchPath is list without the relative entries and without every folder
 // of the repository (SearchPathOutside), so that no program out of it runs
-// beside the sign-in.
+// beside the sign-in. The repository is each of repos and every working tree it
+// belongs to, its main checkout included, on the list a program is admitted
+// against (tools.GuardForms), so naming one tree of it is enough. Where that
+// list cannot be told, no entry is kept: any might lie in a tree not named.
 func codexSearchPath(list string, repos []string) string {
 	for _, r := range repos {
-		if r != "" {
-			list = SearchPathOutside(list, r)
+		if r == "" {
+			continue
+		}
+		trees, err := tools.GuardForms(r)
+		if err != nil {
+			return ""
+		}
+		for _, tree := range trees {
+			list = SearchPathOutside(list, tree)
 		}
 	}
 	kept := slices.DeleteFunc(filepath.SplitList(list), func(d string) bool { return !filepath.IsAbs(d) })
