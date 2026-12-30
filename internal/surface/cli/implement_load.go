@@ -699,6 +699,10 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 	req.DropMark = func(left time.Duration) {
 		// A replaced process drops the renewal wherever it stands, and a push
 		// not yet noted would read as not this copy's, so it is stopped first.
+		// The stop waits five seconds at most (loadRenewStopWait). A round
+		// whose push takes longer can still be cut off before its note: the
+		// new process then reads that reservation as not this copy's and renews
+		// it no further, so it lapses at the end of its lease.
 		// Only a failed replacement comes back, and the wait goes on.
 		stopRenewal()
 		drop(left)
