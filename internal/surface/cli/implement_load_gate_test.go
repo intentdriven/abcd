@@ -1,11 +1,18 @@
 package cli
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/implement"
@@ -13,26 +20,92 @@ import (
 	"github.com/intentdriven/abcd/internal/core/runner"
 )
 
-// --gate is in help, and takes no other flag and no command.
+// --gate is in help, in the command's page and in the reference, and takes the
+// flags of the gate it serves and no other.
 func TestImplementLoadGateFlag(t *testing.T) {
 	code, out, errOut := implementCLI(t, "implement", "load", "--help")
 	if code != 0 || !strings.Contains(out, "--gate <dir>") {
 		t.Fatalf("exit %d, help lacks --gate:\n%s%s", code, out, errOut)
 	}
-	for _, args := range [][]string{{"--wait"}, {"--race-gate"}, {"--timeout", "1m"}, {"--", "true"}} {
-		code, out, errOut := implementCLI(t, append([]string{"implement", "load", "--gate", t.TempDir()}, args...)...)
-		want := "--gate serves one request"
-		if args[0] == "--" {
-			want = "a command to run is given only with --wait"
+	for _, page := range []string{"../../../commands/implement.md", "../../../docs/reference/cli/commands.md"} {
+		raw, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if code != 2 || !strings.Contains(out+errOut, want) {
+		if !strings.Contains(string(raw), "--gate") {
+			t.Errorf("%s does not name --gate", page)
+		}
+		if strings.Contains(string(raw), "--asking") {
+			t.Errorf("%s names --asking, which nobody types", page)
+		}
+	}
+	for _, args := range [][]string{{"--timeout", "1m"}, {"--site", "preflight"}, {"--wait", "--", "true"}} {
+		code, out, errOut := implementCLI(t, append([]string{"implement", "load", "--gate", t.TempDir()}, args...)...)
+		if code != 2 || !strings.Contains(out+errOut, "--gate serves one request") {
 			t.Errorf("--gate with %q: exit %d\n%s%s", args, code, out, errOut)
 		}
 	}
+	// The asking spelling is refused outside a launch that names a directory.
+	t.Setenv(runner.GateDirEnv, "")
+	code, out, errOut = implementCLI(t, "implement", "load", "--asking=wait")
+	if code != 2 || !strings.Contains(out+errOut, "is not typed") {
+		t.Errorf("--asking with no gate directory: exit %d\n%s%s", code, out, errOut)
+	}
 }
 
-// A waiter named a gate directory asks through it, reads nothing of the
-// machine, takes no hold of its own, runs its command and says it has ended.
+// --gate, with the flags of its gate, serves the order in its directory, holds
+// until its standard input closes, and leaves no hold.
+func TestImplementLoadGateServesAnOrder(t *testing.T) {
+	waitFixture(t, machine(1, 1, 1))
+	dir := t.TempDir()
+	order := runner.GateOrder{SchemaVersion: 1, Gate: implement.GateTests, TimeoutS: 60, HasCommand: true, Dir: t.TempDir(),
+		Launch: runner.GateLaunch{PID: 999999, StartUnix: 1}}
+	raw, err := json.Marshal(order)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "order.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stdin, release := io.Pipe()
+	var out, errOut bytes.Buffer
+	exit := make(chan int, 1)
+	go func() {
+		exit <- run([]string{"implement", "load", "--wait", "--gate", dir}, stdin, &out, &errOut)
+	}()
+	var answer []byte
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if answer, err = os.ReadFile(filepath.Join(dir, "answer.json")); err == nil {
+			break
+		}
+		select {
+		case code := <-exit:
+			t.Fatalf("it left with no answer: exit %d\n%s%s", code, out.String(), errOut.String())
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no answer")
+		}
+	}
+	if !strings.Contains(string(answer), `"status":"open"`) {
+		t.Fatalf("answer = %s", answer)
+	}
+	home, _ := os.UserHomeDir()
+	if _, err := os.Stat(abcdhome.Path(home, implement.WaitHoldFileName)); err != nil {
+		t.Errorf("it holds nothing while open: %v", err)
+	}
+	_ = release.Close()
+	if code := <-exit; code != 0 {
+		t.Fatalf("exit %d\n%s%s", code, out.String(), errOut.String())
+	}
+	if _, err := os.Stat(abcdhome.Path(home, implement.WaitHoldFileName)); err == nil {
+		t.Error("the hold stayed")
+	}
+}
+
+// A waiter named a gate directory first takes itself out of the queue, then
+// asks through the directory, reads nothing of the machine, takes no hold of
+// its own, runs its command and says it has ended.
 func TestImplementLoadWaitAsksThroughANamedGateDirectory(t *testing.T) {
 	waitFixture(t, machine(1, 1, 1))
 	dir := t.TempDir()
@@ -58,7 +131,23 @@ func TestImplementLoadWaitAsksThroughANamedGateDirectory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	reexec := reexecFixture(t)
 	code, out, errOut := implementCLI(t, "implement", "load", "--wait", "--unprotected", "--", "true")
+	if code == 0 || len(*reexec) == 0 {
+		t.Fatalf("exit %d, re-executed with %q\n%s%s", code, *reexec, out, errOut)
+	}
+	argv := askingArgv([]string{"abcd", "implement", "load", "--wait=true", "--narrow", "--", "go", "test", "--wait"}, false)
+	if !slices.Equal(argv, []string{"abcd", "implement", "load", "--narrow", "--asking=wait", "--", "go", "test", "--wait"}) {
+		t.Errorf("askingArgv = %q", argv)
+	}
+	argv = askingArgv([]string{"abcd", "implement", "load", "--race-gate", "--timeout", "1h"}, true)
+	if !slices.Equal(argv, []string{"abcd", "implement", "load", "--timeout", "1h", "--asking=race"}) {
+		t.Errorf("askingArgv = %q", argv)
+	}
+	if machineload.IsLoadWaiter(argv[1:]) {
+		t.Errorf("an asking waiter reads as a queued one: %q", argv)
+	}
+	code, out, errOut = implementCLI(t, "implement", "load", "--asking=wait", "--unprotected", "--", "true")
 	if code != 0 || !strings.Contains(errOut, "asking the gate outside the fence") {
 		t.Fatalf("exit %d\n%s%s", code, out, errOut)
 	}
@@ -69,4 +158,24 @@ func TestImplementLoadWaitAsksThroughANamedGateDirectory(t *testing.T) {
 	if _, err := os.Stat(abcdhome.Path(home, implement.WaitHoldFileName)); err == nil {
 		t.Error("the asking waiter wrote a hold")
 	}
+}
+
+// The fence's settings are read from the machine layer alone, so no command
+// takes a flag that sets one.
+func TestNoFlagSetsTheFenceSettings(t *testing.T) {
+	banned := []string{"sandbox", "sandbox-off", "sandbox-backend", "sandbox-hosts", "off", "backend", "hosts"}
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		for _, set := range []*pflag.FlagSet{c.Flags(), c.PersistentFlags()} {
+			set.VisitAll(func(f *pflag.Flag) {
+				if slices.Contains(banned, f.Name) {
+					t.Errorf("%s takes --%s", c.CommandPath(), f.Name)
+				}
+			})
+		}
+		for _, child := range c.Commands() {
+			walk(child)
+		}
+	}
+	walk(NewRootCommand())
 }

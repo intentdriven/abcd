@@ -1,7 +1,6 @@
 package implement
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -474,9 +473,13 @@ type WaitRequest struct {
 	// ReadTree reads a checkout's HEAD and its first path that differs from
 	// HEAD; nil is readPreflightTree, git through the isolated environment.
 	ReadTree func(dir string) (TreeState, error)
-	// HoldDir is the directory a hold names where it is not Dir: the outer
-	// waiter of a gate directory runs outside the checkout it holds for.
-	HoldDir string
+	// NoHold is a nested request served from outside a fence: its launch
+	// already holds the place, so it takes no hold and no memory admission of
+	// its own, and takes no open look (load_ask.go).
+	NoHold bool
+	// Stop, once closed, ends the wait: no hold is taken after it, and the
+	// wait returns at its next look, unopened.
+	Stop <-chan struct{}
 	// OnAsk, when set, is called once when the wait is asked through a gate
 	// directory (runner.GateDirEnv) rather than judged here.
 	OnAsk func()
@@ -862,7 +865,7 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 		if shortcut {
 			t := now()
 			self, ancestor := shortcutIdentity(req)
-			if mem.look(root, &res, t, self, ancestor) || mem.admit(root, &res, t, self, ancestor) {
+			if mem.look(root, &res, t, self, ancestor) || (!req.NoHold && mem.admit(root, &res, t, self, ancestor)) {
 				// Held on memory alone: no look judged the rest, so nothing
 				// else is named.
 				res.lookedAt = t
@@ -999,6 +1002,9 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 		storeCarry(root, e, e.Last)
 	}
 	for {
+		if stopped(req.Stop) {
+			return res, nil
+		}
 		res.Progress, res.AtCeiling = false, false
 		open, held, err := readSlots(false)
 		if err != nil || open {
@@ -1046,8 +1052,13 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 		}
 		// A narrow run takes no open look: one opening beside another overshoots its
 		// limit by one for one run, and no gate waits on it.
-		if done && res.Status == WaitOpen && req.Command && !req.Narrow && res.Backoffs < WaitBackoffCap {
+		if done && res.Status == WaitOpen && req.Command && !req.Narrow && !req.NoHold && res.Backoffs < WaitBackoffCap {
 			first, stop := openLook(req, sleep)
+			if stopped(req.Stop) {
+				stop()
+				res.Status = ""
+				return res, nil
+			}
 			if len(first) > 0 {
 				// Stand back: another opened in the same moment, and it goes
 				// first. Give up the hold, re-draw the jitter, and wait again.
@@ -1476,7 +1487,10 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 			}
 			free = append(free, gate)
 		}
-		if len(shut) > 0 || !take || len(free) == 0 {
+		if req.NoHold {
+			free = nil
+		}
+		if len(shut) > 0 || !take || len(free) == 0 || stopped(req.Stop) {
 			return nil
 		}
 		// The memory admission is written first, before the hold, so no later
@@ -1486,7 +1500,7 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 			shut = append(shut, WaitOnMemory)
 			return nil
 		}
-		own := WaitHolder{PID: req.Self.PID, Opened: t, Until: t.Add(WaitSettle), Form: HoldSettle, Gate: res.Gate, Dir: cmp.Or(req.HoldDir, req.Dir)}
+		own := WaitHolder{PID: req.Self.PID, Opened: t, Until: t.Add(WaitSettle), Form: HoldSettle, Gate: res.Gate, Dir: req.Dir}
 		if req.Narrow {
 			own.Until, own.Sequence = t.Add(WaitNarrowSettle), req.Sequence
 		}

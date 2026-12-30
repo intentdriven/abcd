@@ -29,6 +29,7 @@ import (
 	"github.com/intentdriven/abcd/internal/procgroup"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // loadReader, loadSelf, loadArgsReader and the clock are the verb's seams onto
@@ -174,6 +175,26 @@ func withoutNarrow(args []string) []string {
 	return out
 }
 
+// askingArgv is args with --wait or --race-gate, before any `--`, replaced by
+// the asking spelling of the same gate (machineload.AskFlag).
+func askingArgv(args []string, race bool) []string {
+	as := machineload.AskWait
+	if race {
+		as = machineload.AskRace
+	}
+	out := make([]string, 0, len(args)+1)
+	for i, a := range args {
+		if a == "--" {
+			return append(append(out, machineload.AskFlag+"="+as), args[i:]...)
+		}
+		name, _, _ := strings.Cut(a, "=")
+		if name != "--wait" && name != "--race-gate" {
+			out = append(out, a)
+		}
+	}
+	return append(out, machineload.AskFlag+"="+as)
+}
+
 // newImplementLoadCommand builds `implement load`, the load check that runs once
 // at the start of `make preflight` and of the eval harness
 // (itd-2609231434459890). It formats implement.CheckLoad's result and holds no
@@ -186,7 +207,7 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 	var narrowSequence string
 	var preflightState string
 	var timeout time.Duration
-	var gateDir string
+	var gateDir, asking string
 	cmd := &cobra.Command{
 		Use: "load --site preflight|eval-harness | --wait [--narrow] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] | --gate <dir>",
 		Long: "Read the machine's load averages and process table once and warn when a program\n" +
@@ -278,12 +299,16 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"how long.\n\n" +
 			"A waiter whose environment names a gate directory (" + runner.GateDirEnv + ") reads\n" +
 			"neither the machine nor the hold, since inside a fence it would see the fence's\n" +
-			"own processes and could write no hold: it asks through the directory and waits\n" +
-			"for the answer, then runs its command. A waiter that cannot write its hold, and\n" +
-			"is named no directory, refuses and opens nothing. --gate <dir> is the other end,\n" +
-			"which abcd itself starts for each request, outside the fence: it judges the gate\n" +
-			"in the asking waiter's place, writes the answer in <dir>, and holds until its\n" +
-			"standard input closes. It takes no other flag and no command.\n\n" +
+			"own processes and could write no hold: it takes --wait or --race-gate off its own\n" +
+			"arguments, so it stands in no queue, asks through the directory, waits for the\n" +
+			"answer, then runs its command. It keeps its own --preflight-state watch. A waiter\n" +
+			"that cannot write its hold, and is named no directory, refuses and opens nothing.\n\n" +
+			"--gate <dir> is the other end, which abcd itself starts for each request, outside\n" +
+			"the fence, with the --wait, --race-gate or --narrow of the gate it serves: it\n" +
+			"stands in that queue as itself, leaves out the processes of the launch it serves,\n" +
+			"writes the answer in <dir>, and holds until its standard input closes. A request\n" +
+			"from a command the launch's own open gate is running takes no place of its own. A\n" +
+			"served run writes no whole-run marker, so the away mode's check does not count it.\n\n" +
 			"With --race-gate in place of --wait it waits at the race gate, which `make\n" +
 			"preflight` runs before its race stage. It takes no command after `--`: it gates\n" +
 			"the race stage that follows it, and a race run of your own goes through\n" +
@@ -509,6 +534,14 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"naming how long it waited and that nothing ran, so a pipe that loses the exit\n" +
 			"code still shows it; with --json that line is the last on stderr.",
 		Args: func(cmd *cobra.Command, args []string) error {
+			// The asking spelling of --wait and --race-gate, which only a waiter
+			// named a gate directory takes (runLoadWait).
+			if asking != "" {
+				if wait || race || os.Getenv(runner.GateDirEnv) == "" || (asking != machineload.AskWait && asking != machineload.AskRace) {
+					return &exitError{Code: 2, Msg: "abcd implement load: " + machineload.AskFlag + " is how a waiter named a gate directory spells its own gate, and is not typed (nothing waited for)"}
+				}
+				wait, race = asking == machineload.AskWait, asking == machineload.AskRace
+			}
 			if len(args) == 0 {
 				return nil
 			}
@@ -528,8 +561,12 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if cmd.Flags().Changed("gate") {
-				if wait || race || narrowMark || len(args) > 0 || cmd.Flags().NFlag() > 1 {
-					return &exitError{Code: 2, Msg: "abcd implement load: --gate serves one request and takes no other flag and no command (nothing waited for)"}
+				other := false
+				cmd.Flags().Visit(func(f *pflag.Flag) {
+					other = other || !slices.Contains([]string{"gate", "wait", "race-gate", "narrow"}, f.Name)
+				})
+				if other || (len(args) > 0 && !narrowMark) {
+					return &exitError{Code: 2, Msg: "abcd implement load: --gate serves one request: it takes only the flags of the gate it serves, and a command only for a narrow run (nothing waited for)"}
 				}
 				return runLoadGate(cmd, gateDir)
 			}
@@ -572,7 +609,7 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 				if timeout < 0 {
 					return &exitError{Code: 2, Msg: "abcd implement load: --timeout must not be negative (nothing waited for)"}
 				}
-				return runLoadWait(cmd, *asJSON, timeout, race, narrowMark, narrowSequence, preflightState, args)
+				return runLoadWait(cmd, *asJSON, timeout, race, narrowMark, asking != "", narrowSequence, preflightState, args)
 			}
 			if cmd.Flags().Changed("timeout") {
 				return &exitError{Code: 2, Msg: "abcd implement load: --timeout is for --wait or --race-gate (nothing checked)"}
@@ -610,6 +647,8 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().Bool(unprotectedFlag, false, "with --wait and a command, put no write protection of this gate's around it, and say so; a preflight's stages run as the command mint no receipt, while a gate the command starts itself protects and mints by its own flags")
 	cmd.Flags().String(beforeWallFlag, "", "with --wait and a command, first run make on this `target` outside the write protection, in the same place at the gate; the command runs only if it passes")
 	cmd.Flags().StringVar(&gateDir, "gate", "", "serve one request of a fenced command's gate, from the `dir` abcd made for it, holding the gate until standard input closes; abcd starts this itself")
+	cmd.Flags().StringVar(&asking, strings.TrimPrefix(machineload.AskFlag, "--"), "", "how a waiter named a gate directory spells its own gate; abcd sets it itself")
+	_ = cmd.Flags().MarkHidden(strings.TrimPrefix(machineload.AskFlag, "--"))
 	cmd.AddCommand(newImplementLoadLimitCommand(asJSON))
 	return cmd
 }
@@ -638,7 +677,7 @@ func runLoadGate(cmd *cobra.Command, dir string) error {
 // runLoadWait is `implement load --wait`: it formats implement.WaitLoad's
 // result, and in the command form runs the command once the gate opens and
 // releases the hold when it exits.
-func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, marked bool, sequence, preflightState string, command []string) error {
+func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, marked, asking bool, sequence, preflightState string, command []string) error {
 	out := cmd.OutOrStdout()
 	// A program the rule refuses is refused now, before go is asked for its
 	// GOFLAGS and before a wait that can last hours; runGated looks it up again
@@ -664,6 +703,12 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 		if why := narrowRefused(command); why != "" {
 			return fallBackToWhole(cmd.ErrOrStderr(), why)
 		}
+	}
+	// Inside a fence this waiter only asks, so it takes itself out of every
+	// queue before it does: the waiter outside stands there for its launch.
+	if !asking && os.Getenv(runner.GateDirEnv) != "" {
+		err := loadReexec(askingArgv(os.Args, race))
+		return &exitError{Code: 2, Msg: fmt.Sprintf("abcd implement load %s: could not take that flag off this waiter (%v); nothing ran", waitFlag(race), err)}
 	}
 	req := implement.WaitRequest{
 		Read: loadReader, ReadArgs: loadArgsReader, Self: loadSelf(),

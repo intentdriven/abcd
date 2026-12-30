@@ -4,8 +4,8 @@ package implement
 // it (spc-2610161751056096, step 16; the directory's shape is in
 // internal/core/runner/gatedir.go). A waiter that is named a gate directory
 // asks through it and never judges the machine itself; one that cannot write
-// its hold refuses, rather than open; and the outer waiter, ServeGate, judges
-// and holds in the asking waiter's place.
+// its hold refuses, rather than open; and the outer waiter, ServeGate, stands
+// in the queue as itself, judges and holds for the launch.
 
 import (
 	"encoding/json"
@@ -13,11 +13,14 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
@@ -49,6 +52,8 @@ func holdWritable(root *os.Root, pid int) error {
 
 // askGate asks for res.Gate through the gate directory dir and waits for the
 // answer. An open answer to a command leaves EndMark to say the command ended.
+// A preflight's watch on its own checkout is kept here, inside, where reading
+// the checkout runs nothing outside.
 func askGate(req WaitRequest, dir string, res WaitResult, now func() time.Time, sleep func(time.Duration)) (WaitResult, error) {
 	fail := func(format string, a ...any) (WaitResult, error) {
 		return res, fmt.Errorf("the gate directory %s names "+format, append([]any{runner.GateDirEnv}, a...)...)
@@ -59,7 +64,7 @@ func askGate(req WaitRequest, dir string, res WaitResult, now func() time.Time, 
 	}
 	ask := runner.GateRequest{SchemaVersion: 1, Gate: res.Gate, TimeoutS: req.Timeout.Seconds()}
 	if req.Narrow {
-		ask.Command = req.Words
+		ask.Command, ask.Sequence = req.Words, req.Sequence
 	}
 	raw, err := json.Marshal(ask)
 	if err != nil {
@@ -81,7 +86,15 @@ func askGate(req WaitRequest, dir string, res WaitResult, now func() time.Time, 
 		limit *= WaitRaceCeilingFactor
 	}
 	start := now()
+	tree := preflightTreeFor(req)
 	for {
+		if changed := tree.changed(); changed != "" {
+			done()
+			res.Status, res.GaveUp, res.Asked = WaitGaveUp, changed, true
+			res.Reason = changed + ", so this run could not mint a receipt"
+			res.Still, res.WaitedS = nil, now().Sub(start).Seconds()
+			return res, nil
+		}
 		a, err := runner.ReadGateAnswer(dir, id)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
@@ -116,72 +129,224 @@ func askGate(req WaitRequest, dir string, res WaitResult, now func() time.Time, 
 	}
 }
 
-// ServeGate is the outer waiter of one request: it judges the gate as the
-// asking waiter its order names, writes the answer beside the order, and holds
-// until released is closed. base carries the readers; the order sets what is
-// waited for. A waiter released while still queued returns at once, holding
-// nothing.
+// ServeGate is the outer waiter of one request: it stands in the queue as this
+// process, judges the gate its order names without the served launch's own
+// processes, writes the answer beside the order, and holds until released is
+// closed. base carries the readers; the order sets what is waited for. A
+// waiter released while still queued returns at once, holding nothing.
 func ServeGate(orderDir string, base WaitRequest, released <-chan struct{}) error {
 	order, err := runner.ReadGateOrder(orderDir)
 	if err != nil {
 		return fmt.Errorf("no order to serve: %w", err)
 	}
+	home := base.Home
+	if home == "" {
+		home, _ = abcdhome.MachineHome()
+	}
+	if order.Release > 1 {
+		return releaseHoldsOf(home, order.Release)
+	}
 	req := base
-	req.Self.PID, req.Self.UID = order.AskerPID, uint32(os.Geteuid())
+	if req.Self == (machineload.Self{}) {
+		req.Self = machineload.Self{PID: os.Getpid(), UID: uint32(os.Geteuid())}
+	}
 	req.Timeout = time.Duration(order.TimeoutS * float64(time.Second))
 	req.Race, req.Narrow = order.Gate == GateRace, order.Gate == GateNarrow
 	req.Words, req.Command, req.RaceCommand = order.Command, order.HasCommand, order.RaceCommand
-	req.HoldDir, req.PreflightState, req.Sequence = order.Dir, "", ""
+	req.Dir, req.NoHold, req.Stop = order.Dir, order.Under != 0, released
+	// A sequence waives only what this launch's own runs hold.
+	req.Sequence = ""
+	if order.Sequence != "" {
+		req.Sequence = fmt.Sprintf("served-%d-%d-%s", order.Launch.PID, order.Launch.StartUnix, order.Sequence)
+	}
+	// The checkout is the launch's to write, so nothing here runs git in it.
+	req.PreflightState = ""
+	req.ReadHead = func(string) (string, error) { return "", errors.New("a served wait reads no checkout") }
+	req.ReadTree = func(string) (TreeState, error) { return TreeState{}, errors.New("a served wait reads no checkout") }
 	getenv := base.Getenv
 	if getenv == nil {
 		getenv = os.Getenv
 	}
 	req.Getenv = func(name string) string {
-		if name == runner.GateDirEnv {
+		switch name {
+		case runner.GateDirEnv:
 			return ""
+		case runner.StageWritesEnv:
+			return order.Stage
 		}
 		return getenv(name)
 	}
-	type outcome struct {
-		res WaitResult
-		err error
+	read := base.Read
+	if read == nil {
+		read = machineload.Read
 	}
-	waited := make(chan outcome, 1)
-	go func() {
-		res, err := WaitLoad(req)
-		waited <- outcome{res, err}
-	}()
-	var got outcome
-	select {
-	case got = <-waited:
-	case <-released:
-		return nil
+	now := base.Now
+	if now == nil {
+		now = time.Now
 	}
-	if got.err != nil {
-		return runner.WriteGateAnswer(orderDir, runner.GateAnswer{Refused: got.err.Error()})
+	req.Read = launchLeftOut(read, order, req.Self.PID, now)
+	if req.Mark == nil {
+		req.Mark = servedMark
 	}
-	res := got.res
-	// The mark shows this process as running a command; the asker's command is
-	// what runs, under the asker.
-	if res.Unmark != nil {
-		res.Unmark()
+	// A release wakes a sleeping wait, so it is given up at once.
+	sleep := req.Sleep
+	if sleep == nil {
+		sleep = time.Sleep
 	}
-	raw, err := json.Marshal(res)
+	req.Sleep = func(d time.Duration) {
+		slept := make(chan struct{})
+		go func() {
+			sleep(d)
+			close(slept)
+		}()
+		select {
+		case <-released:
+		case <-slept:
+		}
+	}
+	res, err := WaitLoad(req)
+	// The mark shows this process as running the launch's command, for as long
+	// as it holds.
+	unmark := func() {
+		if res.Unmark != nil {
+			res.Unmark()
+		}
+	}
+	defer unmark()
+	if stopped(released) {
+		return releaseHoldsOf(home, req.Self.PID)
+	}
+	if err != nil {
+		return runner.WriteGateAnswer(orderDir, runner.GateAnswer{Refused: fsutil.RedactHome(err.Error())})
+	}
+	if res.Status == WaitOpen && req.Command && res.Unmark == nil {
+		stop, err := req.Mark()
+		if err == nil {
+			res.Unmark = stop
+		}
+	}
+	raw, err := json.Marshal(answerable(res))
 	if err == nil {
 		err = runner.WriteGateAnswer(orderDir, runner.GateAnswer{Result: raw})
 	}
-	if err == nil && res.Status == WaitOpen {
+	if err != nil {
+		return errors.Join(err, releaseHoldsOf(home, req.Self.PID))
+	}
+	if res.Status == WaitOpen {
 		<-released
 	}
-	if res.EndMark != nil {
-		res.EndMark()
-	}
 	if res.Hold != nil && res.Hold.Form == HoldCommand {
-		home := req.Home
-		if home == "" {
-			home, _ = abcdhome.MachineHome()
-		}
-		err = errors.Join(err, ReleaseWaitHold(home, *res.Hold))
+		return ReleaseWaitHold(home, *res.Hold)
 	}
-	return err
+	return nil
+}
+
+// stopped reports whether stop is closed; a nil stop never is.
+func stopped(stop <-chan struct{}) bool {
+	select {
+	case <-stop:
+		return true
+	default:
+		return false
+	}
+}
+
+// launchLeftOut reads the machine without the processes of the launch the
+// order serves: the process abcd started, its descendants and its process
+// group, once its start is the one abcd recorded. A process that left both
+// counts like any other. A nested request's waiter is read as a child of the
+// outer waiter whose place it runs under, so it is judged as any nested waiter.
+func launchLeftOut(read func() (machineload.Snapshot, error), order runner.GateOrder, self int, now func() time.Time) func() (machineload.Snapshot, error) {
+	return func() (machineload.Snapshot, error) {
+		snap, err := read()
+		if err != nil || !snap.HasProcs {
+			return snap, err
+		}
+		launch := order.Launch.PID
+		start, ok := procStart(snap, launch, now())
+		ok = ok && start-order.Launch.StartUnix <= holdStartSlack && order.Launch.StartUnix-start <= holdStartSlack
+		procs := make([]machineload.Proc, 0, len(snap.Procs))
+		for _, p := range snap.Procs {
+			if ok && p.PID != self && (p.PID == launch || p.PGID == launch || machineload.Descends(snap.Procs, p.PID, launch)) {
+				continue
+			}
+			if p.PID == self && order.Under > 1 {
+				p.PPID = order.Under
+			}
+			procs = append(procs, p)
+		}
+		snap.Procs = procs
+		return snap, nil
+	}
+}
+
+// servedMark is a served waiter's mark: a child that lasts as long as this
+// process holds its pipe, so it ends with the waiter however the waiter ends.
+func servedMark() (func(), error) {
+	c := exec.Command("/bin/cat")
+	in, err := c.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := c.Start(); err != nil {
+		return nil, err
+	}
+	return sync.OnceFunc(func() {
+		_ = in.Close()
+		_ = c.Wait()
+	}), nil
+}
+
+// releaseHoldsOf gives up every hold in pid's name.
+func releaseHoldsOf(home string, pid int) error {
+	root, err := fsutil.OpenHomeScope(home, abcdhome.Rel())
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return fsutil.WithFileLockIn(root, waitLockFileName, waitLockTimeout, func() error {
+		for _, gate := range []string{GateTests, GateRace, GateNarrow} {
+			h, ok := readHoldIn(root, gate)
+			if !ok || h.PID != pid {
+				continue
+			}
+			if err := root.Remove(holdFileName(gate)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// answerable is what of a wait's report the asking side is given: what it
+// prints or acts on. The fields are named one by one, so one added to the
+// report stays outside until it is added here. It names no checkout and no
+// path under the person's home.
+func answerable(r WaitResult) WaitResult {
+	out := WaitResult{
+		Status: r.Status, WaitedS: r.WaitedS, WaitedOn: slices.Clone(r.WaitedOn), Still: slices.Clone(r.Still), Polls: r.Polls,
+		Load: r.Load, WaitLoad: r.WaitLoad, LimitSource: fsutil.RedactHome(r.LimitSource), Cores: r.Cores,
+		RaceRuns: r.RaceRuns, UngatedTests: r.UngatedTests, Gate: r.Gate, Reason: fsutil.RedactHome(r.Reason),
+		Slots: r.Slots, SlotsSource: r.SlotsSource, SlotsNote: fsutil.RedactHome(r.SlotsNote),
+		RaceRunsLimit: r.RaceRunsLimit, RaceRunsSource: r.RaceRunsSource,
+		RaceRunsFull: r.RaceRunsFull, RaceRunsElsewhere: r.RaceRunsElsewhere,
+		NarrowRuns: r.NarrowRuns, NarrowSource: r.NarrowSource,
+		DiskNote: fsutil.RedactHome(r.DiskNote), DiskTrim: fsutil.RedactHome(r.DiskTrim),
+		Memory: r.Memory, MemoryNote: fsutil.RedactHome(r.MemoryNote),
+		Backoffs: r.Backoffs, Holders: r.Holders, Progress: r.Progress, AtCeiling: r.AtCeiling, PausedS: r.PausedS,
+	}
+	if h := r.Holder; h != nil {
+		c := *h
+		c.Dir, c.Sequence = "", ""
+		out.Holder = &c
+	}
+	if q := r.Quiet; q != nil {
+		c := *q
+		c.Checkout = ""
+		out.Quiet = &c
+	}
+	return out
 }

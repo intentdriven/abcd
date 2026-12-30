@@ -8,30 +8,40 @@ package runner
 //	<dir>/ask/<id>.request     the waiter's closed request (GateRequest)
 //	<dir>/ask/<id>.done        written when its command has ended
 //	<dir>/answer/<id>/         abcd's own, which a fence gives no write
+//	<dir>/answer/closed.json   written once the command has asked too often
 //
-// GateServer serves it. For each request it finds the asking waiter itself, in
-// the process tree of the command it started, and starts `abcd implement load
-// --gate <dir>/answer/<id>`, the outer waiter. That one judges the machine in
-// the asking waiter's place: the asker is the entry in the queue, seen by every
-// account's waiters as any waiter is, the hold is written in its name, and the
-// outer waiter is no waiter in the process table. Nothing the command writes
-// says which process is left out of the outer waiter's view, or how anybody
-// else is counted: that is the asker abcd found, and nothing else.
+// GateServer serves it. For each request it starts `abcd implement load --gate
+// <dir>/answer/<id>`, the outer waiter, which stands in the queue as itself,
+// with its own start, and holds in its own name. From its view of the machine
+// it leaves out the processes of the launch it serves, which it knows from
+// what abcd started (the launch's process, its descendants and its group,
+// checked by start time) and from nothing the command writes or says of
+// itself.
+//
+// One case takes no place of its own: a request whose asking waiter descends
+// from one already answered open, at a gate that answer's outer waiter holds.
+// That run is part of the work the launch holds the place for, as a nested
+// waiter is outside a fence, so its outer waiter is no waiter in the process
+// table and takes no hold.
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -57,24 +67,36 @@ const (
 	gateAnswerDir  = "answer"
 	gateOrderFile  = "order.json"
 	gateAnswerFile = "answer.json"
+	gateClosedFile = "closed.json"
 	gateMaxBytes   = 64 << 10
 	gateSchema     = 1
 
 	// MaxGateTimeout bounds the timeout a request may carry.
 	MaxGateTimeout = 24 * time.Hour
 	// maxGateRequests bounds the requests one command is answered for, and
-	// maxGateHeld how many of them may hold a gate at once (a preflight's
+	// maxGateHeld how many outer waiters it may have at once (a preflight's
 	// whole run and its race stage, and room to spare).
 	maxGateRequests = 256
 	maxGateHeld     = 4
+	// maxGateListed bounds the names of ask/ one look reads.
+	maxGateListed = 4 * maxGateRequests
+	// maxGateBlind is the looks a request waits for a process table that
+	// reads before it is refused.
+	maxGateBlind = 20
 
 	gatePollEvery = 500 * time.Millisecond
 	// gateReleaseGrace is how long an outer waiter has to release its hold
 	// once told to, before it is killed.
 	gateReleaseGrace = 10 * time.Second
+	// gateRemoveWait bounds the removal of the directory at Close.
+	gateRemoveWait = 10 * time.Second
 )
 
-var gateIDRe = regexp.MustCompile(`^[0-9a-f]{16}$`)
+var (
+	gateIDRe = regexp.MustCompile(`^[0-9a-f]{16}$`)
+	// gateSequenceRe is the shape of a narrow sequence's token.
+	gateSequenceRe = regexp.MustCompile(`^[0-9a-f]{16,64}$`)
+)
 
 // GateRequest is what a waiter inside asks: closed fields, and nothing that
 // names a process.
@@ -84,23 +106,39 @@ type GateRequest struct {
 	TimeoutS      float64 `json:"timeout_s"`
 	// Command is a narrow run's words, which key its budget and are never run.
 	Command []string `json:"command,omitempty"`
+	// Sequence is a narrow run's --narrow-sequence token.
+	Sequence string `json:"sequence,omitempty"`
+}
+
+// GateLaunch names the process abcd started for a launch.
+type GateLaunch struct {
+	PID       int   `json:"pid"`
+	StartUnix int64 `json:"start_unix"`
 }
 
 // GateOrder is what abcd tells the outer waiter it starts.
 type GateOrder struct {
-	SchemaVersion int `json:"schema_version"`
-	// AskerPID is the asking waiter, found by abcd in the command's own process
-	// tree. The outer waiter judges the gate as that process.
-	AskerPID int      `json:"asker_pid"`
-	Gate     string   `json:"gate"`
-	TimeoutS float64  `json:"timeout_s"`
-	Command  []string `json:"command,omitempty"`
+	SchemaVersion int      `json:"schema_version"`
+	Gate          string   `json:"gate,omitempty"`
+	TimeoutS      float64  `json:"timeout_s,omitempty"`
+	Command       []string `json:"command,omitempty"`
+	Sequence      string   `json:"sequence,omitempty"`
 	// HasCommand and RaceCommand are read from the asker's own arguments, as
 	// every other waiter reads them.
 	HasCommand  bool `json:"has_command,omitempty"`
 	RaceCommand bool `json:"race_command,omitempty"`
-	// Dir is the directory the command was started in, for the hold to name.
-	Dir string `json:"dir,omitempty"`
+	// Dir is the root of the checkout the launch runs in and Stage the
+	// launch's write folders, both as abcd set them.
+	Dir   string `json:"dir,omitempty"`
+	Stage string `json:"stage,omitempty"`
+	// Launch is the served launch.
+	Launch GateLaunch `json:"launch"`
+	// Under is the outer waiter of this launch whose held place a nested
+	// request runs under, or zero.
+	Under int `json:"under,omitempty"`
+	// Release, alone, asks for the holds of an outer waiter that was killed
+	// or died to be given up.
+	Release int `json:"release,omitempty"`
 }
 
 // GateAnswer is the outer side's answer: Result is the waiter's report, or
@@ -129,7 +167,8 @@ func GateAnswerPath(dir, id string) string {
 }
 
 // ReadGateAnswer reads request id's answer; an error that is fs.ErrNotExist
-// means there is none yet.
+// means there is none yet. A request abcd has not taken up, in a directory it
+// has closed, is answered by the closing word.
 func ReadGateAnswer(dir, id string) (GateAnswer, error) {
 	var a GateAnswer
 	root, err := os.OpenRoot(dir)
@@ -138,6 +177,11 @@ func ReadGateAnswer(dir, id string) (GateAnswer, error) {
 	}
 	defer root.Close()
 	raw, err := fsutil.ReadGuardedInRoot(root, filepath.Join(gateAnswerDir, id, gateAnswerFile), 1<<20)
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, taken := root.Lstat(filepath.Join(gateAnswerDir, id)); errors.Is(taken, fs.ErrNotExist) {
+			raw, err = fsutil.ReadGuardedInRoot(root, filepath.Join(gateAnswerDir, gateClosedFile), gateMaxBytes)
+		}
+	}
 	if err != nil {
 		return a, err
 	}
@@ -154,7 +198,7 @@ func ReadGateOrder(orderDir string) (GateOrder, error) {
 	if err := jsonstrict.Decode(raw, &o); err != nil {
 		return o, err
 	}
-	if o.SchemaVersion != gateSchema || o.AskerPID <= 1 {
+	if o.SchemaVersion != gateSchema || (o.Release <= 1 && (o.Gate == "" || o.Launch.PID <= 1)) {
 		return o, errors.New("it is not an order abcd wrote")
 	}
 	return o, nil
@@ -162,45 +206,97 @@ func ReadGateOrder(orderDir string) (GateOrder, error) {
 
 // WriteGateAnswer writes the answer into an outer waiter's directory.
 func WriteGateAnswer(orderDir string, a GateAnswer) error {
+	return writeGateFile(filepath.Join(orderDir, gateAnswerFile), a)
+}
+
+func writeGateFile(path string, a GateAnswer) error {
 	a.SchemaVersion = gateSchema
 	raw, err := json.Marshal(a)
 	if err != nil {
 		return err
 	}
-	return fsutil.WriteFileAtomic(filepath.Join(orderDir, gateAnswerFile), append(raw, '\n'), 0o600)
+	return fsutil.WriteFileAtomic(path, append(raw, '\n'), 0o600)
 }
 
-// gateAlive reports whether pid is a process still; tests replace it.
-var gateAlive = func(pid int) bool { return syscall.Kill(pid, 0) == nil }
+// gateAlive reports whether pid is a process still, and ownExecutable is the
+// running abcd; tests replace both.
+var (
+	gateAlive     = func(pid int) bool { return syscall.Kill(pid, 0) == nil }
+	ownExecutable = os.Executable
+)
 
 // GateServer serves one command's gate directory from outside it.
 type GateServer struct {
-	dir, bin, cmdDir string
-	root             *os.Root
-	stop, stopped    chan struct{}
+	dir, bin      string
+	checkout      string
+	stage         string
+	root          *os.Root
+	stop, stopped chan struct{}
+	queued        atomic.Bool
+	gone          bool
 
 	// Held by the serving goroutine alone.
+	launch GateLaunch
 	seen   map[string]bool
+	blind  map[string]int
 	active map[string]*gateChild
+	closed bool
 }
 
 // gateChild is one outer waiter.
 type gateChild struct {
-	cmd      *exec.Cmd
-	release  io.Closer
-	exited   chan struct{}
-	asker    int
-	answered bool
+	cmd     *exec.Cmd
+	release io.Closer
+	exited  chan struct{}
+	exitErr error
+	// asker is the asking waiter it was started for.
+	asker int
+	// places are the gates it takes a hold at, none for a nested one; under
+	// is the outer waiter a nested one runs under.
+	places []string
+	under  int
+	// answered says its answer is written, and open that the answer opened a
+	// command's gate, which the launch then holds.
+	answered, open bool
+}
+
+// lastEnv is the value env gives key, "" when it gives none.
+func lastEnv(env []string, key string) string {
+	value := ""
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, key+"="); ok {
+			value = v
+		}
+	}
+	return value
 }
 
 // NewGateServer makes a gate directory for a command about to be started in
-// cmdDir, served by the abcd binary bin.
-func NewGateServer(bin, cmdDir string) (*GateServer, error) {
+// cmdDir with the write folders stage, served by bin, which is the running
+// abcd or nothing.
+func NewGateServer(bin, cmdDir, stage string) (*GateServer, error) {
+	own, err := ownExecutable()
+	if err != nil {
+		return nil, err
+	}
+	ownInfo, err := os.Stat(own)
+	if err != nil {
+		return nil, err
+	}
+	if info, err := os.Stat(bin); err != nil || !os.SameFile(info, ownInfo) {
+		return nil, errors.New("a gate is served only by the abcd that is running")
+	}
+	// Read before the command starts, so nothing it writes has a say.
+	checkout := cmdDir
+	if root, err := gitutil.CheckoutRoot(cmdDir, "the gate"); err == nil {
+		checkout = root
+	}
 	dir, err := os.MkdirTemp("", "abcd-gate-")
 	if err != nil {
 		return nil, err
 	}
-	s := &GateServer{dir: dir, bin: bin, cmdDir: cmdDir, seen: map[string]bool{}, active: map[string]*gateChild{}}
+	s := &GateServer{dir: dir, bin: bin, checkout: checkout, stage: stage,
+		seen: map[string]bool{}, blind: map[string]int{}, active: map[string]*gateChild{}}
 	for _, d := range []string{gateAskDir, gateAnswerDir} {
 		if err = os.Mkdir(filepath.Join(dir, d), 0o700); err != nil {
 			break
@@ -219,9 +315,14 @@ func NewGateServer(bin, cmdDir string) (*GateServer, error) {
 // Dir is the gate directory.
 func (s *GateServer) Dir() string { return s.dir }
 
-// Serve answers requests from the process tree the command rootPID leads,
-// until Close.
-func (s *GateServer) Serve(rootPID int) {
+// Queued reports whether an outer waiter is still waiting for its gate, for
+// the launch's clock. A nil server waits for none.
+func (s *GateServer) Queued() bool { return s != nil && s.queued.Load() }
+
+// Serve answers requests from the launch abcd started as pid at started, until
+// Close.
+func (s *GateServer) Serve(pid int, started time.Time) {
+	s.launch = GateLaunch{PID: pid, StartUnix: started.Unix()}
 	s.stop, s.stopped = make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(s.stopped)
@@ -235,27 +336,84 @@ func (s *GateServer) Serve(rootPID int) {
 				}
 				return
 			case <-tick.C:
-				s.look(rootPID)
+				s.look()
 			}
 		}
 	}()
 }
 
 // Close ends every outer waiter, which releases its hold, and removes the
-// directory.
-func (s *GateServer) Close() {
+// directory, saying when it could not. A nil or closed server does nothing.
+func (s *GateServer) Close() error {
+	if s == nil || s.gone {
+		return nil
+	}
+	s.gone = true
 	if s.stop != nil {
 		close(s.stop)
 		<-s.stopped
 		s.stop = nil
 	}
-	_ = s.root.Close()
-	_ = os.RemoveAll(s.dir)
+	s.queued.Store(false)
+	removed := make(chan error, 1)
+	go func() {
+		openUp(s.root, ".")
+		_ = s.root.Close()
+		removed <- os.RemoveAll(s.dir)
+	}()
+	select {
+	case err := <-removed:
+		if err != nil {
+			return fmt.Errorf("the gate directory %s was not removed: %w", fsutil.RedactHome(s.dir), err)
+		}
+		return nil
+	case <-time.After(gateRemoveWait):
+		return fmt.Errorf("the gate directory %s was not removed within %s", fsutil.RedactHome(s.dir), gateRemoveWait)
+	}
 }
 
-// look takes the requests not yet seen and ends the outer waiters whose work
-// is over.
-func (s *GateServer) look(rootPID int) {
+// openUp gives the owner back its hold on every folder under name in root,
+// following no link out of it, so a mode the command set cannot keep a folder
+// from being removed.
+func openUp(root *os.Root, name string) {
+	var walk func(name string, depth int)
+	walk = func(name string, depth int) {
+		info, err := root.Lstat(name)
+		if err != nil || !info.IsDir() || depth > 64 {
+			return
+		}
+		_ = root.Chmod(name, 0o700)
+		d, err := root.Open(name)
+		if err != nil {
+			return
+		}
+		defer d.Close()
+		for {
+			names, err := d.Readdirnames(256)
+			for _, n := range names {
+				walk(filepath.Join(name, n), depth+1)
+			}
+			if err != nil || len(names) == 0 {
+				return
+			}
+		}
+	}
+	walk(name, 0)
+}
+
+// drop removes a name under ask/, whatever the command made of it.
+func (s *GateServer) drop(name string) {
+	path := filepath.Join(gateAskDir, name)
+	if err := s.root.Remove(path); err == nil || errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	openUp(s.root, path)
+	_ = s.root.RemoveAll(path)
+}
+
+// look takes the requests not yet seen, ends the outer waiters whose work is
+// over and keeps ask/ to what is being served.
+func (s *GateServer) look() {
 	for id, c := range s.active {
 		exited := false
 		select {
@@ -264,92 +422,164 @@ func (s *GateServer) look(rootPID int) {
 		default:
 		}
 		if !c.answered {
-			if _, err := s.root.Lstat(filepath.Join(gateAnswerDir, id, gateAnswerFile)); err == nil {
+			if a, err := ReadGateAnswer(s.dir, id); err == nil {
 				c.answered = true
+				var got struct {
+					Status string `json:"status"`
+				}
+				c.open = json.Unmarshal(a.Result, &got) == nil && got.Status == "open"
 			} else if exited {
 				s.refuse(id, "the waiter abcd started outside ended with no answer")
 			}
 		}
 		_, err := s.root.Lstat(filepath.Join(gateAskDir, id+".done"))
-		if err == nil || exited || !gateAlive(c.asker) {
+		// A nested run is over when the place it runs under is.
+		if err == nil || exited || !gateAlive(c.asker) || (c.under != 0 && !s.holds(c.under)) {
 			s.end(id)
+			s.drop(id + ".done")
 		}
 	}
-	d, err := s.root.Open(gateAskDir)
-	if err != nil {
-		return
-	}
-	names, _ := d.Readdirnames(4 * maxGateRequests)
-	_ = d.Close()
-	slices.Sort(names)
-	for _, name := range names {
-		id, ok := strings.CutSuffix(name, ".request")
-		if !ok || !gateIDRe.MatchString(id) || s.seen[id] || len(s.seen) >= maxGateRequests {
-			continue
-		}
-		s.seen[id] = true
-		if why := s.take(rootPID, id); why != "" {
-			s.refuse(id, why)
+	_ = s.root.Chmod(gateAskDir, 0o700)
+	if d, err := s.root.Open(gateAskDir); err == nil {
+		names, _ := d.Readdirnames(maxGateListed)
+		_ = d.Close()
+		slices.Sort(names)
+		for _, name := range names {
+			s.askName(name)
 		}
 	}
+	queued := false
+	for _, c := range s.active {
+		queued = queued || !c.answered
+	}
+	s.queued.Store(queued)
 }
 
-// take starts the outer waiter of request id, or says why it is refused.
-func (s *GateServer) take(rootPID int, id string) string {
+// askName takes the request name holds, or removes what is none of the
+// protocol's.
+func (s *GateServer) askName(name string) {
+	if id, ok := strings.CutSuffix(name, ".done"); ok && gateIDRe.MatchString(id) {
+		// Kept while its request waits to be taken or is being served.
+		_, asked := s.root.Lstat(filepath.Join(gateAskDir, id+".request"))
+		if _, serving := s.active[id]; !serving && (s.seen[id] || errors.Is(asked, fs.ErrNotExist)) {
+			s.drop(name)
+		}
+		return
+	}
+	id, ok := strings.CutSuffix(name, ".request")
+	if !ok || !gateIDRe.MatchString(id) {
+		s.drop(name)
+		return
+	}
+	if s.seen[id] {
+		s.drop(name)
+		return
+	}
+	if len(s.seen) >= maxGateRequests {
+		if !s.closed {
+			why := fmt.Sprintf("this command has asked for the gate %d times, the most it is answered for", maxGateRequests)
+			s.closed = writeGateFile(filepath.Join(s.dir, gateAnswerDir, gateClosedFile), GateAnswer{Refused: why}) == nil
+		}
+		if s.closed {
+			s.drop(name)
+		}
+		return
+	}
+	why, later := s.take(id)
+	if later {
+		return
+	}
+	s.seen[id] = true
+	if why != "" {
+		s.refuse(id, why)
+	}
+	s.drop(name)
+}
+
+// holds reports whether the outer waiter pid still serves an open gate.
+func (s *GateServer) holds(pid int) bool {
 	for _, c := range s.active {
-		if !c.answered {
-			return "another request from this command is still waiting for its answer"
+		if c.open && c.cmd.Process.Pid == pid {
+			return true
 		}
 	}
-	if len(s.active) >= maxGateHeld {
-		return fmt.Sprintf("this command already holds %d gates", maxGateHeld)
-	}
+	return false
+}
+
+// take starts the outer waiter of request id, or says why it is refused, or
+// that it is to be looked at again.
+func (s *GateServer) take(id string) (why string, later bool) {
 	raw, err := fsutil.ReadGuardedInRoot(s.root, filepath.Join(gateAskDir, id+".request"), gateMaxBytes)
 	if err != nil {
-		return "the request could not be read"
+		return "the request could not be read", false
 	}
 	var r GateRequest
 	if err := jsonstrict.Decode(raw, &r); err != nil || r.SchemaVersion != gateSchema {
-		return "the request does not parse"
+		return "the request does not parse", false
 	}
 	switch r.Gate {
 	case gateTests, gateRace:
-		if len(r.Command) > 0 {
-			return "only a narrow run's request carries a command"
+		if len(r.Command) > 0 || r.Sequence != "" {
+			return "only a narrow run's request carries a command or a sequence", false
 		}
 	case gateNarrow:
 		if !machineload.IsNarrowCommand(r.Command) {
-			return "the command is not a narrow run"
+			return "the command is not a narrow run", false
+		}
+		if r.Sequence != "" && !gateSequenceRe.MatchString(r.Sequence) {
+			return "the request's sequence is not a sequence token", false
 		}
 	default:
-		return "the request names no gate there is"
+		return "the request names no gate there is", false
 	}
 	if r.TimeoutS < 0 || r.TimeoutS > MaxGateTimeout.Seconds() {
-		return fmt.Sprintf("the request's timeout is past the bound of %s", MaxGateTimeout)
+		return fmt.Sprintf("the request's timeout is past the bound of %s", MaxGateTimeout), false
 	}
-	asker, words, ok := s.asker(rootPID, r.Gate)
-	if !ok {
-		return "no waiter at this gate is queued in the command's own process tree"
+	if len(s.active) >= maxGateHeld {
+		return fmt.Sprintf("this command already has %d gates", maxGateHeld), false
 	}
-	order := GateOrder{SchemaVersion: gateSchema, AskerPID: asker, Gate: r.Gate, TimeoutS: r.TimeoutS, Command: r.Command,
-		HasCommand: len(words) > 0, RaceCommand: machineload.IsRaceCommand(words), Dir: s.cmdDir}
-	if err := s.start(id, order); err != nil {
-		return "the waiter outside could not be started: " + fsutil.RedactHome(err.Error())
+	asker, words, under, err := s.asker(r.Gate)
+	if err != nil {
+		s.blind[id]++
+		if s.blind[id] < maxGateBlind {
+			return "", true
+		}
+		return "the process table could not be read outside: " + err.Error(), false
 	}
-	return ""
+	if asker == 0 {
+		return "no waiter at this gate is asking in the command's own process tree", false
+	}
+	// One request at a time waits for a place; a nested one takes none.
+	if under == 0 {
+		for _, c := range s.active {
+			if !c.answered && c.under == 0 {
+				return "another request from this command is still waiting for its answer", false
+			}
+		}
+	}
+	order := GateOrder{SchemaVersion: gateSchema, Gate: r.Gate, TimeoutS: r.TimeoutS, Command: r.Command, Sequence: r.Sequence,
+		HasCommand: len(words) > 0, RaceCommand: machineload.IsRaceCommand(words), Dir: s.checkout, Stage: s.stage,
+		Launch: s.launch, Under: under}
+	if err := s.start(id, order, asker); err != nil {
+		return "the waiter outside could not be started: " + fsutil.RedactHome(err.Error()), false
+	}
+	return "", false
 }
 
-// asker is the oldest waiter queued at gate in the tree rootPID leads that no
-// outer waiter serves yet, with the command after its "--". It is read from
-// the process table alone.
-func (s *GateServer) asker(rootPID int, gate string) (pid int, command []string, ok bool) {
+// asker is the oldest waiter asking at gate in the launch's tree that no outer
+// waiter serves yet, 0 when there is none, with the command after its "--" and
+// the outer waiter it is nested under. err means the table did not read.
+func (s *GateServer) asker(gate string) (pid int, command []string, under int, err error) {
 	snap, err := readTable()
-	if err != nil || !snap.HasProcs {
-		return 0, nil, false
+	if err == nil && !snap.HasProcs {
+		err = errors.New("it holds no process")
 	}
-	args, err := readArgs(machineload.QueuedCandidates(snap, rootPID))
 	if err != nil {
-		return 0, nil, false
+		return 0, nil, 0, err
+	}
+	args, err := readArgs(machineload.QueuedCandidates(snap, s.launch.PID))
+	if err != nil {
+		return 0, nil, 0, err
 	}
 	age := map[int]time.Duration{}
 	for _, p := range snap.Procs {
@@ -359,62 +589,102 @@ func (s *GateServer) asker(rootPID int, gate string) (pid int, command []string,
 	for _, c := range s.active {
 		served[c.asker] = true
 	}
-	for _, q := range machineload.QueuedUnder(snap, rootPID, args) {
-		kind, words := gateKind(args[q])
-		if kind != gate || served[q] || (ok && age[q] <= age[pid]) {
+	for _, q := range machineload.AskersUnder(snap, s.launch.PID, args) {
+		kind, _ := machineload.WaiterGate(args[q])
+		if kind != gate || served[q] || (pid != 0 && age[q] <= age[pid]) {
 			continue
 		}
-		pid, command, ok = q, words, true
+		pid = q
+		command = nil
+		if i := slices.Index(args[q], "--"); i >= 0 {
+			command = args[q][i+1:]
+		}
 	}
-	return pid, command, ok
+	if pid == 0 {
+		return 0, nil, 0, nil
+	}
+	// Nested: beneath an asker whose gate is open and holds this gate's place.
+	for _, c := range s.active {
+		if c.open && c.under == 0 && slices.Contains(c.places, gate) && machineload.Descends(snap.Procs, pid, c.asker) {
+			under = c.cmd.Process.Pid
+		}
+		if c.open && c.under != 0 && slices.Contains(s.placesOf(c.under), gate) && machineload.Descends(snap.Procs, pid, c.asker) {
+			under = c.under
+		}
+	}
+	return pid, command, under, nil
 }
 
-// gateKind is the gate a waiter's arguments put it at, with the command after
-// its "--".
-func gateKind(args []string) (gate string, command []string) {
-	head := args
-	if i := slices.Index(args, "--"); i >= 0 {
-		head, command = args[:i], args[i+1:]
+// placesOf is the gates the outer waiter pid holds a place at.
+func (s *GateServer) placesOf(pid int) []string {
+	for _, c := range s.active {
+		if c.cmd.Process.Pid == pid {
+			return c.places
+		}
 	}
+	return nil
+}
+
+// outerArgs are the outer waiter's arguments: spelt as the waiter it is, which
+// is what puts it in the queue every other waiter reads. A nested one is
+// spelt as none.
+func outerArgs(orderDir string, o GateOrder) []string {
+	args := []string{"implement", "load"}
 	switch {
-	case slices.Contains(head, "--race-gate") || slices.Contains(head, "--race-gate=true"):
-		return gateRace, command
-	case slices.Contains(head, machineload.NarrowMark) && machineload.IsNarrowCommand(command):
-		return gateNarrow, command
+	case o.Under != 0 || o.Release != 0:
+		return append(args, "--gate", orderDir)
+	case o.Gate == gateRace:
+		return append(args, "--race-gate", "--gate", orderDir)
+	case o.Gate == gateNarrow:
+		return append(append(args, "--wait", machineload.NarrowMark, "--gate", orderDir, "--"), o.Command...)
 	}
-	return gateTests, command
+	return append(args, "--wait", "--gate", orderDir)
+}
+
+// outer is the command of the outer waiter serving the order written into dir.
+func (s *GateServer) outer(ctx context.Context, dir string, order GateOrder) (*exec.Cmd, error) {
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(order)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, gateOrderFile), raw, 0o600); err != nil {
+		return nil, err
+	}
+	// #nosec G204 -- bin is the running abcd (NewGateServer); the directory is
+	// one abcd made, and a narrow run's words follow "--" and are never run.
+	cmd := exec.CommandContext(ctx, s.bin, outerArgs(dir, order)...)
+	// Outside every checkout: the outer waiter runs no git in the command's.
+	cmd.Dir = dir
+	cmd.Env = sealedEnv(gitutil.ScrubbedEnv(), []string{GateDirEnv})
+	return cmd, nil
 }
 
 // start starts the outer waiter of request id. Its standard input is what it
 // holds by: it releases and exits when that closes, abcd's own death included.
-func (s *GateServer) start(id string, order GateOrder) error {
-	orderDir := filepath.Join(s.dir, gateAnswerDir, id)
-	if err := os.Mkdir(orderDir, 0o700); err != nil {
-		return err
-	}
-	raw, err := json.Marshal(order)
+func (s *GateServer) start(id string, order GateOrder, asker int) error {
+	cmd, err := s.outer(context.Background(), filepath.Join(s.dir, gateAnswerDir, id), order)
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(orderDir, gateOrderFile), raw, 0o600); err != nil {
-		return err
-	}
-	// #nosec G204 -- bin is abcd's own binary; the directory is one abcd made.
-	cmd := exec.Command(s.bin, "implement", "load", "--gate", orderDir)
-	// Outside every checkout: the outer waiter runs no git in the command's.
-	cmd.Dir = orderDir
-	cmd.Env = sealedEnv(gitutil.ScrubbedEnv(), []string{GateDirEnv})
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err
 	}
-	var errb bytes.Buffer
-	cmd.Stderr = &bounded{w: &errb, remaining: gateMaxBytes}
+	cmd.Stderr = &bounded{w: &bytes.Buffer{}, remaining: gateMaxBytes}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	c := &gateChild{cmd: cmd, release: in, exited: make(chan struct{}), asker: order.AskerPID}
-	go func() { _ = cmd.Wait(); close(c.exited) }()
+	c := &gateChild{cmd: cmd, release: in, exited: make(chan struct{}), asker: asker, under: order.Under}
+	if order.Under == 0 {
+		c.places = []string{order.Gate}
+		if order.Gate == gateTests && order.RaceCommand {
+			c.places = append(c.places, gateRace)
+		}
+	}
+	go func() { c.exitErr = cmd.Wait(); close(c.exited) }()
 	s.active[id] = c
 	return nil
 }
@@ -429,19 +699,36 @@ func (s *GateServer) refuse(id, why string) {
 }
 
 // end releases request id's outer waiter and kills one that does not go. A
-// waiter still queued holds nothing and reads nothing, so it is killed at once.
+// waiter still queued holds nothing yet or is about to give it up, so it has
+// less time. The holds of one that did not leave cleanly are given up for it.
 func (s *GateServer) end(id string) {
 	c := s.active[id]
 	delete(s.active, id)
 	_ = c.release.Close()
 	grace := gateReleaseGrace
 	if !c.answered {
-		grace = time.Second
+		grace = gateReleaseGrace / 2
 	}
+	killed := false
 	select {
 	case <-c.exited:
 	case <-time.After(grace):
+		killed = true
 		_ = c.cmd.Process.Kill()
 		<-c.exited
+	}
+	if (killed || c.exitErr != nil) && c.under == 0 {
+		s.releaseFor(id, c.cmd.Process.Pid)
+	}
+}
+
+// releaseFor has abcd give up the holds in the name of the outer waiter pid.
+func (s *GateServer) releaseFor(id string, pid int) {
+	ctx, cancel := context.WithTimeout(context.Background(), gateReleaseGrace)
+	defer cancel()
+	dir := filepath.Join(s.dir, gateAnswerDir, id, "release-"+strconv.Itoa(pid))
+	cmd, err := s.outer(ctx, dir, GateOrder{SchemaVersion: gateSchema, Release: pid})
+	if err == nil {
+		_ = cmd.Run()
 	}
 }

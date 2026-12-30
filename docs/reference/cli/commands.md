@@ -4309,12 +4309,17 @@ how long.
 
 A waiter whose environment names a gate directory (ABCD_STAGE_GATE) reads
 neither the machine nor the hold, since inside a fence it would see the fence's
-own processes and could write no hold: it asks through the directory and waits
-for the answer, then runs its command. A waiter that cannot write its hold, and
-is named no directory, refuses and opens nothing. --gate <dir> is the other end,
-which abcd itself starts for each request, outside the fence: it judges the gate
-in the asking waiter's place, writes the answer in <dir>, and holds until its
-standard input closes. It takes no other flag and no command.
+own processes and could write no hold: it takes --wait or --race-gate off its own
+arguments, so it stands in no queue, asks through the directory, waits for the
+answer, then runs its command. It keeps its own --preflight-state watch. A waiter
+that cannot write its hold, and is named no directory, refuses and opens nothing.
+
+--gate <dir> is the other end, which abcd itself starts for each request, outside
+the fence, with the --wait, --race-gate or --narrow of the gate it serves: it
+stands in that queue as itself, leaves out the processes of the launch it serves,
+writes the answer in <dir>, and holds until its standard input closes. A request
+from a command the launch's own open gate is running takes no place of its own. A
+served run writes no whole-run marker, so the away mode's check does not count it.
 
 With --race-gate in place of --wait it waits at the race gate, which `make
 preflight` runs before its race stage. It takes no command after `--`: it gates
