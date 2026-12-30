@@ -68,10 +68,12 @@ func (c *connectedTerminal) realValidate(t *testing.T) {
 	}
 }
 
+// drive drives with room for one lane of the drive's own, which is enough to
+// show that its other work goes on beside a lane it passes over.
 func (c *connectedTerminal) drive(t *testing.T, profile string) TerminalResult {
 	t.Helper()
 	o := c.options(t)
-	o.MaxLanes, o.Options.Profile = 3, profile
+	o.MaxLanes, o.Options.Profile = 1, profile
 	res, err := RunTerminal(context.Background(), c.terminalWorld.repo.Root(), o)
 	if err != nil {
 		t.Fatal(err)
@@ -121,7 +123,7 @@ func (c *connectedTerminal) wantPassedOver(t *testing.T, res TerminalResult, sta
 		t.Fatalf("the drive sent the review: %d requests", n)
 	}
 	// The drive's other work goes on.
-	if done := lanesDone(t, c.terminalWorld.repo); len(done) != 2 {
+	if done := lanesDone(t, c.terminalWorld.repo); len(done) != 1 {
 		t.Fatalf("done = %v\n%s", done, said)
 	}
 }

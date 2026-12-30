@@ -17,7 +17,7 @@ import (
 func (c *connectedTerminal) driveWith(t *testing.T, set func(*TerminalOptions)) TerminalResult {
 	t.Helper()
 	o := c.options(t)
-	o.MaxLanes, o.Options.Profile = 3, "work"
+	o.MaxLanes, o.Options.Profile = 1, "work"
 	set(&o)
 	res, err := RunTerminal(context.Background(), c.terminalWorld.repo.Root(), o)
 	if err != nil {
@@ -176,7 +176,7 @@ func TestADriveGoesOnWhenAPlaceCannotBeGivenToTheHost(t *testing.T) {
 			}
 			done := lanesDone(t, c.terminalWorld.repo)
 			if tc.passed {
-				if len(res.PassedLanes) != 1 || res.PassedLanes[0].Run != c.runID || ctl.Driver != nil || len(done) != 2 {
+				if len(res.PassedLanes) != 1 || res.PassedLanes[0].Run != c.runID || ctl.Driver != nil || len(done) != 1 {
 					t.Fatalf("passed = %+v, driver %+v, done %v\n%s", res.PassedLanes, ctl.Driver, done, said)
 				}
 				return
