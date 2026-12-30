@@ -1,12 +1,14 @@
 package loop
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/capture"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -145,6 +147,18 @@ func TestALandingWhoseMovesRewriteEachOthersFilesLands(t *testing.T) {
 				assertStandsOnce(t, l.Worktree, ".abcd/work/issues/resolved/"+id+"-*.md")
 			}
 		})
+	}
+}
+
+// TestALandingsRefusedIngestNamesAStepThatHelps: restoring the verdict helps
+// only where the verdict was at fault.
+func TestALandingsRefusedIngestNamesAStepThatHelps(t *testing.T) {
+	changed := refusal.Wrap(refusal.DryRunRequired, errors.New("a record changed"))
+	if got := ingestRemedy(changed); strings.Contains(got, "restore") || !strings.Contains(got, "abcd implement step") {
+		t.Fatalf("a dry run that did not hold is no fault of the verdict: %q", got)
+	}
+	if got := ingestRemedy(errors.New("a criterion is missing")); !strings.Contains(got, "restore it") {
+		t.Fatalf("a refused verdict is restored: %q", got)
 	}
 }
 
