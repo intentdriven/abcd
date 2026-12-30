@@ -6741,11 +6741,33 @@ Have a provider review the branch, writing a return: Writes the return file; ref
 
 **Usage:** `abcd land review <provider> [flags]`
 
-abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>]
+abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--role code|security]
 
 Send the checkout's branch to a provider block declared in this machine's configuration
 for review, in one call, and write its answer as a review return for
 `abcd land --record-review`.
+
+With codex in the provider's place (abcd land review codex [--role code|security]), the same <!-- docs-lint: allow -->
+material, gathered, screened and refused the same way, goes to the Codex CLI you installed, on <!-- docs-lint: allow -->
+your own ChatGPT sign-in, in one launch. Codex is sent the change and is not given the <!-- docs-lint: allow -->
+repository. --role picks the code review (the default) or the security review; --model and
+--first-byte-wait are not taken, since runner.codex.model names the model and <!-- docs-lint: allow -->
+roles.<role>.timeout bounds the run. It runs on your own Mac only.
+It refuses, sending nothing, until you have done your part: set runner.codex (profile, model, <!-- docs-lint: allow -->
+repositories) in ~/.abcd.noindex/config.json, sign the profile in, and run the probe
+(scripts/probe-codex.sh) so that a passing log for your installed version of codex is <!-- docs-lint: allow -->
+reviewed, committed and built into abcd. The configuration chapter of the design record says
+how, under the Codex reviewer's keys. Every address git would fetch from or push to must be <!-- docs-lint: allow -->
+in runner.codex.repositories, so a repository with no remote cannot be reviewed yet. The <!-- docs-lint: allow -->
+request carries the section to fill in: the heading ### Files read and one line for each path
+the change touches, a moved file under its new path and a deleted one saying so. A line
+counts where it says at least three words of its own after its colon. Without one that counts a
+SHIP makes no return and counts for nothing; a well-formed FIX FIRST is a return all the same.
+The line DECLINED <head> makes the answer a declined review, which is no return and is not
+asked again; so does an opening that refuses, where no line counts and no FIX FIRST stands.
+The return says how many of the paths the section speaks of, and abcd land --record-review
+refuses one that speaks of none.
+An interrupt or a termination ends codex and keeps nothing of its answer. <!-- docs-lint: allow -->
 
 The material is the commit messages since the merge base with origin's default branch,
 the full diff (a text file is diffed as text whatever .gitattributes says of it), and the current text of every file the diff touches (of a deleted file only the diff
@@ -6832,6 +6854,7 @@ A branch named review is the subcommand's name: check it out and run abcd land w
       --first-byte-wait duration   how long to wait for the answer's first byte, at most 30m (default 10m0s)
       --model string               the model to ask, one the provider block lists (default: its first)
       --out string                 write the return here instead of under the main checkout's .abcd/.work.local/reviews/
+      --role string                which review is asked for, code (the default) or security; a provider block takes none
 ```
 
 **Example:**

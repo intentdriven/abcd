@@ -50,6 +50,9 @@ type CodexProbeLog struct {
 	Hosts          []string            `json:"hosts"`
 	// NotProbed names what no run of the probe could reach.
 	NotProbed []string `json:"not_probed"`
+	// events are the raw events of the launches that made the log, never part
+	// of it (WriteCodexProbeEvents).
+	events []byte
 }
 
 // CodexProbeItem is one item's outcome, and abcd's own words for why.

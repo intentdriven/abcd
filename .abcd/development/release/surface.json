@@ -4344,6 +4344,13 @@
           "type": "string",
           "required": false,
           "hidden": false
+        },
+        {
+          "name": "role",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
         }
       ]
     },

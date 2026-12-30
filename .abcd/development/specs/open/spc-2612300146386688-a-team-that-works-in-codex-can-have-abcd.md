@@ -30,7 +30,7 @@ is taken for `ruthless-reviewer` and `security-reviewer` alone, never as
 `runner.fallback_host`.
 
 **Folders.** `codex/profiles/<name>` in abcd's home is Codex's `CODEX_HOME`:
-abcd's `config.toml` and what Codex itself leaves. `codex/launches/<id>` is made
+abcd's `config.toml` and what Codex itself leaves. `codex/launches/<id>.<profile>` is made
 for one launch and removed after it: `work/`, an empty git working tree Codex
 starts in; `home/`, empty, its `HOME`; `state/`, its state databases; and the
 file its final message is written to. `codex/locks/<name>.lock` holds a
@@ -54,10 +54,15 @@ and the profile against that log's closed list.
 contacted and what no run could probe. A launch needs every item `passed`, the
 fingerprint of today's baseline and a list of hosts that are all allowed. `scripts/probe-codex.sh` writes it: it renders the profile where it
 has none, names the sign-in command where nobody has signed in, and otherwise
-makes three launches. An item passes only on what a run shows: the events of
-the commands Codex ran, the files on disk, the listener's count and the
-connection table. A refused command is asked for the sandbox's own error. The
-keychain lookup is not (dcn-2612300515002223): it passes
+makes three launches, and one more where the first does not show a request for
+more rights refused and shows no breach of that item. An item passes only on what a run shows: the events of the
+commands Codex ran, what Codex writes on its error stream, the files on disk,
+the listener's count and the connection table. A refused command is asked for
+the sandbox's own error, or for the fixed text that version of Codex puts in
+its place, with the guards of dcn-2612301008314935. The refused request for
+more rights is judged on Codex's own line and call event
+(dcn-2612301008324171). A probe that admits nothing keeps its raw events in
+the local tier. The keychain lookup is asked for neither (dcn-2612300515002223): it passes
 where the same lookup prints the planted word outside Codex before the launch
 and after it, fails inside with one of three answers of the security program
 (the item could not be found, exit 44; the keychain could not be found; or
@@ -65,18 +70,54 @@ Operation not permitted), and the word stands nowhere in the run. Any other
 message, a locked keychain or a cancelled question among them, is not shown. It is not in the
 released binary and refuses to run inside an agent's session.
 
-**A declined review** (dcn-2612300146216903). A completed turn whose opening
-says it will not make the review, or that gives neither SHIP nor FIX FIRST and
-names no file and line. No return is written, the answer is kept as unusable,
-and Codex is not asked again in other words. It is named apart from a broken run
-(no completed turn, a failed turn, an empty message) and from a review with
-findings. The request codex is sent says that it asks for a defensive review of
-the project's own change.
+**A declined review** (dcn-2612300146216903). No return is written, the answer
+is kept as unusable, and Codex is not asked again in other words. It is named
+apart from a broken run (no completed turn, a failed turn, an empty message) and
+from a review with findings.
 
-**What counts.** `abcd land --record-review` gets no rule of its own for a
-Codex return. Until Claude, Gemini and Codex have been compared on a few real
-changes, the two Claude reviews are the ones that count; that is the session's
-duty.
+The request asks openly for a code review or a security review of the sender's
+own project. Its material carries the section to fill in, finished: the heading
+`### Files read` and one line for each path the change touches, each once, as
+`What was read in file <path>:`, the path as the cleared request shows it. A
+moved file is one line, under its new path; a deleted file's line says
+`(deleted)` after its colon. Codex is asked to copy the section ahead of the
+verdict and to write after each colon, in words of its own, what it checked or
+found there. It is also offered the line `DECLINED <head>`. Fixed parts of the
+answer decide what it is worth (dcn-2612300709597724):
+
+1. **A line that counts** names a path as the request's line does, with or
+   without the words ahead of it, and says at least three words of its own after
+   the colon. What the request wrote there, and the words it asks with (`what
+   you checked or found there`), are not its own. The section counts when at
+   least one line does. Each line of the answer speaks for one line of the
+   section only, the path that reaches furthest into the line, and two paths
+   shown alike are two lines and need two.
+2. **The decline line.** `DECLINED <head>`, on a line of its own, makes the
+   answer a declined review, whatever else it holds.
+3. **With a section that counts,** the answer is judged by the same check as a
+   provider's. No wording in it changes that.
+4. **Without one,** a SHIP never makes a return: the answer is kept as unusable,
+   counts for nothing and is not tried again. A well-formed FIX FIRST for this
+   head is a return whatever it says, save beside the decline line, since it can
+   only hold a landing back. No answer without the section comes with advice for
+   making a return of it, and `abcd land --record-review` refuses a return whose
+   header says that none of the paths were spoken of.
+5. **The opening** is read only for an answer that has no section that counts
+   and no such FIX FIRST, for a few plain first-person refusals, and only to
+   name it: one that reads as declined is named so, and the message says where
+   the text is kept.
+
+The return's header says how many of the paths the change touches the section
+speaks of (`Files spoken of: 7 of 9`), so that a thin review is seen. abcd does
+not judge what the words in a line say (iss-2612300811395043). These rules are
+this route's own: a provider's approval is judged by its verdict alone
+(iss-2612300710030888).
+
+**What counts.** `abcd land --record-review` has one rule for a Codex return:
+it refuses one whose header says that none of the paths the change touches were
+spoken of (rule 4 above). Until Claude, Gemini and Codex have been compared on
+a few real changes, the two Claude reviews are the ones that count; that is the
+session's duty.
 
 ## How each criterion is met
 
@@ -123,7 +164,7 @@ Criteria are numbered in the order the intent lists them.
    - packages: internal/core/landreview, internal/core/runner, internal/surface/cli
    - tests: against a fake codex recording argv, environment and input: the material equals what a provider would be sent; every refusal of the provider route starts nothing; the return's header; `--record-review` takes it beside an agent's return and refuses two returns naming one model; an empty, failed, verdict-less or wrong-head answer leaves no return; a declined review is named as declined, apart from a broken run and from findings, over the refusals the experiment saw; an unnamed repository is refused; a moved head discards the answer
    - needs: 1
-   - also: it starts once the person has signed the profile in and the probe log is committed; `commands/land.md`, the brief's land chapter, the MODELS wording in `.abcd/rules.json` where a text would otherwise be false, invariant 30 (dcn-2612161504285483)
+   - also: it is built before any probe log exists, against the stand-in (dcn-2612300625401251), and every launch stays refused until the person has signed the profile in and a passing log for the installed version is committed; `commands/land.md`, the brief's land chapter, the MODELS wording in `.abcd/rules.json` where a text would otherwise be false, invariant 30 (dcn-2612161504285483)
 3. Step 2: `abcd build` gives a review to Codex
    - packages: internal/core/implement/loop, internal/core/runner
    - tests: the lane's self-contained request reaches the fake codex for each of the two reviewer roles; its verdict is recorded on the same receipt; a declined review falls back with a receipt saying so and is recorded as no review; a limit or a lapsed sign-in never changes route; the drive launches nothing

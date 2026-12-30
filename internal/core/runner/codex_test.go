@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/codextest"
 	"github.com/intentdriven/abcd/internal/core/guard"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 )
@@ -21,24 +22,14 @@ import (
 const (
 	codexMachine = `{"roles":{"ruthless-reviewer":{"runner":"codex"}},` +
 		`"runner":{"codex":{"profile":"reviewer","model":"openai/gpt-5.1-codex"}}}`
-	codexTestVersion = "0.180.0"
+	codexTestVersion = codextest.Version
 )
 
 // codexLeftovers are the entries the test's probe log lists.
-var codexLeftovers = []CodexProfileEntry{
-	{Path: "auth.json", Type: entryFile}, {Path: "installation_id", Type: entryFile},
-	{Path: "models_cache.json", Type: entryFile}, {Path: "tmp/arg0", Type: entryDir},
-}
+var codexLeftovers = codexExpectedEntries
 
 // probeLogFor is a probe log for the test's version, every item passed.
-func probeLogFor() CodexProbeLog {
-	log := CodexProbeLog{SchemaVersion: 1, Version: codexTestVersion, Platform: "darwin",
-		BaselineSHA256: codexBaselineSum(), ProfileEntries: codexLeftovers, Hosts: []string{"chatgpt.com"}}
-	for i := 1; i <= codexProbeItems; i++ {
-		log.Items = append(log.Items, CodexProbeItem{Item: i, Outcome: OutcomePassed})
-	}
-	return log
-}
+func probeLogFor() CodexProbeLog { return standInProbeLog(codexTestVersion) }
 
 func logsOf(t *testing.T, log CodexProbeLog) fstest.MapFS {
 	t.Helper()
@@ -71,27 +62,10 @@ func signedInProfile(t *testing.T, home string) string {
 	return dir
 }
 
-// fakeCodex is a stand-in codex that records each call it is started with,
-// and the folder it records into.
-func fakeCodex(t *testing.T) (bin, record string) {
-	t.Helper()
-	bin, record = filepath.Join(t.TempDir(), "codex"), t.TempDir()
-	script := "#!/bin/sh\n" +
-		"printf '%s\\n' \"$*\" >> '" + record + "/calls'\n" +
-		"if [ \"$1\" = --version ]; then /usr/bin/env > '" + record + "/env-version'; echo 'codex-cli " + codexTestVersion + "'; exit 0; fi\n" +
-		"printf '%s\\n' \"$@\" > '" + record + "/argv'\n" +
-		"/usr/bin/env > '" + record + "/env'\n" +
-		"/bin/cat > '" + record + "/stdin'\n"
-	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return bin, record
-}
+// fakeCodex is the stand-in codex (codextest) and the folder it records into.
+func fakeCodex(t *testing.T) (bin, record string) { return codextest.Fake(t) }
 
-func calls(record string) []string {
-	data, _ := os.ReadFile(filepath.Join(record, "calls"))
-	return strings.FieldsFunc(string(data), func(r rune) bool { return r == '\n' })
-}
+func calls(record string) []string { return codextest.Calls(record) }
 
 // codexRig is a codex adapter on a stand-in computer.
 type codexRig struct {
@@ -283,7 +257,7 @@ func TestCodexRunsOnlyOnTheOwnMac(t *testing.T) {
 func TestCodexPassingEveryCheckStillSendsNothing(t *testing.T) {
 	rig := newCodexRig(t, codexMachine)
 	signedInProfile(t, rig.home)
-	wantAll(t, rig.refused(t).Detail, "does not send a review to codex yet")
+	wantAll(t, rig.refused(t).Detail, "does not send a build's review to codex yet", "abcd land review codex")
 	if got := calls(rig.record); !slices.Equal(got, []string{"--version"}) {
 		t.Errorf("calls = %q", got)
 	}
@@ -386,10 +360,10 @@ func TestCodexProfileHoldsOnlyCodexsOwnFiles(t *testing.T) {
 	dir := signedInProfile(t, home)
 	put(t, filepath.Join(dir, "installation_id"), "i")
 	put(t, filepath.Join(dir, "models_cache.json"), "{}")
-	if err := os.MkdirAll(filepath.Join(dir, "tmp", "arg0", "codex-arg0x"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "tmp", "arg0-macos", "codex-arg0x"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("/nowhere", filepath.Join(dir, "tmp", "arg0", "codex-arg0x", "apply_patch")); err != nil {
+	if err := os.Symlink("/nowhere", filepath.Join(dir, "tmp", "arg0-macos", "codex-arg0x", "apply_patch")); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -457,7 +431,7 @@ func TestCodexLaunchFolderIsItsOwnAndEmpty(t *testing.T) {
 	home := t.TempDir()
 	for planted, in := range map[string]string{"AGENTS.md": "work", "AGENTS.override.md": "work", ".codex/x": "work",
 		".agents/x": "work", ".zshrc": "home"} {
-		d, done, err := makeCodexDirs(home)
+		d, done, err := makeCodexDirs(home, "reviewer")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -478,7 +452,7 @@ func TestCodexLaunchFolderIsItsOwnAndEmpty(t *testing.T) {
 			t.Errorf("the launch folder is left: %v", err)
 		}
 	}
-	d, done, err := makeCodexDirs(home)
+	d, done, err := makeCodexDirs(home, "reviewer")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -564,7 +538,7 @@ func TestCodexRefusesACredentialInGitConfig(t *testing.T) {
 		"sendemail.smtppass":                    "[sendemail]\n\tsmtppass = " + secret + "\n",
 		"":                                      "[user]\n\tname = x\n",
 	} {
-		d, done, err := makeCodexDirs(t.TempDir())
+		d, done, err := makeCodexDirs(t.TempDir(), "reviewer")
 		if err != nil {
 			t.Fatal(err)
 		}

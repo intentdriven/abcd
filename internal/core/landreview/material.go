@@ -437,6 +437,10 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	}
 	fmt.Fprintf(&b, "=== %s DIFF (%s..%s) ===\n%s\n\n", tok, base, head, diff)
 	m.diff = diff
+	if fr.form {
+		m.places = append(m.places, placed{line: strings.Count(b.String(), "\n") + 1, name: "the section to fill in"})
+		writeForm(&b, tok, changes)
+	}
 	if b.Len() > limit {
 		if err := fr.pass(over(b.Len())); err != nil {
 			return m, err

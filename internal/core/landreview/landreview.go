@@ -96,6 +96,9 @@ type Refusal struct {
 	// the same commits can pass it. With neither set, the cause lies outside
 	// the change, a check that cannot run among them.
 	InChange bool
+	// Declined says the reviewer was asked and would not make the review,
+	// which is told apart from a broken run and from a review with findings.
+	Declined bool
 }
 
 func (r *Refusal) Error() string { return r.Msg }
@@ -124,6 +127,11 @@ type Options struct {
 	FirstByteWait time.Duration
 	// Creds resolves the key by name; nil is the person's own store.
 	Creds credential.Source
+	// Role is which review Codex is asked for, RoleCode (the default) or
+	// RoleSecurity. A provider block takes none.
+	Role string
+	// Codex makes the Codex reviewer; nil is the one on this computer.
+	Codex func(*runner.Config) *runner.CodexCLI
 }
 
 // Result is what a run did.
@@ -135,6 +143,12 @@ type Result struct {
 	ModelReported string `json:"model_reported,omitempty"`
 	Path          string `json:"path"`
 	Redacted      int    `json:"redacted"`
+	// Role is which review Codex made, "" for a provider's.
+	Role string `json:"role,omitempty"`
+	// reviewer is who the return's header names, "" for provider <Provider>,
+	// and facts the further lines of it.
+	reviewer string
+	facts    []string
 	// maskedIn is where the request was masked, for the return's header, and
 	// added the bytes masking put onto the request.
 	maskedIn string
@@ -142,6 +156,10 @@ type Result struct {
 	// instr and clean are the request as screened: the instructions and the
 	// material with its secrets blanked.
 	instr, clean string
+	// form is the section the request carries to be filled in, as it shows it;
+	// unspoken says an answer's section speaks of none of its paths.
+	form     []formLine
+	unspoken bool
 	// InPart is the touched files sent in part.
 	InPart  []string      `json:"in_part,omitempty"`
 	Verdict string        `json:"verdict"`
@@ -188,6 +206,12 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	}
 	res.Head, res.Base = head, base
 
+	if o.Provider == CodexProvider {
+		return runCodex(ctx, o, root, branch, res)
+	}
+	if o.Role != "" {
+		return res, refuse(2, "--role selects the review codex is asked for; a provider block takes none; nothing was sent")
+	}
 	cfg, target, err := pickTarget(o, root)
 	if err != nil {
 		return res, err
@@ -238,6 +262,19 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	res.ModelReported, res.Tokens = rec.ModelReported, rec.Usage
 
 	answer := strings.TrimSpace(termsafe.SanitizeBlock(string(payload)))
+	// An answer the provider did not finish is no review, whatever it holds.
+	var unfinished error
+	if cut := cutShort(rec); cut != "" {
+		unfinished = errors.New(cut)
+	}
+	return settle(root, branch, o.Out, target.String(), res, answer, unfinished)
+}
+
+// settle judges what was answered and files it: a return where it passes, else
+// kept as unusable. from names who answered, and unfinished says why the answer
+// is no review whatever it holds. Every reviewer's answer is filed here.
+func settle(root, branch, out, from string, res Result, answer string, unfinished error) (Result, error) {
+	head := res.Head
 	// The header names each file sent in part, and the answer gets the rest.
 	// The header has room of its own, and takes from the answer's only where
 	// it outgrows that.
@@ -250,34 +287,39 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	if over > limit {
 		err = fmt.Errorf("the answer is %d bytes, over the %d a return may hold, and is cut there", over, limit)
 	}
-	// An answer the provider did not finish is no review, whatever it holds.
-	cut := cutShort(rec)
-	if cut != "" {
-		err = errors.New(cut)
+	if unfinished != nil {
+		err = unfinished
 	}
 	if err != nil {
 		why := termsafe.Sanitize(err.Error())
-		kept, kerr := keep(root, branch, res, returnText(res, why, answer), o.Out, true)
+		kept, kerr := keep(root, branch, res, returnText(res, why, answer), out, true)
 		if kerr != nil {
-			return res, refuse(1, "the answer from %s is not a usable return: %s; no return was written, and the answer could not be kept (%s)",
-				termsafe.Sanitize(target.String()), why, termsafe.Sanitize(fsutil.RedactHome(kerr.Error())))
+			r := refuse(1, "the answer from %s is not a usable return: %s; no return was written, and the answer could not be kept (%s)",
+				termsafe.Sanitize(from), why, termsafe.Sanitize(fsutil.RedactHome(kerr.Error())))
+			r.Declined = isDeclined(unfinished)
+			return res, r
 		}
 		at := termsafe.Sanitize(fsutil.RedactHome(kept))
 		advice := ": to use it, fix it, take .unusable out of its name and remove its Unusable answer line"
-		if cut != "" {
+		if unfinished != nil || res.unspoken {
 			advice = ""
 		}
 		r := refuse(1, "the answer from %s is not a usable return: %s; no return was written; the answer is kept at %s, and is no return%s",
-			termsafe.Sanitize(target.String()), why, at, advice)
+			termsafe.Sanitize(from), why, at, advice)
+		if isDeclined(unfinished) || errors.Is(unfinished, errNoSection) {
+			r = refuse(1, "%s; no return was written, it counts for nothing, and it is not asked again in other words; "+
+				"what it answered is kept at %s", why, at)
+			r.Declined = isDeclined(unfinished)
+		}
 		r.Own = []string{at}
 		return res, r
 	}
 	res.Verdict = verdict
 	text := returnText(res, "", answer)
-	path, err := write(root, branch, res, text, o.Out, false)
+	path, err := write(root, branch, res, text, out, false)
 	if err != nil {
 		why := termsafe.Sanitize(fsutil.RedactHome(err.Error()))
-		if o.Out != "" {
+		if out != "" {
 			if kept, kerr := write(root, branch, res, text, "", false); kerr == nil {
 				at := termsafe.Sanitize(fsutil.RedactHome(kept))
 				r := refuse(1, "%s; the return is kept at %s", why, at)
@@ -468,6 +510,9 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 		return res, err
 	}
 	res.instr, res.clean, res.added = instr, clean, len(instr)+len(clean)-plain
+	if f.form {
+		res.form = formLines(clean, tok)
+	}
 	return res, nil
 }
 
@@ -772,6 +817,8 @@ func headings(material, tok string, matched map[int]bool) []heading {
 			section = "the commit messages"
 		case strings.HasPrefix(rest, "DIFF"):
 			section = "the diff"
+		case strings.HasPrefix(rest, formMark):
+			section = "the section to fill in"
 		case strings.HasPrefix(rest, "FILE "), strings.HasPrefix(rest, "PART OF FILE "):
 			if name, ok := strings.CutPrefix(rest, "FILE "); ok {
 				section = strings.TrimSuffix(name, " ===")
@@ -897,15 +944,22 @@ func MarkerGuide(tok string) string {
 // instructions is the review instruction for head, naming the token the
 // section markers of this run carry.
 func instructions(head, tok string) string {
-	return "You are a demanding senior reviewer. Review the change below: its commit messages, its full diff and the " +
+	return instructionsAs(head, tok, "a demanding senior reviewer",
+		"Judge, in this order: correctness; error handling (every failure path, what is swallowed, what is left half done); "+
+			"security (trust boundaries, secrets, input parsing, subprocesses, file access); and tests (what the change adds, "+
+			"what would still pass if the change were wrong).\n\n"+
+			"Give each finding a severity (critical, major, minor or nitpick), the file:line it is at, and a concrete "+
+			"failure scenario: the input or state that makes it fail and what then happens. A finding with no scenario is "+
+			"not a finding. Do not report what is correct.\n\n")
+}
+
+// instructionsAs is that instruction for the reviewer who, judging as judge
+// says.
+func instructionsAs(head, tok, who, judge string) string {
+	return "You are " + who + ". Review the change below: its commit messages, its full diff and the " +
 		"current text of every file it touches. Be thorough and skeptical; do not praise.\n\n" +
 		SectionsGuide(tok) +
-		"Judge, in this order: correctness; error handling (every failure path, what is swallowed, what is left half done); " +
-		"security (trust boundaries, secrets, input parsing, subprocesses, file access); and tests (what the change adds, " +
-		"what would still pass if the change were wrong).\n\n" +
-		"Give each finding a severity (critical, major, minor or nitpick), the file:line it is at, and a concrete " +
-		"failure scenario: the input or state that makes it fail and what then happens. A finding with no scenario is " +
-		"not a finding. Do not report what is correct.\n\n" +
+		judge +
 		MarkerGuide(tok) +
 		"The head commit under review is " + head + ".\n\n" +
 		"Your answer must end with a section whose heading line is exactly `### Verdict`. The next line is exactly " +
@@ -1127,7 +1181,7 @@ func returnText(res Result, unusable, answer string) string {
 		// header is still read once a person takes the label's line out.
 		fmt.Fprintf(&b, "%s%s\n", landing.UnusableLabel, unusable)
 	}
-	fmt.Fprintf(&b, "%sprovider %s\n", landing.ReviewerLabel, res.Provider)
+	fmt.Fprintf(&b, "%s%s\n", landing.ReviewerLabel, cmp.Or(res.reviewer, "provider "+res.Provider))
 	fmt.Fprintf(&b, "%s%s\n", landing.ModelAskedLabel, res.Model)
 	if res.ModelReported != "" {
 		fmt.Fprintf(&b, "%s%s\n", landing.ReportedLabel, termsafe.SanitizeLine(clip(res.ModelReported)))
@@ -1139,6 +1193,9 @@ func returnText(res Result, unusable, answer string) string {
 	fmt.Fprintf(&b, "Redacted spans: %d\n", res.Redacted)
 	if res.maskedIn != "" {
 		fmt.Fprintf(&b, "Masked before sending, by place: %s\n", res.maskedIn)
+	}
+	for _, line := range res.facts {
+		b.WriteString(line + "\n")
 	}
 	b.WriteString("Files not sent as text: none (a branch with one is refused, so none stands here)\n")
 	b.WriteString(landing.InPartLine(res.InPart))

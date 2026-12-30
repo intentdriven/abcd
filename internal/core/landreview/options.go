@@ -53,10 +53,16 @@ type Given struct {
 type frame struct {
 	trusted      string
 	instructions func(head, tok string) string
-	context      []Part
-	limit        int
-	allowed      *Allowed
-	leftOut      []string
+	// fixed is instructions of this package's own for one run, read as its
+	// fixed text is and not scanned as a caller's are.
+	fixed func(head, tok string) string
+	// form writes into the material a section for the reviewer to fill in, a
+	// line for each path the change touches.
+	form    bool
+	context []Part
+	limit   int
+	allowed *Allowed
+	leftOut []string
 	// found, where set, asks for each refusal's kind (kinds.go), and spare is
 	// how far under the limit the files are cut, for what masking adds. It
 	// refuses nothing by itself.
@@ -67,6 +73,9 @@ type frame struct {
 func (f frame) instruct(head, tok string) string {
 	if f.instructions != nil {
 		return f.instructions(head, tok)
+	}
+	if f.fixed != nil {
+		return f.fixed(head, tok)
 	}
 	return instructions(head, tok)
 }

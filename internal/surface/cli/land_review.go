@@ -6,11 +6,15 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/landreview"
 	"github.com/intentdriven/abcd/internal/core/refusal"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/shellquote"
 	"github.com/spf13/cobra"
@@ -20,20 +24,52 @@ import (
 // first-byte and idle limits apply within it.
 const landReviewTimeout = 45 * time.Minute
 
+// codexReviewer makes the Codex reviewer `abcd land review codex` asks; nil is
+// the one on this computer, and a test stands another in.
+var codexReviewer func(*runner.Config) *runner.CodexCLI
+
+// landReviewCodexHelp is what the help says of Codex in a provider's place.
+var landReviewCodexHelp = "With codex in the provider's place (abcd land review codex [--role code|security]), the same\n" +
+	"material, gathered, screened and refused the same way, goes to the Codex CLI you installed, on\n" +
+	"your own ChatGPT sign-in, in one launch. Codex is sent the change and is not given the\n" +
+	"repository. --role picks the code review (the default) or the security review; --model and\n" +
+	"--first-byte-wait are not taken, since runner.codex.model names the model and\n" +
+	"roles.<role>.timeout bounds the run. It runs on your own Mac only.\n" +
+	"It refuses, sending nothing, until you have done your part: set runner.codex (profile, model,\n" +
+	"repositories) in " + abcdhome.Display("config.json") + ", sign the profile in, and run the probe\n" +
+	"(scripts/probe-codex.sh) so that a passing log for your installed version of codex is\n" +
+	"reviewed, committed and built into abcd. The configuration chapter of the design record says\n" +
+	"how, under the Codex reviewer's keys. Every address git would fetch from or push to must be\n" +
+	"in runner.codex.repositories, so a repository with no remote cannot be reviewed yet. The\n" +
+	"request carries the section to fill in: the heading ### Files read and one line for each path\n" +
+	"the change touches, a moved file under its new path and a deleted one saying so. A line\n" +
+	"counts where it says at least three words of its own after its colon. Without one that counts a\n" +
+	"SHIP makes no return and counts for nothing; a well-formed FIX FIRST is a return all the same.\n" +
+	"The line DECLINED <head> makes the answer a declined review, which is no return and is not\n" +
+	"asked again; so does an opening that refuses, where no line counts and no FIX FIRST stands.\n" +
+	"The return says how many of the paths the section speaks of, and abcd land --record-review\n" +
+	"refuses one that speaks of none.\n" +
+	"An interrupt or a termination ends codex and keeps nothing of its answer.\n\n"
+
 // newLandReviewCommand is `abcd land review <provider>` (iss-2612181439175637):
-// the branch's change reviewed by a provider block in one call, its answer
-// written as a return `abcd land --record-review` reads.
+// the branch's change reviewed by a provider block in one call, or by Codex in
+// one launch (itd-2612090324132384), its answer written as a return
+// `abcd land --record-review` reads.
 func newLandReviewCommand(asJSON *bool) *cobra.Command {
-	var model, out string
+	var model, out, role string
 	var allow []string
 	var wait time.Duration
 	cmd := &cobra.Command{
 		Use:   "review <provider>",
 		Short: "have a configured provider review the branch and write a review return",
-		Long: "abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>]\n\n" +
+		// The argument and its keys are this name, so the published reference
+		// has to carry it.
+		Annotations: map[string]string{referenceNamesKey: "codex"},
+		Long: "abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--role code|security]\n\n" +
 			"Send the checkout's branch to a provider block declared in this machine's configuration\n" +
 			"for review, in one call, and write its answer as a review return for\n" +
 			"`abcd land --record-review`.\n\n" +
+			landReviewCodexHelp +
 			"The material is the commit messages since the merge base with origin's default branch,\n" +
 			"the full diff (a text file is diffed as text whatever .gitattributes says of it), and the current text of every file the diff touches (of a deleted file only the diff\n" +
 			"is sent; a binary file the change adds or keeps refuses the review), with a fixed instruction asking for\n" +
@@ -115,9 +151,29 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			if parent == nil {
 				parent = context.Background()
 			}
-			ctx, cancel := context.WithTimeout(parent, landReviewTimeout)
+			bound := landReviewTimeout
+			if args[0] == landreview.CodexProvider {
+				if cmd.Flags().Changed("first-byte-wait") {
+					return exitWith(2, refusal.LandReviewRefused, "abcd land review: --first-byte-wait bounds a provider's answer, and codex takes "+
+						"roles.<role>.timeout instead; nothing was sent")
+				}
+				// The wait for the profile and the run each have their role's
+				// own bound.
+				bound = 0
+			}
+			ctx, cancel := parent, context.CancelFunc(func() {})
+			if args[0] == landreview.CodexProvider {
+				// An interrupt, a termination or a hangup ends the group codex
+				// runs in, through the handle abcd holds, and the launch's
+				// folder is removed before abcd returns.
+				ctx, cancel = signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+			}
+			if bound > 0 {
+				ctx, cancel = context.WithTimeout(parent, bound)
+			}
 			defer cancel()
-			res, err := landreview.Run(ctx, landreview.Options{Cwd: cwd, Provider: args[0], Model: model, Out: out, Allow: allow, Creds: dispatchCredentials(), FirstByteWait: wait})
+			res, err := landreview.Run(ctx, landreview.Options{Cwd: cwd, Provider: args[0], Model: model, Out: out, Allow: allow,
+				Creds: dispatchCredentials(), FirstByteWait: wait, Role: role, Codex: codexReviewer})
 			if err != nil {
 				code, msg := 2, err.Error()
 				var r *landreview.Refusal
@@ -138,6 +194,7 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&model, "model", "", "the model to ask, one the provider block lists (default: its first)")
+	cmd.Flags().StringVar(&role, "role", "", "which review is asked for, code (the default) or security; a provider block takes none")
 	cmd.Flags().StringVar(&out, "out", "", "write the return here instead of under the main checkout's .abcd/.work.local/reviews/")
 	cmd.Flags().DurationVar(&wait, "first-byte-wait", landreview.DefaultFirstByteWait, "how long to wait for the answer's first byte, at most 30m")
 	cmd.Flags().StringArrayVar(&allow, "allow", nil, "an advisory id of another project, already public, that may appear (repeatable)")
@@ -148,6 +205,9 @@ func renderLandReview(w io.Writer, res landreview.Result) {
 	wf := summaryFrame(w, false)
 	path := wholeField(wf, fsutil.RedactHome(res.Path))
 	fmt.Fprintf(w, "abcd land review: %s/%s reviewed %s: %s\n", wholeField(wf, res.Provider), wholeField(wf, res.Model), res.Head, res.Verdict)
+	if res.Role != "" {
+		fmt.Fprintf(w, "  review:   the %s review, by codex, sent the change and not the repository\n", wholeField(wf, res.Role))
+	}
 	fmt.Fprintf(w, "  redacted: %d span(s) before sending\n", res.Redacted)
 	if n := len(res.InPart); n > 0 {
 		fmt.Fprintf(w, "  in part:  %d file(s), named in the return's header\n", n)

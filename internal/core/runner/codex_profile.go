@@ -116,15 +116,7 @@ func checkCodexProfile(home, name, version string, listed []CodexProfileEntry) e
 // config.toml, the sign-in, no link and nothing Codex loads from. It stands
 // before any start of codex.
 func checkCodexProfileBare(home, name string) error {
-	var expected []CodexProfileEntry
-	for _, p := range codexExpectedEntries {
-		kind := entryFile
-		if p == "tmp/arg0" {
-			kind = entryDir
-		}
-		expected = append(expected, CodexProfileEntry{Path: p, Type: kind})
-	}
-	return walkCodexProfile(home, name, "", expected, false)
+	return walkCodexProfile(home, name, "", codexExpectedEntries, false)
 }
 
 // walkCodexProfile holds the profile to the rules above; closed also refuses an

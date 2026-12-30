@@ -1,7 +1,7 @@
 ---
 name: land
 description: "Push a branch whose preflight passed and queue its pull request: Writes a push to origin and arms a merge; refuses the default branch or a dirty tree."
-argument-hint: "review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>...] [--first-byte-wait <duration>] | [<branch>] [--no-push] [--no-enqueue] [--ignore-checks] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] [--reviewer <role>:<model>...] [--cause <cause>] [--builder <model>] [--disposition <location>=<value>...] [--new-sheet] | --state [<branch>|<pr>...]"
+argument-hint: "review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>...] [--first-byte-wait <duration>] | review codex [--role code|security] [--out <path>] [--allow <GHSA-id>...] | [<branch>] [--no-push] [--no-enqueue] [--ignore-checks] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] [--reviewer <role>:<model>...] [--cause <cause>] [--builder <model>] [--disposition <location>=<value>...] [--new-sheet] | --state [<branch>|<pr>...]"
 block: people
 ---
 
@@ -737,6 +737,101 @@ because the model spends the provider's limit on answer tokens, largely on reaso
 before it finishes. The refusal says which and the run exits 1, so nothing counts as a
 review; `--first-byte-wait 30m` can help with the first, and for either you can have
 another reviewer read the change or make the change smaller.
+
+## Have Codex review the branch
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" land review codex [--role code|security] [--out <path>] [--allow <GHSA-id>] [--json]
+```
+
+With `codex` in the provider's place, the Codex CLI you installed reviews the
+checkout's branch in one launch, on your own ChatGPT sign-in, and the answer is
+written as the same review return (itd-2612090324132384). It is sent what a
+provider would be sent, gathered, screened and refused the same way, under
+instructions that say it is a review of your own project. Codex is given that
+request and not the repository. `--role code` (the default) asks what a provider
+is asked; `--role security` asks for a security review. `--model` and
+`--first-byte-wait` are not taken: `runner.codex.model` names the model, and
+`roles.ruthless-reviewer.timeout` or `roles.security-reviewer.timeout` bounds the
+run, 45 minutes where unset. It runs on your own Mac, never in CI or a hosted
+session.
+
+**It refuses until you have done your part**, with exit 2 and nothing sent:
+
+1. In `~/.abcd.noindex/config.json`, set `runner.codex` (`profile`, `model` and
+   `repositories`). The keys are written in the design record's configuration
+   chapter, `.abcd/development/brief/05-internals/03-configuration.md`, under
+   "The Codex reviewer's keys".
+2. Sign the profile in once, in your own terminal; the refusal prints the line.
+3. Run `scripts/probe-codex.sh` for your installed version. A log with every item
+   passed has to be reviewed, committed and built into the abcd you run; until it
+   is, every launch is refused. The adapters chapter,
+   `.abcd/development/brief/05-internals/02-adapters.md`, says what it shows.
+
+Every address git would fetch from or push to must be in
+`runner.codex.repositories`. A password, and the user name of an http or https
+address, are left out of the comparison; the login name of an ssh address is part
+of the address, so list it as git shows it. An address written directly in a
+branch's or the push default's setting is read as git would use it, rewrites
+included, and refused where a push rewrite applies to it. A repository with no
+remote cannot be reviewed yet, since the review is measured against origin's
+default branch. A provider block named `codex` makes the command ambiguous, and
+it refuses.
+
+An interrupt or a termination ends Codex, removes the launch's folder and keeps
+nothing of the answer. A folder a killed abcd left is removed by the next launch
+on the same profile. A launch that leaves a process which has left its group,
+and so may still be running, says so in the launch record and in the message.
+
+The return's header names `codex runner`, the role and the model asked for, and no
+model served, since Codex reports none. It states the version, that Codex could ask
+for no approval, that abcd's guard did not see the commands it ran, what reached
+OpenAI, and what admitted the repository and when. Record it beside the other
+reviewer's return with `--record-review`, which refuses two returns naming one
+model.
+
+The request asks openly for a code review or a security review of the sender's
+own project. Its material carries the section to fill in, finished: the heading
+`### Files read` and one line for each path the change touches, each once, as
+`What was read in file <path>:`, the path as the cleared request shows it. A
+moved file is one line, under its new path; a deleted file's line says
+`(deleted)` after its colon. Codex is asked to copy the section ahead of the
+verdict and to write after each colon, in words of its own, what it checked or
+found there. It is also offered the line `DECLINED <head>`. Fixed parts of the
+answer decide what it is worth:
+
+1. **A line that counts** names a path as the request's line does, with or
+   without the words ahead of it, and says at least three words of its own after
+   the colon. What the request wrote there, and the words it asks with (`what
+   you checked or found there`), are not its own. The section counts when at
+   least one line does. Each line of the answer speaks for one line of the
+   section only, the path that reaches furthest into the line, and two paths
+   shown alike are two lines and need two.
+2. **The decline line.** `DECLINED <head>`, on a line of its own, makes the
+   answer a declined review, whatever else it holds.
+3. **With a section that counts,** the answer is judged by the same check as a
+   provider's. No wording in it changes that.
+4. **Without one,** a SHIP never makes a return: the answer is kept as unusable,
+   counts for nothing and is not tried again. A well-formed FIX FIRST for this
+   head is a return whatever it says, save beside the decline line, since it can
+   only hold a landing back. No answer without the section comes with advice for
+   making a return of it, and `abcd land --record-review` refuses a return whose
+   header says that none of the paths were spoken of.
+5. **The opening** is read only for an answer that has no section that counts
+   and no such FIX FIRST, for a few plain first-person refusals, and only to
+   name it: one that reads as declined is named so, and the message says where
+   the text is kept.
+
+The return's header says how many of the paths the change touches the section
+speaks of (`Files spoken of: 7 of 9`), so that a thin review is seen. abcd does
+not judge what the words in a line say.
+
+A declined review is named as declined and exits 1. It is no return, counts for
+nothing, is never asked again in other words, and what it answered is kept as
+`.unusable.md`. A broken run (no turn completed, a used-up allowance, a lapsed
+sign-in, nothing answered), an answer with no usable verdict and an answer for a
+branch or head that has since moved are named as what they are, and are no return
+either. Editing a file while the review runs discards nothing.
 
 ## Report a pull request's state
 

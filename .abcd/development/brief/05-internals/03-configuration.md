@@ -916,14 +916,56 @@ every verb that reads a runner. The probe of a version needs none of them
   configures none for `openai`; `oracle.denylist` still refuses it. Where the
   machine configures an `openai` block, that block's list decides. Unset,
   nothing starts.
-- **`runner.codex.repositories`** is checked as a list of addresses, and no
-  build sends a repository anything yet, so none is admitted by it.
+- **`runner.codex.repositories`** names the repositories whose changes Codex may
+  be asked to review by hand, with `abcd land review codex`. Every address git
+  would fetch from or push to has to be in it. A password, and the user name of
+  an http or https address, are taken off both sides; the login name of an ssh
+  address is part of the address and is listed as git shows it. An address
+  written directly in a branch's or the push default's setting is read as git
+  would use it, rewrites included, and refused where a push rewrite applies to
+  it. A repository with no remote cannot be reviewed yet, since the review is
+  measured against origin's default branch. A forge's word that a repository is
+  private admits nothing yet. It is a list of its own:
+  `oracle.bundled_context_providers` and `oracle.bundles` say what a build's
+  connected review sends a provider, and `land review` reads neither.
+- **What a hand run's answer is worth** (dcn-2612300709597724). The request's
+  material carries the section to fill in: the heading `### Files read` and one
+  line for each path the change touches, each once, as `What was read in file
+  <path>:`, a moved file under its new path and a deleted one saying
+  `(deleted)`. It also offers the line `DECLINED <head>`.
+  1. A line counts where it names a path as the request's line does, with or
+     without the words ahead of it, and says at least three words of its own
+     after the colon, not what the request wrote there or asks with (`what you
+     checked or found there`). The section counts when at least one line does.
+     Each line of the answer speaks for one line of the section only, the path
+     that reaches furthest into the line, and two paths shown alike are two
+     lines and need two.
+  2. `DECLINED <head>`, on a line of its own, makes the answer a declined
+     review, whatever else it holds.
+  3. With a section that counts, the answer is judged by the same check as a
+     provider's. No wording in it changes that.
+  4. Without one, a SHIP never makes a return: the answer is kept as unusable,
+     counts for nothing and is not tried again. A well-formed FIX FIRST for this
+     head is a return whatever it says, save beside the decline line. No answer
+     without the section comes with advice for making a return of it, and `abcd
+     land --record-review` refuses a return whose header says that none of the
+     paths were spoken of.
+  5. The opening is read only for an answer with no section that counts and no
+     such FIX FIRST, and only to name it.
+
+  The return's header says how many of the paths the change touches the section
+  speaks of (`Files spoken of: 7 of 9`), so that a thin review is seen. abcd
+  does not judge what the words in a line say (iss-2612300811395043).
+- **A hand run's bounds.** The wait for the profile and the run are each
+  bounded by the review's `roles.<role>.timeout`, or 45 minutes where the
+  person set none.
 - **The route** is `roles.ruthless-reviewer.runner` and
   `roles.security-reviewer.runner`; a route of any other role to `codex` is
   skipped with a diagnostic naming the key and this file, and `codex` is refused
   as `runner.fallback_host`.
 - **The folders** are under `~/.abcd.noindex/codex/`: `profiles/<name>`;
-  `launches/<id>`, made for one launch and removed after it; and
+  `launches/<id>.<profile>`, made for one launch and removed after it, one a
+  killed abcd left being removed by the next launch on that profile; and
   `locks/<name>.lock` with a file beside it naming the launch that holds it.
 
 ### The connected review's key
