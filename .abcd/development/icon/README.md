@@ -1,10 +1,12 @@
 # ABCD Liquid Glass
 
-The abcd icon set. One file of it is in use:
+The abcd icon set. Two files of it are in use:
 [`docs/assets/img/logo.png`](../../../docs/assets/img/logo.png), the logo the
-forge and the website show. No abcd surface uses an app icon, so the rest of the
-set is kept here as development material and not under `docs/`, which the
-released plugin archive carries.
+forge and the website show, and
+[`docs/assets/img/logo-dark.png`](../../../docs/assets/img/logo-dark.png), which
+they show in dark mode. No abcd surface uses an app icon, so the rest of the set
+is kept here as development material and not under `docs/`, which the released
+plugin archive carries.
 
 | Asset | Contents |
 | --- | --- |
@@ -13,6 +15,9 @@ released plugin archive carries.
 | [ABCD.icns](ABCD.icns) | Compiled Mac icon with ten renditions from 16 to 1024 pixels |
 | [abcd-mac.png](abcd-mac.png) | 1024 × 1024 macOS rendering with the standard transparent margins |
 | [abcd.svg](abcd.svg) | Scalable foreground lettering with the colour transitions, without the glass effects or tile |
+| [logo-dark.png](../../../docs/assets/img/logo-dark.png) (in `docs/assets/img/`) | 350 × 350 dark rendering, its tile the same size and margin as the light logo's |
+| [ABCD-Dark.icon](ABCD-Dark.icon/) | Editable dark icon with a glass lettering layer and a deep blue-grey background |
+| [abcd-dark.svg](abcd-dark.svg) | Scalable foreground lettering in the brighter dark-mode colours, on a square canvas, without the glass effects or tile |
 
 ## Geometry
 
@@ -21,6 +26,8 @@ The bowls of **b** and **d** share a centreline radius of 75 units and a stroke 
 ## Artwork and rendering
 
 The [original logo](https://github.com/intentdriven/abcd/blob/5af8569c93e918b55210bc5ce5b04ae06489af42/docs/assets/img/logo.png) supplies the letter sequence, palette and ribbon motif. The built-in image generator supplies the material study. The production lettering uses SVG arcs. Apple’s icon compiler renders the glass effect from the Icon Composer document.
+
+The dark lettering keeps the geometry above and brightens the four colours for a dark background. `logo-dark.png` is scaled from a 1024 × 1024 rendering of `ABCD-Dark.icon` that has no margin of its own: converted from Display P3 to sRGB, then given the transparent margin around the tile that `logo.png` has. That rendering is not kept here.
 
 <details>
 <summary>Material study prompt</summary>

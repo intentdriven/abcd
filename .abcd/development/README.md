@@ -21,7 +21,7 @@ artefact type**, one canonical home per concept:
 | [`releases/`](releases) | The archive of release pages: each earlier feature release's `RELEASE.md`, moved here by the cut that replaced it (`<version>.md`). |
 | [`release/`](release) | The committed compatibility baseline: `surface.json` (the shipped-surface registry `surface_coverage` reads). |
 | [`release-gate/`](release-gate) | The pre-tag runbook and its `manifest.json` — the periodic brief↔surface cross-check `gate_lockstep` pins. |
-| [`icon/`](icon) | The abcd icon set and how it was made. The logo in use is `docs/assets/img/logo.png`; the other files are development material no surface uses. |
+| [`icon/`](icon) | The abcd icon set and how it was made. The logos in use are `docs/assets/img/logo.png` and, for dark mode, `docs/assets/img/logo-dark.png`; the other files are development material no surface uses. |
 
 Also here: `personas.json` — the machine-checked persona roster for press-release
 quote attribution (the `persona_registry` lint reads it); it migrates to embedded
