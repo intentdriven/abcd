@@ -112,7 +112,14 @@ func promptSessionName(cmd *cobra.Command, in hookInput, root string) (title, no
 	// new name keeps.
 	repository, _, _ := sessionname.Split(in.SessionTitle)
 	if repository == "" {
-		repository = titleRepository(cmd.Context(), where)
+		// The prompt hook carries no deadline of its own, so the read takes one.
+		base := cmd.Context()
+		if base == nil {
+			base = context.Background()
+		}
+		ctx, cancel := context.WithTimeout(base, sessionTitleBudget)
+		defer cancel()
+		repository = titleRepository(ctx, where)
 	}
 	return sessionname.Titled(repository, out.Name, sessionTitleSuffix(cmd.Context(), where)), out.Notice
 }
@@ -120,16 +127,12 @@ func promptSessionName(cmd *cobra.Command, in hookInput, root string) (title, no
 // titleRepository is the repository a title names: that of the project folder
 // the host names to its hooks, which is the one the window was opened on
 // wherever the session has since gone, else that of where, the folder the
-// prompt's payload names. "" outside a repository.
+// prompt's payload names. "" outside a repository. The caller gives ctx its
+// deadline.
 func titleRepository(ctx context.Context, where string) string {
 	if project := os.Getenv("CLAUDE_PROJECT_DIR"); project != "" {
 		where = project
 	}
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	ctx, cancel := context.WithTimeout(ctx, sessionTitleBudget)
-	defer cancel()
 	return sessionname.Repository(ctx, where)
 }
 
