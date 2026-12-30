@@ -80,21 +80,34 @@ func newConnectedDrain(t *testing.T) *connectedDrain {
 	return c
 }
 
-// move is one `abcd drain`, its host judgement answered. A start asks that the
-// key is held, so the move holds it, and takes it away again where the test had
-// not stored it: its lane's review then waits.
+// move is one `abcd drain`, its host judgement answered.
 func (c *connectedDrain) move(d DrainOptions) DrainResult {
 	c.t.Helper()
+	return c.moveWith(Options{}, d)
+}
+
+// moveWith is move with o as the lane's start takes it.
+func (c *connectedDrain) moveWith(o Options, d DrainOptions) DrainResult {
+	c.t.Helper()
+	defer c.holdKey()()
+	return drainToLane(c.t, c.repo, o, d)
+}
+
+// holdKey stores the key where the test has not, and returns what takes it away
+// again. A move that would open a lane asks that the key is held; without it the
+// lane's review then waits.
+func (c *connectedDrain) holdKey() (release func()) {
+	c.t.Helper()
 	store := abcdhome.Path(c.home, "credentials.json")
-	if _, err := os.Stat(store); os.IsNotExist(err) {
-		storeConnectedKey(c.t, c.home)
-		defer func() {
-			if err := os.Remove(store); err != nil {
-				c.t.Fatal(err)
-			}
-		}()
+	if _, err := os.Stat(store); !os.IsNotExist(err) {
+		return func() {}
 	}
-	return drainToLane(c.t, c.repo, Options{}, d)
+	storeConnectedKey(c.t, c.home)
+	return func() {
+		if err := os.Remove(store); err != nil {
+			c.t.Fatal(err)
+		}
+	}
 }
 
 // open is a move that opens a lane, and the lane's run.

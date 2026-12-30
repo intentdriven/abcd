@@ -154,8 +154,11 @@ func TestAStartTheConnectedReviewCannotKeepIsRefused(t *testing.T) {
 		"a model with no price": {startSetup{model: "gemini-3-pro", spending: `{"weekly_limit_usd":0.000001}`},
 			"no current price", "gemini-2.5-pro"},
 		"a model the block does not list": {startSetup{listed: "gemini-2.5-pro"}, "not on work-gemini's list", "models"},
-		"a model on the denylist":         {startSetup{denied: "gemini-2.5-flash"}, "denylist", "the file the reason names"},
-		"a setting that cannot be read":   {startSetup{role: "ruthless"}, "role names", "code or security"},
+		// A block that lists a denied model is refused as it is read, so this one
+		// lists another.
+		"a model on the denylist": {startSetup{denied: "gemini-2.5-flash", listed: "gemini-2.5-pro"},
+			"denylist", "the file the reason names"},
+		"a setting that cannot be read": {startSetup{role: "ruthless"}, "role names", "code or security"},
 		"a list of parts that cannot be read": {startSetup{bundles: `{"cap_bytes":"many"}`},
 			"oracle.bundles", "oracle.bundles"},
 		"a key the credential home does not hold": {startSetup{noStore: true},
