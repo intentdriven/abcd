@@ -830,8 +830,9 @@ second hard link a listed file already had, a link standing inside a listed
 folder, a folder or a link put where a folder on the way to a listed file or
 folder was missing,
 what a program already running outside the run writes when asked,
-writes a system service makes for the command, and everything off the list. Owed: protection on a person's own Linux computer,
-a settings key for more paths, and `abcd guard try`.
+writes a system service makes for the command, and everything off the list. Owed: protection on a person's own Linux computer
+and a settings key for more paths. A shell line tried with the guard's probe
+runs under a refusal of its own ([`17-guard.md`](17-guard.md)).
 
 ### On the forge's runners
 
