@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
 	"path"
 	"path/filepath"
@@ -20,7 +21,8 @@ import (
 // in the shape of the home resolver's TestOnlyTheHomeResolverNamesTheHome: it
 // parses every non-test Go file under internal/ and cmd/ (testdata skipped)
 // and reports every call that opens a listener. Only the two allowed packages
-// may make one.
+// may make one, and the two probes of probeListeners, each on this computer
+// alone for the length of a sandbox trial.
 
 // listenerFuncs are the package functions that open a listener, by import
 // path: a call through any import name of the package is judged.
@@ -63,6 +65,65 @@ func allowedListenerPackage(rel string) (string, bool) {
 var listenerTestDoubles = map[string]string{
 	"internal/adapter/hosting/cloudflare/cloudflaretest/fake.go": "the Cloudflare API fake the hosting adapter's tests serve with httptest; imported by tests only",
 	"internal/adapter/repoprompt/mcptest/mcptest.go":             "the MCP server fake the RepoPrompt reviewer route's tests (the adapter's, the loop's, the CLI's) serve with httptest on the loopback address; imported by tests only",
+}
+
+// probeListeners are the non-test files outside the two packages that open a
+// listener to try a sandbox against, each with why it may. Nothing off this
+// computer can reach it and it is closed when the trial ends: the test holds
+// each file to one listener, spelled as heldToThisComputer reads it.
+var probeListeners = map[string]string{
+	"internal/core/runner/codex_probe.go": "the Codex probe counts whether a sandboxed command connects: on loopback, closed when the launch's run returns",
+	"internal/core/writewall/confine.go":  "the confinement's own check proves a connection is refused: on loopback, closed when the check returns",
+}
+
+// heldToThisComputer counts the listeners f opens as
+// net.Listen("tcp", "127.0.0.1:0") and closes by a defer in the same function.
+func heldToThisComputer(f *ast.File) int {
+	held := 0
+	for _, d := range f.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || fn.Body == nil {
+			continue
+		}
+		open := map[string]bool{}
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			switch s := n.(type) {
+			case *ast.AssignStmt:
+				if id, ok := s.Lhs[0].(*ast.Ident); ok && len(s.Rhs) == 1 && types.ExprString(s.Rhs[0]) == `net.Listen("tcp", "127.0.0.1:0")` {
+					open[id.Name] = true
+				}
+			case *ast.DeferStmt:
+				if sel, ok := s.Call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Close" {
+					if id, ok := sel.X.(*ast.Ident); ok && open[id.Name] {
+						delete(open, id.Name)
+						held++
+					}
+				}
+			}
+			return true
+		})
+	}
+	return held
+}
+
+func TestProbeListenerCheckIsArmed(t *testing.T) {
+	for _, c := range []struct {
+		body string
+		want int
+	}{
+		{`l, _ := net.Listen("tcp", "127.0.0.1:0"); defer l.Close()`, 1},
+		{`l, _ := net.Listen("tcp", ":0"); defer l.Close()`, 0},
+		{`l, _ := net.Listen("tcp", "0.0.0.0:0"); defer l.Close()`, 0},
+		{`l, _ := net.Listen("tcp", "127.0.0.1:0"); _ = l`, 0},
+	} {
+		f, err := parser.ParseFile(token.NewFileSet(), "x.go", "package x\nfunc f() { "+c.body+" }", parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := heldToThisComputer(f); got != c.want {
+			t.Errorf("heldToThisComputer(%s) = %d, want %d", c.body, got, c.want)
+		}
+	}
 }
 
 // listenerCall is one finding.
@@ -160,6 +221,9 @@ func TestOnlyTheDashboardOpensAListener(t *testing.T) {
 		if _, ok := listenerTestDoubles[rel]; ok {
 			continue
 		}
+		if _, ok := probeListeners[rel]; ok && len(calls) == 1 && heldToThisComputer(f) == 1 {
+			continue
+		}
 		for _, c := range calls {
 			bad = append(bad, fmt.Sprintf("%s:%d: %s", rel, c.line, c.call))
 		}
@@ -167,6 +231,11 @@ func TestOnlyTheDashboardOpensAListener(t *testing.T) {
 	for pkg := range listenerPackages {
 		if judged[pkg] == 0 {
 			t.Fatalf("the scan found no listener in %s; it is not looking at the calls", pkg)
+		}
+	}
+	for rel, why := range probeListeners {
+		if f := files[rel]; f == nil || len(listenerCalls(fset, f)) == 0 {
+			t.Errorf("%s is listed as a probe's listener and opens none (%s)", rel, why)
 		}
 	}
 	sort.Strings(bad)

@@ -313,12 +313,13 @@ every pull request it withdrew before the new freeze is taken.
 
 ### Step 2a — the sign-off, after the receipts
 
-The sign-off is asked for last. Ask the person who approves the cut only when
-`abcd launch receipts` (step 2) exits 0 on the head to be merged: every review
-`release.yml` requires, in abcd's own repository both docs reviews, then has a
-passing receipt naming the content commit, and nothing that review reads has
-changed between that commit and the head. A review that runs after the yes
-brings corrections, and each one needs its reviewers again
+The sign-off is asked for last. Ask the technical facilitator, who approves the
+cut, under a `Tech` chip, and only when `abcd launch receipts` (step 2) exits 0
+on the head to be merged: every review `release.yml` requires, in abcd's own
+repository both docs reviews, then has a passing receipt naming the content
+commit, and nothing that review reads has changed between that commit and the
+head. A review that runs after the yes brings corrections, and each one needs
+its reviewers again
 (iss-2612281624101979). A later commit that changes what a review reads makes
 that review owed again, and the sign-off waits for the check to exit 0 once
 more. The preview's `semantic-receipts` row says which of the two states holds.
@@ -340,7 +341,7 @@ holds it, at the time of the step:
    `git show FETCH_HEAD:.abcd/config.json`, never from the checkout's copy. A
    rule or a decision on another branch, or in an old checkout, gives nothing.
 3. If the fetch or a read fails, or the default branch commits no
-   `facilitator.mode`, there is no permission: ask the person.
+   `facilitator.mode`, there is no permission: ask the technical facilitator.
 
 Where the permission holds and the mode reads `auto`, take the step yourself on
 the same condition, and tell the person when the release is out, or that it
