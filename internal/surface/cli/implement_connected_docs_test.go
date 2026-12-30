@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/layered"
+	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/spendlimit"
 )
 
@@ -43,6 +46,50 @@ func TestTheConnectedReviewExamplesFitTogetherAndNameAPricedModel(t *testing.T) 
 	}
 	if _, none := table.Entry(setting[1]); none != "" {
 		t.Errorf("the documented model %q has no price: %s", setting[1], none)
+	}
+}
+
+// TestTheSetUpStepsOfTheBuildPageCanBeCopied: the command in the build page's
+// steps and the settings under it name one provider and one priced model, and
+// the settings are JSON abcd reads.
+func TestTheSetUpStepsOfTheBuildPageCanBeCopied(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(repoRootFromTest(t), "commands", "build.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := regexp.MustCompile("`abcd ahoy connect ([a-z0-9-]+) --api vertex[^`]*?--model\\s+([a-z0-9.-]+)").FindStringSubmatch(string(raw))
+	if command == nil {
+		t.Fatal("the page has no connect command")
+	}
+	block := regexp.MustCompile("(?s)```json\n(.*?)\n\\s*```").FindStringSubmatch(string(raw))
+	if block == nil {
+		t.Fatal("the page has no JSON block")
+	}
+	home := t.TempDir()
+	if err := os.MkdirAll(abcdhome.Path(home), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(abcdhome.Path(home, "config.json"), []byte(block[1]), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	roots := layered.Roots{Home: home}
+	set, _, err := oracle.LoadConnected(roots)
+	if err != nil || set == nil {
+		t.Fatalf("abcd does not read the page's settings: %v\n%s", err, block[1])
+	}
+	if set.Provider != command[1] || set.Model != command[2] {
+		t.Errorf("the settings name %s/%s, the command %s/%s", set.Provider, set.Model, command[1], command[2])
+	}
+	api, err := oracle.LoadAPI(roots)
+	if err != nil || !slices.Contains(api.BundledContextProviders(), command[1]) {
+		t.Errorf("the settings do not list %s: %v", command[1], err)
+	}
+	table, err := spendlimit.ShippedRates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, none := table.Entry(command[2]); none != "" {
+		t.Errorf("the documented model %q has no price: %s", command[2], none)
 	}
 }
 

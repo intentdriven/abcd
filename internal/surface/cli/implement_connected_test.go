@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -16,7 +17,9 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/credential"
+	"github.com/intentdriven/abcd/internal/core/drainrule"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
+	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/spendlimit"
 	"github.com/intentdriven/abcd/internal/gittest"
@@ -478,6 +481,74 @@ func TestBuildIsRefusedByAConnectedReviewItCannotKeep(t *testing.T) {
 			}
 			if runs, err := loop.Runs(repo.Root()); err != nil || len(runs) != 0 {
 				t.Fatalf("a refused build left %d runs (%v)", len(runs), err)
+			}
+		})
+	}
+}
+
+// TestADrainSaysTheConnectedReviewWarningOfTheLaneItOpens: a drain's move that
+// opens a lane tells its caller what the lane's start warns of, as a build does.
+func TestADrainSaysTheConnectedReviewWarningOfTheLaneItOpens(t *testing.T) {
+	for _, form := range []string{"--full", "--json"} {
+		t.Run(form, func(t *testing.T) {
+			repo := drainRuleRepo(t, drainrule.ProposalFrontmatter())
+			if err := os.MkdirAll(filepath.Join(repo, ".abcd", ".work.local"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			captureWithRemedy(t, "a nil map is written before it is made", "--category", "bug", "--remedy", "make the map first")
+			writeMachineConfig(t, `{"review":{"reviewers":["top"]},"oracle":{`+
+				`"connected_review":{"role":"code","provider":"work-gemini","model":"gemini-2.5-flash"},`+
+				`"api":{"work-gemini":{"api":"vertex","base_url":"http://127.0.0.1:1/v1/projects/my-proj/locations/global",`+
+				`"key":"work-gemini","models":["gemini-2.5-flash"]}},"bundled_context_providers":["work-gemini"]},`+
+				`"spending":{"work-gemini":{"weekly_limit_usd":5}}}`)
+			priceConnected(t)
+			if _, err := credential.SetMachine(home, "work-gemini", "vk-"+testsecret.Synthetic(2612280104, 20)); err != nil {
+				t.Fatal(err)
+			}
+			if err := (&spendlimit.Ledger{Roots: layered.Roots{Repo: repo, Home: home}}).Record("work-gemini", 4.5); err != nil {
+				t.Fatal(err)
+			}
+			var judging struct {
+				Judging struct {
+					Issue  string `json:"issue"`
+					Answer string `json:"answer"`
+					Sum    string `json:"remedy_sha256"`
+				} `json:"judging"`
+			}
+			first := mustImplement(t, "drain", "--max", "1", "--json")
+			if err := json.Unmarshal([]byte(first), &judging); err != nil || judging.Judging.Answer == "" {
+				t.Fatalf("the drain awaits a judgement: %v\n%s", err, first)
+			}
+			answer, err := json.Marshal(map[string]any{"schema_version": 1, "issue": judging.Judging.Issue,
+				"remedy_sha256": judging.Judging.Sum, "answer": "no", "reason": "an internal ordering fix"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(repo, filepath.FromSlash(judging.Judging.Answer)), answer, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			var stdout, stderr bytes.Buffer
+			if code := Run([]string{"drain", "--judgement", judging.Judging.Answer, form}, &stdout, &stderr); code != 0 {
+				t.Fatalf("drain exited %d:\n%s%s", code, stdout.String(), stderr.String())
+			}
+			said := stderr.String()
+			if form == "--json" {
+				var res struct {
+					Start *struct {
+						Warnings []string `json:"connected_warnings"`
+					} `json:"start"`
+				}
+				if err := json.Unmarshal(stdout.Bytes(), &res); err != nil || res.Start == nil {
+					t.Fatalf("the move opened no lane: %v\n%s", err, stdout.String())
+				}
+				said = strings.Join(res.Start.Warnings, "\n")
+			}
+			for _, want := range []string{"connected review", "work-gemini", "Monday 00:00 UTC"} {
+				if !strings.Contains(said, want) {
+					t.Errorf("the drain says %q, want %q in it\n%s", said, want, stdout.String())
+				}
 			}
 		})
 	}

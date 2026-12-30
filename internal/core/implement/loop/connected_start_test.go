@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/core/spendlimit"
@@ -44,6 +46,8 @@ type startSetup struct {
 	denied string
 	// noStore leaves the key out of the credential home.
 	noStore bool
+	// bundles is oracle.bundles, "" for unset.
+	bundles string
 }
 
 func (s startSetup) config() string {
@@ -72,6 +76,9 @@ func (s startSetup) config() string {
 	oracleMore := ""
 	if !s.unlisted {
 		oracleMore += `,"bundled_context_providers":["work-gemini"]`
+	}
+	if s.bundles != "" {
+		oracleMore += `,"bundles":` + s.bundles
 	}
 	if s.denied != "" {
 		oracleMore += `,"denylist":["` + s.denied + `"]`
@@ -147,7 +154,10 @@ func TestAStartTheConnectedReviewCannotKeepIsRefused(t *testing.T) {
 		"a model with no price": {startSetup{model: "gemini-3-pro", spending: `{"weekly_limit_usd":0.000001}`},
 			"no current price", "gemini-2.5-pro"},
 		"a model the block does not list": {startSetup{listed: "gemini-2.5-pro"}, "not on work-gemini's list", "models"},
-		"a model on the denylist":         {startSetup{denied: "gemini-2.5-flash"}, "denylist", "oracle.connected_review"},
+		"a model on the denylist":         {startSetup{denied: "gemini-2.5-flash"}, "denylist", "the file the reason names"},
+		"a setting that cannot be read":   {startSetup{role: "ruthless"}, "role names", "code or security"},
+		"a list of parts that cannot be read": {startSetup{bundles: `{"cap_bytes":"many"}`},
+			"oracle.bundles", "oracle.bundles"},
 		"a key the credential home does not hold": {startSetup{noStore: true},
 			"not set on this machine", "abcd ahoy credential work-gemini"},
 	} {
@@ -232,13 +242,79 @@ func TestAStartUnderAPriceOutOfDateIsRefused(t *testing.T) {
 	}
 }
 
+// The person's list of projects names another first commit of this history and
+// not this project's own, so every review would wait.
+func TestAStartUnderAListThatNamesAnotherProjectIsRefused(t *testing.T) {
+	for _, own := range []bool{false, true} {
+		repo := briefRepo(t, agentsMarked)
+		first := (&connectedRun{t: t, repo: repo}).project()
+		other := unrelatedRoot(t, repo)
+		repo.Git("merge", "-q", "-s", "ours", "--allow-unrelated-histories", "--no-edit", other)
+		named := `"` + other + `":{}`
+		if own {
+			named += `,"` + first + `":{}`
+		}
+		_, err := startUnder(t, repo, startSetup{bundles: `{"projects":{` + named + `}}`}, Options{})
+		if own {
+			if err != nil {
+				t.Fatalf("with the project's own entry the run did not start: %v", err)
+			}
+			continue
+		}
+		rf, ok := AsRefusal(err)
+		if !ok || rf.Stage != StageReview || !strings.Contains(rf.Reason, "no entry of its own") || !strings.Contains(rf.Remedy, "oracle.bundles") {
+			t.Fatalf("err = %v, want a refusal over the list", err)
+		}
+		if runs, err := Runs(repo.Root()); err != nil || len(runs) != 0 {
+			t.Errorf("a refused start left %d runs (%v)", len(runs), err)
+		}
+	}
+}
+
+// A newer table of prices has priced on this computer, so an older one prices
+// nothing here and the start says so.
+func TestAStartUnderAPriceTableSupersededHereIsRefused(t *testing.T) {
+	repo := briefRepo(t, agentsMarked)
+	ledger := &spendlimit.Ledger{Roots: (Options{}).roots(repo.Root())}
+	ledger.UseTable(madeUpPrices(t, 0))
+	if _, err := ledger.Rate("gemini-2.5-flash"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := startUnder(t, repo, startSetup{}, Options{})
+	rf, ok := AsRefusal(err)
+	if !ok || rf.Stage != StageReview || !strings.Contains(rf.Reason, "has priced on this machine") || !strings.Contains(rf.Remedy, "update abcd") {
+		t.Fatalf("err = %v, want a refusal over the newer table", err)
+	}
+}
+
+// A key two homes name is not read, and the remedy is not to store it again.
+func TestAStartUnderAKeyInTwoHomesSaysToRemoveOne(t *testing.T) {
+	repo := briefRepo(t, agentsMarked)
+	machineConfig(t, startSetup{}.config())
+	storeConnectedKey(t, testHome(t))
+	index := abcdhome.Path(testHome(t), credential.IndexFileName)
+	if err := os.WriteFile(index, []byte(`{"work-gemini":{"home":"keychain"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := startUnder(t, repo, startSetup{noStore: true}, Options{})
+	rf, ok := AsRefusal(err)
+	if !ok || !strings.Contains(rf.Reason, "two homes") || !strings.Contains(rf.Remedy, "remove") || strings.Contains(rf.Remedy, "ahoy credential") {
+		t.Fatalf("err = %v, want a refusal that says to remove one", err)
+	}
+}
+
 // A weekly figure already used up clears by itself, so the run starts and says
 // which day that is.
 func TestAStartUnderAUsedUpWeeklyFigureWarns(t *testing.T) {
-	said := func(t *testing.T, spent float64) string {
+	// The smallest request of the made-up model costs $0.65536: an answer of
+	// 65536 tokens at $10 a million.
+	said := func(t *testing.T, spent float64, figures ...string) string {
 		t.Helper()
 		repo := briefRepo(t, agentsMarked)
 		setup := startSetup{spending: `{"weekly_limit_usd":5}`}
+		if len(figures) > 0 {
+			setup.spending = figures[0]
+		}
 		machineConfig(t, setup.config())
 		if spent > 0 {
 			ledger := &spendlimit.Ledger{Roots: (Options{}).roots(repo.Root())}
@@ -260,9 +336,31 @@ func TestAStartUnderAUsedUpWeeklyFigureWarns(t *testing.T) {
 			}
 		}
 	})
+	t.Run("partly used, under one request left", func(t *testing.T) {
+		got := said(t, 4.5)
+		for _, want := range []string{"connected review", "work-gemini", "weekly limit", "Monday 00:00 UTC"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("the start says %q, want %q in it", got, want)
+			}
+		}
+	})
+	t.Run("a day's figure partly used", func(t *testing.T) {
+		got := said(t, 0.5, `{"weekly_limit_usd":100,"daily_limit_usd":1}`)
+		if !strings.Contains(got, "daily limit") || !strings.Contains(got, "the day turns") || strings.Contains(got, "weekly limit") {
+			t.Errorf("the start says %q, want the day's figure alone", got)
+		}
+	})
+	t.Run("two figures short", func(t *testing.T) {
+		got := said(t, 4.5, `{"weekly_limit_usd":5,"daily_limit_usd":5}`)
+		if !strings.Contains(got, "the day turns") || !strings.Contains(got, "Monday 00:00 UTC") {
+			t.Errorf("the start says %q, want both days it clears", got)
+		}
+	})
 	t.Run("room left", func(t *testing.T) {
-		if got := said(t, 0); strings.Contains(got, "connected review") {
-			t.Errorf("the start warns with nothing spent: %q", got)
+		for _, spent := range []float64{0, 4} {
+			if got := said(t, spent); strings.Contains(got, "connected review") {
+				t.Errorf("the start warns with $%v spent of $5: %q", spent, got)
+			}
 		}
 	})
 }

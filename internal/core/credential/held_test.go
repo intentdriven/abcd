@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
 )
 
 // Held answers whether a home holds a name without handing its value back, and
@@ -52,4 +54,41 @@ func TestHeldSaysOnlyWhetherAKeyIsThere(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Remedy tells the three causes apart, so a locked keychain or a name in two
+// homes is not answered with "store it".
+func TestRemedyFitsWhyTheKeyIsNotHeld(t *testing.T) {
+	said := func(t *testing.T, home string, want string) {
+		t.Helper()
+		err := Held(home, "work-gemini")
+		if err == nil {
+			t.Fatal("premise: the key is held")
+		}
+		if got := Remedy("work-gemini", err); !strings.Contains(got, want) {
+			t.Errorf("for %v the remedy is %q, want %q in it", err, got, want)
+		}
+	}
+	t.Run("not set", func(t *testing.T) {
+		said(t, t.TempDir(), "abcd ahoy credential work-gemini")
+	})
+	t.Run("a locked keychain", func(t *testing.T) {
+		withFakeKeychain(t, keychainMacOS)
+		home := t.TempDir()
+		if _, err := Set(home, "work-gemini", Choice{Home: HomeKeychain, Value: "value-of-a-test"}); err != nil {
+			t.Fatal(err)
+		}
+		locateKeychain = func() (keychainTool, error) { return keychainTool{kind: keychainMacOS, path: "/usr/bin/false"}, nil }
+		said(t, home, "unlock the keychain")
+	})
+	t.Run("two homes", func(t *testing.T) {
+		home := t.TempDir()
+		if _, err := SetMachine(home, "work-gemini", "value-of-a-test"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(abcdhome.Path(home, IndexFileName), []byte(`{"work-gemini":{"home":"keychain"}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		said(t, home, "one of the two homes")
+	})
 }
