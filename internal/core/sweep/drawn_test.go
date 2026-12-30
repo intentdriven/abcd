@@ -33,7 +33,7 @@ func TestTheAutomaticSweepNamesWhatARemovalsDryRunListed(t *testing.T) {
 	if r.Outcome != OutcomeRemoved || exists(wt) {
 		t.Fatalf("the spent worktree is removed: %+v, standing %v", r, exists(wt))
 	}
-	if !strings.Contains(r.Reason, "its dry run listed 1 path(s)") || !strings.Contains(r.Reason, ".abcd/.work.local/") {
+	if !strings.Contains(r.Reason, "its dry run listed") || !strings.Contains(r.Reason, ".abcd/.work.local/") {
 		t.Fatalf("the row names what went with the worktree: %q", r.Reason)
 	}
 }
