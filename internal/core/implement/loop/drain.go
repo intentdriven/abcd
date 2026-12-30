@@ -3221,8 +3221,9 @@ func syncRouted(res *DrainResult, st DrainState) {
 	}
 }
 
-// drainStartRefusal is what would refuse, over the person's connected review,
-// the start of a lane a drain's move opens with lane, whatever its issue: the
+// drainStartRefusal is what would refuse, over the person's connected review
+// or their lists for codex, the start of a lane a drain's move opens with lane,
+// whatever its issue: the
 // move asks it before it reserves anything or asks a judgement, and Start asks
 // it again. Nil where the review set cannot be resolved, which the start
 // refuses with its own reason.
@@ -3231,7 +3232,10 @@ func drainStartRefusal(repoRoot string, lane Options) error {
 	if err != nil {
 		return nil
 	}
-	return connectedStartRefusal(repoRoot, lane, review, false)
+	if err := connectedStartRefusal(repoRoot, lane, review, false); err != nil {
+		return err
+	}
+	return codexStartRefusal(repoRoot, lane, review)
 }
 
 // reviewStopped is a review-stage refusal of a start as a drain's move stops on it.

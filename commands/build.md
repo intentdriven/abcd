@@ -1070,9 +1070,15 @@ A code or security reviewer role the person routes to Codex
 (`roles.<role>.runner` set to `codex` in their own `~/.abcd.noindex/config.json`)
 takes one place of a round the same way: `implement step` marks the place and
 then starts Codex on it itself, once, after the step's move. Codex is sent the
-lane's self-contained review request and not the repository, and only where
-their `oracle.bundled_context_providers` lists `codex`, within their
-`oracle.bundles` list and size cap. `/abcd:land` says what else it needs. The
+lane's self-contained review request and not the repository, within their
+`oracle.bundles` list and size cap.
+
+**Two lists in that file both have to admit it**, on each computer and account
+that builds: `oracle.bundled_context_providers` lists `codex`, and
+`runner.codex.repositories` lists every address git would fetch from or push to
+in this repository. A start that routes a review to Codex with either missing is
+refused before anything is written, naming the key and what to add there; tell
+the user, who types it. `/abcd:land` says what else Codex needs. The
 result's `connected` names the place with `codex: true`; the verdict is recorded
 as any reviewer's. A used-up plan allowance, or a sign-in Codex reports as
 failed, leaves the place waiting: every ordinary step starts Codex again, no

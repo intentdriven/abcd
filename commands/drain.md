@@ -1254,7 +1254,8 @@ the reservations can tell them. The summary's `lanes:` line names the lanes
 in work, the limit's layer and the holds; `--json` carries `in_work`
 (`count`, `limit`, `layer`, `origin`) and `held` (`live`, `limit`, `layer`).
 
-What refuses a lane's start over your connected review (`/abcd:implement`) is
+What refuses a lane's start over your connected review (`/abcd:implement`), or
+over your two lists for Codex (`/abcd:build`), is
 the machine's and not the issue's, so a move asks it before it reserves anything
 or asks a judgement: the move stops at the `review` stage with the reason and
 the remedy, nothing reserved and nothing asked. A reservation an earlier move

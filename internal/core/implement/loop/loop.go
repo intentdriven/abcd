@@ -968,6 +968,13 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 	if err := connectedStartRefusal(repoRoot, o, review, chk.autoPlan != nil); err != nil {
 		return StartResult{}, err
 	}
+	// A run whose reviews go to codex is judged on the person's two lists here
+	// too (codex_place.go).
+	if chk.autoPlan == nil {
+		if err := codexStartRefusal(repoRoot, o, review); err != nil {
+			return StartResult{}, err
+		}
+	}
 	if o.Trial && len(chk.steps) > 1 {
 		return StartResult{}, trialSteps(chk)
 	}

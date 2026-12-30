@@ -14,6 +14,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // codex_place.go gives a reviewer's place of a build to Codex
@@ -412,12 +413,13 @@ func (p *placeCall) codexToHost(out *ConnectedResult, role, from string, reason 
 	return out, nil
 }
 
-// codexReviewsAll reports whether every code and security reviewer's place of a
-// run of review goes to codex or the connected model, codex among them.
-func codexReviewsAll(repoRoot string, o Options, review ReviewSet) bool {
-	asked := codexRouted(o.Runners)
-	if asked == nil || o.driverIsSelf || drivenBy(o) || o.Trial {
-		return false
+// codexStarts are the roles codex is asked for in a run starting with o on
+// review, and how many places of the two review roles go to neither codex nor
+// the connected model. asked is nil where such a start asks codex nothing.
+func codexStarts(repoRoot string, o Options, review ReviewSet) (asked []string, others int) {
+	routed := codexRouted(o.Runners)
+	if routed == nil || o.driverIsSelf || drivenBy(o) || o.Trial {
+		return nil, 0
 	}
 	connected, _, err := oracle.LoadConnected(o.roots(repoRoot))
 	if err != nil || connected != nil && !connected.Admitted {
@@ -426,17 +428,69 @@ func codexReviewsAll(repoRoot string, o Options, review ReviewSet) bool {
 	st := State{Review: &review}
 	for _, role := range reviewRoles {
 		places := len(roundReviewers(st, role))
-		if asked(role) != nil {
-			places--
-		}
 		if connected != nil && connectedRole(connected) == role {
 			places--
 		}
-		if places > 0 {
-			return false
+		if places > 0 && routed(role) != nil {
+			asked = append(asked, role)
+			places--
 		}
+		others += places
 	}
-	return true
+	return asked, others
+}
+
+// codexReviewsAll reports whether every code and security reviewer's place of a
+// run of review goes to codex or the connected model, codex among them.
+func codexReviewsAll(repoRoot string, o Options, review ReviewSet) bool {
+	asked, others := codexStarts(repoRoot, o, review)
+	return asked != nil && others == 0
+}
+
+// codexStartRefusal refuses a run that routes a review to codex where one of
+// the person's two lists does not admit it, before anything of the run is
+// written: codex is another company, so oracle.bundled_context_providers has to
+// list it, and runner.codex.repositories the repository. Found at the first
+// review instead, the role would fall back with nobody there to set it right.
+// The same is asked again before each launch.
+func codexStartRefusal(repoRoot string, o Options, review ReviewSet) error {
+	asked, _ := codexStarts(repoRoot, o, review)
+	roots := o.roots(repoRoot)
+	asked = slices.DeleteFunc(asked, func(role string) bool {
+		home, _ := reviewsKeptHome(roots, role, defaultCommit(repoRoot))
+		return home != ""
+	})
+	if len(asked) == 0 {
+		return nil
+	}
+	// A configuration that cannot be read is the step's to answer.
+	api, err := oracle.LoadAPI(roots)
+	if err != nil {
+		return nil
+	}
+	var why, change []string
+	if !slices.Contains(api.BundledContextProviders(), oracle.CodexReviewer) {
+		why = append(why, "oracle.bundled_context_providers does not list codex")
+		change = append(change, `add "`+oracle.CodexReviewer+`" to oracle.bundled_context_providers`)
+	}
+	_, err = landreview.AdmitCodexRepository(repoRoot, runner.NewCodexReviewer(o.Runners).Repositories())
+	if err != nil {
+		var r *landreview.Refusal
+		said := err.Error()
+		if errors.As(err, &r) {
+			said = strings.TrimSuffix(r.Msg, "; nothing was sent")
+		}
+		why = append(why, said)
+		change = append(change, "add each address git would fetch from or push to, to runner.codex.repositories")
+	}
+	if len(why) == 0 {
+		return nil
+	}
+	roles := strings.Join(asked, " and the ")
+	routes := "roles." + strings.Join(asked, ".runner and roles.") + ".runner"
+	return refuse(StageReview, "", "", fsutil.RedactHome(fmt.Sprintf("the %s is routed to codex, and a build asks codex only where both of your lists admit it: %s",
+		roles, strings.Join(why, "; and "))),
+		fmt.Sprintf("%s, in %s, or set %s to %s; nothing was written", strings.Join(change, ", and "), layered.Config.MachineOrigin(), routes, runner.Host))
 }
 
 // codexAllNote says at a run's start what its reviewers do not see.

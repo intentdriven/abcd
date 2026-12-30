@@ -932,10 +932,16 @@ every verb that reads a runner. The probe of a version needs none of them
 - **A build's review** (spc-2612300146386688 step 2). A code or security
   reviewer role routed to `codex` takes one place of a round, and `abcd
   implement step` in a session starts Codex on it after the step's move, sending
-  it the lane's self-contained request. Codex is another company receiving the
-  change, so `oracle.bundled_context_providers` has to list `codex`, and the
-  `oracle.bundles` list and cap for that review's kind bound the request; a
-  provider block named `codex` makes the name ambiguous, and nothing is sent.
+  it the lane's self-contained request.
+- **A build needs both lists.** Codex is another company receiving the change,
+  so `oracle.bundled_context_providers` has to list `codex`, and
+  `runner.codex.repositories` every address git would fetch from or push to in
+  the repository. The person adds both on each computer and account that builds.
+  A start that routes a review to Codex with either missing is refused before
+  anything is written, naming the key and what to add, and so is a drain's move;
+  both are asked again before each launch. The `oracle.bundles` list and cap for
+  the review's kind bound the request; a provider block named `codex` makes the
+  name ambiguous, and nothing is sent.
   It runs on the person's subscription, so nothing is booked in the spending
   ledger. A used-up allowance or a sign-in reported as failed leaves the place
   waiting; every other refusal or failure, a declined review among them, gives

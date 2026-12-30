@@ -18,8 +18,6 @@ import (
 // step 2). Codex is the stand-in program in the repository; no test starts the
 // real one, and every setting stands under the test's own home.
 
-const codexLaneRemote = "https://example.com/someone/project.git"
-
 // codexRun is a run at validate with runner.codex set up under the test's home
 // and the reviewer roles of routed going to codex.
 type codexRun struct {
@@ -28,8 +26,11 @@ type codexRun struct {
 	fake   string
 	routed []string
 	start  StartResult
-	// listed is oracle.bundled_context_providers.
-	listed []string
+	// listed is oracle.bundled_context_providers, repositories
+	// runner.codex.repositories, and origin the repository's one remote.
+	listed       []string
+	repositories []string
+	origin       string
 }
 
 // configure writes the person's file.
@@ -42,7 +43,7 @@ func (c *codexRun) configure() {
 	cfg, err := json.Marshal(map[string]any{
 		"review": map[string]any{"reviewers": []string{"top"}},
 		"runner": map[string]any{"codex": map[string]any{"profile": "reviewer", "model": "openai/gpt-5.1-codex",
-			"repositories": []string{codexLaneRemote}}},
+			"repositories": c.repositories}},
 		"roles":  roles,
 		"oracle": map[string]any{"bundled_context_providers": c.listed},
 	})
@@ -65,6 +66,26 @@ func (c *codexRun) config() *runner.Config {
 // validate.
 func newCodexRun(t *testing.T, routed ...string) *codexRun {
 	t.Helper()
+	c := codexSetUp(t, routed...)
+	start, err := c.begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.start, c.id = start, start.RunID
+	implemented(t, c.repo, start.RunID, DefaultStages(), "built.txt")
+	return c
+}
+
+// begin starts the run.
+func (c *codexRun) begin() (StartResult, error) {
+	c.t.Helper()
+	return Start(c.repo.Root(), "itd-10", Options{noReserve: true, Runners: c.config()})
+}
+
+// codexSetUp is a repository with a remote and the person's set-up for codex,
+// both lists admitting it, with no run started.
+func codexSetUp(t *testing.T, routed ...string) *codexRun {
+	t.Helper()
 	repo := briefRepo(t, agentsMarked)
 	home := testHome(t)
 	bin, record := codextest.Fake(t)
@@ -82,17 +103,55 @@ func newCodexRun(t *testing.T, routed ...string) *codexRun {
 			t.Fatal(err)
 		}
 	}
+	// A remote on this computer, so nothing a start reads of it leaves it.
+	origin := filepath.Join(t.TempDir(), "origin.git")
+	repo.Git("clone", "--quiet", "--bare", ".", origin)
+	repo.Git("remote", "add", "origin", origin)
 	c := &codexRun{connectedRun: &connectedRun{t: t, repo: repo, home: home}, fake: record, routed: routed,
-		listed: []string{"codex"}}
+		listed: []string{"codex"}, repositories: []string{origin}, origin: origin}
 	c.configure()
-	start, err := Start(repo.Root(), "itd-10", Options{noReserve: true, Runners: c.config()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.start, c.id = start, start.RunID
-	implemented(t, repo, start.RunID, DefaultStages(), "built.txt")
-	repo.Git("remote", "add", "origin", codexLaneRemote)
 	return c
+}
+
+// TestACodexStartNeedsBothOfThePersonsLists: a run whose review goes to codex
+// starts only where the person's two lists admit it, and the refusal names the
+// key that does not and what to add there.
+func TestACodexStartNeedsBothOfThePersonsLists(t *testing.T) {
+	for name, tc := range map[string]struct {
+		cut          func(*codexRun)
+		says, unsaid []string
+	}{
+		"the repository is not listed": {
+			cut:    func(c *codexRun) { c.repositories = []string{} },
+			says:   []string{"runner.codex.repositories", "add each address"},
+			unsaid: []string{`add "codex"`},
+		},
+		"codex is not listed": {
+			cut:    func(c *codexRun) { c.listed = []string{} },
+			says:   []string{`add "codex" to oracle.bundled_context_providers`},
+			unsaid: []string{"add each address"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := codexSetUp(t, RoleSecurity)
+			tc.cut(c)
+			c.configure()
+			_, err := c.begin()
+			r := mustRefusal(t, err)
+			said := r.Reason + " " + r.Remedy
+			for _, want := range tc.says {
+				if !strings.Contains(said, want) {
+					t.Errorf("the refusal lacks %q: %s", want, said)
+				}
+			}
+			for _, not := range tc.unsaid {
+				if strings.Contains(said, not) {
+					t.Errorf("the refusal asks for %q, which is there already: %s", not, said)
+				}
+			}
+			runTierAbsent(t, c.repo.Root())
+		})
+	}
 }
 
 // head is the lane's head.

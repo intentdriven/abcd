@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -115,6 +116,15 @@ func NewCodexReviewer(c *Config) *CodexCLI { return newCodexCLI(c) }
 // Settings are runner.codex's profile and model as they were read, or why
 // nothing can start, naming the unset key and the person's file.
 func (x *CodexCLI) Settings() (profile, model string, err error) { return x.settings(x.config) }
+
+// Repositories are runner.codex.repositories as they were read, the addresses
+// the person admits; none where the key is not set.
+func (x *CodexCLI) Repositories() []string {
+	if set := x.config.runners[Codex].codex; set != nil {
+		return slices.Clone(set.repositories)
+	}
+	return nil
+}
 
 // Review asks Codex for one review: every check of a launch, the admission of
 // the repository, then one start and no other, whatever it answers. An error
