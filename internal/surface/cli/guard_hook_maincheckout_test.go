@@ -51,7 +51,7 @@ func newMainCheckout(t *testing.T) mainCheckoutFixture {
 	git(f.main, "commit", "-q", "-m", "first")
 	write("README.md", "two\n")
 	git(f.main, "commit", "-q", "-am", "second")
-	git(base, "clone", "-q", "--bare", f.main, filepath.Join(base, "origin.git"))
+	gittest.CloneBare(t, f.main, filepath.Join(base, "origin.git"))
 	git(f.main, "remote", "add", "origin", filepath.Join(base, "origin.git"))
 	git(f.main, "fetch", "-q", "origin")
 	git(f.main, "branch", "-q", "--set-upstream-to=origin/main")

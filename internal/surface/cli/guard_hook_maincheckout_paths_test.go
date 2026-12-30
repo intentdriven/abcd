@@ -132,7 +132,7 @@ func TestGuardHookReadsTheLocalTierAsTheCheckout(t *testing.T) {
 	if err := os.MkdirAll(scratch, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	gitFixture(t, scratch, "clone", "-q", "--bare", filepath.Join(filepath.Dir(f.main), "origin.git"), "bare.git")
+	gittest.CloneBare(t, filepath.Join(filepath.Dir(f.main), "origin.git"), filepath.Join(scratch, "bare.git"))
 	for _, c := range []string{
 		"git -C " + f.main + " apply fix.diff",
 		"git commit -am x",
