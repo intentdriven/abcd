@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/codextest"
 	"github.com/intentdriven/abcd/internal/core/landing"
-	"github.com/intentdriven/abcd/internal/core/runner/codextest"
 )
 
 // codex_form_test.go is the section the Codex request carries finished, to be

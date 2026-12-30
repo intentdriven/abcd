@@ -14,9 +14,9 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/codextest"
 	"github.com/intentdriven/abcd/internal/core/guard"
 	"github.com/intentdriven/abcd/internal/core/oracle"
-	"github.com/intentdriven/abcd/internal/core/runner/codextest"
 )
 
 const (
