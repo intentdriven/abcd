@@ -12,8 +12,10 @@ import (
 
 // hostTermExit is how a session on abcd's own terminal ended.
 type hostTermExit struct {
-	Status syscall.WaitStatus
-	Signal os.Signal
+	Status     syscall.WaitStatus
+	Signal     os.Signal
+	Unfinished bool
+	Unanswered bool
 }
 
 // runHostTerm refuses: running the host on a terminal of abcd's own is built

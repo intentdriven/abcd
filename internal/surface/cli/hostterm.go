@@ -12,8 +12,20 @@ package cli
 // either terminal; beside it run a goroutine that hands signals over and one
 // that waits for the child, both joined before runHostTerm returns. Whatever
 // way out is taken, an error and a panic included, a deferred close ends the
-// child's process group, turns off the modes it left on, reads off what the
-// terminal has yet to answer and puts the person's terminal back.
+// child's process group, puts back the modes it changed, reads off what the
+// terminal has yet to answer and puts the person's terminal back. Where the
+// window did not take all of that, or the answers did not all come, the caller
+// is told, to say so once the terminal is its own again.
+//
+// The window. abcd writes to it through a handle of its own that never waits,
+// so a window that stops reading holds up no signal and no bound, and the
+// descriptor abcd shares with the shell is left as it was. Where the window
+// cannot be opened again, the shared descriptor is written to in pieces small
+// enough that one does not wait.
+//
+// Signalling. The child and its group are signalled by number only until the
+// child is collected, and it is collected only after the last signal its group
+// is owed, so the number is still its own.
 //
 // The answers. Every terminal answers the primary device attributes request,
 // after all it was asked before. The relay ends with one, and counts those the
@@ -39,6 +51,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -64,15 +77,21 @@ var (
 	// hostTermTick is called with each piece the window has taken. A test
 	// panics from it.
 	hostTermTick = func(written []byte) {}
+	// hostTermKill sends every signal abcd sends the child. A test watches it.
+	hostTermKill = syscall.Kill
+	// hostOwnWindow opens the window a second time, for abcd's own writes. A
+	// test makes it fail.
+	hostOwnWindow = openHostWindow
 )
 
 const (
 	// hostTermHeld is how many bytes are held for a side that is not taking
 	// them before the other side stops being read.
 	hostTermHeld = 64 << 10
-	// hostTermChunk is the most written to the window at once, small enough
-	// that a write the window has room for does not block.
-	hostTermChunk = 1024
+	// hostTermChunk is the most written to the window at once: less than the
+	// room a terminal that reports itself writable has, so that a write to the
+	// shared descriptor, where abcd has no handle of its own, does not wait.
+	hostTermChunk = 512
 	// hostTermDrain bounds how long an ended child's terminal is still read,
 	// which a program that outlived it could write to for ever, and
 	// hostTermIdle is the silence that ends the reading sooner. What has been
@@ -98,11 +117,18 @@ type hostTermExit struct {
 	// Signal is the signal from outside that ended the session, or nil: a
 	// termination, a quit, or a hang-up, which a closed window is too.
 	Signal os.Signal
+	// Unfinished is set where the window did not take all it was owed, what
+	// turns off the modes the child left on among it.
+	Unfinished bool
+	// Unanswered is set where the terminal was handed back with answers still
+	// to come.
+	Unanswered bool
 }
 
 type hostRelay struct {
 	person, window *os.File
 	in, out        int // their descriptors
+	own            int // abcd's own handle on the window, or -1
 	orig           *xterm.State
 	master         int
 	slave          *os.File
@@ -115,7 +141,11 @@ type hostRelay struct {
 	replies int    // answers to device attributes requests read so far
 	heard   []byte // the end of what was read, where one may be half in
 
-	pid        int
+	pid int
+	// mu is held over each signal to the child's group, and over the child's
+	// collection, after which its number is no longer signalled.
+	mu         sync.Mutex
+	collected  bool
 	exited     bool
 	exit       hostTermExit
 	killAt     time.Time
@@ -142,7 +172,7 @@ func runHostTerm(cmd *exec.Cmd, person, window *os.File) (exit hostTermExit, err
 	}
 	r := &hostRelay{
 		person: person, window: window,
-		master: -1, wake: [2]int{-1, -1},
+		own: -1, master: -1, wake: [2]int{-1, -1},
 		filter: newHostTermFilter(hostTermEightBit(os.Getenv)),
 	}
 	if r.in, err = hostFd(person); err != nil {
@@ -151,6 +181,10 @@ func runHostTerm(cmd *exec.Cmd, person, window *os.File) (exit hostTermExit, err
 	if r.out, err = hostFd(window); err != nil {
 		return hostTermExit{}, err
 	}
+	if fd, ok := hostOwnWindow(r.out); ok {
+		r.own, r.out = fd, fd
+	}
+	r.filter.modes.folder = hostTermFolder()
 	// What close collects is returned too.
 	defer func() {
 		r.close()
@@ -242,25 +276,66 @@ func (r *hostRelay) start(cmd *exec.Cmd) error {
 	return nil
 }
 
-// await waits for the child, continuing it when it stops itself.
+// await waits for the child, continuing it when it stops itself. Once it has
+// ended, what is left of its group goes with it, and only then is it collected.
 func (r *hostRelay) await(pid int) {
 	defer r.wg.Done()
-	var ws syscall.WaitStatus
+	uncollected := false
 	for {
-		_, err := syscall.Wait4(pid, &ws, syscall.WUNTRACED, nil)
+		stopped, err := hostWaitUncollected(pid)
 		if err == syscall.EINTR {
 			continue
 		}
-		// 0x7f marks a stop on both systems; WaitStatus.Stopped answers
-		// false for SIGSTOP on macOS.
-		if err == nil && ws&0x7f == 0x7f {
-			_ = syscall.Kill(-pid, syscall.SIGCONT)
+		if err == nil && stopped {
+			r.signalGroup(syscall.SIGCONT)
 			continue
 		}
+		uncollected = err == nil
 		break
 	}
+	// Where the wait failed there is no telling that the child is uncollected,
+	// so nothing is signalled, and the child is waited for without the lock.
+	if uncollected {
+		r.mu.Lock()
+		_ = hostTermKill(-pid, syscall.SIGKILL)
+	}
+	var ws syscall.WaitStatus
+	for {
+		if _, err := syscall.Wait4(pid, &ws, 0, nil); err != syscall.EINTR {
+			break
+		}
+	}
+	if !uncollected {
+		r.mu.Lock()
+	}
+	r.collected = true
+	r.mu.Unlock()
 	r.ended <- ws
 	r.nudge()
+}
+
+// signalGroup sends s to the child's group while the child is uncollected.
+func (r *hostRelay) signalGroup(s syscall.Signal) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.collected {
+		_ = hostTermKill(-r.pid, s)
+	}
+}
+
+// hostWaitUncollected waits until the child pid has stopped or ended, and
+// reports which, leaving an ended one to be collected: waitid(2) with WNOWAIT,
+// on the request numbers of hostWaitOptions.
+func hostWaitUncollected(pid int) (stopped bool, err error) {
+	// A siginfo_t is at most 128 bytes, and its third word is the code, on
+	// both systems.
+	var info [32]int32
+	const byPid, codeStopped = 1, 5
+	_, _, errno := syscall.Syscall6(syscall.SYS_WAITID, byPid, uintptr(pid), uintptr(unsafe.Pointer(&info[0])), hostWaitOptions, 0, 0)
+	if errno != 0 {
+		return false, errno
+	}
+	return info[2] == codeStopped, nil
 }
 
 func (r *hostRelay) nudge() { _, _ = syscall.Write(r.wake[1], []byte{0}) }
@@ -282,7 +357,7 @@ func (r *hostRelay) relay() error {
 		}
 		if !r.killAt.IsZero() && now.After(r.killAt) {
 			r.killAt = time.Time{}
-			_ = syscall.Kill(-r.pid, syscall.SIGKILL)
+			r.signalGroup(syscall.SIGKILL)
 			// A killed child ends only once its output is read, so it is read
 			// on whatever the window takes. What is already held still goes
 			// to the window, which is handed back as after any other end.
@@ -324,8 +399,6 @@ func (r *hostRelay) relay() error {
 				r.signalled(s)
 			case ws := <-r.ended:
 				r.exited, r.exit.Status, r.killAt = true, ws, time.Time{}
-				// What is left of its group goes with it.
-				_ = syscall.Kill(-r.pid, syscall.SIGKILL)
 				r.drainBy, r.lastOutput = time.Now().Add(hostTermDrain), time.Now()
 			default:
 				pending = false
@@ -375,7 +448,9 @@ func (r *hostRelay) relay() error {
 				written := r.toWindow[:n]
 				r.toWindow = r.toWindow[n:]
 				hostTermTick(written)
-			case !hostAgain(err):
+			case hostAgain(err):
+				time.Sleep(time.Millisecond) // reported ready, taking nothing
+			default:
 				r.windowGone, r.toWindow = true, nil
 				r.terminate(syscall.SIGHUP)
 			}
@@ -391,9 +466,7 @@ func (r *hostRelay) signalled(s os.Signal) {
 		_, _ = xterm.MakeRaw(r.in)
 		r.resize()
 	case syscall.SIGINT:
-		if !r.exited {
-			_ = syscall.Kill(-r.pid, syscall.SIGINT)
-		}
+		r.signalGroup(syscall.SIGINT)
 	default:
 		r.terminate(s.(syscall.Signal))
 	}
@@ -408,7 +481,7 @@ func (r *hostRelay) terminate(s syscall.Signal) {
 	if r.killAt.IsZero() && !r.discard {
 		r.killAt = time.Now().Add(hostTermGrace)
 	}
-	_ = syscall.Kill(-r.pid, s)
+	r.signalGroup(s)
 }
 
 // ending records s for the caller, where it is a signal that ends the session,
@@ -447,7 +520,7 @@ func (r *hostRelay) resize() {
 // the person's terminal is back.
 func (r *hostRelay) close() {
 	if r.pid > 0 && !r.exited {
-		_ = syscall.Kill(-r.pid, syscall.SIGKILL)
+		r.signalGroup(syscall.SIGKILL)
 	}
 	// Closing both ends takes the terminal from whatever still holds it, and
 	// lets a child ending with unread output end.
@@ -477,22 +550,25 @@ func (r *hostRelay) close() {
 		}
 	}
 	r.wg.Wait()
-	for _, fd := range r.wake {
+	for _, fd := range []int{r.wake[0], r.wake[1], r.own} {
 		if fd >= 0 {
 			_ = syscall.Close(fd)
 		}
 	}
 }
 
-// handBack turns off what the child left on and reads off what the terminal
+// handBack puts back what the child changed and reads off what the terminal
 // has yet to answer, while it is still raw, so no answer is echoed or left for
-// the shell to read.
+// the shell to read. What did not happen is noted for the caller.
 func (r *hostRelay) handBack() {
 	if r.windowGone {
+		r.exit.Unfinished = true
 		return
 	}
 	// What is still held goes first: its modes were noted as it was read.
-	r.put(append(append(r.toWindow, r.filter.reset()...), "\x1b[c"...))
+	if !r.put(append(append(r.toWindow, r.filter.reset()...), "\x1b[c"...)) {
+		r.exit.Unfinished = true
+	}
 	if r.inGone {
 		return
 	}
@@ -526,23 +602,25 @@ func (r *hostRelay) handBack() {
 		}
 	}
 	if !answered {
+		r.exit.Unanswered = true
 		r.put([]byte(hostTermLate))
 	}
 	_ = term.DiscardInput(r.person)
 }
 
-// put writes msg to the window, giving up on one that takes nothing.
-func (r *hostRelay) put(msg []byte) {
+// put writes msg to the window, giving up on one that takes nothing, and
+// reports whether the window took all of it.
+func (r *hostRelay) put(msg []byte) bool {
 	last := time.Now()
 	most := last.Add(hostTermAnswerMost)
 	for len(msg) > 0 {
 		wait := min(time.Until(last.Add(hostTermAnswer)), time.Until(most))
 		if wait <= 0 {
-			return
+			return false
 		}
 		_, writable, err := hostSelect(nil, []int{r.out}, wait)
 		if err != nil {
-			return
+			return false
 		}
 		if !writable(r.out) {
 			continue
@@ -551,9 +629,51 @@ func (r *hostRelay) put(msg []byte) {
 		if n > 0 {
 			msg, last = msg[n:], time.Now()
 		} else if !hostAgain(err) {
-			return
+			return false
+		} else {
+			time.Sleep(time.Millisecond) // reported ready, taking nothing
 		}
 	}
+	return true
+}
+
+// openHostWindow opens the terminal behind the descriptor fd a second time, to
+// be written without waiting. Whether a descriptor waits is a property of the
+// open terminal, which the shell shares, so abcd needs an open of its own.
+func openHostWindow(fd int) (int, bool) {
+	var was, is syscall.Stat_t
+	if syscall.Fstat(fd, &was) != nil || was.Mode&syscall.S_IFMT != syscall.S_IFCHR {
+		return -1, false
+	}
+	path, err := hostTtyPath(fd)
+	if err != nil {
+		return -1, false
+	}
+	own, err := syscall.Open(path, syscall.O_WRONLY|syscall.O_NOCTTY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return -1, false
+	}
+	// The name may since have gone to another terminal.
+	if syscall.Fstat(own, &is) != nil || is.Rdev != was.Rdev {
+		_ = syscall.Close(own)
+		return -1, false
+	}
+	return own, true
+}
+
+// hostTermFolder is the address of the folder abcd stands in, which is the
+// shell's, to name to the window again after a child has named another. It is
+// empty where the folder cannot be told.
+func hostTermFolder() string {
+	dir, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	host, err := os.Hostname()
+	if err != nil {
+		return ""
+	}
+	return (&url.URL{Scheme: "file", Host: host, Path: dir}).String()
 }
 
 // hostAgain reports whether a read or write came to nothing for now only.

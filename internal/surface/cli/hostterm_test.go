@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -25,9 +26,11 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/intentdriven/abcd/internal/term/ptytest"
 	xterm "golang.org/x/term"
@@ -94,6 +97,9 @@ type hostReport struct {
 	Goroutines int    // left behind by the run
 	Child      int
 	ChildGone  bool
+	Late       int // signals sent to the child's group after its number was collected
+	Unfinished bool
+	Unanswered bool
 }
 
 // hostDriver stands where abcd stands: it runs the stand-in through
@@ -111,6 +117,19 @@ func hostDriver() int {
 		hostTermGrace = 600 * time.Millisecond
 	case "mute":
 		hostTermAnswer = 300 * time.Millisecond
+	case "stuck-shared":
+		hostOwnWindow = func(fd int) (int, bool) { return fd, false }
+		fallthrough
+	case "stuck":
+		hostTermGrace, hostTermAnswer = 3*time.Second, 300*time.Millisecond
+	}
+	// A child not yet collected still answers to its number.
+	var late atomic.Int32
+	hostTermKill = func(pid int, s syscall.Signal) error {
+		if errors.Is(syscall.Kill(-pid, 0), syscall.ESRCH) {
+			late.Add(1)
+		}
+		return syscall.Kill(pid, s)
 	}
 
 	var r hostReport
@@ -151,6 +170,7 @@ func hostDriver() int {
 	}()
 
 	after, _ := ptytest.Attrs(os.Stdin)
+	r.Late, r.Unfinished, r.Unanswered = int(late.Load()), exit.Unfinished, exit.Unanswered
 	r.AttrsSame = ptytest.Same(before, after)
 	r.Leftover = hostLeftover(before)
 	if err != nil {
@@ -250,7 +270,7 @@ func hostStandIn() int {
 		fmt.Printf("ready pid=%d\n", os.Getpid())
 		time.Sleep(25 * time.Second)
 
-	case "chatty":
+	case "chatty", "stuck", "stuck-shared":
 		// Turns modes on, will not end, and writes without a pause.
 		signal.Ignore(syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
 		fmt.Printf("\x1b[?1049h\x1b[?1000h\x1b[?2004h\x1b[?25lready pid=%d\n", os.Getpid())
@@ -396,6 +416,8 @@ func hostStandIn() int {
 func hostKin(how, file string) int {
 	signal.Ignore(syscall.SIGHUP, syscall.SIGTTOU, syscall.SIGTTIN)
 	name := hostTtyName()
+	var mine syscall.Stat_t
+	_ = syscall.Fstat(0, &mine)
 	_ = os.WriteFile(file+".ready", nil, 0o600)
 	if how == "stays" {
 		time.Sleep(20 * time.Second)
@@ -412,12 +434,15 @@ func hostKin(how, file string) int {
 	b := make([]byte, 64)
 	n, rerr := syscall.Read(0, b)
 	_, werr = syscall.Write(1, []byte("late\n"))
+	// Nothing is written by the old name, which the system may meanwhile have
+	// given to another terminal.
 	reopen := "opened"
-	if fd, err := syscall.Open(name, syscall.O_RDWR|syscall.O_NOCTTY|syscall.O_NONBLOCK, 0); err != nil {
+	if fd, err := syscall.Open(name, syscall.O_RDONLY|syscall.O_NOCTTY|syscall.O_NONBLOCK, 0); err != nil {
 		reopen = err.Error()
 	} else {
-		if _, err := syscall.Write(fd, []byte("reopened\n")); err != nil {
-			reopen = "opened, write " + err.Error()
+		var now syscall.Stat_t
+		if syscall.Fstat(fd, &now) == nil && (now.Dev != mine.Dev || now.Ino != mine.Ino) {
+			reopen = "another terminal has the name"
 		}
 		_ = syscall.Close(fd)
 	}
@@ -576,6 +601,9 @@ func hostClean(t *testing.T, r hostReport) {
 	}
 	if !r.ChildGone {
 		t.Error("a child was left behind")
+	}
+	if r.Late > 0 {
+		t.Errorf("%d signals went to the child's number after it was collected", r.Late)
 	}
 	if r.Goroutines > 0 {
 		t.Errorf("%d goroutines were left behind", r.Goroutines)
@@ -744,10 +772,13 @@ func startOwnWindow(t *testing.T, mode, arg, file string) *hostWindow {
 	if err := syscall.SetNonblock(master, true); err != nil {
 		t.Fatal(err)
 	}
-	slave, err := os.OpenFile(path, os.O_RDWR|syscall.O_NOCTTY, 0)
+	// Opened so that a write to it waits, as on a shell's descriptor:
+	// os.OpenFile would make it one that never does.
+	fd, err := syscall.Open(path, syscall.O_RDWR|syscall.O_NOCTTY|syscall.O_CLOEXEC, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
+	slave := os.NewFile(uintptr(fd), path)
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -820,7 +851,7 @@ func TestHostTermCarriesAClosedWindow(t *testing.T) {
 		t.Errorf("the child got %q, want the hang-up", got)
 	}
 	rep := h.wait()
-	if rep.Code != 4 || rep.Ended != syscall.SIGHUP.String() || !rep.ChildGone || rep.Goroutines > 0 {
+	if rep.Code != 4 || rep.Ended != syscall.SIGHUP.String() || !rep.ChildGone || rep.Goroutines > 0 || rep.Late > 0 {
 		t.Errorf("after the window closed: %+v", rep)
 	}
 }
@@ -983,13 +1014,21 @@ func TestHostTermCountsTheAnswersTheChildRead(t *testing.T) {
 	h.p.WaitFor(t, 0, "answered", 20*time.Second)
 	h.hostAsked()
 	h.p.Type(t, hostReply)
-	h.clean(h.wait())
+	r := h.wait()
+	h.clean(r)
+	if r.Unanswered || r.Unfinished {
+		t.Errorf("a whole hand-back was reported as unanswered %v, unfinished %v", r.Unanswered, r.Unfinished)
+	}
 	if out := h.p.Settled(t, 100*time.Millisecond); strings.Contains(out, hostNotAnswered) {
 		t.Errorf("all was answered, and the person was told otherwise: %q", tail(out))
 	}
 
 	h = startHost(t, "mute", "", "", false)
-	h.clean(h.wait())
+	r = h.wait()
+	h.clean(r)
+	if !r.Unanswered || r.Unfinished {
+		t.Errorf("questions unanswered were reported to the caller as unanswered %v, unfinished %v", r.Unanswered, r.Unfinished)
+	}
 	if out := h.p.Settled(t, 100*time.Millisecond); !strings.Contains(out, hostNotAnswered) {
 		t.Errorf("handed back with questions unanswered, and the person was not told: %q", tail(out))
 	}
@@ -1058,7 +1097,16 @@ func TestHostTermHandsBackAWindowStillBeingWritten(t *testing.T) {
 // TestHostTermTurnsOffWhatTheChildLeftOn: the modes a child left on are off in
 // the window when abcd returns it, after a normal end.
 func TestHostTermTurnsOffWhatTheChildLeftOn(t *testing.T) {
-	on := "\x1b[?1049h\x1b[>1u\x1b[?1000h\x1b[?1006h\x1b[?2004h\x1b[?25l"
+	on := "\x1b[?1049h\x1b[>1u\x1b[?1000h\x1b[?1006h\x1b[?2004h\x1b[?25l\x1b]7;file://elsewhere/b\x07"
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := "\x1b]7;" + (&url.URL{Scheme: "file", Host: host, Path: dir}).String() + "\x07"
 	h := startHost(t, "emit", base64.StdEncoding.EncodeToString([]byte(on)), "", true)
 	h.clean(h.wait())
 	out := h.p.Settled(t, 100*time.Millisecond)
@@ -1066,7 +1114,7 @@ func TestHostTermTurnsOffWhatTheChildLeftOn(t *testing.T) {
 	if !ok {
 		t.Fatalf("the child's modes did not reach the window: %q", tail(out))
 	}
-	for _, want := range []string{"\x1b[<1u", "\x1b[?1049l", "\x1b[?1000l", "\x1b[?1006l", "\x1b[?2004l", "\x1b[?25h", hostQuery} {
+	for _, want := range []string{"\x1b[<1u", "\x1b[?1049l", "\x1b[?1000l", "\x1b[?1006l", "\x1b[?2004l", "\x1b[?25h", folder, hostQuery} {
 		if !strings.Contains(after, want) {
 			t.Errorf("after the child's end the window lacks %q: %q", want, after)
 		}
@@ -1123,7 +1171,10 @@ func TestHostTermEndsTheGroupAndClosesTheTerminal(t *testing.T) {
 			_ = syscall.Kill(pid, syscall.SIGKILL)
 		}
 	}()
-	if !hostGone(pids["stays"]) {
+	// A number seen to end is left out of the cleanup: it may be another's.
+	if hostGone(pids["stays"]) {
+		delete(pids, "stays")
+	} else {
 		t.Error("a program in the child's group outlived the session")
 	}
 	for _, how := range []string{"setsid", "setpgid"} {
@@ -1136,13 +1187,16 @@ func TestHostTermEndsTheGroupAndClosesTheTerminal(t *testing.T) {
 			t.Errorf("%s: it could still write:\n%s", how, got)
 		}
 		if strings.Contains(got, "reopen=opened\n") {
-			t.Errorf("%s: it could reopen the terminal and write:\n%s", how, got)
+			t.Errorf("%s: it could reopen the terminal:\n%s", how, got)
 		}
 		if strings.Contains(got, "devtty=opened\n") {
 			t.Errorf("%s: /dev/tty still writes somewhere:\n%s", how, got)
 		}
+		if hostGone(pids[how]) {
+			delete(pids, how)
+		}
 	}
-	if after := h.p.Settled(t, 100*time.Millisecond); strings.Contains(after, "late") || strings.Contains(after, "reopened") || strings.Contains(after, "by-devtty") {
+	if after := h.p.Settled(t, 100*time.Millisecond); strings.Contains(after, "late") || strings.Contains(after, "by-devtty") {
 		t.Errorf("an escaped program reached the window: %q", tail(after))
 	}
 }
@@ -1159,7 +1213,12 @@ func TestHostTermKilledOutright(t *testing.T) {
 	h := startHostAs(t, "shell", "orphan", "", file, false)
 	child := h.pid()
 	defer func() { _ = syscall.Kill(child, syscall.SIGKILL) }()
-	m := regexp.MustCompile(`abcd=(\d+)`).FindStringSubmatch(h.p.Output())
+	// The shell's line may come after the child's.
+	job := regexp.MustCompile(`abcd=(\d+)[ \r\n]`)
+	for deadline := time.Now().Add(20 * time.Second); !job.MatchString(h.p.Output()) && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	m := job.FindStringSubmatch(h.p.Output())
 	if m == nil {
 		t.Fatalf("the shell did not name its job: %q", h.p.Output())
 	}
@@ -1232,5 +1291,120 @@ func TestHostTermReturnsTheStatusWithARelayError(t *testing.T) {
 	}
 	if !exit.Status.Signaled() || exit.Status.Signal() != syscall.SIGKILL {
 		t.Errorf("exit %d, signaled %v; want the kill beside the error", exit.Status.ExitStatus(), exit.Status.Signaled())
+	}
+}
+
+// TestHostTermActsWhileTheWindowTakesNothing: a window that stops reading holds
+// up neither a termination nor the end of the grace, and the caller is told
+// that the window was not handed back whole. "stuck-shared" is where the window
+// cannot be opened a second time.
+func TestHostTermActsWhileTheWindowTakesNothing(t *testing.T) {
+	for _, mode := range []string{"stuck", "stuck-shared"} {
+		t.Run(mode, func(t *testing.T) {
+			h := startOwnWindow(t, mode, "", "")
+			ready := regexp.MustCompile(`pid=(\d+)[ \r\n]`)
+			var seen []byte
+			buf := make([]byte, 64)
+			for deadline := time.Now().Add(20 * time.Second); !ready.Match(seen); time.Sleep(time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatalf("the child never said it was ready: %q", seen)
+				}
+				seen = append(seen, h.read(buf)...)
+			}
+			child, _ := strconv.Atoi(string(ready.FindSubmatch(seen)[1]))
+			// The termination comes first, and the window still takes what it is
+			// sent. Then the window fills, all but one byte of it is taken, so
+			// that it reports room for less than it is offered, and nothing is
+			// read after that. The grace ends with the window in that state.
+			if err := h.cmd.Process.Signal(syscall.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+			// Three times over, which leaves the same state whatever was
+			// being written when the first began.
+			for range 3 {
+				time.Sleep(100 * time.Millisecond)
+				var waiting int32
+				if err := hostIoctl(h.master, syscall.TIOCOUTQ, uintptr(unsafe.Pointer(&waiting))); err == nil && waiting > 1 {
+					h.read(make([]byte, waiting-1))
+				}
+			}
+			for deadline := time.Now().Add(20 * time.Second); !errors.Is(syscall.Kill(child, 0), syscall.ESRCH); time.Sleep(10 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("the child was not ended while the window took nothing")
+				}
+			}
+			reported := make(chan hostReport, 1)
+			go func() {
+				var rep hostReport
+				_ = json.NewDecoder(h.report).Decode(&rep)
+				reported <- rep
+			}()
+			var rep hostReport
+			select {
+			case rep = <-reported:
+			case <-time.After(40 * time.Second):
+				t.Fatal("the terminal was not handed back while the window took nothing")
+			}
+			// Only now is the window read again, so the driver can end.
+			for running := true; running; {
+				select {
+				case <-h.done:
+					running = false
+				case <-time.After(time.Millisecond):
+					h.read(buf)
+				}
+			}
+			hostClean(t, rep)
+			if rep.Signal != syscall.SIGKILL.String() || rep.Ended != syscall.SIGTERM.String() {
+				t.Errorf("signal %q, ended by %q; want a kill after SIGTERM", rep.Signal, rep.Ended)
+			}
+			if !rep.Unfinished || !rep.Unanswered {
+				t.Errorf("the caller was told unfinished %v, unanswered %v; want both", rep.Unfinished, rep.Unanswered)
+			}
+		})
+	}
+}
+
+// TestHostTermOpensAHandleOfItsOwnOnTheWindow: what abcd writes to the window
+// goes through a handle that never waits, and the descriptor the shell shares
+// is left as it was.
+func TestHostTermOpensAHandleOfItsOwnOnTheWindow(t *testing.T) {
+	p := ptytest.Open(t, 80, 24)
+	fd, err := hostFd(p.Terminal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	flags := func(fd int) uintptr {
+		got, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_GETFL, 0)
+		if errno != 0 {
+			t.Fatal(errno)
+		}
+		return got
+	}
+	was := flags(fd)
+	own, ok := hostOwnWindow(fd)
+	if !ok || own == fd {
+		t.Fatalf("no handle of its own: %d, %v", own, ok)
+	}
+	defer func() { _ = syscall.Close(own) }()
+	if flags(own)&syscall.O_NONBLOCK == 0 {
+		t.Error("a write through abcd's handle may wait")
+	}
+	if flags(fd) != was {
+		t.Errorf("the shared descriptor's flags went from %#x to %#x", was, flags(fd))
+	}
+	if _, err := syscall.Write(own, []byte("by a handle of its own")); err != nil {
+		t.Fatal(err)
+	}
+	p.WaitFor(t, 0, "by a handle of its own", 20*time.Second)
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	if other, ok := hostOwnWindow(int(w.Fd())); ok {
+		_ = syscall.Close(other)
+		t.Error("a pipe was opened a second time as a window")
 	}
 }

@@ -12,7 +12,7 @@ package cli
 //
 // The window is taken to read UTF-8, where a byte from 0x80 to 0x9f inside a
 // character is part of that character and outside one is an 8-bit control; a
-// locale naming an 8-bit character set makes every such byte a control. No
+// locale naming another character set makes every such byte a control. No
 // 8-bit control passes, and nothing that switches a terminal out of UTF-8. A
 // locale that names no character set (C, POSIX, a bare language) is taken as
 // UTF-8 too: the terminals in use read it, a host draws in it, and reading it

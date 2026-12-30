@@ -31,6 +31,14 @@ func openHostPty() (master int, path string, err error) {
 	return m, "/dev/pts/" + strconv.FormatUint(uint64(n), 10), nil
 }
 
+// hostWaitOptions is waitid(2)'s WEXITED, WSTOPPED and WNOWAIT.
+const hostWaitOptions = 0x4 | 0x2 | 0x01000000
+
+// hostTtyPath is a path whose opening opens the terminal on fd anew.
+func hostTtyPath(fd int) (string, error) {
+	return "/proc/self/fd/" + strconv.Itoa(fd), nil
+}
+
 // sysSelect is select(2) on the read and write sets.
 func sysSelect(n int, r, w *syscall.FdSet, tv *syscall.Timeval) error {
 	_, err := syscall.Select(n, r, w, nil, tv)
