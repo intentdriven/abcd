@@ -196,6 +196,7 @@ var errStop = errors.New("stopped here, as a kill, a full disk or a refused perm
 // a list, and finishes an entry, stopped before each of its steps; then a
 // released abcd writes if it still can, and then a new one.
 func TestAWriteStoppedAtAnyStepLosesAndRevivesNothing(t *testing.T) {
+	withoutGit(t)
 	start := listAt("10", entry("finish-me", "Finish me", checklist.Working), entry("done-before", "Done before", checklist.Done))
 	finish := func(root string) error {
 		_, err := checklist.UpdateKept(root, func(res checklist.Result) (checklist.Checklist, error) {
