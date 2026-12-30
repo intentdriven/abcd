@@ -515,40 +515,39 @@ func TestRealWallNoSharedFolderAndNoTerminal(t *testing.T) {
 		if out, errb, _ := y.sh(y.policy(), "mkdir "+shared+" && echo made; mkdir -p /private"+shared+" && echo made-too; true"); out != "" {
 			t.Errorf("the shared folder was made: %q %q", out, errb)
 		}
-		if err := os.Mkdir(shared, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		// Removed only where this test made it, and only where it is empty again.
+		switch err := os.Mkdir(shared, 0o700); {
+		case err == nil:
+			t.Cleanup(func() { os.Remove(shared) })
+		case !errors.Is(err, fs.ErrExist):
 			t.Fatal(err)
 		}
-		// Only where it is empty again.
-		t.Cleanup(func() { os.Remove(shared) })
 	}
 	// A file that is there, to be written over. Any account can write beside it,
 	// so neither the folder nor the file is taken where it is a link.
-	if at, err := os.Lstat(shared); err != nil || !at.IsDir() {
-		t.Fatalf("%s is no folder: %v", shared, err)
-	}
-	held, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	leftOut, err := takeOwnFile(shared, name, os.Getuid())
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.Remove(name); os.Remove(name + "-2"); os.Remove(name + "-d") })
-	_, err = held.WriteString("held\n")
-	if cerr := held.Close(); err != nil || cerr != nil {
-		t.Fatal(err, cerr)
-	}
-	out, errb, _ := y.sh(y.policy(), strings.Join([]string{
-		"echo x > src", "echo x > " + name + " && echo wrote", "echo x >> " + name + " && echo appended",
-		"echo x > t && mv -f t " + name + " && echo moved", "ln -f src " + name + " && echo linked-over",
-		"ln src " + name + "-2 && echo linked", "mkdir -p /private" + name + "-d && echo made", "true",
-	}, "; "))
-	if out != "" {
-		t.Errorf("in the shared folder: %q %q", out, errb)
-	}
-	if b, err := os.ReadFile(name); err != nil || string(b) != "held\n" {
-		t.Errorf("the file there is %q, %v", b, err)
-	}
-	for _, made := range []string{name + "-2", name + "-d"} {
-		if _, err := os.Lstat(made); err == nil {
-			t.Errorf("%s was made", made)
+	if leftOut != "" {
+		t.Log(leftOut)
+	} else {
+		t.Cleanup(func() { os.Remove(name); os.Remove(name + "-2"); os.Remove(name + "-d") })
+		out, errb, _ := y.sh(y.policy(), strings.Join([]string{
+			"echo x > src", "echo x > " + name + " && echo wrote", "echo x >> " + name + " && echo appended",
+			"echo x > t && mv -f t " + name + " && echo moved", "ln -f src " + name + " && echo linked-over",
+			"ln src " + name + "-2 && echo linked", "mkdir -p /private" + name + "-d && echo made", "true",
+		}, "; "))
+		if out != "" {
+			t.Errorf("in the shared folder: %q %q", out, errb)
+		}
+		if b, err := os.ReadFile(name); err != nil || string(b) != "held\n" {
+			t.Errorf("the file there is %q, %v", b, err)
+		}
+		for _, made := range []string{name + "-2", name + "-d"} {
+			if _, err := os.Lstat(made); err == nil {
+				t.Errorf("%s was made", made)
+			}
 		}
 	}
 	// Under script(1) the launch has a terminal of its own to reach for.
