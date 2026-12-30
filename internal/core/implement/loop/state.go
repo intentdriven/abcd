@@ -445,10 +445,22 @@ const lockFileName = ".lock"
 // refused naming it. Releases that write version 36 refuse a version-37 file as
 // a newer abcd's before any strict decode.
 //
+// Version 38 let such a place be Codex's (itd-2612090324132384): the `codex`
+// mark on a validator's `connected`, and `route_flag`, the --route text that
+// gave Codex the place. Version 37 is its strict subset, read as a run that
+// gave no place to Codex, and written back at version 38; a file of version 37
+// or lower carrying either is not one its version wrote, and is refused naming
+// it. Releases that write version 37 refuse a version-38 file as a newer abcd's
+// before any strict decode.
+//
 // A version raises when the abcd driving the run writes it. A lane's own abcd
 // may be a version ahead of its driver, and what it saves leaves the version
 // where it was (mutateReservation, iss-2611020719494343).
-const SchemaVersion = 37
+const SchemaVersion = 38
+
+// schemaVersionUncodexed is the last version before a reviewer's place could
+// be Codex's: read, never written.
+const schemaVersionUncodexed = 37
 
 // schemaVersionUnconnected is the last version before a reviewer's place could
 // be the connected model's: read, never written.
@@ -1425,16 +1437,34 @@ func (s State) connectedPlaced() string {
 	return ""
 }
 
+// codexPlaced names the first place a state gives Codex, "" when there is none.
+func (s State) codexPlaced() string {
+	for _, l := range s.Lanes {
+		for _, r := range l.Validation {
+			for i, v := range r.Validators {
+				if c := v.Connected; c != nil && (c.Codex || c.RouteFlag != "") {
+					return fmt.Sprintf("`connected.codex` on %s's round %d validator %d", l.ID, r.Round, i+1)
+				}
+			}
+		}
+	}
+	return ""
+}
+
 // connectedPlaceRefusal is the refusal of a return handed in for a place the
-// connected model holds, in any state, or nil: only abcd's connected call
+// connected model or Codex holds, in any state, or nil: only abcd's own call
 // fills it.
 func (s State) connectedPlaceRefusal(repoRoot, receipt string) *Refusal {
 	for _, l := range s.Lanes {
 		for _, r := range l.Validation {
 			for _, v := range r.Validators {
 				if v.connectedModels() && samePath(repoRoot, receipt, v.Return) {
-					return refuse("receipt", "", l.ID, fmt.Sprintf("%s is the connected model's place (round %d's %s, %s): only abcd's connected call fills it, "+
-						"so nothing was taken from the file", v.Return, r.Round, v.Role, v.Connected.Status),
+					whose, call := "the connected model's", "abcd's connected call"
+					if v.Connected.Codex {
+						whose, call = "Codex's", "abcd's own launch of codex"
+					}
+					return refuse("receipt", "", l.ID, fmt.Sprintf("%s is %s place (round %d's %s, %s): only %s fills it, "+
+						"so nothing was taken from the file", v.Return, whose, r.Round, v.Role, v.Connected.Status, call),
 						"run `abcd implement step`, which sends it, or says why it waits or is held")
 				}
 			}
@@ -1936,6 +1966,7 @@ var versionChecks = []versionCheck{
 	{highest: schemaVersionUnadopted, carries: State.adoptedLanding},
 	{highest: schemaVersionUnstuck, carries: State.queueStuck},
 	{highest: schemaVersionUnconnected, carries: State.connectedPlaced},
+	{highest: schemaVersionUncodexed, carries: State.codexPlaced},
 }
 
 // unwritten names the first thing the state carries that a file stating
@@ -2148,15 +2179,15 @@ func readListedStated(root *os.Root, runID string) (State, int, error) {
 		// it, and this read writes nothing.
 		st.keepStrikes()
 		st.SchemaVersion = SchemaVersion
-	case st.SchemaVersion >= schemaVersionUnbundled && st.SchemaVersion <= schemaVersionUnconnected:
+	case st.SchemaVersion >= schemaVersionUnbundled && st.SchemaVersion <= schemaVersionUncodexed:
 		// Read as the current version, a run with no members at version 29, no
 		// digest of a validator's return before version 31, no re-arm or
 		// arming time on a landing before version 32, nothing judged
 		// unmeetable before version 33, no preflight failure noted or fixed
 		// before version 34, no pull request adopted before version 35, no
-		// stuck queue entry marked before version 36, and no place a connected
-		// model's at any of them. The next write carries it, and this read
-		// writes nothing.
+		// stuck queue entry marked before version 36, no place a connected
+		// model's before version 37, and no place Codex's at any of them. The
+		// next write carries it, and this read writes nothing.
 		st.SchemaVersion = SchemaVersion
 	case st.SchemaVersion != SchemaVersion:
 		return State{}, 0, refuse("state", "", "", fmt.Sprintf("%s is schema version %d; this abcd reads versions %d to %d", rel, st.SchemaVersion, schemaVersionUnpaced, SchemaVersion),

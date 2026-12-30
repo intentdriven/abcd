@@ -92,6 +92,12 @@ type ConnectedPlace struct {
 	ReplySHA256 string `json:"reply_sha256,omitempty"`
 	// Kept is where an answer that was no review is kept.
 	Kept string `json:"kept,omitempty"`
+	// Codex marks the place as Codex's (codex_place.go): abcd's own launch of
+	// codex fills it, not a provider call, and Provider is "codex".
+	Codex bool `json:"codex,omitempty"`
+	// RouteFlag is the --route text that gave Codex the place, "" where the
+	// person's settings did.
+	RouteFlag string `json:"route_flag,omitempty"`
 }
 
 // ConnectedResult is what a step says of a connected review.
@@ -103,6 +109,8 @@ type ConnectedResult struct {
 	Status   string `json:"status"`
 	Why      string `json:"why,omitempty"`
 	Verdict  string `json:"verdict,omitempty"`
+	// Codex says the review is Codex's (codex_place.go).
+	Codex bool `json:"codex,omitempty"`
 }
 
 // ConnectedRoute is what a connected review is sent with.
@@ -121,6 +129,9 @@ type ConnectedRoute struct {
 	// more (`implement step --ask-again`), "" for an ordinary step. A drive
 	// sends no connected review, so it names none.
 	Again string
+	// Codex makes the Codex reviewer a Codex place is sent to; nil is the one
+	// on this computer.
+	Codex func(*runner.Config) *runner.CodexCLI
 }
 
 const (
