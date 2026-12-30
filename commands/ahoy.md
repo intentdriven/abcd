@@ -226,6 +226,12 @@ Which half to start with comes from the detection pass above. A
 asked to prepare the repository or adopt the conventions. An `unmanaged-repo`
 starts at Phase 0.
 
+Where the repository has a commit, either half runs in a worktree and lands as
+a change does, since both write files git tracks and abcd refuses an agent's
+change to those in a main checkout. Phase 3 says how, and what differs for a
+public repository, one without a remote and a setup already made in the main
+checkout.
+
 The preparation is an interim bridge: abcd cannot yet manage repositories
 directly, so it reads the abcd record and brings the current repository up to
 its conventions in a way the abcd CLI can later take over without unpicking. It
@@ -334,6 +340,39 @@ target's `.abcd/.work.local/scratch/` (create the directory via
 `.git/info/exclude` if needed) and present it before touching anything.
 
 ### Phase 3 — Adopt
+
+**Where the work is done.** In a repository with a commit, make a worktree
+before anything under `.abcd/` is created, and take every step of this phase in
+the path it prints, the binary's install included:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" ahoy worktree add adopt
+```
+
+Once `.abcd/` stands in the main checkout, abcd refuses an agent's change to a
+tracked file there, so a setup begun there stops halfway. Commit on the
+worktree's branch, land it as any other change, then bring the main checkout up
+to date with `git -C <main checkout> pull --ff-only`, which an agent may run. A
+repository with no commit yet is set up where it is: it has no worktree to work
+in. Three cases need a further step:
+
+- **A repository declared public** (`--visibility public`). Where git tracked
+  nothing under `.abcd/` before, it now ignores the whole of it, so the branch
+  does not carry it. After the pull, run
+  `abcd ahoy install --visibility public` in the main checkout, then copy the
+  worktree's `.abcd/development/`, `.abcd/work/` and `.abcd/positioning.json`
+  into the main checkout's `.abcd/`, before the worktree is removed.
+- **A repository with no remote.** Nothing lands the branch, and abcd refuses
+  an agent the merge of a local branch in the main checkout. Ask the person to
+  run, in their own terminal,
+  `git -C <main checkout> merge --ff-only adopt`.
+- **A setup already made by hand in the main checkout.** Ask the person to deal
+  with it there, in their own terminal. To keep it, they read `git status`, then
+  `git add` the setup's paths and `git commit`. Where the same setup has already
+  landed from a branch, `git pull --ff-only` stops on their copy: they run
+  `git stash push --include-untracked`, which sets aside every uncommitted
+  change of that checkout, pull again, and read
+  `git stash show --include-untracked -p` before they drop the entry.
 
 1. **Three tiers.** Create `.abcd/development/` (subdirectories only where
    there is content), `.abcd/work/` with a repo-specific `CONTEXT.md` (what the
