@@ -6759,12 +6759,14 @@ repositories) in ~/.abcd.noindex/config.json, sign the profile in, and run the p
 reviewed, committed and built into abcd. The configuration chapter of the design record says
 how, under the Codex reviewer's keys. Every address git would fetch from or push to must be <!-- docs-lint: allow -->
 in runner.codex.repositories, so a repository with no remote cannot be reviewed yet. The <!-- docs-lint: allow -->
-request asks for a section headed ### Files read before the verdict, one line for each file
-sent, as in path/as/given.go: what you checked or found there. The section counts where one
-line names a sent file by its exact path and says at least three words of its own. Without it a
-SHIP makes no return and counts for nothing. The line DECLINED <head> makes the answer a
-declined review, which is no return and is not asked again; so does an opening that refuses,
-where no section counts. The return says how many of the files sent the section speaks of.
+request carries the section to fill in: the heading ### Files read and one line for each path
+the change touches, a moved file under its new path and a deleted one saying so. A line
+counts where it says at least three words of its own after its colon. Without one that counts a
+SHIP makes no return and counts for nothing; a well-formed FIX FIRST is a return all the same.
+The line DECLINED <head> makes the answer a declined review, which is no return and is not
+asked again; so does an opening that refuses, where no line counts and no FIX FIRST stands.
+The return says how many of the paths the section speaks of, and abcd land --record-review
+refuses one that speaks of none.
 An interrupt or a termination ends codex and keeps nothing of its answer. <!-- docs-lint: allow -->
 
 The material is the commit messages since the merge base with origin's default branch,

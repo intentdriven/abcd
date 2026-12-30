@@ -55,7 +55,10 @@ type frame struct {
 	instructions func(head, tok string) string
 	// fixed is instructions of this package's own for one run, read as its
 	// fixed text is and not scanned as a caller's are.
-	fixed   func(head, tok string) string
+	fixed func(head, tok string) string
+	// form writes into the material a section for the reviewer to fill in, a
+	// line for each path the change touches.
+	form    bool
 	context []Part
 	limit   int
 	allowed *Allowed

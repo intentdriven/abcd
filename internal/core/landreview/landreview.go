@@ -156,8 +156,10 @@ type Result struct {
 	// instr and clean are the request as screened: the instructions and the
 	// material with its secrets blanked.
 	instr, clean string
-	// names is every path the change touches.
-	names []string
+	// form is the section the request carries to be filled in, as it shows it;
+	// unspoken says an answer's section speaks of none of its paths.
+	form     []formLine
+	unspoken bool
 	// InPart is the touched files sent in part.
 	InPart  []string      `json:"in_part,omitempty"`
 	Verdict string        `json:"verdict"`
@@ -299,7 +301,7 @@ func settle(root, branch, out, from string, res Result, answer string, unfinishe
 		}
 		at := termsafe.Sanitize(fsutil.RedactHome(kept))
 		advice := ": to use it, fix it, take .unusable out of its name and remove its Unusable answer line"
-		if unfinished != nil {
+		if unfinished != nil || res.unspoken {
 			advice = ""
 		}
 		r := refuse(1, "the answer from %s is not a usable return: %s; no return was written; the answer is kept at %s, and is no return%s",
@@ -508,7 +510,9 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 		return res, err
 	}
 	res.instr, res.clean, res.added = instr, clean, len(instr)+len(clean)-plain
-	res.names = mat.names
+	if f.form {
+		res.form = formLines(clean, tok)
+	}
 	return res, nil
 }
 
@@ -813,6 +817,8 @@ func headings(material, tok string, matched map[int]bool) []heading {
 			section = "the commit messages"
 		case strings.HasPrefix(rest, "DIFF"):
 			section = "the diff"
+		case strings.HasPrefix(rest, formMark):
+			section = "the section to fill in"
 		case strings.HasPrefix(rest, "FILE "), strings.HasPrefix(rest, "PART OF FILE "):
 			if name, ok := strings.CutPrefix(rest, "FILE "); ok {
 				section = strings.TrimSuffix(name, " ===")

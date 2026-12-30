@@ -186,6 +186,13 @@ func TestCodexIsSentWhatAProviderIsSent(t *testing.T) {
 	sent := markerToken.ReplaceAllString(string(body), "TOKEN")
 	mu.Unlock()
 	got := markerToken.ReplaceAllString(stdin, "TOKEN")
+	// Codex alone is given a section to fill in; the rest is the provider's.
+	form := "=== TOKEN THE SECTION TO FILL IN ===\n### Files read\nWhat was read in file b.txt:\n" +
+		"What was read in file c/d.txt:\n\n"
+	if strings.Count(got, form) != 1 {
+		t.Errorf("codex's input holds no section to fill in:\n%s", got)
+	}
+	got = strings.Replace(got, form, "", 1)
 	if !strings.HasSuffix(got, "\n"+sent) {
 		t.Fatalf("codex's input does not end in the provider's material:\n%s\n---\n%s", got, sent)
 	}

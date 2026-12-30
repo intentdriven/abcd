@@ -187,7 +187,7 @@ func TestLandReviewHelpNamesThePersonsPartForCodex(t *testing.T) {
 	asJSON := false
 	long := newLandReviewCommand(&asJSON).Long
 	for _, want := range []string{"land review codex", "scripts/probe-codex.sh", "runner.codex", "declined", "not given the\nrepository",
-		"### Files read", "path/as/given.go: what you checked or found there", "DECLINED <head>"} {
+		"### Files read", "one line for each path", "DECLINED <head>"} {
 		if !strings.Contains(long, want) {
 			t.Errorf("land review --help does not say %q", want)
 		}

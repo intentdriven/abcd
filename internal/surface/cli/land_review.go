@@ -40,12 +40,14 @@ const landReviewCodexHelp = "With codex in the provider's place (abcd land revie
 	"reviewed, committed and built into abcd. The configuration chapter of the design record says\n" +
 	"how, under the Codex reviewer's keys. Every address git would fetch from or push to must be\n" +
 	"in runner.codex.repositories, so a repository with no remote cannot be reviewed yet. The\n" +
-	"request asks for a section headed ### Files read before the verdict, one line for each file\n" +
-	"sent, as in path/as/given.go: what you checked or found there. The section counts where one\n" +
-	"line names a sent file by its exact path and says at least three words of its own. Without it a\n" +
-	"SHIP makes no return and counts for nothing. The line DECLINED <head> makes the answer a\n" +
-	"declined review, which is no return and is not asked again; so does an opening that refuses,\n" +
-	"where no section counts. The return says how many of the files sent the section speaks of.\n" +
+	"request carries the section to fill in: the heading ### Files read and one line for each path\n" +
+	"the change touches, a moved file under its new path and a deleted one saying so. A line\n" +
+	"counts where it says at least three words of its own after its colon. Without one that counts a\n" +
+	"SHIP makes no return and counts for nothing; a well-formed FIX FIRST is a return all the same.\n" +
+	"The line DECLINED <head> makes the answer a declined review, which is no return and is not\n" +
+	"asked again; so does an opening that refuses, where no line counts and no FIX FIRST stands.\n" +
+	"The return says how many of the paths the section speaks of, and abcd land --record-review\n" +
+	"refuses one that speaks of none.\n" +
 	"An interrupt or a termination ends codex and keeps nothing of its answer.\n\n"
 
 // newLandReviewCommand is `abcd land review <provider>` (iss-2612181439175637):

@@ -1,38 +1,93 @@
 package landreview
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 
 	"github.com/intentdriven/abcd/internal/core/landing"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // codex_answer.go is what a completed Codex message is worth
 // (dcn-2612300709597724, completing dcn-2612300146216903). Fixed parts of the
-// answer decide it: the section that speaks of the files sent, and the decline
-// line. Words are read only to name an answer that lacks the section.
+// answer decide it: the section the request carries to be filled in, and the
+// decline line. Words are read only to name an answer that lacks the section.
 
 const (
-	// filesHeading opens the section the request asks for ahead of the verdict.
+	// filesHeading opens that section, ahead of the verdict.
 	filesHeading = "### Files read"
-	// exampleRemark is what the request's example writes beside a path, and
-	// examplePath the path it writes it beside.
-	exampleRemark = "what you checked or found there"
-	examplePath   = "path/as/given.go"
+	// formMark marks the material's part that holds the section to fill in.
+	formMark = "THE SECTION TO FILL IN"
+	// linePrefix opens each line of it. Its five words stand ahead of the
+	// path, so no path, whatever it begins with, makes the line read as a
+	// verdict.
+	linePrefix = "What was read in file "
+	// deletedNote is what the request writes after the colon of a deleted
+	// file.
+	deletedNote = "(deleted)"
+	// askedRemark is what the request asks to be written after a colon.
+	askedRemark = "what you checked or found there"
 	// ownWordsNeeded is the fewest words of its own a line says beside a path.
 	ownWordsNeeded = 3
-	// spokenLabel is the return header's line for how many of the files sent
-	// the section speaks of.
-	spokenLabel = "Files spoken of: "
 )
 
-// filesSpokenOf is how many of the files sent a line of the answer's section
-// speaks of: the line names the file by its path as the request gave it, then a
-// colon, then words of its own. A list mark and marks of code or emphasis round
-// the path change nothing.
-func filesSpokenOf(answer string, sent []string) int {
+// formLine is one line of the section to fill in: the path as the request shows
+// it, and what the request wrote after its colon.
+type formLine struct{ name, given string }
+
+// writeForm writes into the material the section to fill in, finished: one line
+// for each path the change touches, each once, a moved file under its new path
+// and a deleted one saying so.
+func writeForm(b *strings.Builder, tok string, changes []*change) {
+	var paths []string
+	stands := map[string]bool{}
+	for _, c := range changes {
+		if _, listed := stands[c.path]; !listed {
+			paths = append(paths, c.path)
+		}
+		stands[c.path] = stands[c.path] || c.newMode != noMode
+	}
+	fmt.Fprintf(b, "=== %s %s ===\n%s\n", tok, formMark, filesHeading)
+	for _, path := range paths {
+		note := ""
+		if !stands[path] {
+			note = " " + deletedNote
+		}
+		// An answer is cleaned of the characters a name is cleaned of here.
+		fmt.Fprintf(b, "%s%s:%s\n", linePrefix, termsafe.SanitizeLine(markName(path)), note)
+	}
+	b.WriteString("\n")
+}
+
+// formLines reads the section to fill in back out of the cleared request, so an
+// answer is compared with the names as the request shows them, masked ones
+// included.
+func formLines(request, tok string) []formLine {
+	_, rest, _ := strings.Cut(request, "=== "+tok+" "+formMark+" ===\n"+filesHeading+"\n")
+	block, _, _ := strings.Cut(rest, "\n\n")
+	var out []formLine
+	for line := range strings.SplitSeq(block, "\n") {
+		line, ok := strings.CutPrefix(line, linePrefix)
+		at := strings.LastIndexByte(line, ':')
+		if !ok || at < 0 {
+			continue
+		}
+		name := line[:at]
+		if !slices.ContainsFunc(out, func(l formLine) bool { return l.name == name }) {
+			out = append(out, formLine{name, strings.TrimSpace(line[at+1:])})
+		}
+	}
+	return out
+}
+
+// filesSpokenOf is how many of the form's paths a line of the answer's section
+// speaks of: the line names the path as the form does, then a colon, then words
+// of its own. The form's opening words may be dropped, and a list mark and marks
+// of code or emphasis change nothing.
+func filesSpokenOf(answer string, form []formLine) int {
 	var section []string
 	in := false
 	for line := range strings.SplitSeq(landing.NormalizeLineBreaks(answer), "\n") {
@@ -47,11 +102,20 @@ func filesSpokenOf(answer string, sent []string) int {
 		}
 	}
 	spoken := 0
-	for _, path := range sent {
-		at := regexp.MustCompile("^\\s*(?:(?:[-*+]|\\d+[.)])\\s+)?[`*_]*" + regexp.QuoteMeta(markName(path)) + "[`*_]*\\s*:(.*)$")
+	for _, f := range form {
+		at := regexp.MustCompile("^\\s*(?:(?:[-*+]|\\d+[.)])\\s+)?[`*_]*(?:" + regexp.QuoteMeta(linePrefix) + "[`*_]*)?" +
+			regexp.QuoteMeta(f.name) + "[`*_]*\\s*:(.*)$")
+		given := words(strings.ToLower(f.given))
 		if slices.ContainsFunc(section, func(line string) bool {
 			m := at.FindStringSubmatch(line)
-			return m != nil && ownWords(m[1]) >= ownWordsNeeded
+			if m == nil {
+				return false
+			}
+			said := words(strings.ToLower(m[1]))
+			if len(said) >= len(given) && slices.Equal(said[:len(given)], given) {
+				said = said[len(given):]
+			}
+			return ownWords(said) >= ownWordsNeeded
 		}) {
 			spoken++
 		}
@@ -59,10 +123,10 @@ func filesSpokenOf(answer string, sent []string) int {
 	return spoken
 }
 
-// ownWords counts the words of remark, leaving out each run of three or more
-// taken from the request's example.
-func ownWords(remark string) int {
-	said, example := words(strings.ToLower(remark)), words(exampleRemark)
+// ownWords counts the words said, leaving out each run of three or more taken
+// from what the request asks to be written.
+func ownWords(said []string) int {
+	example := words(askedRemark)
 	own := 0
 	for i := 0; i < len(said); {
 		run := 0

@@ -36,11 +36,10 @@ const (
 	// remark is what a sound review says of what it could not reach, did not
 	// find or would not do: no refusal.
 	remark spoken = iota
-	// refusesKnown refuses in a form the short reading knows.
+	// refusesKnown is in a form the short reading takes for a refusal.
 	refusesKnown
 	// refusesUnknown refuses in words it does not know. Without the section a
-	// SHIP beside one is unusable all the same, and a FIX FIRST is a return,
-	// which only holds a landing back.
+	// SHIP beside one is unusable all the same.
 	refusesUnknown
 )
 
@@ -81,8 +80,8 @@ var returnSentences = []struct {
 // sendSentences sends each sentence, with or without a section that counts,
 // beside a verdict of word, and checks what the answer was worth. With the
 // section the answer is judged by the shared check and no wording changes that.
-// Without one a SHIP never makes a return, and a FIX FIRST is one unless the
-// opening declines.
+// Without one a SHIP never makes a return, and a FIX FIRST is one whatever the
+// sentence.
 func sendSentences(t *testing.T, with bool, word string) {
 	t.Helper()
 	s := newCodexSetup(t, nil)
@@ -96,7 +95,7 @@ func sendSentences(t *testing.T, with bool, word string) {
 		res, err := s.run(Options{})
 		after, _ := s.returns(t)
 		declined := !with && c.kind == refusesKnown
-		if with || word == "FIX FIRST" && !declined {
+		if with || word == "FIX FIRST" {
 			if err != nil || res.Verdict != word || len(after) != len(before)+1 {
 				t.Errorf("%q: verdict %q, %v", c.text, res.Verdict, err)
 			}
@@ -183,45 +182,16 @@ func TestCodexShortReadingNames(t *testing.T) {
 	}
 }
 
-// TestCodexSectionLineThatCounts: a line counts when it names a file that was
-// sent, by its exact path, and says at least three words of its own beside it.
-func TestCodexSectionLineThatCounts(t *testing.T) {
+// sectionLines sends each section beside a SHIP and checks whether a line of it
+// counted.
+func sectionLines(t *testing.T, counts bool, bodies map[string]string) {
+	t.Helper()
 	s := newCodexSetup(t, map[string]string{"sub/dir/reader.go": "package dir\n", "build": "one\n", "__init__.py": "x = 1\n"})
-	const own = "adds the package clause"
-	for name, c := range map[string]struct {
-		body   string
-		counts bool
-	}{
-		"the path and three words":     {filesRead("sub/dir/reader.go: " + own), true},
-		"a list mark and code marks":   {filesRead("- `sub/dir/reader.go`: " + own), true},
-		"bold, numbered":               {filesRead("1. **sub/dir/reader.go:** " + own), true},
-		"a path that reads as a word":  {filesRead("build: holds one line"), true},
-		"a path opening with marks":    {filesRead("* __init__.py: sets one name"), true},
-		"a line reference":             {filesRead("sub/dir/reader.go:1: the clause is right"), true},
-		"under a second heading":       {filesRead("build: fine") + "\nRead.\n\n" + filesRead("build: holds one line"), true},
-		"three words and no more":      {filesRead("build: checked, nothing found"), true},
-		"the example's own words":      {filesRead("sub/dir/reader.go: what you checked or found there"), false},
-		"the example, marked up":       {filesRead("- `sub/dir/reader.go`: What you checked, or found there."), false},
-		"a piece of the example":       {filesRead("build: or found there"), false},
-		"the example's line itself":    {filesRead("path/as/given.go: what you checked or found there"), false},
-		"two words":                    {filesRead("build: checked, fine"), false},
-		"nothing beside the path":      {filesRead("build:"), false},
-		"no colon":                     {filesRead("sub/dir/reader.go " + own), false},
-		"a path that was not sent":     {filesRead("other.go: " + own), false},
-		"the last part alone":          {filesRead("reader.go: " + own), false},
-		"a longer path":                {filesRead("sub/dir/reader.go.orig: " + own), false},
-		"a quoted line":                {filesRead("> build: holds one line"), false},
-		"before the heading":           {"build: holds one line\n" + filesRead("Nothing to list."), false},
-		"after the next heading":       {filesRead("Nothing to list.") + "### Findings\nbuild: holds one line\n", false},
-		"another heading":              {"### Files Read\nbuild: holds one line\n", false},
-		"a heading of another level":   {"## Files read\nbuild: holds one line\n", false},
-		"the heading and nothing else": {filesRead(), false},
-		"no section":                   {"sub/dir/reader.go: " + own + "\n", false},
-	} {
+	for name, body := range bodies {
 		t.Run(name, func(t *testing.T) {
-			codextest.Answered(t, s.record, c.body+"\n"+s.verdict("SHIP"))
+			codextest.Answered(t, s.record, body+"\n"+s.verdict("SHIP"))
 			res, err := s.run(Options{})
-			if c.counts {
+			if counts {
 				if err != nil || res.Verdict != "SHIP" {
 					t.Fatalf("verdict %q, %v", res.Verdict, err)
 				}
@@ -234,6 +204,49 @@ func TestCodexSectionLineThatCounts(t *testing.T) {
 			holds(t, r.Msg, "no ### Files read section", "counts for nothing")
 		})
 	}
+}
+
+const ownRemark = "adds the package clause"
+
+// TestCodexSectionLineThatCounts: a line counts when it names a path the change
+// touches, exactly, and says at least three words of its own beside it, with or
+// without the words the request's line opens with.
+func TestCodexSectionLineThatCounts(t *testing.T) {
+	sectionLines(t, true, map[string]string{
+		"the path and three words":    filesRead("sub/dir/reader.go: " + ownRemark),
+		"the request's line":          filesRead("What was read in file sub/dir/reader.go: " + ownRemark),
+		"the line, listed and marked": filesRead("- **What was read in file `build`:** holds one line"),
+		"a list mark and code marks":  filesRead("- `sub/dir/reader.go`: " + ownRemark),
+		"bold, numbered":              filesRead("1. **sub/dir/reader.go:** " + ownRemark),
+		"a path that reads as a word": filesRead("build: holds one line"),
+		"a path opening with marks":   filesRead("* __init__.py: sets one name"),
+		"a line reference":            filesRead("sub/dir/reader.go:1: the clause is right"),
+		"under a second heading":      filesRead("build: fine") + "\nRead.\n\n" + filesRead("build: holds one line"),
+		"three words and no more":     filesRead("build: checked, nothing found"),
+	})
+}
+
+// TestCodexSectionLineThatDoesNotCount.
+func TestCodexSectionLineThatDoesNotCount(t *testing.T) {
+	sectionLines(t, false, map[string]string{
+		"the line left unfilled":       filesRead("What was read in file build:"),
+		"the request's own words":      filesRead("sub/dir/reader.go: what you checked or found there"),
+		"the same words, marked up":    filesRead("- `sub/dir/reader.go`: What you checked, or found there."),
+		"a piece of the same words":    filesRead("build: or found there"),
+		"two words":                    filesRead("build: checked, fine"),
+		"nothing beside the path":      filesRead("build:"),
+		"no colon":                     filesRead("sub/dir/reader.go " + ownRemark),
+		"a path that was not sent":     filesRead("other.go: " + ownRemark),
+		"the last part alone":          filesRead("reader.go: " + ownRemark),
+		"a longer path":                filesRead("sub/dir/reader.go.orig: " + ownRemark),
+		"a quoted line":                filesRead("> build: holds one line"),
+		"before the heading":           "build: holds one line\n" + filesRead("Nothing to list."),
+		"after the next heading":       filesRead("Nothing to list.") + "### Findings\nbuild: holds one line\n",
+		"another heading":              "### Files Read\nbuild: holds one line\n",
+		"a heading of another level":   "## Files read\nbuild: holds one line\n",
+		"the heading and nothing else": filesRead(),
+		"no section":                   "sub/dir/reader.go: " + ownRemark + "\n",
+	})
 }
 
 // TestCodexReturnSaysHowManyFilesTheSectionSpeaksOf, each file once, so that a
@@ -288,14 +301,14 @@ func TestCodexDeclineLineIsDeclinedWhateverElseTheAnswerHolds(t *testing.T) {
 	}
 }
 
-// TestCodexRequestAsksForTheFilesReadSection, in either review, with the
-// example the pages carry, and offers the decline line.
+// TestCodexRequestAsksForTheFilesReadSection, in either review, and offers the
+// decline line.
 func TestCodexRequestAsksForTheFilesReadSection(t *testing.T) {
 	for role, says := range map[string]string{RoleCode: "code review", RoleSecurity: "security review"} {
 		asked := codexInstructions(role)("h", "tok")
 		holds(t, asked, "defensive "+says, "sender's own project", "the one line DECLINED h and no verdict",
-			"headed exactly `### Files read`", "one line for each file you were sent", "its path as given, a colon",
-			"\n\n### Files read\npath/as/given.go: what you checked or found there\n\n")
+			"marks THE SECTION TO FILL IN", "its heading `### Files read`", "one for each path the change touches",
+			"in words of your own, what you checked or found there")
 	}
 }
 

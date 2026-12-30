@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/runner"
@@ -46,7 +47,7 @@ var (
 	// refuses.
 	errReadsDeclined = errors.New("the answer reads as a declined review")
 	// errNoSection is an approval with no section that counts.
-	errNoSection = errors.New("the answer approves and has no " + filesHeading + " section that speaks of a file it was sent")
+	errNoSection = errors.New("the answer approves and has no " + filesHeading + " section that speaks of a file the change touches")
 )
 
 // isDeclined reports whether an answer was named declined, by either sign.
@@ -55,17 +56,17 @@ func isDeclined(err error) bool {
 }
 
 // codexOpening says what the request is, openly, ahead of what either role is
-// asked, gives codex a plain way to decline it and asks for the section that
-// speaks of the files sent.
+// asked, gives codex a plain way to decline it and asks for the section the
+// material carries to be filled in.
 func codexOpening(role, head string) string {
 	return "This is a defensive " + role + " review of the sender's own project, which they asked for: a review of their own " +
 		"change, made so that what is wrong with it is found and repaired before it lands. You are given the change in this " +
 		"request and not the repository: run no command and open no file, and answer with the whole review in this one " +
 		"message.\n\n" +
 		"If you will not make this review, answer with the one line DECLINED " + head + " and no verdict. Otherwise, " +
-		"before the verdict, write a section headed exactly `" + filesHeading + "`, with one line for each file you were " +
-		"sent: its path as given, a colon, and " + exampleRemark + ", in words of your own. For example:\n\n" +
-		filesHeading + "\n" + examplePath + ": " + exampleRemark + "\n\n"
+		"before the verdict, copy the section the material below marks " + formMark + ": its heading `" + filesHeading +
+		"` and every line as it stands, one for each path the change touches. After each line's colon write, in words of " +
+		"your own, " + askedRemark + ".\n\n"
 }
 
 // codexInstructions is the request's instructions for one role. The code review
@@ -138,7 +139,7 @@ func runCodex(ctx context.Context, o Options, root, branch string, res Result) (
 		return res, refuse(2, "no random token could be made for the section markers (%s); nothing was sent",
 			termsafe.Sanitize(err.Error()))
 	}
-	res, err = screen(ctx, res, root, o.Allow, tok, frame{fixed: codexInstructions(role)})
+	res, err = screen(ctx, res, root, o.Allow, tok, frame{fixed: codexInstructions(role), form: true})
 	if err != nil {
 		return res, err
 	}
@@ -163,25 +164,31 @@ func runCodex(ctx context.Context, o Options, root, branch string, res Result) (
 		},
 		Judge: func(reply runner.CodexReply) (bool, error) {
 			answer := string(reply.Text)
-			spoken := filesSpokenOf(answer, res.names)
+			spoken := filesSpokenOf(answer, res.form)
 			answered := res
 			answered.Model, answered.Tokens = reply.Model, reply.Usage
-			answered.facts = append(codexFacts(reply), fmt.Sprintf("%s%d of %d", spokenLabel, spoken, len(res.names)))
+			answered.facts = append(codexFacts(reply), fmt.Sprintf("%s%d of %d", landing.SpokenLabel, spoken, len(res.form)))
+			// Without a section that counts, no way to a return is offered,
+			// whatever else is wrong with the answer.
+			answered.unspoken = spoken == 0
+			verdict, malformed := checkReturn(returnText(answered, "", answer), res.Head)
+			// A well-formed FIX FIRST can only hold a landing back, so it needs
+			// no section and no wording takes it away.
+			holdsBack := malformed == nil && verdict == "FIX FIRST"
 			var unfinished error
 			switch {
 			case reply.Broke != "":
 				unfinished = errors.New("the run broke: " + reply.Broke)
 			case holdsDeclineLine(answer, res.Head):
 				unfinished = errDeclined
-			case spoken == 0 && opensWithRefusal(answer):
+			case spoken == 0 && !holdsBack && opensWithRefusal(answer):
 				unfinished = errReadsDeclined
 			default:
 				// The material came from the commits, so an edited tree
 				// discards nothing.
 				if err := unmoved(root, branch, res.Head); err != nil {
 					unfinished = fmt.Errorf("%w while codex reviewed it, so the answer is discarded", err)
-				} else if verdict, err := checkReturn(returnText(answered, "", answer), res.Head); err == nil &&
-					verdict == "SHIP" && spoken == 0 {
+				} else if spoken == 0 && malformed == nil && verdict == "SHIP" {
 					unfinished = errNoSection
 				}
 			}
