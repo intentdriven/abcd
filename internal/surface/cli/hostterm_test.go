@@ -434,15 +434,17 @@ func hostKin(how, file string) int {
 	b := make([]byte, 64)
 	n, rerr := syscall.Read(0, b)
 	_, werr = syscall.Write(1, []byte("late\n"))
-	// Nothing is written by the old name, which the system may meanwhile have
-	// given to another terminal.
+	// The system may meanwhile have given the old name to another terminal,
+	// so nothing is written by it unless it is still the one held here.
 	reopen := "opened"
-	if fd, err := syscall.Open(name, syscall.O_RDONLY|syscall.O_NOCTTY|syscall.O_NONBLOCK, 0); err != nil {
+	if fd, err := syscall.Open(name, syscall.O_RDWR|syscall.O_NOCTTY|syscall.O_NONBLOCK, 0); err != nil {
 		reopen = err.Error()
 	} else {
 		var now syscall.Stat_t
-		if syscall.Fstat(fd, &now) == nil && (now.Dev != mine.Dev || now.Ino != mine.Ino) {
+		if syscall.Fstat(fd, &now) != nil || now.Dev != mine.Dev || now.Ino != mine.Ino {
 			reopen = "another terminal has the name"
+		} else if _, err := syscall.Write(fd, []byte("reopened\n")); err != nil {
+			reopen = "opened, write " + err.Error()
 		}
 		_ = syscall.Close(fd)
 	}
@@ -1187,7 +1189,7 @@ func TestHostTermEndsTheGroupAndClosesTheTerminal(t *testing.T) {
 			t.Errorf("%s: it could still write:\n%s", how, got)
 		}
 		if strings.Contains(got, "reopen=opened\n") {
-			t.Errorf("%s: it could reopen the terminal:\n%s", how, got)
+			t.Errorf("%s: it could reopen the terminal and write:\n%s", how, got)
 		}
 		if strings.Contains(got, "devtty=opened\n") {
 			t.Errorf("%s: /dev/tty still writes somewhere:\n%s", how, got)
@@ -1196,7 +1198,7 @@ func TestHostTermEndsTheGroupAndClosesTheTerminal(t *testing.T) {
 			delete(pids, how)
 		}
 	}
-	if after := h.p.Settled(t, 100*time.Millisecond); strings.Contains(after, "late") || strings.Contains(after, "by-devtty") {
+	if after := h.p.Settled(t, 100*time.Millisecond); strings.Contains(after, "late") || strings.Contains(after, "reopened") || strings.Contains(after, "by-devtty") {
 		t.Errorf("an escaped program reached the window: %q", tail(after))
 	}
 }
