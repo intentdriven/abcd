@@ -781,6 +781,11 @@ func redactAwaits(as []loop.Await) []loop.Await {
 func redactStep(res loop.StepResult) loop.StepResult {
 	res.Awaiting = redactAwait(res.Awaiting)
 	res.Paused = redactAwait(res.Paused)
+	if res.Connected != nil {
+		c := *res.Connected
+		c.Why = fsutil.RedactHome(c.Why)
+		res.Connected = &c
+	}
 	if res.Fallback != nil {
 		fb := *res.Fallback
 		fb.Detail = fsutil.RedactHome(fb.Detail)
@@ -1159,6 +1164,10 @@ func renderStepResult(w io.Writer, verb string, res loop.StepResult) {
 	for _, r := range res.Blocked {
 		fmt.Fprintf(w, "blocked: %s (%s): %s\n", r.Lane, termsafe.Sanitize(r.Stage), termsafe.Sanitize(fsutil.RedactHome(r.Reason)))
 	}
+	if c := res.Connected; c != nil {
+		fmt.Fprintf(w, "  connected: %s\n", wholeField(summaryFrame(w, false),
+			fmt.Sprintf("%s by %s (%s): %s", c.Role, c.Provider, c.Model, connectedSaid(c))))
+	}
 	renderStepOutage(w, res.Outage)
 	fmt.Fprintf(w, "next: %s\n", termsafe.Sanitize(fsutil.RedactHome(res.Next)))
 }
@@ -1385,6 +1394,18 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"fallback naming the role, rp, the reason and the host, which status and record count. The\n" +
 			"intent-auditor, and a reviewer routed to a runner, are unchanged; with oracle.review unset\n" +
 			"or host nothing changes, and abcd never starts, installs or configures the oracle.\n\n" +
+			"oracle.connected_review (in " + abcdhome.Display("config.json") + " alone: role, place, provider, model,\n" +
+			"wait) gives one reviewer's place to a connected model, which the step sends the review to\n" +
+			"itself. A repository's value is skipped with a notice, and a value of the person's that\n" +
+			"cannot be read refuses the step, naming the file and the key. It is not yet in use: no\n" +
+			"provider is admitted, a Vertex block's included, so the step says so and the host's\n" +
+			"reviewer takes the place. A place marked as the connected model's takes its verdict from\n" +
+			"that call and nothing else, and the result's connected says what came of it: filed;\n" +
+			"waiting, with nothing sent, so that a later step sends once the cause is gone; sent, with\n" +
+			"no answer recorded; held, after a request that brought back no usable review or for a\n" +
+			"cause in the change, which no ordinary step sends again (--discard ends the lane); or\n" +
+			"host, where a rule keeps the change from being sent or the setting does not name the\n" +
+			"place, and the next step hands it to the host's reviewer.\n\n" +
 			"The run's window clock: once the run's working window has elapsed, the call starts\n" +
 			"nothing, writes next_eligible_at (now plus the run's pause) and exits 0 naming it; an\n" +
 			"agent already started may still hand back its receipt. Before next_eligible_at the call\n" +
@@ -1582,6 +1603,19 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 				for _, d := range diags {
 					fmt.Fprintln(cmd.ErrOrStderr(), termsafe.Sanitize(fsutil.RedactHome(d)))
 				}
+				// The person's connected review, where one is set and in use
+				// (dcn-2612280908058985): the step then marks its place and
+				// sends that review itself.
+				connected, said, lerr := oracle.LoadConnected(roots)
+				if lerr != nil {
+					return loopFail(cmd.OutOrStdout(), *asJSON, prefix, lerr)
+				}
+				for _, n := range said {
+					fmt.Fprintln(cmd.ErrOrStderr(), noteLine(n))
+				}
+				if connected != nil && !connected.Admitted {
+					connected = nil
+				}
 				if preflightFailed != "" {
 					// The failure is noted just before the step, which opens the
 					// fix round over it (preflightfix.go).
@@ -1602,13 +1636,17 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 				// started in is refused, exit 3 (iss-2610240859590333). The
 				// loop calls it under the run's lock, just before the plan.
 				guard := func() error { return refuseSharedMainCheckout(cmd, prefix, root) }
-				res, err = loop.Drive(ctx, root, id, loop.DefaultStages(), loop.Options{Tiers: tiers, PlanGuard: guard},
+				res, err = loop.Drive(ctx, root, id, loop.DefaultStages(), loop.Options{Tiers: tiers, PlanGuard: guard, Connected: connected},
 					loop.Runners{Config: cfg, Transcripts: &lazyHistoryStore{cmd: cmd}})
 				if err == nil {
 					// A review the step handed to the host goes to the reviewer
 					// route instead when oracle.review selects one (itd-6).
 					res, err = loop.DriveReview(ctx, root, id, res, loop.DefaultStages(), loop.Options{}, review)
 				}
+				// The connected review follows the step's move, and runs beside
+				// a wait or a hand-back's refusal too.
+				res, err = loop.ConnectedAfterStep(ctx, root, id, res, err, loop.DefaultStages(), loop.Options{Connected: connected},
+					loop.ConnectedRoute{Roots: roots, AgentPrompt: agentPrompt})
 				if err == nil {
 					// Only now is a role with the host known to stay there.
 					loop.ListHostRole(ctx, root, id, res, cfg)

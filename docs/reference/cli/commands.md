@@ -5270,6 +5270,19 @@ fallback naming the role, rp, the reason and the host, which status and record c
 intent-auditor, and a reviewer routed to a runner, are unchanged; with oracle.review unset
 or host nothing changes, and abcd never starts, installs or configures the oracle.
 
+oracle.connected_review (in ~/.abcd.noindex/config.json alone: role, place, provider, model,
+wait) gives one reviewer's place to a connected model, which the step sends the review to
+itself. A repository's value is skipped with a notice, and a value of the person's that
+cannot be read refuses the step, naming the file and the key. It is not yet in use: no
+provider is admitted, a Vertex block's included, so the step says so and the host's
+reviewer takes the place. A place marked as the connected model's takes its verdict from
+that call and nothing else, and the result's connected says what came of it: filed;
+waiting, with nothing sent, so that a later step sends once the cause is gone; sent, with
+no answer recorded; held, after a request that brought back no usable review or for a
+cause in the change, which no ordinary step sends again (--discard ends the lane); or
+host, where a rule keeps the change from being sent or the setting does not name the
+place, and the next step hands it to the host's reviewer.
+
 The run's window clock: once the run's working window has elapsed, the call starts
 nothing, writes next_eligible_at (now plus the run's pause) and exits 0 naming it; an
 agent already started may still hand back its receipt. Before next_eligible_at the call

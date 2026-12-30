@@ -177,6 +177,12 @@ func (r ValidationRound) masked(home *homeRedaction) ValidationRound {
 			return a
 		})
 		v.Route = maskPtr(v.Route, maskRoute)
+		v.Connected = maskPtr(v.Connected, func(c ConnectedPlace) ConnectedPlace {
+			c.Provider, c.Model, c.Status, c.Kept = line(c.Provider), line(c.Model), line(c.Status), line(c.Kept)
+			c.ReplyKey, c.Reply, c.ReplySHA256 = line(c.ReplyKey), line(c.Reply), line(c.ReplySHA256)
+			c.Why = home.free(c.Why)
+			return c
+		})
 		v.Findings = maskEach(v.Findings, func(f Finding) Finding {
 			f.File, f.Status, f.Reason = line(f.File), line(f.Status), line(f.Reason)
 			f.CitedBy = maskEach(f.CitedBy, func(c Citer) Citer {

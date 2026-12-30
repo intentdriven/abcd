@@ -2514,10 +2514,17 @@ func (l Lane) recordsBase(r ValidationRound) string {
 	return diffBase(l)
 }
 
-// resolutionsSection lists what a full round's brief asks it to judge: each issue the
-// lane's receipts declare fixed, by which commit and in what words, which the landing
-// then records as resolved. "" for a lane that declares none, and for the records round.
-func resolutionsSection(lane Lane, r ValidationRound) string {
+// What a full round is told of the resolutions its lane declares: the heading,
+// and abcd's own sentence on how to judge them.
+const (
+	resolutionsHeading = "## What the landing will record as resolved"
+	resolutionsAsk     = "The lane's receipts declare each of these fixed, and the landing may resolve these and no others. Judge each: a commit that does not fix its issue is a finding, whoever's record it is."
+)
+
+// resolutionsList is each issue the lane's receipts declare fixed, by which
+// commit and in the implementer's words. "" for a lane that declares none, and
+// for the records round.
+func resolutionsList(lane Lane, r ValidationRound) string {
 	if len(lane.Resolves) == 0 || lane.readsRecords(r) {
 		return ""
 	}
@@ -2525,7 +2532,18 @@ func resolutionsSection(lane Lane, r ValidationRound) string {
 	for _, res := range lane.Resolves {
 		fmt.Fprintf(&b, "- %s, by %s: %s\n", res.Issue, shortSHA(res.Commit), termsafe.Sanitize(res.Note))
 	}
-	return "## What the landing will record as resolved\n\nThe lane's receipts declare each of these fixed, and the landing may resolve these and no others. Judge each: a commit that does not fix its issue is a finding, whoever's record it is.\n\n" + fenced("text", b.String()) + "\n\n"
+	return b.String()
+}
+
+// resolutionsSection is the part of a full round's brief that asks it to judge
+// resolutionsList, which the landing then records as resolved. "" where the
+// list is.
+func resolutionsSection(lane Lane, r ValidationRound) string {
+	list := resolutionsList(lane, r)
+	if list == "" {
+		return ""
+	}
+	return resolutionsHeading + "\n\n" + resolutionsAsk + "\n\n" + fenced("text", list) + "\n\n"
 }
 
 // recordsRoundScope is what a round over the records commit is told to read.

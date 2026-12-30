@@ -381,10 +381,57 @@ func Discard(repoRoot, rootSHA, name string) (DiscardResult, error) {
 			})
 		}
 	}
+	// The session's start marker goes first, or a later start would stage the
+	// transcript again. Its lock is released before the staging one is taken.
+	if session := discardedSession(path); session != "" {
+		marker, err := forgetDiscarded(session)
+		if err != nil {
+			return DiscardResult{}, fmt.Errorf("history: discard %s: %w", name, err)
+		}
+		res.Removed = append(res.Removed, marker...)
+	}
 	if err := derr(); err != nil {
 		return DiscardResult{}, fmt.Errorf("history: discard %s: %w", name, err)
 	}
 	return res, nil
+}
+
+// discardedSession is the session whose own transcript the staged or
+// quarantined file at path holds, as its sidecar or quarantine note says, and
+// otherwise as its filename does. It is "" for a sub-agent's, which has no
+// start marker of its own and is not its session's.
+func discardedSession(path string) string {
+	for _, described := range []string{sidecarPathFor(path), quarantineNotePathFor(path)} {
+		var meta struct {
+			SessionID string `json:"session_id"`
+			AgentID   string `json:"agent_id"`
+		}
+		data, err := fsutil.ReadGuarded(described, maxStageSidecarBytes)
+		if err != nil || json.Unmarshal(data, &meta) != nil || meta.SessionID == "" {
+			continue
+		}
+		if meta.AgentID != "" {
+			return ""
+		}
+		return meta.SessionID
+	}
+	return sessionIDFromStaged(filepath.Base(path))
+}
+
+// forgetDiscarded removes a discarded session's start marker and returns its
+// path, nothing when there was none.
+func forgetDiscarded(sessionID string) ([]string, error) {
+	path, err := begunPath(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err := ForgetBegun(sessionID); err != nil {
+		return nil, fmt.Errorf("the session's start marker could not be cleared, so a later start would store the transcript again; nothing was discarded: %w", err)
+	}
+	return []string{path}, nil
 }
 
 // locateDiscard is Discard's lookup: the name judged, then the staged or
@@ -428,6 +475,13 @@ func PlanDiscard(repoRoot, rootSHA, name string) (DiscardResult, dryrun.Plan, er
 		return DiscardResult{}, dryrun.Plan{}, err
 	}
 	extra := []string{sidecarPathFor(path), quarantineNotePathFor(path)}
+	if session := discardedSession(path); session != "" {
+		marker, err := begunPath(session)
+		if err != nil {
+			return DiscardResult{}, dryrun.Plan{}, err
+		}
+		extra = append(extra, marker)
+	}
 	if parts, ok := partsDirName(path); ok && fsutil.IsRealDir(sdir) {
 		if ok, err := fsutil.ProbeRealDirAll(sdir, progressDirName+"/"+parts); ok && err == nil {
 			extra = append(extra, filepath.Join(sdir, progressDirName, parts))

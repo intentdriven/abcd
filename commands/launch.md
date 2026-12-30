@@ -377,8 +377,10 @@ do, described above.
 **If the banner does not appear**, the run has not reached that job yet. The
 jobs before it check the commit the tag will name (`verify`, which in abcd's
 own workflow reads the merge queue's Linux check on that commit instead of
-running the tests again, and there the five macOS suite shards `macos-gate`
-collects), then `tag` tags it. Wait for each job before `release` to go green.
+running the tests again, and there `macos-gate`, which needs each of the five
+macOS suite shards to have passed, or to have been unable to run while a passed
+`ci.yml` run of the schedule or a dispatch on exactly this commit stands in),
+then `tag` tags it. Wait for each job before `release` to go green.
 
 **No install window.** The release PR leaves the catalog on `main` naming the
 previous release's archive, which exists, so a plugin install or update during
@@ -488,11 +490,30 @@ These failures are worth recognising, because each looks like something else.
   still an unpublished draft, so nothing new is public and installs stay on the
   previous release. Re-run the failed jobs of the same run (**Re-run failed
   jobs** on its page, or `gh run rerun <run-id> --failed`): the render attaches
-  the website's archive to the draft and `publish` publishes it. The dispatch
+  the website's archive to the draft and `publish` publishes it. Where another
+  run had stood in for a cancelled macOS shard, this runs that shard again too,
+  so the publish waits on `macos-gate` once more; `tag` finds the tag it made
+  and pushes nothing. The dispatch
   below does not help here, because it deploys published releases only, and
   neither does a later push to `main`: `auto-release` then fails its `detect`
   job and names this same remedy, since only the run of the tagged commit can
   finish its Release.
+- **The Release is published and its run shows as failed.** In abcd's own
+  workflow, `macos-gate` passed because another run stood in for a shard that
+  was cancelled or never got a runner. The forge still counts that job, so the
+  run ends red, and `runner-retry` leaves it alone. You see a red
+  `auto-release` run whose `macos-gate` is green, with the notice *Another run
+  stands in for macOS shards*, beside a published Release. The Release is
+  complete: re-running the failed jobs only ends at `release` refusing a
+  published tag. The project site follows only a successful release run, so it
+  stays on the previous release until the next successful run on `main`, or
+  until you dispatch it:
+
+  ```bash
+  gh workflow run project-site.yml --ref main
+  ```
+
+  With no tag input it renders the newest published release.
 - **The release succeeded but `site / deploy` failed.** Known, recorded as
   iss-2608231912566984, and not a release failure: the binaries, checksums and
   attestation are published and correct, and only the website is behind. Deploy
@@ -549,16 +570,20 @@ These failures are worth recognising, because each looks like something else.
   failure: in abcd's own workflow `macos-gate` stops the run when a macOS
   suite shard's tests fail, as on a test that lapsed the morning of a cut, and
   a scaffolded `verify` stops it the same way on its own test step. On the
-  `auto-release` path either runs before the tag, so nothing was tagged and the
-  version is still free. Re-run the failed jobs of the same run
-  (`gh run rerun <run-id> --failed`); if the test fails again, land a pull
-  request that fixes `main`, and its merge re-runs `auto-release`, which tags
-  once the tests pass. Where a pushed tag is what started `verify` (a tag pushed
-  by hand, or the repository's own release workflow calling abcd's gate), the
-  tag already exists: re-run the failed jobs the same way, and if the test fails
-  again the version is consumed, so fix `main` and cut a new one. Meanwhile the
-  catalog still names the previous release (**No install window**, above), so
-  installs and updates get that release, not a 404.
+  `auto-release` path either runs before the tag, so in a run that has made no
+  tag yet nothing was tagged and the version is still free. Re-run the failed
+  jobs of the same run (`gh run rerun <run-id> --failed`; where `macos-gate`
+  names a shard that stood down, all jobs, `gh run rerun <run-id>`); if the test
+  fails again and no tag was made, land a pull request that fixes `main`, and
+  its merge re-runs `auto-release`, which tags once the tests pass. The tag can
+  exist already: an earlier attempt of the run made it (another run stood in for
+  a shard that got no machine, a later job failed, and the re-run is what runs
+  that shard), or a pushed tag is what started `verify` (a tag pushed by hand,
+  or the repository's own release workflow calling abcd's gate). Then re-run the
+  failed jobs the same way, and if the test fails again the version is consumed,
+  so fix `main` and cut a new one. Until a release is published the catalog
+  still names the previous one (**No install window**, above), so installs and
+  updates get that release, not a 404.
 - **The first release of a plugin archive.** A repository that has just
   declared `publishes_plugin_archive` has no previous release's archive for the
   catalog to name, so `verify` refuses, and its refusal prints the address and
