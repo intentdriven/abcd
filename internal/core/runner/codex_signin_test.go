@@ -14,6 +14,7 @@ func TestOnlyCodexsOwnSignInWordingWaits(t *testing.T) {
 		waits        bool
 	}{
 		"a refused token refresh": {said: "Your access token could not be refreshed because your refresh token has expired. Please log out and sign in again.", waits: true},
+		"no credits left":         {said: "Your workspace is out of credits. Add credits to continue.", waits: true},
 		"a 401":                   {said: "unexpected status 401 Unauthorized: the token is expired, url: https://chatgpt.example/x", waits: true},
 		"a 401 after retries":     {said: "exceeded retry limit, last status: 401 Unauthorized", waits: true},
 		"nobody signed in":        {stderr: "Error: Not logged in. Run `codex login` or set CODEX_API_KEY.\n", waits: true},
