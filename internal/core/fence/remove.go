@@ -30,11 +30,11 @@ const mostDeep = 1000
 const mostShown = 1024
 
 // removeAll removes p and what is in it, as far as it can. The folder p lies in
-// is one no launch writes. Rights taken from a folder are given back, and so is
-// a mark that forbids a change, where either stands alone. macOS gives no rights
-// back to a folder that also has the mark, and a file that may not be read does
-// not open to have its mark taken off: each is left, as is what lies more than
-// mostDeep folders down, and the error names the first thing left.
+// is one no launch writes. Rights taken from a folder are given back, and a mark
+// that forbids a change is taken off, where either stands alone. macOS gives no
+// rights back to a folder that also has the mark, and a file that may not be read
+// does not open to have its mark taken off: each is left, as is what lies more
+// than mostDeep folders down, and the error names the first thing left.
 func removeAll(p string) error { return (&removal{top: p}).all() }
 
 // removal is one removeAll on its way down. It keeps the names from top to where

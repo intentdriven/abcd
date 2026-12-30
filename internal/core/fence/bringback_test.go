@@ -1038,9 +1038,10 @@ func TestTheCommitsComeBackWithTheWorktreeGone(t *testing.T) {
 }
 
 // TestAFolderTheLaunchLockedIsStillRemoved: a folder it took every permission
-// from, and, where the system has such a mark, a file nobody may change.
+// from, a folder that opens and takes no change, and, where the system has such
+// a mark, a file nobody may change.
 func TestAFolderTheLaunchLockedIsStillRemoved(t *testing.T) {
-	for _, form := range []string{"a folder with no permission", "a mark that forbids change"} {
+	for _, form := range []string{"a folder with no permission", "a folder that takes no change", "a mark that forbids change"} {
 		t.Run(form, func(t *testing.T) {
 			w := newWorld(t)
 			folder := w.make()
@@ -1048,7 +1049,8 @@ func TestAFolderTheLaunchLockedIsStillRemoved(t *testing.T) {
 			objects := filepath.Join(folder, ".git", "objects")
 			locked := filepath.Join(objects, "zz", "deep", "kept")
 			w.write(locked, "x\n")
-			if form == "a mark that forbids change" {
+			switch form {
+			case "a mark that forbids change":
 				if runtime.GOOS != "darwin" {
 					t.Skip("only root marks a file so here")
 				}
@@ -1058,7 +1060,15 @@ func TestAFolderTheLaunchLockedIsStillRemoved(t *testing.T) {
 					}
 				}
 				t.Cleanup(func() { _ = exec.Command("chflags", "-R", "nouchg", objects).Run() })
-			} else {
+			case "a folder that takes no change":
+				// It opens, so no rights are given back to it on the way in,
+				// and what is in it cannot be removed as it stands.
+				dir := filepath.Dir(locked)
+				if err := os.Chmod(dir, 0o500); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+			default:
 				w.refuse(filepath.Join(objects, "zz"))
 			}
 
