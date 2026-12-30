@@ -521,11 +521,20 @@ func TestNoSharedFolderAndNoTerminal(t *testing.T) {
 		// Only where it is empty again.
 		t.Cleanup(func() { os.Remove(shared) })
 	}
-	// A file that is there, to be written over.
-	if err := os.WriteFile(name, []byte("held\n"), 0o600); err != nil {
+	// A file that is there, to be written over. Any account can write beside it,
+	// so neither the folder nor the file is taken where it is a link.
+	if at, err := os.Lstat(shared); err != nil || !at.IsDir() {
+		t.Fatalf("%s is no folder: %v", shared, err)
+	}
+	held, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Remove(name); os.Remove(name + "-2"); os.Remove(name + "-d") })
+	_, err = held.WriteString("held\n")
+	if cerr := held.Close(); err != nil || cerr != nil {
+		t.Fatal(err, cerr)
+	}
 	out, errb, _ := y.sh(y.policy(), strings.Join([]string{
 		"echo x > src", "echo x > " + name + " && echo wrote", "echo x >> " + name + " && echo appended",
 		"echo x > t && mv -f t " + name + " && echo moved", "ln -f src " + name + " && echo linked-over",
