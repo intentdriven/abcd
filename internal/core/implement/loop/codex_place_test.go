@@ -449,11 +449,15 @@ func (c *codexRun) walled() *runner.Config {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	// The one profile a drive finds has to be there before it is looked for.
-	if err := os.MkdirAll(abcdhome.Path(c.home, "profiles", "walled"), 0o700); err != nil {
+	c.fakeClaudeUnderTheWall()
+	// A home of this test's own, so no harness an earlier test's launch was
+	// held to stands for this one. The one profile a drive finds has to be
+	// there before it is looked for.
+	home := c.t.TempDir()
+	if err := os.MkdirAll(abcdhome.Path(home, "profiles", "walled"), 0o700); err != nil {
 		c.t.Fatal(err)
 	}
-	p, err := runner.DriveProfile(c.home, "")
+	p, err := runner.DriveProfile(home, "")
 	if err != nil {
 		c.t.Fatal(err)
 	}
@@ -462,6 +466,33 @@ func (c *codexRun) walled() *runner.Config {
 		c.t.Fatal(err)
 	}
 	return c.config().Walled(p).WithClassRoutes(routes)
+}
+
+// fakeClaudeUnderTheWall puts a claude first on PATH that has this test binary
+// play the harness: a walled launch hands its harness none of the test's
+// environment, so the script names the mode and the log itself. The mode is the
+// one newDriveEnv set, "ok" where no test set one.
+func (c *codexRun) fakeClaudeUnderTheWall() {
+	c.t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	bin, err := filepath.EvalSymlinks(c.t.TempDir())
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	mode := os.Getenv(loopFakeEnv)
+	if mode == "" {
+		mode = "ok"
+	}
+	script := "#!/bin/sh\n" + loopFakeEnv + "='" + mode + "'\n" + loopFakeLogEnv + "='" + os.Getenv(loopFakeLogEnv) + "'\n" +
+		"GORACE='" + os.Getenv("GORACE") + "'\nexport GORACE " + loopFakeEnv + " " + loopFakeLogEnv + "\n" +
+		"exec '" + self + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755); err != nil {
+		c.t.Fatal(err)
+	}
+	c.t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 // TestADriveSendsCodexNothing: a drive, on the configuration it really uses,
