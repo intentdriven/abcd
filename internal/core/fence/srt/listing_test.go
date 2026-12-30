@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -32,7 +33,8 @@ export const SandboxManager = {
 
 // TestTheScriptReadsTheListingByItsRows runs abcd's script against this
 // computer's own listing with rows added to it: a program's row is passed over,
-// and a socket's row that cannot be read ends the launch.
+// a socket's row that cannot be read ends the launch, and so does a server at
+// another address on the number of the way out.
 func TestTheScriptReadsTheListingByItsRows(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -98,4 +100,20 @@ func TestTheScriptReadsTheListingByItsRows(t *testing.T) {
 			}
 		})
 	}
+	t.Run("the way out's number held at every address of IPv6", func(t *testing.T) {
+		way := free("tcp4", "127.0.0.1:0")
+		if said, err := run(t, way, "tcp6 *."+strconv.Itoa(way)+"<->*.*"); err == nil || !strings.Contains(said, "another program listens") {
+			t.Errorf("%v: %s", err, said)
+		}
+	})
+	t.Run("the way out's number held at ::1 before it is chosen", func(t *testing.T) {
+		l, err := net.Listen("tcp6", "[::1]:0")
+		if err != nil {
+			t.Skip("no IPv6 loopback here")
+		}
+		defer l.Close()
+		if said, err := run(t, l.Addr().(*net.TCPAddr).Port); err == nil || !strings.Contains(said, "no port of the range") {
+			t.Errorf("%v: %s", err, said)
+		}
+	})
 }

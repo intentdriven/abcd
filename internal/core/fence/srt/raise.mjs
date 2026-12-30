@@ -94,6 +94,9 @@ function run(argv) {
 const UNREAD = "this computer's ports could not be read";
 const unread = (why) => new Error(`${UNREAD}: ${why}`);
 
+// What a computer with no IPv6 loopback says of it.
+const noIPv6 = (e) => e.code === 'EADDRNOTAVAIL' || e.code === 'EAFNOSUPPORT';
+
 // marker opens a port of abcd's own on loopback and gives it with the row the
 // listing has for it, or null where the computer has no IPv6 loopback.
 function marker(protocol, family) {
@@ -101,7 +104,7 @@ function marker(protocol, family) {
   const socket = protocol === 'tcp' ? createServer() : createSocket(`udp${family}`);
   return new Promise((resolve, reject) => {
     socket.once('error', (e) => {
-      if (family === 6 && (e.code === 'EADDRNOTAVAIL' || e.code === 'EAFNOSUPPORT')) resolve(null);
+      if (family === 6 && noIPv6(e)) resolve(null);
       else reject(e);
     });
     const up = () => resolve({ socket, row: `${protocol}${family} ${address}${family === 4 ? ':' : '.'}${socket.address().port}` });
@@ -116,8 +119,8 @@ function marker(protocol, family) {
 // hands such ports to a server that asks for any. A UDP port is taken with a far
 // end or without one, since a far end says less there. The reading counts only
 // when it shows the listeners opened here for it, and no row of a form that is
-// not known.
-async function held(command) {
+// not known. The launch's own way out, on the port way, is not one of the held.
+async function held(command, way) {
   const opened = await Promise.all([['tcp', 4], ['udp', 4], ['tcp', 6], ['udp', 6]].map(([protocol, family]) => marker(protocol, family))).catch((e) => { throw unread(e.message); });
   const own = opened.filter(Boolean);
   let text;
@@ -149,6 +152,8 @@ async function held(command) {
   for (const { row } of own) {
     if (!seen.delete(row)) throw unread("the listing does not show abcd's own listener, so it is no reading");
   }
+  // The way out is abcd's too, and the same holds for it.
+  seen.delete(`tcp4 127.0.0.1:${way}`);
   const taken = { tcp: [], udp: [] };
   for (const row of seen) {
     const port = row.slice(row.lastIndexOf(row[3] === '4' ? ':' : '.') + 1);
@@ -161,10 +166,13 @@ async function held(command) {
   return taken;
 }
 
-function listens(port) {
+// listens reports whether a server can be opened on port at a loopback
+// address, or the address is IPv6's and this computer has none.
+function listens(port, address) {
   return new Promise((resolve) => {
     const probe = createServer();
-    probe.once('error', () => resolve(false)).listen(port, '127.0.0.1', () => probe.close(() => resolve(true)));
+    probe.once('error', (e) => resolve(address === '::1' && noIPv6(e)))
+      .listen(port, address, () => probe.close(() => resolve(true)));
   });
 }
 
@@ -177,7 +185,7 @@ async function initialize(manager, config, [first, last]) {
   let port;
   for (let i = 0; i < count && port === undefined; i++) {
     const p = first + ((from + i) % count);
-    if (await listens(p)) port = p;
+    if (await listens(p, '127.0.0.1') && await listens(p, '::1')) port = p;
   }
   if (port === undefined) throw new Error("no port of the range for the launch's way out is free");
   const listen = Server.prototype.listen;
@@ -260,8 +268,13 @@ async function main() {
   if (rules.runs_tests) {
     // The last thing read before the fence goes up. The launch's own way out
     // is the one port left out.
-    const taken = await held(rules.listeners);
-    profile.push(...portRules(taken, rules.closed_ports, rules.proxy_ports, SandboxManager.getProxyPort()));
+    const way = SandboxManager.getProxyPort();
+    const taken = await held(rules.listeners, way);
+    // The way out's number is left open to the launch, so a server held on it
+    // at another address, or at every address, would be within reach. Trying
+    // to open the number does not find one held at every address.
+    if (taken.tcp.includes(way)) return fail("another program listens on the number of the launch's way out");
+    profile.push(...portRules(taken, rules.closed_ports, rules.proxy_ports, way));
   }
   profile.push(...rules.profile);
   line[at + 2] = profile.join('\n');

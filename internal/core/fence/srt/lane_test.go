@@ -884,11 +884,12 @@ const listing = "/usr/bin/nettop -L 1 -x -n"
 
 // TestAbcdsMarkerIsLeftOutOnlyWhereItListens: the listing here shows each
 // number of 127.0.0.1 at ::1 too, abcd's own marker with the rest, so every one
-// of them stays refused.
+// of them stays refused. The numbers of the ways out are not shown twice, since
+// a way out's number held elsewhere starts no launch.
 func TestAbcdsMarkerIsLeftOutOnlyWhereItListens(t *testing.T) {
 	y := newYard(t)
 	seen := y.work + "/listing"
-	srt.SetListenersForTest(y.adapter, "/bin/sh", "-c", listing+` | /usr/bin/tee "$0" | /usr/bin/sed -E 's/^([^,]*,)tcp4 127\.0\.0\.1:([0-9]+)<->\*:\*(.*)$/&\
+	srt.SetListenersForTest(y.adapter, "/bin/sh", "-c", listing+` | /usr/bin/tee "$0" | /usr/bin/sed -E -e '/127\.0\.0\.1:281[0-9][0-9]</b' -e 's/^([^,]*,)tcp4 127\.0\.0\.1:([0-9]+)<->\*:\*(.*)$/&\
 \1tcp6 ::1.\2<->*.*\3/'`, seen)
 	p := y.policy()
 	p.RunsTests = true
