@@ -298,16 +298,18 @@ func TestScaffoldedGuardHookHoldsItsContract(t *testing.T) {
 // TestStubIsNotWrittenWhereGitWouldTrackIt is the blocker both reviewers found.
 // Resolvability was decided from a TEXT comparison of the abcd-managed .gitignore
 // block, which answers a different question from the one that matters: a repo can
-// carry a byte-perfect block and still track the store — a negation after it, a
-// tracked local tier, a declined config change that means the block was never
-// written at all. Only git can answer "is this path ignored", so only git does.
+// carry a byte-perfect block and still track the store, under a negation after it
+// or a tracked local tier. Only git can answer "is this path ignored", so only git
+// does.
 //
-// The shape here is the declined-config-change one: ConfigChange is not approved,
-// so stepVisibility never runs, no fence exists, and the stub must NOT be created.
+// The shape here is a nested ignore file that brings the local tier back: it
+// outranks every line setup writes at the root, so the stub must NOT be created.
 // The artefacts that carry no such hazard still land.
 func TestStubIsNotWrittenWhereGitWouldTrackIt(t *testing.T) {
 	setupHermetic(t)
-	repo := gittest.NewRepo(t).Root()
+	fixture := gittest.NewRepo(t)
+	fixture.Write(".abcd/.gitignore", "!.work.local/\n")
+	repo := fixture.Root()
 
 	opts := installOpts()
 	opts.Yes = false
@@ -336,8 +338,35 @@ func TestStubIsNotWrittenWhereGitWouldTrackIt(t *testing.T) {
 	if gap.Resolvable {
 		t.Errorf("the gap claims apply can close it, but apply refuses while git would track the store")
 	}
-	if !strings.Contains(gap.FixHint, "ignore") {
+	// Setup has run and git still would not ignore the store, so the hint sends
+	// the reader to the line that decides.
+	if !strings.Contains(gap.FixHint, "does not ignore") || !strings.Contains(gap.FixHint, "git check-ignore -v --no-index") {
 		t.Errorf("the fix hint does not name the ignore requirement: %q", gap.FixHint)
+	}
+}
+
+// TestAStubUnderADeclinedSettingIsIgnored: a run that may not change settings
+// still writes the one line that keeps the local tier out, and no block, so the
+// stub it then writes is one git ignores.
+func TestAStubUnderADeclinedSettingIsIgnored(t *testing.T) {
+	setupHermetic(t)
+	repo := gittest.NewRepo(t)
+
+	opts := installOpts()
+	opts.Yes = false
+	opts.ValueOverrides = nil
+	opts.ApprovedCategories = map[GapCategory]bool{SafeAutocreate: true}
+	if _, err := Install(repo.Root(), opts, RefusingPrompter{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(repo.Root(), filepath.FromSlash(banlist.PrivateRelPath))); err != nil {
+		t.Fatalf("the stub was not written: %v", err)
+	}
+	if !gitCheckIgnored(t, repo, banlist.PrivateRelPath) {
+		t.Errorf("the stub was written where git does not ignore it")
+	}
+	if got := readIgnore(t, repo); got != ".abcd/.work.local/\n" {
+		t.Errorf(".gitignore holds %q, want the local tier's line alone", got)
 	}
 }
 

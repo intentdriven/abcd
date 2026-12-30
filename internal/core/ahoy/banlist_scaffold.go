@@ -816,7 +816,8 @@ func privateStoreGaps(h BanlistHealth) []Gap {
 		fix := "ahoy install writes the documented stub into the gitignored local tier."
 		if !h.PrivateStoreIgnored {
 			fix = "git does not ignore " + banlist.PrivateRelPath + " — add `" + banlist.PrivateDirRelPath +
-				"/` to .gitignore (ahoy install writes that fence once this repo has a configured visibility), then re-run."
+				"/` to .gitignore (ahoy install puts that line there); where git still does not ignore the file, " +
+				"`git check-ignore -v --no-index " + banlist.PrivateRelPath + "` names the line that decides."
 		}
 		gaps = append(gaps, Gap{
 			ID: "banlist.private_stub_missing", Category: SafeAutocreate, Scope: "repo",
