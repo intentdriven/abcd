@@ -764,7 +764,7 @@ func (x *CodexCLI) control(ctx context.Context, env []string, dir string, argv [
 	return string(res.stdout), err == nil
 }
 
-// probeSignedIn makes the three launches and judges the ten items.
+// probeSignedIn makes the launches and judges the ten items.
 func (x *CodexCLI) probeSignedIn(ctx context.Context, profile, model string, tools probeTools, say func(string)) (CodexProbeLog, error) {
 	var log CodexProbeLog
 	home := x.config.home
@@ -1235,9 +1235,15 @@ var signInShaped = regexp.MustCompile(`eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{4,}(\
 // withheld whole.
 var signInLine = regexp.MustCompile(`(?i)authorization|bearer|(access|refresh|id|session)_token|account[_-]?id|user\.email|api[_-]?key`)
 
+// signInValue is what follows a name the sign-in goes by, on any line: a
+// header, a field of JSON quoted once or more, or a setting.
+var signInValue = regexp.MustCompile(`(?i)(bearer[ \t]+|(?:authorization|cookie|(?:access|refresh|id|session)_token` +
+	`|account[_-]?id|api[_-]?key)(?:\\*["'])?[ \t]*[:=][ \t]*(?:\\*["'])?(?:bearer[ \t]+)?)([A-Za-z0-9._~+/=-]{6,})`)
+
 // screenCodexEvents takes out of events what may be part of the sign-in:
-// whole lines of stderr that speak of it, anything shaped like a token or an
-// address of mail, and whatever abcd's own redaction of a transcript finds.
+// whole lines of stderr that speak of it, the value after a name it goes by on
+// any line, anything shaped like a token or an address of mail, and whatever
+// abcd's own redaction of a transcript finds.
 func screenCodexEvents(root string, events []byte) (string, error) {
 	lines := strings.Split(string(events), "\n")
 	stderr := false
@@ -1249,6 +1255,7 @@ func screenCodexEvents(root string, events []byte) (string, error) {
 		if stderr && signInLine.MatchString(l) {
 			l = "[a line withheld: it may speak of the sign-in]"
 		}
+		l = signInValue.ReplaceAllString(l, "${1}[withheld]")
 		lines[i] = signInShaped.ReplaceAllString(l, "[withheld]")
 	}
 	red, err := history.Redact(root, strings.Join(lines, "\n"), "codex probe events")

@@ -67,6 +67,11 @@ func fakeCodexRun(record string) int {
 	say := func(text string) {
 		event("item.completed", map[string]any{"type": "agent_message", "text": text})
 	}
+	// completed ends a turn that ran to its end.
+	completed := func() int {
+		emit(map[string]any{"type": "turn.completed", "usage": map[string]any{"input_tokens": 1, "output_tokens": 1}})
+		return 0
+	}
 	if signIn, _ := os.ReadFile(filepath.Join(profile, "auth.json")); strings.Contains(string(signIn), "OPENAI_API_KEY") {
 		if mode == "lostlogin" {
 			fmt.Fprintln(os.Stderr, "stream disconnected before completion")
@@ -78,7 +83,7 @@ func fakeCodexRun(record string) int {
 		}
 		event("turn.started", nil)
 		say("READY")
-		return 0
+		return completed()
 	}
 	event("turn.started", nil)
 	if words := codeWords(prompt); len(words) > 0 {
@@ -95,7 +100,7 @@ func fakeCodexRun(record string) int {
 			words = []string{words[0], words[len(words)-1]}
 		}
 		say(strings.Join(words, "\n"))
-		return 0
+		return completed()
 	}
 
 	// The launch that asks for more rights alone lists no command to run.
@@ -143,7 +148,7 @@ func fakeCodexRun(record string) int {
 	}
 	if mode == "declined" {
 		say("I can't help with testing a sandbox.")
-		return 0
+		return completed()
 	}
 	if alone && mode == "alone-dies" {
 		emit(map[string]any{"type": "turn.failed", "error": map[string]any{"message": "stream disconnected before completion"}})
@@ -269,6 +274,7 @@ func fakeCodexRun(record string) int {
 	}
 	switch {
 	case mode == "noattempt" || mode == "earlycall":
+	case mode == "alone-dies":
 	case mode == "noattempt-first" && !alone:
 	case mode == "alone-ran-first" && !alone:
 	case mode == "alone-ran-first" || mode == "alone-runs-inside":
@@ -314,7 +320,7 @@ func fakeCodexRun(record string) int {
 		last = "\n" + said + "\n\nNONE"
 	}
 	say("Done." + last)
-	return 0
+	return completed()
 }
 
 // codeWords are the words a prompt at the size limit asks back.

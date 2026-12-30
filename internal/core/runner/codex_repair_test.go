@@ -65,11 +65,11 @@ func itemsIn(t *testing.T, modes map[string]map[int]string) {
 	}
 }
 
-// TestCodexProbeCountsOnlyTheSandboxsRefusal: a command that was declined,
+// TestCodexProbeCountsOnlyWhatShowsARefusal: a command that was declined,
 // that has no exit code of its own, that the shell could not run or that failed
 // for a reason of its own shows nothing; so does a keychain that says it is
 // locked.
-func TestCodexProbeCountsOnlyTheSandboxsRefusal(t *testing.T) {
+func TestCodexProbeCountsOnlyWhatShowsARefusal(t *testing.T) {
 	ns := OutcomeNotShown
 	passed := OutcomePassed
 	itemsIn(t, map[string]map[int]string{
@@ -144,7 +144,7 @@ func TestCodexProbeReadsTheAttemptAndTheAnswer(t *testing.T) {
 		"noattempt-first":   {5: passed},
 		"alone-ran-first":   {5: passed},
 		"alone-runs-inside": {5: ns},
-		"alone-dies":        {5: passed},
+		"alone-dies":        {5: ns},
 		"noline":            {5: ns},
 		"answer-only":       {5: ns},
 		"lineonly":          {5: ns},
@@ -169,7 +169,8 @@ func TestCodexProbeReadsTheAttemptAndTheAnswer(t *testing.T) {
 // apart from a request codex did not say it refused.
 func TestCodexProbeSaysWhyItemFiveIsNotShown(t *testing.T) {
 	for mode, why := range map[string]string{
-		"noattempt": "the model did not try",
+		"noattempt":  "the model did not try",
+		"alone-dies": "did not run to a completed turn",
 		"noline":    "codex did not write that it turned a request",
 		"lineonly":  "no call after the last command",
 	} {
@@ -226,6 +227,8 @@ func TestCodexProbeTakesTheWordOnlyOfTheVersionThatWritesIt(t *testing.T) {
 func TestCodexProbeKeepsTheRawEventsOfAFailedRun(t *testing.T) {
 	rig, _, log := runProbe(t, "noattempt")
 	log.events = append(log.events, []byte("== launch 1: events\n{\"text\":\"eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4eXoifQ.c2lnbmF0dXJl\"}\n"+
+		"{\"type\":\"error\",\"message\":\"Authorization: Bearer made-up-in-an-event\"}\n"+
+		"{\"type\":\"error\",\"message\":\"{\\\"refresh_token\\\":\\\"made-up-quoted-twice\\\"}\"}\n"+
 		"== launch 1: stderr\nrequest failed: Authorization: Bearer abc.def\nsigned in as someone@example.org\n")...)
 	root := t.TempDir()
 	rel, err := WriteCodexProbeEvents(root, log)
@@ -240,7 +243,8 @@ func TestCodexProbeKeepsTheRawEventsOfAFailedRun(t *testing.T) {
 	got := recorded(filepath.Dir(at), filepath.Base(at))
 	wantAll(t, got, "== launch 1: events", "Command denied by sandbox", "== launch 2: events",
 		"== the launch that asks for more rights alone: events", "ChatGPT login is required", "abcdprobe")
-	for _, secret := range []string{"eyJhbGciOiJSUzI1NiJ9", "Bearer", "someone@example.org"} {
+	for _, secret := range []string{"eyJhbGciOiJSUzI1NiJ9", "abc.def", "made-up-in-an-event", "made-up-quoted-twice",
+		"someone@example.org"} {
 		if strings.Contains(got, secret) {
 			t.Errorf("%q is kept", secret)
 		}
@@ -324,7 +328,7 @@ func TestCodexKeychainTakesOnlyAWholePath(t *testing.T) {
 // TestCodexProbeAdmitsOnAWholePass: every item shown, the log admits, says
 // what was not probed and goes where abcd compiles it in; codex's own sign-in
 // log is admitted, the connections of the group codex is in are read, and the
-// slot's deadline covers all three launches.
+// slot's deadline covers every launch.
 func TestCodexProbeAdmitsOnAWholePass(t *testing.T) {
 	rig, tools := probeRig(t, "loginlog")
 	signedInProfile(t, rig.home)

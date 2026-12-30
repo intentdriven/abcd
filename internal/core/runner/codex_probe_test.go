@@ -18,6 +18,9 @@ import (
 func probeRig(t *testing.T, mode string) (codexRig, probeTools) {
 	t.Helper()
 	rig := newCodexRig(t, codexMachine)
+	if word := denialWordIn(rig.home); word != "" {
+		t.Fatalf("the test's folders hold %q, on which no refusal counts", word)
+	}
 	bin, record := filepath.Join(t.TempDir(), "codex"), t.TempDir()
 	self, err := os.Executable()
 	if err != nil {
