@@ -17,6 +17,17 @@ related_issues: [iss-213, iss-2608230847432285]
 
 Typed links: `blocked_by` [itd-2609091014076309](../shipped/itd-2609091014076309-session-and-agent-worktrees-live-in-a.md) (the store under the home folder, which owns adding, listing and clearing away worktrees; this intent uses those verbs, so it waits on that intent); `related_adrs` [adr-2609091248200336](../../decisions/adrs/2609091248200336-a-tool-never-creates-directories-in-user.md) (the rule the store enacts). This record was rewritten on 2026-09-29 to the product thinker's rulings (see `## Decisions`); the rewrite **reverses** the scope its 2026-08-26 planning interview gave it, a worktree verb family and a sweep of its own, with worktrees placed inside the primary checkout.
 
+**Read this first (2026-12-26, dcn-2612261011397613).** Only a person gets past
+the block, and a session of an agent never does, declared coordinator or not.
+Until the build rewrites them, that ruling overrides these parts wherever they
+turn a person away or let an agent's session in: the title, the press release,
+the scope bullets on the mutation block (its commit hook refuses a person), on
+the coordinator and on the allow-set (its capture carve-out, and an open local
+tier where no person's switch may sit), the two statements under Why This
+Matters that the store is the only route and that the main copy is never
+mid-anything, criteria 1 and 2, decision 3, the coordinator's lease file in the
+path chosen under SOTA and the open question.
+
 ## Press Release
 
 > **abcd turns the primary checkout into a read-only surface: every change — a one-line docs fix included, peers present or not — begins in its own worktree in abcd's store under the home folder, and abcd enforces the boundary mechanically.** A session gets its worktree from the store (itd-2609091014076309), which places it under `~/.abcd.noindex/worktrees/<root-sha>/` and never beside or inside the user's own project; abcd records the entry where every peer session sees it on its next prompt, and seeds the worktree with the protections the primary checkout has — the private name-guard layer included, pre-populated to a floor of four categories (home/user paths, machine hostnames, personal email, real surname), each value held on the machine and never committed. A host-hook backed by the binary refuses file writes and git mutations attempted in the primary checkout, so a session whose working directory silently reverts to the shared tree is stopped at its first recognisable write instead of contaminating a tree another session is about to move. One session may declare itself the coordinator, the session that lands and records the others' work, and only that session is exempt from the block. Listing the worktrees and clearing away the ones whose work is done are the store's verbs, so there is one place to ask what exists and one way to reclaim it.
@@ -160,6 +171,7 @@ None stated.
   writes or commits in the primary checkout, **then** neither the hook nor
   the pre-commit backstop refuses it; **and given** a second session that has
   not declared itself, **when** it does the same, **then** it is refused.
+  *(2026-12-26, dcn-2612261011397613: no session of an agent is exempt. This text is rewritten when the block is built.)*
 - **Given** the store adds a worktree, or a hook fire detects a
   worktree without the guard layer, **when** the session works
   there, **then** the private name-guard layer is active in that worktree,
@@ -190,6 +202,7 @@ of autonomous run A; recorded in [dcn-2609290000000007](../../../work/decisions/
    this intent uses them and builds no worktree verb of its own.
 3. **A session that declares itself the coordinator is exempt** from the
    write block in the primary checkout; every other session is blocked.
+   *(2026-12-26, dcn-2612261011397613: no session of an agent is exempt. This text is rewritten when the block is built.)*
 4. **The store intent is planned first**: nothing from the store intent, the
    merged-worktree clean-up included, is built before its planning
    interview. This intent's own wait is not part of the ruling: it follows
@@ -218,6 +231,10 @@ Surveyed on 2026-10-23 for the enforcement gap only (the store sibling carries i
   second one?** Decision 3 rules that the exemption exists; its mechanism (a
   flag, a mode, a local-tier file) and the refusal of a second declaration
   are the spec's, to be settled after the store intent's planning interview.
+  **Resolved** on 2026-12-26 (dcn-2612261011397613): there is nothing for an
+  agent to declare, as none of its sessions gets past the block. How a person
+  is let through is for the build to choose, within the limit that ruling
+  sets, and this text is rewritten with it.
 
 ## Audit Notes
 
