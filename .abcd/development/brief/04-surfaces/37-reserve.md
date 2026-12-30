@@ -630,9 +630,9 @@ unreadable, which holds every merge. It differs from a record's reservation in f
 
 The hold binds sessions, not people. The copy that holds it is not held, since
 under the concurrent-sessions rule a session cutting a release has the final
-say on what merges before its tag, and its own landing is that ruling; the
-release pull request's own merge is a step of the cut, a person's or the cutting
-session's (`04-launch.md`, "The sign-off"), and meets no land fence.
+say on what merges before its tag, and its own landing is that ruling, the
+release pull request's merge included (`04-launch.md`, "The sign-off"); a
+person merging that pull request meets no land fence.
 Every other copy is held, the same person's other copy included, since the
 hazard the hold guards (a merge between the release merge and its tag, which
 the release can then carry unreviewed) is the same whoever's session merges,

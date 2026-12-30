@@ -62,8 +62,13 @@ func receiptGate(p *ReceiptPreflight) GateSummary {
 	if p.Unreadable != "" {
 		return row("cannot read the recorded receipts, so the sign-off waits: " + p.Unreadable)
 	}
+	// The check can refuse before it derives a commit, on an unloadable
+	// record-lint config.
 	at := p.Commit
-	if len(at) > 7 {
+	switch {
+	case at == "":
+		at = "this checkout"
+	case len(at) > 7:
 		at = at[:7]
 	}
 	required := strings.Join(p.Required, ", ")

@@ -55,6 +55,8 @@ func TestReceiptGateRowIsAlwaysPresent(t *testing.T) {
 			[]string{"sign-off waits", "`abcd launch receipts` refuses"}, false},
 		{"an armed workflow listing no review fails closed", &ReceiptPreflight{Commit: commit},
 			[]string{"sign-off waits", "`abcd launch receipts` refuses"}, false},
+		{"refused before a commit was derived", &ReceiptPreflight{Required: both},
+			[]string{"sign-off waits", "`abcd launch receipts` refuses this checkout"}, false},
 		{"already tagged", &ReceiptPreflight{Commit: commit, Required: both, Pass: true, Tagged: "1.0.0"},
 			[]string{"sign-off waits", "v1.0.0 is already tagged", both[0], both[1]}, false},
 		{"passing", &ReceiptPreflight{Commit: commit, Required: both, Pass: true},
