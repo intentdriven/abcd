@@ -17,8 +17,10 @@ func isNegation(p string) bool { return strings.HasPrefix(p, "!") }
 // isAnchored reports whether git matches the pattern p from the root only.
 func isAnchored(p string) bool { return strings.Contains(strings.TrimSuffix(p, "/"), "/") }
 
-// isPlain reports whether p names one path, with nothing for git to expand.
-func isPlain(p string) bool { return !strings.ContainsAny(p, `*?[\`) }
+// isPlain reports whether p names one path, with nothing for git to expand. A
+// NUL byte ends a line for git and not here, so such a line names no path abcd
+// can judge.
+func isPlain(p string) bool { return !strings.ContainsAny(p, "*?[\\\x00") }
 
 // covers reports whether git, reading lines in order, certainly still ignores
 // all that the line h does: h itself stands with nothing after it that could
@@ -86,7 +88,7 @@ func mayUndo(p, target string) bool {
 	// reaches it by that path's last name.
 	deep := !isAnchored(target)
 	p, target = strings.ToLower(bare(p)), strings.ToLower(bare(target))
-	if strings.ContainsAny(p+target, `[\`) || strings.Contains(p, "**") {
+	if strings.ContainsAny(p+target, "[\\\x00") || strings.Contains(p, "**") {
 		return true
 	}
 	parts := strings.Split(target, "/")

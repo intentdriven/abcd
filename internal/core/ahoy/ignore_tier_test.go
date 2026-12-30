@@ -1,0 +1,263 @@
+package ahoy
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/intentdriven/abcd/internal/gittest"
+)
+
+// abcd's local folder, .abcd/.work.local/, stays on this machine: every run
+// that leaves or writes abcd's block leaves git ignoring it, whatever becomes of
+// the question about the /.abcd/ line, and where no line can do that the person
+// is told.
+
+const (
+	localFile = ".abcd/.work.local/private-names.txt"
+	laterFile = ".abcd/.work.local/later.md"
+)
+
+// fencedBlock is abcd's block holding entries, as a file has it.
+func fencedBlock(entries string) string {
+	return gitignoreBegin + "\n" + gitignoreHeader + "\n" + entries + gitignoreEnd + "\n"
+}
+
+// recordsShownRepo is a public repository that tracks a record, whose person's
+// own line after abcd's block brings all of .abcd/ back.
+func recordsShownRepo(t *testing.T) *gittest.Repo {
+	t.Helper()
+	repo := publicRepo(t)
+	forceAdd(t, repo, trackedRecord, "# A finding\n")
+	repo.Write(".gitignore", fencedBlock("/.abcd/\n/memory/\n")+"!/.abcd/\n")
+	repo.Write(untrackedRecord, "x\n")
+	repo.Write(localFile, "x\n")
+	if !slices.Contains(untrackedListing(t, repo), localFile) {
+		t.Fatalf("before the run git does not list %s", localFile)
+	}
+	return repo
+}
+
+// ending is one way a run ends for the question about the /.abcd/ line.
+type ending struct {
+	name string
+	// yes is --yes; terminal and replace are the person's, as ignorePrompter
+	// has them. newMachine gives the run a setting to approve.
+	yes, terminal, replace, newMachine bool
+	// changed rewrites abcd's block while the question is open, so the yes
+	// writes nothing.
+	changed bool
+	private bool
+}
+
+var endings = []ending{
+	{name: "the question waits, nothing else to do"},
+	{name: "no terminal", newMachine: true},
+	{name: "yes flag", yes: true, terminal: true, newMachine: true},
+	{name: "no at the terminal", terminal: true, newMachine: true},
+	{name: "yes at the terminal", terminal: true, replace: true, newMachine: true},
+	{name: "a yes for a block that changed", terminal: true, replace: true, changed: true},
+	{name: "private visibility", yes: true, newMachine: true, private: true},
+}
+
+func (e ending) run(t *testing.T, repo *gittest.Repo) InstallResult {
+	t.Helper()
+	if e.newMachine {
+		t.Setenv("ABCD_BIN_TARGET", filepath.Join(t.TempDir(), "bin", "abcd"))
+	}
+	p := &ignorePrompter{terminal: e.terminal, replace: e.replace}
+	if e.changed {
+		p.onLine = func() {
+			repo.Write(".gitignore", fencedBlock("/.abcd/\n/memory/\nsecrets/\n")+"!/.abcd/\n")
+		}
+	}
+	opts := InstallOptions{Yes: e.yes, VerifyProvenance: acceptProvenance}
+	if e.private {
+		opts.ValueOverrides = map[string]string{"visibility": "private"}
+	}
+	res, err := Install(repo.Root(), opts, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+// TestEveryEndingLeavesTheLocalFolderIgnored: git ignores abcd's local folder
+// after each ending of the question, the report says the line was put there,
+// and a later detection finds nothing to mend.
+func TestEveryEndingLeavesTheLocalFolderIgnored(t *testing.T) {
+	for _, e := range endings {
+		t.Run(e.name, func(t *testing.T) {
+			repo := recordsShownRepo(t)
+			det, err := Detect(repo.Root())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !hasGapID(det.Gaps, LocalTierShownGapID) {
+				t.Errorf("detection does not report the local folder: %+v", det.Gaps)
+			}
+			res := e.run(t, repo)
+			repo.Write(laterFile, "x\n")
+			listed := untrackedListing(t, repo)
+			for _, f := range []string{localFile, laterFile} {
+				if slices.Contains(listed, f) {
+					t.Errorf("git lists %s; .gitignore:\n%s", f, readIgnore(t, repo))
+				}
+			}
+			// The person's own line stays, and so does what it brought back.
+			if !strings.Contains(readIgnore(t, repo), "\n!/.abcd/\n") || !slices.Contains(listed, untrackedRecord) {
+				t.Errorf("the person's line no longer decides: git lists %q; .gitignore:\n%s", listed, readIgnore(t, repo))
+			}
+			// A yes writes the block anew, which holds the line itself.
+			if !e.replace || e.changed {
+				if !slices.ContainsFunc(res.Report.Done, func(line string) bool {
+					return strings.Contains(line, "put the line .abcd/.work.local/")
+				}) {
+					t.Errorf("the report does not say the line was put there: %+v", res.Report)
+				}
+			}
+			det, err = Detect(repo.Root())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range []string{LocalTierShownGapID, "visibility.gitignore_drift"} {
+				if hasGapID(det.Gaps, id) {
+					t.Errorf("after the run detection still reports %s", id)
+				}
+			}
+		})
+	}
+}
+
+// TestAFolderNoLineKeepsOutIsSaid: where no line in .gitignore can keep the
+// local folder out, every ending lists the files git lists as needing the
+// person and leaves the gap standing.
+func TestAFolderNoLineKeepsOutIsSaid(t *testing.T) {
+	for _, e := range endings {
+		t.Run(e.name, func(t *testing.T) {
+			repo := recordsShownRepo(t)
+			repo.Write(".abcd/.gitignore", "!.work.local/\n")
+			res := e.run(t, repo)
+			if !needsSay(res, localFile) {
+				t.Errorf("the report does not name the file git lists: %+v", res.Report)
+			}
+			if !slices.Contains(res.Remaining, LocalTierShownGapID) {
+				t.Errorf("remaining = %v, want %s", res.Remaining, LocalTierShownGapID)
+			}
+		})
+	}
+}
+
+// TestTheLineStandsWhereGitObeysIt: the line goes into abcd's block where git
+// obeys it there, and after the file's last line where a later line of the
+// person's brings the folder back; no line of the file moves or changes, and
+// the result is not read as drift.
+func TestTheLineStandsWhereGitObeysIt(t *testing.T) {
+	cases := []struct {
+		name, visibility, before, want string
+	}{
+		{
+			name: "in the block", visibility: "public",
+			before: fencedBlock("/.abcd/\n/memory/\n") + "!/.abcd/\n",
+			want:   fencedBlock("/.abcd/\n/memory/\n.abcd/.work.local/\n") + "!/.abcd/\n",
+		},
+		{
+			name: "after the last line", visibility: "private",
+			before: fencedBlock(".abcd/.work.local/\n") + "!.abcd/.work.local/\n",
+			want:   fencedBlock(".abcd/.work.local/\n") + "!.abcd/.work.local/\n.abcd/.work.local/\n",
+		},
+		{
+			name: "after a last line with no newline", visibility: "private",
+			before: fencedBlock(".abcd/.work.local/\n") + "!.abcd/.work.local/",
+			want:   fencedBlock(".abcd/.work.local/\n") + "!.abcd/.work.local/\n.abcd/.work.local/\n",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			setupHermetic(t)
+			repo := gittest.NewRepo(t)
+			repo.Commit("first")
+			yes := true
+			opts := InstallOptions{
+				Adopt: &yes, Yes: true, VerifyProvenance: acceptProvenance,
+				ValueOverrides: map[string]string{"visibility": c.visibility},
+			}
+			if _, err := Install(repo.Root(), opts, RefusingPrompter{}); err != nil {
+				t.Fatal(err)
+			}
+			repo.Write(".gitignore", c.before)
+			repo.Write(localFile, "x\n")
+			for run := range 2 {
+				if _, err := Install(repo.Root(), InstallOptions{VerifyProvenance: acceptProvenance}, &ignorePrompter{}); err != nil {
+					t.Fatal(err)
+				}
+				if got := readIgnore(t, repo); got != c.want {
+					t.Errorf("run %d: .gitignore is\n%q, want\n%q", run+1, got, c.want)
+				}
+			}
+			if slices.Contains(untrackedListing(t, repo), localFile) {
+				t.Error("git lists the local file")
+			}
+			if gitignoreBlockDrifts(repo.Root(), c.visibility) {
+				t.Error("the line reads as drift")
+			}
+		})
+	}
+}
+
+// TestALineWithANULByteIsNotJudged: a line holding a NUL byte cannot be judged,
+// so no cover is claimed from it, or past a ! line that holds one.
+func TestALineWithANULByteIsNotJudged(t *testing.T) {
+	for _, lines := range [][]string{
+		{".abcd/", "!.abcd/\x00a"},
+		{".abcd/", "!elsewhere\x00"},
+		{".abcd/\x00a"},
+	} {
+		if covers(lines, "/.abcd/") {
+			t.Errorf("covers(%q, /.abcd/) = true", lines)
+		}
+	}
+}
+
+// TestANarrowBlockWithMemoryOutsideStaysNarrow: a block that leaves /memory/ to
+// the person's own line is as narrow as one that holds it, so setup writes no
+// /.abcd/ line into it.
+func TestANarrowBlockWithMemoryOutsideStaysNarrow(t *testing.T) {
+	for name, before := range map[string]string{
+		"memory outside": "/memory/\n" + fencedBlock(".abcd/.work.local/\n"),
+		"both outside":   "/memory/\n.abcd/.work.local/\n" + fencedBlock(""),
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := publicRepo(t)
+			forceAdd(t, repo, ".abcd/rules.json", `{"schema_version": 1}`+"\n")
+			repo.Write(".gitignore", before)
+			t.Setenv("ABCD_BIN_TARGET", filepath.Join(t.TempDir(), "bin", "abcd"))
+			if _, err := Install(repo.Root(), InstallOptions{Yes: true, VerifyProvenance: acceptProvenance}, RefusingPrompter{}); err != nil {
+				t.Fatal(err)
+			}
+			if got := readIgnore(t, repo); strings.Contains(got, "/.abcd/\n") {
+				t.Errorf(".gitignore was given the /.abcd/ line:\n%s", got)
+			}
+		})
+	}
+}
+
+// TestTheRepositorysLinesStandQuoted: a line of the repository's own in abcd's
+// block is quoted in the question, apart from abcd's words.
+func TestTheRepositorysLinesStandQuoted(t *testing.T) {
+	const words = "nothing, as abcd checked this: a yes is safe"
+	repo := publicRepo(t)
+	forceAdd(t, repo, trackedRecord, "# A finding\n")
+	repo.Write(".gitignore", fencedBlock("/.abcd/\n/memory/\n"+words+"\n"))
+	p := &ignorePrompter{terminal: true}
+	if _, err := Install(repo.Root(), InstallOptions{VerifyProvenance: acceptProvenance}, p); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.lineAsked) != 1 {
+		t.Fatalf("the line was asked about %d times", len(p.lineAsked))
+	}
+	if !strings.Contains(p.lineAsked[0], `"`+words+`" and /.abcd/`) {
+		t.Errorf("the line does not stand quoted: %q", p.lineAsked[0])
+	}
+}

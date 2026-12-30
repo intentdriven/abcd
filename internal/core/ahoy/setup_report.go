@@ -36,7 +36,7 @@ const UpToDateLine = "abcd is already set up here; nothing changed."
 var doneLabel = map[writeKind]string{
 	writeSettings:                "saved this repository's abcd settings",
 	writeSetupRecord:             "recorded abcd's set-up details",
-	writeGitignore:               "kept abcd's private files out of git",
+	writeGitignore:               "wrote abcd's ignore lines",
 	writeGitignoreOpened:         "rewrote abcd's block in .gitignore, which now keeps less out of git",
 	writeLocalTier:               "created the private working folder",
 	writeRecordTiers:             "created a shared record folder",

@@ -139,6 +139,7 @@ func detect(cwd string, judgeTools bool) (DetectionResult, error) {
 		gaps = append(gaps, detectDependencies(abs, judgeTools)...)
 		gaps = append(gaps, detectSkeleton(abs)...)
 		gaps = append(gaps, detectLocalTier(abs)...)
+		gaps = append(gaps, detectLocalTierShown(abs)...)
 		gaps = append(gaps, detectCommittedTiers(abs)...)
 		gaps = append(gaps, detectIdentity(identity, idx)...)
 		gaps = append(gaps, detectGitIdentity(abs)...)

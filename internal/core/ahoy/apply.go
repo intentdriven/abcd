@@ -346,6 +346,9 @@ func install(cwd string, opts InstallOptions, p Prompter) (res InstallResult, er
 	// inside it are only written once the .gitignore fence that keeps them
 	// untracked is on disk.
 	ac.stepLocalTier()
+	// After both, and before the private stub: whatever they did, git keeps
+	// the local tier out (ignore_tier.go).
+	ac.stepKeepLocalTier()
 	// The committed tiers the repository lint requires, with the shared tier's
 	// decisions folder (iss-2610071538028804, spc-2610110931381316).
 	ac.stepCommittedTiers()
@@ -1333,9 +1336,6 @@ func (a *applyCtx) stepVisibility(cfg *InstallConfig) {
 		if taken := reInclusionsGone(a.cwd, held); taken != "" {
 			a.changes = append(a.changes, taken)
 		}
-	}
-	if yes != nil && !done.changed {
-		a.checkLocalTier()
 	}
 	// A narrowed public fence is said out loud (iss-255): the reader learns what
 	// it leaves published from the receipt rather than from a later surprise in
@@ -2751,7 +2751,9 @@ func resolveApproval(gaps []Gap, opts InstallOptions, flagChanges []string, p Pr
 	present := map[GapCategory]bool{}
 	lines := map[GapCategory][]string{}
 	for _, g := range gaps {
-		if g.Resolvable && !personOnlyGap(g.ID) {
+		// The local tier's line needs no approval (stepKeepLocalTier), so its
+		// gap arms no rewrite of abcd's block.
+		if g.Resolvable && !personOnlyGap(g.ID) && g.ID != LocalTierShownGapID {
 			present[g.Category] = true
 			lines[g.Category] = append(lines[g.Category], g.Title)
 		}

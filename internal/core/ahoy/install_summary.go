@@ -86,7 +86,7 @@ var writeKindHelp = map[writeKind]SummaryItem{
 	},
 	writeGitignore: {
 		What:   "Made sure .gitignore tells git which abcd files stay on this machine, putting in abcd's fenced block only what the file did not already list.",
-		Why:    "Your private notes and scratch files, and for a public repository abcd's records, are never committed by accident.",
+		Why:    "So that your private notes and scratch files, and for a public repository abcd's records, are not committed by accident.",
 		Action: "Nothing. Leave the fenced block as it is; abcd keeps it up to date.",
 	},
 	writeGitignoreOpened: {
@@ -96,7 +96,7 @@ var writeKindHelp = map[writeKind]SummaryItem{
 	},
 	writeLocalTier: {
 		What:   "Created .abcd/.work.local/, a private working folder for this machine only.",
-		Why:    "abcd keeps handover notes, logs and scratch work there, and git ignores it.",
+		Why:    "abcd keeps handover notes, logs and scratch work there. It is to stay on this machine, and setup lists it under what needs you where git does not ignore it.",
 		Action: "Nothing to do.",
 	},
 	writeRecordTiers: {
@@ -326,7 +326,7 @@ var optionalSkippedHelp = map[string]SummaryItem{
 	IgnoreLineGapID: {
 		What:   "abcd left the lines of its block in .gitignore as they are.",
 		Why:    "Replacing the /.abcd/ line there would let records abcd kept on this machine be committed, so only your own answer at a terminal does it.",
-		Action: "To commit those records, run abcd ahoy install at a terminal, without --yes, and answer the question about the /.abcd/ line; to keep them out of git, leave the line.",
+		Action: "To commit those records, run abcd ahoy install at a terminal, without --yes, and answer the question about the /.abcd/ line; to leave .gitignore as it is, do nothing.",
 	},
 	UnrecordedGapID: {
 		What:   "Recording who you commit as on this machine was left for you to confirm.",

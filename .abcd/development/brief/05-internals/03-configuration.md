@@ -2784,50 +2784,61 @@ root-level `memory/` is the legacy snapshot pattern some existing projects
 maintain by hand; abcd respects it if present and never writes to it.
 
 ² On a repo where git **tracks** a record (a file below `.abcd/development/`,
-`.abcd/work/` or `.abcd/memory/`), install narrows the `.abcd/` entry to the
-local tier and keeps every other entry (iss-255). An ignore rule cannot untrack
+`.abcd/work/` or `.abcd/memory/`), install narrows the `.abcd/` entry to the local
+tier and keeps every other entry (iss-255). An ignore rule cannot untrack
 committed records: the wholesale fence on such a repo only hides every new record
 file from `git status` and makes `git add` refuse them, while the committed tiers
-stay published regardless. A tracked settings file is not such evidence.
-Narrowing needs positive evidence, so a repo whose git cannot be asked keeps the
-declared fence, and the install receipt states the narrowing out loud. A fence
-that itself holds both `.abcd/.work.local/` and `/memory/`, and no `/.abcd/`
-line, stays narrow while git tracks any file below `.abcd/`, except on a run that
-changes visibility from private to public. Where such a fence stands and no
-record is tracked, the receipt says instead that git does not ignore new records
-there, and how to have the line back, unless a line outside the fence ignores
-`.abcd/`.
+stay published regardless. A tracked settings file is not such evidence. Narrowing
+needs positive evidence, so a repo whose git cannot be asked keeps the declared
+fence, and the install receipt states the narrowing out loud. A fence with no
+`/.abcd/` line, whose `.abcd/.work.local/` and `/memory/` lines each stand in it
+or on a line outside it, stays narrow while git tracks any file below `.abcd/`,
+except on a run that changes visibility from private to public. Where such a fence
+stands and no record is tracked, the receipt says instead that git does not ignore
+new records there, and how to have the line back, unless a line outside the fence
+ignores `.abcd/`.
 
-Where abcd's fence already holds `/.abcd/` (or `/.abcd/*` or `/.abcd/**`, with
-or without the leading slash), replacing that line, by this narrowing or by a
-change to private visibility, needs the person's own yes. It is its own
-question, asked only at a terminal, naming every line a yes takes out of the
-fence, one the person wrote there included, and counting and naming the files git
-would stop ignoring (`visibility.ignore_line`). A long list is cut short in the
-question and whole behind `?` and in a dry run. The count is of the files below
-abcd's own folders, so where a line that is not abcd's, or one without a leading
-slash, goes too, it is given as "at least" and no run of it says that no file is
-uncovered. The files counted are those git will list: git itself judges the new
-file over a throwaway tree of their names and the ignore files above them, with
-the repository's `info/exclude` and the person's own ignore file. The question
-is put only where git answers and confirms that `.abcd/.work.local/` stays
-ignored, and after the write git is asked again what it lists there. A yes holds
-for the block the question showed, and takes nothing out of one that changed.
-Until the yes, the block stays where it stands and git ignores what it did: a
-line it lacks is added in place, unless that would change what git ignores for a
-file there now, so only a missing line is drift. The approve-everything flag, a
-piped run and a run with no terminal report the offer as skipped. A line
-outside the fence spares the question only where it ignores the folder `.abcd/`
-itself and no later `!` line could bring it back; one that ignores only what is
-inside the folder, such as `/.abcd/*`, does not. The same judgement decides
-which lines a rewrite leaves standing, and says so only where it is certain: a
-pattern it cannot match as git does, one it compares without regard to case
-included, counts as not covered. After any rewrite that leaves git ignoring less,
-the report names the lines gone, says of a line without a leading slash that git
-still ignores at the root that it now does so there only, and gives a count only
-where every line gone is one of abcd's own at the root; a `!` line a rewrite
-takes out is named too. Past 256 lines in the block or 4096 in the file the
-lines are not compared, and the report says so.
+Where abcd's fence already holds `/.abcd/` (or `/.abcd/*` or `/.abcd/**`, with or
+without the leading slash), replacing that line, by this narrowing or by a change
+to private visibility, needs the person's own yes. It is its own question, asked
+only at a terminal, naming every line a yes takes out of the fence, one the person
+wrote there included, and counting and naming the files git would stop ignoring
+(`visibility.ignore_line`). A line abcd does not write stands in quotation marks.
+A long list is cut short in the question and whole behind `?` and in a dry run.
+The count is of the files below abcd's own folders, so where a line that is not
+abcd's, or one without a leading slash, goes too, it is given as "at least" and no
+run of it says that no file is uncovered. The files counted are those git will
+list: git itself judges the new file over a throwaway tree of their names and the
+ignore files above them, with the repository's `info/exclude` and the person's own
+ignore file. The question is put only where git answers and confirms that
+`.abcd/.work.local/` stays ignored. A yes holds for the block the question showed,
+and takes nothing out of one that changed. Until the yes, the block stays where it
+stands and git ignores what it did: a line it lacks is added in place, unless that
+would change what git ignores for a file there now, so only a missing line is
+drift. The approve-everything flag, a piped run and a run with no terminal report
+the offer as skipped. A line outside the fence spares the question only where it
+ignores the folder `.abcd/` itself and no later `!` line could bring it back; one
+that ignores only what is inside the folder, such as `/.abcd/*`, does not. The
+same judgement decides which lines a rewrite leaves standing, and says so only
+where it is certain: a pattern it cannot match as git does, one it compares
+without regard to case included, counts as not covered, as does a line holding a
+NUL byte. After any rewrite that leaves git ignoring less, the report names the
+lines gone, says of a line without a leading slash that git still ignores at the
+root that it now does so there only, and gives a count only where every line gone
+is one of abcd's own at the root; a `!` line a rewrite takes out is named too.
+Past 256 lines in the block or 4096 in the file the lines are not compared, and
+the report says so.
+
+**The local tier stays ignored.** Under either visibility, and whatever becomes of
+the question above, git's own answer decides whether `.abcd/.work.local/` is
+ignored, judged in one place for detection and for every install run that gets as
+far as its steps. Where it is not, install adds the one line `.abcd/.work.local/`
+before the end of abcd's fence, or else after the file's last line, whichever git
+obeys; it moves no block, changes no line and asks nothing, since the line only
+hides. Beside a `!` line outside the fence, a local-tier line the rules do not ask
+of the fence is not drift. Where git obeys the line in neither place, or does not
+answer, the gap `visibility.local_tier_shown` stands and the report lists it as
+needing the person.
 
 An entry the repo's `.gitignore` already lists outside abcd's fence, with the same
 meaning, is not written again inside it (iss-2610020704152047): the repo's own line

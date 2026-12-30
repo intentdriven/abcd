@@ -3,6 +3,7 @@ package ahoy
 import (
 	"bytes"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -56,8 +57,8 @@ var visibilityEntries = map[string][]string{
 // entry — narrows to the local-ephemeral tier; every other declared entry (the
 // /memory/ snapshot fence) is kept, because its justification is untouched by
 // the tracked-tier argument. A tracked settings file narrows nothing, but a
-// block already narrow (it holds the local tier's line and /memory/, and no full
-// line) stays narrow while git tracks any file below .abcd/, unless was, the visibility saved before the
+// block already narrow (it holds no full line, and the local tier's line and
+// /memory/ each stand in it or outside it) stays narrow while git tracks any file below .abcd/, unless was, the visibility saved before the
 // run, is private: a change to public writes the declared set. Narrowing needs
 // positive evidence: a repo whose git cannot be asked keeps the declared set —
 // the fence is the public setting's whole purpose — and so does a directory
@@ -79,10 +80,14 @@ func effectiveVisibilityEntries(cwd, visibility, was string) (entries []string, 
 	}
 	tracked := strings.Split(out, "\x00")
 	records = slices.ContainsFunc(tracked, inRecordTier)
-	// Only the block's own lines say what abcd wrote there.
-	block, inside, _ := readIgnoreFile(cwd)
+	// Only the block's own lines say what abcd wrote there, less a narrow line
+	// the file lists outside it, which a rewrite does not write again.
+	block, inside, outside := readIgnoreFile(cwd)
+	lacking := func(e string) bool {
+		return !slices.ContainsFunc(inside, func(p string) bool { return bare(p) == bare(e) })
+	}
 	alreadyNarrow := was != "private" && block && !slices.ContainsFunc(inside, isFullLine) &&
-		slices.ContainsFunc(inside, isLocalTierLine) && slices.ContainsFunc(inside, isMemoryLine)
+		!slices.ContainsFunc(fencedGitignoreEntries([]string{visibilityEntries["private"][0], "/memory/"}, outside), lacking)
 	if !records && !alreadyNarrow {
 		return declared, false, false
 	}
@@ -156,6 +161,11 @@ func gitignoreBlockDrifts(cwd, visibility string) bool {
 	expected := make(map[string]bool, len(fenced))
 	for _, e := range fenced {
 		expected[e] = true
+	}
+	// Beside a ! line, the block may hold a line for the local tier that the
+	// rules do not ask of it: keepLocalTier puts one where git needs it.
+	if slices.ContainsFunc(ignorePatterns(outside), isNegation) {
+		maps.DeleteFunc(current, func(e string, _ bool) bool { return isLocalTierLine(e) && !expected[e] })
 	}
 	if len(current) != len(expected) {
 		return true

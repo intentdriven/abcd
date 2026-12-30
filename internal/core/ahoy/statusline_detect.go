@@ -379,7 +379,7 @@ func detectLocalTier(cwd string) []Gap {
 		ID: localTierGapID, Category: SafeAutocreate, Scope: "repo",
 		Title:    localTierRelPath + "/ missing",
 		Detail:   "The local-ephemeral tier is absent (or is not a real directory). The waiting-on mode behind the status badge lives there, and its writer refuses without it.",
-		FixHint:  "ahoy install creates it as a real directory; it is gitignored in every visibility.",
+		FixHint:  "ahoy install creates it as a real directory; every visibility's rules ignore it, and setup says where git does not.",
 		Required: true, Resolvable: true,
 	}}
 }

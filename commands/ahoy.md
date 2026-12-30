@@ -868,49 +868,60 @@ is saved or moved, and the run names each dropped flag in a note.
 abcd's block in `.gitignore` holds `/.abcd/`, which keeps all of `.abcd/` out
 of git. Putting `.abcd/.work.local/` there lets git list what the line hid, so
 the install does it only on a yes typed at a terminal to a question of its own
-(`visibility.ignore_line`), which names the lines a yes takes out of the block,
-one the user wrote there included, counts the files git would stop ignoring and
-names the first few, lists every line and file behind `?` (above the question
-where it is asked on a line), says that a no keeps the line, and says that
-`.gitignore` is shared, so after a push a yes holds for everybody who pulls.
-Where a line that is not abcd's, or one without a leading slash, goes too, the
-count is given as "at least": relay it as that, and never as the whole. The question
-comes up where the block holds the line and either git tracks a record below
-`.abcd/development/`, `.abcd/work/` or `.abcd/memory/`, or `repo.visibility` is
-`private`. The line counts as `/.abcd/`, `/.abcd/*` or `/.abcd/**`, with or
+(`visibility.ignore_line`), which names the lines a yes takes out of the
+block, one the user wrote there included, counts the files git would stop
+ignoring and names the first few, puts a line abcd does not write in quotation
+marks, lists every line and file behind `?` (above the question where it is
+asked on a line), says that a no keeps the line, and says that `.gitignore` is
+shared, so after a push a yes holds for everybody who pulls. Where a line that
+is not abcd's, or one without a leading slash, goes too, the count is given as
+"at least": relay it as that, and never as the whole. The question comes up
+where the block holds the line and either git tracks a record below
+`.abcd/development/`, `.abcd/work/` or `.abcd/memory/`, or `repo.visibility`
+is `private`. The line counts as `/.abcd/`, `/.abcd/*` or `/.abcd/**`, with or
 without the leading slash. The files counted are those git will list once the
 line is gone, as git reads every ignore file, those below the root and the
-user's own included. It asks only where git confirms that
-`.abcd/.work.local/` stays ignored; otherwise the line stays and the report says
-why. A yes holds for the block the question showed: where the block changed
-while the question was open, nothing is taken out. After the write git is asked
-again, and any file of `.abcd/.work.local/` it lists is listed as needing the
-user. Where the question comes up, the block stays where it stands until the
-yes and git ignores what it did: a `/memory/` line it lacks is added in place,
-unless that would change what git ignores for a file there now, which the
-report says. Elsewhere setup rewrites the block. A tracked
-settings file, such as `.abcd/config.json` or `.abcd/docs-lint.json`, raises
-nothing, and a first install with only such files tracked writes `/.abcd/`.
-`--yes`, a piped run and an answers file keep the line and list
-`visibility.ignore_line` under `optional_skipped`; relay that and tell the user
-to run `abcd ahoy install` in their own terminal. A yes that `.gitignore` could
-not take is listed as needing the user. Until the yes, `ahoy --dry-run` reports
-the gap with the same lines and files, and `.gitignore` drift only where the
-block lacks a line. Where a rewrite of the block leaves git ignoring less, the
-report's done lines name the lines gone that the new file does not cover, say
-which files git now lists or point at `git status` where they cannot count them,
-say of a line rewritten to the root's that git ignores it there only, and name
-each `!` line a rewrite takes out; past 256 lines in the block or 4096 in the
-file they say that the lines were not compared. A block that itself holds both
-`.abcd/.work.local/` and `/memory/`, and no `/.abcd/` line, stays narrow,
-unasked, while git tracks a file below `.abcd/`, unless the same run changes
-visibility from `private` to `public`, which writes `/.abcd/` where no record is
-tracked; where no record is tracked, the run's note says that git does not
-ignore new records there and how to have `/.abcd/` back. A line of the user's
-own outside abcd's block is never touched. Where such a line ignores the folder
-`.abcd/` itself and no later `!` line could bring it back, there is nothing to
-ask; a line that ignores only what is inside the folder, such as `/.abcd/*`,
-leaves the question standing.
+user's own included. It asks only where git confirms that `.abcd/.work.local/`
+stays ignored; otherwise the line stays and the report says why. A yes holds
+for the block the question showed: where the block changed while the question
+was open, nothing is taken out. Where the question comes up, the block stays
+where it stands until the yes and git ignores what it did: a `/memory/` line
+it lacks is added in place, unless that would change what git ignores for a
+file there now, which the report says. Elsewhere setup rewrites the block. A
+tracked settings file, such as `.abcd/config.json` or `.abcd/docs-lint.json`,
+raises nothing, and a first install with only such files tracked writes
+`/.abcd/`. `--yes`, a piped run and an answers file keep the line and list
+`visibility.ignore_line` under `optional_skipped`; relay that and tell the
+user to run `abcd ahoy install` in their own terminal. A yes that `.gitignore`
+could not take is listed as needing the user. Until the yes, `ahoy --dry-run`
+reports the gap with the same lines and files, and `.gitignore` drift only
+where the block lacks a line. Where a rewrite of the block leaves git ignoring
+less, the report's done lines name the lines gone that the new file does not
+cover, say which files git now lists or point at `git status` where they
+cannot count them, say of a line rewritten to the root's that git ignores it
+there only, and name each `!` line a rewrite takes out; past 256 lines in the
+block or 4096 in the file they say that the lines were not compared. A block
+with no `/.abcd/` line, whose `.abcd/.work.local/` and `/memory/` lines each
+stand in it or on a line of the user's own outside it, stays narrow, unasked,
+while git tracks a file below `.abcd/`, unless the same run changes visibility
+from `private` to `public`, which writes `/.abcd/` where no record is tracked;
+where no record is tracked, the run's note says that git does not ignore new
+records there and how to have `/.abcd/` back. A line of the user's own outside
+abcd's block is never touched. Where such a line ignores the folder `.abcd/`
+itself and no later `!` line could bring it back, there is nothing to ask; a
+line that ignores only what is inside the folder, such as `/.abcd/*`, leaves
+the question standing.
+
+**Git keeps ignoring `.abcd/.work.local/`.** After every install run that gets
+as far as its steps, whatever became of the question above, setup asks git
+whether it ignores abcd's local folder. Where it does not, setup adds the one
+line `.abcd/.work.local/` where git obeys it, in abcd's block or else after
+the file's last line, without moving the block or changing a line, needs no
+yes for it, since the line only hides, and says so in its done lines; beside a
+`!` line that line is not drift. Where git ignores the folder with the line in
+neither place, or does not answer, the report lists it as needing the user,
+and `visibility.local_tier_shown` stays in the gaps with the files git lists:
+relay it before the user's next `git add`.
 
 **Stdin must end, or the prompt waits.** With stdin at end-of-input every
 question declines, so a run that was told nothing writes nothing — but a stdin

@@ -19,6 +19,7 @@ package ahoy
 import (
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/question"
@@ -304,6 +305,19 @@ func allCounted(lines []string) bool {
 	return !slices.ContainsFunc(lines, func(p string) bool { return ownPath(p) == "" || !isAnchored(p) })
 }
 
+// shownPatterns is patterns made safe for a terminal, each one abcd does not
+// write in quotation marks: a line of the repository's own stands apart from
+// abcd's words.
+func shownPatterns(patterns []string, width int) []string {
+	shown := safeNames(patterns, width)
+	for i, p := range patterns {
+		if ownPath(p) == "" && !isLocalTierLine(p) {
+			shown[i] = strconv.Quote(shown[i])
+		}
+	}
+	return shown
+}
+
 // ignoreLineWidth is the widest file name the question and the gap show.
 const ignoreLineWidth = 36
 
@@ -317,13 +331,13 @@ const (
 // shownLines is the lines as the question names them: each where that stays
 // short, else the first two and a count. The list behind it has them all.
 func shownLines(lines []string) string {
-	if all := planJoin(safeNames(lines, 0)); len(all) <= ignoreLineShown {
+	if all := planJoin(shownPatterns(lines, 0)); len(all) <= ignoreLineShown {
 		return all
 	}
 	if len(lines) <= 2 {
-		return planJoin(safeNames(lines, ignoreLineNarrow))
+		return planJoin(shownPatterns(lines, ignoreLineNarrow))
 	}
-	return named(safeNames(lines, ignoreLineNarrow), 2)
+	return named(shownPatterns(lines, ignoreLineNarrow), 2)
 }
 
 // ignoreLineEffect says what a yes uncovers; whole is whether the files git
@@ -440,7 +454,7 @@ func nameUncovered(cwd string, gaps []Gap) {
 			return
 		}
 		gone := linesTaken(plan)
-		gaps[i].Detail += " A yes takes " + planJoin(safeNames(gone, 0)) + " out of the block. " +
+		gaps[i].Detail += " A yes takes " + planJoin(shownPatterns(gone, 0)) + " out of the block. " +
 			ignoreLineEffect(files, allCounted(gone))
 	}
 }
@@ -493,20 +507,6 @@ func (a *applyCtx) askIgnoreLine(visibility string) *ignorePlan {
 	return &plan
 }
 
-// checkLocalTier asks git again, after a yes is written, what it lists of the
-// local tier: a file there is the person's to act on.
-func (a *applyCtx) checkLocalTier() {
-	const step = "Make git ignore " + localTier + "/ again before your next git add"
-	listed, ok := untrackedFiles(a.cwd, "--exclude-standard", "--", localTier)
-	switch {
-	case !ok:
-		a.needYou(step, "git did not say whether it still ignores "+localTier+"/, abcd's local folder: read git status.")
-	case len(listed) > 0:
-		a.needYou(step, "git now lists "+countOf(len(listed), "file")+" of abcd's local folder, which is to stay on this machine: "+
-			fileNames(listed, 0)+".")
-	}
-}
-
 // reInclusionsGone is the report's line for the ! lines of held, the block's
 // patterns before the write, that a rewrite took out, or "" where it took none.
 func reInclusionsGone(cwd string, held []string) string {
@@ -518,13 +518,13 @@ func reInclusionsGone(cwd string, held []string) string {
 	var gone []string
 	for _, p := range held {
 		if isNegation(p) && !stands[p] {
-			gone = append(gone, termsafe.SanitizeLine(p))
+			gone = append(gone, p)
 		}
 	}
 	if len(gone) == 0 {
 		return ""
 	}
-	return "took " + planJoin(gone) + " out of abcd's block in .gitignore"
+	return "took " + planJoin(shownPatterns(gone, 0)) + " out of abcd's block in .gitignore"
 }
 
 // The most lines of abcd's block, and of .gitignore, that are compared to say
@@ -561,10 +561,10 @@ func ignoresNoMore(cwd string, held, hidden []string, known bool) string {
 	}
 	var said []string
 	if len(gone) > 0 {
-		said = append(said, "git no longer ignores "+planJoin(safeNames(gone, 0)))
+		said = append(said, "git no longer ignores "+planJoin(shownPatterns(gone, 0)))
 	}
 	if len(atRoot) > 0 {
-		said = append(said, "git now ignores "+planJoin(safeNames(atRoot, 0))+" at the root only")
+		said = append(said, "git now ignores "+planJoin(shownPatterns(atRoot, 0))+" at the root only")
 	}
 	line := strings.Join(said, ", and ") + " (.gitignore): "
 	listed, ok := untrackedBelow(cwd, held, "--exclude-standard")

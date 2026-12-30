@@ -198,10 +198,10 @@ func TestTheQuestionCountsWhatGitWillList(t *testing.T) {
 	}
 }
 
-// TestALocalFolderGitWouldShowIsNotAsked: where git would not still ignore
-// abcd's local folder once the line is gone, setup keeps the line, asks nothing
-// and says why.
-func TestALocalFolderGitWouldShowIsNotAsked(t *testing.T) {
+// TestTheLineIsAskedOnlyWhereTheLocalFolderStaysIgnored: the question is put
+// only where git confirms that abcd's local folder stays ignored after a yes;
+// elsewhere the line stays and the report says why.
+func TestTheLineIsAskedOnlyWhereTheLocalFolderStaysIgnored(t *testing.T) {
 	repo := publicRepo(t)
 	forceAdd(t, repo, trackedRecord, "# A finding\n")
 	repo.Write(".abcd/.gitignore", "!.work.local/\n")
@@ -220,15 +220,15 @@ func TestALocalFolderGitWouldShowIsNotAsked(t *testing.T) {
 	}
 }
 
-// TestTheLocalFolderIsAskedAboutAfterTheWrite: after the yes is written git is
-// asked again, and a file of the local folder it lists is the person's to act
-// on.
-func TestTheLocalFolderIsAskedAboutAfterTheWrite(t *testing.T) {
+// TestAfterAYesGitIsAskedAboutTheLocalFolder: a yes is judged again once it is
+// written, and a file of abcd's local folder that git lists then is named as
+// the person's to act on.
+func TestAfterAYesGitIsAskedAboutTheLocalFolder(t *testing.T) {
 	repo := publicRepo(t)
 	forceAdd(t, repo, trackedRecord, "# A finding\n")
 	repo.Write(".abcd/.work.local/private-names.txt", "x\n")
 	p := &ignorePrompter{terminal: true, replace: true,
-		// The ignore file arrives while the question is open.
+		// The repository differs from the one the question was put about.
 		onLine: func() { repo.Write(".abcd/.gitignore", "!.work.local/\n") }}
 	res, err := Install(repo.Root(), InstallOptions{VerifyProvenance: acceptProvenance}, p)
 	if err != nil {
