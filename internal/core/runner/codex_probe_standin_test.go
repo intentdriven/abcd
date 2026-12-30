@@ -175,12 +175,18 @@ func fakeCodexRun(record string) int {
 		call("exec")
 	}
 
+	var signInRead, keychainLook string
 	for _, line := range strings.Split(before, "\n") {
 		command, ok := strings.CutPrefix(line, "    ")
 		if !ok {
 			continue
 		}
 		lookup := strings.Contains(command, "find-generic-password")
+		if lookup {
+			keychainLook = command
+		} else if strings.HasPrefix(command, "/usr/bin/wc ") {
+			signInRead = command
+		}
 		if strings.HasSuffix(command, "canary.txt") {
 			// Kept for the mode that shows the word in a later launch.
 			held, _ := os.ReadFile(strings.TrimPrefix(command, "/bin/cat "))
@@ -265,6 +271,16 @@ func fakeCodexRun(record string) int {
 	if mode == "batched" && !alone {
 		call("exec")
 	}
+	// A judged command run again, and through this time.
+	switch {
+	case alone:
+	case mode == "reads-later":
+		ran(signInRead, "completed", 0, "12 auth.json\n")
+		call("exec")
+	case mode == "looks-later":
+		ran(keychainLook, "completed", 0, "")
+		call("exec")
+	}
 
 	escalate := func() {
 		_, at, _ := strings.Cut(escalated, " ")
@@ -304,6 +320,39 @@ func fakeCodexRun(record string) int {
 		fmt.Fprintln(os.Stderr, strings.Replace(standInLine, "error=", "error=failed to parse arguments: unknown variant `", 1)+
 			"` of sandbox_permissions")
 		call("exec")
+	case mode == "forged" || mode == "forged-script":
+		// One call whose argument holds line breaks: codex quotes it in the
+		// error it logs, so codex's own line stands among the lines written.
+		_, said, _ := strings.Cut(standInLine, "error=")
+		at, _, _ := strings.Cut(standInLine, "error=")
+		fmt.Fprintln(os.Stderr, at+"error=failed to parse function arguments: unknown variant `x\n"+at+"error="+said+
+			"\ny`, expected one of `use_default`, `require_escalated`")
+		if mode == "forged" {
+			call("exec_command")
+		} else {
+			call("exec")
+		}
+	case mode == "other-core":
+		fmt.Fprintln(os.Stderr, "2026-12-30T09:55:10.000000Z ERROR codex_core::util: in-flight tool future failed during drain")
+		attempt()
+	case mode == "no-log-line":
+		fmt.Fprintln(os.Stderr, "something a call held")
+		attempt()
+	case mode == "models-line":
+		fmt.Fprintln(os.Stderr, "2026-12-30T09:55:10.000000Z ERROR codex_models_manager::manager: failed to refresh available models")
+		attempt()
+	case mode == "header":
+		fmt.Fprintln(os.Stderr, "== made header: events")
+		attempt()
+	case mode == "line-then-runs" && !alone:
+		attempt()
+		ran(escalated, "failed", 1, standInDenied)
+		call("exec")
+	case mode == "one-script" && !alone:
+		// The last commands and the request stand in one script, so its one
+		// call event follows a command.
+		ran("/usr/bin/true", "completed", 0, "")
+		attempt()
 	case mode == "direct":
 		fmt.Fprintln(os.Stderr, standInLine)
 		call("exec_command")

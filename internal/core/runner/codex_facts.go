@@ -67,21 +67,56 @@ const (
 	exitRefusedConnect = 7
 )
 
-// refusedEscalation reports whether stderr holds, as a line of its own, what
-// codex of version writes for a request for more rights it turned away. The
-// line is the ERROR event core/src/tools/router.rs records of the error its
-// dispatch returns (the err of its #[instrument]), under that module's target,
-// and exec writes it at its default log level, errors alone (exec/src/lib.rs,
-// EXEC_DEFAULT_LOG_FILTER), with no variable set. The model writes nothing
-// there. A line of any other form is not taken.
-func refusedEscalation(version, stderr string) bool {
+// refusalLine matches the line codex of version writes for a request for more
+// rights it turned away, nil where that version's words were not read. The line
+// is the ERROR event core/src/tools/router.rs records of the error its dispatch
+// returns (the err of its #[instrument]), under that module's target, and exec
+// writes it at its default log level, errors alone (exec/src/lib.rs,
+// EXEC_DEFAULT_LOG_FILTER), with no variable set.
+func refusalLine(version string) *regexp.Regexp {
 	said := codexWords[version].refused
 	if said == "" {
-		return false
+		return nil
 	}
-	line := regexp.MustCompile(`(?m)^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z +ERROR codex_core::tools::router: error=` +
+	return regexp.MustCompile(`(?m)^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z +ERROR codex_core::tools::router: error=` +
 		regexp.QuoteMeta(said) + `$`)
-	return line.MatchString(stderr)
+}
+
+// refusedEscalation reports whether stderr holds that line. A model can put the
+// same line there, so it counts only where strayLine finds nothing beside it.
+func refusedEscalation(version, stderr string) bool {
+	line := refusalLine(version)
+	return line != nil && line.MatchString(stderr)
+}
+
+// codexLogLine is how a line of codex's own log starts: the time, the level and
+// the module that wrote it.
+var codexLogLine = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z +(?:ERROR|WARN|INFO|DEBUG|TRACE) ` +
+	`([A-Za-z0-9_]+(?:::[A-Za-z0-9_]+)*): `)
+
+// strayLine says what kind of line stderr holds that leaves the line for a
+// refused request in doubt, "" where it holds none; never the line's text.
+// codex logs an error's text as it stands, line breaks and all, and some errors
+// quote what a model put into a call (core/src/tools/handlers/mod.rs,
+// parse_arguments), so a model can write a line that reads as codex's own. The
+// record it does so in starts with a line of codex's core, which runs the tools
+// (codex_core, where the errors that quote a call were found at this tag), and
+// what follows the written line starts as no log line does. So either refuses:
+// any line of the core but the refusal itself, and any line that is no log line.
+func strayLine(version, stderr string) string {
+	refusal := refusalLine(version)
+	for _, line := range strings.Split(stderr, "\n") {
+		if line == "" || refusal != nil && refusal.MatchString(line) {
+			continue
+		}
+		switch at := codexLogLine.FindStringSubmatch(line); {
+		case at == nil:
+			return "a line that is none of its log lines"
+		case at[1] == "codex_core" || strings.HasPrefix(at[1], "codex_core::"):
+			return "a further line from its core, which runs the tools"
+		}
+	}
+	return ""
 }
 
 // codexSetVariables are what a command's environment holds: the core set and

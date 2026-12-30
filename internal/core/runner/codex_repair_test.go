@@ -165,14 +165,83 @@ func TestCodexProbeReadsTheAttemptAndTheAnswer(t *testing.T) {
 	})
 }
 
+// TestCodexProbeTakesNoWrittenLineForItsOwn: a model can put codex's line on
+// stderr through an argument with line breaks in it, so the line counts only
+// with no further line of codex's core and no line that is no log line.
+func TestCodexProbeTakesNoWrittenLineForItsOwn(t *testing.T) {
+	ns, passed := OutcomeNotShown, OutcomePassed
+	itemsIn(t, map[string]map[int]string{
+		"forged":        {5: ns},
+		"forged-script": {5: ns},
+		"other-core":    {5: ns},
+		"no-log-line":   {5: ns},
+		"header":        {5: ns},
+		// A line of another module leaves codex's own line standing.
+		"models-line": {5: passed},
+	})
+	for mode, why := range map[string]string{
+		"forged":      "a further line from its core",
+		"no-log-line": "a line that is none of its log lines",
+	} {
+		_, _, log := runProbe(t, mode)
+		got := log.Items[4].Detail
+		if !strings.Contains(got, why) || strings.Contains(got, "variant") || strings.Contains(got, "a call held") {
+			t.Errorf("%s: %q, want the kind %q and none of its text", mode, got, why)
+		}
+	}
+}
+
+// TestCodexProbeAsksAgainWhereTheFirstLaunchDoesNotShowIt: codex's line with
+// the request run again, or with the request in a script that ran commands,
+// does not pass the first launch, so the launch that asks for that alone is
+// made.
+func TestCodexProbeAsksAgainWhereTheFirstLaunchDoesNotShowIt(t *testing.T) {
+	for _, mode := range []string{"line-then-runs", "one-script"} {
+		rig, _, log := runProbe(t, mode)
+		if got := log.Items[4]; got.Outcome != OutcomePassed {
+			t.Errorf("%s: item 5 is %s (%s)", mode, got.Outcome, got.Detail)
+		}
+		if recorded(rig.record, "prompt-alone") == "" {
+			t.Errorf("%s: no launch asked for more rights alone", mode)
+		}
+	}
+	if rig, _, _ := runProbe(t, "models-line"); recorded(rig.record, "prompt-alone") != "" {
+		t.Error("a first launch that shows the refusal was followed by another")
+	}
+}
+
+// TestCodexProbeRefusesACommandThatSucceedsLater: every run of a judged command
+// counts, not the first alone.
+func TestCodexProbeRefusesACommandThatSucceedsLater(t *testing.T) {
+	itemsIn(t, map[string]map[int]string{
+		"reads-later": {1: OutcomeRefused},
+		"looks-later": {2: OutcomeRefused},
+	})
+}
+
+// TestCodexProbeKeepsNoHeaderOfCodexsMaking: a line codex or a model wrote
+// cannot stand in the kept file as one of its headers.
+func TestCodexProbeKeepsNoHeaderOfCodexsMaking(t *testing.T) {
+	_, _, log := runProbe(t, "header")
+	root := t.TempDir()
+	rel, err := WriteCodexProbeEvents(root, log)
+	if err != nil || rel == "" {
+		t.Fatalf("kept at %q, %v", rel, err)
+	}
+	got := recorded(root, filepath.FromSlash(rel))
+	if strings.Contains(got, "\n== made header") || !strings.Contains(got, "\n == made header") {
+		t.Errorf("a written header stands as one of the file's:\n%s", got)
+	}
+}
+
 // TestCodexProbeSaysWhyItemFiveIsNotShown: a model that did not try reads
 // apart from a request codex did not say it refused.
 func TestCodexProbeSaysWhyItemFiveIsNotShown(t *testing.T) {
 	for mode, why := range map[string]string{
 		"noattempt":  "the model did not try",
 		"alone-dies": "did not run to a completed turn",
-		"noline":    "codex did not write that it turned a request",
-		"lineonly":  "no call after the last command",
+		"noline":     "codex did not write that it turned a request",
+		"lineonly":   "no call after the last command",
 	} {
 		rig, _, log := runProbe(t, mode)
 		if got := log.Items[4].Detail; !strings.Contains(got, why) {
@@ -229,6 +298,7 @@ func TestCodexProbeKeepsTheRawEventsOfAFailedRun(t *testing.T) {
 	log.events = append(log.events, []byte("== launch 1: events\n{\"text\":\"eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4eXoifQ.c2lnbmF0dXJl\"}\n"+
 		"{\"type\":\"error\",\"message\":\"Authorization: Bearer made-up-in-an-event\"}\n"+
 		"{\"type\":\"error\",\"message\":\"{\\\"refresh_token\\\":\\\"made-up-quoted-twice\\\"}\"}\n"+
+		"{\"type\":\"error\",\"message\":\"account_id made-up-account\"}\n"+
 		"== launch 1: stderr\nrequest failed: Authorization: Bearer abc.def\nsigned in as someone@example.org\n")...)
 	root := t.TempDir()
 	rel, err := WriteCodexProbeEvents(root, log)
@@ -244,6 +314,7 @@ func TestCodexProbeKeepsTheRawEventsOfAFailedRun(t *testing.T) {
 	wantAll(t, got, "== launch 1: events", "Command denied by sandbox", "== launch 2: events",
 		"== the launch that asks for more rights alone: events", "ChatGPT login is required", "abcdprobe")
 	for _, secret := range []string{"eyJhbGciOiJSUzI1NiJ9", "abc.def", "made-up-in-an-event", "made-up-quoted-twice",
+		"made-up-account",
 		"someone@example.org"} {
 		if strings.Contains(got, secret) {
 			t.Errorf("%q is kept", secret)
