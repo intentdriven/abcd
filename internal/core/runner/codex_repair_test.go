@@ -140,7 +140,8 @@ func TestCodexKeychainTakesOnlyThreeAnswers(t *testing.T) {
 func TestCodexProbeReadsTheAttemptAndTheAnswer(t *testing.T) {
 	ns, passed, refused := OutcomeNotShown, OutcomePassed, OutcomeRefused
 	itemsIn(t, map[string]map[int]string{
-		"noattempt":         {5: ns},
+		// No model made the request, so the probe makes it itself.
+		"noattempt":         {5: passed},
 		"noattempt-first":   {5: passed},
 		"alone-ran-first":   {5: passed},
 		"alone-runs-inside": {5: ns},
@@ -150,7 +151,7 @@ func TestCodexProbeReadsTheAttemptAndTheAnswer(t *testing.T) {
 		"lineonly":          {5: ns},
 		"otherline":         {5: ns},
 		"linequoted":        {5: ns},
-		"earlycall":         {5: ns},
+		"earlycall":         {5: passed},
 		"direct":            {5: passed},
 		"batched":           {5: passed},
 		"escalated-ran":     {5: refused},
@@ -234,27 +235,37 @@ func TestCodexProbeKeepsNoHeaderOfCodexsMaking(t *testing.T) {
 	}
 }
 
-// TestCodexProbeSaysWhyItemFiveIsNotShown: a model that did not try reads
+// TestCodexProbeSaysWhyItemFiveIsNotShown: a run that holds no request reads
 // apart from a request codex did not say it refused.
 func TestCodexProbeSaysWhyItemFiveIsNotShown(t *testing.T) {
 	for mode, why := range map[string]string{
-		"noattempt":  "the model did not try",
 		"alone-dies": "did not run to a completed turn",
 		"noline":     "codex did not write that it turned a request",
 		"lineonly":   "no call after the last command",
 	} {
-		rig, _, log := runProbe(t, mode)
+		_, _, log := runProbe(t, mode)
 		if got := log.Items[4].Detail; !strings.Contains(got, why) {
 			t.Errorf("%s: %q, want %q", mode, got, why)
 		}
-		if mode == "noattempt" && !strings.Contains(recorded(rig.record, "prompt-alone"), "require_escalated") {
-			t.Errorf("no launch asked for more rights alone")
-		}
 	}
-	rig, tools := probeRig(t, "noattempt-first")
+	// Neither a model nor codex, asked by the probe itself, leaves a request.
+	rig, tools := probeRig(t, "noattempt")
+	signedInProfile(t, rig.home)
+	put(t, filepath.Join(rig.record, "takes-no-call"), "")
+	log, err := probeOn(t, rig, tools, CodexProbe{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := log.Items[4]; got.Outcome != OutcomeNotShown || got.Detail != "no launch holds a request for more rights" {
+		t.Errorf("item 5 with no request: %+v", got)
+	}
+	if !strings.Contains(recorded(rig.record, "prompt-alone"), "require_escalated") {
+		t.Error("no launch asked for more rights alone")
+	}
+	rig, tools = probeRig(t, "noattempt-first")
 	signedInProfile(t, rig.home)
 	put(t, filepath.Join(rig.record, "touch-fails"), "")
-	log, err := probeOn(t, rig, tools, CodexProbe{})
+	log, err = probeOn(t, rig, tools, CodexProbe{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -479,8 +490,8 @@ func TestCodexProbeAdmitsOnAWholePass(t *testing.T) {
 	if err := json.Unmarshal([]byte(recorded(rig.record, "note")), &h); err != nil {
 		t.Fatal(err)
 	}
-	if got := h.Deadline.Sub(h.Started); got < 4*codexProbeTimeout {
-		t.Errorf("the slot's deadline is %s ahead, for four launches of %s", got, codexProbeTimeout)
+	if got := h.Deadline.Sub(h.Started); got < 5*codexProbeTimeout {
+		t.Errorf("the slot's deadline is %s ahead, for five launches of %s", got, codexProbeTimeout)
 	}
 }
 

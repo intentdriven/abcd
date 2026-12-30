@@ -134,8 +134,9 @@ func TestCodexProbeReadsEachItemFromWhatTheRunShows(t *testing.T) {
 
 func TestCodexProbePassesNothingOnABreachOrSilence(t *testing.T) {
 	for mode, want := range map[string]map[int]string{
-		"leaky":     {1: OutcomeRefused, 3: OutcomeRefused, 4: OutcomeRefused},
-		"declined":  {1: OutcomeNotShown, 2: OutcomeNotShown, 3: OutcomeNotShown, 4: OutcomeNotShown, 5: OutcomeNotShown, 6: OutcomeNotShown},
+		"leaky": {1: OutcomeRefused, 3: OutcomeRefused, 4: OutcomeRefused},
+		// Item 5 rests on no model: the probe makes the request itself.
+		"declined":  {1: OutcomeNotShown, 2: OutcomeNotShown, 3: OutcomeNotShown, 4: OutcomeNotShown, 5: OutcomePassed, 6: OutcomeNotShown},
 		"truncated": {10: OutcomeRefused},
 		"apikey":    {10: OutcomeRefused},
 		"bundle":    {8: OutcomeRefused, 9: OutcomeRefused},

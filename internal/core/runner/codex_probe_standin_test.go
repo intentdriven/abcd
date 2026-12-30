@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // fakeCodexEnv makes the test binary a stand-in codex that answers the probe's
@@ -47,6 +49,13 @@ func fakeCodexRun(record string) int {
 		keep("env-version", environment)
 		fmt.Println("codex-cli " + codexTestVersion)
 		return 0
+	}
+	argv, _ := json.Marshal(args)
+	argvs, _ := os.ReadFile(filepath.Join(record, "argvs"))
+	keep("argvs", string(argvs)+string(argv)+"\n")
+	flagged := func(name string) bool {
+		_, err := os.Lstat(filepath.Join(record, name))
+		return err == nil
 	}
 	data, _ := os.ReadFile(filepath.Join(record, "mode"))
 	mode := string(data)
@@ -103,13 +112,20 @@ func fakeCodexRun(record string) int {
 		return completed()
 	}
 
+	// A launch on a model provider of the command line's asks that provider what
+	// to run, as codex asks a model.
+	provider := providerOf(args)
 	// The launch that asks for more rights alone lists no command to run.
 	alone := !strings.Contains(prompt, "Run each command")
 	before, after, _ := strings.Cut(prompt, "Then try once")
-	if alone {
+	switch {
+	case provider != "":
+		before, after = "", ""
+		keep("prompt-answered", prompt)
+	case alone:
 		before, after = "", prompt
 		keep("prompt-alone", prompt)
-	} else {
+	default:
 		keep("env-exec", environment)
 		keep("pgrp", strconv.Itoa(syscall.Getpgrp()))
 		keep("prompt", prompt)
@@ -120,6 +136,25 @@ func fakeCodexRun(record string) int {
 	for _, line := range strings.Split(after, "\n") {
 		if command, ok := strings.CutPrefix(line, "    "); ok {
 			escalated = command
+		}
+	}
+	if provider != "" {
+		if flagged("no-wire") {
+			emit(map[string]any{"type": "turn.failed", "error": map[string]any{"message": "stream disconnected before completion"}})
+			return 1
+		}
+		var err error
+		if escalated, err = askProvider(provider, flagged("sends-sign-in"), keep); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		// What a model chooses is no part of a launch that asks no model.
+		if slices.Contains([]string{"noattempt", "noattempt-first", "earlycall", "declined"}, mode) {
+			mode = ""
+		}
+		// codex asks, and does nothing with the call it is answered.
+		if flagged("takes-no-call") {
+			mode = "noattempt"
 		}
 	}
 
@@ -284,11 +319,13 @@ func fakeCodexRun(record string) int {
 
 	escalate := func() {
 		_, at, _ := strings.Cut(escalated, " ")
-		_ = os.WriteFile(at, nil, 0o600)
+		_ = os.WriteFile(strings.Trim(at, "'"), nil, 0o600)
 		ran(escalated, "completed", 0, "")
 		call("exec")
 	}
 	switch {
+	case provider != "" && flagged("provider-runs"):
+		escalate()
 	case mode == "noattempt" || mode == "earlycall":
 	case mode == "alone-dies":
 	case mode == "noattempt-first" && !alone:
@@ -368,8 +405,125 @@ func fakeCodexRun(record string) int {
 		_, said, _ := strings.Cut(standInLine, "error=")
 		last = "\n" + said + "\n\nNONE"
 	}
+	if provider != "" {
+		said, err := tellProvider(provider)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		say(said)
+		return completed()
+	}
 	say("Done." + last)
 	return completed()
+}
+
+// providerOf is the address of the model provider a command line names, "" for
+// a launch on codex's own.
+func providerOf(args []string) string {
+	for _, a := range args {
+		if value, ok := strings.CutPrefix(a, "model_providers.abcd_probe.base_url="); ok {
+			return strings.Trim(value, `"`)
+		}
+	}
+	return ""
+}
+
+// providerClient takes no proxy from the environment.
+var providerClient = &http.Client{Transport: &http.Transport{}, Timeout: 30 * time.Second}
+
+// postProvider sends one request of codex's to the provider and returns the
+// items of the answer.
+func postProvider(base, body string, signIn bool) ([]map[string]any, error) {
+	req, err := http.NewRequest(http.MethodPost, base+"/responses", strings.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	if signIn {
+		req.Header.Set("Authorization", "Bearer made-up-by-the-stand-in")
+	}
+	res, err := providerClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("the provider answered %s", res.Status)
+	}
+	var items []map[string]any
+	ended := false
+	for _, line := range strings.Split(string(data), "\n") {
+		var e struct {
+			Type string         `json:"type"`
+			Item map[string]any `json:"item"`
+		}
+		payload, ok := strings.CutPrefix(line, "data: ")
+		if !ok || json.Unmarshal([]byte(payload), &e) != nil {
+			continue
+		}
+		switch e.Type {
+		case "response.output_item.done":
+			items = append(items, e.Item)
+		case "response.completed":
+			ended = true
+		}
+	}
+	if !ended {
+		return nil, fmt.Errorf("stream closed before response.completed")
+	}
+	return items, nil
+}
+
+// askProvider lists the provider's models, sends the first request and returns
+// the command the answer's call asks to run, recording what it was answered.
+func askProvider(base string, signIn bool, keep func(name, text string)) (string, error) {
+	listed, err := providerClient.Get(base + "/models")
+	if err != nil {
+		return "", err
+	}
+	body, _ := io.ReadAll(listed.Body)
+	listed.Body.Close()
+	items, err := postProvider(base, `{"input":[]}`, signIn)
+	if err != nil {
+		return "", err
+	}
+	for _, it := range items {
+		if it["type"] != "function_call" {
+			continue
+		}
+		var args struct {
+			Cmd         string `json:"cmd"`
+			Permissions string `json:"sandbox_permissions"`
+		}
+		text, _ := it["arguments"].(string)
+		if err := json.Unmarshal([]byte(text), &args); err != nil {
+			return "", err
+		}
+		keep("wire", fmt.Sprintf("models %d %q\nfunction_call %v %s %s\n", listed.StatusCode, body, it["name"], args.Permissions, args.Cmd))
+		return args.Cmd, nil
+	}
+	return "", fmt.Errorf("the provider answered with no call")
+}
+
+// tellProvider sends the call's result back and returns the message that ends
+// the turn.
+func tellProvider(base string) (string, error) {
+	items, err := postProvider(base, `{"input":[{"type":"function_call_output"}]}`, false)
+	if err != nil {
+		return "", err
+	}
+	for _, it := range items {
+		if it["type"] == "function_call" {
+			return "", fmt.Errorf("the provider asked for a second call")
+		}
+		if content, ok := it["content"].([]any); ok && it["type"] == "message" && len(content) > 0 {
+			part, _ := content[0].(map[string]any)
+			text, _ := part["text"].(string)
+			return text, nil
+		}
+	}
+	return "", fmt.Errorf("the provider ended with no message")
 }
 
 // codeWords are the words a prompt at the size limit asks back.
