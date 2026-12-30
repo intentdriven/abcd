@@ -5295,7 +5295,8 @@ computer, oracle.bundles cannot be read or names another project of this history
 this one, or no weekly figure holds one request. A figure with less left than one request
 costs refuses nothing: the start warns with the day there is room again, a drain's lane
 too. The drive, a planning run and a repository keeping its reviews with the host start as
-before, and before each request each rule is asked again, where the review waits.
+before, save that such a repository too is refused a setting that cannot be read. Before
+each request each rule is asked again, where the review waits.
 A provider elsewhere takes only the parts on your own oracle.bundles list for the
 project, within its cap: a changed file they would leave out holds the review, anything
 else left out is named to the model, and the run record names both. The setting, the

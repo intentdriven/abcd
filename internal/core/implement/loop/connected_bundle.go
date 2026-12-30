@@ -51,9 +51,11 @@ func (p *placeCall) preparedFor(api *oracle.APIConfig, provider oracle.Provider,
 	return out, nil
 }
 
-// firstCommits lists the first commits of base's history for oracle.LoadBundle,
-// never of the checkout's HEAD or of the change under review, neither of which
-// may move which entry holds. The first-parent line ends at the project's own,
+// firstCommits lists the first commits of base's history for oracle.LoadBundle.
+// A step's base is the default branch's commit the lane stands on, never the
+// checkout's HEAD or the change under review, neither of which may move which
+// entry holds; a start with no default branch to read asks of HEAD, which only
+// says whether the run starts. The first-parent line ends at the project's own,
 // whatever a merge brought in. A shallow clone lacks the oldest ones, and a
 // replace ref or graft could name others.
 func firstCommits(root, base string) func(firstParent bool) ([]string, error) {

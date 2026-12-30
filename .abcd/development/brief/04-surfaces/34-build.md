@@ -1065,7 +1065,8 @@ left to the step. A figure with less left than one request costs refuses nothing
 since the turn of its period or the end of the calls still open clears it: the
 start warns with when there is room, and a drain's move that opens the lane says
 the same. A writer not yet known stops nothing. The unattended drive, a planning run and a repository whose
-own file keeps the role's review with the host start as they do with no setting.
+own file keeps the role's review with the host start as they do with no setting,
+save that a setting that cannot be read is refused in such a repository too.
 A drain's move asks these before it reserves anything or asks a judgement, once
 a move, and stops there; the start asks them again.
 

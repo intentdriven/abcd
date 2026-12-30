@@ -1076,11 +1076,12 @@ once in each account that is to use them.
 
 1. `abcd ahoy connect work-gemini --api vertex --project <project> --model
    gemini-3.5-flash --home abcd` at a terminal, which takes the key, asks what the
-   account may spend in a week and writes the block and the figure. `--home
+   account may spend in a week (`/abcd:implement`, on the connected review, says
+   how large that has to be) and writes the block and the figure. `--home
    abcd` keeps the key in a file only the account can read, which a run with
    nobody to answer a prompt can read; `--home keychain` keeps it in the system's
-   keychain, the home abcd recommends where someone is there to unlock it. Either
-   way a stored key can still ask for access the first time.
+   keychain, the home abcd recommends where someone is there to unlock it, and
+   which can still ask for access the first time.
 2. In `~/.abcd.noindex/config.json`, add these two members to the `oracle` object
    the first step wrote, beside `api`. Do not add a second `oracle` or replace
    the file.

@@ -616,7 +616,7 @@ the list and cap applied.
 
 A writer not yet known stops nothing. The unattended drive, a planning run and a
 repository whose own file keeps the role's review with the host start as with no
-setting. Each rule is asked again before each request: the review waits on it,
+setting, save that a setting that cannot be read is refused there too. Each rule is asked again before each request: the review waits on it,
 nothing is sent, and a model found to match a writer holds it. Just before the
 request is handed to the send, the setting, the provider's block, your list of
 providers, your `oracle.bundles` list and cap and the rule that keeps reviews

@@ -62,7 +62,8 @@ func connectedStartRefusal(repoRoot string, o Options, review ReviewSet, plannin
 		return refuse(StageReview, "", "", fsutil.RedactHome(f.why), f.change+"; nothing was written")
 	}
 	roots := o.roots(repoRoot)
-	// A setting that is there and cannot be read would have every step refused.
+	// A setting that is there and cannot be read would have every step refused,
+	// whatever the repository keeps with the host: the role it names is not known.
 	// A file no setting can be looked for in is left to what reads it, so a run
 	// with no setting starts as it did.
 	s, _, loadErr := oracle.LoadConnected(roots)
@@ -188,6 +189,12 @@ func shortFigures(roots layered.Roots, now func() time.Time, block string, small
 	}
 	said := make([]string, 0, len(short))
 	for _, why := range short {
+		// A connected review's ceiling is abcd's own to work out, so no advice
+		// to lower it is passed on.
+		if fit, ok := why.(*spendlimit.DoesNotFit); ok {
+			said = append(said, fit.Waits())
+			continue
+		}
 		said = append(said, why.Error())
 	}
 	return said, nil
@@ -327,7 +334,12 @@ func moneyFault(roots layered.Roots, now func() time.Time, block, model string) 
 			spannedModel(model), none), change}
 	}
 	if err := ledger.Superseded(model); err != nil {
-		return 0, &setupFault{err.Error(), "update abcd in every checkout on this computer that sends a review"}
+		change := "put right the price record it names"
+		var newer *spendlimit.Unpriced
+		if errors.As(err, &newer) {
+			change = "update abcd in every checkout on this computer that sends a review"
+		}
+		return 0, &setupFault{err.Error(), change}
 	}
 	limit, err := connectedOutput(model)
 	if err != nil {

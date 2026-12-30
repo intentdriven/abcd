@@ -1416,7 +1416,8 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"this one, or no weekly figure holds one request. A figure with less left than one request\n" +
 			"costs refuses nothing: the start warns with the day there is room again, a drain's lane\n" +
 			"too. The drive, a planning run and a repository keeping its reviews with the host start as\n" +
-			"before, and before each request each rule is asked again, where the review waits.\n" +
+			"before, save that such a repository too is refused a setting that cannot be read. Before\n" +
+			"each request each rule is asked again, where the review waits.\n" +
 			"A provider elsewhere takes only the parts on your own oracle.bundles list for the\n" +
 			"project, within its cap: a changed file they would leave out holds the review, anything\n" +
 			"else left out is named to the model, and the run record names both. The setting, the\n" +

@@ -287,6 +287,25 @@ func TestAStartUnderAPriceTableSupersededHereIsRefused(t *testing.T) {
 	}
 }
 
+// The record of the newest price table cannot be read: the record is what to
+// put right, and no other abcd would read it.
+func TestAStartUnderADamagedPriceRecordNamesTheRecord(t *testing.T) {
+	repo := briefRepo(t, agentsMarked)
+	machineConfig(t, startSetup{}.config())
+	dir := abcdhome.Path(testHome(t), "spend")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "rates.read"), []byte("soon"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := startUnder(t, repo, startSetup{}, Options{})
+	rf, ok := AsRefusal(err)
+	if !ok || !strings.Contains(rf.Reason, "rates.read") || !strings.Contains(rf.Remedy, "record") || strings.Contains(rf.Remedy, "update abcd") {
+		t.Fatalf("err = %v, want a refusal that names the record", err)
+	}
+}
+
 // A key two homes name is not read, and the remedy is not to store it again.
 func TestAStartUnderAKeyInTwoHomesSaysToRemoveOne(t *testing.T) {
 	repo := briefRepo(t, agentsMarked)
@@ -338,6 +357,9 @@ func TestAStartUnderAUsedUpWeeklyFigureWarns(t *testing.T) {
 	})
 	t.Run("partly used, under one request left", func(t *testing.T) {
 		got := said(t, 4.5)
+		if strings.Contains(got, "smaller ceiling") {
+			t.Errorf("the start advises what nobody can set for a connected review: %q", got)
+		}
 		for _, want := range []string{"connected review", "work-gemini", "weekly limit", "Monday 00:00 UTC"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("the start says %q, want %q in it", got, want)
