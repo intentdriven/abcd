@@ -32,6 +32,9 @@ const (
 const (
 	codexProfileReason    = "This reaches a Codex profile in abcd's home folder, which holds the person's ChatGPT sign-in and the settings abcd starts Codex with."
 	codexProfileSuccessor = "Leave the profile alone: signing in, and anything else in it, is the person's to do in their own terminal. Say what you need from it and why."
+
+	codexFoldersReason    = "This line may change folder in more ways than the guard follows, so it cannot tell whether a later word reaches a Codex profile in abcd's home folder."
+	codexFoldersSuccessor = "Split the line, or change folder by a `cd` that stands as its command's first word."
 )
 
 // CodexProfileStorePath reports whether p is the folder of codex profiles or inside
@@ -56,12 +59,14 @@ func CodexProfileStoreRefusal() string { return codexProfileReason + " " + codex
 // codexProfileSignal refuses a line with a word that names a codex profile, or
 // the folder of them: an operand, a redirection or an assignment, in the line
 // or in a string it has a shell run. Each word is read cleaned, and a relative
-// one also from the folder an earlier cd of the line leads to. What only
+// one also from each folder an earlier cd of the line may lead to. What only
 // mentions the path is not refused: a word holding a blank is prose, never a
 // path on its own; a search's pattern is no operand it opens; and a
 // redirection is the tokenizer's, so none is read out of quoted text or a
-// here-document's body. A word the line does not fix is read as unknown.go
-// reads one: it may print nothing, or the name it stands for.
+// here-document's body. A word the line does not fix may print nothing, or a
+// folder's name where the line spells enough of the path around it
+// (namesCodexProfile). The rule catches a mistake: a value the line does not
+// show can hide a path.
 func (r Registry) codexProfileSignal(command string, v verdicts) (payloadSignal, bool) {
 	folded := fsutil.FoldPath(command, true)
 	if !strings.Contains(folded, codexHomeDir) && !strings.ContainsAny(folded, "*?[$`") {
@@ -76,41 +81,65 @@ func (r Registry) codexProfileSignal(command string, v verdicts) (payloadSignal,
 			if strings.Contains(rd.op, "<<") {
 				continue
 			}
-			target := rd.target.text
-			if !rd.target.ok {
-				target = strings.NewReplacer(`"`, "", `'`, "").Replace(rd.target.raw)
-			}
-			words = append(words, target)
+			words = append(words, redirectWords(rd.target)...)
+		}
+		signal := payloadSignal{
+			id:        codexProfileEntryID,
+			verdict:   VerdictBlock,
+			family:    "codex",
+			reason:    codexProfileReason,
+			successor: codexProfileSuccessor,
 		}
 		for _, w := range words {
 			w = fsutil.FoldPath(w, true)
 			if slices.ContainsFunc(folders, func(cwd string) bool { return reachesCodexProfile(w, cwd) }) {
-				return payloadSignal{
-					id:        codexProfileEntryID,
-					verdict:   VerdictBlock,
-					family:    "codex",
-					reason:    codexProfileReason,
-					successor: codexProfileSuccessor,
-				}, true
+				return signal, true
 			}
 		}
-		folders = foldersAfter(folders, s)
+		next, followed := foldersAfter(folders, s)
+		if !followed {
+			signal.reason, signal.successor = codexFoldersReason, codexFoldersSuccessor
+			return signal, true
+		}
+		folders = next
 	}
 	return payloadSignal{}, false
+}
+
+// redirectWords is the words a redirection's target may be: its text where the
+// line fixes it. Where it does not, both the word with its quotes dropped and
+// the word as the tokenizer reads an operand, with the unknown mark where an
+// expansion or a substitution stands.
+func redirectWords(target pathWord) []string {
+	if target.ok {
+		return []string{target.text}
+	}
+	words := []string{strings.NewReplacer(`"`, "", `'`, "").Replace(target.raw)}
+	// The line was tokenized already, so its own word tokenizes too.
+	segs, err := tokenize("w " + target.raw)
+	if err != nil {
+		return words
+	}
+	for _, s := range segs {
+		if len(s.tokens) > 1 && s.tokens[0] == "w" {
+			words = append(words, s.tokens[1:]...)
+		}
+	}
+	return words
 }
 
 // maxCodexFolders bounds the folders followed, which each directory change the
 // line does not fix could otherwise double.
 const maxCodexFolders = 16
 
-// foldersAfter is the folders a command after s may run in. Where the line does
-// not fix whether or where s changes directory, the folders before it are kept,
-// and a new one is added only where it names abcd's home folder, since from no
-// other can a later word reach a profile it does not spell itself.
-func foldersAfter(folders []string, s segment) []string {
+// foldersAfter is the folders a command after s may run in, and false where
+// there are more than are followed. Where the line does not fix whether or
+// where s changes directory, the folders before it are kept, and a new one is
+// added only where a later word could reach a profile from it (leadsToProfile).
+func foldersAfter(folders []string, s segment) ([]string, bool) {
 	to, sure := changesTo(s)
 	if len(to) == 0 {
-		return folders
+		return folders, true
 	}
 	var next []string
 	if !sure {
@@ -119,15 +148,45 @@ func foldersAfter(folders []string, s segment) []string {
 	for _, from := range folders {
 		for _, t := range to {
 			n := joinedFolder(from, fsutil.FoldPath(t, true))
-			if !sure && !slices.ContainsFunc(strings.Split(n, "/"), canBeHomeComponent) {
+			if !sure {
+				var leads bool
+				if n, leads = leadsToProfile(n); !leads {
+					continue
+				}
+			}
+			if slices.Contains(next, n) {
 				continue
 			}
-			if len(next) < maxCodexFolders && !slices.Contains(next, n) {
-				next = append(next, n)
+			if len(next) == maxCodexFolders {
+				return nil, false
 			}
+			next = append(next, n)
 		}
 	}
-	return next
+	return next, true
+}
+
+// leadsToProfile reports whether a later word could reach a profile from the
+// folder: it names abcd's home folder, alone or with codex next, or it ends in
+// a word wholly unknown, which may hold that home, alone or with codex spelled
+// next. Of the second kind it returns only those last names, so that folders a
+// later word reads alike are followed once.
+func leadsToProfile(folder string) (string, bool) {
+	c := strings.Split(folder, "/")
+	for i := range c {
+		if canBeHomeComponent(c[i]) && (i+1 == len(c) ||
+			componentCanBe(c[i+1], codexHomeDir) && (i+2 == len(c) || !vanishable(c[i+1]))) {
+			return folder, true
+		}
+	}
+	last := len(c) - 1
+	if vanishable(c[last]) {
+		return c[last], true
+	}
+	if last > 0 && vanishable(c[last-1]) && spelledAs(c[last], codexHomeDir) {
+		return c[last-1] + "/" + c[last], true
+	}
+	return "", false
 }
 
 // reachesCodexProfile reports whether a folded word, as written or read from
@@ -161,26 +220,41 @@ func joinedFolder(cwd, to string) string {
 
 // namesCodexProfile reports whether a path spells abcd's home folder followed
 // by codex and profiles, each by name, by a glob that can spell it or by a
-// word the line does not fix, or ends at a codex folder it spells.
+// word the line does not fix, or ends at a codex folder it spells. Of codex and
+// profiles, one at least is not a word wholly unknown. Where the home folder is
+// one, the line spells both of them, in whole or in part.
 func namesCodexProfile(p string) bool {
 	c := strings.Split(path.Clean(p), "/")
 	for i := 0; i+1 < len(c); i++ {
-		if !canBeHomeComponent(c[i]) || !componentCanBe(c[i+1], codexHomeDir) {
+		unsaidHome := vanishable(c[i])
+		if !unsaidHome && !canBeHomeComponent(c[i]) || !componentCanBe(c[i+1], codexHomeDir) {
 			continue
 		}
 		if i+2 == len(c) {
 			// A bare star here, or a word wholly unknown, lists abcd's home,
 			// not a profile.
-			if c[i+1] == codexHomeDir || globHasLiteral(knownText(c[i+1])) {
+			if !unsaidHome && spelledAs(c[i+1], codexHomeDir) {
 				return true
 			}
 			continue
 		}
-		if componentCanBe(c[i+2], codexProfilesDir) {
+		if !componentCanBe(c[i+2], codexProfilesDir) {
+			continue
+		}
+		if unsaidHome {
+			if spelledAs(c[i+1], codexHomeDir) && spelledAs(c[i+2], codexProfilesDir) {
+				return true
+			}
+		} else if !vanishable(c[i+1]) || !vanishable(c[i+2]) {
 			return true
 		}
 	}
 	return false
+}
+
+// spelledAs reports whether a component can be name and holds text of its own.
+func spelledAs(c, name string) bool {
+	return componentCanBe(c, name) && globHasLiteral(knownText(c))
 }
 
 // canBeHomeComponent reports whether a component spells abcd's home folder, or
@@ -197,32 +271,37 @@ func componentCanBe(c, name string) bool {
 }
 
 // changesTo is the folders a cd or pushd of s may name, and whether the line
-// fixes that it changes to the one returned. A program whose name the line does
-// not fix may be either, and an operand that may print nothing is read with the
-// one after it.
+// fixes that it changes to the one returned. It does only where cd or pushd is
+// the segment's own first word: behind a reserved word, a wrapper or a
+// negation, in another letter case or as a name the line does not fix, the
+// change may not happen. An operand that may print nothing is read with the one
+// after it.
 func changesTo(s segment) (to []string, sure bool) {
-	sure = true
-	for _, a := range commandSites(s) {
-		if !commandNamed(s, a, "cd") && !commandNamed(s, a, "pushd") {
-			continue
-		}
-		var operands []string
-		for _, w := range s.tokens[a.idx+1:] {
+	operands := func(args []string) (read []string) {
+		for _, w := range args {
 			if strings.HasPrefix(w, "-") {
 				continue
 			}
-			operands = append(operands, w)
+			read = append(read, w)
 			if !vanishable(w) {
 				break
 			}
 		}
-		if len(operands) == 0 {
-			operands = []string{"~"}
+		if len(read) == 0 {
+			read = []string{"~"}
 		}
-		sure = sure && !isUnknown(s.tokens[a.idx])
-		to = append(to, operands...)
+		return read
 	}
-	return to, sure && len(to) == 1
+	if name, args := programOf(s.tokens); name == "cd" || name == "pushd" {
+		to = operands(args)
+		return to, len(to) == 1
+	}
+	for _, a := range commandSites(s) {
+		if commandNamed(s, a, "cd") || commandNamed(s, a, "pushd") {
+			to = append(to, operands(s.tokens[a.idx+1:])...)
+		}
+	}
+	return to, false
 }
 
 // programOf splits a command's words into its program's name, past leading

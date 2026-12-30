@@ -70,6 +70,35 @@ func TestGuardCodexProfileLines(t *testing.T) {
 		{"ls ~/.abcd.noindex/worktrees/$sha/$name", runs},
 		{"cat ~/.abcd.noindex/codex/launches/$id/answer", runs},
 		{"cd ~/.abcd.noindex && $EDITOR config.json", runs},
+		// Only a cd that is a command's own first word surely moves the shell:
+		// every other keeps the folder the line was in too.
+		{"cd ~/.abcd.noindex; if test -d docs; then cd docs; fi; cat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex; env cd /tmp; cat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex; ! cd /nonexistent; cat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex; CD /tmp; cat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex; command cd nosuch || cat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex; sudo cd /tmp; cat codex/profiles/reviewer/auth.json", refused},
+		// A redirection's target is read as an operand is.
+		{"echo x > ~/.abcd.noindex/codex/$P/reviewer/config.toml", refused},
+		{"echo x > \"$(dirname \"$x\")/.abcd.noindex/codex/profiles/reviewer/config.toml\"", refused},
+		{"echo x > ~/.abcd.noindex/codex/$(basename \"a b\")/reviewer/config.toml", refused},
+		{"echo x > \"$OUT/$NAME\"", runs},
+		// abcd's home held in a variable, before codex/profiles spelled out.
+		{"B=$HOME/.abcd.noindex; cat \"$B/codex/profiles/reviewer/auth.json\"", refused},
+		{"echo x > \"$B/codex/profiles/reviewer/config.toml\"", refused},
+		{"cd \"$B\" && cat codex/profiles/reviewer/auth.json", refused},
+		{"$CD \"$B\" && cat codex/profiles/reviewer/auth.json", refused},
+		{"cat \"$B/codex/$f\"", runs},
+		// Neither codex nor profiles is spelled by the line.
+		{"ls ~/.abcd.noindex/$sha/$name", runs},
+		{"cd ~/.abcd.noindex && cp needs.json \"$OUT/$NAME\"", runs},
+		{"ls dist/$MAJOR.$MINOR/$GOOS/$GOARCH", runs},
+		{"curl -LO https://example.com/dl/$MAJOR.$MINOR/$GOOS/$GOARCH", runs},
+		// Ordinary lines with many commands of unknown name fill no limit.
+		{"$GIT -C \"$d\" status; $GIT -C \"$d\" log; $GIT -C \"$d\" diff; $GIT -C \"$d\" show; $GIT -C \"$d\" fetch; $GIT -C \"$d\" branch; $GIT -C \"$d\" tag", runs},
+		{"cd ~/.abcd.noindex/worktrees && $GO test a; $GO vet b; $GO build c; $GO run d; $GO env e; $GO list f; $GO mod g", runs},
+		// Past the folders followed, the line is refused.
+		{"cd ~/.abcd.noindex/codex; command cd a; command cd b; command cd c; command cd d; command cd e; ls", refused},
 
 		{"git commit -m 'docs: the profile is in ~/.abcd.noindex/codex/profiles/<name>'", runs},
 		{"git commit -m 'docs: moved a -> ~/.abcd.noindex/codex/profiles/reviewer'", runs},

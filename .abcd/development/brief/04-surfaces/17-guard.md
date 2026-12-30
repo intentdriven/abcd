@@ -516,7 +516,9 @@ the search is on the guard's closed list for that program, which says whether
 the option takes a value. An option that names the pattern or a file of
 patterns, or that lists files or file types, leaves no other word a pattern, and
 the file of patterns is judged as opened. With an option that is not on the
-list, every word of the search is judged.
+list, every word of the search is judged. The rule catches a mistake and is no
+full barrier. A line whose directory changes may leave it in more folders than
+the guard follows is refused.
 Starting a model comparison is refused through the binary as
 `abcd-experiment-start`, whatever follows the verb but its report
 ([`45-experiment.md`](45-experiment.md)). A help flag is refused with it, since a
