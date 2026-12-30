@@ -171,47 +171,154 @@ func programOf(tokens []string) (string, []string) {
 	return "", nil
 }
 
+// searchOptions is the closed list of one search program's options: which
+// stand alone and which take a value.
+type searchOptions struct {
+	// bare and valued are short options by letter. A valued one takes the rest
+	// of its word, or the next word where it ends the word.
+	bare, valued string
+	// patterns says -e and --regexp name the pattern, and -f and --file a file
+	// of them, which is opened.
+	patterns bool
+	// longBare and longValued are long options; a valued one takes the word
+	// after it where no = joins them.
+	longBare, longValued []string
+	// lists are the long options under which the program matches no pattern.
+	lists []string
+}
+
+// The options abcd knows of each search program. What is not here is judged by
+// judging every word of the search.
+var (
+	grepOptions = searchOptions{bare: "rRnilLwxvcohHqsEFGPIaTzZbU", valued: "ABCm", patterns: true,
+		longBare: []string{"--recursive", "--line-number", "--ignore-case", "--files-with-matches", "--files-without-match",
+			"--word-regexp", "--line-regexp", "--invert-match", "--count", "--only-matching", "--no-filename", "--with-filename",
+			"--quiet", "--silent", "--no-messages", "--extended-regexp", "--fixed-strings", "--basic-regexp", "--perl-regexp",
+			"--text", "--color", "--colour", "--null"},
+		longValued: []string{"--include", "--exclude"}}
+	gitGrepOptions = searchOptions{bare: "rnilLwvcohHqEFGPIazpW", valued: "ABCm", patterns: true,
+		longBare: []string{"--recursive", "--cached", "--untracked", "--no-index", "--line-number", "--ignore-case",
+			"--files-with-matches", "--files-without-match", "--name-only", "--word-regexp", "--invert-match", "--count",
+			"--only-matching", "--quiet", "--extended-regexp", "--fixed-strings", "--basic-regexp", "--perl-regexp",
+			"--heading", "--break", "--show-function", "--function-context"}}
+	rgOptions = searchOptions{bare: "nNilLwxvcohHIsSFPazqUup0b.", valued: "ABCmgtT", patterns: true,
+		longBare: []string{"--line-number", "--no-line-number", "--ignore-case", "--smart-case", "--case-sensitive",
+			"--files-with-matches", "--files-without-match", "--word-regexp", "--line-regexp", "--invert-match", "--count",
+			"--count-matches", "--only-matching", "--fixed-strings", "--hidden", "--no-ignore", "--no-filename",
+			"--with-filename", "--pcre2", "--text", "--quiet", "--multiline", "--follow", "--heading", "--no-heading",
+			"--json", "--stats", "--no-messages", "--null"},
+		longValued: []string{"--glob", "--type"},
+		lists:      []string{"--files", "--type-list"}}
+	// ag gives several of these letters another meaning, so its list is short.
+	agOptions = searchOptions{bare: "nilLwvcohHQsSuUz0", valued: "m"}
+)
+
 // searchPrograms are the programs whose first operand is a pattern.
-var searchPrograms = []string{"grep", "egrep", "fgrep", "rg", "ag"}
+var searchPrograms = map[string]searchOptions{
+	"grep": grepOptions, "egrep": grepOptions, "fgrep": grepOptions, "rg": rgOptions, "ag": agOptions,
+}
 
 // openedWords are a command's words without the pattern a search matches:
-// every other word stands, since it may be opened, listed or written.
+// every other word stands, since it may be opened, listed or written. The
+// pattern is left out only where every option of the search is on the
+// program's list, so that no word is taken for the pattern that is not one.
 func openedWords(tokens []string) []string {
 	name, args := programOf(tokens)
+	options, search := searchPrograms[name]
 	if name == "git" {
 		for len(args) > 1 && (args[0] == "-C" || args[0] == "-c") {
 			args = args[2:]
 		}
-		if len(args) == 0 || args[0] != "grep" {
-			return slices.Clone(tokens)
+		if len(args) > 0 && args[0] == "grep" {
+			args, options, search = args[1:], gitGrepOptions, true
 		}
-		args = args[1:]
-	} else if !slices.Contains(searchPrograms, name) {
+	}
+	if !search {
+		return slices.Clone(tokens)
+	}
+	patterns, ok := options.patternWords(args)
+	if !ok {
 		return slices.Clone(tokens)
 	}
 	out := slices.Clone(tokens[:len(tokens)-len(args)])
-	// A -e, or a -f naming a file of patterns, leaves no operand a pattern.
-	given := slices.ContainsFunc(args, func(a string) bool {
-		return a == "-f" || a == "--file" || strings.HasPrefix(a, "--regexp") || isPatternFlag(a)
-	})
-	for i := 0; i < len(args); i++ {
-		switch a := args[i]; {
-		case isPatternFlag(a) || a == "--regexp":
-			i++
-		case strings.HasPrefix(a, "--regexp="):
-		case a == "-A" || a == "-B" || a == "-C" || a == "-m":
-			i++
-		case !strings.HasPrefix(a, "-") && !given:
-			given = true
-		default:
+	for i, a := range args {
+		if !patterns[i] {
 			out = append(out, a)
+			// A file of patterns written in its option's own word is opened
+			// too, and read from the folder an earlier cd leads to.
+			if options.patterns && len(a) > 2 && a[0] == '-' && a[1] != '-' {
+				if _, file, ok := strings.Cut(a[1:], "f"); ok && file != "" {
+					out = append(out, file)
+				}
+			}
 		}
 	}
 	return out
 }
 
-// isPatternFlag reports whether a short flag, alone or ending a cluster, takes
-// the next word as a pattern.
-func isPatternFlag(a string) bool {
-	return len(a) > 1 && a[0] == '-' && a[1] != '-' && a[len(a)-1] == 'e'
+// patternWords are the positions in args of the words that are patterns, and
+// false where an option is not on the list, so which they are is not known.
+func (o searchOptions) patternWords(args []string) (map[int]bool, bool) {
+	patterns := map[int]bool{}
+	// given says no operand is a pattern: an option named it, a file of them,
+	// or asked for a listing.
+	given, ended, operand := false, false, -1
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case ended || len(a) < 2 || a[0] != '-':
+			if operand < 0 {
+				operand = i
+			}
+		case a == "--":
+			ended = true
+		case a[1] == '-':
+			long, _, joined := strings.Cut(a, "=")
+			switch {
+			case o.patterns && long == "--regexp":
+				given = true
+				if !joined {
+					i++
+				}
+				patterns[i] = true
+			case o.patterns && long == "--file":
+				given = true
+				if !joined {
+					i++
+				}
+			case slices.Contains(o.lists, a):
+				given = true
+			case slices.Contains(o.longBare, long):
+			case slices.Contains(o.longValued, long):
+				if !joined {
+					i++
+				}
+			default:
+				return nil, false
+			}
+		default:
+			for j := 1; j < len(a); j++ {
+				c := a[j]
+				if strings.IndexByte(o.bare, c) >= 0 {
+					continue
+				}
+				named := o.patterns && (c == 'e' || c == 'f')
+				if !named && strings.IndexByte(o.valued, c) < 0 {
+					return nil, false
+				}
+				given = given || named
+				if j == len(a)-1 {
+					i++
+				}
+				if named && c == 'e' {
+					patterns[i] = true
+				}
+				break
+			}
+		}
+	}
+	if !given && operand >= 0 {
+		patterns[operand] = true
+	}
+	return patterns, true
 }
