@@ -2,8 +2,8 @@ package receipt
 
 // shown.go is the dry run abcd draws for itself (iss-2611281623098395). A verb
 // a person types stands on a receipt that person's dry run left. Some acts that
-// move records are made with nobody there to run one: a step of an unattended
-// drive, and the ledger moves an ingest makes. For those the step draws the
+// move records are made with no preview asked of anyone: a step of an
+// unattended drive, and the ledger moves an ingest makes. For those the step draws the
 // act's own plan, keeps what stands at every path the plan touches, and draws
 // it again immediately before the act, which is made only when the two are the
 // same. No receipt is written: both draws are made inside one step.

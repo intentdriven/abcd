@@ -1364,12 +1364,11 @@ mode is `auto`, back at `validate`, and a sync.
    is not the one recorded with it is refused before anything moves; and
    for every capture the lane's receipts declared fixed it runs the capture
    store's resolve with the lane's commit that fixed it. The close and each
-   resolve stand on a dry run the loop draws itself (iss-2611281623098395): the
-   close's before the landing reads what it judges the close by, the resolves'
-   all together once the close and its audit are done. Each is drawn again
-   immediately before the move, which is made only when every path it touches
-   holds what it held, the earlier resolves' own writes aside; otherwise the
-   step is refused, naming the paths, and the next step draws afresh. What a close ships and what holds it stay as the judged head has them, so an
+   resolve stand on a dry run the loop draws itself (iss-2611281623098395, as
+   [`06-capture.md`](06-capture.md) states it): every one of them is drawn
+   before the close is made, and each again immediately before its own move. A
+   move already made when a later one is refused stays, and the next step takes
+   it from there. What a close ships and what holds it stay as the judged head has them, so an
    uncommitted change to them is refused, and what that head itself holds against
    the close (a hold, a drifted `spec_id`, a bundle member another open spec keeps)
    hands the lane back as `stuck`, naming it and the way out: save the lane's
@@ -1500,7 +1499,9 @@ mode is `auto`, back at `validate`, and a sync.
    is removed and again immediately before git removes it. Only an unchanged row
    is removed, and the paths it listed are named in the run's record; a changed
    or unreadable one keeps the worktree and branch, the lane done all the same,
-   and the record says why. The wait names the forge's verdict, and `UNKNOWN`, a
+   and the record says why. The discard of a handed-back or a held lane is held
+   to the same row: where it differs, a hand-back is still taken, its worktree
+   and branch kept, and a person's discard is refused. The wait names the forge's verdict, and `UNKNOWN`, a
    verdict the forge computes lazily and has not computed yet, keeps it
    waiting. A pull request closed without merging, or merged in a way that
    rewrote the head, is refused and nothing is cleaned up, and so is an open
