@@ -132,15 +132,38 @@ func TestThePersonsOwnLineDoesNotNarrowTheBlock(t *testing.T) {
 	wantBlock(t, repo, "/.abcd/", "/memory/")
 }
 
-// TestOnlyBothLinesMakeABlockNarrow: with the local tier's line kept outside
-// and no record tracked, the full line is written.
+// TestOnlyBothLinesMakeABlockNarrow: with no record tracked, a block without
+// the full line is a narrow one only where the local tier's line stands in it or
+// above it and /memory/ stands in it or outside it. Short of that the full line
+// is written.
 func TestOnlyBothLinesMakeABlockNarrow(t *testing.T) {
-	repo := gittest.NewRepo(t)
-	repo.Write(".gitignore", ".abcd/.work.local/\n"+gitignoreBegin+"\n/memory/\n"+gitignoreEnd+"\n")
-	forceAdd(t, repo, ".abcd/docs-lint.json", "{}\n")
-	plan := planIgnoreBlock(repo.Root(), "public", "public")
-	if !slices.Contains(plan.entries, "/.abcd/") {
-		t.Errorf("entries = %v, want the full line", plan.entries)
+	const tier, memory = ".abcd/.work.local/\n", "/memory/\n"
+	for name, c := range map[string]struct {
+		file   string
+		narrow bool
+	}{
+		"both in the block":               {fencedBlock(tier + memory), true},
+		"tier above, memory in the block": {tier + fencedBlock(memory), true},
+		"memory above, tier in the block": {memory + fencedBlock(tier), true},
+		"memory below, tier in the block": {fencedBlock(tier) + memory, true},
+		"both above":                      {memory + tier + fencedBlock(""), true},
+		"tier alone":                      {fencedBlock(tier), false},
+		"memory alone":                    {fencedBlock(memory), false},
+		"tier below the block":            {fencedBlock(memory) + tier, false},
+		"tier above and brought back":     {tier + "!" + tier + fencedBlock(memory), false},
+		"memory outside and brought back": {memory + "!" + memory + fencedBlock(tier), false},
+		"both outside and no block":       {memory + tier, false},
+		"memory at any depth outside":     {"memory/\n" + fencedBlock(tier), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := gittest.NewRepo(t)
+			repo.Write(".gitignore", c.file)
+			forceAdd(t, repo, ".abcd/docs-lint.json", "{}\n")
+			plan := planIgnoreBlock(repo.Root(), "public", "public")
+			if got := !slices.Contains(plan.entries, "/.abcd/"); got != c.narrow {
+				t.Errorf("narrow = %v, want %v: entries = %v", got, c.narrow, plan.entries)
+			}
+		})
 	}
 }
 
@@ -199,9 +222,14 @@ func TestADroppedLineIsNamedUnlessGitStillIgnoresIt(t *testing.T) {
 			repo.Write(".gitignore", outside+gitignoreBegin+"\n.abcd/.work.local/\n/memory/\nnotes/\n"+gitignoreEnd+"\n")
 			res := installPublic(t, repo)
 			if got := slices.ContainsFunc(res.Report.Done, func(line string) bool {
-				return strings.Contains(line, "git now ignores notes/ at the root only")
+				return strings.Contains(line, `git now ignores "notes/" at the root only`)
 			}); got != named {
 				t.Errorf("named = %v, want %v: %q", got, named, res.Report.Done)
+			}
+			if !named && slices.ContainsFunc(res.Report.Done, func(line string) bool {
+				return strings.Contains(line, "notes")
+			}) {
+				t.Errorf("a line git still ignores is named: %q", res.Report.Done)
 			}
 		})
 	}
@@ -399,6 +427,34 @@ func TestTheNoteOfANarrowBlockIsTrue(t *testing.T) {
 		t.Errorf("under the person's own line the run says %q", said)
 	}
 	repo.Write(".gitignore", strings.Replace(string(raw), ".abcd/.work.local/\n", "", 1))
+	installPublic(t, repo)
+	wantBlock(t, repo, "/.abcd/", "/memory/")
+}
+
+// TestTheNoteNamesALineStandingAboveTheBlock: setup writes a narrow block
+// without the local tier's line where the person's own line lists it above, so
+// with no record tracked the note sends the person above the block too, and
+// doing that gives the full line back.
+func TestTheNoteNamesALineStandingAboveTheBlock(t *testing.T) {
+	setupHermetic(t)
+	repo := gittest.NewRepo(t)
+	repo.Write(".gitignore", ".abcd/.work.local/\n")
+	repo.Write(trackedRecord, "# A finding\n")
+	repo.Commit("record")
+	installPublic(t, repo)
+	wantBlock(t, repo, "/memory/")
+	repo.Git("rm", "-q", "--cached", "--", trackedRecord)
+	forceAdd(t, repo, ".abcd/docs-lint.json", "{}\n")
+	repo.Git("commit", "-q", "-m", "settings only")
+	// A run with nothing to do says nothing, so this one is given a line to
+	// take out of the block.
+	repo.Write(".gitignore", strings.Replace(readIgnore(t, repo), "/memory/\n", "/memory/\nstale/\n", 1))
+	said := strings.Join(installPublic(t, repo).Notes, "\n")
+	if !strings.Contains(said, "does not keep new records") || !strings.Contains(said, "from that block and from above it") {
+		t.Errorf("the run says %q", said)
+	}
+	wantBlock(t, repo, "/memory/")
+	repo.Write(".gitignore", strings.Replace(readIgnore(t, repo), ".abcd/.work.local/\n", "", 1))
 	installPublic(t, repo)
 	wantBlock(t, repo, "/.abcd/", "/memory/")
 }

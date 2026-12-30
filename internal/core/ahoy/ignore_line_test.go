@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/intentdriven/abcd/internal/gittest"
 )
@@ -440,18 +441,6 @@ func TestEveryFullSpellingIsHeld(t *testing.T) {
 	}
 }
 
-// TestOnlyTheBlocksOwnLinesSayItIsNarrow: the person's own /memory/ line
-// beside a block says nothing about what abcd wrote there.
-func TestOnlyTheBlocksOwnLinesSayItIsNarrow(t *testing.T) {
-	repo := gittest.NewRepo(t)
-	repo.Write(".gitignore", "/memory/\n"+gitignoreBegin+"\n.abcd/.work.local/\n"+gitignoreEnd+"\n")
-	forceAdd(t, repo, ".abcd/docs-lint.json", "{}\n")
-	plan := planIgnoreBlock(repo.Root(), "public", "public")
-	if !slices.Contains(plan.entries, "/.abcd/") {
-		t.Errorf("entries = %v, want the full line", plan.entries)
-	}
-}
-
 // TestAChangeToPublicWritesTheFullLine: a run that changes visibility to public
 // does not take a narrow block as its answer.
 func TestAChangeToPublicWritesTheFullLine(t *testing.T) {
@@ -602,7 +591,7 @@ func TestEveryLineARewriteDropsIsNamed(t *testing.T) {
 	}, RefusingPrompter{}); err != nil {
 		t.Fatal(err)
 	}
-	repo.Write(".gitignore", gitignoreBegin+"\n.abcd/.work.local/\n/memory/\n.abcd/work/drafts/\nnotes\x1b[2J/\n"+gitignoreEnd+"\n")
+	repo.Write(".gitignore", gitignoreBegin+"\n.abcd/.work.local/\n/memory/\n.abcd/work/drafts/\nnotes\x1b[2J/\nbell\x07\u009b\u202e/\n"+gitignoreEnd+"\n")
 	repo.Write(".abcd/work/drafts/a.md", "x\n")
 	res, err := Install(repo.Root(), InstallOptions{Yes: true, VerifyProvenance: acceptProvenance}, RefusingPrompter{})
 	if err != nil {
@@ -610,14 +599,24 @@ func TestEveryLineARewriteDropsIsNamed(t *testing.T) {
 	}
 	wantBlock(t, repo, ".abcd/.work.local/", "/memory/")
 	i := slices.IndexFunc(res.Report.Done, func(line string) bool {
-		return strings.Contains(line, "git no longer ignores .abcd/work/drafts/")
+		return strings.Contains(line, `git no longer ignores ".abcd/work/drafts/"`)
 	})
 	if i < 0 {
 		t.Fatalf("the report does not name the dropped line: %q", res.Report.Done)
 	}
-	if line := res.Report.Done[i]; strings.ContainsRune(line, '\x1b') || !strings.Contains(line, "notes") ||
-		!strings.Contains(line, "git status shows the files") {
-		t.Errorf("the report's line is %q", line)
+	for _, want := range []string{`"notes?[2J/"`, `"bell???/"`, "git status shows the files"} {
+		if line := res.Report.Done[i]; !strings.Contains(line, want) {
+			t.Errorf("the report's line lacks %s: %q", want, line)
+		}
+	}
+	said := slices.Concat(res.Report.Done, res.Notes, res.Changes)
+	for _, step := range res.Report.NeedsYou {
+		said = append(said, step.Step, step.Why)
+	}
+	for _, line := range said {
+		if strings.ContainsFunc(line, func(r rune) bool { return unicode.IsControl(r) || r == '\u202e' }) {
+			t.Errorf("a raw control byte reaches the report: %q", line)
+		}
 	}
 }
 
