@@ -56,11 +56,13 @@ const (
 )
 
 // limitQuestion is the account whose week is asked: what it is called, its figure
-// in force, and whether one stands that cannot be used.
+// in force, whether one stands that cannot be used, and whether its figures hold
+// a build's connected review.
 type limitQuestion struct {
 	Provider string
 	Current  *float64
 	Unusable bool
+	Held     bool
 }
 
 // connectAskLimit asks the limit step; tests replace it.
@@ -89,7 +91,7 @@ type otherLimits struct {
 
 func (r *connectRun) otherLimits(p oracle.Provider) otherLimits {
 	return otherLimits{Daily: p.DailyLimitUSD, Monthly: p.MonthlyLimitUSD, Run: p.RunLimitUSD, Unusable: p.UnusableLimits,
-		Note: limitsNote, KeyVariable: keyVariable(r.req.Roots.Home, p.Key), Prices: pricesOf(p)}
+		Note: limitsNoteOf(p), KeyVariable: keyVariable(r.req.Roots.Home, p.Key), Prices: pricesOf(p)}
 }
 
 // limitsNow is a provider's limits in force, as the JSON of a run that only
@@ -148,10 +150,10 @@ type givenLimit struct {
 func addLimitFlags(cmd *cobra.Command) func() []givenLimit {
 	texts := make([]string, len(limitFlags))
 	for i, f := range limitFlags {
-		kept := "asked and kept now, not yet enforced by any route"
+		kept := "asked and kept now; on a vertex provider with a key it holds a build's connected review, and no other call yet"
 		switch f.key {
 		case oracle.DailyLimitKey, oracle.MonthlyLimitKey:
-			kept = "kept now, not yet enforced by any route"
+			kept = "kept now; on a vertex provider with a key it holds a build's connected review, and no other call yet"
 		case oracle.RunLimitKey:
 			kept = "read now, and no call is held by it yet"
 		}
@@ -185,16 +187,35 @@ func parseLimit(s string) (*float64, error) {
 	return &v, nil
 }
 
-// notEnforced is said beside every statement of the limit until a route calls
-// the spend ledger (spendlimit): the limit is asked and kept, and nothing
+// holdsReview says whether p's day, week and month figures hold a call abcd
+// makes: a build's connected review, which reserves on the spend ledger
+// (spendlimit) and goes to a provider of an admitted kind that names a key. No
+// other call reserves on it yet.
+func holdsReview(p oracle.Provider) bool { return p.Key != "" && oracle.ConnectedAdmits(p.Kind()) }
+
+// heldForReview is said beside every statement of such a provider's figures, and
+// notEnforced beside every other's: the limit is asked and kept, and nothing
 // refuses on it yet.
-const notEnforced = " (kept for now, not yet enforced)"
+const (
+	heldForReview = " (holds a build's connected review, and no other call yet)"
+	notEnforced   = " (kept for now, not yet enforced)"
+)
 
 // runNotHeld is said beside the figure for one run, which no launch reads yet.
 const runNotHeld = " (read, and no call is held by it yet)"
 
-// limitsNote is both, as the JSON says them.
-const limitsNote = "the day, week and month figures are kept for now and not yet enforced; the figure for one run is read, and no call is held by it yet"
+// limitsNote and limitsNoteHeld are both, as the JSON says them.
+const (
+	limitsNote     = "the day, week and month figures are kept for now and not yet enforced; the figure for one run is read, and no call is held by it yet"
+	limitsNoteHeld = "the day, week and month figures hold a build's connected review, and no other call yet; the figure for one run is read, and no call is held by it yet"
+)
+
+func limitsNoteOf(p oracle.Provider) string {
+	if holdsReview(p) {
+		return limitsNoteHeld
+	}
+	return limitsNote
+}
 
 // usdSpelled is a dollar amount as the screens spell it: with the cents, and with
 // as many decimals more as it has, so a small figure is never shown as another.
@@ -212,10 +233,14 @@ func usdSpelled(v float64) string {
 // one run does whether or not it has one.
 func limitLines(p oracle.Provider) []string {
 	var out []string
+	kept, noWeek := notEnforced, "no weekly limit is set; calls are not held to a limit yet"
+	if holdsReview(p) {
+		kept, noWeek = heldForReview, "no weekly limit is set, so a build's connected review is not sent; no other call is held to a limit yet"
+	}
 	for _, l := range []struct{ key, name, after string }{
-		{oracle.WeeklyLimitKey, "weekly limit", notEnforced},
-		{oracle.DailyLimitKey, "daily limit", notEnforced},
-		{oracle.MonthlyLimitKey, "monthly limit", notEnforced},
+		{oracle.WeeklyLimitKey, "weekly limit", kept},
+		{oracle.DailyLimitKey, "daily limit", kept},
+		{oracle.MonthlyLimitKey, "monthly limit", kept},
 		{oracle.RunLimitKey, "limit for one run", runNotHeld},
 	} {
 		usd, err := p.LimitUSD(l.key)
@@ -228,7 +253,7 @@ func limitLines(p oracle.Provider) []string {
 			out = append(out, l.name+": none set"+l.after)
 		case l.key != oracle.WeeklyLimitKey:
 		default:
-			out = append(out, "no weekly limit is set; calls are not held to a limit yet")
+			out = append(out, noWeek)
 		}
 	}
 	return out
@@ -406,7 +431,7 @@ func (r *connectRun) askWeek(p oracle.Provider, above []string) (limitAnswer, er
 	if len(lines) > 0 {
 		above = append(above, "")
 	}
-	return connectAskLimit(r.cmd, above, limitQuestion{Provider: p.Name, Current: current, Unusable: err != nil})
+	return connectAskLimit(r.cmd, above, limitQuestion{Provider: p.Name, Current: current, Unusable: err != nil, Held: holdsReview(p)})
 }
 
 // strayLimits is --limits-to and --clear-limits: figures kept under a name no
@@ -579,15 +604,19 @@ func terminalAskLimit(cmd *cobra.Command, above []string, of limitQuestion) (lim
 	roots, _ := layered.RootsFor(cwd)
 	opts := []question.Option{}
 	def := limitNone
+	now, none := "what it is now"+notEnforced, "none is set, and calls are not held to a limit yet"
+	if of.Held {
+		now, none = "what it is now; it holds a build's connected review", "none is set, so a build's connected review is not sent"
+	}
 	switch {
 	case of.Unusable:
 		opts = append(opts, question.Option{Value: limitKeep, Label: "Leave it as it is", Meaning: "nothing is written, and the figure in the file still cannot be used"})
 		def = limitKeep
 	case of.Current != nil:
-		opts = append(opts, question.Option{Value: limitKeep, Label: "Keep " + usdSpelled(*of.Current) + " a week", Meaning: "what it is now" + notEnforced})
+		opts = append(opts, question.Option{Value: limitKeep, Label: "Keep " + usdSpelled(*of.Current) + " a week", Meaning: now})
 		def = limitKeep
 	}
-	opts = append(opts, question.Option{Value: limitNone, Label: "No weekly limit", Meaning: "none is set, and calls are not held to a limit yet"})
+	opts = append(opts, question.Option{Value: limitNone, Label: "No weekly limit", Meaning: none})
 	for try := 1; ; try++ {
 		q := question.Question{ID: "limit", Chip: "Setup", Ask: "What may " + termsafe.Sanitize(of.Provider) + " spend in a week?",
 			Options: opts, Typed: "An amount in US dollars, then ENTER", Default: def, Choice: true, Later: backRow,

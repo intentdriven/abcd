@@ -139,7 +139,7 @@ func runAhoyProviders(cmd *cobra.Command, cwd string, asJSON bool) error {
 		state, home := keyState(roots.Home, p.Key)
 		v := providerView{Provider: p, KeyState: state, KeyHome: home}
 		if p.DailyLimitUSD != nil || p.WeeklyLimitUSD != nil || p.MonthlyLimitUSD != nil || p.RunLimitUSD != nil || len(p.UnusableLimits) > 0 {
-			v.LimitsNote, v.KeyVariable, v.Prices = limitsNote, keyVariable(roots.Home, p.Key), pricesOf(p)
+			v.LimitsNote, v.KeyVariable, v.Prices = limitsNoteOf(p), keyVariable(roots.Home, p.Key), pricesOf(p)
 		}
 		b.Providers = append(b.Providers, v)
 	}
@@ -173,7 +173,7 @@ func runAhoyProviders(cmd *cobra.Command, cwd string, asJSON bool) error {
 				line(fault)
 			}
 			if len(faults) > 0 {
-				line("provider " + p.Name + ": " + limitsNote)
+				line("provider " + p.Name + ": " + limitsNoteOf(p.Provider))
 			}
 		}
 		deny := make([]string, len(b.Denylist))

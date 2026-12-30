@@ -42,15 +42,17 @@ type Connected struct {
 	Admitted bool
 }
 
-// connectedKinds is the provider kinds a build's review is sent to. It is
-// compiled empty: no kind is admitted until the step that admits Vertex.
-var connectedKinds = map[string]bool{}
+// connectedKinds is the provider kinds a build's review is sent to: Vertex.
+// A kind here lets nothing out by itself: the block's key, its place on the
+// person's list and its weekly figure are asked at a run's start and again
+// before each request (adr-2612261157312670).
+var connectedKinds = map[string]bool{KindVertex: true}
 
 // ConnectedAdmits says whether a build's review is sent to a provider of kind.
 func ConnectedAdmits(kind string) bool { return connectedKinds[kind] }
 
-// AdmitConnectedForTest opens admission to kind alone, or to nothing for "",
-// until restore is called. A test's stand-in is the only caller.
+// AdmitConnectedForTest narrows admission to kind alone, or to nothing for "",
+// until restore is called. Tests are the only callers.
 func AdmitConnectedForTest(kind string) (restore func()) {
 	old := connectedKinds
 	connectedKinds = map[string]bool{}

@@ -1400,9 +1400,13 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"oracle.connected_review (in " + abcdhome.Display("config.json") + " alone: role, place, provider, model,\n" +
 			"wait) gives one reviewer's place to a connected model, which the step sends the review to\n" +
 			"itself. A repository's value is skipped with a notice, and a value of the person's that\n" +
-			"cannot be read refuses the step, naming the file and the key. It is not yet in use: no\n" +
-			"provider is admitted, a Vertex block's included, so the step says so and the host's\n" +
-			"reviewer takes the place. Where it is in use, a run's start is refused, saying why and what\n" +
+			"cannot be read refuses the step, naming the file and the key. abcd sends to a vertex\n" +
+			"block that names a key, has a weekly spending figure and is listed in\n" +
+			"oracle.bundled_context_providers; for a block of another kind the step says the setting is\n" +
+			"not yet in use and the host's reviewer takes the place. One call lasts up to thirty\n" +
+			"minutes, so run each step where no shorter time limit of yours ends it: a step ended while\n" +
+			"its request is out may still be billed, and its review is held.\n" +
+			"Where the setting is in use, a run's start is refused, saying why and what\n" +
 			"to change, when the setting names no one place the role runs, the model cannot be compared\n" +
 			"or matches the implementer's runner, no reviewer could open files, the provider takes no\n" +
 			"key, takes one abcd holds no limit for or is elsewhere and unlisted, or no weekly figure\n" +
