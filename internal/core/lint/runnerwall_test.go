@@ -12,42 +12,64 @@ import (
 // A release goes out only where no test on the runners it rests on could write
 // the settings in the home folder (iss-2612241040255608). The release requires
 // the merge queue's check and smoke on the released commit, and a pass of every
-// macOS shard, so every step of those jobs that runs tests is started through
-// cmd/write-proof, which raises the wall, proves it from inside and only then
+// macOS shard, so every step of those jobs that runs tests, but realWallStep,
+// is started through cmd/write-proof, which raises the wall, proves it from inside and only then
 // becomes the step's own shell.
 
 // walled is what a step under the wall's shell starts with.
 const walled = "go run ./cmd/write-proof -around -try-missing -- "
 
-// runsTestsRe finds a step's line that starts tests.
-var runsTestsRe = regexp.MustCompile(`\bgo test\b|\bmake (smoke|evals-cold-reading|real-wall-tests)\b`)
+// runsTestsRe finds a line of a step's script that starts tests: go test, one of
+// abcd's own test runners, or a make target whose recipe or prerequisites test.
+var runsTestsRe = regexp.MustCompile(`(?m)\bgo( -C \S+)? test\b|\bcmd/(check-tests|precheck-audits)\b|` +
+	`\bmake\b[^\n;&|]*[ \t](test|smoke|evals-cold-reading|preflight|preflight-stages|preflight-wall-tests|` +
+	`real-wall-tests|preflight-records|precheck)([ \t;&|)]|$)`)
 
 // realWallStep is the one step that runs tests outside the wall: inside one,
 // the tests of the true sandbox can only skip.
 const realWallStep = "Test (real wall, macOS)"
 
+// wallShellRe is a step's own shell key, under the wall. A script's lines are
+// indented further, so a shell named inside one is not read as the step's.
+var wallShellRe = regexp.MustCompile(`(?m)^(      - |        )shell: ` + regexp.QuoteMeta(walled))
+
+// releaseWorkflows are the workflows a release runs, whose test steps the wall
+// is around.
+var releaseWorkflows = []string{".github/workflows/ci.yml", macOSSuiteWorkflow, ".github/workflows/release.yml", ".github/workflows/auto-release.yml"}
+
+type testingStep struct {
+	job, label string
+	walled     bool
+}
+
+// testingSteps reads the steps of workflow whose script starts tests.
+func testingSteps(workflow string) []testingStep {
+	var out []testingStep
+	for _, id := range workflowJobIDs(workflow) {
+		job, _ := workflowJobBlock(workflow, id)
+		for _, step := range jobSteps(job) {
+			if runsTestsRe.MatchString(step.script()) {
+				out = append(out, testingStep{job: id, label: step.label, walled: wallShellRe.MatchString(step.body)})
+			}
+		}
+	}
+	return out
+}
+
 func TestEveryStepThatRunsTestsIsUnderTheWall(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	held := map[string]int{}
-	for _, file := range []string{".github/workflows/ci.yml", macOSSuiteWorkflow} {
-		workflow := readRepoFile(t, root, file)
-		for _, id := range workflowJobIDs(workflow) {
-			job, _ := workflowJobBlock(workflow, id)
-			for _, step := range jobSteps(job) {
-				if !runsTestsRe.MatchString(step.script()) {
-					continue
+	for _, file := range releaseWorkflows {
+		for _, step := range testingSteps(readRepoFile(t, root, file)) {
+			if file == macOSSuiteWorkflow && step.label == realWallStep {
+				if step.walled {
+					t.Errorf("%s job %s: %q is under the wall, where its tests can only skip", file, step.job, step.label)
 				}
-				under := strings.Contains(step.body, "shell: "+walled)
-				if step.label == realWallStep {
-					if under {
-						t.Errorf("%s job %s: %q is under the wall, where its tests can only skip", file, id, step.label)
-					}
-					continue
-				}
-				held[id]++
-				if !under {
-					t.Errorf("%s job %s: step %q runs tests with no wall: give it a shell that starts %q", file, id, step.label, walled)
-				}
+				continue
+			}
+			held[step.job]++
+			if !step.walled {
+				t.Errorf("%s job %s: step %q runs tests with no wall: give it a shell that starts %q", file, step.job, step.label, walled)
 			}
 		}
 	}
@@ -62,6 +84,42 @@ func TestEveryStepThatRunsTestsIsUnderTheWall(t *testing.T) {
 	}
 	if len(held) != 0 {
 		t.Errorf("tests also run in %v, which this test does not name", held)
+	}
+}
+
+// TestAPlantedStepThatTestsWithNoWallIsSeen: each way a step can start tests is
+// read, and only the step's own shell counts as the wall.
+func TestAPlantedStepThatTestsWithNoWallIsSeen(t *testing.T) {
+	planted := func(step string) []testingStep {
+		return testingSteps("on: push\njobs:\n  planted:\n    steps:\n      - name: planted\n" + step)
+	}
+	for kind, step := range map[string]string{
+		"go test":                           "        run: go test ./...\n",
+		"go test in a folder":               "        run: go -C sub test ./...\n",
+		"go test in a block":                "        run: |\n          set -e\n          go test ./...\n",
+		"make test":                         "        run: make test\n",
+		"make with a flag":                  "        run: make -j4 smoke\n",
+		"make and another":                  "        run: make test && echo done\n",
+		"the preflight":                     "        run: make preflight\n",
+		"the preflight stages":              "        run: make preflight-stages\n",
+		"the records preflight":             "        run: make preflight-records\n",
+		"the precheck":                      "        run: make precheck\n",
+		"the sandbox tests":                 "        run: make preflight-wall-tests\n",
+		"check-tests":                       "        run: go run ./cmd/check-tests race ./run.sh\n",
+		"precheck-audits":                   "        run: go run ./cmd/precheck-audits -gated\n",
+		"the wall only named in the script": "        run: |\n          echo 'shell: " + walled + "'\n          go test ./...\n",
+	} {
+		if got := planted(step); len(got) != 1 || got[0].walled {
+			t.Errorf("%s: read as %v, want one step with no wall", kind, got)
+		}
+	}
+	if got := planted("        shell: " + walled + "bash {0}\n        run: make test\n"); len(got) != 1 || !got[0].walled {
+		t.Errorf("a step under the wall is read as %v", got)
+	}
+	for _, step := range []string{"        run: make fmt-check\n", "        run: make build VERSION=v1\n", "        run: make preflight-write-proof\n"} {
+		if got := planted(step); len(got) != 0 {
+			t.Errorf("%q is read as running tests", step)
+		}
 	}
 }
 
