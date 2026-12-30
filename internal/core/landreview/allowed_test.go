@@ -190,6 +190,23 @@ func TestAListingTooLargeAddsNoFile(t *testing.T) {
 	}
 }
 
+// Room for the line that the listing is too large is kept too: a change that
+// leaves none for it is held for that, not as one the masking grew.
+func TestAChangeWithNoRoomToSayTheListingIsTooLargeIsHeldAsSuch(t *testing.T) {
+	old := maxAddedListing
+	t.Cleanup(func() { maxAddedListing = old })
+	maxAddedListing = 10
+	root, base, head := changeRepo(t, map[string]string{"docs/a.md": "standing words\n"}, map[string]string{"c.txt": "three\n"})
+	g := givenOf(t, root, base, head)
+	g.Allowed = everything()
+	g.Limit = screened(t, g).Bytes() + 10
+	g.Allowed.Added = allButB().Added
+	r := refusalOf(t, g)
+	if kindOf(r) != kindChange || !strings.Contains(r.Msg, "leaves no room") || strings.Contains(r.Msg, "masked") {
+		t.Fatalf("refusal (%s) = %s", kindOf(r), r.Msg)
+	}
+}
+
 // An added file that keeps the change at home is named as one the list adds,
 // not as one the change holds.
 func TestAnAddedFileThatKeepsAChangeHomeIsNamedAsSuch(t *testing.T) {
