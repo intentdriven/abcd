@@ -20,7 +20,7 @@ import (
 const walled = "go run ./cmd/write-proof -around -try-missing -- "
 
 // runsTestsRe finds a step's line that starts tests.
-var runsTestsRe = regexp.MustCompile(`\bgo test\b|\bmake (smoke|evals-cold-reading|preflight-wall-tests)\b`)
+var runsTestsRe = regexp.MustCompile(`\bgo test\b|\bmake (smoke|evals-cold-reading|real-wall-tests)\b`)
 
 // realWallStep is the one step that runs tests outside the wall: inside one,
 // the tests of the true sandbox can only skip.
@@ -67,9 +67,13 @@ func TestEveryStepThatRunsTestsIsUnderTheWall(t *testing.T) {
 
 // TestTheTrueSandboxIsStillTriedOnTheForgesMac: the wall around the shard would leave
 // the tests of the sandbox itself to skip, so one step runs them outside it,
-// where each must start it.
+// where each must start it. The target it names is the preflight's own, so the
+// two run the same tests.
 func TestTheTrueSandboxIsStillTriedOnTheForgesMac(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
+	if !strings.Contains(readRepoFile(t, root, "Makefile"), "\nreal-wall-tests: preflight-wall-tests\n") {
+		t.Error("make real-wall-tests does not run what preflight-wall-tests runs")
+	}
 	job, ok := workflowJobBlock(readRepoFile(t, root, macOSSuiteWorkflow), "shard")
 	if !ok {
 		t.Fatal("no shard job")
@@ -78,7 +82,7 @@ func TestTheTrueSandboxIsStillTriedOnTheForgesMac(t *testing.T) {
 		if step.label != realWallStep {
 			continue
 		}
-		for _, want := range []string{"if: inputs.shard == 1\n", "shell: " + watchdogBash, "run: make preflight-wall-tests\n"} {
+		for _, want := range []string{"if: inputs.shard == 1\n", "shell: " + watchdogBash, "run: make real-wall-tests\n"} {
 			if !strings.Contains(step.body+"\n", want) {
 				t.Errorf("%q lacks %q:\n%s", realWallStep, want, step.body)
 			}

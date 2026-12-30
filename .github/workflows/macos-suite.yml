@@ -194,13 +194,13 @@ jobs:
 
       # The tests of the true sandbox start one of their own, which macOS
       # refuses inside another, so under the wall they skip. This step runs them
-      # outside it, as make preflight does, and each must start its sandbox.
+      # outside it, as the preflight does, and each must start its sandbox.
       - name: Test (real wall, macOS)
         if: inputs.shard == 1
         shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
-        run: make preflight-wall-tests
+        run: make real-wall-tests
 
       # ci.yml's ubuntu-suite job's warning, against this job's ceiling.
       - name: Warn when the check nears its job's cap
