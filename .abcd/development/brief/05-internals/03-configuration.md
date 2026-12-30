@@ -2791,12 +2791,12 @@ file from `git status` and makes `git add` refuse them, while the committed tier
 stay published regardless. A tracked settings file is not such evidence. Narrowing
 needs positive evidence, so a repo whose git cannot be asked keeps the declared
 fence, and the install receipt states the narrowing out loud. A fence with no
-`/.abcd/` line, whose `.abcd/.work.local/` and `/memory/` lines each stand in it
-or on a line outside it, stays narrow while git tracks any file below `.abcd/`,
-except on a run that changes visibility from private to public. Where such a fence
-stands and no record is tracked, the receipt says instead that git does not ignore
-new records there, and how to have the line back, unless a line outside the fence
-ignores `.abcd/`.
+`/.abcd/` line, whose `.abcd/.work.local/` line stands in it or on a line above it
+and whose `/memory/` line stands in it or on a line outside it, stays narrow while
+git tracks any file below `.abcd/`, except on a run that changes visibility from
+private to public. Where such a fence stands and no record is tracked, the receipt
+says instead that git does not ignore new records there, and how to have the line
+back, unless a line outside the fence ignores `.abcd/`.
 
 Where abcd's fence already holds `/.abcd/` (or `/.abcd/*` or `/.abcd/**`, with or
 without the leading slash), replacing that line, by this narrowing or by a change
@@ -2833,12 +2833,13 @@ the report says so.
 the question above, git's own answer decides whether `.abcd/.work.local/` is
 ignored, judged in one place for detection and for every install run that gets as
 far as its steps. Where it is not, install adds the one line `.abcd/.work.local/`
-before the end of abcd's fence, or else after the file's last line, whichever git
-obeys; it moves no block, changes no line and asks nothing, since the line only
-hides. Beside a `!` line outside the fence, a local-tier line the rules do not ask
-of the fence is not drift. Where git obeys the line in neither place, or does not
-answer, the gap `visibility.local_tier_shown` stands and the report lists it as
-needing the person.
+before the end of abcd's fence, where the fence holds `/.abcd/` or that line and
+git obeys it there, or else after the file's last line; it moves no block, changes
+no line and asks nothing, since the line only hides. Beside a `!` line outside the
+fence, a local-tier line the rules do not ask of the fence is not drift. Where git
+obeys the line in neither place, or does not answer, the gap
+`visibility.local_tier_shown` stands and the report lists it as needing the
+person.
 
 An entry the repo's `.gitignore` already lists outside abcd's fence, with the same
 meaning, is not written again inside it (iss-2610020704152047): the repo's own line

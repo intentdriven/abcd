@@ -106,7 +106,7 @@ func TestEveryEndingLeavesTheLocalFolderIgnored(t *testing.T) {
 				}
 			}
 			// The person's own line stays, and so does what it brought back.
-			if !strings.Contains(readIgnore(t, repo), "\n!/.abcd/\n") || !slices.Contains(listed, untrackedRecord) {
+			if !slices.Contains(ignorePatterns(readIgnore(t, repo)), "!/.abcd/") || !slices.Contains(listed, untrackedRecord) {
 				t.Errorf("the person's line no longer decides: git lists %q; .gitignore:\n%s", listed, readIgnore(t, repo))
 			}
 			// A yes writes the block anew, which holds the line itself.
@@ -204,6 +204,44 @@ func TestTheLineStandsWhereGitObeysIt(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestASilentGitIsSaid: in a repository whose git does not answer, setup says
+// that it cannot tell whether abcd's local folder is ignored.
+func TestASilentGitIsSaid(t *testing.T) {
+	repo := recordsShownRepo(t)
+	repo.Write(".git/config", "[")
+	if _, kept, err := judgeLocalTier(repo.Root()); kept || err == nil {
+		t.Errorf("judgeLocalTier = kept %v, %v, want an error", kept, err)
+	}
+	if gaps := detectLocalTierShown(repo.Root()); !hasGapID(gaps, LocalTierShownGapID) {
+		t.Errorf("detection reports %+v", gaps)
+	}
+}
+
+// TestADeclinedSettingLeavesTheFullLineToBeWritten: a block that lacks both
+// /.abcd/ and the folder's line, as after the step the receipt gives for having
+// /.abcd/ back, still reads as drift after a run whose settings change was
+// declined, and the next approved run writes /.abcd/.
+func TestADeclinedSettingLeavesTheFullLineToBeWritten(t *testing.T) {
+	repo := publicRepo(t)
+	forceAdd(t, repo, ".abcd/rules.json", `{"schema_version": 1}`+"\n")
+	repo.Write(".gitignore", fencedBlock("/memory/\n"))
+	repo.Write(localFile, "x\n")
+	declined := InstallOptions{ApprovedCategories: map[GapCategory]bool{}, VerifyProvenance: acceptProvenance}
+	if _, err := Install(repo.Root(), declined, &ignorePrompter{}); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(untrackedListing(t, repo), localFile) {
+		t.Errorf("git lists the local file; .gitignore:\n%s", readIgnore(t, repo))
+	}
+	if !gitignoreBlockDrifts(repo.Root(), "public") {
+		t.Errorf("the block no longer reads as drift:\n%s", readIgnore(t, repo))
+	}
+	if _, err := Install(repo.Root(), InstallOptions{Yes: true, VerifyProvenance: acceptProvenance}, RefusingPrompter{}); err != nil {
+		t.Fatal(err)
+	}
+	wantBlock(t, repo, "/.abcd/", "/memory/")
 }
 
 // TestALineWithANULByteIsNotJudged: a line holding a NUL byte cannot be judged,

@@ -57,8 +57,8 @@ var visibilityEntries = map[string][]string{
 // entry — narrows to the local-ephemeral tier; every other declared entry (the
 // /memory/ snapshot fence) is kept, because its justification is untouched by
 // the tracked-tier argument. A tracked settings file narrows nothing, but a
-// block already narrow (it holds no full line, and the local tier's line and
-// /memory/ each stand in it or outside it) stays narrow while git tracks any file below .abcd/, unless was, the visibility saved before the
+// block already narrow (it holds no full line, the local tier's line stands in
+// it or above it, and /memory/ in it or outside it) stays narrow while git tracks any file below .abcd/, unless was, the visibility saved before the
 // run, is private: a change to public writes the declared set. Narrowing needs
 // positive evidence: a repo whose git cannot be asked keeps the declared set —
 // the fence is the public setting's whole purpose — and so does a directory
@@ -81,13 +81,19 @@ func effectiveVisibilityEntries(cwd, visibility, was string) (entries []string, 
 	tracked := strings.Split(out, "\x00")
 	records = slices.ContainsFunc(tracked, inRecordTier)
 	// Only the block's own lines say what abcd wrote there, less a narrow line
-	// the file lists outside it, which a rewrite does not write again.
+	// the file lists outside it, which a rewrite does not write again. The
+	// local tier's line counts outside only above the block: one below it may
+	// be keepLocalTier's, which says nothing of what the block was.
 	block, inside, outside := readIgnoreFile(cwd)
+	raw, _ := fsutil.ReadGuarded(filepath.Join(cwd, ".gitignore"), gitignoreMaxBytes)
+	above, _, _ := bytes.Cut(raw, []byte(gitignoreBegin))
+	listed := append(fencedGitignoreEntries([]string{visibilityEntries["private"][0]}, string(above)),
+		fencedGitignoreEntries([]string{"/memory/"}, outside)...)
 	lacking := func(e string) bool {
 		return !slices.ContainsFunc(inside, func(p string) bool { return bare(p) == bare(e) })
 	}
 	alreadyNarrow := was != "private" && block && !slices.ContainsFunc(inside, isFullLine) &&
-		!slices.ContainsFunc(fencedGitignoreEntries([]string{visibilityEntries["private"][0], "/memory/"}, outside), lacking)
+		!slices.ContainsFunc(listed, lacking)
 	if !records && !alreadyNarrow {
 		return declared, false, false
 	}

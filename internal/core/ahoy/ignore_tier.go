@@ -32,10 +32,11 @@ func tierIgnored(cwd string, text []byte) (bool, error) {
 
 // judgeLocalTier reports whether git keeps abcd's local folder out as the
 // repository stands, and gives the .gitignore it judged. kept is true too where
-// there is nothing to keep: no git work tree, a .abcd abcd refuses to use, or
-// neither abcd's block nor the folder. An error says it cannot be told.
+// there is nothing to keep: no repository, a .abcd abcd refuses to use, or
+// neither abcd's block nor the folder. An error says it cannot be told, a git
+// that does not answer in a repository among them.
 func judgeLocalTier(cwd string) (raw []byte, kept bool, err error) {
-	if !gitutil.InRepo(cwd) || abcdDirHazard(cwd) != "" {
+	if gitutil.RepoShapedRoot(cwd) == "" || abcdDirHazard(cwd) != "" {
 		return nil, true, nil
 	}
 	raw, err = fsutil.ReadGuarded(filepath.Join(cwd, ".gitignore"), gitignoreMaxBytes)
@@ -50,18 +51,24 @@ func judgeLocalTier(cwd string) (raw []byte, kept bool, err error) {
 			return raw, true, nil
 		}
 	}
+	if !gitutil.InRepo(cwd) {
+		return raw, false, errors.New("git did not answer")
+	}
 	kept, err = tierIgnored(cwd, raw)
 	return raw, kept, err
 }
 
 // withTierLine is raw with the local folder's line added, in the order to try
 // them: before the end of abcd's block, then after the file's last line. Each
-// moves nothing and changes no line.
+// moves nothing and changes no line. A block that holds neither /.abcd/ nor the
+// folder's line is not given it: there it would read as a block that is narrow
+// on purpose, and /.abcd/ would not be written to it again.
 func withTierLine(raw []byte) [][]byte {
 	eol := gitignoreEOL(raw)
 	line := []byte(visibilityEntries["private"][0] + eol)
 	var out [][]byte
-	if _, count := extractGitignoreBlock(raw); count == 1 {
+	inner, count := extractGitignoreBlock(raw)
+	if count == 1 && slices.ContainsFunc(ignorePatterns(string(inner)), func(p string) bool { return isFullLine(p) || isLocalTierLine(p) }) {
 		if at := bytes.Index(raw, []byte(gitignoreEnd)); at > 0 && raw[at-1] == '\n' {
 			out = append(out, slices.Concat(raw[:at], line, raw[at:]))
 		}

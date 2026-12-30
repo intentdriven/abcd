@@ -901,34 +901,36 @@ cover, say which files git now lists or point at `git status` where they
 cannot count them, say of a line rewritten to the root's that git ignores it
 there only, and name each `!` line a rewrite takes out; past 256 lines in the
 block or 4096 in the file they say that the lines were not compared. A block
-with no `/.abcd/` line, whose `.abcd/.work.local/` and `/memory/` lines each
-stand in it or on a line of the user's own outside it, stays narrow, unasked,
-while git tracks a file below `.abcd/`, unless the same run changes visibility
-from `private` to `public`, which writes `/.abcd/` where no record is tracked;
-where no record is tracked, the run's note says that git does not ignore new
-records there and how to have `/.abcd/` back. A line of the user's own outside
-abcd's block is never touched. Where such a line ignores the folder `.abcd/`
-itself and no later `!` line could bring it back, there is nothing to ask; a
-line that ignores only what is inside the folder, such as `/.abcd/*`, leaves
-the question standing.
+with no `/.abcd/` line, whose `.abcd/.work.local/` line stands in it or on a
+line of the user's own above it and whose `/memory/` line stands in it or on
+such a line outside it, stays narrow, unasked, while git tracks a file below
+`.abcd/`, unless the same run changes visibility from `private` to `public`,
+which writes `/.abcd/` where no record is tracked; where no record is tracked,
+the run's note says that git does not ignore new records there and how to have
+`/.abcd/` back. A line of the user's own outside abcd's block is never
+touched. Where such a line ignores the folder `.abcd/` itself and no later `!`
+line could bring it back, there is nothing to ask; a line that ignores only
+what is inside the folder, such as `/.abcd/*`, leaves the question standing.
 
 **Git keeps ignoring `.abcd/.work.local/`.** After every install run that gets
 as far as its steps, whatever became of the question above, setup asks git
 whether it ignores abcd's local folder. Where it does not, setup adds the one
-line `.abcd/.work.local/` where git obeys it, in abcd's block or else after
-the file's last line, without moving the block or changing a line, needs no
-yes for it, since the line only hides, and says so in its done lines; beside a
-`!` line that line is not drift. Where git ignores the folder with the line in
-neither place, or does not answer, the report lists it as needing the user,
-and `visibility.local_tier_shown` stays in the gaps with the files git lists:
+line `.abcd/.work.local/` where git obeys it, in abcd's block where the block
+holds `/.abcd/` or that line and else after the file's last line, without
+moving the block or changing a line, needs no yes for it, since the line only
+hides, and says so in its done lines; beside a `!` line that line is not
+drift. Where git ignores the folder with the line in neither place, or does
+not answer, the report lists it as needing the user, and
+`visibility.local_tier_shown` stays in the gaps with the files git lists:
 relay it before the user's next `git add`.
 
 **Stdin must end, or the prompt waits.** With stdin at end-of-input every
-question declines, so a run that was told nothing writes nothing — but a stdin
-that is held open and silent (a pipe from a still-running command) makes the
-prompt WAIT for the answer that never comes, rather than declining. For a run
-that must not block and must not prompt, close stdin or pre-answer everything:
-`abcd ahoy install --yes --refuse-adopt < /dev/null`.
+question declines, so a run that was told nothing writes nothing but the line
+for `.abcd/.work.local/` above, where git does not ignore that folder — but a
+stdin that is held open and silent (a pipe from a still-running command) makes
+the prompt WAIT for the answer that never comes, rather than declining. For a
+run that must not block and must not prompt, close stdin or pre-answer
+everything: `abcd ahoy install --yes --refuse-adopt < /dev/null`.
 
 `--yes` approves every resolvable category but never records who the person
 commits as (below), because that would record whatever git identity is
