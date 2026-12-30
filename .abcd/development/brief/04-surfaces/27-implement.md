@@ -650,7 +650,8 @@ by the operating system (`internal/core/writewall`). The mechanism is behind one
 seam, so the list and the gate do not depend on it: macOS's is a Seatbelt
 profile run by `/usr/bin/sandbox-exec`, which replaces itself with the command,
 so the process id, the arguments the gate and every other run read, the signals
-and the exit status are the command's. Linux has none yet. The list is fixed and
+and the exit status are the command's. On a person's computer Linux has none;
+the forge's runners have walls of their own, below. The list is fixed and
 abcd's own, and the command page gives it name by name, held to the code's by a
 test, with the places looked up on the computer and what stays writable. It
 holds the settings, sign-ins, start-up code and instructions of the tools it
@@ -792,6 +793,37 @@ folder was missing,
 what a program already running outside the run writes when asked,
 writes a system service makes for the command, and everything off the list. Owed: the release run's proof, Linux,
 a settings key for more paths, and `abcd guard try`.
+
+### On the forge's runners
+
+A release rests on tests run on the forge: the merge queue's Linux check and
+smoke lane, and the macOS suite's five shards. No load gate runs there, so each
+step of those jobs that runs tests, and the cold-reading lane beside them, starts
+its shell through `cmd/write-proof`, which raises the runner's wall, proves it
+from inside and only then becomes the shell (iss-2612241040255608). Where no
+wall can be raised, or the proof does not pass, the step fails and no test
+starts. The jobs that tag and publish need those successes, so no release goes
+out without the proof.
+
+On macOS the wall is the preflight's own, with its list. On Linux it is
+Landlock, raised on a runner only: it refuses making, writing, cutting short,
+removing and moving files below every home but in the checkout and its git
+folders, the runner's temporary folder and command files, the step's temporary
+and cache folders and Go's folders, and leaves the rest of the machine as it is.
+A kernel without Landlock, or with one older than its third version, fails the
+step. Landlock's refusal reads as a file's own permissions do, so the proof
+counts it only where ordinary permissions would have let the write through, and
+it tries a new file of its own name in each home as well.
+
+The two kinds of machine differ in one try. A runner the forge provides is
+thrown away after its job, so there the proof also makes each listed file that
+is missing below a home, with any folder above it, and removes what it made. On
+a person's computer such a file is named as not tried, since one left behind by
+a stopped proof could change how a program behaves. The proof makes them nowhere
+but on such a runner. One step of the macOS suite runs the tests of the true
+sandbox outside the wall, since macOS starts none inside another. The workflows
+abcd writes for other repositories have none of this. A person's own preflight
+on Linux is not protected, and its proof says so.
 
 ## The implement loop
 
