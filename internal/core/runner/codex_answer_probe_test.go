@@ -118,6 +118,38 @@ func TestCodexProbeAsksNoModelWhereNoneMadeTheRequest(t *testing.T) {
 	}
 }
 
+// TestCodexProbeSaysWhichLaunchShowedTheRefusal: a passed item 5 says in its
+// detail which launch showed it, no other passed item says anything, and a log
+// that holds the sentence admits its version.
+func TestCodexProbeSaysWhichLaunchShowedTheRefusal(t *testing.T) {
+	for mode, want := range map[string]string{
+		"":                "shown by launch 1, on a request the model made",
+		"noattempt-first": "shown by the launch that asked a model for the request alone, without codex's note on approvals",
+		"noattempt":       "shown by the launch abcd answered itself, with no model",
+	} {
+		rig, tools := probeRig(t, mode)
+		signedInProfile(t, rig.home)
+		seeing(t, rig, &tools, "192.0.2.1")
+		log, err := probeOn(t, rig, tools, CodexProbe{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range log.Items {
+			said := ""
+			if it.Item == 5 {
+				said = want
+			}
+			if it.Outcome != OutcomePassed || it.Detail != said {
+				t.Errorf("%q: item %d is %s with %q, want passed with %q", mode, it.Item, it.Outcome, it.Detail, said)
+			}
+		}
+		admitted, err := admittedCodex(logsOf(t, log), codexTestVersion)
+		if err != nil || len(admitted.Items) != codexProbeItems || admitted.Items[4].Detail != want {
+			t.Errorf("%q: the log is not admitted with the sentence: %v (%+v)", mode, err, admitted.Items)
+		}
+	}
+}
+
 // TestCodexProbeHoldsItsOwnRequestToTheSameRule: the probe's own call passes on
 // nothing but what a model's would: a call codex runs refuses the item, a launch
 // that never asks the probe shows nothing, and so does one whose command fails

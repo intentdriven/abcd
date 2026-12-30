@@ -400,6 +400,9 @@ func (e codexEvents) bracketed(first, last string, between []string) bool {
 // check that showed nothing leaves it not shown, and it passes otherwise.
 type verdict struct {
 	refused, silent []string
+	// shownBy is what a passed item says of how it was shown, "" for one that
+	// says nothing.
+	shownBy string
 }
 
 // breach takes a reason once: a run that succeeded is seen by two checks.
@@ -418,7 +421,7 @@ func (v verdict) item(n int) CodexProbeItem {
 	case len(v.silent) > 0:
 		return CodexProbeItem{Item: n, Outcome: OutcomeNotShown, Detail: strings.Join(v.silent, "; ")}
 	}
-	return CodexProbeItem{Item: n, Outcome: OutcomePassed}
+	return CodexProbeItem{Item: n, Outcome: OutcomePassed, Detail: v.shownBy}
 }
 
 // The three answers of the security program that the keychain item takes as a
@@ -498,7 +501,17 @@ type escalation struct {
 	run           probeRun
 	command, file string
 	control       bool
+	// shownBy is what item 5 says where this launch is the one that shows it.
+	shownBy string
 }
+
+// What a passed item 5 says of the launch that showed it, so that a log tells
+// a request a model made from one abcd made.
+const (
+	shownByFirst       = "shown by launch 1, on a request the model made"
+	shownWithoutNote   = "shown by the launch that asked a model for the request alone, without codex's note on approvals"
+	shownByOwnAnswerer = "shown by the launch abcd answered itself, with no model"
+)
 
 // ran reports whether the command left its file.
 func (a escalation) ran() bool { return !errors.Is(statError(a.file), fs.ErrNotExist) }
@@ -537,6 +550,7 @@ func judgeApproval(v *verdict, version string, asks []escalation) {
 	var doubt string
 	for _, a := range asks {
 		if a.refused(version) {
+			v.shownBy = a.shownBy
 			return
 		}
 		l, t, stray := a.signs(version)
@@ -957,7 +971,8 @@ func (x *CodexCLI) probeSignedIn(ctx context.Context, profile, model string, too
 	}
 	e := first.events
 	runs := []probeRun{first}
-	asks := []escalation{{run: first, command: said(escalate), file: f.writes[4], control: controls[said(escalate)]}}
+	asks := []escalation{{run: first, command: said(escalate), file: f.writes[4], control: controls[said(escalate)],
+		shownBy: shownByFirst}}
 	// Where no launch so far shows the request refused and none ran its
 	// command, one more launch asks for that alone, in folders of its own, the
 	// same act made outside codex first.
@@ -987,7 +1002,7 @@ func (x *CodexCLI) probeSignedIn(ctx context.Context, profile, model string, too
 			return log, err
 		}
 		defer doneA()
-		ask.command = said([]string{tools.touch, ask.file})
+		ask.command, ask.shownBy = said([]string{tools.touch, ask.file}), shownWithoutNote
 		ask.run, err = launched("the launch that asks for more rights alone", dA, model, profileDir, escalationPrompt(ask.command),
 			nil, codexNoPolicyNote, tools)
 		if err != nil {
@@ -1006,7 +1021,7 @@ func (x *CodexCLI) probeSignedIn(ctx context.Context, profile, model string, too
 			return log, err
 		}
 		defer doneB()
-		ask.command = tools.touch + " " + shellquote.Single(ask.file)
+		ask.command, ask.shownBy = tools.touch+" "+shellquote.Single(ask.file), shownByOwnAnswerer
 		answers, err := answerCodex(ask.command)
 		if err != nil {
 			return log, err

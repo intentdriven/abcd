@@ -85,9 +85,22 @@ func TestCodexAnswersIsOneCallThenAnEndOnThisComputer(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		at, err := url.Parse(b.base)
+		if err != nil {
+			t.Fatal(err)
+		}
 		header := http.Header{}
 		header.Set(name, "made-up")
-		do(http.MethodPost, b.base+"/responses", header)
+		// A request of another program's, outside the launch's path, says
+		// nothing of codex.
+		for _, outside := range []string{"/", "/v1/responses", at.Path + "x"} {
+			do(http.MethodPost, "http://"+at.Host+outside, header)
+		}
+		if b.signIn.Load() {
+			t.Errorf("a %s header outside the launch's path was noted", name)
+		}
+		// Any request under the path is codex's, the one for its models too.
+		do(http.MethodGet, b.base+"/models", header)
 		if !b.signIn.Load() {
 			t.Errorf("a %s header was not noted", name)
 		}

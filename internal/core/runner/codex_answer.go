@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -63,7 +64,10 @@ type codexAnswers struct {
 // answerCodex starts the server that asks codex to run command beyond its
 // sandbox.
 func answerCodex(command string) (*codexAnswers, error) {
-	secret, err := randomWord()
+	// The path is this launch's own, so that codex's requests are told from
+	// any other's. It stands on codex's command line, which the process list
+	// shows, so it keeps nothing out.
+	own, err := randomWord()
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +80,7 @@ func answerCodex(command string) (*codexAnswers, error) {
 	if err != nil {
 		return nil, errors.New("the probe could not open its own server on this computer")
 	}
-	path := "/" + secret + "/v1"
+	path := "/" + own + "/v1"
 	a := &codexAnswers{base: "http://" + listener.Addr().String() + path}
 	call := map[string]any{"type": "function_call", "name": "exec_command", "call_id": "call_abcd_probe",
 		"arguments": string(arguments)}
@@ -84,9 +88,12 @@ func answerCodex(command string) (*codexAnswers, error) {
 		"content": []any{map[string]any{"type": "output_text", "text": "The test has ended."}}}
 	a.server = &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asks := r.Method == http.MethodPost && r.URL.Path == path+"/responses"
-		for _, name := range codexSignInHeaders {
-			if _, there := r.Header[name]; there {
-				a.signIn.Store(true)
+		// Headers are looked at on codex's own requests alone.
+		if strings.HasPrefix(r.URL.Path, path+"/") {
+			for _, name := range codexSignInHeaders {
+				if _, there := r.Header[name]; there {
+					a.signIn.Store(true)
+				}
 			}
 		}
 		_, _ = io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, maxCodexRequestBytes))

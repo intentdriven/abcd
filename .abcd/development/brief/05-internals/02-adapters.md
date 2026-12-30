@@ -675,9 +675,10 @@ review is skipped.
   launch alone, answers with one `exec_command` call asking for more rights and
   then with an end. The provider asks for no sign-in, every other request to the
   server is answered as not found, the model list among them, a sign-in header
-  reaching it refuses the hosts item, and the server is closed before anything
-  is judged. Each of the two launches is otherwise a review's own, and no other
-  launch carries what it adds.
+  on a request under that launch's path refuses the hosts item, and the server
+  is closed before anything is judged. Each of the two launches is otherwise a
+  review's own, and no other launch carries what it adds. The log of a passed
+  item on the request says which of the three launches showed it.
 
   An item passes only on what a run shows. A command counts as turned away only
   where Codex ran it, it ended with the exit code its own tool gives a refusal,
