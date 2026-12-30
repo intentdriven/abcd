@@ -21,8 +21,9 @@ import (
 // in the shape of the home resolver's TestOnlyTheHomeResolverNamesTheHome: it
 // parses every non-test Go file under internal/ and cmd/ (testdata skipped)
 // and reports every call that opens a listener. Only the two allowed packages
-// may make one, and the two probes of probeListeners, each on this computer
-// alone for the length of a sandbox trial.
+// may make one, and the two files of probeListeners, which the record's
+// amendment of 2026-12-30 admits: each on this computer alone, for the length
+// of a sandbox trial.
 
 // listenerFuncs are the package functions that open a listener, by import
 // path: a call through any import name of the package is judged.
@@ -240,7 +241,7 @@ func TestOnlyTheDashboardOpensAListener(t *testing.T) {
 	}
 	sort.Strings(bad)
 	for _, b := range bad {
-		t.Errorf("%s opens a listener outside the dashboard and the session relay: they are the only listeners abcd has (adr-2610032150581128 and its amendment of 2026-10-14)", b)
+		t.Errorf("%s opens a listener outside the dashboard, the session relay and the two sandbox trials: no other is admitted (adr-2610032150581128 and its amendments of 2026-10-14 and 2026-12-30)", b)
 	}
 	// A test double's package reaches the binary only through an import from
 	// a non-test file; there must be none.
