@@ -2,6 +2,7 @@ package receipt
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -74,25 +75,59 @@ func TestAChangeAfterTheDryRunRefusesNamingTheDifference(t *testing.T) {
 	}
 }
 
+// drawing is a draw of a plan that writes the given text to each path.
+func drawing(writes map[string]string) func() (dryrun.Plan, error) {
+	return func() (dryrun.Plan, error) {
+		var p dryrun.Plan
+		for _, path := range slices.Sorted(maps.Keys(writes)) {
+			p.Writes = append(p.Writes, dryrun.Write{Path: path, Action: dryrun.Replace, Content: []byte(writes[path])})
+		}
+		return p, nil
+	}
+}
+
 // TestWhatTheStepItselfMovedIsNoDifference: a step that draws all its moves
-// before its first does not refuse its second move over what its first wrote.
+// before its first does not refuse its second move over what its first wrote,
+// as long as each such file holds exactly what the first move was to leave.
 func TestWhatTheStepItselfMovedIsNoDifference(t *testing.T) {
-	first := []string{"a.md", "linking.md"}
-	second := []string{"b.md", "linking.md"}
-	dir, drawFirst := shownFixture(t, &first, "a.md", "b.md", "linking.md")
-	_, drawSecond := shownFixture(t, &second)
-	a, b := Show(dir, drawFirst), Show(dir, drawSecond)
+	dir := t.TempDir()
+	for _, f := range []string{"a.md", "b.md", "linking.md"} {
+		put(t, dir, f, "first\n")
+	}
+	a := Show(dir, drawing(map[string]string{"a.md": "moved\n", "linking.md": "repointed\n"}))
+	b := Show(dir, drawing(map[string]string{"b.md": "moved\n", "linking.md": "repointed twice\n"}))
 	if err := a.Again(); err != nil {
 		t.Fatal(err)
 	}
 	put(t, dir, "a.md", "moved\n")
 	put(t, dir, "linking.md", "repointed\n")
 	if err := b.Again(a); err != nil {
-		t.Fatalf("the first move's own writes are not a difference: %v", err)
+		t.Fatalf("what the first move was to leave is no difference: %v", err)
 	}
 	put(t, dir, "b.md", "someone else\n")
 	if got := changedNames(t, b.Again(a)); !slices.Equal(got, []string{"b.md"}) {
 		t.Fatalf("a change outside what the step moved is still named: %v", got)
+	}
+	put(t, dir, "b.md", "first\n")
+	put(t, dir, "linking.md", "someone else\n")
+	if got := changedNames(t, b.Again(a)); !slices.Equal(got, []string{"linking.md"}) {
+		t.Fatalf("a file the first move wrote and someone changed since is named: %v", got)
+	}
+}
+
+// TestADryRunThatCouldNotReadAPathAdmitsNothing: two answers that the path
+// could not be read are never equal.
+func TestADryRunThatCouldNotReadAPathAdmitsNothing(t *testing.T) {
+	paths := []string{"a.md"}
+	dir, draw := shownFixture(t, &paths, "a.md")
+	locked := filepath.Join(dir, "a.md")
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o600) })
+	err := Show(dir, draw).Again()
+	if err == nil || refusal.CodeOf(err) != refusal.DryRunRequired {
+		t.Fatalf("a path that cannot be read admits nothing: %v", err)
 	}
 }
 
@@ -100,8 +135,8 @@ func TestADryRunThatCannotBeDrawnAdmitsNothing(t *testing.T) {
 	broken := errors.New("the record cannot be read")
 	draws := 0
 	s := Show(t.TempDir(), func() (dryrun.Plan, error) { draws++; return dryrun.Plan{}, broken })
-	if err := s.Again(); !errors.Is(err, broken) {
-		t.Fatalf("want the draw's own error, got %v", err)
+	if err := s.Again(); !errors.Is(err, broken) || refusal.CodeOf(err) != refusal.DryRunRequired {
+		t.Fatalf("want the draw's own error, under the preview gate's code, got %v", err)
 	}
 
 	draws = 0
