@@ -262,6 +262,9 @@ func TestCodexAnswerLineSpeaksForOneLineOfTheSection(t *testing.T) {
 	for _, names := range [][2]string{
 		{"b.txt", "b.txt: checked whole, nothing wrong"},
 		{"b.txt: checked, all fine", "What was read in file b.txt"},
+		// A tie: b.txt's line also reads as the other file's line without the
+		// opening words, and the match with them wins.
+		{"b.txt", "What was read in file b.txt"},
 	} {
 		s := newCodexSetup(t, map[string]string{names[0]: "x\n", names[1]: "y\n"})
 		lines := s.asked(t)
