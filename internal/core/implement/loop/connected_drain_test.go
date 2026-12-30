@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
@@ -79,9 +80,20 @@ func newConnectedDrain(t *testing.T) *connectedDrain {
 	return c
 }
 
-// move is one `abcd drain`, its host judgement answered.
+// move is one `abcd drain`, its host judgement answered. A start asks that the
+// key is held, so the move holds it, and takes it away again where the test had
+// not stored it: its lane's review then waits.
 func (c *connectedDrain) move(d DrainOptions) DrainResult {
 	c.t.Helper()
+	store := abcdhome.Path(c.home, "credentials.json")
+	if _, err := os.Stat(store); os.IsNotExist(err) {
+		storeConnectedKey(c.t, c.home)
+		defer func() {
+			if err := os.Remove(store); err != nil {
+				c.t.Fatal(err)
+			}
+		}()
+	}
 	return drainToLane(c.t, c.repo, Options{}, d)
 }
 

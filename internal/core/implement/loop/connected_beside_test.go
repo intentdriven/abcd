@@ -2,11 +2,13 @@ package loop
 
 import (
 	"context"
+	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
@@ -278,8 +280,14 @@ func TestAWaitingReviewIsSentBesideAnOpeningsWait(t *testing.T) {
 	repo.Commit("conventions")
 	bare := onOrigin(t, repo)
 	quinnHolds(t, bare, heldIssue, claim.Options{}, "internal/surface/cli/root.go")
+	// A start asks that the key is held; it is taken away again, so the review
+	// waits until it is back.
+	storeConnectedKey(t, testHome(t))
 	start, err := Start(repo.Root(), "itd-10", Options{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(abcdhome.Path(testHome(t), "credentials.json")); err != nil {
 		t.Fatal(err)
 	}
 	c := besideRun(t, repo, start.RunID, in, Options{})
