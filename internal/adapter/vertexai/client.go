@@ -346,14 +346,14 @@ func (c *Client) Complete(ctx context.Context, req modelapi.Request, contract fu
 	// ledger charges it nothing.
 	body, err := render(req)
 	if err != nil {
-		return modelapi.Result{}, modelapi.RefusedBeforeCall(err)
+		return modelapi.Result{}, modelapi.RefusedBeforeCall(modelapi.OwnWords(err))
 	}
 	l := modelapi.StartLimits(ctx, c.timeout, c.idle)
 	defer l.Stop()
 	l.Send(c.firstByte)
 	httpReq, err := http.NewRequestWithContext(l.Context(), http.MethodPost, callURL(c.base, req.Model), bytes.NewReader(body))
 	if err != nil {
-		return modelapi.Result{}, modelapi.RefusedBeforeCall(c.fail("the request could not be built"))
+		return modelapi.Result{}, modelapi.RefusedBeforeCall(modelapi.OwnWords(c.fail("the request could not be built")))
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "text/event-stream, application/json")

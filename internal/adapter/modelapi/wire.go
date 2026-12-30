@@ -349,10 +349,10 @@ func (w Wire) CallError(l *Limits, err error) error {
 	case errors.Is(err, ErrRedirect):
 		return w.Fail(w.Host + " answered with a redirect, and abcd never follows one: the base URL is pinned, so the key and the brief go nowhere else")
 	case errors.Is(l.parent.Err(), context.Canceled):
-		return w.Fail("the call to " + w.Host + " was cancelled")
+		return OwnWords(w.Fail("the call to " + w.Host + " was cancelled"))
 	case errors.Is(l.parent.Err(), context.DeadlineExceeded) && !ours(context.Cause(l.ctx)):
 		// The caller's own deadline, not one of the call's limits.
-		return w.Fail("the caller's deadline for the call to " + w.Host + " passed, so the call is abandoned")
+		return OwnWords(w.Fail("the caller's deadline for the call to " + w.Host + " passed, so the call is abandoned"))
 	case NeverConnected(err):
 		// No answer was received. A check before the call that connected
 		// means the key, and the brief a count carries, may have left this
@@ -393,7 +393,7 @@ func (w Wire) CallError(l *Limits, err error) error {
 		return w.Fail(fmt.Sprintf("%s was still answering at the call's total limit of %s, so the call is abandoned", w.Host, w.Total))
 	}
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || (errors.As(err, &ne) && ne.Timeout()) {
-		return w.Fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", w.Total, w.Host))
+		return OwnWords(w.Fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", w.Total, w.Host)))
 	}
 	return w.ReachFailure(err)
 }

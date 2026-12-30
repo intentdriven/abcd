@@ -154,7 +154,8 @@ func (s *Screened) Send(ctx context.Context, d Dispatch) (Reply, error) {
 		d.FirstByteWait = DefaultFirstByteWait
 	}
 	if d.FirstByteWait < 0 || d.FirstByteWait > MaxFirstByteWait {
-		return Reply{}, modelapi.RefusedBeforeCall(refuse(2, "the wait for an answer to begin must be over 0 and at most %s; nothing was sent", MaxFirstByteWait))
+		return Reply{}, modelapi.RefusedBeforeCall(modelapi.OwnWords(refuse(2,
+			"the wait for an answer to begin must be over 0 and at most %s; nothing was sent", MaxFirstByteWait)))
 	}
 	res := s.res
 	res.Provider, res.Model = d.Target.Provider, d.Target.Model

@@ -472,9 +472,18 @@ func ownWords(why string) string {
 	return own + "; what the provider said is kept with the review's reason, which `abcd implement status` shows"
 }
 
+// abcdsAlone is the closed list of what says a failed call's whole report is
+// abcd's own words: the mark a message is given where it is made of nothing
+// but abcd's sentences and this machine's settings, and a time limit's, which
+// only the call's own wording carries.
+var abcdsAlone = []error{modelapi.ErrOwnWords, modelapi.ErrFirstByteLimit}
+
 // callWords splits what a failed call says into abcd's own sentence and the
-// marked part: the reason a service gave with a status, or, for any other
-// failure of a call that went out, the whole report, which may quote it.
+// marked part. The reason a service gave with a status is marked. So is the
+// whole of any other report, abcd's part then a fixed sentence, unless
+// abcdsAlone says it holds no word from the other end: a check made before the
+// call may quote a server's model list or what it says it serves, as a failed
+// call may.
 func (p *placeCall) callWords(err error, sent bool) (own, theirs string) {
 	msg := err.Error()
 	var status *modelapi.StatusError
@@ -487,9 +496,12 @@ func (p *placeCall) callWords(err error, sent bool) (own, theirs string) {
 		return fmt.Sprintf("the provider answered HTTP %d", status.Code), p.words(reported, msg)
 	case errors.Is(err, modelapi.ErrTransportWords) && (!sent || errors.Is(err, modelapi.ErrNoAnswer)):
 		return "abcd could not reach the provider", p.words(", as the connection reports them", msg)
-	case !sent || errors.Is(err, modelapi.ErrUnreachable) || errors.Is(err, modelapi.ErrNoAnswer) ||
-		errors.Is(err, modelapi.ErrRefusedBeforeCall) || errors.Is(err, modelapi.ErrFirstByteLimit):
+	case slices.ContainsFunc(abcdsAlone, func(own error) bool { return errors.Is(err, own) }):
 		return msg, ""
+	case errors.Is(err, modelapi.ErrRefusedBeforeCall):
+		return "the call was refused by a check made before it", p.words(reported, msg)
+	case !sent:
+		return "the call ended before anything was sent", p.words(reported, msg)
 	}
 	return "the request went out and the call ended in an error", p.words(reported, msg)
 }
