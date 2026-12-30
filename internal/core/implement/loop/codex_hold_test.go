@@ -26,7 +26,11 @@ const lateBy = 2 * time.Minute
 func codexBuild(t *testing.T, wait time.Duration, long func(now *time.Time)) (c *codexRun, now *time.Time, reset time.Time) {
 	t.Helper()
 	c = codexSetUp(t, RoleRuthless)
+	// A build reserves with its spec's footprint.
+	c.repo.Write(specRel, specWithSteps("")+"\n## Footprint\n\n- packages: internal/widget\n- tests: the widget\n")
+	c.repo.Commit("the footprint")
 	asPat(t, c.repo)
+	c.repo.Git("push", "-q", "origin", "main")
 	c.repo.Git("fetch", "-q", "origin")
 	now = c.clock()
 	reset = now.Add(wait).Truncate(time.Minute)
@@ -42,7 +46,11 @@ func codexBuild(t *testing.T, wait time.Duration, long func(now *time.Time)) (c 
 		underSlot(t, func() { long(now) })
 	}
 	c.step()
-	c.otherWork()
+	// A test of the long launch looks at what that one step left behind, before
+	// a later step could renew.
+	if long == nil {
+		c.otherWork()
+	}
 	return c, now, reset.Add(time.Minute)
 }
 
@@ -111,6 +119,7 @@ func TestABuildThatFollowsItsTimesKeepsTheHoldThroughACodexWait(t *testing.T) {
 		c.wantHeldAt(ref, *now)
 		if !now.Before(reset) {
 			codextest.Answered(t, c.fake, c.says("SHIP"))
+			codextest.Put(t, c.fake, codextest.Exit, "0")
 		}
 		said, at = c.told()
 	}
