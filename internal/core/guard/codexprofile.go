@@ -479,7 +479,8 @@ func reachesCodexProfile(word string, folders []codexFolder) bool {
 	}
 	for _, part := range openedParts(word) {
 		tally(len(part))
-		if isCodexProfilePath(part) {
+		// knownText is the reading where each substitution prints nothing.
+		if namesCodexProfile(part) || namesCodexProfile(knownText(part)) {
 			return true
 		}
 		if strings.HasPrefix(part, "-") {
@@ -492,18 +493,14 @@ func reachesCodexProfile(word string, folders []codexFolder) bool {
 				continue
 			}
 			tally(len(cwd.path))
-			if isCodexProfilePath(joinedFolder(cwd.path, part)) && (!cwd.climbed || pointsAtProfiles(part)) {
+			joined := joinedFolder(cwd.path, part)
+			if (namesCodexProfile(joined) || namesCodexProfile(knownText(joined))) &&
+				(!cwd.climbed || pointsAtProfiles(part)) {
 				return true
 			}
 		}
 	}
 	return false
-}
-
-// isCodexProfilePath is namesCodexProfile of the path, and of its reading where
-// each substitution prints nothing.
-func isCodexProfilePath(p string) bool {
-	return namesCodexProfile(p) || namesCodexProfile(knownText(p))
 }
 
 // mayNameCodex reports whether a path holds what a component needs to be the

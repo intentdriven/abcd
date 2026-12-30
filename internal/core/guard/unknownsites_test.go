@@ -83,10 +83,10 @@ var wordReaders = map[string]string{
 	"declaresOnly":          "isUnknown and nameCouldBeAny on the words commandSites places as the program: a word no line fixes is read as a command that assigns its operands",
 	"assignmentStart":       "exempt: steps the opening keywords and time's -p and -- by their fixed text, which a word no line fixes never is, and repeat's count whatever it is; a step only adds the assignments read after it, so a word it misreads makes the reading stricter, never laxer",
 	// codexprofile.go: a reach into a codex profile.
-	"changesTo":           "commandNamed on the sites commandSites places, so a program name the line does not fix can be cd or pushd; vanishable on that name's basename, which sets a wholly unknown one apart for foldersAfter's narrower reading, and on each operand: one that may print nothing is read with the one after it",
+	"changesTo":           "commandNamed on the sites commandSites places, so a program name the line does not fix can be cd, pushd or chdir; vanishable on that name's basename, which sets a wholly unknown one apart for foldersAfter's narrower reading, and on each operand: one that may print nothing is read with the one after it",
 	"openedWords":         "isUnknown on each word it would leave out as a search's pattern: one the line does not fix is judged with the rest",
 	"patternWords":        "exempt: reads a search's option words as the line spells them, only to mark the patterns openedWords may leave out; an option whose name holds a substitution is on no list, so every word is judged",
-	"programOf":           "exempt: a segment's first word past its assignments, which openedWords acts on only where it is a listed search's name or git's, and changesTo takes as certain only where it is cd or pushd as written, so a name the line does not fix narrows neither",
+	"programOf":           "exempt: a segment's first word past its assignments, which openedWords acts on only where it is a listed search's name or git's, and changesTo takes as certain only where it is cd, pushd or chdir as written, so a name the line does not fix narrows neither",
 	"reachesCodexProfile": "knownText on each path it reads, the reading where a substitution prints nothing; namesCodexProfile says which components the line does not fix may stand for a folder of the path",
 	// unknown.go: the rule and the walks that apply it.
 	"unknownFlagCouldBe":   "the rule itself",
