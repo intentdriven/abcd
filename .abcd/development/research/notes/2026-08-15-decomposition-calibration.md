@@ -3422,3 +3422,16 @@ The proposal: before abcd writes a new issue, let it compare that issue also wit
 Verdict: FILE-AS-IS. Typed links: refines itd-2609212137116617; takes its reader from itd-2609091416295622; answers iss-344.
 
 Grade: not yet graded. The ruling bears out that the first part gets a separate intent; no person has confirmed the rest of the table.
+
+## itd-2612090324132384, split into three (2026-12-26)
+
+| Part | Type | Home |
+| --- | --- | --- |
+| Codex reviews a change it is sent, on a ChatGPT sign-in | capability | itd-2612090324132384 |
+| Codex builds, and reviews with the repository open | capability | itd-2612261148287517, new draft |
+| abcd's plugin on Codex | capability | itd-2612261148296589, new draft |
+| which public repositories Codex may review, and on what machine | stance, ruled | dcn-2612261148211457, dcn-2612261148221704 |
+
+Verdict: SPLIT. Typed links: both new drafts build on itd-2612090324132384.
+
+Grade: the routing of 16 December proposed two records and held for the product thinker, who confirmed the runner and the plugin apart (dcn-2612261148215394). It did not foresee the third: the builder left with its own draft, and took the reviewer that opens the repository with it.

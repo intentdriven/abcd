@@ -41,7 +41,7 @@ On 2026-12-09 the product thinker made the adoption decision adr-39 rule 6 waits
 ## What's Out of Scope
 
 - The MCP front door itself — itd-113; it is the floor the ladder ends on, and a counterpart at that rung is reported missing until it is wired.
-- Per-host adoption — one intent per harness (adr-39 rule 6): Antigravity (itd-2612090324119649, first, with no degradation accepted), opencode (itd-2612090324124914, second), Codex (itd-2612090324132384) and DeepSeek's harness (itd-2612090324148809), the last two drafts not yet planned (dcn-2612090322126851). Each writes its host's profile, the emitter that generates its plugin, and the change that declares it supported (dcn-2612090323570606, dcn-2612090323588436).
+- Per-host adoption — one intent per harness (adr-39 rule 6): Antigravity (itd-2612090324119649, first, with no degradation accepted), opencode (itd-2612090324124914, second), Codex (itd-2612261148296589) and DeepSeek's harness (itd-2612090324148809), the last two drafts not yet planned (dcn-2612090322126851). Each writes its host's profile, the emitter that generates its plugin, and the change that declares it supported (dcn-2612090323570606, dcn-2612090323588436).
 - The runners that start a host's harness as a sandboxed agent — itd-2609201916056194 and each per-host intent; they come first (dcn-2612090322585526), and the no-harness rung of the 2026-09-22 widening is theirs (dcn-2612090323570606).
 - Which work stays on the reference host, such as security review — a later question to the product thinker on runner and parity evidence (dcn-2612090322585526).
 - Models reached through OpenRouter — not hosts; their compliance is enforced inside the runners (dcn-2612090322581739).
@@ -229,7 +229,8 @@ Surveyed on 2026-10-23; sources, evidence tiers and the local fit risks are in t
 | the parity manifest, the host profile seam, the ladder and host states, the parity check and gate, the conformance suite, the docs skeleton | capability | this intent |
 | abcd's plugin on Antigravity at full parity | capability | itd-2612090324119649 (draft) |
 | abcd's plugin on opencode at parity | capability | itd-2612090324124914 (draft) |
-| a Codex runner, then its plugin at parity | capability | itd-2612090324132384 (draft) |
+| a Codex runner | capability | itd-2612090324132384 (planned), its builder in itd-2612261148287517 (draft) |
+| abcd's plugin on Codex at parity | capability | itd-2612261148296589 (draft) |
 | a runner for DeepSeek's harness, then its plugin at parity | capability | itd-2612090324148809 (draft) |
 | every supported host carries every surface entry, checked on every change; a missing function is never baselined | trust rule | adr-2612090323109607, extending adr-39, and a brief invariant written by the spec step that lands the gate, so the brief states it only once it is enforced |
 | the manifest's ids, the profile interface, the report's shape | plumbing | the spec, the brief's internals chapter and `internal/README.md`, at the spec's steps |

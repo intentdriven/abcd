@@ -60,6 +60,7 @@ var blockSignalConstructors = map[string]string{
 	"deleteRefusal":          "fixed: a delete the line spells",
 	"treeDeleteRefusal":      "fixed: a recursive delete the line spells",
 	"allowStoreRefusal":      "fixed: a write to the allow store the line names",
+	"codexProfileSignal":     "fixed: a reach into a codex profile the line names",
 	"facilitatorStoreSignal": "fixed: a write to a settings file the line names",
 	"needsStoreSignal":       "fixed: a write to a settings file the line names",
 	"spendStoreSignal":       "fixed: a write to the spend store the line names",

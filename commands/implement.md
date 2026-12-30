@@ -2948,7 +2948,7 @@ settings or sign-in file of a tool or provider not here among it.
   `tools.json`, `shell-path.json`, `stop.json`, `stop-log.jsonl`.
 - Folders in it: `identity`, `profiles`, `sources`, `transcripts`, `memory`,
   `backups`, `away`, `away-sentinels`, `guard-allow`, `dogfood`, `session-bin`,
-  `session-conventions`, `run`, `drive-stops`, `spend`.
+  `session-conventions`, `run`, `drive-stops`, `spend`, `codex`.
 
 The folders of the agent tools are refused whole because none of them is under
 the protection, only the gate's command is. So what the host remembers for a
