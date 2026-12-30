@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -89,7 +90,7 @@ func TestHostTermFilterDropsTheClipboard(t *testing.T) {
 		{"inside a title string of another kind", "\x1b_x" + write + "\x1b^y" + write, ""},
 		{"inside a device string", "\x1bPq#0" + write, ""},
 		{"a character set switched out of UTF-8", "\x1b%@", ""},
-		{"a paste mode that needs a clipboard read", "\x1b[?2004;5522h", "\x1b[?2004;5522h\x1b[?5522l"},
+		{"a paste mode that needs a clipboard read", "\x1b[?2004;5522h", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -127,6 +128,15 @@ func TestHostTermFilterPassesTheHostsOwnOutput(t *testing.T) {
 		"an image":                                    "\x1bP0;1;0q#0;2;0;0;0#0~~-\r\n~~\x1b\\",
 		"a notification wrapped for tmux":             tmuxWrap("\x1b]9;done ✳\x07"),
 		"a progress mark wrapped for screen":          screenWrap("\x1b]9;4;0;\x07"),
+		"a notice of two lines":                       "\x1b]9;\n\nhost:\nwaiting\x07",
+		"the kitty notice's three parts":              "\x1b]99;i=7:d=0:p=title;t\x1b\\\x1b]99;i=7:p=body;b\x1b\\\x1b]99;i=7:d=1:a=focus;\x1b\\",
+		"underline styles":                            "\x1b[4:3m\x1b[58:2::1:2:3m\x1b[59m\x1b[m",
+		"movement, erasing and scrolling":             "\x1b[A\x1b[2B\x1b[C\x1b[D\x1b[E\x1b[F\x1b[9G\x1b[H\x1b[;5f\x1b[2d\x1b[J\x1b[3J\x1b[2K\x1b[L\x1b[M\x1b[P\x1b[@\x1b[X\x1b[S\x1b[2T\x1b[3b\x1b[1;20r\x1b[r\x1b[s\x1b[u\x1bD\x1bE\x1bH\x1bM\x1b)0\x0e\x0f",
+		// Recorded from three harnesses as each started, drew and left.
+		"recorded: one":     "\x1b7\x1b[r\x1b8\x1b[?25h\x1b[?25l\x1b[?2004h\x1b[?2031h\x1b[?1004h\x1b[<u\x1b[>5u\x1b[>4;2m\x1b[?2026h\x1b[9G\x1b[?2026l\x1b]11;?\x07\x1b[c\x1b[>0q\x1b[?u\x1b(B\x1b[?1016l\x1b[?7h",
+		"recorded: two":     "\x1b[>4;0m\x1b[8$p\x1b[?1007$p\x1b[6n\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b[?1049h\x1b[?1007l\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[1;1H\x1b[J\x1b[?1015l\x1b[?1007h\x1b[<1u\x1b[?1049l",
+		"recorded: three":   "\x1bP+q4d73\x1b\\\x1b[?1016$p\x1b[?2027$p\x1b[?2031$p\x1b[?2004$p\x1b[?2026$p\x1b[>4;1m\x1b[?2027h\x1b[14t\x1b]22;default\x1b\\\x1b]22;\x1b\\\x1b]0;a title\x07\x1b]12;#ffffff\x07\x1b[1 q\x1b]12;default\x07\x1b]112\x07\x1b[0 q\x1b[2H",
+		"colours and links": "\x1b]4;0;?\x07\x1b]4;1;#ff0000;2;?\x1b\\\x1b]104\x07\x1b]7;file://host/a\x07\x1b]8;;https://example.invalid/?a=1;b\x07\x1b]8;;\x07",
 	} {
 		t.Run(name, func(t *testing.T) {
 			hostTermEverySplit(t, false, in, in)
@@ -145,10 +155,10 @@ func TestHostTermFilterResetsTheModesLeftOn(t *testing.T) {
 	}
 	left := reset("\x1b[?1049h\x1b[>5u\x1b[?1000;1002;1006h\x1b[?1004h\x1b[?2004h\x1b[?2026h\x1b[?25l\x1b[?7l" +
 		"\x1b[>4;2m\x1b[?1h\x1b=\x1b[5;10r\x1b[4h\x1b[5 q\x1b(0\x0e\x1b]10;#000000\x07\x1b]4;1;#ff0000\x07\x1b]9;4;3\x07" +
-		tmuxWrap("\x1b[?1003h"))
+		"\x1b[?1003h\x1b)0\x1b]8;;https://example.invalid/\x07\x1b]22;pointer\x07")
 	for _, want := range []string{"\x1b[?1049l", "\x1b[<1u", "\x1b[?1000l", "\x1b[?1002l", "\x1b[?1003l", "\x1b[?1006l", "\x1b[?1004l", "\x1b[?2004l",
 		"\x1b[?2026l", "\x1b[?25h", "\x1b[?7h", "\x1b[>4m", "\x1b[?1l", "\x1b>", "\x1b7\x1b[r\x1b8", "\x1b[4l", "\x1b[0 q",
-		"\x1b(B", "\x0f", "\x1b]110\x07", "\x1b]104\x07", "\x1b]9;4;0;\x07", "\x1b[0m"} {
+		"\x1b(B", "\x1b)B", "\x0f", "\x1b]110\x07", "\x1b]104\x07", "\x1b]9;4;0;\x07", "\x1b]8;;\x07", "\x1b]22;default\x07", "\x1b[0m"} {
 		if !strings.Contains(left, want) {
 			t.Errorf("left on, the reset lacks %q; it is %q", want, left)
 		}
@@ -161,12 +171,91 @@ func TestHostTermFilterResetsTheModesLeftOn(t *testing.T) {
 	for name, quiet := range map[string]string{
 		"nothing":                 reset("text"),
 		"turned on and off again": reset("\x1b[?1049h\x1b[>5u\x1b[<u\x1b[?1049l\x1b[?1h\x1b[?1l\x1b=\x1b>\x1b[5;10r\x1b[r\x1b(0\x1b(B\x0e\x0f\x1b]10;?\x07"),
-		"a full reset":            reset("\x1b[?1049h\x1b[>5u\x1b[5;10r\x1bc"),
 	} {
 		for _, not := range []string{"\x1b[?1049l", "\x1b[<", "\x1b[?1l", "\x1b>", "\x1b[r", "\x1b(B", "\x0f", "\x1b]1"} {
 			if strings.Contains(quiet, not) {
 				t.Errorf("%s: the reset holds %q, which nothing left on: %q", name, not, quiet)
 			}
 		}
+	}
+}
+
+// TestHostTermFilterDropsWhatIsNotListed: a sequence the list does not name
+// does not reach the window, bare or wrapped, and leaves the reset as it was.
+// Among them are those that have a terminal type back what a title or the
+// screen holds, print, or ask for a report that can come at any time.
+func TestHostTermFilterDropsWhatIsNotListed(t *testing.T) {
+	untouched := string(newHostTermFilter(false).reset())
+	cases := map[string][2]string{
+		"the title typed back":             {"\x1b[21t", ""},
+		"the icon name typed back":         {"\x1b[20t", ""},
+		"a title stacked":                  {"\x1b[22;0t", ""},
+		"the window resized":               {"\x1b[8;100;200t", ""},
+		"the window moved":                 {"\x1b[3;0;0t", ""},
+		"a checksum of the screen":         {"\x1b[1;1;1;1;1;1*y", ""},
+		"printing the screen":              {"\x1b[i", ""},
+		"the printer switched on":          {"\x1b[5i\x1b[?5i", ""},
+		"a setting echoed back":            {"\x1bP$qfoo;ls\x1b\\", ""},
+		"an answerback":                    {"\x05", ""},
+		"an old identify request":          {"\x1bZ", ""},
+		"a full reset":                     {"\x1bc", ""},
+		"eight-bit answers":                {"\x1b G", ""},
+		"a locator report":                 {"\x1b[1'z\x1b['|", ""},
+		"a locked keyboard":                {"\x1b[2h\x1b[20h", ""},
+		"other private modes":              {"\x1b[?2h\x1b[?3h\x1b[?8l\x1b[?69h\x1b[?1001h\x1b[?9001h", ""},
+		"a listed mode beside another":     {"\x1b[?1000;3h", ""},
+		"an 8-bit control sequence":        {"\x9b?1049h", "?1049h"},
+		"a mode behind leading zeros":      {"\x1b[?" + strings.Repeat("0", 300) + "1049h", ""},
+		"mouse tracking by five numbers":   {"\x1b[1;2;3;4;5T", ""},
+		"a text colour past the cursor's":  {"\x1b]13;#fff\x07\x1b]17;#fff\x07", ""},
+		"a second colour in one command":   {"\x1b]10;#fff;#000\x07", ""},
+		"a command of one terminal's":      {"\x1b]9;6;x\x07\x1b]9;7;x\x07\x1b]9;4\x07", ""},
+		"a notice asking a click report":   {"\x1b]99;a=report;x\x1b\\\x1b]99;a=focus,report;x\x1b\\", ""},
+		"a notice asking a close report":   {"\x1b]99;c=1;x\x1b\\\x1b]99;p=alive;\x1b\\", ""},
+		"a question about notices":         {"\x1b]99;i=x:p=?;\x1b\\", ""},
+		"a shell's command line":           {"\x1b]633;E;rm\x07\x1b]133;P;k=v\x07", ""},
+		"a screen window's name":           {"\x1bkname\x1b\\", ""},
+		"wrapped: the title typed back":    {tmuxWrap("\x1b[21t"), ""},
+		"wrapped: a question":              {tmuxWrap("\x1b[c") + tmuxWrap("\x1b]11;?\x07"), ""},
+		"wrapped: a mode":                  {screenWrap("\x1b[?1049h") + tmuxWrap("\x1b[?5522h"), ""},
+		"wrapped: a full reset and a mode": {tmuxWrap("\x1bc\x1b[?1000h"), ""},
+		"wrapped: a colour":                {tmuxWrap("\x1b]10;#000\x07"), ""},
+		"wrapped twice":                    {tmuxWrap(tmuxWrap("\x1b]9;hi\x07")), ""},
+		"wrapped: a notice then a mode":    {tmuxWrap("\x1b]9;4;1;1\x07\x1b[?25l"), ""},
+	}
+	for name, c := range cases {
+		f := newHostTermFilter(false)
+		if got, want := string(f.filter([]byte("a"+c[0]+"b"))), "a"+c[1]+"b"; got != want {
+			t.Errorf("%s: the window got %q, want %q", name, got, want)
+		}
+		if got := string(f.reset()); got != untouched {
+			t.Errorf("%s: the reset is %q, though nothing passed that leaves anything on", name, got)
+		}
+	}
+}
+
+// TestHostTermFilterKeepsTheResetShort: the reset puts back what the list lets
+// a child set, so no output can make it long, and what one colour's reset does
+// not put back is still owed.
+func TestHostTermFilterKeepsTheResetShort(t *testing.T) {
+	f := newHostTermFilter(false)
+	var in strings.Builder
+	for i := range 20000 {
+		fmt.Fprintf(&in, "\x1b[?%dh\x1b]8;;https://example.invalid/%d\x07", i, i)
+	}
+	f.filter([]byte(in.String()))
+	if got := f.reset(); len(got) > 1024 {
+		t.Errorf("the reset is %d bytes long", len(got))
+	}
+	f = newHostTermFilter(false)
+	f.filter([]byte("\x1b]4;1;#ff0000;2;#00ff00\x07\x1b]104;1\x07"))
+	if got := string(f.reset()); !strings.Contains(got, "\x1b]104\x07") {
+		t.Errorf("putting one colour back cleared the debt for all: %q", got)
+	}
+	// Progress shown through a wrapping is ended through one.
+	f = newHostTermFilter(false)
+	f.filter([]byte(tmuxWrap("\x1b]9;4;3\x07")))
+	if got := string(f.reset()); !strings.Contains(got, tmuxWrap("\x1b]9;4;0;\x07")) {
+		t.Errorf("progress shown through a wrapping is not ended through one: %q", got)
 	}
 }

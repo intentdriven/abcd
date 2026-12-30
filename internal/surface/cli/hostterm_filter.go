@@ -4,39 +4,29 @@ package cli
 // (spc-2612261243535264, "The terminal"). The window stands outside the fence,
 // so what the host writes is read as hostile: a terminal acts on it.
 //
-// No sequence that sets the clipboard or asks what it holds reaches the
-// window. Sequences that carry a string (OSC, DCS, APC, PM, SOS) are let
-// through by name and nothing else is: an operating-system command whose
-// number is one a terminal interface draws with, a status, capability or image
-// request, and a tmux or GNU screen wrapping whose whole content passes this
-// same filter. A string is held until it ends and then judged whole, so a
-// split between two reads changes nothing and no unfinished introducer is ever
-// in the window. Everything else (text and control sequences) passes as it
-// comes, watched for the modes it turns on (hostTermModes).
+// Only printable text and what hostterm_allowed.go names reaches the window. A
+// sequence is held until it ends and then judged whole, so a split between two
+// reads changes nothing and no unfinished or unjudged introducer is ever in the
+// window. What passes is noted for what it leaves on (hostTermModes).
 //
 // The window is taken to read UTF-8, where a byte from 0x80 to 0x9f inside a
-// character is part of that character and outside one is an 8-bit control;
-// a locale naming an 8-bit character set makes every such byte a control. The
-// one sequence that switches a terminal out of UTF-8 is dropped.
+// character is part of that character and outside one is an 8-bit control; a
+// locale naming an 8-bit character set makes every such byte a control. No
+// 8-bit control passes, and nothing that switches a terminal out of UTF-8.
 
 import (
 	"bytes"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 )
 
-const (
-	// hostTermStringMax bounds a held string, an image being the longest a
-	// host draws; a longer one is dropped whole.
-	hostTermStringMax = 4 << 20
-	// hostTermDepthMax bounds wrappings inside wrappings.
-	hostTermDepthMax = 3
-)
+// hostTermStringMax bounds a held string, an image being the longest a host
+// draws; a longer one is dropped whole.
+const hostTermStringMax = 4 << 20
 
 // hostTermState is where the filter stands between two bytes.
 type hostTermState uint8
@@ -65,8 +55,7 @@ const (
 // goroutines.
 type hostTermFilter struct {
 	eightBit bool
-	depth    int
-	modes    *hostTermModes
+	modes    hostTermModes
 
 	state  hostTermState
 	need   int  // continuation bytes of the character still to come
@@ -77,13 +66,11 @@ type hostTermFilter struct {
 	strEsc bool // the string's last byte was ESC
 	bel    bool // BEL ends this discarded string
 	over   bool // the sequence outgrew its bound
-	// dropped records that something the child wrote was not passed on.
-	dropped bool
-	out     []byte
+	out    []byte
 }
 
 func newHostTermFilter(eightBit bool) *hostTermFilter {
-	return &hostTermFilter{eightBit: eightBit, modes: &hostTermModes{}}
+	return &hostTermFilter{eightBit: eightBit}
 }
 
 // hostTermEightBit reports whether the locale names an 8-bit character set,
@@ -132,11 +119,10 @@ func (f *hostTermFilter) step(b byte) {
 		f.state = htGround
 		switch {
 		case b >= 0x80 && b <= 0x9f:
-			f.c1(b, 0xc2, b)
+			f.c1(b)
 		case b >= 0xa0 && b <= 0xbf:
 			f.emit(0xc2, b)
 		default:
-			f.dropped = true
 			f.step(b)
 		}
 	case htEsc:
@@ -156,13 +142,13 @@ func (f *hostTermFilter) ground(b byte) {
 	switch {
 	case b == 0x1b:
 		f.state, f.seq = htEsc, append(f.seq[:0], b)
-	case b < 0x80:
-		if b == 0x0e || b == 0x0f {
-			f.modes.shifted = b == 0x0e
-		}
+	case b < 0x20:
+		f.control(b)
+	case b < 0x7f:
 		f.emit(b)
+	case b == 0x7f:
 	case b <= 0x9f:
-		f.c1(b, b)
+		f.c1(b)
 	case f.eightBit:
 		f.emit(b)
 	case b == 0xc2:
@@ -186,18 +172,24 @@ func (f *hostTermFilter) ground(b byte) {
 	}
 }
 
-// c1 takes the 8-bit control code, written as the bytes given. One that opens
-// a string opens one that never passes: no host writes these forms.
-func (f *hostTermFilter) c1(code byte, as ...byte) {
+// control passes a control character the list names.
+func (f *hostTermFilter) control(b byte) {
+	if strings.IndexByte(hostTermControls, b) < 0 {
+		return
+	}
+	if b == 0x0e || b == 0x0f {
+		f.modes.shifted = b == 0x0e
+	}
+	f.emit(b)
+}
+
+// c1 takes an 8-bit control, none of which passes. One that opens a string
+// opens one to be thrown away with what it holds.
+func (f *hostTermFilter) c1(code byte) {
 	switch code {
 	case 0x90, 0x98, 0x9d, 0x9e, 0x9f:
 		f.open(htDiscard)
 		f.bel = code == 0x9d
-	case 0x9b:
-		f.emit(as...)
-		f.state, f.seq, f.over = htCSI, f.seq[:0], false
-	default:
-		f.emit(as...)
 	}
 }
 
@@ -207,86 +199,101 @@ func (f *hostTermFilter) escape(b byte) {
 	plain := len(f.seq) == 1
 	switch {
 	case b == 0x1b:
-		f.dropped, f.seq = true, f.seq[:1]
+		f.seq = f.seq[:1]
 	case b == 0x18 || b == 0x1a:
-		f.dropped, f.state = true, htGround
-		f.emit(b)
+		f.state = htGround
+		f.control(b)
 	case b < 0x20:
-		f.emit(b) // a terminal carries it out and stays in the escape
+		f.control(b) // a terminal carries it out and stays in the escape
 	case b == 0x7f:
 	case b <= 0x2f:
 		if len(f.seq) < 8 {
 			f.seq = append(f.seq, b)
 		} else {
-			f.dropped, f.state = true, htGround
+			f.state = htGround
 		}
 	case b >= 0x80:
-		f.dropped, f.state = true, htGround
+		f.state = htGround
 		f.step(b)
 	case plain && b == '[':
-		f.emit(0x1b, b)
 		f.state, f.seq, f.over = htCSI, f.seq[:0], false
 	case plain && b == ']':
 		f.open(htOSC)
 	case plain && b == 'P':
 		f.open(htDCS)
-	case plain && (b == '_' || b == '^' || b == 'X'):
+	case plain && strings.IndexByte("_^Xk", b) >= 0: // "k" names a screen window
 		f.open(htDiscard)
 	default:
 		f.state = htGround
-		inter := string(f.seq[1:])
-		if inter == "%" && b == '@' { // leaves UTF-8
-			f.dropped = true
-			return
+		if rest := string(append(f.seq[1:], b)); slices.Contains(hostTermEscapes, rest) {
+			f.emit(0x1b)
+			f.emit([]byte(rest)...)
+			f.modes.escape(rest)
 		}
-		f.emit(f.seq...)
-		f.emit(b)
-		f.modes.escape(inter, b)
 	}
 }
 
+// csi holds a control sequence until its final byte says what it is.
 func (f *hostTermFilter) csi(b byte) {
 	switch {
 	case b == 0x1b:
 		f.state, f.seq = htEsc, append(f.seq[:0], b)
+	case b == 0x18 || b == 0x1a:
+		f.state = htGround
+		f.control(b)
+	case b < 0x20:
+		f.control(b) // carried out before the sequence takes effect
+	case b == 0x7f:
 	case b >= 0x80:
 		f.state = htGround
 		f.step(b)
+	case b <= 0x3f:
+		if len(f.seq) < 256 {
+			f.seq = append(f.seq, b)
+		} else {
+			f.over = true
+		}
 	default:
-		f.emit(b)
-		switch {
-		case b == 0x18 || b == 0x1a:
-			f.state = htGround
-		case b < 0x20 || b == 0x7f:
-		case b <= 0x3f:
-			if len(f.seq) < 128 {
-				f.seq = append(f.seq, b)
-			} else {
-				f.over = true
-			}
-		default:
-			f.state = htGround
-			if !f.over {
-				f.modes.csi(string(f.seq), b)
-			}
-			if f.modes.dec[5522] {
-				// A terminal in this mode hands a paste over as something to
-				// be read from the clipboard, and that read never passes: the
-				// mode is turned straight off, so a paste stays a paste.
-				f.modes.dec[5522] = false
-				f.emit([]byte("\x1b[?5522l")...)
-			}
+		f.state = htGround
+		if key, params, ok := hostTermSequence(f.seq, b); ok && !f.over {
+			f.modes.csi(key, params)
+			f.emit(0x1b, '[')
+			f.emit(f.seq...)
+			f.emit(b)
 		}
 	}
+}
+
+// hostTermSequence reads a control sequence's name and parameters, and reports
+// whether the list holds it.
+func hostTermSequence(seq []byte, final byte) (key, params string, ok bool) {
+	p := string(seq)
+	marker := ""
+	if p != "" && strings.IndexByte("?<=>", p[0]) >= 0 {
+		marker, p = p[:1], p[1:]
+	}
+	i := len(p)
+	for i > 0 && p[i-1] >= 0x20 && p[i-1] <= 0x2f {
+		i--
+	}
+	key, params = marker+p[i:]+string(rune(final)), p[:i]
+	if key == "?h" || key == "?l" {
+		for _, field := range strings.Split(params, ";") {
+			n, err := strconv.Atoi(field)
+			if _, listed := hostTermPrivate[n]; err != nil || !listed {
+				return key, params, false
+			}
+		}
+		return key, params, true
+	}
+	pattern := hostTermSequences[key]
+	return key, params, pattern != nil && pattern.MatchString(params)
 }
 
 // open begins holding a string.
 func (f *hostTermFilter) open(k hostTermKind) {
 	f.state, f.kind, f.body = htString, k, f.body[:0]
 	f.strEsc, f.bel, f.over = false, false, false
-	if k == htDiscard {
-		f.dropped = true
-	}
 }
 
 func (f *hostTermFilter) add(b ...byte) {
@@ -299,7 +306,7 @@ func (f *hostTermFilter) add(b ...byte) {
 
 func (f *hostTermFilter) str(b byte) {
 	if b == 0x18 || b == 0x1a {
-		f.dropped, f.state = true, htGround
+		f.state = htGround
 		return
 	}
 	if f.strEsc {
@@ -318,7 +325,6 @@ func (f *hostTermFilter) str(b byte) {
 		default:
 			// The ESC ends the string and begins a sequence of its own, which
 			// is judged as one.
-			f.dropped = true
 			f.state, f.seq = htEsc, append(f.seq[:0], 0x1b)
 			f.step(b)
 		}
@@ -357,69 +363,76 @@ func (f *hostTermFilter) close(end string) {
 	case f.over:
 	case f.kind == htOSC:
 		introducer = "\x1b]"
-		if pass = f.oscAllowed(body); pass {
-			f.modes.osc(string(body))
+		var number, rest string
+		if number, rest, pass = f.command(body); pass {
+			f.modes.osc(number, rest, func(s string) string { return s })
 		}
 	case f.kind == htDCS:
 		pass = hostTermDCS.Match(body)
 	case f.kind == htScreen:
-		pass = f.clean(body)
+		pass = f.wrapping(body, func(s string) string { return "\x1bP" + s + "\x1b\\" })
 	case f.kind == htTmux:
 		inner, ok := hostTermUndouble(body[len("tmux;"):])
-		pass = ok && f.clean(inner)
+		pass = ok && f.wrapping(inner, func(s string) string {
+			return "\x1bPtmux;" + strings.ReplaceAll(s, "\x1b", "\x1b\x1b") + "\x1b\\"
+		})
 	}
-	if !pass {
-		f.dropped = true
-		return
+	if pass {
+		f.emit([]byte(introducer)...)
+		f.emit(body...)
+		f.emit([]byte(end)...)
 	}
-	f.emit([]byte(introducer)...)
-	f.emit(body...)
-	f.emit([]byte(end)...)
 }
 
-// oscAllowed reports whether an operating-system command is one the window may
-// have. Its text must be whole characters with no control of either width,
+// command judges an operating-system command's text. It must be whole
+// characters with no control of either width (a notice's line feeds apart),
 // since a terminal may end the string at one and read the rest as a new
 // command.
-func (f *hostTermFilter) oscAllowed(body []byte) bool {
+func (f *hostTermFilter) command(body []byte) (number, rest string, ok bool) {
 	if !utf8.Valid(body) {
-		return false
+		return "", "", false
 	}
+	number, rest, _ = strings.Cut(string(body), ";")
 	for _, r := range string(body) {
-		if r < 0x20 || r >= 0x7f && r <= 0x9f {
-			return false
+		if r < 0x20 && !(r == '\n' && number == "9") || r >= 0x7f && r <= 0x9f {
+			return "", "", false
 		}
 	}
 	if f.eightBit && slices.ContainsFunc(body, func(b byte) bool { return b >= 0x80 && b <= 0x9f }) {
-		return false
+		return "", "", false
 	}
-	number, rest, _ := strings.Cut(string(body), ";")
-	switch number {
-	case "0", "1", "2", // titles
-		"4", "10", "11", "12", "13", "14", "15", "16", "17", "19", "22", // colours and pointer
-		"104", "105", "110", "111", "112", "113", "114", "115", "116", "117", "119",
-		"7", "8", "9", "99", "133", "633": // folder, link, notice, progress, shell marks
-		return true
-	case "777":
-		return strings.HasPrefix(rest, "notify;")
-	}
-	return false
+	pattern := hostTermCommands[number]
+	return number, rest, pattern != nil && pattern.MatchString(rest)
 }
 
-// hostTermDCS matches the device strings that wrap nothing and may pass: a
-// status request, a capability request, an image and the older
-// synchronised-update marks.
-var hostTermDCS = regexp.MustCompile(`^(\$q[ -~]*|\+q[0-9A-Fa-f;]*|[0-9;]*q[ -~\r\n]*|=[12]s)$`)
-
-// clean reports whether a wrapping's content passes this filter whole, with
-// nothing dropped and nothing left unfinished.
-func (f *hostTermFilter) clean(inner []byte) bool {
-	if f.depth >= hostTermDepthMax {
-		return false
+// wrapping reports whether a wrapping's content is nothing but whole commands
+// that a wrapping may carry, and notes what they leave on, to be put back in a
+// wrapping of the same kind.
+func (f *hostTermFilter) wrapping(inner []byte, wrap func(string) string) bool {
+	var found [][2]string
+	for len(inner) > 0 {
+		body, ok := bytes.CutPrefix(inner, []byte("\x1b]"))
+		end := bytes.IndexAny(body, "\a\x1b")
+		if !ok || end < 0 {
+			return false
+		}
+		after := end + 1
+		if body[end] == 0x1b {
+			if !bytes.HasPrefix(body[end:], []byte("\x1b\\")) {
+				return false
+			}
+			after++
+		}
+		number, rest, ok := f.command(body[:end])
+		if !ok || !slices.Contains(hostTermWrapped, number) {
+			return false
+		}
+		found, inner = append(found, [2]string{number, rest}), body[after:]
 	}
-	sub := &hostTermFilter{eightBit: f.eightBit, depth: f.depth + 1, modes: f.modes}
-	sub.filter(inner)
-	return !sub.dropped && sub.state == htGround
+	for _, c := range found {
+		f.modes.osc(c[0], c[1], wrap)
+	}
+	return len(found) > 0
 }
 
 // hostTermUndouble reads a tmux wrapping's content, where every ESC is
@@ -429,7 +442,8 @@ func hostTermUndouble(p []byte) ([]byte, bool) {
 	return single, bytes.Count(p, []byte{0x1b}) == 2*bytes.Count(single, []byte{0x1b})
 }
 
-// hostTermModes is what the child's output has turned on and not off again.
+// hostTermModes is what the child's output has turned on and not off again,
+// and what it has asked that the terminal answers.
 type hostTermModes struct {
 	dec       map[int]bool // a private mode's last setting
 	alt       int          // the alternate-screen mode that is on, or 0
@@ -439,11 +453,14 @@ type hostTermModes struct {
 	keypad    bool
 	region    bool
 	insert    bool
-	cursor    bool // a cursor shape
-	charset   bool // a line-drawing character set
+	cursor    bool    // a cursor shape
+	charsets  [2]bool // line drawing as the first or second character set
 	shifted   bool
 	colours   map[string]bool // the resets owed
-	progress  bool
+	link      bool            // a hyperlink left open
+	pointer   bool            // a pointer shape
+	progress  string          // what ends the progress shown, or nothing
+	asked     int             // primary device attributes requests
 }
 
 func (m *hostTermModes) screen() int {
@@ -453,18 +470,7 @@ func (m *hostTermModes) screen() int {
 	return 0
 }
 
-func (m *hostTermModes) mode(n int, on bool) {
-	if m.dec == nil {
-		m.dec = map[int]bool{}
-	}
-	m.dec[n] = on
-}
-
-func (m *hostTermModes) csi(params string, final byte) {
-	var prefix byte
-	if params != "" && strings.IndexByte("?<=>", params[0]) >= 0 {
-		prefix, params = params[0], params[1:]
-	}
+func (m *hostTermModes) csi(key, params string) {
 	fields := strings.Split(params, ";")
 	number := func(i int) int {
 		if i >= len(fields) {
@@ -474,58 +480,53 @@ func (m *hostTermModes) csi(params string, final byte) {
 		return n
 	}
 	s := m.screen()
-	switch {
-	case prefix == '?' && (final == 'h' || final == 'l'):
+	switch key {
+	case "?h", "?l":
 		for i := range fields {
 			switch n := number(i); n {
 			case 47, 1047, 1049:
 				m.alt = 0
-				if final == 'h' {
+				if key == "?h" {
 					m.alt = n
 				}
 			default:
-				m.mode(n, final == 'h')
+				if m.dec == nil {
+					m.dec = map[int]bool{}
+				}
+				m.dec[n] = key == "?h"
 			}
 		}
-	case prefix == '>' && final == 'u':
+	case ">u":
 		m.kitty[s]++
-	case prefix == '<' && final == 'u':
+	case "<u":
 		m.kitty[s] = max(0, m.kitty[s]-max(1, number(0)))
-	case prefix == '=' && final == 'u':
+	case "=u":
 		m.kittySet[s] = number(0) != 0
-	case prefix == '>' && final == 'm' && number(0) == 4:
+	case ">m":
 		m.otherKeys = number(1) != 0
-	case prefix != 0:
-	case final == 'h' || final == 'l':
-		if number(0) == 4 {
-			m.insert = final == 'h'
-		}
-	case final == 'r':
+	case "h", "l": // insert mode, the one the list holds
+		m.insert = key == "h"
+	case "r":
 		m.region = params != ""
-	case final == 'q' && strings.HasSuffix(params, " "):
-		n, _ := strconv.Atoi(strings.TrimSuffix(params, " "))
-		m.cursor = n != 0
-	case final == 'p' && params == "!": // a soft reset
-		m.insert, m.region, m.keypad = false, false, false
-		m.mode(1, false)
-		m.mode(6, false)
-		m.mode(25, true)
+	case " q":
+		m.cursor = number(0) != 0
+	case "c":
+		m.asked++
 	}
 }
 
-func (m *hostTermModes) escape(inter string, final byte) {
-	switch {
-	case inter == "" && (final == '=' || final == '>'):
-		m.keypad = final == '='
-	case inter == "" && final == 'c': // a full reset
-		*m = hostTermModes{}
-	case inter == "(":
-		m.charset = final != 'B'
+func (m *hostTermModes) escape(rest string) {
+	switch rest {
+	case "=", ">":
+		m.keypad = rest == "="
+	case "(0", "(B":
+		m.charsets[0] = rest == "(0"
+	case ")0", ")B":
+		m.charsets[1] = rest == ")0"
 	}
 }
 
-func (m *hostTermModes) osc(body string) {
-	number, rest, _ := strings.Cut(body, ";")
+func (m *hostTermModes) osc(number, rest string, wrap func(string) string) {
 	owe := func(reset string) {
 		if m.colours == nil {
 			m.colours = map[string]bool{}
@@ -534,32 +535,39 @@ func (m *hostTermModes) osc(body string) {
 	}
 	switch number {
 	case "4":
-		if !strings.HasSuffix(rest, "?") {
-			owe("104")
+		for i, spec := range strings.Split(rest, ";") {
+			if i%2 == 1 && spec != "?" {
+				owe("104")
+			}
 		}
 	case "10", "11", "12":
 		if rest != "?" {
 			owe("1" + number)
 		}
-	case "104", "110", "111", "112":
+	case "104":
+		if rest == "" { // with a number it puts back that colour alone
+			delete(m.colours, number)
+		}
+	case "110", "111", "112":
 		delete(m.colours, number)
+	case "8":
+		_, to, _ := strings.Cut(rest, ";")
+		m.link = to != ""
+	case "22":
+		m.pointer = rest != "" && rest != "default"
 	case "9":
 		if state, ok := strings.CutPrefix(rest, "4;"); ok {
-			m.progress = state != "0" && !strings.HasPrefix(state, "0;")
+			m.progress = ""
+			if state != "0" && !strings.HasPrefix(state, "0;") {
+				m.progress = wrap("\x1b]9;4;0;\x07")
+			}
 		}
 	}
 }
 
-// hostTermAlwaysOff are the modes turned off whether or not the output was
-// seen to turn them on: mouse reports, focus reports, bracketed paste and the
-// other reports a terminal sends by itself, none of which a shell asks for
-// without asking again, and turning off one that is off does nothing.
-var hostTermAlwaysOff = []int{9, 1000, 1001, 1002, 1003, 1004, 1005, 1006, 1015, 1016, 2004, 2031, 2048, 5522, 9001}
-
-// reset is what returns the window to the shell: the keyboard, mouse, paste
-// and screen settings. What would move or erase something when it is already
-// off (the alternate screen, the scrolling region, the keyboard flags) is
-// written only where the child left it on.
+// reset is what returns the window to the shell: the keyboard, mouse, paste and
+// screen settings, each only where the child left it, so nothing is moved or
+// erased that the child did not touch.
 func (m *hostTermModes) reset() []byte {
 	var b bytes.Buffer
 	b.WriteString("\x18\x1b[?2026l") // end a half sequence and a held frame
@@ -579,20 +587,12 @@ func (m *hostTermModes) reset() []byte {
 	if m.otherKeys {
 		b.WriteString("\x1b[>4m")
 	}
-	for _, n := range hostTermAlwaysOff {
-		fmt.Fprintf(&b, "\x1b[?%dl", n)
-	}
 	for _, n := range slices.Sorted(maps.Keys(m.dec)) {
-		switch {
-		case n == 7: // line wrap, on as a shell finds it
-			if !m.dec[n] {
-				b.WriteString("\x1b[?7h")
-			}
-		case m.dec[n] && n != 25 && n != 2026 && !slices.Contains(hostTermAlwaysOff, n):
-			fmt.Fprintf(&b, "\x1b[?%dl", n)
+		switch back := hostTermPrivate[n]; {
+		case back == 'l' && m.dec[n], back == 'h' && !m.dec[n]:
+			fmt.Fprintf(&b, "\x1b[?%d%c", n, back)
 		}
 	}
-	b.WriteString("\x1b[?25h")
 	for _, x := range []struct {
 		left  bool
 		write string
@@ -601,9 +601,12 @@ func (m *hostTermModes) reset() []byte {
 		{m.insert, "\x1b[4l"},
 		{m.region, "\x1b7\x1b[r\x1b8"},
 		{m.cursor, "\x1b[0 q"},
-		{m.charset, "\x1b(B"},
+		{m.charsets[0], "\x1b(B"},
+		{m.charsets[1], "\x1b)B"},
 		{m.shifted, "\x0f"},
-		{m.progress, "\x1b]9;4;0;\x07"},
+		{m.link, "\x1b]8;;\x07"},
+		{m.pointer, "\x1b]22;default\x07"},
+		{m.progress != "", m.progress},
 	} {
 		if x.left {
 			b.WriteString(x.write)

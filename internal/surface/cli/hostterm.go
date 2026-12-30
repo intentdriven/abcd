@@ -15,6 +15,12 @@ package cli
 // child's process group, turns off the modes it left on, reads off what the
 // terminal has yet to answer and puts the person's terminal back.
 //
+// The answers. Every terminal answers the primary device attributes request,
+// after all it was asked before. The relay ends with one, and counts those the
+// child made, so only the answer to its own ends the wait. If that does not
+// come in time the person is told, since what comes later is read by whatever
+// reads next.
+//
 // Signals. Ctrl-C and every other key travel as bytes, and the child's own
 // terminal makes the signal. A resize sets the child's terminal's size, which
 // signals the child. An interrupt sent to abcd is passed on. A termination, a
@@ -50,9 +56,11 @@ import (
 var (
 	// hostTermGrace is how long a child told to end has before it is killed.
 	hostTermGrace = 5 * time.Second
-	// hostTermAnswer bounds the wait for the person's terminal to answer
-	// what it was asked before the shell gets it back.
-	hostTermAnswer = time.Second
+	// hostTermAnswer bounds how long the person's terminal may be silent
+	// while its answers are awaited, or take nothing of the reset, and
+	// hostTermAnswerMost bounds either altogether.
+	hostTermAnswer     = time.Second
+	hostTermAnswerMost = 10 * time.Second
 	// hostTermTick is called with each piece the window has taken. A test
 	// panics from it.
 	hostTermTick = func(written []byte) {}
@@ -71,12 +79,16 @@ const (
 	// read is then written however slow the window, while it takes any.
 	hostTermDrain = 500 * time.Millisecond
 	hostTermIdle  = 50 * time.Millisecond
-	// hostTermSettle is the silence after the terminal's answer.
+	// hostTermSettle is the silence after the terminal's last answer.
 	hostTermSettle = 100 * time.Millisecond
 )
 
+// hostTermLate is what the person reads when the terminal is handed back with
+// answers still to come.
+const hostTermLate = "\r\nabcd: this terminal has not answered all it was asked. What it sends late may appear on the next command line: clear that line before you press Enter.\r\n"
+
 // hostDeviceReply is a terminal's answer to the primary device attributes
-// request, which every terminal answers, after all it was asked before.
+// request.
 var hostDeviceReply = regexp.MustCompile(`\x1b\[\?[0-9;]*c`)
 
 // hostTermExit is how a session on abcd's own terminal ended.
@@ -97,9 +109,11 @@ type hostRelay struct {
 	wake           [2]int // a pipe that interrupts the loop's wait
 	sigs, got      chan os.Signal
 	ended          chan syscall.WaitStatus
-	done           chan struct{}
 	wg             sync.WaitGroup
 	filter         *hostTermFilter
+
+	replies int    // answers to device attributes requests read so far
+	heard   []byte // the end of what was read, where one may be half in
 
 	pid        int
 	exited     bool
@@ -110,6 +124,7 @@ type hostRelay struct {
 
 	toChild, toWindow           []byte
 	inGone, windowGone, ptyGone bool
+	discard                     bool // the child's later output is read and thrown away
 }
 
 // runHostTerm runs cmd on a pseudo-terminal of abcd's own, relayed to the
@@ -118,7 +133,7 @@ type hostRelay struct {
 // and extra files; its streams and process attributes are set here, and it
 // must have no context, whose end would be waited for by exec.Cmd.Wait, which
 // is not called.
-func runHostTerm(cmd *exec.Cmd, person, window *os.File) (hostTermExit, error) {
+func runHostTerm(cmd *exec.Cmd, person, window *os.File) (exit hostTermExit, err error) {
 	if !term.IsTerminal(person) || !term.IsTerminal(window) {
 		return hostTermExit{}, errors.New("the session runs on a terminal of abcd's own, and that needs standard input and standard output to be a terminal")
 	}
@@ -130,19 +145,21 @@ func runHostTerm(cmd *exec.Cmd, person, window *os.File) (hostTermExit, error) {
 		master: -1, wake: [2]int{-1, -1},
 		filter: newHostTermFilter(hostTermEightBit(os.Getenv)),
 	}
-	var err error
 	if r.in, err = hostFd(person); err != nil {
 		return hostTermExit{}, err
 	}
 	if r.out, err = hostFd(window); err != nil {
 		return hostTermExit{}, err
 	}
-	defer r.close()
+	// What close collects is returned too.
+	defer func() {
+		r.close()
+		exit = r.exit
+	}()
 	if err := r.start(cmd); err != nil {
 		return hostTermExit{}, err
 	}
-	err = r.relay()
-	return r.exit, err
+	return exit, r.relay()
 }
 
 // start opens abcd's terminal as a copy of the person's, puts the person's
@@ -190,7 +207,6 @@ func (r *hostRelay) start(cmd *exec.Cmd) error {
 	// Watched before raw mode is entered, so no signal finds the terminal raw
 	// and unwatched. One abcd was started ignoring stays ignored.
 	r.sigs, r.got = make(chan os.Signal, 32), make(chan os.Signal, 32)
-	r.done = make(chan struct{})
 	watched := []os.Signal{syscall.SIGWINCH, syscall.SIGCONT}
 	for _, s := range []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
 		if !signal.Ignored(s) {
@@ -198,21 +214,13 @@ func (r *hostRelay) start(cmd *exec.Cmd) error {
 		}
 	}
 	signal.Notify(r.sigs, watched...)
-	r.wg.Add(1)
+	// Ends when close has stopped the signals and closed sigs, and then closes
+	// got, so close reads every signal that came.
 	go func() {
-		defer r.wg.Done()
-		for {
-			select {
-			case s := <-r.sigs:
-				select {
-				case r.got <- s:
-					r.nudge()
-				case <-r.done:
-					return
-				}
-			case <-r.done:
-				return
-			}
+		defer close(r.got)
+		for s := range r.sigs {
+			r.got <- s
+			r.nudge()
 		}
 	}()
 
@@ -275,16 +283,17 @@ func (r *hostRelay) relay() error {
 		if !r.killAt.IsZero() && now.After(r.killAt) {
 			r.killAt = time.Time{}
 			_ = syscall.Kill(-r.pid, syscall.SIGKILL)
-			if len(r.toWindow) > 0 { // a window taking nothing must not hold the child's exit
-				r.windowGone, r.toWindow = true, nil
-			}
+			// A killed child ends only once its output is read, so it is read
+			// on whatever the window takes. What is already held still goes
+			// to the window, which is handed back as after any other end.
+			r.discard = true
 		}
 
 		reads, writes := []int{r.wake[0]}, []int{}
 		if !r.exited && !r.inGone && len(r.toChild) < hostTermHeld {
 			reads = append(reads, r.in)
 		}
-		if !r.ptyGone && len(r.toWindow) < hostTermHeld {
+		if !r.ptyGone && (r.discard || len(r.toWindow) < hostTermHeld) {
 			reads = append(reads, r.master)
 		}
 		if !r.exited && len(r.toChild) > 0 {
@@ -326,6 +335,7 @@ func (r *hostRelay) relay() error {
 		if readable(r.master) {
 			n, err := syscall.Read(r.master, buf)
 			switch {
+			case n > 0 && r.discard:
 			case n > 0:
 				r.lastOutput = time.Now()
 				if passed := r.filter.filter(buf[:n]); !r.windowGone {
@@ -339,6 +349,7 @@ func (r *hostRelay) relay() error {
 			n, err := syscall.Read(r.in, buf)
 			switch {
 			case n > 0:
+				r.hear(buf[:n])
 				r.toChild = append(r.toChild, buf[:n]...)
 			case !hostAgain(err):
 				r.inGone = true
@@ -390,13 +401,37 @@ func (r *hostRelay) signalled(s os.Signal) {
 
 // terminate passes an ending signal to the child and starts its grace.
 func (r *hostRelay) terminate(s syscall.Signal) {
+	r.ending(s)
 	if r.exited {
 		return
 	}
-	if r.exit.Signal == nil {
-		r.exit.Signal, r.killAt = s, time.Now().Add(hostTermGrace)
+	if r.killAt.IsZero() && !r.discard {
+		r.killAt = time.Now().Add(hostTermGrace)
 	}
 	_ = syscall.Kill(-r.pid, s)
+}
+
+// ending records s for the caller, where it is a signal that ends the session,
+// whether or not the child is still there to be told.
+func (r *hostRelay) ending(s os.Signal) {
+	switch s {
+	case syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT:
+		if r.exit.Signal == nil {
+			r.exit.Signal = s
+		}
+	}
+}
+
+// hear counts the terminal's answers to device attributes requests in what was
+// read from it.
+func (r *hostRelay) hear(p []byte) {
+	r.heard = append(r.heard, p...)
+	found := hostDeviceReply.FindAllIndex(r.heard, -1)
+	r.replies += len(found)
+	if len(found) > 0 {
+		r.heard = r.heard[found[len(found)-1][1]:]
+	}
+	r.heard = append(r.heard[:0], r.heard[max(0, len(r.heard)-64):]...)
 }
 
 // resize gives the child's terminal the window's size; the system then
@@ -425,15 +460,6 @@ func (r *hostRelay) close() {
 	if r.pid > 0 && !r.exited {
 		r.exit.Status, r.exited = <-r.ended, true
 	}
-	if r.done != nil {
-		close(r.done)
-		r.wg.Wait()
-	}
-	for _, fd := range r.wake {
-		if fd >= 0 {
-			_ = syscall.Close(fd)
-		}
-	}
 	if r.orig != nil {
 		if r.pid > 0 {
 			r.handBack()
@@ -444,7 +470,17 @@ func (r *hostRelay) close() {
 		}
 	}
 	if r.sigs != nil {
-		signal.Stop(r.sigs)
+		signal.Stop(r.sigs) // what came before this is in sigs when it returns
+		close(r.sigs)
+		for s := range r.got {
+			r.ending(s)
+		}
+	}
+	r.wg.Wait()
+	for _, fd := range r.wake {
+		if fd >= 0 {
+			_ = syscall.Close(fd)
+		}
 	}
 }
 
@@ -455,11 +491,57 @@ func (r *hostRelay) handBack() {
 	if r.windowGone {
 		return
 	}
-	msg := append(r.filter.reset(), "\x1b[c"...)
-	deadline := time.Now().Add(hostTermAnswer)
+	// What is still held goes first: its modes were noted as it was read.
+	r.put(append(append(r.toWindow, r.filter.reset()...), "\x1b[c"...))
+	if r.inGone {
+		return
+	}
+	buf := make([]byte, 4096)
+	last := time.Now()
+	most := last.Add(hostTermAnswerMost)
+	answered := false
+	for {
+		answered = r.replies > r.filter.modes.asked
+		until := last.Add(hostTermAnswer)
+		if answered {
+			until = last.Add(hostTermSettle)
+		}
+		wait := min(time.Until(until), time.Until(most))
+		if wait <= 0 {
+			break
+		}
+		readable, _, err := hostSelect([]int{r.in}, nil, wait)
+		if err != nil {
+			break
+		}
+		if !readable(r.in) {
+			continue
+		}
+		n, err := syscall.Read(r.in, buf)
+		if n > 0 {
+			r.hear(buf[:n])
+			last = time.Now()
+		} else if !hostAgain(err) {
+			break
+		}
+	}
+	if !answered {
+		r.put([]byte(hostTermLate))
+	}
+	_ = term.DiscardInput(r.person)
+}
+
+// put writes msg to the window, giving up on one that takes nothing.
+func (r *hostRelay) put(msg []byte) {
+	last := time.Now()
+	most := last.Add(hostTermAnswerMost)
 	for len(msg) > 0 {
-		_, writable, err := hostSelect(nil, []int{r.out}, max(0, time.Until(deadline)))
-		if err != nil || !time.Now().Before(deadline) {
+		wait := min(time.Until(last.Add(hostTermAnswer)), time.Until(most))
+		if wait <= 0 {
+			return
+		}
+		_, writable, err := hostSelect(nil, []int{r.out}, wait)
+		if err != nil {
 			return
 		}
 		if !writable(r.out) {
@@ -467,45 +549,11 @@ func (r *hostRelay) handBack() {
 		}
 		n, err := syscall.Write(r.out, msg[:min(len(msg), hostTermChunk)])
 		if n > 0 {
-			msg = msg[n:]
+			msg, last = msg[n:], time.Now()
 		} else if !hostAgain(err) {
 			return
 		}
 	}
-	if r.inGone {
-		return
-	}
-	var seen []byte
-	buf := make([]byte, 4096)
-	answered := false
-	for wait := time.Until(deadline); wait > 0; wait = time.Until(deadline) {
-		if answered {
-			wait = min(wait, hostTermSettle)
-		}
-		readable, _, err := hostSelect([]int{r.in}, nil, wait)
-		if err != nil {
-			break
-		}
-		if !readable(r.in) {
-			if answered {
-				break
-			}
-			continue
-		}
-		n, err := syscall.Read(r.in, buf)
-		if n <= 0 {
-			if hostAgain(err) {
-				continue
-			}
-			break
-		}
-		seen = append(seen, buf[:n]...)
-		if !answered && hostDeviceReply.Match(seen) {
-			answered = true
-		}
-		seen = seen[max(0, len(seen)-256):]
-	}
-	_ = term.DiscardInput(r.person)
 }
 
 // hostAgain reports whether a read or write came to nothing for now only.

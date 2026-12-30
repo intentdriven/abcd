@@ -94,10 +94,15 @@ func hostDriver() int {
 	time.AfterFunc(45*time.Second, func() { os.Exit(97) })
 	report := os.NewFile(3, "report")
 	syscall.CloseOnExec(3)
-	hostTermGrace, hostTermAnswer = 600*time.Millisecond, 3*time.Second
-	if os.Getenv(hostModeEnv) == "flood" {
-		// A window read slowly on a loaded machine is not one that takes nothing.
-		hostTermGrace = 20 * time.Second
+	// Long bounds, so a loaded machine ends nothing early; short ones only
+	// where the bound is what the test is about.
+	hostTermGrace, hostTermAnswer = 20*time.Second, 20*time.Second
+	hostTermAnswerMost = 40 * time.Second
+	switch os.Getenv(hostModeEnv) {
+	case "stubborn", "chatty":
+		hostTermGrace = 600 * time.Millisecond
+	case "mute":
+		hostTermAnswer = 300 * time.Millisecond
 	}
 
 	var r hostReport
@@ -236,6 +241,39 @@ func hostStandIn() int {
 		signal.Ignore(syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
 		fmt.Printf("ready pid=%d\n", os.Getpid())
 		time.Sleep(25 * time.Second)
+
+	case "chatty":
+		// Turns modes on, will not end, and writes without a pause.
+		signal.Ignore(syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
+		fmt.Printf("\x1b[?1049h\x1b[?1000h\x1b[?2004h\x1b[?25lready pid=%d\n", os.Getpid())
+		line := strings.Repeat("y", 1023) + "\n"
+		for {
+			if _, err := os.Stdout.WriteString(line); err != nil {
+				return 1
+			}
+		}
+
+	case "mute":
+		fmt.Print("\x1b[c")
+
+	case "asks":
+		// Asks what the terminal is, and waits for the answer before it ends.
+		state, err := xterm.MakeRaw(0)
+		if err != nil {
+			return 1
+		}
+		defer func() { _ = xterm.Restore(0, state) }()
+		fmt.Print(hostQuery)
+		var got []byte
+		buf := make([]byte, 64)
+		for !bytes.HasSuffix(got, []byte("c")) {
+			n, err := os.Stdin.Read(buf)
+			got = append(got, buf[:n]...)
+			if err != nil {
+				return 1
+			}
+		}
+		fmt.Print("answered\r\n")
 
 	case "keys":
 		state, err := xterm.MakeRaw(0)
@@ -508,20 +546,25 @@ func tail(s string) string { return s[max(0, len(s)-2000):] }
 // was, no child, no goroutine and nothing left for the shell.
 func (h *hostRig) clean(r hostReport) {
 	h.t.Helper()
+	hostClean(h.t, r)
+}
+
+func hostClean(t *testing.T, r hostReport) {
+	t.Helper()
 	if r.Err != "" {
-		h.t.Errorf("the relay failed: %s", r.Err)
+		t.Errorf("the relay failed: %s", r.Err)
 	}
 	if !r.AttrsSame {
-		h.t.Error("the person's terminal was not left as it was")
+		t.Error("the person's terminal was not left as it was")
 	}
 	if r.Leftover != "" {
-		h.t.Errorf("the shell would read %q", r.Leftover)
+		t.Errorf("the shell would read %q", r.Leftover)
 	}
 	if !r.ChildGone {
-		h.t.Error("a child was left behind")
+		t.Error("a child was left behind")
 	}
 	if r.Goroutines > 0 {
-		h.t.Errorf("%d goroutines were left behind", r.Goroutines)
+		t.Errorf("%d goroutines were left behind", r.Goroutines)
 	}
 }
 
@@ -577,6 +620,9 @@ func TestHostTermGivesTheChildItsOwnTerminal(t *testing.T) {
 	// What the child writes by /dev/tty goes through the relay too.
 	if !strings.Contains(out, "devtty[]") || strings.Contains(out, "]52;") {
 		t.Errorf("/dev/tty in the child did not go through the relay: %q", tail(out))
+	}
+	if strings.Contains(out, hostNotAnswered) {
+		t.Errorf("an answered terminal was reported otherwise: %q", tail(out))
 	}
 	if r.Code != 7 || r.Signal != "" || r.Ended != "" {
 		t.Errorf("exit %d, signal %q, ended by %q; want exit 7", r.Code, r.Signal, r.Ended)
@@ -848,10 +894,119 @@ func TestHostTermReadsOffWhatTheTerminalStillAnswers(t *testing.T) {
 	r := h.wait()
 	h.clean(r)
 
-	// A terminal that answers nothing holds the person up only so long: the
-	// run ends, or the wait for it fails.
-	h = startHost(t, "emit", "", "", false)
+}
+
+// hostAsked waits for the query that follows the reset, which is abcd's own.
+func (h *hostRig) hostAsked() {
+	h.t.Helper()
+	h.p.WaitFor(h.t, h.p.WaitFor(h.t, 0, "\x1b[?2026l", 20*time.Second), hostQuery, 20*time.Second)
+}
+
+// hostNotAnswered is in what the person is told when the terminal is handed
+// back with answers still to come.
+const hostNotAnswered = "has not answered all it was asked"
+
+// TestHostTermWaitsForTheAnswerToItsOwnQuery: the child can ask what abcd asks
+// at the end, so the first such answer to come may be to its question, with
+// more still on the way. abcd waits for the answer to its own.
+func TestHostTermWaitsForTheAnswerToItsOwnQuery(t *testing.T) {
+	h := startHost(t, "emit", base64.StdEncoding.EncodeToString([]byte("\x1b[c\x1b[6n")), "", false)
+	h.hostAsked()
+	h.p.Type(t, hostReply) // the answer to the child's own question
+	// The rest is slow. abcd must not have let go of the terminal meanwhile.
+	select {
+	case <-h.done:
+		t.Fatal("the terminal was handed back on the answer to the child's question")
+	case <-time.After(700 * time.Millisecond):
+	}
+	h.p.Type(t, "\x1b[24;1R")
+	h.p.Type(t, hostReply)
 	h.clean(h.wait())
+	if out := h.p.Settled(t, 100*time.Millisecond); strings.Contains(out, hostNotAnswered) {
+		t.Errorf("all was answered, and the person was told otherwise: %q", tail(out))
+	}
+}
+
+// TestHostTermCountsTheAnswersTheChildRead: an answer the child had while it
+// ran is not waited for again, and a terminal that leaves a question unanswered
+// holds the person up only so long, and then the person is told.
+func TestHostTermCountsTheAnswersTheChildRead(t *testing.T) {
+	h := startHost(t, "asks", "", "", false)
+	h.p.WaitFor(t, 0, hostQuery, 20*time.Second)
+	h.p.Type(t, hostReply)
+	h.p.WaitFor(t, 0, "answered", 20*time.Second)
+	h.hostAsked()
+	h.p.Type(t, hostReply)
+	h.clean(h.wait())
+	if out := h.p.Settled(t, 100*time.Millisecond); strings.Contains(out, hostNotAnswered) {
+		t.Errorf("all was answered, and the person was told otherwise: %q", tail(out))
+	}
+
+	h = startHost(t, "mute", "", "", false)
+	h.clean(h.wait())
+	if out := h.p.Settled(t, 100*time.Millisecond); !strings.Contains(out, hostNotAnswered) {
+		t.Errorf("handed back with questions unanswered, and the person was not told: %q", tail(out))
+	}
+}
+
+// TestHostTermRecordsASignalAfterTheChild: a termination that arrives once the
+// child has ended, while the terminal is being handed back, is the caller's to
+// act on.
+func TestHostTermRecordsASignalAfterTheChild(t *testing.T) {
+	h := startHost(t, "emit", "", "", false)
+	h.hostAsked()
+	if err := h.cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	h.p.Type(t, hostReply)
+	r := h.wait()
+	h.clean(r)
+	if r.Ended != syscall.SIGTERM.String() || r.Code != 0 {
+		t.Errorf("exit %d, ended by %q; want exit 0 and the termination", r.Code, r.Ended)
+	}
+}
+
+// TestHostTermHandsBackAWindowStillBeingWritten: a child that will not end and
+// does not stop writing is killed with output still held for the window, which
+// is handed back in order all the same.
+func TestHostTermHandsBackAWindowStillBeingWritten(t *testing.T) {
+	h := startOwnWindow(t, "chatty", "", "")
+	var got []byte
+	buf := make([]byte, 1024)
+	told, answered := false, false
+	for running, deadline := true, time.Now().Add(60*time.Second); running; {
+		if time.Now().After(deadline) {
+			t.Fatalf("the driver did not end; the window last got %q", tail(string(got)))
+		}
+		select {
+		case <-h.done:
+			running = false
+		case <-time.After(5 * time.Millisecond): // a window slower than the child
+		}
+		got = append(got, h.read(buf)...)
+		if !told && bytes.Contains(got, []byte("ready")) {
+			told = true
+			_ = h.cmd.Process.Signal(syscall.SIGTERM)
+		}
+		if !answered && bytes.HasSuffix(got, []byte(hostQuery)) {
+			answered = true
+			_, _ = syscall.Write(h.master, []byte(hostReply))
+		}
+	}
+	for b := h.read(buf); len(b) > 0; b = h.read(buf) {
+		got = append(got, b...)
+	}
+	r := h.wait()
+	hostClean(t, r)
+	if r.Signal != syscall.SIGKILL.String() || r.Ended != syscall.SIGTERM.String() {
+		t.Errorf("signal %q, ended by %q; want a kill after SIGTERM", r.Signal, r.Ended)
+	}
+	after := string(got[bytes.LastIndexByte(got, 'y')+1:])
+	for _, want := range []string{"\x1b[?1049l", "\x1b[?1000l", "\x1b[?2004l", "\x1b[?25h", hostQuery} {
+		if !strings.Contains(after, want) {
+			t.Errorf("after the child's last output the window lacks %q: %q", want, tail(after))
+		}
+	}
 }
 
 // TestHostTermTurnsOffWhatTheChildLeftOn: the modes a child left on are off in
@@ -1009,5 +1164,27 @@ func TestHostTermRefusesWithoutATerminal(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "terminal") || cmd.Process != nil {
 			t.Errorf("%s no terminal: err %v, started %v", name, err, cmd.Process != nil)
 		}
+	}
+}
+
+// TestHostTermReturnsTheStatusWithARelayError: where the relay itself fails,
+// the child is ended and how it ended is returned beside the error. The relay
+// is made to fail by a terminal on a descriptor too high to be waited on.
+func TestHostTermReturnsTheStatusWithARelayError(t *testing.T) {
+	p := ptytest.Open(t, 80, 24)
+	high, _, errno := syscall.Syscall(syscall.SYS_FCNTL, p.Terminal.Fd(), syscall.F_DUPFD, 1100)
+	if errno != 0 {
+		t.Skipf("no descriptor that high: %v", errno)
+	}
+	person := os.NewFile(high, "person")
+	defer person.Close()
+	cmd := exec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), hostRoleEnv+"=standin", hostModeEnv+"=stubborn")
+	exit, err := runHostTerm(cmd, person, person)
+	if err == nil || !strings.Contains(err.Error(), "waited on") {
+		t.Fatalf("the relay did not fail: %v", err)
+	}
+	if !exit.Status.Signaled() || exit.Status.Signal() != syscall.SIGKILL {
+		t.Errorf("exit %d, signaled %v; want the kill beside the error", exit.Status.ExitStatus(), exit.Status.Signaled())
 	}
 }
