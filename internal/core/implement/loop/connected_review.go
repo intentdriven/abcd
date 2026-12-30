@@ -317,6 +317,8 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 			return res, p.sayBooked(err)
 		}
 		res.Next = joinNext(append([]string{res.Next}, p.warned...)...)
+		// A request made is the step's one, though its place may be gone.
+		called = called || p.called
 		if got == nil {
 			// The place is gone, and no result is left to say what stays
 			// booked.
@@ -327,7 +329,6 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 		if res.Connected == nil || p.called {
 			res.Connected = got
 		}
-		called = called || p.called
 		who := fmt.Sprintf("%s: the connected review by %s (%s)", at.lane, got.Provider, got.Model)
 		switch got.Status {
 		case ConnectedFiled:
