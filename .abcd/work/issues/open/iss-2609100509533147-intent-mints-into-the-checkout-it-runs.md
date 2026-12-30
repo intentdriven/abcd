@@ -11,7 +11,7 @@ production_mode: hand-written
 found_at: "internal (intent) / related iss-89"
 deferred_after: "v0.11.1"
 deferral_reason: "ruling owed to the product thinker (away; run A 2026-09-25; rulings-owed H): Should intent minting target the primary worktree by default?"
-remedy: "Waits on ruling (should minting target the primary worktree by default): if yes, default abcd intent to the primary checkout's store via banlist.PrimaryWorktreeRoot only for a session that declares itself the coordinator, since ruling L(itd-148) Q3 of 2026-09-29 blocks every other session from writing the primary checkout; if no, keep the working directory and add --repo <path> naming the target checkout, printing where the draft landed; either proven by a test minting from a sibling worktree fixture."
+remedy: "Waits on ruling (should minting target the primary worktree by default): if yes, default abcd intent to the primary checkout's store via banlist.PrimaryWorktreeRoot only for a person at their own terminal, since no agent's session may write the primary checkout (dcn-2612261011397613, dcn-2612111200395493); if no, keep the working directory and add --repo <path> naming the target checkout, printing where the draft landed; either proven by a test minting from a sibling worktree fixture."
 ---
 
 `abcd intent` creates its draft in the checkout it runs in, with no repository or worktree target, which bites when the record store is being edited across several worktrees at once.

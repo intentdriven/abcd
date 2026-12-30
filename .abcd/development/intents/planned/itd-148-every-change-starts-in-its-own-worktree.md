@@ -13,26 +13,15 @@ impact: additive
 related_issues: [iss-213, iss-2608230847432285]
 ---
 
-# Every change starts in its own worktree in abcd's store: the primary checkout is a read-only surface, and abcd blocks mutations there for every session but a declared coordinator
+# Every change starts in its own worktree in abcd's store: an agent's session does not write in the main checkout, and a person still works there
 
 Typed links: `blocked_by` [itd-2609091014076309](../shipped/itd-2609091014076309-session-and-agent-worktrees-live-in-a.md) (the store under the home folder, which owns adding, listing and clearing away worktrees; this intent uses those verbs, so it waits on that intent); `related_adrs` [adr-2609091248200336](../../decisions/adrs/2609091248200336-a-tool-never-creates-directories-in-user.md) (the rule the store enacts). This record was rewritten on 2026-09-29 to the product thinker's rulings (see `## Decisions`); the rewrite **reverses** the scope its 2026-08-26 planning interview gave it, a worktree verb family and a sweep of its own, with worktrees placed inside the primary checkout.
 
-**Read this first (2026-12-26, dcn-2612261011397613).** Only a person gets past
-the block, and a session of an agent never does, declared coordinator or not.
-Until the build rewrites them, that ruling overrides these parts wherever they
-turn a person away or let an agent's session in: the title, the press release,
-the scope bullets on the mutation block (its commit hook refuses a person), on
-the coordinator and on the allow-set (its capture carve-out, and an open local
-tier where no person's switch may sit), the two statements under Why This
-Matters that the store is the only route and that the main copy is never
-mid-anything, criteria 1 and 2, decision 3, the coordinator's lease file in the
-path chosen under SOTA and the open question.
-
 ## Press Release
 
-> **abcd turns the primary checkout into a read-only surface: every change — a one-line docs fix included, peers present or not — begins in its own worktree in abcd's store under the home folder, and abcd enforces the boundary mechanically.** A session gets its worktree from the store (itd-2609091014076309), which places it under `~/.abcd.noindex/worktrees/<root-sha>/` and never beside or inside the user's own project; abcd records the entry where every peer session sees it on its next prompt, and seeds the worktree with the protections the primary checkout has — the private name-guard layer included, pre-populated to a floor of four categories (home/user paths, machine hostnames, personal email, real surname), each value held on the machine and never committed. A host-hook backed by the binary refuses file writes and git mutations attempted in the primary checkout, so a session whose working directory silently reverts to the shared tree is stopped at its first recognisable write instead of contaminating a tree another session is about to move. One session may declare itself the coordinator, the session that lands and records the others' work, and only that session is exempt from the block. Listing the worktrees and clearing away the ones whose work is done are the store's verbs, so there is one place to ask what exists and one way to reclaim it.
+> **abcd keeps every agent's change out of your main checkout: each one, a one-line docs fix included, other sessions running or not, begins in its own worktree in abcd's store under the home folder, and abcd refuses the writes and git commands it can recognise that would change the main checkout instead. You go on working there as before.** A session gets its worktree from the store (itd-2609091014076309), which places it under `~/.abcd.noindex/worktrees/<root-sha>/` and never beside or inside your project; abcd records the entry where every peer session sees it on its next prompt, and seeds the worktree with the protections the main checkout has, the private name-guard layer included, pre-populated to a floor of four categories (home/user paths, machine hostnames, personal email, real surname), each value held on the machine and never committed. A host hook backed by the binary judges the commands and file writes of an agent's session, so a session whose shell folder silently jumps back to the shared tree is stopped at its first recognisable write instead of changing a tree another session is about to move. No agent session gets past it, whatever it declares: a session that coordinates the others plans, hands out work and gets changes merged from its own worktree. Listing the worktrees and clearing away the ones whose work is done are the store's verbs, so there is one place to ask what exists and one way to reclaim it.
 >
-> "I had two sessions going and asked one for a two-line docs fix, and it just did it — in its own worktree, kept with abcd's other machine state rather than beside my projects, visible to the other session, PR up," said Kira, an open-source project lead running concurrent agents. "When the other session's shell slipped back into my main checkout, abcd stopped its first edit and named the worktree route instead. The one session I told to coordinate could still land work in the main checkout; nobody else could."
+> "I had two sessions going and asked one for a two-line docs fix, and it just did it, in its own worktree, kept with abcd's other machine state rather than beside my projects, visible to the other session, PR up," said Kira, an open-source project lead running concurrent agents. "When the other session's shell slipped back into my main checkout, abcd stopped its first edit and named the worktree route instead. The main checkout is still mine: I commit there when I want to, and no agent does."
 
 ## Why This Matters
 
@@ -55,9 +44,9 @@ and the ledger records vigilance failing safe rather than the setup holding:
   sessions are kept apart by policy or by per-session worktrees; this intent
   supplies that answer.
 
-Making the primary checkout read-only also gives it a positive role: it is the
-always-current surface of the repository's state — status renders, rules
-inspection, browsing — that is never mid-anything.
+Keeping agents out of the primary checkout also gives it a steady role: it is
+the copy a person reads and works in (status renders, rules inspection,
+browsing), which no agent leaves half-changed.
 
 Per-change worktree cost is negligible in this ecosystem: worktrees share the
 object store, and Go's build cache is user-global.
@@ -67,8 +56,8 @@ in space the user did not hand it (adr-2609091248200336), so a per-change
 worktree goes in the machine-scoped store the store intent
 (itd-2609091014076309) describes, keyed on the repository's root commit, and
 that intent owns the verbs that add, list and clear away worktrees. This intent
-is what makes the store the only route: the block in the primary checkout, the
-seeding of the protections, and the peer visibility.
+is what makes the store the only route for an agent's change: the block in the
+primary checkout, the seeding of the protections, and the peer visibility.
 
 ## What's In Scope
 
@@ -77,35 +66,36 @@ seeding of the protections, and the peer visibility.
   add, list and clean-up, and this intent calls them. Every refusal of the
   block names the store's add verb as the route, and nothing this intent
   writes lands beside or inside the primary checkout.
-- **The mutation block**: a host-hook (thin caller; the check lives in the
-  binary) that refuses file writes and git mutations in the primary checkout
-  of an abcd-managed repo, naming the worktree route instead. The check is
-  git-aware (resolved via the tree's git common directory, never a path
-  prefix: which checkout a tree is comes from git, wherever it sits) and
-  honest about its rung: hook-level interception of the host's file-edit and
-  shell tools is a mitigation that catches recognisable writes, not a
-  filesystem guarantee. A git-level pre-commit backstop in the primary
-  checkout is the second layer, refusing commits there for humans and
-  non-hooked tools, subject to the same allow-set.
-- **The declared coordinator is exempt.** A session that declares itself the
-  coordinator of the sessions working in the repository is exempt from the
-  block in the primary checkout, at both layers; every other session is
-  blocked. The exemption is never inferred from what a session does: it
-  exists only by the session's own declaration. Because it lifts a write
-  block, it is a trust path, and how the declaration is made and what stops
-  a second session from making it are the spec's, reviewed as security
-  work.
-- **The read-only surface's allow-set, stated explicitly**: writes to the
-  local tier (`.abcd/.work.local/`) and other gitignored or untracked paths
-  (build output included), fetch and fast-forward of the default branch (what
-  keeps the surface current), and `git worktree` administration are permitted
-  in the primary checkout; tracked-file writes and history-moving operations
-  are what the block refuses. The ledger write of `abcd capture` joins the
-  allow-set as a narrow carve-out (a new timestamp-named file under the issue
-  ledger only, so concurrent captures cannot collide), paired with an
-  adoption path: a capture written in the primary checkout is uncommitted by
-  construction, and the next worktree abcd seeds adopts orphan captures into
-  its change so they reach the default branch rather than sitting untracked.
+- **The mutation block**: a host hook (thin caller; the check lives in the
+  binary) that refuses an agent session's file writes and git mutations in the
+  primary checkout of an abcd-managed repo, naming the worktree route instead.
+  The check is git-aware (which checkout a tree is comes from git, wherever it
+  sits, never a path prefix) and honest about its rung: hook-level
+  interception of the host's file-edit and shell tools is a mitigation that
+  catches recognisable writes, not a filesystem guarantee, and where it cannot
+  tell what a command writes it does not refuse on this ground. A git-level
+  pre-commit backstop in the primary checkout is the second layer, refusing
+  there the commit of an agent's session that reached git by a route the host
+  hook does not see; it turns no person away.
+- **No agent session is exempt, and a person is not blocked.** A session of an
+  agent that declares itself anything, coordinator included, or that another
+  session appoints, is refused like any other. A person at their own terminal
+  keeps the primary checkout: the host hook never sees their commands, and the
+  commit backstop does not turn them away. No agent session can write whatever
+  switches a person's exemption on: the block judges a command because an
+  agent's session runs it, and any switch a later step adds sits where no
+  agent session can write it. This stops slips, not a determined agent: abcd
+  knows an agent's session by variables in its environment, and the commit
+  backstop can be skipped (adr-42).
+- **The allow-set, stated explicitly**: writes to the local tier
+  (`.abcd/.work.local/`) and other gitignored or untracked paths (build output
+  included), reading, fetch and fast-forward of the default branch (what keeps
+  the checkout current), and `git worktree` administration are permitted to an
+  agent's session in the primary checkout; tracked-file writes and operations
+  that move history or the branch are what the block refuses. There is no
+  capture carve-out: an agent writes records only in a linked worktree
+  (dcn-2612111200395493), so no adoption path is needed. No switch that lets a
+  person through sits in the local tier or in any untracked path.
 - **Peer visibility as a mechanical duty** (the convention layer): worktree
   entry and exit and record-id mints are recorded such that every peer
   session in the repository sees them at its next hook fire (the
@@ -161,17 +151,16 @@ None stated.
 > criterion was added. The criteria are walked again after the store intent's
 > planning interview, before anything is built._
 
-- **Given** a session in the primary checkout of an abcd-managed repo that
-  has not declared itself the coordinator, **when** it attempts a
-  tracked-file write or a history-moving git operation through a hooked
-  surface, **then** the block refuses with a message naming the store's add
-  verb as the route, and read-only operations and allow-set writes are
-  untouched.
-- **Given** a session that has declared itself the coordinator, **when** it
-  writes or commits in the primary checkout, **then** neither the hook nor
-  the pre-commit backstop refuses it; **and given** a second session that has
-  not declared itself, **when** it does the same, **then** it is refused.
-  *(2026-12-26, dcn-2612261011397613: no session of an agent is exempt. This text is rewritten when the block is built.)*
+- **Given** an agent's session in the primary checkout of an abcd-managed
+  repo, **when** it attempts a tracked-file write, or a git operation that
+  moves history or the branch, through a hooked surface, **then** the block
+  refuses with a message naming the store's add verb as the route, and
+  read-only operations and allow-set writes are untouched.
+- **Given** a person at their own terminal in the primary checkout, **when**
+  they write or commit there, **then** neither the hook nor the pre-commit
+  backstop refuses it; **and given** an agent's session, whatever it
+  declares, **when** it does the same, **then** it is refused, and nothing
+  that session can write changes that.
 - **Given** the store adds a worktree, or a hook fire detects a
   worktree without the guard layer, **when** the session works
   there, **then** the private name-guard layer is active in that worktree,
@@ -200,15 +189,22 @@ of autonomous run A; recorded in [dcn-2609290000000007](../../../work/decisions/
    checkout; this record is rewritten to match.
 2. **The store intent owns add, list and clean-up** (itd-2609091014076309);
    this intent uses them and builds no worktree verb of its own.
-3. **A session that declares itself the coordinator is exempt** from the
-   write block in the primary checkout; every other session is blocked.
-   *(2026-12-26, dcn-2612261011397613: no session of an agent is exempt. This text is rewritten when the block is built.)*
+3. **No agent session is exempt** from the write block in the primary
+   checkout, and a person keeps a place to work there (ruled 2026-12-26,
+   dcn-2612261011397613, replacing the ruling of 29 September that a declared
+   coordinator was exempt).
 4. **The store intent is planned first**: nothing from the store intent, the
    merged-worktree clean-up included, is built before its planning
    interview. This intent's own wait is not part of the ruling: it follows
    from decision 2, because this intent uses the store's verbs, and is
    carried by its `blocked_by` on the store intent.
 5. **The mint-visibility criterion stays, as peer awareness** (ruled 2026-09-30 at the store intent's planning interview): timestamp ids make a clash impossible (adr-45), and the criterion is kept for what a peer learns, not for collision safety.
+6. **The block in the shell and in the file tools is delivered whole**
+   (decided 2026-12-30 by the technical facilitator on auto,
+   [dcn-2612300323471291](../../../work/decisions/dcn-2612300323471291-itd-148-s-block-is-delivered-whole-in.md)): every agent is refused
+   as the criteria below state it, whoever else is working in the primary
+   checkout. The commit backstop, the seeding, the peer visibility and the
+   scaffolding follow (spc-42 `## Delivery`).
 
 ## SOTA
 
@@ -223,18 +219,17 @@ Surveyed on 2026-10-23 for the enforcement gap only (the store sibling carries i
 - **An OS-level immutable flag exists and is the wrong tool**: `chflags uchg` stops git's own fast-forward and the allow-set with it (chflags(1)).
 - **No field precedent for a declared coordinator**; the closest shape is a renewed lease with an expiry and a fencing token, from the 2026-10-17 coordination note.
 
-**Path 2: build the block natively, shaped to the host's four checks and stating what they miss**, with the hook as the seam so a host check can replace a native one at a time; the coordinator's declaration as a lease file in the primary checkout's local tier (session, pid, start time), renewed while the session lives and expiring without it. The independent fit-challenge is still owed before the build.
+**Path 2: build the block natively, shaped to the host's four checks and stating what they miss**, with the hook as the seam so a host check can replace a native one at a time. No agent session is exempt (dcn-2612261011397613), so there is no declaration to hold. The independent fit-challenge is still owed before the build.
 
 ## Open Questions
 
-- **How does a session declare itself the coordinator, and what stops a
-  second one?** Decision 3 rules that the exemption exists; its mechanism (a
-  flag, a mode, a local-tier file) and the refusal of a second declaration
-  are the spec's, to be settled after the store intent's planning interview.
-  **Resolved** on 2026-12-26 (dcn-2612261011397613): there is nothing for an
-  agent to declare, as none of its sessions gets past the block. How a person
-  is let through is for the build to choose, within the limit that ruling
-  sets, and this text is rewritten with it.
+- **How is a person let through, and what stops an agent's session from
+  letting itself through?** **Resolved** on 2026-12-26
+  (dcn-2612261011397613): no agent session gets past the block, so there is
+  nothing for one to declare. A person needs no switch: the block judges a
+  command because an agent's session runs it, and a person's terminal runs no
+  host hook. The commit backstop, not yet built, judges by the same
+  environment markers the record writers read.
 
 ## Audit Notes
 
