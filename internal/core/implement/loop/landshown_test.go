@@ -116,6 +116,8 @@ func TestALandingWhoseMovesRewriteEachOthersFilesLands(t *testing.T) {
 				})
 			f.also = []string{secondIssue}
 			l := f.validatedOnce(t)
+			// A landing's first step prepares it; the records are the second's.
+			f.step(t)
 			if cutOff {
 				r := l.Resolves[0]
 				linking, err := filepath.Glob(filepath.Join(l.Worktree, ".abcd/work/issues/open", secondIssue+"-*.md"))
