@@ -441,15 +441,25 @@ and address one by name. The names are the repository's personas in order
 Alice Two, Bob Two and so on. The name is chosen when the session starts, so
 the order is the order sessions start in, and it appears from the session's
 first prompt: in its prompt border and in the harness's session list, with the
-version of abcd the session runs after it, as `Alice (v0.18.1)`, or `Alice
-(v0.17.1, outdated)` when a newer copy of abcd is installed on the computer
-(run `abcd update` to level them), or `Alice (dev 4360bef39482)` for a build
-from source. Whenever the version abcd wrote in a title differs from the running
-one (restarting a session on an upgraded abcd brings that about), the session's
-next prompt retitles it: same name, current version. A session
-whose first title carried no version keeps it that way. The bundled status line
-hides it; a machine or repository `statusline.elements.session.visible: true`
-shows it there, directly after the badge.
+repository's name in front of it and the version of abcd the session runs after
+it, as `myproject: Alice (v0.18.1)`, or `myproject: Alice (v0.17.1, outdated)`
+when a newer copy of abcd is installed on the computer (run `abcd update` to
+level them), or `myproject: Alice (dev 4360bef39482)` for a build from source.
+A session's next prompt retitles it, with the same name, whenever the version in
+the title differs from the running one (restarting a session on an upgraded abcd
+brings that about) or the title names no repository yet. A session whose first
+title carried no version keeps it that way. The bundled status line hides the
+name; a machine or repository `statusline.elements.session.visible: true` shows
+it there, directly after the badge, without the repository's name, which the
+line has an element of its own for.
+
+- **The repository is the main checkout's folder.** A session working in a
+  linked worktree is named after the main checkout, not the worktree. Only the
+  folder name's plain letters, digits, dots, underscores and hyphens are kept,
+  any other character becomes a hyphen, and it is cut at 24 characters. Outside
+  a git repository, or in a worktree of a bare repository, the title has no
+  repository in it. Once a title names one, it keeps it, whichever folder the
+  session goes on to work in.
 
 - **Your own name wins.** A session you name yourself, when you start it or
   at any point after, keeps your name, and abcd sets none. The one exception

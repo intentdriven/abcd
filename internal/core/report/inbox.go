@@ -21,6 +21,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // inboxRelPath is the inbox's root relative to the caller's home.
@@ -121,17 +122,7 @@ func repoName(root string) string {
 			dir = filepath.Dir(common)
 		}
 	}
-	name := strings.Map(func(r rune) rune {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '_', r == '-':
-			return r
-		}
-		return '-'
-	}, filepath.Base(dir))
-	name = strings.TrimLeft(name, ".-_")
-	if len(name) > 64 {
-		name = name[:64]
-	}
+	name := termsafe.PlainName(filepath.Base(dir), 64)
 	if !senderNameRe.MatchString(name) {
 		return "unnamed"
 	}

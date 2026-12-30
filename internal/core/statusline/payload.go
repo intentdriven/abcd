@@ -29,6 +29,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/sessionname"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -74,9 +75,10 @@ type Payload struct {
 	// JSON envelope.
 	SessionID string `json:"-"`
 	// SessionName is the session's title: one the person gave it, or the
-	// persona name abcd's prompt hook set (itd-2610111707085098). The
-	// harness supplies it only when the session has one. Sanitized, trimmed
-	// and cut to maxSessionNameRunes.
+	// persona name abcd's prompt hook set (itd-2610111707085098), without the
+	// repository's name that hook puts in front, since the row names the
+	// repository itself. The harness supplies it only when the session has
+	// one. Sanitized, trimmed and cut to maxSessionNameRunes.
 	SessionName string `json:"session_name,omitempty"`
 }
 
@@ -174,7 +176,7 @@ func ParsePayload(data []byte) (Payload, error) {
 	if hp.SessionName != nil {
 		// Sanitized first, so a tab becomes a space the trim then takes, and
 		// cut by runes, so a name is never split inside a character.
-		name := []rune(strings.TrimSpace(termsafe.Sanitize(*hp.SessionName)))
+		name := []rune(strings.TrimSpace(termsafe.Sanitize(sessionname.RowName(*hp.SessionName))))
 		if len(name) > maxSessionNameRunes {
 			name = name[:maxSessionNameRunes]
 		}
