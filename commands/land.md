@@ -611,11 +611,16 @@ touched file as it now stands, and as it stood before wherever the diff quotes a
 of it, then the messages of the commits, the diff and the request as put together,
 none of them altered. **A private key is never masked and sent: where one of those
 texts holds what looks like part of a private key, in the clear or encoded, the run
-exits 1 before any provider is called.** The message gives the line and the text's
-name and quotes nothing it saw there; give such a branch to a reviewer that runs
-locally. The check errs on the side of refusing: an opening marker merely mentioned
-in prose or code, a change in or next to a certificate block, or a file of encoded
-values written one to a line, such as a signed attestation, can each stop the run.
+exits 1 before any provider is called.** Text written with escapes or in base64
+counts where what it decodes to holds a private key's opening marker. Base64 counts
+on a closing marker too, and where it opens as a private key does; a marker cut into
+pieces over several lines of it may count as well.
+The message gives the line and the text's name and quotes nothing it saw there; give
+such a branch to a reviewer that runs locally. The check errs on the side of
+refusing: an opening marker merely mentioned in prose or code, either marker
+mentioned in text written in base64, a change in or next to a certificate block, or a
+file of encoded values written one to a line, such as a signed attestation, can each
+stop the run.
 
 A branch with nothing of the kind in it is masked as `capture` masks a record: each
 finding in the request, where it stands and no wider. The model is told what the marks

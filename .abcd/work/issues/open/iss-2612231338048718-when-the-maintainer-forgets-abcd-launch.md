@@ -23,3 +23,7 @@ Deferred past v0.19.1: The session that cuts this release has been told to run a
 Added 24 December 2026: Build only the line on the bare board: `abcd status` and the prompt block say it already (iss-2612222305158750). Take the answer from `readPinOwed` in `internal/core/claim/pinowed.go`, exported, and keep its rule: only a version that the default branch's changelog dates and that has a tag counts. Add no `CatalogPinOwed` and no second wording.
 
 Minor since 24 December 2026 (dcn-2612240935033404): `abcd status` and the status at each prompt name an owed pin since v0.19.2, so only the line on the bare board is left.
+
+## The pin is a landing of its own, 28 December 2026
+
+The gap is there after every release, forgotten or not, because `abcd launch pin` is a separate landing: a branch, a full test run and two reviews for a change of two lines in `.claude-plugin/marketplace.json` (the v0.19.2 pin, commit 08c57cefe9, two lines added and two removed). Until it lands, plugin users get the older version although the newer one is published. The v0.19.2 tag was made at 09:37 UTC on 24 December and its pin merged at 12:43. A line on the board makes an owed pin seen and does not shorten that; iss-2612040956085416 (resolved) had proposed that the release run itself write the entry once the archive is up.

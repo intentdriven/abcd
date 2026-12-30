@@ -145,13 +145,11 @@ func TestKeyMaterialLinePassesOtherBlocksWrittenInBase64(t *testing.T) {
 	std := func(text string) string { return base64.StdEncoding.EncodeToString([]byte(text)) }
 	cert := blockText("CERTIFICATE", 2612282500)
 	for name, text := range map[string]string{
-		"a certificate":        cert,
-		"a public key":         blockText("PUBLIC KEY", 2612282501),
-		"an RSA public key":    blockText("RSA PUBLIC KEY", 2612282502),
-		"a chain":              cert + cert + cert,
-		"notes":                blockText("NOTES", 2612282503),
-		"words about a marker": "the file must open with " + marker("BEGIN", "PRIVATE"+" KEY") + " on its own line",
-		"an end marker alone":  marker("END", "PRIVATE"+" KEY") + "\nand the rest of the notes",
+		"a certificate":     cert,
+		"a public key":      blockText("PUBLIC KEY", 2612282501),
+		"an RSA public key": blockText("RSA PUBLIC KEY", 2612282502),
+		"a chain":           cert + cert + cert,
+		"notes":             blockText("NOTES", 2612282503),
 	} {
 		if got := KeyMaterialLine("a value:\n" + std(text) + "\nand no more\n"); got != 0 {
 			t.Errorf("%s: line %d, want none", name, got)

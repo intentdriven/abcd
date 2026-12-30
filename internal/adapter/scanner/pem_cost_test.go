@@ -111,6 +111,19 @@ func TestKeyMaterialLineWorkIsLinear(t *testing.T) {
 		"many openings on one line":        func(n int) string { return strings.Repeat("-M", 20*n) },
 		// "LS0tLS1CRUdJTiBD" is how "-----BEGIN C" is written in base64.
 		"blocks in base64 in one run": func(n int) string { return strings.Repeat("/LS0tLS1CRUdJTiBD"+wide, n) },
+		// What a run decodes to is searched as the run is read.
+		"a long run that decodes to words": func(n int) string {
+			return toBase64(strings.Repeat("words and more of them, ", 10*n))
+		},
+		"a long run that decodes to dashes": func(n int) string {
+			return toBase64(strings.Repeat("---- and ", 10*n))
+		},
+		"many short runs on one line":  func(n int) string { return strings.Repeat("QUJD.", 20*n) },
+		"many short runs on lines":     func(n int) string { return strings.Repeat("QUJD=\n", 20*n) },
+		"a run over framed lines":      func(n int) string { return strings.Repeat("> "+wide[:20]+"\n", 5*n) },
+		"a run with written breaks":    func(n int) string { return strings.Repeat(wide[:20]+`\n`, 5*n) },
+		"many short cells on one line": func(n int) string { return strings.Repeat("ab,", 50*n) },
+		"digits only":                  func(n int) string { return strings.Repeat("0123456789", 15*n) },
 	}
 	work := func(text string) int {
 		total := 0
