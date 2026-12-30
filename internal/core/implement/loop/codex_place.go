@@ -507,8 +507,9 @@ func (st State) codexWaitsUntil(now time.Time, profile string) *time.Time {
 
 // codexRules asks for every rule v's codex review of lane is held to with
 // model, and returns the list and cap in force; why says which does not hold.
-// It is asked as the request is prepared and again as it is about to leave.
-func (p *placeCall) codexRules(st State, lane Lane, v ValidatorRun, model string) (was prepared, why string) {
+// It is asked as the request is prepared and again as it is about to leave,
+// each time with the runner configuration read for it, cfg.
+func (p *placeCall) codexRules(cfg *runner.Config, st State, lane Lane, v ValidatorRun, model string) (was prepared, why string) {
 	home, err := reviewsKeptHome(p.cr.Roots, v.Role, diffBase(lane))
 	switch {
 	case home != "":
@@ -530,18 +531,30 @@ func (p *placeCall) codexRules(st State, lane Lane, v ValidatorRun, model string
 		return was, "codex is another company receiving the change and is not listed as one it may go to: add " +
 			oracle.CodexReviewer + " to oracle.bundled_context_providers, in " + layered.Config.MachineOrigin()
 	}
-	// With a connected review in use, one of the two roles has to keep a
-	// reviewer that opens files (filesFault).
+	// With a connected review in use, or a place of the round the connected
+	// model's already, one of the two roles has to keep a reviewer that opens
+	// files (filesFault).
 	connected, err := p.setting()
 	if err != nil {
 		return was, "whether a connected review is in use cannot be read: " + err.Error()
 	}
+	role := ""
 	if connected != nil {
-		role := connectedRole(connected)
-		if home, _ := reviewsKeptHome(p.cr.Roots, role, diffBase(lane)); home == "" {
-			if f := filesFault(p.cr.Roots, p.cr.Runners, st, lane, role, diffBase(lane)); f != nil {
-				return was, f.sentence()
+		if home, _ := reviewsKeptHome(p.cr.Roots, connectedRole(connected), diffBase(lane)); home == "" {
+			role = connectedRole(connected)
+		}
+	}
+	inUse := role != ""
+	if !inUse {
+		role = lane.modelsPlaceRole()
+	}
+	if role != "" {
+		if f := filesFault(p.cr.Roots, cfg, st, lane, role, diffBase(lane)); f != nil {
+			// With the setting gone, there is no change of it to offer.
+			if !inUse {
+				return was, f.why
 			}
+			return was, f.sentence()
 		}
 	}
 	// Codex is always another company's: the person's list and cap hold.
@@ -616,7 +629,7 @@ func (p *placeCall) codexSince(was prepared, asked, model string) error {
 		}
 		return changed(said + "; runner.codex.repositories changed")
 	}
-	now, why := p.codexRules(st, lane, v, model)
+	now, why := p.codexRules(cfg, st, lane, v, model)
 	switch {
 	case why != "":
 		return changed(why + "; that changed")
@@ -729,7 +742,7 @@ func (p *placeCall) sendCodex(out *ConnectedResult, st State, lane Lane, r Valid
 		return refused(runner.ReasonAbsent, err.Error())
 	}
 	out.Model = model
-	was, why := p.codexRules(st, lane, v, model)
+	was, why := p.codexRules(cfg, st, lane, v, model)
 	if why != "" {
 		return refused(runner.ReasonRefused, why)
 	}

@@ -1150,8 +1150,9 @@ type none of it and sign in to nothing. In `~/.abcd.noindex/config.json`:
 - **One reviewer has to be able to open files** where a connected review is in
   use too. Codex and the connected model are each sent the change and no
   repository, so with one reviewer a role the model on one role and Codex on the
-  other is refused at the start; give one of them the `claude` or `opencode`
-  runner, or take the connected review out.
+  other is refused at the start; give the role routed to Codex the `claude` or
+  `opencode` runner (or, without `oracle.review` `rp`, the host), or take the
+  connected review out.
 - **Make the profile and sign it in,** in this order, each by the person in
   their own terminal. It needs a source checkout of abcd: nothing in an
   installed abcd makes the profile.
@@ -1172,6 +1173,9 @@ reviewer's keys") says what each key admits.
 **A Codex review is never quietly another reviewer's.** A start says when Codex
 cannot be used as things stand, and why (not installed, no profile or sign-in, no
 passing log for the installed version); the run goes on, and the host reviews.
+With a connected review in use, a route to Codex counts as taking its place even
+where Codex cannot be used, so a set-up that the rule on files refuses is refused
+all the same.
 Each review of a role routed to Codex that another reviewer makes has exactly one
 receipt in the run's record: the `role`, `asked: codex`, the `reason` and its
 `detail`, the review's return path (`place`), and `ran`: who holds the review

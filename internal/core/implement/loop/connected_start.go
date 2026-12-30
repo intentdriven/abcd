@@ -249,6 +249,7 @@ func writerFault(runners *runner.Config, model string) *setupFault {
 // no repository (dcn-2612261157562447), and RepoPrompt, where oracle.review
 // names it, is sent every review the host would run as text. A claude or
 // opencode runner's reviewer opens files, and so does the host's otherwise.
+// A review already made is judged by who made it, whatever the settings say now.
 // lane is the lane whose latest round is judged, the zero value before any;
 // trusted is the commit a repository's own rule is also read at.
 func filesFault(roots layered.Roots, runners *runner.Config, st State, lane Lane, role, trusted string) *setupFault {
@@ -266,9 +267,10 @@ func filesFault(roots layered.Roots, runners *runner.Config, st State, lane Lane
 	}
 	codexAsks := func(r string) bool { return !st.Trial && routeOf(r) == runner.Codex && !keptHome(r) }
 
-	// left is how many of role r's places neither the connected model nor codex
-	// takes, and codex whether codex takes one, where codexToo lets it.
-	left := func(r string, codexToo bool) (n int, codex bool) {
+	// left is how many of role r's reviews still to be made neither the
+	// connected model nor codex takes, codex whether codex takes one, where
+	// codexToo lets it, and read whether a review made already opened files.
+	left := func(r string, codexToo bool) (n int, codex, read bool) {
 		vs := roundReviewers(st, r)
 		if rounds := lane.Validation; len(rounds) > 0 {
 			held := slices.DeleteFunc(slices.Clone(rounds[len(rounds)-1].Validators),
@@ -293,7 +295,11 @@ func filesFault(roots layered.Roots, runners *runner.Config, st State, lane Lane
 			default:
 				modelHad = true
 			}
-			if v.Connected == nil || v.Connected.Status == ConnectedHost {
+			switch {
+			case v.Connected != nil && v.Connected.Status != ConnectedHost:
+			case v.Verdict != "":
+				read = read || !answeredByReviewRoute(v.Route)
+			case !lane.answeredByRepoPrompt(v.Return):
 				n++
 			}
 		}
@@ -303,12 +309,12 @@ func filesFault(roots layered.Roots, runners *runner.Config, st State, lane Lane
 		if codexToo && !codexHad && free > 0 && codexAsks(r) {
 			n, codex = n-1, true
 		}
-		return n, codex
+		return n, codex, read
 	}
 	var codexRoles []string
 	for _, r := range reviewRoles {
-		n, codex := left(r, true)
-		if n > 0 && (!leftToHost(routeOf(r)) || !text) {
+		n, codex, read := left(r, true)
+		if read || n > 0 && (!leftToHost(routeOf(r)) || !text) {
 			return nil
 		}
 		if codex {
@@ -326,16 +332,57 @@ func filesFault(roots layered.Roots, runners *runner.Config, st State, lane Lane
 	// Only a change that removes the cause by itself is offered, so none leads
 	// to another set-up refused here.
 	var changes []string
-	if text && slices.ContainsFunc(reviewRoles, func(r string) bool { n, _ := left(r, true); return n > 0 }) {
+	if text && slices.ContainsFunc(reviewRoles, func(r string) bool { n, _, _ := left(r, true); return n > 0 }) {
 		changes = append(changes, "take "+oracle.ReviewKey+" rp out of your settings")
 	}
 	for _, r := range reviewRoles {
-		if n, _ := left(r, false); n > 0 && !keptHome(r) {
-			changes = append(changes, "give the "+r+" to the claude or opencode runner (roles."+r+".runner, with that runner enabled)")
+		if n, _, _ := left(r, false); n > 0 && !keptHome(r) {
+			to := "give the " + r + " to the claude or opencode runner"
+			if !text && routeOf(r) == runner.Codex {
+				to += " or to the host"
+			}
+			changes = append(changes, to+" (roles."+r+".runner, a runner named there being enabled)")
 		}
 	}
-	changes = append(changes, "take "+oracle.ConnectedKey+" out")
+	// A request already made stays made, whatever the setting says later.
+	if !lane.modelAsked() {
+		changes = append(changes, "take "+oracle.ConnectedKey+" out")
+	}
+	if len(changes) == 0 {
+		return &setupFault{why, "no change to your settings gives this round one"}
+	}
 	return &setupFault{why, strings.Join(changes, ", or ") + ", in " + layered.Config.MachineOrigin()}
+}
+
+// answeredByRepoPrompt reports whether RepoPrompt has answered the review out
+// at ret, its verdict not yet recorded.
+func (l Lane) answeredByRepoPrompt(ret string) bool {
+	return slices.ContainsFunc(l.Awaits, func(a Await) bool {
+		return a.Receipt == ret && a.Answered != nil && a.Answered.Route == oracle.ReviewRP
+	})
+}
+
+// modelAsked reports whether the connected model has been asked for a review of
+// the lane's latest round, its answer filed or still to come.
+func (l Lane) modelAsked() bool {
+	n := len(l.Validation)
+	return n > 0 && slices.ContainsFunc(l.Validation[n-1].Validators, func(v ValidatorRun) bool {
+		return v.Connected != nil && !v.Connected.Codex &&
+			(v.Connected.Status == ConnectedSent || v.Connected.Status == ConnectedFiled)
+	})
+}
+
+// modelsPlaceRole is the role of a place of the lane's latest round that is the
+// connected model's and was not given back to the host, "" for none.
+func (l Lane) modelsPlaceRole() string {
+	if n := len(l.Validation); n > 0 {
+		for _, v := range l.Validation[n-1].Validators {
+			if v.connectedModels() && !v.Connected.Codex {
+				return v.Role
+			}
+		}
+	}
+	return ""
 }
 
 // providerFault is what stands against the block itself: a Vertex block with no

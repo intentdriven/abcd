@@ -2,12 +2,15 @@ package loop
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/codextest"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/runner"
 )
 
 // The connected review and codex in one build (itd-2612241131523235,
@@ -85,38 +88,82 @@ func (c *codexRun) stepNaming(again bool) StepResult {
 	return res
 }
 
+// filesSetup is one person's set-up of the connected review beside codex.
+type filesSetup struct {
+	routed    string
+	connected string
+	place     string
+	pair, rp  bool
+	instead   map[string]string
+}
+
+// setUp is a codex set-up under s, with change applied to it last.
+func (s filesSetup) setUp(t *testing.T, change func(c *codexRun)) *codexRun {
+	t.Helper()
+	c := codexSetUp(t, s.routed)
+	c.pair, c.instead = s.pair, s.instead
+	c.connects(s.connected, s.place)
+	if s.rp {
+		c.repoPrompt()
+	}
+	if change != nil {
+		change(c)
+		c.configure()
+	}
+	return c
+}
+
+// printedChanges are the changes a files refusal offers, each as the person
+// would make it: every one the remedy prints has to be among these.
+func printedChanges(t *testing.T, remedy string) map[string]func(c *codexRun) {
+	t.Helper()
+	said := strings.TrimSuffix(remedy, "; nothing was written")
+	said = said[:strings.LastIndex(said, ", in ")]
+	changes := map[string]func(c *codexRun){}
+	for _, one := range strings.Split(said, ", or ") {
+		switch {
+		case one == "take oracle.review rp out of your settings":
+			changes[one] = func(c *codexRun) { delete(c.oracle, "review"); delete(c.oracle, "rp") }
+		case one == "take oracle.connected_review out":
+			changes[one] = func(c *codexRun) { delete(c.oracle, "connected_review") }
+		case strings.HasPrefix(one, "give the "):
+			role, _, _ := strings.Cut(strings.TrimPrefix(one, "give the "), " ")
+			names := []string{"claude", "opencode"}
+			if strings.Contains(one, " or to the host") {
+				names = append(names, runner.Host)
+			}
+			for _, name := range names {
+				changes[one+" ["+name+"]"] = func(c *codexRun) { c.instead = map[string]string{role: name} }
+			}
+		default:
+			t.Fatalf("a change no test applies: %q", one)
+		}
+	}
+	return changes
+}
+
 // TestAStartThatLeavesNoReviewerWithTheFilesIsRefused: whichever of the
-// connected model, codex and RepoPrompt takes the places, and the remedy names
-// only a change that leads to a set-up that starts.
+// connected model, codex and RepoPrompt takes the places, and each change the
+// remedy prints leads to a set-up that starts.
 func TestAStartThatLeavesNoReviewerWithTheFilesIsRefused(t *testing.T) {
 	const out = "take oracle.connected_review out"
 	for name, tc := range map[string]struct {
-		routed         string
-		connected      string
-		place          string
-		pair, rp       bool
+		setup          filesSetup
 		changes, never []string
 	}{
-		"connected on code, codex on security": {routed: RoleSecurity, connected: "code",
-			changes: []string{"give the security-reviewer to the claude or opencode runner", out},
+		"connected on code, codex on security": {setup: filesSetup{routed: RoleSecurity, connected: "code"},
+			changes: []string{"give the security-reviewer to the claude or opencode runner or to the host", out},
 			never:   []string{"oracle.review", "give the ruthless-reviewer"}},
-		"connected on security, codex on code": {routed: RoleRuthless, connected: "security",
-			changes: []string{"give the ruthless-reviewer to the claude or opencode runner", out},
+		"connected on security, codex on code": {setup: filesSetup{routed: RoleRuthless, connected: "security"},
+			changes: []string{"give the ruthless-reviewer to the claude or opencode runner or to the host", out},
 			never:   []string{"oracle.review", "give the security-reviewer"}},
-		"the same with RepoPrompt, on security": {routed: RoleSecurity, connected: "code", rp: true,
-			changes: []string{"give the security-reviewer", out}, never: []string{"oracle.review"}},
-		"the same with RepoPrompt, on code": {routed: RoleRuthless, connected: "security", rp: true,
-			changes: []string{"give the ruthless-reviewer", out}, never: []string{"oracle.review"}},
-		"two reviewers a role with RepoPrompt": {routed: RoleSecurity, connected: "code", place: "first", pair: true, rp: true,
+		"the same with RepoPrompt, on security": {setup: filesSetup{routed: RoleSecurity, connected: "code", rp: true},
+			changes: []string{"give the security-reviewer", out}, never: []string{"oracle.review", "to the host"}},
+		"two reviewers a role with RepoPrompt": {setup: filesSetup{routed: RoleSecurity, connected: "code", place: "first", pair: true, rp: true},
 			changes: []string{"take oracle.review rp out", "give the security-reviewer", "give the ruthless-reviewer", out}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			c := codexSetUp(t, tc.routed)
-			c.pair = tc.pair
-			c.connects(tc.connected, tc.place)
-			if tc.rp {
-				c.repoPrompt()
-			}
+			c := tc.setup.setUp(t, nil)
 			_, err := c.begin()
 			r := mustRefusal(t, err)
 			if r.Stage != StageReview || !strings.Contains(r.Reason, "open files") || !strings.Contains(r.Reason, "codex") {
@@ -133,6 +180,11 @@ func TestAStartThatLeavesNoReviewerWithTheFilesIsRefused(t *testing.T) {
 				}
 			}
 			runTierAbsent(t, c.repo.Root())
+			for change, apply := range printedChanges(t, r.Remedy) {
+				if _, err := tc.setup.setUp(t, apply).begin(); err != nil {
+					t.Errorf("after %q the run did not start: %v", change, err)
+				}
+			}
 		})
 	}
 }
@@ -140,32 +192,215 @@ func TestAStartThatLeavesNoReviewerWithTheFilesIsRefused(t *testing.T) {
 // TestAStartThatKeepsAReviewerWithTheFilesGoesAhead: a valid set-up of each
 // kind.
 func TestAStartThatKeepsAReviewerWithTheFilesGoesAhead(t *testing.T) {
-	for name, tc := range map[string]struct {
-		routed    string
-		connected string
-		place     string
-		pair, rp  bool
-		onClaude  []string
-	}{
+	for name, setup := range map[string]filesSetup{
 		"codex on the connected role":          {routed: RoleRuthless, connected: "code"},
 		"the same for security":                {routed: RoleSecurity, connected: "security"},
 		"two reviewers, codex on the other":    {routed: RoleSecurity, connected: "code", place: "first", pair: true},
 		"two reviewers, on security and first": {routed: RoleRuthless, connected: "security", place: "second", pair: true},
-		"a role on a runner beside RepoPrompt": {routed: RoleRuthless, connected: "code", rp: true, onClaude: []string{RoleSecurity}},
+		"a role on a runner beside RepoPrompt": {routed: RoleRuthless, connected: "code", rp: true,
+			instead: map[string]string{RoleSecurity: "claude"}},
 		"two reviewers, a runner and RepoPrompt": {routed: RoleSecurity, connected: "code", place: "first", pair: true, rp: true,
-			onClaude: []string{RoleRuthless}},
+			instead: map[string]string{RoleRuthless: "claude"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			c := codexSetUp(t, tc.routed)
-			c.pair, c.onClaude = tc.pair, tc.onClaude
-			c.connects(tc.connected, tc.place)
-			if tc.rp {
-				c.repoPrompt()
-			}
-			if _, err := c.begin(); err != nil {
+			if _, err := setup.setUp(t, nil).begin(); err != nil {
 				t.Fatalf("the run did not start: %v", err)
 			}
 		})
+	}
+}
+
+// TestACodexRouteCountsWhereCodexCannotBeUsed: codex can become usable while a
+// run goes on, so its route counts as taking its place all the same.
+func TestACodexRouteCountsWhereCodexCannotBeUsed(t *testing.T) {
+	unusable := func(c *codexRun) { c.profile = "missing" }
+	alone := codexSetUp(t, RoleSecurity)
+	unusable(alone)
+	alone.configure()
+	start, err := alone.begin()
+	if err != nil || !strings.Contains(strings.Join(start.Diagnostics, "\n"), "codex cannot be used") {
+		t.Fatalf("premise: %v, %q", err, start.Diagnostics)
+	}
+	_, err = filesSetup{routed: RoleSecurity, connected: "code"}.setUp(t, unusable).begin()
+	if r := mustRefusal(t, err); !strings.Contains(r.Reason, "open files") {
+		t.Fatalf("%q", r.Reason)
+	}
+}
+
+// TestADrainIsRefusedWhereTheConnectedModelAndCodexTakeBothRoles: a drain's
+// move asks before it reserves anything.
+func TestADrainIsRefusedWhereTheConnectedModelAndCodexTakeBothRoles(t *testing.T) {
+	repo, bare := reservingDrainRepo(t, "commands/drain.md")
+	madeUpPrices(t, 1)
+	machineConfig(t, startSetup{top: securityOnCodex}.config())
+	t.Cleanup(oracle.AdmitConnectedForTest(oracle.KindVertex))
+	cfg := (&codexRun{connectedRun: &connectedRun{t: t, repo: repo, home: testHome(t)}}).config()
+	_, err := Drain(repo.Root(), Options{Runners: cfg}, DrainOptions{})
+	if rf := mustRefusal(t, err); rf.Stage != StageReview || !strings.Contains(rf.Reason, "open files") {
+		t.Fatalf("%+v", rf)
+	}
+	for _, id := range []string{secondIssue, eligibleIssue} {
+		if got := refOf(t, bare, id); got != "" {
+			t.Fatalf("the move reserved %s before it refused: %s", id, got)
+		}
+	}
+}
+
+// TestAReviewAlreadyMadeIsJudgedByWhoMadeIt: RepoPrompt's review opened no
+// files though it is off now, and the host's did though RepoPrompt is on now.
+func TestAReviewAlreadyMadeIsJudgedByWhoMadeIt(t *testing.T) {
+	rp := &runner.RouteRecord{Asked: oracle.ReviewRP, Ran: oracle.ReviewRP}
+	const on = `{"oracle":{"review":"rp","rp":{"url":"http://127.0.0.1:1/mcp"}}}`
+	for name, tc := range map[string]struct {
+		settings string
+		made     ValidatorRun
+		awaits   []Await
+		refused  bool
+	}{
+		"made by RepoPrompt, off since": {settings: `{}`,
+			made: ValidatorRun{Role: RoleRuthless, Return: "code", Verdict: "SHIP", Route: rp}, refused: true},
+		"answered by RepoPrompt, not yet recorded": {settings: `{}`,
+			made:    ValidatorRun{Role: RoleRuthless, Return: "code"},
+			awaits:  []Await{{Role: RoleRuthless, Receipt: "code", Answered: &RouteAnswer{Route: oracle.ReviewRP}}},
+			refused: true},
+		"made by the host, RepoPrompt on since": {settings: on,
+			made: ValidatorRun{Role: RoleRuthless, Return: "code", Verdict: "SHIP"}},
+		"made by a runner, RepoPrompt on since": {settings: on,
+			made: ValidatorRun{Role: RoleRuthless, Return: "code", Verdict: "SHIP",
+				Route: &runner.RouteRecord{Asked: "claude", Ran: "claude"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := briefRepo(t, agentsMarked)
+			testHome(t)
+			machineConfig(t, tc.settings)
+			lane := Lane{Awaits: tc.awaits, Validation: []ValidationRound{{Validators: []ValidatorRun{tc.made,
+				{Role: RoleSecurity, Return: "security", Connected: &ConnectedPlace{Status: ConnectedWaiting}}}}}}
+			f := filesFault(Options{}.roots(repo.Root()), nil, State{}, lane, RoleSecurity, "")
+			if (f != nil) != tc.refused {
+				t.Fatalf("fault = %+v, want refused %v", f, tc.refused)
+			}
+			if f != nil && strings.Contains(f.change, "rp out") {
+				t.Errorf("taking RepoPrompt out is offered for a review it made: %s", f.change)
+			}
+		})
+	}
+}
+
+// TestASettingTakenOutLeavesTheModelsPlaceCounted: the connected model's review
+// stands in the round though its setting is gone, so codex is not started to
+// take the only other.
+func TestASettingTakenOutLeavesTheModelsPlaceCounted(t *testing.T) {
+	c := codexSetUp(t)
+	c.connects("code", "")
+	c.atValidate()
+	c.stepNaming(false)
+	if v := c.place(RoleRuthless, 0); v.Verdict == "" || v.Connected == nil {
+		t.Fatalf("premise: %+v", v)
+	}
+	c.routed = []string{RoleSecurity}
+	delete(c.oracle, "connected_review")
+	c.configure()
+	c.o.Connected = nil
+	codextest.Answered(t, c.fake, c.says("APPROVE"))
+	for range 2 {
+		c.stepNaming(false)
+	}
+	if n := c.launches(); n != 0 {
+		t.Fatalf("codex was started %d times", n)
+	}
+	fbs := c.fallbacks()
+	if len(fbs) != 1 || !strings.Contains(fbs[0].Detail, "open files") || strings.Contains(fbs[0].Detail, "connected_review out") {
+		t.Fatalf("fallbacks = %+v\n%s", fbs, c.record())
+	}
+}
+
+// TestARouteTakenAwayAsCodexWaitsForItsProfileStartsNothing: the check under
+// the profile's slot reads the runner settings as they stand then.
+func TestARouteTakenAwayAsCodexWaitsForItsProfileStartsNothing(t *testing.T) {
+	setup := filesSetup{routed: RoleRuthless, connected: "code", place: "first", pair: true, rp: true,
+		instead: map[string]string{RoleSecurity: "claude"}}
+	c := setup.setUp(t, nil)
+	c.atValidate()
+	c.stepNaming(false)
+	codextest.Answered(t, c.fake, c.says("SHIP"))
+	underSlot(t, func() { c.instead = nil; c.configure() })
+	res := c.stepNaming(false)
+	if n := c.launches(); n != 0 {
+		t.Fatalf("codex was started %d times (%s)", n, res.Next)
+	}
+}
+
+// TestARouteTakenAwayAsTheRequestLeavesSendsNothing: the connected request's
+// last check reads the runner settings as they stand then.
+func TestARouteTakenAwayAsTheRequestLeavesSendsNothing(t *testing.T) {
+	c := newConnectedRun(t, `["top"]`, "code", "")
+	setup := startSetup{base: c.in.srv.URL, review: "rp", top: securityOnRunner}
+	machineConfig(t, setup.config())
+	cfg, err := runner.Load(c.route.Roots)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.route.Runners = cfg
+	asLeaving(t, func() { machineConfig(t, startSetup{base: c.in.srv.URL, review: "rp"}.config()) })
+	res := c.step()
+	c.wantNothingSent(res, ConnectedWaiting, "open files")
+}
+
+// TestTheRuleOnFilesHoldsInASecondRound: a fix round's places are judged on
+// their own, whatever the first round's reviewers could open.
+func TestTheRuleOnFilesHoldsInASecondRound(t *testing.T) {
+	c := codexSetUp(t)
+	c.connects("code", "")
+	c.atValidate()
+	c.in.verdict = "FIX FIRST"
+	c.in.body = func(head string) string {
+		return "- built.txt:1 [minor] the line says nothing.\n\n### Verdict\n\n**FIX FIRST** " + head + "\n"
+	}
+	c.stepNaming(false)
+	res := c.stepNaming(false)
+	if res.Awaiting == nil || res.Awaiting.Role != RoleSecurity {
+		t.Fatalf("want the host handed security: %+v (%s)", res.Awaiting, res.Next)
+	}
+	returnAt(t, c.repo, c.id, DefaultStages(), *res.Awaiting, reviewerReturn("APPROVE"))
+	for range 3 {
+		if res = c.stepNaming(false); res.Awaiting == nil {
+			t.Fatalf("nothing handed out: %s", res.Next)
+		}
+		if res.Awaiting.Role == RoleImplementer {
+			break
+		}
+		returnAt(t, c.repo, c.id, DefaultStages(), *res.Awaiting, "MET")
+	}
+	l := currentLane(t, c.repo, c.id)
+	sha := laneCommit(t, c.repo, l, "fixed.txt")
+	dir := filepath.Join(c.repo.Root(), filepath.FromSlash(RunRelDir), c.id, l.ID)
+	fixDir := filepath.Join(c.repo.Root(), filepath.Dir(filepath.FromSlash(l.awaiting().Receipt)))
+	rc := goodReceipt(t, c.id, l, dir, sha)
+	rc.Report = "fix-report.md"
+	if err := os.WriteFile(filepath.Join(dir, rc.Report), []byte("applied\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Receipt(c.repo.Root(), c.id, writeReceipt(t, fixDir, rc), DefaultStages(), Options{}); err != nil {
+		t.Fatal(err)
+	}
+	c.in.body, c.in.verdict = nil, "SHIP"
+	c.routed = []string{RoleSecurity}
+	c.configure()
+	codextest.Answered(t, c.fake, c.says("APPROVE"))
+	for range 4 {
+		c.stepNaming(false)
+	}
+	if n := c.launches(); n != 0 {
+		t.Fatalf("codex was started %d times", n)
+	}
+	if round := c.round(); round.Round != 2 {
+		t.Fatalf("round %d", round.Round)
+	}
+	if v := c.place(RoleRuthless, 0); v.Verdict != "SHIP" || len(c.in.requests()) != 2 {
+		t.Fatalf("round 2's connected review: %+v, requests %d", v.Connected, len(c.in.requests()))
+	}
+	if fbs := c.fallbacks(); len(fbs) != 1 || !strings.Contains(fbs[0].Detail, "open files") {
+		t.Fatalf("fallbacks = %+v\n%s", fbs, c.record())
 	}
 }
 

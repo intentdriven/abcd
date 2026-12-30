@@ -1062,7 +1062,9 @@ cannot be compared with a writer's, or matches the model the implementer's
 runner is set to, which is the one writer known before anything is written; no
 reviewer of either role could open files, the connected model, RepoPrompt and
 Codex each reading only what they are sent, counted over every reviewer of both
-roles, with only a change that removes the cause by itself named; the provider's block takes no key where it
+roles, a review already made judged by who made it and a route to Codex counted
+even where Codex cannot be used, with only a change that removes the cause by
+itself named; the provider's block takes no key where it
 is a `vertex` block or elsewhere, takes one under a kind abcd holds no spending
 limit for, or is elsewhere and not listed in
 `oracle.bundled_context_providers`, a `vertex` block counting as elsewhere; or
@@ -1089,8 +1091,8 @@ a move, and stops there; the start asks them again.
 
 Each of these is asked again before each request: the review waits on it and
 nothing is sent, and a model found to match a writer holds it. The rule on files
-is asked before each Codex start too while the setting is in use, and a start
-that would break it gives Codex's place to the host with its receipt. A step
+is asked before each Codex start too, while the setting is in use or a place of
+the round is the connected model's, and a start that would break it gives Codex's place to the host with its receipt. A step
 that names a lane to ask its held review again starts no Codex review. Just before the
 request is handed to the send, the setting, the provider's block, the list of
 providers, the person's `oracle.bundles` list and cap and the rule that keeps

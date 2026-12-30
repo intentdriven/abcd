@@ -9,6 +9,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/landreview"
 	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
@@ -197,7 +198,13 @@ func (p *placeCall) stillPrepared(st State, lane Lane, role string, was prepared
 	if !ok {
 		return prepared{}, errors.New("the provider block " + name + " is no longer configured")
 	}
-	for _, f := range []*setupFault{filesFault(p.cr.Roots, p.cr.Runners, st, lane, role, diffBase(lane)), providerFault(api, provider)} {
+	// The runner configuration is read again: a route taken away since the step
+	// read it may have left no reviewer that opens files.
+	runners, err := runner.Load(p.cr.Roots)
+	if err != nil {
+		return prepared{}, fmt.Errorf("the runner configuration could not be read again: %w", err)
+	}
+	for _, f := range []*setupFault{filesFault(p.cr.Roots, runners, st, lane, role, diffBase(lane)), providerFault(api, provider)} {
 		if f != nil {
 			return prepared{}, errors.New(f.sentence())
 		}
