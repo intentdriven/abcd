@@ -759,19 +759,21 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 		}
 		done = append(done, fmt.Sprintf("marked step %d landed at %s", ld.MarkStep, mark))
 	}
-	// The resolutions are readied once, before the first record moves: the
-	// worktree's place is judged first, since `capture resolve` asks whether HEAD
-	// reaches the fix, then every dry run is drawn, and one that cannot be had
-	// refuses the step with nothing moved (landshown.go).
+	// Before any dry run of this step is drawn: the worktree's place is judged,
+	// since `capture resolve` asks whether HEAD reaches the fix, and the links a
+	// call cut off after a resolve left behind are repointed.
+	if err := landingHeadOff(*lane); err != nil {
+		return Outcome{}, err
+	}
+	if err := repointLeft(*lane); err != nil {
+		return Outcome{}, err
+	}
+	// The resolutions are readied once, before the first record moves: every dry
+	// run is drawn, and one that cannot be had refuses the step with no record
+	// moved (landshown.go).
 	var resolving *shownResolves
 	ready := func() error {
-		if err := landingHeadOff(*lane); err != nil {
-			return err
-		}
-		var err error
-		if resolving, err = showResolves(*lane); err != nil {
-			return err
-		}
+		resolving = showResolves(*lane)
 		if issue, err := resolving.undrawn(*lane); err != nil {
 			return resolveRefusal(*lane, issue, err)
 		}

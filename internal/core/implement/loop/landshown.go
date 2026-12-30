@@ -75,18 +75,27 @@ type shownResolves struct {
 	made []*preview.Shown
 }
 
-// showResolves readies the lane's resolutions. It first repoints the links of
-// an issue a cut-off call left resolved, abcd's own repair, so that no dry run
-// is drawn ahead of it; it then draws the dry run of every resolution still to
-// be made.
-func showResolves(lane Lane) (*shownResolves, error) {
+// repointLeft repoints the links of an issue a cut-off call left resolved,
+// which may still name the record where it stood. It is abcd's own repair, so
+// it is made before any dry run is drawn.
+func repointLeft(lane Lane) error {
+	for _, r := range lane.Resolves {
+		if !resolvedIn(lane.Worktree, r.Issue) {
+			continue
+		}
+		if err := capture.RepointResolved(lane.Worktree, r.Issue); err != nil {
+			return relinkRefusal(lane, r.Issue, err.Error())
+		}
+	}
+	return nil
+}
+
+// showResolves draws the dry run of every resolution still to be made.
+func showResolves(lane Lane) *shownResolves {
 	wt := lane.Worktree
 	s := &shownResolves{reqs: map[string]capture.ResolveRequest{}, shown: map[string]*preview.Shown{}}
 	for _, r := range lane.Resolves {
 		if resolvedIn(wt, r.Issue) {
-			if err := capture.RepointResolved(wt, r.Issue); err != nil {
-				return nil, relinkRefusal(lane, r.Issue, err.Error())
-			}
 			continue
 		}
 		req := capture.ResolveRequest{RepoRoot: wt, ID: r.Issue, Resolution: r.Note, Impact: r.Impact,
@@ -98,7 +107,7 @@ func showResolves(lane Lane) (*shownResolves, error) {
 		})
 	}
 	afterLandingMoveShown("resolve", wt)
-	return s, nil
+	return s
 }
 
 // undrawn is the first resolution, in the lane's order, whose dry run could not
