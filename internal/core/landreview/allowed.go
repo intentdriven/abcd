@@ -104,32 +104,73 @@ func namesAsCount(n int) string {
 // regular are the tree modes of a file that holds its own text.
 var regular = []string{"100644", "100755"}
 
-// addedFiles reads the files of head that the list names and the change does
-// not touch, whole, in path order, while they come to at most room bytes. One
-// that cannot go is named with why: no file of a change is judged by it, so it
-// refuses nothing.
-func (a *Allowed) addedFiles(ctx context.Context, root, head, tok string, touched, fixtures []string, room int) (added, error) {
-	var out added
+// addable is what the list would add: the files of the head it names that the
+// change does not touch, in path order. unlistable says the head's listing of
+// files was too large to read, so which they are is not known.
+type addable struct {
+	files      []treeFile
+	unlistable bool
+}
+
+// treeFile is one file as the head's tree lists it: meta is its mode, type,
+// object name and size.
+type treeFile struct{ meta, path string }
+
+// unlistableNote stands among what is left out for a listing too large to read.
+const unlistableNote = "every file the list of parts would add: the commit's listing of files is too large to read"
+
+// addable lists what the list would add to a change that touches touched.
+func (a *Allowed) addable(ctx context.Context, root, head string, touched []string) (addable, error) {
+	var out addable
 	if a == nil || a.Added == nil {
 		return out, nil
 	}
 	listed, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", maxAddedListing, "ls-tree", "-r", "-l", "-z", "--full-tree", head)
 	switch {
 	case err != nil && strings.Contains(err.Error(), "exceeded the"):
-		out.left = []string{"every file the list of parts would add: the commit's listing of files is too large to read"}
+		out.unlistable = true
 		return out, nil
 	case err != nil:
 		return out, refuse(2, "the files the list of parts may add cannot be listed: %s; nothing was sent", termsafe.Sanitize(err.Error()))
 	}
-	more, unread, reads := 0, 0, 0
 	for _, entry := range strings.Split(string(listed), "\x00") {
 		meta, path, ok := strings.Cut(entry, "\t")
 		if !ok || !a.Added(path) {
 			continue
 		}
-		if _, isTouched := slices.BinarySearch(touched, path); isTouched {
-			continue
+		if _, isTouched := slices.BinarySearch(touched, path); !isTouched {
+			out.files = append(out.files, treeFile{meta: meta, path: path})
 		}
+	}
+	return out, nil
+}
+
+// noteRoom is the room to keep for saying what of list is left out, in a
+// request that already names left: that of a count of the files, or of the note
+// that they could not be listed, and none where the list adds no file.
+func (list addable) noteRoom(tok string, left []string) int {
+	note := namesAsCount(len(list.files))
+	switch {
+	case list.unlistable:
+		note = unlistableNote
+	case len(list.files) == 0:
+		return 0
+	}
+	return len(leftOutSection(tok, append(slices.Clone(left), note))) - len(leftOutSection(tok, left))
+}
+
+// addedFiles reads the files of list, whole and in order, while they come to at
+// most room bytes. One that cannot go is named with why: no file of a change is
+// judged by it, so it refuses nothing.
+func addedFiles(ctx context.Context, root, head, tok string, list addable, fixtures []string, room int) (added, error) {
+	var out added
+	if list.unlistable {
+		out.left = []string{unlistableNote}
+		return out, nil
+	}
+	more, unread, reads := 0, 0, 0
+	for _, file := range list.files {
+		path := file.path
 		shown := markName(path)
 		leave := func(why string) {
 			out.count++
@@ -140,7 +181,7 @@ func (a *Allowed) addedFiles(ctx context.Context, root, head, tok string, touche
 			more++
 		}
 		// mode, type, object name and size.
-		fields := strings.Fields(meta)
+		fields := strings.Fields(file.meta)
 		if len(fields) != 4 || !slices.Contains(regular, fields[0]) {
 			leave("not a file of its own")
 			continue

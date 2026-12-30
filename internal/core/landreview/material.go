@@ -557,9 +557,20 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	}
 	b.WriteString("=== " + tok + " TOUCHED FILES, TEXT AT THE HEAD ===\n")
 	head0 := b.String()
+	list, err := fr.allowed.addable(ctx, root, head, m.names)
+	if err != nil {
+		if ctx.Err() != nil {
+			return m, stopped(ctx.Err())
+		}
+		if err := fr.pass(err.(*Refusal)); err != nil {
+			return m, err
+		}
+	}
 	// The files are cut to fit room, which leaves spare besides; only what
-	// does not fit in most is refused.
-	most := limit - len(fr.instruct(head, tok)) - len(head0) - len(leftOutSection(tok, leftOut))
+	// does not fit in most is refused. The note of the listed files left out is
+	// part of the request, so its smallest form is kept back first.
+	note := list.noteRoom(tok, leftOut)
+	most := limit - len(fr.instruct(head, tok)) - len(head0) - len(leftOutSection(tok, leftOut)) - note
 	room := most - fr.spare
 
 	// The largest go first, a tie by path, so the same branch is cut the same
@@ -597,8 +608,13 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 		}
 	}
 	if total > most {
-		if err := fr.pass(inChange(refuse(2, "the review material is %d bytes, over the cap of %d, even with every touched file that can be cut sent as its changed parts; nothing was sent",
-			limit-most+total, limit))); err != nil {
+		r := refuse(2, "the review material is %d bytes, over the cap of %d, even with every touched file that can be cut sent as its changed parts; nothing was sent",
+			limit-most+total, limit)
+		if total <= most+note {
+			r = refuse(2, "the change leaves no room under the cap of %d bytes to say which files the list of parts names are left out; nothing was sent",
+				limit)
+		}
+		if err := fr.pass(inChange(r)); err != nil {
 			return m, err
 		}
 	}
@@ -624,10 +640,8 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 			m.parts = append(m.parts, *s.part)
 		}
 	}
-	// What the list adds takes only the room the change's own files left, less
-	// that of the count its names give way to.
-	countRoom := len(leftOutSection(tok, append(slices.Clone(leftOut), namesAsCount(1<<30)))) - len(leftOutSection(tok, leftOut))
-	more, err := fr.allowed.addedFiles(ctx, root, head, tok, m.names, fixtures, room-total-countRoom)
+	// What the list adds takes only the room the change's own files left.
+	more, err := addedFiles(ctx, root, head, tok, list, fixtures, room-total)
 	if err != nil {
 		if ctx.Err() != nil {
 			return m, stopped(ctx.Err())
@@ -647,7 +661,7 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	// do not fit, a count stands in their place, before anything is judged too
 	// large for them.
 	left := leftOutSection(tok, append(slices.Clone(leftOut), more.left...))
-	if more.count > 0 && total+more.bytes()+len(left)-len(leftOutSection(tok, leftOut)) > room {
+	if more.count > 0 && total+more.bytes()+len(left)-len(leftOutSection(tok, leftOut)) > room+note {
 		left = leftOutSection(tok, append(slices.Clone(leftOut), namesAsCount(more.count)))
 	} else {
 		m.addedNames = append(m.addedNames, more.paths...)

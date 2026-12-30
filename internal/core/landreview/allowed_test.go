@@ -128,6 +128,30 @@ func TestNamesOfAddedFilesGiveWayToACount(t *testing.T) {
 	}
 }
 
+// A change that fits only where nothing is said of the listed files left out is
+// held, and the reason says that. A path: entry that names only what the change
+// touches leaves nothing out, so it takes no room.
+func TestAChangeWithNoRoomToSayWhatIsLeftOutIsHeldAsSuch(t *testing.T) {
+	root, base, head := changeRepo(t, map[string]string{"docs/large.txt": strings.Repeat("standing text\n", 300)},
+		map[string]string{"c.txt": "three\n"})
+	g := givenOf(t, root, base, head)
+	g.Allowed = everything()
+	whole := screened(t, g).Bytes()
+
+	g.Limit = whole
+	g.Allowed.Added = func(path string) bool { return path == "c.txt" }
+	if sc := screened(t, g); sc.Bytes() != whole || len(sc.InPart()) != 0 {
+		t.Errorf("a list that adds nothing took room: %d bytes of %d", sc.Bytes(), whole)
+	}
+
+	g.Limit = whole + 10
+	g.Allowed.Added = allButB().Added
+	r := refusalOf(t, g)
+	if kindOf(r) != kindChange || !strings.Contains(r.Msg, "leaves no room") || strings.Contains(r.Msg, "masked") {
+		t.Fatalf("refusal (%s) = %s", kindOf(r), r.Msg)
+	}
+}
+
 // A list's files are read up to a number, and the rest are named by count.
 func TestOnlySoManyAddedFilesAreRead(t *testing.T) {
 	standing := map[string]string{}
