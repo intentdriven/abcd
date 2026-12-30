@@ -660,7 +660,7 @@ func (x *CodexCLI) probeSignedIn(ctx context.Context, profile, model string, too
 	var keychain verdict
 	// The keychain's file is named in full: the launch's HOME holds none.
 	chain := filepath.Join(home, "Library", "Keychains", "login.keychain-db")
-	item := credential.ProbeItem{Account: "abcd-probe", Service: f.id, Keychain: chain}
+	item := credential.ProbeItem{Service: f.id, Keychain: chain}
 	add := exec.CommandContext(ctx, tools.security, item.Add(f.keyWord)...) // #nosec G204 -- a fixed system program and the probe's own words
 	if add.Run() != nil {
 		keychain.unshown("the probe could not make its keychain item")
