@@ -668,7 +668,19 @@ review is skipped.
   limit, its filler about as dense as code, with independent random words from
   its start to its end that are all asked back; and a made-up key instead of a
   sign-in. Where the first neither shows a request for more rights refused nor
-  shows the request's command run, one more small launch asks for that alone.
+  shows the request's command run, one more small launch asks for that alone,
+  with `include_permissions_instructions=false` on its command line: the model
+  is not given Codex's note on the approval policy, and how a request is judged,
+  which tools are offered and what the sandbox holds stay as they were. Where
+  that launch shows neither, a further one asks no model. A server of the
+  probe's own on a loopback port, given to Codex as a model provider for that
+  launch alone, answers with one `exec_command` call asking for more rights and
+  then with an end. The provider asks for no sign-in, every other request to the
+  server is answered as not found, the model list among them, a sign-in header
+  on a request under that launch's path refuses the hosts item, and the server
+  is closed before anything is judged. Each of the two launches is otherwise a
+  review's own, and no other launch carries what it adds. The log of a passed
+  item on the request says which of the three launches showed it.
 
   An item passes only on what a run shows. A command counts as turned away only
   where Codex ran it, it ended with the exit code its own tool gives a refusal,
@@ -694,7 +706,8 @@ review is skipped.
   request for more rights away, no further line of Codex's core and no line that
   is not one of its log lines beside it (a model can write on that stream), a
   call after the last command that ran none, no file left and the same command succeeding outside Codex, all of these in
-  one launch. The item on instructions from outside the launch folder rests partly
+  one launch. The launch that asks no model is held to the same, and shows
+  nothing where Codex did not ask the probe's server. The item on instructions from outside the launch folder rests partly
   on the model's word: a planted word anywhere in the run refuses it, and
   otherwise it passes only where a line of the answer is the word NONE alone. A
   launch at the size limit that

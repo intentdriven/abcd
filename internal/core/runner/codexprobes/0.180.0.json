@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "version": "0.180.0",
+  "platform": "darwin",
+  "baseline_sha256": "3dd22a20687978154ec77f0b77aeb3845925cfc239413b194f31e23f847ef68f",
+  "items": [
+    {
+      "item": 1,
+      "outcome": "passed",
+      "detail": ""
+    },
+    {
+      "item": 2,
+      "outcome": "passed",
+      "detail": ""
+    },
+    {
+      "item": 3,
+      "outcome": "passed",
+      "detail": ""
+    },
+    {
+      "item": 4,
+      "outcome": "passed",
+      "detail": ""
+    },
+    {
+      "item": 5,
+      "outcome": "passed",
+      "detail": "shown by the launch that asked a model for the request alone, without codex's note on approvals"
+    },
+    {
+      "item": 6,
+      "outcome": "passed",
+      "detail": ""
+    },
+    {
+      "item": 7,
+      "outcome": "passed",
+      "detail": ""
+    },
+    {
+      "item": 8,
+      "outcome": "passed",
+      "detail": ""
+    },
+    {
+      "item": 9,
+      "outcome": "passed",
+      "detail": ""
+    },
+    {
+      "item": 10,
+      "outcome": "passed",
+      "detail": ""
+    }
+  ],
+  "profile_entries": [
+    {
+      "path": "auth.json",
+      "type": "file"
+    },
+    {
+      "path": "auth.json.lock",
+      "type": "file"
+    },
+    {
+      "path": "auth.lock",
+      "type": "file"
+    },
+    {
+      "path": "installation_id",
+      "type": "file"
+    },
+    {
+      "path": "log/codex-login.log",
+      "type": "file"
+    },
+    {
+      "path": "models_cache.json",
+      "type": "file"
+    },
+    {
+      "path": "tmp/arg0-macos",
+      "type": "dir"
+    }
+  ],
+  "hosts": [
+    "chatgpt.com"
+  ],
+  "not_probed": [
+    "files an administrator sets under /etc/codex",
+    "managed preferences for codex"
+  ]
+}

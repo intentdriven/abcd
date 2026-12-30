@@ -147,6 +147,21 @@ var codexSetVariables = []string{
 	"CODEX_APPLY_PATCH_PRESERVE_LINE_ENDINGS",
 }
 
+// codexNoPolicyNote leaves codex's note on approvals and permissions out of
+// what the model reads, for the probe's one launch that asks a model for a
+// request for more rights alone; no review carries it. The setting is read
+// where the model's context is built and nowhere that judges a call
+// (core/src/session/world_state.rs:329): off, the block that under the policy
+// never says not to set sandbox_permissions
+// (prompts/templates/permissions/approval_policy/never.md) gives way to one
+// that says nothing on a first turn
+// (core/src/context/world_state/compact_permissions.rs). exec_command keeps
+// sandbox_permissions whatever the policy
+// (core/src/tools/handlers/shell_spec.rs:237, create_approval_parameters), and
+// the request is turned away on the approval policy alone
+// (core/src/tools/handlers/unified_exec/preparation.rs:303).
+var codexNoPolicyNote = []string{"-c", "include_permissions_instructions=false"}
+
 // codexExpectedEntries are the entries a launch and the sign-in are expected to
 // leave in a profile, each of its type; anything else is reviewed by a person
 // before a log can pass. None is read but the model cache, for the names it
