@@ -2658,7 +2658,7 @@ outside the dedup ledger.`,
 			startSessionName(cmd, in, cwd)
 			// Which checkout this session works in, for the record verbs' count
 			// of sessions sharing a main checkout (hook_occupancy.go).
-			noteOccupancy(cmd, in, cwd)
+			host, hosted := noteOccupancy(cmd, in, cwd)
 			// A waiting mode an agent's question set, whose asking session is
 			// this one or has ended, is set back to managed before the row
 			// renders; it runs after noteOccupancy, so a clear's earlier
@@ -2682,6 +2682,19 @@ outside the dedup ledger.`,
 			// leave this repository out: the drain reports it entry by entry,
 			// and a summary line repeating it would say the same backlog twice.
 			var currentSHA string
+			det, detErr := ahoy.Detect(cwd)
+			// Capture runs in a repository with a root commit, and where git
+			// did not say it is taken to. Elsewhere this start leaves no
+			// marker and says nothing about ended sessions.
+			captures := detErr == nil && (det.RootSHA != "" || det.RepoIdentity.RootErr() != nil)
+			// The sessions whose end hook never ran are staged as that hook
+			// would have, before the placement below files them
+			// (iss-2608210934566224).
+			recovered, unrecovered := recoverUnsavedSessions(cmd, in, cwd, host, hosted, hookStart, captures)
+			if recovered != "" {
+				fmt.Fprintln(out, recovered)
+			}
+			notices = append(notices, unrecovered...)
 			// Drain first: SessionEnd only stages the raw transcript, because
 			// redaction at exit loses the race with the host's shutdown
 			// cancellation (iss-2608230817034768). This is where the previous
@@ -2696,7 +2709,6 @@ outside the dedup ledger.`,
 			// first, so this repository's drain below stores its own
 			// (iss-2610241519088123).
 			notices = append(notices, placePendingNotices()...)
-			det, detErr := ahoy.Detect(cwd)
 			if rerr := det.RepoIdentity.RootErr(); detErr == nil && rerr != nil {
 				// git did not answer for this repository: nothing is
 				// drained or noted this start, and it is said, rather than

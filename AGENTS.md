@@ -201,7 +201,7 @@ build, vet and the `make fmt-check`, record-lint, issue-drift, docs-lint and
 site-render gates. A pull request runs no unit or race test, whatever it
 touches. A queue entry (the tree that lands), the nightly run and a run by hand
 run them too, in `ubuntu-suite` and `ubuntu-loop-race`, the loop package's race
-tests, timed by `.github/race-times.txt`. The macOS suite runs nightly, on demand and on each release cut
+tests, timed by `.github/race-times.txt`. The macOS suite runs nightly, by hand and, if needed, for a cut
 (`release.yml`'s tag and publish jobs need `macos-gate`), in five `macos-suite`
 shards. `check` and `check-macos` report both required contexts from ubuntu,
 failing unless every job they read did what its event calls for. The shards
