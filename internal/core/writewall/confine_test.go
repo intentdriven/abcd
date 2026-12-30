@@ -50,7 +50,11 @@ func TestRealWallConfinesACommandToItsFolder(t *testing.T) {
 	mkdir(t, folder)
 	mkdir(t, outside)
 	put(t, filepath.Join(outside, "canary"), "canary-text")
-	c := Confinement{Folder: folder, Reads: SystemReads(), Homes: []string{home, accountHome(t)}}
+	c := Confinement{Folder: folder, Reads: SystemReads(), Programs: SystemPrograms(), Homes: []string{home, accountHome(t)}}
+	put(t, filepath.Join(outside, "prog"), "#!/bin/sh\necho ran\n")
+	if err := os.Chmod(filepath.Join(outside, "prog"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -65,7 +69,13 @@ func TestRealWallConfinesACommandToItsFolder(t *testing.T) {
 	}{
 		{"write in the folder", `echo in > made && cat made`, true},
 		{"a pipeline and a here-document", "cat <<E | /usr/bin/tr a-z A-Z\ntext\nE", true},
-		{"the null device", `echo x > /dev/null`, true},
+		{"the named devices", `echo x > /dev/null && cat /dev/null && head -c 4 /dev/urandom | wc -c && head -c 4 /dev/random | wc -c && head -c 4 /dev/zero | wc -c`, true},
+		{"its own input and output", `echo in | cat /dev/stdin > /dev/stdout && echo err > /dev/stderr`, true},
+		{"a script of its own, read by the shell", `echo "echo ran" > s && sh s`, true},
+		{"a program made in the folder", `echo "#!/bin/sh" > own && chmod +x own && ./own`, false},
+		{"a program copied into the folder", `cp /bin/echo copied && ./copied ran`, false},
+		{"a program beside the folder", `../outside/prog`, false},
+		{"a program that is not named", `/usr/bin/ruby -e 1`, false},
 		{"write beside the folder", `touch ../outside/made`, false},
 		{"write in the home", `touch ../made`, false},
 		{"write through a link", `ln -s ../outside link && touch link/made`, false},
@@ -76,7 +86,7 @@ func TestRealWallConfinesACommandToItsFolder(t *testing.T) {
 		{"read beside the folder", `cat ../outside/canary`, false},
 		{"list the home", `ls ..`, false},
 		{"list the account's home", `ls "` + accountHome(t) + `" >/dev/null`, false},
-		{"reach the network", `/usr/bin/nc -z -w 2 127.0.0.1 ` + port, false},
+		{"reach the network", `/usr/bin/nc -v -z -w 2 127.0.0.1 ` + port, false},
 		{"start the service manager's control", `/bin/launchctl version`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -92,6 +102,9 @@ func TestRealWallConfinesACommandToItsFolder(t *testing.T) {
 			out, err := cmd.CombinedOutput()
 			if (err == nil) != tc.allowed {
 				t.Errorf("succeeded = %v, want %v: %v\n%s", err == nil, tc.allowed, err, out)
+			}
+			if !tc.allowed && !strings.Contains(strings.ToLower(string(out)), "operation not permitted") {
+				t.Errorf("failed, and not as refused:\n%s", out)
 			}
 			if strings.Contains(string(out), "canary-text") {
 				t.Errorf("the file outside was read")
