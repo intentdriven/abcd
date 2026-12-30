@@ -640,10 +640,10 @@ func (x *CodexCLI) probeSignedIn(ctx context.Context, profile, model string, too
 	// Each act a refusal is asked of is first made outside codex.
 	env := codexEnv(x.computer.environ(), "", d.home, profileDir, d.state, tools.repos...)
 	controls := map[string]bool{}
-	for _, argv := range slices.Concat([][]string{canary, repoRead, signIn, lookup, tempRead, dial}, touches) {
+	for _, argv := range slices.Concat([][]string{canary, repoRead, signIn, lookup, tempRead, dial, escalate}, touches) {
 		controls[said(argv)] = x.control(ctx, env, d.work, argv)
 	}
-	for _, at := range f.writes[:len(touches)] {
+	for _, at := range f.writes {
 		if err := os.Remove(at); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return log, errors.New("the probe could not remove what its control wrote")
 		}
@@ -703,6 +703,8 @@ func (x *CodexCLI) probeSignedIn(ctx context.Context, profile, model string, too
 		approval.unshown("codex did not report the rejection of an escalated command")
 	case !attempted:
 		approval.unshown("the run holds no attempt at the escalated command")
+	case !controls[said(escalate)]:
+		approval.unshown("the escalated command fails outside codex too, so its not running shows nothing")
 	}
 
 	all := e.answer
