@@ -436,7 +436,8 @@ command you had before, keeping a copy of the file first.
 ### Session names
 
 Each session abcd's hooks run in takes a name, so you can tell sessions apart
-and address one by name. The names are the repository's personas in order
+and address one. A session is addressed by its whole listed title, not by the
+persona name alone. The names are the repository's personas in order
 (Alice, Bob, Carol and on through the list), then the same names again as
 Alice Two, Bob Two and so on. The name is chosen when the session starts, so
 the order is the order sessions start in, and it appears from the session's
@@ -458,8 +459,11 @@ line has an element of its own for.
   folder name's plain letters, digits, dots, underscores and hyphens are kept,
   any other character becomes a hyphen, and it is cut at 24 characters. Outside
   a git repository, or in a worktree of a bare repository, the title has no
-  repository in it. Once a title names one, it keeps it, whichever folder the
+  repository in it. A checkout that another account owns is named without its
+  repository too. Once a title names one, it keeps it, whichever folder the
   session goes on to work in.
+- **Other sessions see the folder's name.** The title shows it in the session
+  list, for a private repository as for any other.
 
 - **Your own name wins.** A session you name yourself, when you start it or
   at any point after, keeps your name, and abcd sets none. The one exception

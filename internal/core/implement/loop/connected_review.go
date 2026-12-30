@@ -895,8 +895,12 @@ func (p *placeCall) unfiled() string {
 	if p.askedOf == "" {
 		return p.booked()
 	}
-	return joinNext(fmt.Sprintf("%s: this step asked %s for the connected review and filed no result of it, its place being gone or taken",
-		p.at.lane, p.askedOf), p.askedCost)
+	said := "%s: this step asked %s for the connected review and filed no result of it, its place being gone or taken"
+	if p.unsent {
+		// Charged, though nothing reached the model.
+		said = "%s: this step's call to %s for the connected review reached no model and left no result, its place being gone or taken"
+	}
+	return joinNext(fmt.Sprintf(said, p.at.lane, p.askedOf), p.askedCost)
 }
 
 // booked is what became of a sum the step set aside and could not write back,

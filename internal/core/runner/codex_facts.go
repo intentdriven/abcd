@@ -100,9 +100,12 @@ var codexLogLine = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z +(?
 // quote what a model put into a call (core/src/tools/handlers/mod.rs,
 // parse_arguments), so a model can write a line that reads as codex's own. The
 // record it does so in starts with a line of codex's core, which runs the tools
-// (codex_core, where the errors that quote a call were found at this tag), and
-// what follows the written line starts as no log line does. So either refuses:
-// any line of the core but the refusal itself, and any line that is no log line.
+// (codex_core, where the errors that quote a call were found at this tag), with
+// fixed words ahead of what was quoted, so that first line is not the refusal.
+// What follows it can be shaped as any line, a log line of another module's
+// among them, so the protection rests on that first line. Refused are any line
+// of the core but the refusal itself, and, besides, any line that is no log
+// line.
 func strayLine(version, stderr string) string {
 	refusal := refusalLine(version)
 	for _, line := range strings.Split(stderr, "\n") {

@@ -203,7 +203,7 @@ extra key rejects the whole payload**. Use exactly these keys and no others:
 ```json
 {
   "schema_version": 2,
-  "prompt_version": "0.4.0",
+  "prompt_version": "0.5.4",
   "next_tag": "v0.4.1",
   "entries": [
     {

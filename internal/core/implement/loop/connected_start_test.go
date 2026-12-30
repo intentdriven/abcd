@@ -309,6 +309,25 @@ func TestAStartUnderADamagedPriceRecordNamesTheRecord(t *testing.T) {
 	}
 }
 
+// The folder that holds the record cannot be opened, so the reason names no
+// record: the remedy names the folder too.
+func TestAStartUnderASpendFolderThatCannotBeOpenedNamesTheFolder(t *testing.T) {
+	repo := briefRepo(t, agentsMarked)
+	machineConfig(t, startSetup{}.config())
+	dir := abcdhome.Path(testHome(t), "spend")
+	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := startUnder(t, repo, startSetup{}, Options{})
+	rf, ok := AsRefusal(err)
+	if !ok || !strings.Contains(rf.Remedy, abcdhome.Display("spend")) || strings.Contains(rf.Remedy, "update abcd") {
+		t.Fatalf("err = %v, want a refusal that names the folder", err)
+	}
+}
+
 // A key two homes name is not read, and the remedy is not to store it again.
 func TestAStartUnderAKeyInTwoHomesSaysToRemoveOne(t *testing.T) {
 	repo := briefRepo(t, agentsMarked)

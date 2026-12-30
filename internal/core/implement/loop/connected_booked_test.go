@@ -2,7 +2,10 @@ package loop
 
 import (
 	"context"
+	"io"
+	"log"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -119,6 +122,35 @@ func TestACallWhosePlaceIsGoneIsNamedWithItsCost(t *testing.T) {
 			wantSays(t, "next", out.Next, lane+": this step asked "+c.o.Connected.Provider+" ("+c.o.Connected.Model+")",
 				"filed no result of it", tc.cost)
 		})
+	}
+}
+
+// TestAChargedTryThatReachedNothingIsNotSaidToHaveAsked: a failed handshake is
+// charged though nothing reached the model, and with the place gone meanwhile
+// the step's answer does not say the model was asked.
+func TestAChargedTryThatReachedNothingIsNotSaidToHaveAsked(t *testing.T) {
+	c := newConnectedRun(t, `["top"]`, "code", "")
+	srv := httptest.NewUnstartedServer(http.NotFoundHandler())
+	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	connectedMoneyConfig(t, `["top"]`, srv.URL, connectedKeyMember, connectedSpending)
+	res, err := advance(c.repo.Root(), c.id, DefaultStages(), c.o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lane := currentLane(t, c.repo, c.id).ID
+	old := connectedAfterCall
+	t.Cleanup(func() { connectedAfterCall = old })
+	connectedAfterCall = func() { c.discardLane(lane) }
+	out, err := connectedPass(context.Background(), c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSays(t, "next", out.Next, lane+": this step's call to "+c.o.Connected.Provider+" ("+c.o.Connected.Model+")",
+		"reached no model and left no result", "set aside is charged")
+	if strings.Contains(out.Next, "this step asked") {
+		t.Errorf("a call that reached nothing is said to have asked: %s", out.Next)
 	}
 }
 

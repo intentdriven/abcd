@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/layered"
@@ -334,7 +335,8 @@ func moneyFault(roots layered.Roots, now func() time.Time, block, model string) 
 			spannedModel(model), none), change}
 	}
 	if err := ledger.Superseded(model); err != nil {
-		change := "put right the price record it names"
+		// The record cannot be read, or the folder holding it cannot be opened.
+		change := "put right what the reason is about: the folder " + abcdhome.Display("spend") + ", or the price record it holds"
 		var newer *spendlimit.Unpriced
 		if errors.As(err, &newer) {
 			change = "update abcd in every checkout on this computer that sends a review"
