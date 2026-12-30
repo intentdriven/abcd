@@ -54,8 +54,8 @@ and the profile against that log's closed list.
 contacted and what no run could probe. A launch needs every item `passed`, the
 fingerprint of today's baseline and a list of hosts that are all allowed. `scripts/probe-codex.sh` writes it: it renders the profile where it
 has none, names the sign-in command where nobody has signed in, and otherwise
-makes three launches, and one more where the first holds no refused request
-for more rights. An item passes only on what a run shows: the events of the
+makes three launches, and one more where the first does not show a request for
+more rights refused and shows no breach of that item. An item passes only on what a run shows: the events of the
 commands Codex ran, what Codex writes on its error stream, the files on disk,
 the listener's count and the connection table. A refused command is asked for
 the sandbox's own error, or for the fixed text that version of Codex puts in
