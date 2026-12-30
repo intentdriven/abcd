@@ -237,6 +237,22 @@
         "Name the model in every agent call. Builder: Sonnet 5.6, high effort. Every review (code, security, plan or other): Opus 5.6, high effort, one reviewer per category (a plan's design and records lenses are two). Never `small`. The person's own class map decides what a run really uses. A reviewer is never a model that wrote any of the change; with no other model, hold the change and tell the person. Decision: dcn-2612251011320627."
       ]
     },
+    "RELEASE": {
+      "recall": [
+        "release",
+        "launch",
+        "publish",
+        "cut",
+        "signoff"
+      ],
+      "aliases": [
+        "sign-off",
+        "sign off"
+      ],
+      "rules": [
+        "**Who approves a release of this repository.** While the technical facilitator is on auto, do not ask the person for a yes: cut and publish, and tell them once the release is out. Take the sign-off step of `commands/launch.md` yourself only when `scripts/abcd.sh launch receipts` exits 0 on the head to be merged, and pass every other gate too. The permission is for the release alone: money, keys, provider choices, visibility, dependencies, destructive acts and decision reviews stay the person's. With auto off (read from origin's default branch, fetched now; a failed read is not auto) the release waits for the person. Only the person takes this permission back or widens it, and it reaches no other repository. Decision: dcn-2612300159189836."
+      ]
+    },
     "GITHUBSETTINGS": {
       "recall": [
         "ruleset"

@@ -152,6 +152,15 @@ default branch holds it: where they refuse a landing, their reading stands, so
 queue the step. With the mode not on auto, you
 push and open, and the person arms it.
 
+Auto does not grant a release. The sign-off on a cut
+([`/abcd:launch`](launch.md), step 2a of the release day) stays the person's,
+unless the repository's own record holds their standing permission to release
+while the technical facilitator is on auto. Under that permission the agent
+takes the sign-off itself, once the receipts name the commit to be merged, and
+tells the person when the release is out; with auto off the cut waits for them.
+abcd writes no such permission and reads none: it is the person's decision,
+kept in that repository alone, and their word takes it back.
+
 Auto also grants an agent the judgement calls the person once kept
 (dcn-2612111730178396): the embargo triage verdict, recorded with `abcd
 embargo triage ... --by technical-facilitator` (refused, exit 3, off auto) and
@@ -199,8 +208,9 @@ from outside the project stays unopened by an agent in either mode, so where
 one of those steps would mean opening such a report, the act waits for you:
 publishing it, and publishing or closing anything else while it is still open.
 Restoring a record to the public ledger, editing a published advisory, asking
-for a CVE, a close on any other verdict, any other outward post and a
-repository's visibility stay yours, and off auto so does every approval.
+for a CVE, a close on any other verdict, any other outward post (a release your
+standing permission covers aside) and a repository's visibility stay yours, and
+off auto so does every approval.
 
 ## The away mode — `autonomous`, `queue`, `back`
 

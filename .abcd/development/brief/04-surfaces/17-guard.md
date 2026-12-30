@@ -855,7 +855,9 @@ closing one whose verdict is `not-a-vulnerability`, each only with every step
 `commands/embargo.md` gives for it, under Publish or Close there, and neither
 where a step would mean opening a report from outside the project; it grants
 no other publication or outward message
-(dcn-2612251306097571). **Nothing detects the act mechanically:** the agent
+(dcn-2612251306097571). Its publishing line leaves out a release that a
+standing permission of the person's covers (`04-launch.md`, "The sign-off"):
+the route grants none. **Nothing detects the act mechanically:** the agent
 classifies its own question from the reason's list, and the guard's registry
 entries enforce only what they name, a force push and a skipped hook among
 them. An away record or lock the store refuses reads as not away: the question

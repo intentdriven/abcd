@@ -234,6 +234,18 @@ func TestAwayRouteUnderAutoGrantsTheAdvisoryActs(t *testing.T) {
 	}
 }
 
+// TestAwayRouteUnderAutoKeepsAReleaseBehindTheRepositorysOwnPermission: the
+// route ships to every repository, so auto by itself grants no release. It
+// names the person's standing permission as what lifts one off the list, and
+// off auto the publishing line stays as it was.
+func TestAwayRouteUnderAutoKeepsAReleaseBehindTheRepositorysOwnPermission(t *testing.T) {
+	const except = "a release a standing permission of theirs covers"
+	routeWants(t, QuestionRoute(true), "publishing anything", except)
+	if off := QuestionRoute(false); strings.Contains(off, except) {
+		t.Errorf("off auto the route excepts a release:\n%s", off)
+	}
+}
+
 // TestAwayRouteUnderAutoLeavesGitHubSettingsToTheRepository
 // (iss-2612111802085221, dcn-2612251508296335): the route ships to every
 // repository, so it grants no GitHub setting of its own. Under auto a ruleset
