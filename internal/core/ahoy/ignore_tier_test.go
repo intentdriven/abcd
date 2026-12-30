@@ -2,13 +2,16 @@ package ahoy
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/testtiming"
@@ -209,6 +212,40 @@ func TestTheLineStandsWhereGitObeysIt(t *testing.T) {
 			}
 		})
 	}
+}
+
+// wantHintedCommandNames runs the git command hint quotes and wants line, the
+// file and number of the deciding line, in what it prints.
+func wantHintedCommandNames(t *testing.T, repo *gittest.Repo, hint, line string) {
+	t.Helper()
+	found := regexp.MustCompile("`(git check-ignore[^`]*)`").FindStringSubmatch(hint)
+	if found == nil {
+		t.Fatalf("the hint quotes no git command: %q", hint)
+	}
+	cmd := exec.Command("sh", "-c", found[1])
+	cmd.Dir, cmd.Env = repo.Root(), repo.Env()
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), line) {
+		t.Errorf("%q does not name %s: %v, %q", found[1], line, err, out)
+	}
+	if strings.ContainsFunc(string(out), func(r rune) bool { return r != '\n' && r != '\t' && unicode.IsControl(r) }) {
+		t.Errorf("%q prints %q", found[1], out)
+	}
+}
+
+// TestTheHintedCommandNamesTheLine: where a line brings abcd's local folder
+// back, the command the gap quotes answers with that line.
+func TestTheHintedCommandNamesTheLine(t *testing.T) {
+	setupHermetic(t)
+	repo := gittest.NewRepo(t)
+	repo.Write(".gitignore", ".abcd/.work.local/\n")
+	repo.Write(localFile, "x\n")
+	repo.Write(".abcd/.gitignore", "![.\x1b]work.local/\n")
+	gaps := detectLocalTierShown(repo.Root())
+	if len(gaps) != 1 {
+		t.Fatalf("detection reports %+v", gaps)
+	}
+	wantHintedCommandNames(t, repo, gaps[0].FixHint, ".abcd/.gitignore:1:!")
 }
 
 // TestASilentGitIsSaid: where git does not answer within the time limit,

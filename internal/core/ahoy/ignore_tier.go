@@ -130,7 +130,7 @@ func detectLocalTierShown(cwd string) []Gap {
 		ID: LocalTierShownGapID, Category: ConfigChange, Scope: "repo",
 		Title: "git does not keep abcd's local folder " + localTier + "/ out",
 		FixHint: "Run abcd ahoy install, which puts the line " + localTier + "/ in .gitignore; where git still lists the folder, " +
-			"git check-ignore -v --no-index " + localTier + " names the line that decides.",
+			"`git check-ignore -v --no-index " + localTier + " | cat -v` names the line that decides.",
 		Required: true, Resolvable: true,
 	}
 	listed, ok := untrackedFiles(ctx, cwd, "--exclude-standard", "--", localTier)

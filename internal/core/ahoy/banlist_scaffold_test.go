@@ -308,7 +308,7 @@ func TestScaffoldedGuardHookHoldsItsContract(t *testing.T) {
 func TestStubIsNotWrittenWhereGitWouldTrackIt(t *testing.T) {
 	setupHermetic(t)
 	fixture := gittest.NewRepo(t)
-	fixture.Write(".abcd/.gitignore", "!.work.local/\n")
+	fixture.Write(".abcd/.gitignore", "![.\x1b]work.local/\n")
 	repo := fixture.Root()
 
 	opts := installOpts()
@@ -338,11 +338,18 @@ func TestStubIsNotWrittenWhereGitWouldTrackIt(t *testing.T) {
 	if gap.Resolvable {
 		t.Errorf("the gap claims apply can close it, but apply refuses while git would track the store")
 	}
-	// Setup has run and git still would not ignore the store, so the hint sends
-	// the reader to the line that decides.
-	if !strings.Contains(gap.FixHint, "does not ignore") || !strings.Contains(gap.FixHint, "git check-ignore -v --no-index") {
-		t.Errorf("the fix hint does not name the ignore requirement: %q", gap.FixHint)
+	// The hint sends the reader to setup first, says where a line added by hand
+	// goes, and what to do about a tracked file.
+	for _, want := range []string{
+		"does not ignore",
+		"run abcd ahoy install, which puts the line `.abcd/.work.local/` in .gitignore, or add that line yourself after the file's last line.",
+		"taken out of the index (`git rm --cached`)",
+	} {
+		if !strings.Contains(gap.FixHint, want) {
+			t.Errorf("the fix hint lacks %q: %q", want, gap.FixHint)
+		}
 	}
+	wantHintedCommandNames(t, fixture, gap.FixHint, ".abcd/.gitignore:1:!")
 }
 
 // TestAStubUnderADeclinedSettingIsIgnored: a run that may not change settings
