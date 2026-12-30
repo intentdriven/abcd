@@ -172,10 +172,13 @@ func fileAuditOwed(ctx context.Context, o intent.AuditOwed) (intent.AuditFiling,
 	if err != nil {
 		return intent.AuditFiling{}, err
 	}
-	for _, id := range extras {
-		if err := done.close(id, func() (TransitionResult, error) { return declineDuplicateCarrier(o, id, filing.IssueID) }); err != nil {
-			return intent.AuditFiling{Undo: done.undo()}, err
-		}
+	if err := done.closeShown(extras, ledgerMove{
+		plan: func(id string) (TransitionResult, dryrun.Plan, error) {
+			return PlanWontfix(declineRequest(o, id, filing.IssueID))
+		},
+		act: func(id string) (TransitionResult, error) { return Wontfix(declineRequest(o, id, filing.IssueID)) },
+	}); err != nil {
+		return intent.AuditFiling{Undo: done.undo()}, err
 	}
 	filing.Undo = done.undo()
 	return filing, nil
@@ -231,10 +234,11 @@ func clearAuditOwed(c intent.AuditCleared) (func() error, error) {
 		return nil, err
 	}
 	done := &auditUndo{repoRoot: c.RepoRoot, flagged: c.IssueID}
-	for _, id := range carriers {
-		if err := done.close(id, func() (TransitionResult, error) { return Resolve(clearRequest(c, id)) }); err != nil {
-			return done.undo(), err
-		}
+	if err := done.closeShown(carriers, ledgerMove{
+		plan: func(id string) (TransitionResult, dryrun.Plan, error) { return PlanResolve(clearRequest(c, id)) },
+		act:  func(id string) (TransitionResult, error) { return Resolve(clearRequest(c, id)) },
+	}); err != nil {
+		return done.undo(), err
 	}
 	return done.undo(), nil
 }
@@ -343,16 +347,16 @@ func olderIssID(a, b string) bool {
 	return a < b
 }
 
-// declineDuplicateCarrier closes an extra carrier of o's owed check as a
-// duplicate of keep.
-func declineDuplicateCarrier(o intent.AuditOwed, id, keep string) (TransitionResult, error) {
-	return Wontfix(WontfixRequest{
+// declineRequest closes an extra carrier of o's owed check as a duplicate of
+// keep.
+func declineRequest(o intent.AuditOwed, id, keep string) WontfixRequest {
+	return WontfixRequest{
 		RepoRoot: o.RepoRoot,
 		ID:       id,
 		Reason: fmt.Sprintf("A duplicate of %s, which carries the same owed check of the fidelity audit of %s (receipt %s): "+
 			"one issue carries an owed audit check, and the flag names %s.", keep, o.IntentID, o.ReceiptID, keep),
 		Duplicates: []string{keep},
-	})
+	}
 }
 
 // carriesOwedAudit reports whether iss is the record carrying the owed check of

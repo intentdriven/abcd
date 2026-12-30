@@ -1332,7 +1332,11 @@ names what it replaces, declines the old one as its duplicate and names the new
 one in the flag, since a failed re-run is new evidence for this cut. Where the
 tag or its ledger cannot be read, or an open carrier is deferred past a release
 tag this clone does not hold (`git fetch --tags` brings it), the ingest is
-refused and nothing moves.
+refused and nothing moves. The ingest also draws its own dry run of each issue
+it resolves or declines, and draws it again immediately before the move: where a
+record or a linking file changed in between, it is refused (exit 2,
+`dry-run/required`), naming the paths, and the issue ledger is put back. Ingest
+the verdict again.
 Where several open issues carry one receipt's check, the most severe that may be
 linked is kept, the oldest among equals, and the others are declined as its
 duplicates (`owed_issue`, `owed_issue_linked`, `audit_owed` in the JSON;
