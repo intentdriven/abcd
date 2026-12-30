@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -11,6 +12,75 @@ import (
 )
 
 // A sum a step could not give back (spc-2612281014127771 steps 4 and 5).
+
+// closeLedger makes the spending ledger's directory unwritable until the test
+// ends.
+func (c *connectedRun) closeLedger() {
+	c.t.Helper()
+	spend := filepath.Join(abcdhome.Path(c.home), "spend")
+	c.t.Cleanup(func() { _ = os.Chmod(spend, 0o700) })
+	if err := os.Chmod(spend, 0o500); err != nil {
+		c.t.Error(err)
+	}
+}
+
+// discardLane takes lane out of the run's validate stage, as another process's
+// discard does, so no connected place of it is found.
+func (c *connectedRun) discardLane(lane string) {
+	c.t.Helper()
+	if err := saveRun(c.repo.Root(), c.id, c.o, func(_ *os.Root, st *State) (bool, error) {
+		for i := range st.Lanes {
+			if st.Lanes[i].ID == lane {
+				st.Lanes[i].Stage = StageDiscarded
+			}
+		}
+		return true, nil
+	}); err != nil {
+		c.t.Error(err)
+	}
+}
+
+// TestASumThatStaysBookedIsSaidWhenThePlaceIsGone: a step that could not write
+// its sum back says so though its place went meanwhile and it ends with no
+// result for it.
+func TestASumThatStaysBookedIsSaidWhenThePlaceIsGone(t *testing.T) {
+	for name, tc := range map[string]struct {
+		at      *func()
+		stopped bool
+		says    string
+	}{
+		"stopped before the request left": {&connectedAfterLeaving, true, "since it could not be given back"},
+		"after the call":                  {&connectedAfterCall, false, "since it could not be settled"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newConnectedRun(t, `["top"]`, "code", "")
+			res, err := advance(c.repo.Root(), c.id, DefaultStages(), c.o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lane := currentLane(t, c.repo, c.id).ID
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			old := *tc.at
+			t.Cleanup(func() { *tc.at = old })
+			*tc.at = func() {
+				c.closeLedger()
+				c.discardLane(lane)
+				if tc.stopped {
+					cancel()
+				}
+			}
+			out, err := connectedPass(ctx, c.repo.Root(), c.id, res, DefaultStages(), c.o, c.route)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantSays(t, "next", out.Next, "set aside is charged once this step has ended", tc.says)
+			if n := strings.Count(out.Next, "set aside is charged"); n != 1 {
+				t.Errorf("the sum is said %d times: %s", n, out.Next)
+			}
+		})
+	}
+}
 
 // TestASumThatStaysBookedIsSaidOnABusyLock: a step that ends on the busy run
 // lock and could not give its sum back says that as well.

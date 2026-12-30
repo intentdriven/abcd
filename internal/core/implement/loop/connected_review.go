@@ -318,6 +318,9 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 		}
 		res.Next = joinNext(append([]string{res.Next}, p.warned...)...)
 		if got == nil {
+			// The place is gone, and no result is left to say what stays
+			// booked.
+			res.Next = joinNext(res.Next, p.booked())
 			continue
 		}
 		res.Next = joinNext(res.Next, p.aside)
@@ -717,9 +720,8 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		c.Reply, c.ReplySHA256, c.Kept = "", "", ""
 	}, note)
 	if err != nil || !marked {
-		if said := sum.release(); said != "" {
-			p.warned = append(p.warned, p.reason(said))
-		}
+		// What could not be given back is said by the step (booked).
+		sum.release()
 		return nil, err
 	}
 	// back is where a request that did not leave puts the place: held again
@@ -849,13 +851,22 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	return got, answerKept(err, rel)
 }
 
-// sayBooked adds to err, which ends the step with no answer of its own, what
-// became of a sum it set aside and could not write back.
-func (p *placeCall) sayBooked(err error) error {
+// booked is what became of a sum the step set aside and could not write back,
+// "" where there is none.
+func (p *placeCall) booked() string {
 	if p.sum == nil || p.sum.stays == "" {
+		return ""
+	}
+	return p.reason(p.sum.stays)
+}
+
+// sayBooked adds to err, which ends the step with no answer of its own, what
+// became of such a sum.
+func (p *placeCall) sayBooked(err error) error {
+	said := p.booked()
+	if said == "" {
 		return err
 	}
-	said := p.reason(p.sum.stays)
 	if rf, ok := AsRefusal(err); ok {
 		rf.Wrote = joinNext(rf.Wrote, said)
 		return err
