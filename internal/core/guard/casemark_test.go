@@ -620,6 +620,7 @@ func TestEveryTokenizerCallerSaysWhatItDoesWithTheMark(t *testing.T) {
 		"shellInspect":           asMade,
 		"sourcedTextCanCd":       asMade,
 		"BranchActs":             noneRead,
+		"HoldsDelete":            noneRead,
 		"dotenvText":             noneRead,
 		"recordActsOf":           noneRead,
 		"sourcedChangesDir":      noneRead,
