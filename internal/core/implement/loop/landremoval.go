@@ -4,8 +4,8 @@ package loop
 // (iss-2611281623098395). A person's destructive verb runs for real only after
 // a dry run of the same call over the same state; a drive runs unattended, so
 // nobody can run one for it. So the step that removes a lane's worktree (the
-// landing's retirement of a merged lane, the build's closing of one, and the
-// held discard) draws the removal's dry-run row itself before anything of the
+// landing's retirement of a merged lane, the build's closing of one, the held
+// discard and a hand-back's discard) draws the removal's dry-run row itself before anything of the
 // lane is removed: the worktree git lists at the lane's path, its branch and
 // HEAD, and every path in it no commit holds — a change, an untracked file, an
 // ignored file or directory, the lane's own local tier among them — each with

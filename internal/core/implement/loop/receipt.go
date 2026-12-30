@@ -15,6 +15,7 @@ package loop
 // owed; this decode is the same discipline inline.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -603,9 +604,13 @@ type handBackSaved struct {
 // outside the loop's prefix or checked out elsewhere, a worktree git lists on
 // another branch, since the loop discards only what it made, and a worktree
 // with anything uncommitted, which may be a person's own
-// (dcn-2612231532416359); then a save that fails. Files git ignores go with the worktree, as with any discard. Already
-// discarded, it returns "" and names the bundle an earlier hand-in saved. What
-// the hand-in is to report goes to c.saved.
+// (dcn-2612231532416359); then a save that fails. Files git ignores go with
+// the worktree, so the removal stands on the drive's own dry run of it
+// (landremoval.go): drawn before the commits are saved and again just before
+// git is asked, a worktree that differs is kept with its branch, and what the
+// dry run listed is named where one is removed. Already discarded, it returns
+// "" and names the bundle an earlier hand-in saved. What the hand-in is to
+// report goes to c.saved.
 func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string, error) {
 	if !strings.HasPrefix(lane.Branch, BranchPrefix) {
 		return "", refuse("receipt", "", lane.ID, "the lane's branch is not one the loop made, so its work is not the loop's to discard",
@@ -657,20 +662,38 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 				"commit what is worth keeping on "+lane.Branch+", where the hand-back saves it, remove the rest, then "+again+"; this hand-in removed nothing")
 		}
 	}
+	ctx := context.Background()
+	shown := map[string]removalRow{}
+	if !gone {
+		for _, path := range worktrees {
+			shown[path] = showRemoval(ctx, c.RepoRoot, path)
+			afterRemovalShown(ctx, path)
+		}
+	}
 	clearLeftBundle(root, c.RepoRoot, c.State.RunID, lane)
 	bundle, n, tip, err := saveBundle(root, c.RepoRoot, c.State.RunID, lane)
 	if err != nil {
 		return "", refuse("receipt", "", lane.ID, "the lane's commits could not be saved before its branch is deleted: "+gitSaid(err),
 			"settle what git reports, then "+again+"; this hand-in removed nothing")
 	}
-	kept := ""
+	kept, went := "", ""
 	for _, path := range worktrees {
 		if gone && !laneWorktreeGone(c.RepoRoot, c.State.RunID, lane) {
 			unsaveBundle(c, root, lane, bundle, tip)
 			return "", refuse("receipt", "", lane.ID, "the lane's worktree was not there when the run's configuration was to be checked and stands there now, so it was not read and is not removed",
 				"hand the receipt in again: "+again+"; this hand-in removed nothing")
 		}
+		was, drawn := shown[path]
+		if drawn {
+			if changed := showRemoval(ctx, c.RepoRoot, path).changedSince(was); changed != "" {
+				kept = keptRemoval(changed)
+				continue
+			}
+		}
 		err := removeLaneTree(c.RepoRoot, path)
+		if err == nil && len(was.Taken) > 0 {
+			went = laneRetired{Shown: was}.note()
+		}
 		var clean *cleanRefusal
 		if errors.As(err, &clean) {
 			kept = clean.Error()
@@ -719,6 +742,9 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 		} else if on, err := gitutil.IsAncestorAsStored(c.RepoRoot, head, tip); err == nil && !on {
 			saved.said = joinNext(saved.said, "the reviewers passed "+shortSHA(head)+", which is not on the branch discarded at "+shortSHA(tip)+", so this discard saved no copy of it")
 		}
+	}
+	if went != "" {
+		saved.said = joinNext(saved.said, went)
 	}
 	if c.saved != nil {
 		*c.saved = saved
