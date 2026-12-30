@@ -82,6 +82,46 @@ func TestGuardCodexProfileLines(t *testing.T) {
 		{"cd ~/.abcd.noindex; CD /tmp; cat codex/profiles/reviewer/auth.json", refused},
 		{"cd ~/.abcd.noindex; command cd nosuch || cat codex/profiles/reviewer/auth.json", refused},
 		{"cd ~/.abcd.noindex; sudo cd /tmp; cat codex/profiles/reviewer/auth.json", refused},
+		// A plain cd or pushd may fail too, and the line goes on.
+		{"cd ~/.abcd.noindex; cd /nonexistent; cat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex; cd /nonexistent || cat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex\ncd /nonexistent\ncat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex; cd /tmp & cat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex; cd /tmp | cat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex; cd /tmp && true; cat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex; test -d x && cd /tmp; cat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex; cd || cat codex/profiles/reviewer/auth.json", refused},
+		// It may stand in a shell or an arm of its own.
+		{"cd ~/.abcd.noindex; (cd /tmp); cat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex; (cd /tmp && ls); cat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex; x=$(cd /tmp); cat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex; case $x in a) cd /tmp;; esac; cat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex; if false; then :; else cd /tmp; fi; cat codex/profiles/reviewer/auth.json", refused},
+		// Where the shell stood before stays possible after popd or `cd -`,
+		// and two changes in a row each may not happen.
+		{"cd ~/.abcd.noindex; pushd /tmp; popd; cat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex; cd /tmp; cd -; cat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex; cd nosuch; cd codex; cat profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex/worktrees; cd /nonexistent; cat ../codex/profiles/reviewer/auth.json", refused},
+		{"cd \"$B/worktrees\"; cat ../codex/profiles/reviewer/auth.json", refused},
+		// A loop, a function and a trap run a command after one written below.
+		{"for d in a b; do cat codex/profiles/reviewer/auth.json; cd ~/.abcd.noindex; done", refused},
+		{"while read x; do cat codex/profiles/reviewer/auth.json; cd ~/.abcd.noindex; done <list", refused},
+		{"f() { cat codex/profiles/reviewer/auth.json; }; cd ~/.abcd.noindex; f", refused},
+		{"cd ~/.abcd.noindex; f() { cd /tmp; }; cat codex/profiles/reviewer/auth.json", refused},
+		// Ordinary lines that change folder.
+		{"cd repo && make > build.log", runs},
+		{"cd build || exit 1; cmake .. > c.log", runs},
+		{"cd \"$REPO\" && make > build.log", runs},
+		{"cd build || exit 1; cmake .. > \"c-$N.log\"", runs},
+		{"cd a; cd b; cd c; cd d; cd e; cd f; cd g; cd h; ls \"$f\"", runs},
+		{"cd ~/.abcd.noindex/worktrees/$sha/a; cd internal; cd core; cd guard; cd ../../..; ls", runs},
+		{"cd ~/.abcd.noindex/worktrees/a && ls; cd ~/.abcd.noindex/worktrees/b && ls; cd ~/.abcd.noindex/worktrees/c && ls; " +
+			"cd ~/.abcd.noindex/worktrees/d && ls; cd ~/.abcd.noindex/worktrees/e && ls; cd ~/.abcd.noindex/worktrees/f && ls; " +
+			"cd ~/.abcd.noindex/worktrees/g && ls; cd ~/.abcd.noindex/worktrees/h && ls; cd ~/.abcd.noindex/worktrees/i && ls; " +
+			"cd ~/.abcd.noindex/worktrees/j && ls; cd ~/.abcd.noindex/worktrees/k && ls; cd ~/.abcd.noindex/worktrees/l && ls; " +
+			"cd ~/.abcd.noindex/worktrees/m && ls; cd ~/.abcd.noindex/worktrees/n && ls; cd ~/.abcd.noindex/worktrees/o && ls; " +
+			"cd ~/.abcd.noindex/worktrees/p && ls; cd ~/.abcd.noindex/worktrees/q && ls \"$x\"", runs},
 		// A redirection's target is read as an operand is.
 		{"echo x > ~/.abcd.noindex/codex/$P/reviewer/config.toml", refused},
 		{"echo x > \"$(dirname \"$x\")/.abcd.noindex/codex/profiles/reviewer/config.toml\"", refused},
@@ -213,6 +253,32 @@ func TestGuardCodexProfileTargetBracesStayLinear(t *testing.T) {
 		return strings.Repeat("echo x >$a{1..400}; ", n)
 	}
 	assertWorkGrowth(t, build, 1<<4, "a target's braces are not expanded")
+}
+
+// TestGuardCodexProfileFolderWalkStaysLinear: however a line changes folder,
+// the cost of following where it may stand grows with its length: cds into
+// deeper folders, cds that may each have failed, loops, groups, long names.
+func TestGuardCodexProfileFolderWalkStaysLinear(t *testing.T) {
+	repeat := func(unit string) func(int) string {
+		return func(n int) string { return strings.Repeat(unit, n) }
+	}
+	for name, build := range map[string]func(int) string{
+		"deeper folders":    repeat("case $x in a) cd d;; esac; "),
+		"deeper plain cds":  repeat("cd d; ls $f; "),
+		"into abcd's home":  repeat("cd .abcd.noindex; ls $f; "),
+		"cds that may fail": repeat("cd /a/$x || true; cd /b/.abcd.noindex; "),
+		"loops":             repeat("for i in 1 2; do cd d; done; ls $f; "),
+		"groups":            repeat("(cd ~/.abcd.noindex/worktrees && ls $f); "),
+		"one long operand": func(n int) string {
+			return "cd .abcd.noindex/$x" + strings.Repeat("a", 8*n) + "; " + strings.Repeat("ls b; ", n)
+		},
+		"many operands":         func(n int) string { return "cd " + strings.Repeat("$x ", n) + "; ls $f" },
+		"many cds, one command": repeat("cd d && "),
+	} {
+		t.Run(name, func(t *testing.T) {
+			assertWorkGrowth(t, build, 1<<7, "the folders followed are bounded")
+		})
+	}
 }
 
 // TestCodexProfileStorePathNamesTheProfilesAlone holds the file tools' half.

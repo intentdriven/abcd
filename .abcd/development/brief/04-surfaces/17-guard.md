@@ -508,8 +508,11 @@ limit by what it holds. A shell line that names a Codex profile under
 is refused as `codex-profile-reach`, and so is a host file tool's write into
 one: a profile holds the person's sign-in and the settings abcd starts Codex
 with ([`02-adapters.md`](../05-internals/02-adapters.md#reviewer-routes--the-command-line-runner-and-repoprompt-over-mcp)).
-Each word is read cleaned, a relative one also from each folder an earlier `cd`
-of the line may lead to, and a glob that can spell a profile's folder counts.
+Each word is read cleaned, a relative one also from each folder the line may
+stand in, and a glob that can spell a profile's folder counts. Those folders are
+the one the line starts in and each one a `cd` may lead to: a later change drops
+none of them, since a change can fail, stand in a shell or an arm of its own, or
+be undone.
 Where the line does not fix part of a path, it counts only where the line spells
 enough of the rest to point at a profile. A
 line that only mentions the path runs: a commit message, a search's pattern, a
@@ -520,7 +523,7 @@ patterns, or that lists files or file types, leaves no other word a pattern, and
 the file of patterns is judged as opened. With an option that is not on the
 list, every word of the search is judged. The rule catches a mistake and is no
 full barrier. A line that may run its commands in more folders than the guard
-follows is refused, whether by the changes of directory it spells or by commands
+follows, or in deeper ones, is refused, whether by the changes of directory it spells or by commands
 whose program it does not name.
 Starting a model comparison is refused through the binary as
 `abcd-experiment-start`, whatever follows the verb but its report

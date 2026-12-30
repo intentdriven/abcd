@@ -33,7 +33,7 @@ const (
 	codexProfileReason    = "This reaches a Codex profile in abcd's home folder, which holds the person's ChatGPT sign-in and the settings abcd starts Codex with."
 	codexProfileSuccessor = "Leave the profile alone: signing in, and anything else in it, is the person's to do in their own terminal. Say what you need from it and why."
 
-	codexFoldersReason    = "This line may run its commands in more folders than the guard follows, so it cannot tell whether a later word reaches a Codex profile in abcd's home folder. A cd that may not happen adds folders, and so may a command whose program the line does not name."
+	codexFoldersReason    = "This line may run its commands in more folders than the guard follows, or in deeper ones, so it cannot tell whether a later word reaches a Codex profile in abcd's home folder. A cd that may not happen adds folders, and so may a command whose program the line does not name."
 	codexFoldersSuccessor = "Split the line into shorter ones. Where you can, name each program, and change folder by a `cd` that stands as its command's first word."
 )
 
@@ -59,7 +59,11 @@ func CodexProfileStoreRefusal() string { return codexProfileReason + " " + codex
 // codexProfileSignal refuses a line with a word that names a codex profile, or
 // the folder of them: an operand, a redirection or an assignment, in the line
 // or in a string it has a shell run. Each word is read cleaned, and a relative
-// one also from each folder an earlier cd of the line may lead to. What only
+// one also from each folder the line may stand in: the one it starts in and
+// each a cd may lead to, none of them dropped by a later cd. A line with a
+// loop, a function or a trap is read twice, the second time from every folder
+// the first reached, since a command of it may run after one written below.
+// What only
 // mentions the path is not refused: a word holding a blank is prose, never a
 // path on its own; a search's pattern is no operand it opens; and a
 // redirection is the tokenizer's, so none is read out of quoted text or a
@@ -74,7 +78,11 @@ func (r Registry) codexProfileSignal(command string, v verdicts) (payloadSignal,
 	}
 	// The folders a command may run in; "" is the one the line starts in.
 	folders := []string{""}
-	for _, s := range v.segs {
+	segs := v.segs
+	if runsOutOfOrder(segs) {
+		segs = slices.Concat(segs, segs)
+	}
+	for _, s := range segs {
 		words := openedWords(s.tokens)
 		for _, rd := range s.redirects {
 			// A here-document's delimiter and a here-string are no files.
@@ -92,7 +100,10 @@ func (r Registry) codexProfileSignal(command string, v verdicts) (payloadSignal,
 		}
 		for _, w := range words {
 			w = fsutil.FoldPath(w, true)
-			if slices.ContainsFunc(folders, func(cwd string) bool { return reachesCodexProfile(w, cwd) }) {
+			if slices.ContainsFunc(folders, func(cwd string) bool {
+				tally(len(cwd))
+				return reachesCodexProfile(w, cwd)
+			}) {
 				return signal, true
 			}
 		}
@@ -158,47 +169,88 @@ func withoutBraceGroups(raw string) string {
 	return string(b)
 }
 
-// maxCodexFolders bounds the folders followed, which each directory change the
-// line does not fix could otherwise double.
-const maxCodexFolders = 16
+// maxCodexFolders bounds the folders followed, which each directory change can
+// otherwise double. A folder is followed to the lab walk's depth
+// (maxWalkDepth) and to maxCodexFolderBytes, so reading a line costs at most a
+// fixed multiple of its length.
+const (
+	maxCodexFolders     = 16
+	maxCodexFolderBytes = 1024
+)
+
+// runsOutOfOrder reports whether a command of the line may run after one
+// written below it: in a loop, a function or a trap.
+func runsOutOfOrder(segs []segment) bool {
+	return slices.ContainsFunc(segs, func(s segment) bool {
+		switch loopWord(s.tokens) {
+		case "for", "foreach", "select", "while", "until", "repeat", "trap":
+			return true
+		}
+		return len(s.definesFunction) > 0 || s.anonymousFunction
+	})
+}
 
 // foldersAfter is the folders a command after s may run in, and false where
-// there are more than are followed. Where the line does not fix whether or
-// where s changes directory, the folders before it are kept. A new one that a
-// cd or pushd the line spells leads to is added whole where any part of it can
-// be abcd's home, since a later `../` can climb from it. Any other new one is
-// added only where a later word could reach a profile from it
-// (leadsToProfile), so that commands of unknown name do not each add folders.
+// there are more, or deeper or longer ones, than are followed. None is
+// dropped: a change of folder can fail, stand in a shell or an arm of its own,
+// or be undone, so where the shell stood before it stays possible. A new
+// folder a spelled cd or pushd leads to is followed whole where any part of it
+// can be abcd's home, since a later `../` can climb from it, and after a plain
+// one also where a part is unknown. Any other is followed only where a later
+// word could reach a profile from it (leadsToProfile). A folder with no part
+// that can be the home adds nothing: a path read from it reaches a profile only
+// where the words spell the home themselves, and they are read without it.
 func foldersAfter(folders []string, s segment) ([]string, bool) {
-	to, unnamed, sure := changesTo(s)
+	to, unnamed, plain := changesTo(s)
+	to, unnamed = slices.Compact(to), slices.Compact(unnamed)
 	spelled := len(to)
 	if to = append(to, unnamed...); len(to) == 0 {
 		return folders, true
 	}
-	var next []string
-	if !sure {
-		next = slices.Clone(folders)
-	}
+	next := slices.Clone(folders)
 	for _, from := range folders {
 		for i, t := range to {
 			n := joinedFolder(from, fsutil.FoldPath(t, true))
-			whole := sure || i < spelled && slices.ContainsFunc(strings.Split(n, "/"), canBeHomeComponent)
+			tally(len(n))
+			parts := strings.Split(n, "/")
+			whole := i < spelled && slices.ContainsFunc(parts, canBeHomeComponent) ||
+				plain && slices.ContainsFunc(parts, isUnknown)
 			if !whole {
 				var leads bool
 				if n, leads = leadsToProfile(n); !leads {
 					continue
 				}
 			}
+			if plain {
+				n = followedFolder(n)
+			}
 			if slices.Contains(next, n) {
 				continue
 			}
-			if len(next) == maxCodexFolders {
+			if len(next) == maxCodexFolders || len(n) > maxCodexFolderBytes || walkDepth(n) > maxWalkDepth {
 				return nil, false
 			}
 			next = append(next, n)
 		}
 	}
 	return next, true
+}
+
+// followedFolder is folder with each name that can be neither abcd's home
+// folder, codex nor profiles, and that the line fixes, written as one plain
+// byte. Every later path is judged alike from the two, so changes into folders
+// that differ only in such names are followed once.
+func followedFolder(folder string) string {
+	parts := strings.Split(folder, "/")
+	for i, p := range parts {
+		switch {
+		case p == "" || p == ".." || p == "~" || isUnknown(p) || canBeHomeComponent(p):
+		case componentCanBe(p, codexHomeDir) || componentCanBe(p, codexProfilesDir):
+		default:
+			parts[i] = "_"
+		}
+	}
+	return strings.Join(parts, "/")
 }
 
 // leadsToProfile reports whether a later word could reach a profile from the
@@ -310,12 +362,10 @@ func componentCanBe(c, name string) bool {
 
 // changesTo is the folders a cd or pushd of s may name: to after a program
 // whose name the line spells, wholly or in part, and unnamed after one whose
-// name is wholly unknown, which may be a cd. sure says the line fixes that s
-// changes to the one folder returned. It does only where cd or pushd is the
-// segment's own first word: behind a reserved word, a wrapper or a negation, in
-// another letter case or as a name the line does not fix, the change may not
-// happen. An operand that may print nothing is read with the one after it.
-func changesTo(s segment) (to, unnamed []string, sure bool) {
+// name is wholly unknown, which may be a cd. plain says s is cd or pushd as
+// written, its own first word, naming one folder; even then it may fail. An
+// operand that may print nothing is read with the one after it.
+func changesTo(s segment) (to, unnamed []string, plain bool) {
 	operands := func(args []string) (read []string) {
 		for _, w := range args {
 			if strings.HasPrefix(w, "-") {
