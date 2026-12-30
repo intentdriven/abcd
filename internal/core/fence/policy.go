@@ -28,6 +28,15 @@ type Policy struct {
 	Read []string
 	// ReadDeny are the paths it may not read, there or not.
 	ReadDeny []string
+	// RunsTests says the launch may listen on this computer's ports and connect
+	// to them, but to none that something listens on or has bound when the
+	// fence goes up, and it may listen on none of ListenDeny. Without it the
+	// launch opens no port of its own.
+	RunsTests  bool
+	ListenDeny []int
+	// OwnProcessesOnly says the launch may look into its own processes and no
+	// other: not at their arguments, their environment or their open files.
+	OwnProcessesOnly bool
 	// Hosts are the hosts it may reach: a name or an address with an optional
 	// port, or "*." before a name for every host below it.
 	Hosts []string
@@ -86,10 +95,15 @@ func deriveOn(m machine, l Launch) (Policy, error) {
 	if d.err != nil {
 		return Policy{}, d.err
 	}
-	return Policy{
+	p := Policy{
 		Write: list(d.write), WriteDeny: list(d.writeDeny), Read: list(d.read), ReadDeny: list(d.readDeny),
+		RunsTests: l.RunsTests, OwnProcessesOnly: true,
 		Hosts: list(d.host), LeftOut: list(d.leftOut), Folder: l.Folder, Temp: l.Temp,
-	}, nil
+	}
+	if l.RunsTests {
+		p.ListenDeny = slices.Clone(shippedPorts)
+	}
+	return p, nil
 }
 
 // list is in in one order, each entry once.
@@ -153,6 +167,7 @@ func (d *deriver) fits() {
 		{"a home directory", l.Home != "", every, nil},
 		{"a folder for abcd's own files", l.Folder != "", every, nil},
 		{"a temporary folder", l.Temp != "", every, nil},
+		{"tests to run", l.RunsTests, nil, []Kind{Lane}},
 		{"a working directory", l.Dir != "", agents, nil},
 		{"a checkout", l.Checkout != "", inRepo, agents},
 		{"a main checkout", l.MainCheckout != "", inRepo, agents},
