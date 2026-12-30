@@ -185,7 +185,7 @@ Verify a provider and configure it, or guide setup: Writes ~/.abcd.noindex/ and 
       --api string                  the provider's API kind: openai | vertex; omitted, openai, an OpenAI-compatible service at --base-url; vertex is Gemini on Vertex AI with a Vertex API key, its address derived from --project and --location
       --base-url string             the provider's base URL: https, or http to a server on this machine; for --api vertex, a gateway's address of a Vertex shape, in place of --project and --location
       --clear-limits[=true|false]   take out the limits kept under <provider>, a name no provider has any more; starts no setup, and takes no other flag; the person's own choice, so refused off a terminal
-      --daily-limit string          the most the provider may spend in a UTC day, in US dollars (a figure such as 0.50, or default to clear it: there is none unless you set one); kept now, not yet enforced by any route; kept only in ~/.abcd.noindex/config.json, never in a repository; on a provider already configured, changes only its limits, with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal
+      --daily-limit string          the most the provider may spend in a UTC day, in US dollars (a figure such as 0.50, or default to clear it: there is none unless you set one); kept now; on a vertex provider with a key it holds a build's connected review, and no other call yet; kept only in ~/.abcd.noindex/config.json, never in a repository; on a provider already configured, changes only its limits, with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal
       --env string                  for --home external: the environment variable that holds the value
       --field string                for --home external: the dotted field of --file that holds the value (auth.token)
       --file string                 for --home external: a tool's JSON configuration file under the home directory, written from ~/
@@ -195,13 +195,13 @@ Verify a provider and configure it, or guide setup: Writes ~/.abcd.noindex/ and 
       --limits-to string            give the limits kept under <provider>, a name no provider has any more, to the provider named here, which must have none of its own; starts no setup, and takes no other flag; the person's own choice, so refused off a terminal
       --location string             with --api vertex: the Vertex location the address is derived from, global (the default) or a region such as europe-west4
       --model stringArray           a model the provider may serve, repeated for each (the first allowlist; the verification call asks for the first); omitted at a terminal, the service's models are listed with the key and you pick one; required with --api vertex, which lists no models
-      --monthly-limit string        the most the provider may spend in a UTC month, in US dollars (a figure such as 8.00, or default to clear it: there is none unless you set one); kept now, not yet enforced by any route; kept only in ~/.abcd.noindex/config.json, never in a repository; on a provider already configured, changes only its limits, with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal
+      --monthly-limit string        the most the provider may spend in a UTC month, in US dollars (a figure such as 8.00, or default to clear it: there is none unless you set one); kept now; on a vertex provider with a key it holds a build's connected review, and no other call yet; kept only in ~/.abcd.noindex/config.json, never in a repository; on a provider already configured, changes only its limits, with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal
       --project string              with --api vertex: the Google Cloud project id (6 to 30 lower case letters, digits and -, a letter first and no - last) the address is derived from
       --resume string               with --guide: the last turn's resume object, or - to read it from stdin
       --run-limit string            the most one run may spend on the provider, in US dollars (a figure such as 1.00, or default to clear it: there is none unless you set one); read now, and no call is held by it yet; kept only in ~/.abcd.noindex/config.json, never in a repository; on a provider already configured, changes only its limits, with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal
       --stream-usage[=true|false]   whether calls ask the server for usage in the stream (stream_options.include_usage), written into the block as stream_usage; omitted, the verification asks, and a server that refuses it is asked once more without it and the block is written with false; refused with --api vertex, with either value (default true)
       --use string                  what the provider is used for, comma-separated: readings, notes, drain (cold readings, release notes, the drain's checks), or none; written as routes to its first model in ~/.abcd.noindex/config.json; on a provider already configured, changes only its uses, with no key and no call; a provider that holds a key takes readings and drain alone; the person's own choice, so refused off a terminal
-      --weekly-limit string         the most the provider may spend in a week, in US dollars (a figure such as 2.50, or default to clear it: there is none unless you set one); asked and kept now, not yet enforced by any route; kept only in ~/.abcd.noindex/config.json, never in a repository; on a provider already configured, changes only its limits, with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal
+      --weekly-limit string         the most the provider may spend in a week, in US dollars (a figure such as 2.50, or default to clear it: there is none unless you set one); asked and kept now; on a vertex provider with a key it holds a build's connected review, and no other call yet; kept only in ~/.abcd.noindex/config.json, never in a repository; on a provider already configured, changes only its limits, with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal
 ```
 
 **Example:**
@@ -5356,15 +5356,25 @@ or host nothing changes, and abcd never starts, installs or configures the oracl
 oracle.connected_review (in ~/.abcd.noindex/config.json alone: role, place, provider, model,
 wait) gives one reviewer's place to a connected model, which the step sends the review to
 itself. A repository's value is skipped with a notice, and a value of the person's that
-cannot be read refuses the step, naming the file and the key. It is not yet in use: no
-provider is admitted, a Vertex block's included, so the step says so and the host's
-reviewer takes the place. Where it is in use, a run's start is refused, saying why and what
-to change, when the setting names no one place the role runs, the model cannot be compared
-or matches the implementer's runner, no reviewer could open files, the provider takes no
-key, takes one abcd holds no limit for or is elsewhere and unlisted, or no weekly figure
-holds a request; the drive, a planning run and a repository keeping its reviews with the
-host start as before, and before each request each rule is asked again, where the review
-waits. A provider elsewhere takes only the parts on your own oracle.bundles list for the
+cannot be read refuses the step, naming the file and the key. abcd sends to a vertex
+block that names a key, has a weekly spending figure and is listed in
+oracle.bundled_context_providers; for a block of another kind the step says the setting is
+not yet in use and the host's reviewer takes the place. One call lasts up to thirty
+minutes, so run each step where no shorter time limit of yours ends it: a step ended while
+its request is out may still be billed, and its review is held.
+Where the setting is in use, a run's start is refused, saying why and what
+to change, when the setting cannot be read or names no one place the role runs, the model
+cannot be compared or matches the implementer's runner, no reviewer could open files, the
+provider is not configured, takes no key, takes one abcd holds no limit for, holds one
+that is not to hand or is elsewhere and unlisted, the model is not on the block's list, is
+on oracle.denylist or has no current price, a newer price table has priced on this
+computer, oracle.bundles cannot be read or names another project of this history and not
+this one, or no weekly figure holds one request. A figure with less left than one request
+costs refuses nothing: the start warns with the day there is room again, a drain's lane
+too. The drive, a planning run and a repository keeping its reviews with the host start as
+before, save that such a repository too is refused a setting that cannot be read. Before
+each request each rule is asked again, where the review waits.
+A provider elsewhere takes only the parts on your own oracle.bundles list for the
 project, within its cap: a changed file they would leave out holds the review, anything
 else left out is named to the model, and the run record names both. The setting, the
 provider block, that list, cap and the host rule are read once more just before the request

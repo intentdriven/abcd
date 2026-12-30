@@ -73,22 +73,41 @@ func TestLoadConnectedSkipsARepositorysSettingAndSaysWhereItBelongs(t *testing.T
 	}
 }
 
-// TestAConnectedSettingIsNotInUseWhileNoKindIsAdmitted: admission is compiled
-// closed, so outside a test the setting is named as not yet in use.
-func TestAConnectedSettingIsNotInUseWhileNoKindIsAdmitted(t *testing.T) {
+// TestAVertexSettingIsInUseAndOneOfAnotherKindIsNot: a build's review goes to
+// Vertex, with no test opening the admission, and to no other kind yet.
+func TestAVertexSettingIsInUseAndOneOfAnotherKindIsNot(t *testing.T) {
 	f := newFx(t)
 	f.machineConfig(connectedFile(`{"role":"code","provider":"work-gemini","model":"gemini-2.5-flash"}`))
 	c, notes := f.loadConnected()
+	if c == nil || !c.Admitted || len(notes) != 0 {
+		t.Fatalf("connected = %+v, notes %q; want a Vertex setting in use", c, notes)
+	}
+	// A server on this computer is of the other kind.
+	f.machineConfig(`{"oracle":{"api":{"local":{"base_url":"http://127.0.0.1:9/v1","models":["qwen3-coder"]}},` +
+		`"connected_review":{"role":"code","provider":"local","model":"qwen3-coder"}}}`)
+	c, notes = f.loadConnected()
 	if c == nil || c.Admitted {
 		t.Fatalf("connected = %+v, want it read and not admitted", c)
 	}
 	if len(notes) != 1 || !strings.Contains(notes[0], "not yet in use") || !strings.Contains(notes[0], ConnectedKey) {
 		t.Fatalf("notes = %q", notes)
 	}
-	// A block the machine does not declare is not in use either while nothing is admitted.
-	f.machineConfig(connectedFile(`{"role":"code","provider":"absent","model":"gemini-2.5-flash"}`))
-	if c, _ := f.loadConnected(); c == nil || c.Admitted {
-		t.Fatalf("connected = %+v", c)
+}
+
+// TestAConnectedSettingIsNotInUseWhileNoKindIsAdmitted: with admission closed
+// the setting is named as not yet in use, whatever block it names.
+func TestAConnectedSettingIsNotInUseWhileNoKindIsAdmitted(t *testing.T) {
+	f := newFx(t)
+	t.Cleanup(AdmitConnectedForTest(""))
+	for _, provider := range []string{"work-gemini", "absent"} {
+		f.machineConfig(connectedFile(`{"role":"code","provider":"` + provider + `","model":"gemini-2.5-flash"}`))
+		c, notes := f.loadConnected()
+		if c == nil || c.Admitted {
+			t.Fatalf("%s: connected = %+v, want it read and not admitted", provider, c)
+		}
+		if len(notes) != 1 || !strings.Contains(notes[0], "not yet in use") || !strings.Contains(notes[0], ConnectedKey) {
+			t.Fatalf("%s: notes = %q", provider, notes)
+		}
 	}
 }
 

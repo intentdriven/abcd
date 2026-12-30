@@ -3233,7 +3233,9 @@ func drainStartRefusal(repoRoot string, lane Options) error {
 	if err != nil {
 		return nil
 	}
-	if err := connectedStartRefusal(repoRoot, lane, review, false); err != nil {
+	// What the start warns of comes back with the lane's own start
+	// (StartResult.ConnectedWarnings), which the drain's front door says.
+	if _, err := connectedStartRefusal(repoRoot, lane, review, false); err != nil {
 		return err
 	}
 	return codexStartRefusal(repoRoot, lane, review)

@@ -685,6 +685,12 @@ func runDrain(cmd *cobra.Command, asJSON, full bool, repoRoot string, maxLanes, 
 	if res.Start != nil {
 		res.Start.Next = fsutil.RedactHome(res.Start.Next)
 		res.Start.ForkUnchecked = fsutil.RedactHome(res.Start.ForkUnchecked)
+		// What the lane's start warns of is said here as a build says it, and
+		// --json carries it too.
+		for i := range res.Start.ConnectedWarnings {
+			res.Start.ConnectedWarnings[i] = fsutil.RedactHome(res.Start.ConnectedWarnings[i])
+		}
+		printReviewDiagnostics(cmd.ErrOrStderr(), res.Start.ConnectedWarnings)
 	}
 	v := drainMoveView{DrainResult: res}
 	// The bundle forming is read from the drain's state the move left; a

@@ -38,11 +38,16 @@ func TestTheProbeIsThePersonsToRun(t *testing.T) {
 func TestTheProbeAsksForTheModelAtTheTerminal(t *testing.T) {
 	var out strings.Builder
 	ctx := context.Background()
-	got, err := askModel(ctx, strings.NewReader(" openai/gpt-x \n"), &out)()
-	if err != nil || got != "openai/gpt-x" || !strings.Contains(out.String(), "openai/") {
+	got, err := askModel(ctx, strings.NewReader(" openai/gpt-x \n"), &out)(nil)
+	if err != nil || got != "openai/gpt-x" || !strings.Contains(out.String(), "openai/") || strings.Contains(out.String(), "lists") {
 		t.Errorf("asked = %q, %v, %q", got, err, out.String())
 	}
-	if _, err := askModel(ctx, strings.NewReader(""), &out)(); err == nil || !strings.Contains(err.Error(), "--model") {
+	out.Reset()
+	if _, err := askModel(ctx, strings.NewReader("openai/b\n"), &out)([]string{"openai/a", "openai/b"}); err != nil ||
+		!strings.Contains(out.String(), "openai/a, openai/b\n") {
+		t.Errorf("the models codex knows: %v, %q", err, out.String())
+	}
+	if _, err := askModel(ctx, strings.NewReader(""), &out)(nil); err == nil || !strings.Contains(err.Error(), "--model") {
 		t.Errorf("no answer: %v, want a refusal naming --model", err)
 	}
 }
@@ -55,7 +60,7 @@ func TestAnInterruptEndsTheModelQuestion(t *testing.T) {
 	stop()
 	ended := make(chan error, 1)
 	go func() {
-		_, err := askModel(ctx, in, io.Discard)()
+		_, err := askModel(ctx, in, io.Discard)(nil)
 		ended <- err
 	}()
 	select {

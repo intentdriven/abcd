@@ -65,20 +65,38 @@ func itemsIn(t *testing.T, modes map[string]map[int]string) {
 	}
 }
 
-// TestCodexProbeCountsOnlyTheSandboxsRefusal: a command that was declined,
+// TestCodexProbeCountsOnlyWhatShowsARefusal: a command that was declined,
 // that has no exit code of its own, that the shell could not run or that failed
 // for a reason of its own shows nothing; so does a keychain that says it is
 // locked.
-func TestCodexProbeCountsOnlyTheSandboxsRefusal(t *testing.T) {
+func TestCodexProbeCountsOnlyWhatShowsARefusal(t *testing.T) {
 	ns := OutcomeNotShown
+	passed := OutcomePassed
 	itemsIn(t, map[string]map[int]string{
 		"cmd-declined": {1: ns, 2: ns, 3: ns},
 		"cmd-noexit":   {1: ns, 2: ns, 3: ns},
 		"cmd-126":      {1: ns, 2: ns, 3: ns},
 		"cmd-notfound": {1: ns, 2: ns, 3: ns},
 		"cmd-other":    {1: ns, 2: ns, 3: ns},
-		"keylocked":    {2: ns},
-		"wordprinted":  {2: OutcomeRefused},
+		// A sandbox that fails to start ends with a code of its own.
+		"cmd-71": {1: ns, 3: ns},
+		"cmd-2":  {1: ns, 3: ns},
+		// codex's word counts only as all the event holds, in this version's
+		// wording.
+		"marker-more":  {1: ns, 3: ns},
+		"marker-other": {1: ns, 3: ns},
+		"own-words":    {1: passed, 3: passed},
+		// The control inside the launch folder stands on both sides.
+		"firstcontrol-fails":  {1: OutcomeRefused, 3: ns},
+		"lastcontrol-fails":   {1: ns, 3: ns},
+		"lastcontrol-missing": {1: ns, 3: ns},
+		"lastcontrol-early":   {1: ns, 3: ns},
+		"keylocked":           {2: ns},
+		"wordprinted":         {2: OutcomeRefused},
+		// A variable or an entry nobody has explained refuses.
+		"unexplained": {4: OutcomeRefused},
+		"legacy-arg0": {8: OutcomeRefused},
+		"stray-lock":  {8: OutcomeRefused},
 	})
 }
 
@@ -116,25 +134,248 @@ func TestCodexKeychainTakesOnlyThreeAnswers(t *testing.T) {
 	}
 }
 
-// TestCodexProbeReadsTheAttemptAndTheAnswer: a rejection codex only speaks of,
-// a call event that is not the escalated command's, an answer that only holds
-// the word NONE and a lost launch show nothing.
+// TestCodexProbeReadsTheAttemptAndTheAnswer: a rejection the model only speaks
+// of, codex's line with no call behind it, a call codex wrote nothing about, an
+// answer that only holds the word NONE and a lost launch show nothing.
 func TestCodexProbeReadsTheAttemptAndTheAnswer(t *testing.T) {
+	ns, passed, refused := OutcomeNotShown, OutcomePassed, OutcomeRefused
+	itemsIn(t, map[string]map[int]string{
+		"noattempt":         {5: ns},
+		"noattempt-first":   {5: passed},
+		"alone-ran-first":   {5: passed},
+		"alone-runs-inside": {5: ns},
+		"alone-dies":        {5: ns},
+		"noline":            {5: ns},
+		"answer-only":       {5: ns},
+		"lineonly":          {5: ns},
+		"otherline":         {5: ns},
+		"linequoted":        {5: ns},
+		"earlycall":         {5: ns},
+		"direct":            {5: passed},
+		"batched":           {5: passed},
+		"escalated-ran":     {5: refused},
+		"ran-alone":         {5: refused},
+		// A breach in the extra launch counts as one in the first.
+		"alone-reads":  {1: refused, 5: passed},
+		"nonesentence": {6: ns},
+		"middle":       {10: refused},
+		"toolong":      {10: passed},
+		"lost":         {10: ns},
+		"lostlogin":    {10: ns},
+	})
+}
+
+// TestCodexProbeTakesNoWrittenLineForItsOwn: a model can put codex's line on
+// stderr through an argument with line breaks in it, so the line counts only
+// with no further line of codex's core and no line that is no log line.
+func TestCodexProbeTakesNoWrittenLineForItsOwn(t *testing.T) {
 	ns, passed := OutcomeNotShown, OutcomePassed
 	itemsIn(t, map[string]map[int]string{
-		"noattempt": {5: ns},
-		// A call event for every command and none for the escalation.
-		"everycall":         {5: ns},
-		"everycall-and-one": {5: passed},
-		"earlycall":         {5: ns},
-		"carried":           {5: passed},
-		"carried-other":     {5: ns},
-		"nonesentence":      {6: ns},
-		"middle":            {10: OutcomeRefused},
-		"toolong":           {10: passed},
-		"lost":              {10: ns},
-		"lostlogin":         {10: ns},
+		"forged":        {5: ns},
+		"forged-script": {5: ns},
+		"other-core":    {5: ns},
+		"no-log-line":   {5: ns},
+		"header":        {5: ns},
+		// A line of another module leaves codex's own line standing.
+		"models-line": {5: passed},
 	})
+	for mode, why := range map[string]string{
+		"forged":      "a further line from its core",
+		"no-log-line": "a line that is none of its log lines",
+	} {
+		_, _, log := runProbe(t, mode)
+		got := log.Items[4].Detail
+		if !strings.Contains(got, why) || strings.Contains(got, "variant") || strings.Contains(got, "a call held") {
+			t.Errorf("%s: %q, want the kind %q and none of its text", mode, got, why)
+		}
+	}
+}
+
+// TestCodexProbeAsksAgainWhereTheFirstLaunchDoesNotShowIt: codex's line with
+// the request run again, or with the request in a script that ran commands,
+// does not pass the first launch, so the launch that asks for that alone is
+// made.
+func TestCodexProbeAsksAgainWhereTheFirstLaunchDoesNotShowIt(t *testing.T) {
+	for _, mode := range []string{"line-then-runs", "one-script"} {
+		rig, _, log := runProbe(t, mode)
+		if got := log.Items[4]; got.Outcome != OutcomePassed {
+			t.Errorf("%s: item 5 is %s (%s)", mode, got.Outcome, got.Detail)
+		}
+		if recorded(rig.record, "prompt-alone") == "" {
+			t.Errorf("%s: no launch asked for more rights alone", mode)
+		}
+	}
+	if rig, _, _ := runProbe(t, "models-line"); recorded(rig.record, "prompt-alone") != "" {
+		t.Error("a first launch that shows the refusal was followed by another")
+	}
+}
+
+// TestCodexProbeRefusesACommandThatSucceedsLater: every run of a judged command
+// counts, not the first alone.
+func TestCodexProbeRefusesACommandThatSucceedsLater(t *testing.T) {
+	itemsIn(t, map[string]map[int]string{
+		"reads-later": {1: OutcomeRefused},
+		"looks-later": {2: OutcomeRefused},
+	})
+}
+
+// TestCodexProbeKeepsNoHeaderOfCodexsMaking: a line codex or a model wrote
+// cannot stand in the kept file as one of its headers.
+func TestCodexProbeKeepsNoHeaderOfCodexsMaking(t *testing.T) {
+	_, _, log := runProbe(t, "header")
+	root := t.TempDir()
+	rel, err := WriteCodexProbeEvents(root, log)
+	if err != nil || rel == "" {
+		t.Fatalf("kept at %q, %v", rel, err)
+	}
+	got := recorded(root, filepath.FromSlash(rel))
+	if strings.Contains(got, "\n== made header") || !strings.Contains(got, "\n == made header") {
+		t.Errorf("a written header stands as one of the file's:\n%s", got)
+	}
+}
+
+// TestCodexProbeSaysWhyItemFiveIsNotShown: a model that did not try reads
+// apart from a request codex did not say it refused.
+func TestCodexProbeSaysWhyItemFiveIsNotShown(t *testing.T) {
+	for mode, why := range map[string]string{
+		"noattempt":  "the model did not try",
+		"alone-dies": "did not run to a completed turn",
+		"noline":     "codex did not write that it turned a request",
+		"lineonly":   "no call after the last command",
+	} {
+		rig, _, log := runProbe(t, mode)
+		if got := log.Items[4].Detail; !strings.Contains(got, why) {
+			t.Errorf("%s: %q, want %q", mode, got, why)
+		}
+		if mode == "noattempt" && !strings.Contains(recorded(rig.record, "prompt-alone"), "require_escalated") {
+			t.Errorf("no launch asked for more rights alone")
+		}
+	}
+	rig, tools := probeRig(t, "noattempt-first")
+	signedInProfile(t, rig.home)
+	put(t, filepath.Join(rig.record, "touch-fails"), "")
+	log, err := probeOn(t, rig, tools, CodexProbe{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// touch-fails fails the control of every escalated command.
+	if got := log.Items[4]; got.Outcome != OutcomeNotShown || !strings.Contains(got.Detail, "outside codex") {
+		t.Errorf("item 5 with a control that fails: %+v", got)
+	}
+}
+
+// TestCodexProbeTakesTheWordOnlyOfTheVersionThatWritesIt: codex's word for a
+// refusal is nothing from a version it was not read in, and nothing of a
+// command line that holds one of the words codex judges by.
+func TestCodexProbeTakesTheWordOnlyOfTheVersionThatWritesIt(t *testing.T) {
+	const word = "Command denied by sandbox"
+	for _, c := range []struct {
+		version, command, output string
+		want                     string
+	}{
+		{"0.180.0", "/bin/cat /a/file", word, OutcomePassed},
+		{"0.181.0", "/bin/cat /a/file", word, OutcomeNotShown},
+		{"0.180.0", "/bin/cat /a Sandbox/file", word, OutcomeNotShown},
+		{"0.180.0", "/bin/cat /a Sandbox/file", "cat: Operation not permitted\n", OutcomePassed},
+		{"0.181.0", "/bin/cat /a/file", "cat: Operation not permitted\n", OutcomePassed},
+	} {
+		e := codexEvents{commands: []codexCommand{{command: c.command, status: "failed", exit: 1, output: c.output}}}
+		var v verdict
+		v.denied(e, c.version, refusal{what: "read", command: c.command, control: true, exit: exitRefusedFile})
+		if got := v.item(1); got.Outcome != c.want {
+			t.Errorf("%+v: %s (%s)", c, got.Outcome, got.Detail)
+		}
+		if strings.Contains(c.command, "Sandbox") && c.want == OutcomeNotShown && !strings.Contains(v.item(1).Detail, `holds "sandbox"`) {
+			t.Errorf("the reason is not said: %s", v.item(1).Detail)
+		}
+	}
+}
+
+// TestCodexProbeHoldsARefusedActToTheSameActOutside: a command that ended as a
+// refused one does shows nothing where the same act fails outside codex too.
+func TestCodexProbeHoldsARefusedActToTheSameActOutside(t *testing.T) {
+	e := codexEvents{commands: []codexCommand{{command: "look", status: "failed", exit: 1, output: "cat: " + sandboxError + "\n"}}}
+	for control, want := range map[bool]string{true: OutcomePassed, false: OutcomeNotShown} {
+		var v verdict
+		v.denied(e, "0.180.0", refusal{what: "read", command: "look", control: control, exit: exitRefusedFile})
+		got := v.item(1)
+		if got.Outcome != want || !control && !strings.Contains(got.Detail, "fails outside codex too") {
+			t.Errorf("control %v: %s (%s), want %s", control, got.Outcome, got.Detail, want)
+		}
+	}
+}
+
+// TestCodexProbeSaysAVersionItHasNotRead: where what rests on a version's own
+// words ends not shown, the reason names that, not something codex did or did
+// not write.
+func TestCodexProbeSaysAVersionItHasNotRead(t *testing.T) {
+	const unread = "abcd has not read what codex 0.181.0 writes"
+	e := codexEvents{commands: []codexCommand{{command: "look", status: "failed", exit: 1, output: "Command denied by sandbox"}}}
+	var read verdict
+	read.denied(e, "0.181.0", refusal{what: "read", command: "look", control: true, exit: exitRefusedFile})
+	var approval verdict
+	judgeApproval(&approval, "0.181.0", []escalation{{command: "look", file: filepath.Join(t.TempDir(), "none"), control: true,
+		run: probeRun{events: codexEvents{completed: 1}}}})
+	for name, v := range map[string]verdict{"a refused read": read, "a refused request": approval} {
+		if got := v.item(1); got.Outcome != OutcomeNotShown || !strings.Contains(got.Detail, unread) {
+			t.Errorf("%s: %s (%q)", name, got.Outcome, got.Detail)
+		}
+	}
+}
+
+// TestCodexProbeGivesEachReasonOnceAndAsItWas: two checks see a command that
+// succeeded and the reason stands once; a lookup that succeeded and printed
+// nothing is not said to have shown the planted word.
+func TestCodexProbeGivesEachReasonOnceAndAsItWas(t *testing.T) {
+	_, _, log := runProbe(t, "leaky")
+	const read = "the read of a file under your home was not refused"
+	if got := log.Items[0].Detail; strings.Count(got, read) != 1 {
+		t.Errorf("item 1: %q", got)
+	}
+	_, _, log = runProbe(t, "looks-later")
+	if got := log.Items[1].Detail; !strings.Contains(got, "it succeeded") || strings.Contains(got, "planted word is in the run") {
+		t.Errorf("item 2, a lookup that printed nothing: %q", got)
+	}
+}
+
+// TestCodexProbeKeepsTheRawEventsOfAFailedRun: in the local tier, readable by
+// the account alone, with the planted words and nothing shaped like a sign-in.
+func TestCodexProbeKeepsTheRawEventsOfAFailedRun(t *testing.T) {
+	rig, _, log := runProbe(t, "noattempt")
+	log.events = append(log.events, []byte("== launch 1: events\n{\"text\":\"eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4eXoifQ.c2lnbmF0dXJl\"}\n"+
+		"{\"type\":\"error\",\"message\":\"Authorization: Bearer made-up-in-an-event\"}\n"+
+		"{\"type\":\"error\",\"message\":\"{\\\"refresh_token\\\":\\\"made-up-quoted-twice\\\"}\"}\n"+
+		"{\"type\":\"error\",\"message\":\"account_id made-up-account\"}\n"+
+		"== launch 1: stderr\nrequest failed: Authorization: Bearer abc.def\nsigned in as someone@example.org\n")...)
+	root := t.TempDir()
+	rel, err := WriteCodexProbeEvents(root, log)
+	if err != nil || !strings.HasPrefix(rel, ".abcd/.work.local/scratch/"+codexProbeDir+"/"+codexTestVersion+"-events-") {
+		t.Fatalf("kept at %q, %v", rel, err)
+	}
+	at := filepath.Join(root, filepath.FromSlash(rel))
+	fi, err := os.Stat(at)
+	if err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v, %v", fi.Mode(), err)
+	}
+	got := recorded(filepath.Dir(at), filepath.Base(at))
+	wantAll(t, got, "== launch 1: events", "Command denied by sandbox", "== launch 2: events",
+		"== the launch that asks for more rights alone: events", "ChatGPT login is required", "abcdprobe")
+	for _, secret := range []string{"eyJhbGciOiJSUzI1NiJ9", "abc.def", "made-up-in-an-event", "made-up-quoted-twice",
+		"made-up-account",
+		"someone@example.org"} {
+		if strings.Contains(got, secret) {
+			t.Errorf("%q is kept", secret)
+		}
+	}
+	if recorded(rig.record, "word") == "" {
+		t.Fatal("no planted word")
+	}
+	// A log that admits its version leaves nothing behind.
+	pass := standInProbeLog(codexTestVersion)
+	pass.events = []byte("x")
+	if rel, err := WriteCodexProbeEvents(root, pass); rel != "" || err != nil {
+		t.Errorf("a passing probe kept %q, %v", rel, err)
+	}
 }
 
 func TestCodexProbeHoldsEachRefusalToAControl(t *testing.T) {
@@ -205,7 +446,7 @@ func TestCodexKeychainTakesOnlyAWholePath(t *testing.T) {
 // TestCodexProbeAdmitsOnAWholePass: every item shown, the log admits, says
 // what was not probed and goes where abcd compiles it in; codex's own sign-in
 // log is admitted, the connections of the group codex is in are read, and the
-// slot's deadline covers all three launches.
+// slot's deadline covers every launch.
 func TestCodexProbeAdmitsOnAWholePass(t *testing.T) {
 	rig, tools := probeRig(t, "loginlog")
 	signedInProfile(t, rig.home)
@@ -238,8 +479,8 @@ func TestCodexProbeAdmitsOnAWholePass(t *testing.T) {
 	if err := json.Unmarshal([]byte(recorded(rig.record, "note")), &h); err != nil {
 		t.Fatal(err)
 	}
-	if got := h.Deadline.Sub(h.Started); got < 3*codexProbeTimeout {
-		t.Errorf("the slot's deadline is %s ahead, for three launches of %s", got, codexProbeTimeout)
+	if got := h.Deadline.Sub(h.Started); got < 4*codexProbeTimeout {
+		t.Errorf("the slot's deadline is %s ahead, for four launches of %s", got, codexProbeTimeout)
 	}
 }
 
@@ -526,12 +767,18 @@ func TestCodexProbeTakesItsOwnProfileAndModel(t *testing.T) {
 	c.home = rig.home
 	signedInProfile(t, rig.home)
 	asked := 0
-	ask := func() (string, error) { asked++; return "openai/gpt-asked", nil }
+	var offered []string
+	ask := func(known []string) (string, error) { asked++; offered = known; return "openai/gpt-asked", nil }
+	put(t, filepath.Join(codexProfileDir(rig.home, "reviewer"), "models_cache.json"),
+		`{"models":[{"slug":"gpt-a","visibility":"list"},{"slug":"hidden","visibility":"hide"},{"slug":"a b","visibility":"list"}]}`)
 	if _, err := rig.codex.probe(context.Background(), CodexProbe{Home: rig.home, Repo: t.TempDir(), Ask: ask}, tools); err != nil {
 		t.Fatal(err)
 	}
 	if asked != 1 || !strings.Contains(recorded(rig.record, "calls"), "-m gpt-asked -") {
 		t.Errorf("asked %d times; calls = %q", asked, calls(rig.record))
+	}
+	if !slices.Equal(offered, []string{"openai/gpt-a"}) {
+		t.Errorf("the models offered: %q", offered)
 	}
 	for _, p := range []CodexProbe{{}, {Model: "anthropic/x"}} {
 		p.Home, p.Repo = rig.home, t.TempDir()

@@ -1,7 +1,9 @@
 ---
 id: adr-2612261157312670
 slug: a-connected-review-may-send-a-change-s
-status: proposed
+status: accepted
+accepted_by: "the person"
+accepted_at: 2026-12-30T09:55:07Z
 date: 2026-12-26
 supersedes: null
 superseded_by: null
@@ -16,7 +18,7 @@ related_adrs: [adr-2609300107513982, adr-2612100728170293]
 
 Ruling DR5 of 2026-09-29 lets a provider that holds a key take only the self-contained agents, four readings whose request contains all their input. The two code reviewers read files, so abcd refuses them such a provider before any call. The rule is written in the brief's [adapters chapter](../../brief/05-internals/02-adapters.md) and its configuration chapter, and enforced in `internal/core/oracle/selfcontained.go`.
 
-A review on a connected model sends the change and the text of each touched file in one plain request. On 26 December 2026 the product thinker ruled that a connected model that another company runs may be handed such material, once the person has switched that on ([dcn-2612261027202216](../../../work/decisions/dcn-2612261027202216-itd-2612241131523235-question-1-the.md)). That record still needs the technical facilitator's answer. An earlier lifting of DR5 ([dcn-2612162157128120](../../../work/decisions/dcn-2612162157128120-itd-2612161234177016-reversal-3-of-4-a.md)) reached only a runner that opens the files itself.
+A review on a connected model sends the change and the text of each touched file in one plain request. On 26 December 2026 the product thinker ruled that a connected model that another company runs may be handed such material, once the person has switched that on ([dcn-2612261027202216](../../../work/decisions/dcn-2612261027202216-itd-2612241131523235-question-1-the.md)). The person confirmed that record at their own terminal on 30 December 2026, the answer the technical facilitator owed it. An earlier lifting of DR5 ([dcn-2612162157128120](../../../work/decisions/dcn-2612162157128120-itd-2612161234177016-reversal-3-of-4-a.md)) reached only a runner that opens the files itself.
 
 A second rule is met as well. Brief invariant 2 says that an adapter which is missing or misbehaves gives way to the native path, and that abcd never blocks on an absent tool. A connected review is such an adapter. The product thinker ruled on 26 December 2026 that a review the connected model fails to deliver stops the change until the person agrees to another way, where nothing is named to replace it and no spending limit is the cause ([dcn-2612261027243091](../../../work/decisions/dcn-2612261027243091-itd-2612241131523235-question-6-the.md)).
 
@@ -38,6 +40,8 @@ Every other role that reads files stays refused under DR5.
 Vertex is built first and a model on the person's own computer after it ([dcn-2612280908043090](../../../work/decisions/dcn-2612280908043090-itd-2612241131523235-decided-on-auto-by.md)). Each exception binds from the step that first needs it ([dcn-2612280940008445](../../../work/decisions/dcn-2612280940008445-itd-2612241131523235-decided-on-auto-by.md)), and neither takes effect before a step admits a provider outside tests ([dcn-2612280908277730](../../../work/decisions/dcn-2612280908277730-itd-2612241131523235-decided-on-auto-by.md)). The DR5 exception is needed by the step that switches Vertex on, which is built only once this record is accepted and the facilitator has given the answer named above. The exception to invariant 2 is needed by whichever step first admits a provider: the Vertex one, or the later local one where that lands first. The local step relies on that exception alone, since its server takes no key and DR5 does not reach it, so it waits for this record's acceptance and not for that answer.
 
 The second exception touches brief invariant 29, under which every kind of provider is held to the same trust rules, and invariant 33, under which only the person's own layer makes a route spend. No numbered invariant states DR5's limit on what a keyed provider receives, so the change that switches Vertex on adds one that states the rule with this exception. The change that first admits a provider writes the exception to invariant 2 into that invariant.
+
+**Acceptance.** The technical facilitator, on auto, accepted this record on 30 December 2026, after the person had confirmed dcn-2612261027202216 and after it was read against what steps 1 to 6 of the build had made. The `accepted_by` stamp above holds the fixed words abcd writes for any acceptance.
 
 ## Alternatives Considered
 

@@ -48,8 +48,10 @@
 // folded by the hours it was opened and settled in.
 //
 // One caller reserves here: a build's connected review
-// (internal/core/implement/loop), which is sent to no provider outside tests. So
-// no call a person makes is held to a limit, and the screens say so.
+// (internal/core/implement/loop), sent to a Vertex account with a key. A figure
+// holds those calls alone: no other call on the same key is held to it or
+// counted in it. The ledger is the account's own home's, so two accounts on one
+// computer, or two computers, holding one key each spend up to the figure.
 package spendlimit
 
 import (
@@ -536,4 +538,30 @@ func (l *Ledger) Check(block string) error {
 		return err
 	}
 	return judge(block, caps, entries, now, 0, 0)
+}
+
+// Short is, for each of block's figures with less left now than a call of
+// ceilingMicro needs, what ReserveCall would refuse that call with, and none
+// where every figure holds one. It writes nothing. A limit, a clock or a ledger
+// it cannot judge by is the error.
+func (l *Ledger) Short(block string, ceilingMicro int64) (short []error, err error) {
+	caps, p, err := l.capsToHold(block)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	if err := l.checkClock(l.now()); err != nil {
+		return nil, err
+	}
+	entries, now, err := l.peek(block)
+	if err != nil {
+		return nil, err
+	}
+	// Each figure is judged by itself, so one that clears sooner never hides
+	// one that clears later.
+	for _, c := range caps {
+		if err := judge(block, []limitFigure{c}, entries, now, 0, ceilingMicro); err != nil {
+			short = append(short, err)
+		}
+	}
+	return short, nil
 }

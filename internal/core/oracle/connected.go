@@ -1,6 +1,7 @@
 package oracle
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -14,6 +15,17 @@ import (
 
 // ConnectedKey is the setting.
 const ConnectedKey = "oracle.connected_review"
+
+// ErrConnectedUnreadable is a connected review the person's file sets and abcd
+// cannot read, as against a file in which no setting could be looked for.
+var ErrConnectedUnreadable = errors.New("the connected review's setting cannot be read")
+
+// unreadableSetting is such a refusal in its own words.
+type unreadableSetting struct{ error }
+
+func (e unreadableSetting) Unwrap() error { return e.error }
+
+func (unreadableSetting) Is(target error) bool { return target == ErrConnectedUnreadable }
 
 // MaxConnectedWait is the longest wait the setting may ask for.
 const MaxConnectedWait = 30 * time.Minute
@@ -42,15 +54,17 @@ type Connected struct {
 	Admitted bool
 }
 
-// connectedKinds is the provider kinds a build's review is sent to. It is
-// compiled empty: no kind is admitted until the step that admits Vertex.
-var connectedKinds = map[string]bool{}
+// connectedKinds is the provider kinds a build's review is sent to: Vertex.
+// A kind here lets nothing out by itself: the block's key, its place on the
+// person's list and its weekly figure are asked at a run's start and again
+// before each request (adr-2612261157312670).
+var connectedKinds = map[string]bool{KindVertex: true}
 
 // ConnectedAdmits says whether a build's review is sent to a provider of kind.
 func ConnectedAdmits(kind string) bool { return connectedKinds[kind] }
 
-// AdmitConnectedForTest opens admission to kind alone, or to nothing for "",
-// until restore is called. A test's stand-in is the only caller.
+// AdmitConnectedForTest makes kind the one admitted kind, or none for "",
+// until restore is called. Tests are the only callers.
 func AdmitConnectedForTest(kind string) (restore func()) {
 	old := connectedKinds
 	connectedKinds = map[string]bool{}
@@ -89,7 +103,7 @@ func LoadConnected(r layered.Roots) (*Connected, []string, error) {
 			continue
 		}
 		if c, err = readConnected(fd); err != nil {
-			return nil, nil, fmt.Errorf("oracle adapter: %s (machine layer): %s: %w", fd.Origin, ConnectedKey, err)
+			return nil, nil, unreadableSetting{fmt.Errorf("oracle adapter: %s (machine layer): %s: %w", fd.Origin, ConnectedKey, err)}
 		}
 	}
 	if c == nil {

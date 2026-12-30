@@ -515,6 +515,10 @@ type StartResult struct {
 	// repository's class map skipped), one line each, for the front door to
 	// print on stderr; never in the payload.
 	Diagnostics []string `json:"-"`
+	// ConnectedWarnings are those of Diagnostics the start says about the
+	// connected review, for a caller that reads no diagnostics: a drain's move,
+	// and --json.
+	ConnectedWarnings []string `json:"connected_warnings,omitempty"`
 	// HandBack is set when the run's lane stands handed back to the person.
 	HandBack *HandBack `json:"hand_back,omitempty"`
 	// Reservation is what the start did with the run's reservation on the
@@ -983,7 +987,8 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 	}
 	// The person's connected review is judged once the record may start,
 	// before anything of the run is written or reserved (connected_start.go).
-	if err := connectedStartRefusal(repoRoot, o, review, chk.autoPlan != nil); err != nil {
+	connectedNotes, err := connectedStartRefusal(repoRoot, o, review, chk.autoPlan != nil)
+	if err != nil {
 		return StartResult{}, err
 	}
 	// A run whose reviews go to codex is judged on the person's two lists here
@@ -1195,7 +1200,8 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 			}
 		}
 		res = startResult(st, chk.Checks, false)
-		res.Diagnostics = append(slices.Clone(reviewNotes), unread...)
+		res.Diagnostics = append(append(slices.Clone(reviewNotes), connectedNotes...), unread...)
+		res.ConnectedWarnings = connectedNotes
 		res.Claim = claim
 		res.Reservation, res.ForkUnchecked, res.ForkAllowed = rsv.note, rsv.forkUnchecked, rsv.forkAllowed
 		res.ReservationWarnings = rsv.warnings

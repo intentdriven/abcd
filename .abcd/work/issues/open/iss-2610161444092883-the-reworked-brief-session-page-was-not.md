@@ -13,3 +13,7 @@ remedy: "With a GitHub App that has its device flow on and is installed on a tes
 ---
 
 The reworked brief session page was not proven end to end against real GitHub: no device-flow or web-flow sign-in, hosting, joining, editing or sending back ran in a browser, because the build sandbox reached neither github.com's sign-in endpoints nor a real GitHub App. Headless screenshots of the start screens on loopback and Go tests against a fake GitHub are the only evidence.
+
+## Evidence 30 December 2026
+
+The first real use, a local session on v0.19.3 hosted on macOS, was reported to have worked for GitHub sign-in, the invite link, read-only guests, suggesting, applying, declining, live edits and sending as a pull request with the right credit. Reported as not tested: a cloud relay, the typed code, the QR code, several members editing at once and sending as issues. No capture of the run is recorded here, so this record stays open. What the use found wrong is filed separately and listed in itd-2612301143198696.

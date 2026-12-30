@@ -224,16 +224,21 @@ func TestParsePayloadLiftsTheSessionName(t *testing.T) {
 	for name, c := range map[string]struct {
 		json, want string
 	}{
-		"named":       {`{"session_name":"Alice"}`, "Alice"},
-		"a round":     {`{"session_name":"Alice Two"}`, "Alice Two"},
-		"trimmed":     {`{"session_name":"  Bob  "}`, "Bob"},
-		"absent":      {`{}`, ""},
-		"null":        {`{"session_name":null}`, ""},
-		"empty":       {`{"session_name":""}`, ""},
-		"cut":         {`{"session_name":"` + strings.Repeat("é", 40) + `"}`, strings.Repeat("é", 32)},
-		"escape":      {`{"session_name":"Al\u001b[31mice"}`, "Al?[31mice"},
-		"bidi":        {`{"session_name":"Ali‮ce"}`, "Ali?ce"},
-		"line broken": {`{"session_name":"Al\nice"}`, "Al?ice"},
+		"named":   {`{"session_name":"Alice"}`, "Alice"},
+		"a round": {`{"session_name":"Alice Two"}`, "Alice Two"},
+		// The row names the repository itself, so abcd's title is shown
+		// without it, and a long one never cuts the name off.
+		"abcd's title":      {`{"session_name":"myproject: Alice (v0.19.3)"}`, "Alice (v0.19.3)"},
+		"a long repository": {`{"session_name":"a-very-long-repository-n: Alice Two (v0.19.3, outdated)"}`, "Alice Two (v0.19.3, outdated)"},
+		"a person's colon":  {`{"session_name":"notes: the parser"}`, "notes: the parser"},
+		"trimmed":           {`{"session_name":"  Bob  "}`, "Bob"},
+		"absent":            {`{}`, ""},
+		"null":              {`{"session_name":null}`, ""},
+		"empty":             {`{"session_name":""}`, ""},
+		"cut":               {`{"session_name":"` + strings.Repeat("é", 40) + `"}`, strings.Repeat("é", 32)},
+		"escape":            {`{"session_name":"Al\u001b[31mice"}`, "Al?[31mice"},
+		"bidi":              {`{"session_name":"Ali‮ce"}`, "Ali?ce"},
+		"line broken":       {`{"session_name":"Al\nice"}`, "Al?ice"},
 	} {
 		p, err := ParsePayload([]byte(c.json))
 		if err != nil {

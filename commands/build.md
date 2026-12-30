@@ -1058,13 +1058,60 @@ or configures RepoPrompt.
 `oracle.connected_review`, in the person's `~/.abcd.noindex/config.json` alone,
 gives one reviewer's place to a connected model, which `implement step` sends
 the review to itself; `/abcd:implement` says what it holds, what waits or is
-held and when the place goes back to the host. Where it is in use, a start the
-setting could not be kept under is refused before anything is written, saying
-why and what to change; tell the user, who changes their own settings. It is not
-yet in use: this abcd admits no provider for it, a Vertex block's included, so a `step` that reads the
-setting says so on stderr and hands you the review as usual; tell the user.
-Start no agent for a place a result's `connected` names as waiting, sent or
-held: only abcd's own call fills it.
+held and when the place goes back to the host. It is in use for a `vertex` block;
+where it names a block of another kind, a `step` says on stderr that the setting
+is not yet in use and hands you the review as usual; tell the user. Where it is
+in use, a start the setting could not be kept under is refused before anything is
+written, saying why and what to change; tell the user, who changes their own
+settings. The causes include a setting that cannot be read, a provider that is
+not configured, a model with no current price, not on the block's `models` list
+or on `oracle.denylist`, a key that is not held, and an `oracle.bundles` list
+that cannot be read; `/abcd:implement` lists them all. A figure with less left
+than one request costs does not refuse: the start says on stderr that each review
+waits and from which day there is room; relay it.
+
+To set it up, in this order, each the user's own act (never run or edit one for
+them). The settings and the key belong to one account's home, so this is done
+once in each account that is to use them.
+
+1. `abcd ahoy connect work-gemini --api vertex --project <project> --model
+   gemini-3.5-flash --home abcd` at a terminal, which takes the key, asks what the
+   account may spend in a week (`/abcd:implement`, on the connected review, says
+   how large that has to be) and writes the block and the figure. `--home
+   abcd` keeps the key in a file only the account can read, which a run with
+   nobody to answer a prompt can read; `--home keychain` keeps it in the system's
+   keychain, the home abcd recommends where someone is there to unlock it, and
+   which can still ask for access the first time.
+2. In `~/.abcd.noindex/config.json`, add these two members to the `oracle` object
+   the first step wrote, beside `api`. Do not add a second `oracle` or replace
+   the file.
+
+   ```json
+   {
+     "oracle": {
+       "bundled_context_providers": ["work-gemini"],
+       "connected_review": {"role": "code", "provider": "work-gemini", "model": "gemini-3.5-flash"}
+     }
+   }
+   ```
+
+   Listing the provider is what lets a change's files leave this computer; the
+   list is a list, never a bare string. `role` is `code` or `security`, the
+   reviewer whose place the model takes. Where a role runs two reviewers, add
+   `"place": "first"` or `"place": "second"`; where it runs one, leave it out.
+3. Optionally, narrow what goes and what it costs: `oracle.bundles` sets a size
+   cap and a list of parts, and `abcd ahoy connect work-gemini --daily-limit
+   <usd>` or `--monthly-limit <usd>` adds a figure for a day or a month.
+4. A first run: `abcd build <id>`, then its steps.
+
+It works where a step's `connected.status` is `filed` and the run record names the
+provider and the model the provider reported. A connected review can take many minutes: any `implement step` of such
+a run may be the one that sends it, and one call lasts up to thirty minutes, so
+run each in the background, or with a time limit above thirty minutes, so that
+your host's command time limit does not end it. A step ended while its request is
+out may still be billed, and its review is then held. Start no agent for a place
+a result's `connected` names as waiting, sent or held: only abcd's own call fills
+it.
 
 A code or security reviewer role the person routes to Codex
 (`roles.<role>.runner` set to `codex` in their own `~/.abcd.noindex/config.json`)

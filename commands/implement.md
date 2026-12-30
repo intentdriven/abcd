@@ -554,26 +554,49 @@ left out). A run's start and a plain `step` read it, as do the unattended drive
 and a drain for a lane that waits on the review, and no flag or environment
 variable sets it. A repository's value is skipped with a notice on stderr. A
 value in your own file that cannot be read (another key, role or place, a wait
-out of range) refuses the step, naming the file and the key. It is not yet in
-use: this abcd admits no provider for it, a Vertex block's included, so `step`
-says so on stderr, the host's reviewer takes the place and reviews run as they
-do with no setting.
+out of range) refuses the step, naming the file and the key. abcd sends a
+build's review to a `vertex` block that names a key, has a weekly spending figure
+and is on your `oracle.bundled_context_providers` list. For a block of any other
+kind the setting is not yet in use: `step` says so on stderr, the host's reviewer
+takes the place and reviews run as they do with no setting. With no setting
+nothing changes.
+
+A connected review can take many minutes: the wait for its answer to begin is
+`wait`, and one call lasts up to thirty minutes. Any `step` of such a run may be
+the one that sends it, a `--ask-again` among them, so a session runs each `step`
+in the background, or with a time limit above thirty minutes, so that its host's
+command time limit does not end it. A step ended while its request is out may
+still be billed, and its review is held.
 
 Where the setting is in use, a run's start (`/abcd:build`, or a drain opening a
 lane) is refused before anything of the run is written, saying why and what to
 change, where any of these holds:
 
+- the setting is there and cannot be read, as with a `role` that is neither
+  `code` nor `security`;
 - the setting names no one place the role runs: a second of one, or none of two;
 - the model's name cannot be compared with a writer's, or matches the model the
   implementer's runner is set to;
 - no reviewer of either role could open files, as with `oracle.review` `rp`
-  beside the connected place and neither role on a runner;
-- the provider is a `vertex` block with no key, a chat-completions block with
-  one, a block elsewhere with none, or a block elsewhere that
-  `oracle.bundled_context_providers` does not list (a `vertex` block counts as
-  elsewhere);
-- the block has no weekly spending figure, or a figure below what the request's
-  output limit alone would cost, where a price for the model is to hand.
+  beside the connected place and neither role on the `claude` or `opencode`
+  runner, `codex` being given a request and no files;
+- the provider is not configured, or is a `vertex` block with no key or one
+  whose key is not held, or one that `oracle.bundled_context_providers` does not
+  list (a `vertex` block counts as elsewhere wherever it points);
+- the model is not on the block's `models` list, matches `oracle.denylist` or has
+  no current price in abcd's rate table, or a newer table has priced on this
+  computer;
+- for a provider elsewhere, `oracle.bundles` cannot be read, or its `projects`
+  names another first commit of this history and not this project's own;
+- the block has no weekly spending figure, a figure below what the request's
+  output limit alone would cost, or a spending ledger that cannot be judged by.
+
+A weekly figure, or a day's or month's, with less left than one request costs
+refuses nothing: the run starts, saying on stderr that each review waits and from
+when there is room, and a drain's lane says the same, its `--json` under
+`start.connected_warnings`. The check asks whether the key is held, not whether
+it can be used: a stored key can still ask for access the first time, and the
+review waits until it is granted.
 
 A provider elsewhere (a `vertex` block wherever it points) takes only what your
 own `oracle.bundles` allows: a `cap_bytes` for every project, and under
@@ -594,7 +617,7 @@ the list and cap applied.
 
 A writer not yet known stops nothing. The unattended drive, a planning run and a
 repository whose own file keeps the role's review with the host start as with no
-setting. Each rule is asked again before each request: the review waits on it,
+setting, save that a setting that cannot be read is refused there too. Each rule is asked again before each request: the review waits on it,
 nothing is sent, and a model found to match a writer holds it. Just before the
 request is handed to the send, the setting, the provider's block, your list of
 providers, your `oracle.bundles` list and cap and the rule that keeps reviews
@@ -617,8 +640,14 @@ both. The result's `connected` carries the `role`, `reviewer`, `provider`,
 block's `spending` figures, and settles that as the call ends; a block that
 holds a key needs a weekly figure, and a `vertex` block needs a key as well: one
 with no key refuses a run's start, and mid-run its review waits until the block
-names one, whatever its figures. The run record says what was charged. No
-provider is admitted, so no call made today sets anything aside.
+names one, whatever its figures. The run record says what was charged.
+
+The figures count these calls alone, in this account's ledger: other calls on the
+same key are neither held to them nor counted, and two accounts, or two
+computers, on one key can each spend up to them. A figure has to hold the most one
+request can cost: every byte sent counted as a token, plus an answer of 65,536
+tokens, at the model's price. For a change near the size limit that is about a
+million tokens, so a figure sized for small changes waits on large ones.
 
 What a provider wrote in `why` (a refusal's message, how it ended an answer,
 what a verdict line says, what a server lists or says it serves) comes last,

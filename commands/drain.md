@@ -1262,16 +1262,23 @@ or asks a judgement: the move stops at the `review` stage with the reason and
 the remedy, nothing reserved and nothing asked. A reservation an earlier move
 took for a judgement still awaited is released with it.
 
+A connected review can take many minutes, and one call lasts up to thirty. Where
+one is in use (`/abcd:implement` says when), run each lane's `implement step` in
+the background, or with a time limit above thirty minutes, so that your host's
+command time limit does not end it: a step ended while its request is out may
+still be billed, and its review is held.
+
 A lane whose Codex review is out (`/abcd:build`) is in work: it keeps its place
 under the limit, and each move names it and the time from which a step gives
 that review to the host.
 
 A lane whose connected review waits or is held (`/abcd:implement`), or whose
 Codex review waits on a plan allowance or a sign-in (`/abcd:build`) while its run
-has no other work, is not in work: it keeps its reservation, the drain goes on to other issues beside it, and
-no refused step is counted against it, by number or by time, so it is not handed
-back as stuck. Every move names each such lane with why it stands and what moves
-it, and `--json` carries them as `connected` (`issue`, `run_id`, `lane`,
+has no other work, is not in work: it keeps its reservation, the drain goes on to
+other issues beside it, and no refused step is counted against it, by number or
+by time, so it is not handed back as stuck. Every move names each such lane with
+why it stands and what moves it,
+and `--json` carries them as `connected` (`issue`, `run_id`, `lane`,
 `status`, `provider`, `model`, `why`). Step a waiting one again at each pass, or
 at or after `waiting_until` where the move gave one, which for a waiting Codex
 review is no earlier than the reset time Codex named. A change to your lists for

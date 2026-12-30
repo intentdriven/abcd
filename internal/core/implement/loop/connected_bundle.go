@@ -56,29 +56,39 @@ func (p *placeCall) preparedFor(api *oracle.APIConfig, provider oracle.Provider,
 // bundleFor reads the person's list and cap for role's review of this project,
 // which base's history tells.
 func (p *placeCall) bundleFor(role, base string) (oracle.Bundle, error) {
-	kind := oracle.BundleCodeReview
-	if role == RoleSecurity {
-		kind = oracle.BundleSecurityReview
-	}
-	return oracle.LoadBundle(p.cr.Roots, kind, func(firstParent bool) ([]string, error) {
-		// First commits of base's history, never of the checkout's HEAD or of
-		// the change under review, neither of which may move which entry holds.
-		// The first-parent line ends at the project's own, whatever a merge
-		// brought in. A shallow clone lacks the oldest ones, and a replace ref
-		// or graft could name others.
-		if err := gitutil.RequireFullHistory(p.root); err != nil {
+	return oracle.LoadBundle(p.cr.Roots, bundleKind(role), firstCommits(p.root, base))
+}
+
+// firstCommits lists the first commits of base's history for oracle.LoadBundle.
+// A step's base is the default branch's commit the lane stands on, never the
+// checkout's HEAD or the change under review, neither of which may move which
+// entry holds; a start with no default branch to read asks of HEAD, which only
+// says whether the run starts. The first-parent line ends at the project's own,
+// whatever a merge brought in. A shallow clone lacks the oldest ones, and a
+// replace ref or graft could name others.
+func firstCommits(root, base string) func(firstParent bool) ([]string, error) {
+	return func(firstParent bool) ([]string, error) {
+		if err := gitutil.RequireFullHistory(root); err != nil {
 			return nil, err
 		}
 		args := []string{"rev-list", "--max-parents=0"}
 		if firstParent {
 			args = append(args, "--first-parent")
 		}
-		list, err := gitutil.RunCappedAsStored(p.root, maxFirstCommits, append(args, base, "--")...)
+		list, err := gitutil.RunCappedAsStored(root, maxFirstCommits, append(args, base, "--")...)
 		if err != nil {
 			return nil, err
 		}
 		return strings.Fields(list), nil
-	})
+	}
+}
+
+// bundleKind is the kind of list role's review reads.
+func bundleKind(role string) string {
+	if role == RoleSecurity {
+		return oracle.BundleSecurityReview
+	}
+	return oracle.BundleCodeReview
 }
 
 // unlisted is what a request is screened with where the person's list is not

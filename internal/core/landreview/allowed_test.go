@@ -69,6 +69,23 @@ func TestWhatIsLeftOutIsNamed(t *testing.T) {
 	}
 }
 
+// An added file is held to the size a touched file is printed at, a shrunken
+// one among them.
+func TestAnAddedFileIsHeldToThePrintedSize(t *testing.T) {
+	shrunk(t)
+	root, base, head := changeRepo(t, map[string]string{"docs/long.md": strings.Repeat("standing text\n", printLimit/14+1)},
+		map[string]string{"c.txt": "three\n"})
+	g := givenOf(t, root, base, head)
+	g.Allowed = allButB()
+	sc, err := Screen(context.Background(), g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("docs/long.md (over %d KB)", printLimit/1024); !strings.Contains(sc.res.clean, want) {
+		t.Errorf("the material lacks %q", want)
+	}
+}
+
 // An added file's secret is masked, and one that would take the request over
 // its limit is left out and named, the changed file going whole.
 func TestAnAddedFileIsMaskedAndFitsTheLimitOrIsLeftOut(t *testing.T) {

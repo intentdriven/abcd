@@ -2101,13 +2101,18 @@ alone, or empty, when the rules could not be loaded):
   {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
    "additionalContext": ..., "sessionTitle": ...}}
 
-and the --json envelope carries the name as session_title.
+The title opens with the repository's name, the folder of its main checkout,
+and carries the session's name and a version of abcd, as
+"myproject: Alice (v0.18.1)"; outside a git repository it names none. The
+--json envelope carries it as session_title.
 
 A later prompt sets the title again the same way when the title is the session's
-name followed by a version of abcd, as "Alice (v0.18.1)", and the version of
-the abcd running differs: the same name, the version running, and no notice. A
-title without a version, one with another name, and a sub-agent's prompt are
-left as they are, as is a title whose version is not read within one second.
+name followed by a version of abcd, with or without a repository in front, and
+the version of the abcd running differs or the title names no repository the
+session has: the same name, the version running, and no notice. A repository
+the title names is kept. A title without a version, one with another name, and
+a sub-agent's prompt are left as they are, as is a title whose version is not
+read within one second.
 
 While the away record holds (abcd mode autonomous), a session's prompt text
 ends with the "## AWAY" block the first time, outside the dedup ledger. Each

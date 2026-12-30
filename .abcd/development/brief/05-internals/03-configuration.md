@@ -476,8 +476,8 @@ rather than skipped:
   takes out by hand is named. `abcd ahoy connect` writes the figures, and sets a
   new provider up over an entry of its name only once the person has seen it and
   agreed. They are kept. The one call the code holds to them is a build's
-  connected review ([`34-build.md`](../04-surfaces/34-build.md)), and no provider
-  is admitted for one yet, so no call made today is held to one.
+  connected review ([`34-build.md`](../04-surfaces/34-build.md)), which goes to a
+  `vertex` block with a key; no other call is held to one yet.
 
 - **A provider block sits on the machine alone.** It names the address a key is
   sent to, so a repository's `.abcd/config.json` declaring `oracle.api` is
@@ -499,7 +499,7 @@ rather than skipped:
     "api": "vertex",
     "base_url": "https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global",
     "key": "work-gemini",
-    "models": ["gemini-2.5-flash"]
+    "models": ["gemini-3.5-flash"]
   }
   ```
 
@@ -822,11 +822,17 @@ rather than skipped:
   refused, as a repository's provider block is; a name this machine has not
   configured is a diagnostic that admits nothing. A named provider takes a
   file-reading agent only once abcd builds that agent's bundle, and none is
-  built, so every file-reading agent stays refused with a reason saying so.
+  built, so every file-reading agent is refused with a reason saying so; a
+  build's connected review, below, is the one request with a change's files that
+  the list admits.
   Like every machine-layer key, the list is read only from a home outside
   every git working tree but the account's own (`layered.MachineRoots`,
   iss-2609300012273350); under any other the machine layer reads as absent
-  and the list admits nothing.
+  and the list admits nothing. One request passes the rule: a build's connected
+  review, which this list must name the provider of, and which carries the
+  change's files to a `vertex` block with a key
+  ([adr-2612261157312670](../../decisions/adrs/2612261157312670-a-connected-review-may-send-a-change-s.md),
+  [the connected review's key](#the-connected-reviews-key)).
 - **The model a provider reports is held to the denylist too.** An aggregator
   that answers with a model an `oracle.denylist` entry matches has substituted
   a model the configuration refuses; the answer is discarded and the refusal
@@ -1029,8 +1035,8 @@ work is sent:
     "connected_review": {            // MACHINE LAYER ONLY: ~/.abcd.noindex/config.json
       "role": "code",                // "code" (the ruthless review) or "security"
       "place": "first",              // "first" or "second"; left out where the role runs one
-      "provider": "gemini",          // the name of a block under oracle.api
-      "model": "gemini-2.5-flash",   // the model asked, as the provider spells it
+      "provider": "work-gemini",     // the name of a block under oracle.api
+      "model": "gemini-3.5-flash",   // the model asked, as the provider spells it
       "wait": "10m"                  // optional: how long the answer may take to begin,
                                      //   over 0 and at most 30m
     }
@@ -1044,10 +1050,19 @@ cannot be read, another key among them, refuses the step, naming the file and
 the key. A run's start and the plain step of a host-driven run read it, as do
 the unattended drive and a drain for a lane that waits on the review.
 
-No provider is admitted for a connected review, a Vertex block's included: the
-step says the setting is not yet in use and the host's reviewer takes the place.
-What the place's statuses mean and how each moves on is the build surface's
-([`34-build.md`](../04-surfaces/34-build.md)).
+abcd sends a connected review to a `vertex` block alone. Beside this key the
+person's file then holds what lets it go: the block under `oracle.api`, naming a
+`key`; the block's name in `oracle.bundled_context_providers`; and a
+`weekly_limit_usd` for it under `spending`. The model is one the block's `models`
+lists, `oracle.denylist` does not match and abcd's rate table has a current price
+for: a model without one is never sent a review, and a start under it is refused.
+The weekly figure counts connected reviews alone, in the ledger of one account's
+home: other calls on the same key are neither held to it nor counted in it, and
+two accounts, or two computers, on one key can each spend up to it. Where the
+block is of another kind,
+the step says the setting is not yet in use and the host's reviewer takes the
+place. What the place's statuses mean and how each moves on is the build
+surface's ([`34-build.md`](../04-surfaces/34-build.md)).
 
 A repository can keep its reviews with the host: its own `.abcd/config.json`
 setting `oracle.review`, or the role's `roles.<role>.runner`, to `host`, read in
@@ -2751,7 +2766,7 @@ session. It writes to two streams:
 
 | Stream | What it carries | Who reads it |
 |---|---|---|
-| **stdout** | the rendered block of the domains new this turn, followed by a `## MEMORY` block of the memory notes the prompt recalls that this session has not yet been given (from `.abcd/memory.json` and `~/.abcd.noindex/memory.json`, within what the rules leave of the turn's injection budget), then the status block, the checklist note where one is waiting and, while the away mode holds, the away block. A prompt that matches no domain and recalls no note, or matches only domains and notes already injected unchanged this session, with no status, no checklist note and nothing of the away block or the lines beside it to show, writes zero bytes. Two kinds of prompt are exceptions. One titles the session, either because the session is owed its name (itd-2610111707085098, usually on its first prompt) or because the version in its title has gone stale (dcn-2612250949558409); the other has a line for the person: the away line, or the notice that the session has been given another name. For both, stdout is one JSON object, `{"systemMessage":<the line>,"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":<the block>,"sessionTitle":<the name>}}`, with `systemMessage` only for such a line and `sessionTitle` only when a title is owed, which the host reads as the same context plus the line and the title, the status block included | the host, which adds it to the model's context |
+| **stdout** | the rendered block of the domains new this turn, followed by a `## MEMORY` block of the memory notes the prompt recalls that this session has not yet been given (from `.abcd/memory.json` and `~/.abcd.noindex/memory.json`, within what the rules leave of the turn's injection budget), then the status block, the checklist note where one is waiting and, while the away mode holds, the away block. A prompt that matches no domain and recalls no note, or matches only domains and notes already injected unchanged this session, with no status, no checklist note and nothing of the away block or the lines beside it to show, writes zero bytes. Two kinds of prompt are exceptions. One titles the session, either because the session is owed its name (itd-2610111707085098, usually on its first prompt) or because the version in its title has gone stale or the title names no repository yet (dcn-2612250949558409); the other has a line for the person: the away line, or the notice that the session has been given another name. For both, stdout is one JSON object, `{"systemMessage":<the line>,"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":<the block>,"sessionTitle":<the name>}}`, with `systemMessage` only for such a line and `sessionTitle` only when a title is owed, which the host reads as the same context plus the line and the title, the status block included | the host, which adds it to the model's context |
 | **stderr** | one diagnostic line per prompt — the turn, the labels of the injected domains, the byte count — and, on a turn that recalls or has to leave out a note, one line naming the notes recalled and any that did not fit the budget, plus the load's notes and refusals, a `memory.json` that cannot be read among them (it recalls nothing, and the rules still inject) | the operator, out of band |
 
 **The machine reader's envelope.** With `--json`, the flag every verb takes for
@@ -2785,7 +2800,7 @@ bracket.
 | Field | Meaning |
 |---|---|
 | `text` | the rendered rule block followed by the `## MEMORY` block, the status block and, where the prompt has them, the checklist note, the away block with the lines beside it and a new name's notice, byte for byte what the plain form writes to stdout except when the prompt titles the session or has a line for the person, for which the plain form wraps it in one JSON object: empty on a turn with nothing new |
-| `session_title` | present only when this prompt titles the session, and holds the title the plain form gives the host: for a name the session has just taken, or for the name it already has, brought up to the running version |
+| `session_title` | present only when this prompt titles the session, and holds the title the plain form gives the host: for a name the session has just taken, or for the name it already has, brought up to the running version or given the repository's name |
 | `injected` | the domains whose text `text` carries; an empty list when it carries none |
 | `recalled` | the ids of the memory notes and pages whose text `text` carries after the rules, a note by its id and a page as `page:<filename>`, beside `injected` for the domains; an empty list when it carries none |
 | `recalled_layers` | maps each id in `recalled` to its layer, `project` or `machine`, so a reader can tell the repository's committed note from the person's own; `{}` when nothing was recalled and on an envelope with `error` |

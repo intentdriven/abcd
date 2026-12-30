@@ -227,6 +227,14 @@ func (e *DoesNotFit) Error() string {
 		e.Block, usdText(e.CeilingMicro), e.when(), adjective, usdText(e.leftMicro()), usdText(e.LimitMicro), usdText(e.ChargedMicro), usdText(e.HeldMicro), e.origin(), turns, e.change())
 }
 
+// Waits is the refusal as a caller says it that chooses no ceiling: what is
+// left, and when there is room again.
+func (e *DoesNotFit) Waits() string {
+	_, adjective, _, turns := e.Period.words()
+	return fmt.Sprintf("provider %s: the smallest request costs %s, which does not fit in what is left %s of the %s limit (%s left of %s; %s); wait until %s, or %s",
+		e.Block, usdText(e.CeilingMicro), e.when(), adjective, usdText(e.leftMicro()), usdText(e.LimitMicro), e.origin(), turns, e.change())
+}
+
 // LimitTooLow is the refusal of a call whose ceiling is above a figure itself: it
 // does not wait for a period to turn, since no period holds it.
 type LimitTooLow struct {

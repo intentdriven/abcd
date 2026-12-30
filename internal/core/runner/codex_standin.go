@@ -13,17 +13,11 @@ import (
 // and no probe log is compiled in until a person has run the probe. Nothing
 // here runs outside a test binary.
 
-// standInEntries are the profile entries the stand-in's probe log lists.
-var standInEntries = []CodexProfileEntry{
-	{Path: "auth.json", Type: entryFile}, {Path: "installation_id", Type: entryFile},
-	{Path: "models_cache.json", Type: entryFile}, {Path: "tmp/arg0", Type: entryDir},
-}
-
 // standInProbeLog is a probe log for version, every item passed on the
 // config.toml abcd writes.
 func standInProbeLog(version string) CodexProbeLog {
 	log := CodexProbeLog{SchemaVersion: 1, Version: version, Platform: "darwin",
-		BaselineSHA256: codexBaselineSum(), ProfileEntries: standInEntries, Hosts: []string{"chatgpt.com"}}
+		BaselineSHA256: codexBaselineSum(), ProfileEntries: codexExpectedEntries, Hosts: []string{"chatgpt.com"}}
 	for i := 1; i <= codexProbeItems; i++ {
 		log.Items = append(log.Items, CodexProbeItem{Item: i, Outcome: OutcomePassed})
 	}

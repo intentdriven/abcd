@@ -23,6 +23,11 @@ package cli
 // (dcn-2612250949558409). That is no rename: nothing is written to the
 // register and no notice is given.
 //
+// The repository's name stands in front of the session's name, so a person can
+// tell one window from another (iss-2612300933133935). It is read once: a
+// title that names a repository keeps it, and a later prompt adds it to a title
+// that names none.
+//
 // Every prompt also re-asserts the session's hold on its name in the register
 // (sessionname.Prompt): a hold session start could not make is made then, and
 // a session that finds another running session holding its name takes the
@@ -34,6 +39,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"os"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -102,17 +108,41 @@ func promptSessionName(cmd *cobra.Command, in hookInput, root string) (title, no
 		}
 		return retitle(cmd, m, in, where), out.Notice
 	}
-	return sessionname.Titled(out.Name, sessionTitleSuffix(cmd.Context(), where)), out.Notice
+	// The title the session carries may name a repository already, which a
+	// new name keeps.
+	repository, _, _ := sessionname.Split(in.SessionTitle)
+	if repository == "" {
+		repository = titleRepository(cmd.Context(), where)
+	}
+	return sessionname.Titled(repository, out.Name, sessionTitleSuffix(cmd.Context(), where)), out.Notice
+}
+
+// titleRepository is the repository a title names: that of the project folder
+// the host names to its hooks, which is the one the window was opened on
+// wherever the session has since gone, else that of where, the folder the
+// prompt's payload names. "" outside a repository.
+func titleRepository(ctx context.Context, where string) string {
+	if project := os.Getenv("CLAUDE_PROJECT_DIR"); project != "" {
+		where = project
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(ctx, sessionTitleBudget)
+	defer cancel()
+	return sessionname.Repository(ctx, where)
 }
 
 // retitle is the title owed because the one the session carries names another
-// version than the abcd running: the same name with the version of now, "" when
-// none is owed. abcd may reset one shape of title alone, this session's name as
-// registered and then a version suffix, and it does so on no sub-agent's prompt.
-// A check that names no version, or is not done within sessionRetitleBudget,
-// leaves the title.
+// version than the abcd running, or no repository where the session has one:
+// the same name with the version of now and the repository, "" when none is
+// owed. abcd may reset one shape of title alone, this session's name as
+// registered and then a version suffix, with or without a repository in front,
+// and it does so on no sub-agent's prompt. A repository the title names is
+// kept. A check that names no version, or is not done within
+// sessionRetitleBudget, leaves the title.
 func retitle(cmd *cobra.Command, m sessionname.Machine, in hookInput, where string) string {
-	name, ok := sessionname.Suffixed(in.SessionTitle)
+	repository, name, ok := sessionname.Split(in.SessionTitle)
 	if !ok || name == "" || in.AgentID != "" || sessionname.NameOf(m, in.SessionID) != name {
 		return ""
 	}
@@ -125,19 +155,26 @@ func retitle(cmd *cobra.Command, m sessionname.Machine, in hookInput, where stri
 	// The read is waited for no longer than the limit, whatever it is doing:
 	// parts of it take no context. It writes nothing and the hook's process
 	// ends soon after, so a late answer is dropped.
-	read, got := sessionTitleSuffix, make(chan string, 1)
-	go func() { got <- read(ctx, where) }()
-	var suffix string
+	type parts struct{ repository, suffix string }
+	read, got := sessionTitleSuffix, make(chan parts, 1)
+	go func() {
+		now := parts{repository: repository, suffix: read(ctx, where)}
+		if now.repository == "" {
+			now.repository = titleRepository(ctx, where)
+		}
+		got <- now
+	}()
+	var now parts
 	select {
-	case suffix = <-got:
+	case now = <-got:
 	case <-ctx.Done():
 	}
 	// Past the limit the read may be partial yet carry a version, so it is
 	// not used.
-	if ctx.Err() != nil || suffix == "" {
+	if ctx.Err() != nil || now.suffix == "" {
 		return ""
 	}
-	if title := sessionname.Titled(name, suffix); title != in.SessionTitle {
+	if title := sessionname.Titled(now.repository, name, now.suffix); title != in.SessionTitle {
 		return title
 	}
 	return ""
