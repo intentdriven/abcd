@@ -138,13 +138,16 @@ func (b Bundle) Applied() string {
 }
 
 // LoadBundle is the list and cap the person's own file holds for kind in one
-// project. firsts gives the first commits of the project's history, and is
-// asked only where the file names any project. The one of them the file names
-// keys the project's entry; several named is a fault to correct, and no first
-// commit at all leaves the project untold. The list is the project's, else
-// abcd's own. The cap is the project's, else the person's default; one of zero
-// or less is no cap.
-func LoadBundle(r layered.Roots, kind string, firsts func() ([]string, error)) (Bundle, error) {
+// project. firsts gives first commits of the project's history, and is asked
+// only where the file names any project: with firstParent, the one its
+// first-parent line ends at, the project's own; without, every one it reaches.
+// The entry under the project's own first commit holds, whatever else is named.
+// Where only another first commit of the history is named, as a merge of
+// another project's history brings one in, the project has no entry of its own,
+// which is told and not guessed past; so is a first commit that cannot be found.
+// The list is the project's, else abcd's own. The cap is the project's, else the
+// person's default; one of zero or less is no cap.
+func LoadBundle(r layered.Roots, kind string, firsts func(firstParent bool) ([]string, error)) (Bundle, error) {
 	b := Bundle{Entries: slices.Clone(reviewParts)}
 	// The person's file alone: no repository value widens or narrows this.
 	r.Repo, r.RepoAt = "", ""
@@ -231,29 +234,30 @@ func LoadBundle(r layered.Roots, kind string, firsts func() ([]string, error)) (
 	untold := func(err error) (Bundle, error) {
 		return b, fmt.Errorf("oracle adapter: which project's entry of %s applies cannot be told: %w", BundlesKey, err)
 	}
-	ids, err := firsts()
+	none := errors.New("no first commit was found")
+	own, err := firsts(true)
 	if err != nil {
 		return untold(err)
 	}
-	if len(ids) == 0 {
-		return untold(errors.New("no first commit was found"))
+	if len(own) != 1 {
+		return untold(none)
 	}
-	var named []string
-	for _, id := range ids {
-		if _, ok := projects[id]; ok {
-			named = append(named, id)
+	p, listed := projects[own[0]]
+	if !listed {
+		all, err := firsts(false)
+		if err != nil {
+			return untold(err)
 		}
-	}
-	switch {
-	case len(named) == 0:
+		if len(all) == 0 {
+			return untold(none)
+		}
+		if slices.ContainsFunc(all, func(id string) bool { _, ok := projects[id]; return ok }) {
+			return fail("this project has no entry of its own: projects names another first commit of its history "+
+				"and not its own; add an entry for this project under projects.%s", own[0])
+		}
 		return b, nil
-	case len(named) > 1:
-		slices.Sort(named)
-		return fail("projects names %d first commits of this project's history (%s), and one entry has to hold: "+
-			"keep one of them", len(named), strings.Join(named, ", "))
 	}
-	p := projects[named[0]]
-	key := BundlesKey + ".projects." + named[0]
+	key := BundlesKey + ".projects." + own[0]
 	setCap(p.cap, key+".cap_bytes")
 	if entries, ok := p.kinds[kind]; ok {
 		b.Entries, b.ListKey = entries, key+".kinds."+kind

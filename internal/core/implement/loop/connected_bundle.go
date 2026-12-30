@@ -47,15 +47,20 @@ func (p *placeCall) preparedFor(api *oracle.APIConfig, provider oracle.Provider,
 	if role == RoleSecurity {
 		kind = oracle.BundleSecurityReview
 	}
-	b, err := oracle.LoadBundle(p.cr.Roots, kind, func() ([]string, error) {
-		// Every first commit of base's history, never one of the checkout's
-		// HEAD or of the change under review: a merged unrelated history adds
-		// one, and neither may move which entry holds. A shallow clone lacks
-		// the oldest ones, and a replace ref or graft could name others.
+	b, err := oracle.LoadBundle(p.cr.Roots, kind, func(firstParent bool) ([]string, error) {
+		// First commits of base's history, never of the checkout's HEAD or of
+		// the change under review, neither of which may move which entry holds.
+		// The first-parent line ends at the project's own, whatever a merge
+		// brought in. A shallow clone lacks the oldest ones, and a replace ref
+		// or graft could name others.
 		if err := gitutil.RequireFullHistory(p.root); err != nil {
 			return nil, err
 		}
-		list, err := gitutil.RunCappedAsStored(p.root, maxFirstCommits, "rev-list", "--max-parents=0", base, "--")
+		args := []string{"rev-list", "--max-parents=0"}
+		if firstParent {
+			args = append(args, "--first-parent")
+		}
+		list, err := gitutil.RunCappedAsStored(p.root, maxFirstCommits, append(args, base, "--")...)
 		if err != nil {
 			return nil, err
 		}
@@ -69,9 +74,11 @@ func (p *placeCall) preparedFor(api *oracle.APIConfig, provider oracle.Provider,
 }
 
 // unlisted is what a request is screened with where the person's list cannot
-// be read: the diff and the changed files alone. A rule that keeps the change
-// with the host still finds it there, and no text a list could keep out can
-// give the place to the host. Nothing so screened is sent.
+// be read: the diff, the changed files and, as under any list, the commit
+// messages and the instructions. A rule that keeps the change with the host
+// still finds it there. The lane, the brief, the reports and the resolutions
+// are not read, so none of them can give the place to the host. Nothing so
+// screened is sent.
 func (w prepared) unlisted() prepared {
 	w.bundle = &oracle.Bundle{Entries: []string{oracle.PartDiff, oracle.PartChangedFiles}}
 	return w

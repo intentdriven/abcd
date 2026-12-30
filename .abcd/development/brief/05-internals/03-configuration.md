@@ -935,7 +935,7 @@ may be sent files, `oracle.bundled_context_providers`:
     "bundles": {                        // MACHINE LAYER ONLY: ~/.abcd.noindex/config.json
       "cap_bytes": 400000,              // the person's default cap, for every project
       "projects": {
-        "<first commit, in full>": {    // one project
+        "<first commit, in full>": {    // one project, by its own first commit
           "cap_bytes": 100000,          // its own cap, over the default
           "kinds": {
             "code_review": ["brief", "diff", "changed_files", "path:docs/**"]
@@ -964,28 +964,35 @@ review with the host, and the reason names it as a file the list adds. One that
 cannot go, a file named like one that holds a secret or one that does not fit
 among them, is left out and named. At most 500 such files are read for one
 review and the rest are counted; where the names left out do not fit beside the
-change, a count stands in their place; and a listing of the commit's files too
-large to read adds none, which the request says.
+change and the added files that are sent, a count stands in their place; and a
+listing of the commit's files too large to read adds none, which the request
+says. Room for that count, or for that line, is kept when the changed files are
+cut, so a change that leaves none for it is held, and the reason says so.
 
-The project an entry holds for is told from the first commits of the history of
-the default branch's commit the reviewed range stands on, read as stored, never
-from what the checkout has out and never from the change under review. A history
-that merged an unrelated one has several: the one named under `projects` holds,
-and where `projects` names more than one of them the review waits until one
-entry is left.
+The project an entry holds for is told from the history of the default branch's
+commit the reviewed range stands on, read as stored, never from what the
+checkout has out and never from the change under review. The project's own first
+commit is the one that commit's first-parent line ends at: where `projects` names
+it, that entry holds, whatever else has been merged into the history. Where it
+does not, and names another first commit of that history, as a merge of another
+project's history brings one in, the review waits with nothing sent, and the
+reason names this project's own first commit in full, for an entry of its own.
+Where `projects` names none of them, the project is one the file does not list.
 
 The cap in force is the project's, else the person's default, and one of zero or
 less is none. Neither raises the limit on one whole request. Files are sent in
 part to fit it, and a change that still does not fit holds the review. A value
 abcd cannot read (a misspelt part, kind or member, or a member set to `null`),
 or first commits that cannot be told where the file names projects, a shallow
-checkout's among them, leaves the review waiting with nothing sent. The diff and
-the changed files are still screened then for what keeps the change with the
-host; no other text is read, so none the list might keep out can give the place
-to the host. A repository's value is skipped with a notice. The kinds
-of the file-reading agents' bundles (`intent_audit`, `intent_consistency`,
-`release_changelog`, `reading`) are accepted and not read: abcd builds none of
-those bundles. The run's record names the list and cap applied.
+checkout's among them, leaves the review waiting with nothing sent. The diff, the
+changed files and the commit messages are still screened then for what keeps the
+change with the host, and so are the request's instructions: a private key in a
+commit message gives the place to the host under any list. The lane, its brief,
+the reports and the resolutions are not read then, so none of them can. A
+repository's value is skipped with a notice. The kinds of the file-reading
+agents' bundles (`intent_audit`, `intent_consistency`, `release_changelog`,
+`reading`) are accepted and not read: abcd builds none of those bundles. The
+run's record names the list and cap applied.
 
 ### The model classes and their effort
 

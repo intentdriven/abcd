@@ -108,7 +108,7 @@ func (c *connectedRun) wantListApplied(res StepResult, project string) {
 }
 
 // The project is told from the default branch's commit the lane stands on: a
-// second first commit in that history does not lose the project's list.
+// later-dated history merged into it does not lose the project's list.
 func TestTheProjectsListHoldsBesideAnotherFirstCommit(t *testing.T) {
 	repo := briefRepo(t, agentsMarked)
 	first := (&connectedRun{t: t, repo: repo}).project()
@@ -153,33 +153,66 @@ func TestTheProjectIsNotToldFromTheCheckoutsHead(t *testing.T) {
 	}
 }
 
-// A first commit the change under review brings in moves nothing, named under
-// projects or not.
+// A first commit the change under review brings in moves nothing: a list named
+// under it alone is no list of this project's, and every part goes.
 func TestAChangeCannotMoveWhichProjectsListHolds(t *testing.T) {
-	var brought string
-	c := newChangedRunOver(t, nil, nil, map[string]string{"b.txt": "plain\n"}, func(repo *gittest.Repo, l Lane) {
-		brought = unrelatedRoot(t, repo)
-		repo.Git("-C", l.Worktree, "merge", "-q", "-s", "ours", "--allow-unrelated-histories", "--no-edit", brought)
-	})
-	first := c.project()
-	c.allows(personsFile{bundles: `{"projects":{` + c.entry(first, "diff", "changed_files") + `,` +
-		c.entry(brought, "diff", "changed_files", "lane", "brief") + `}}`})
-	c.wantListApplied(c.step(), first)
+	for name, ownNamed := range map[string]bool{"both named": true, "only the one brought in named": false} {
+		t.Run(name, func(t *testing.T) {
+			var brought string
+			c := newChangedRunOver(t, nil, nil, map[string]string{"b.txt": "plain\n"}, func(repo *gittest.Repo, l Lane) {
+				brought = unrelatedRoot(t, repo)
+				repo.Git("-C", l.Worktree, "merge", "-q", "-s", "ours", "--allow-unrelated-histories", "--no-edit", brought)
+			})
+			first := c.project()
+			theirs := c.entry(brought, "diff", "changed_files", "lane", "brief")
+			if ownNamed {
+				c.allows(personsFile{bundles: `{"projects":{` + c.entry(first, "diff", "changed_files") + `,` + theirs + `}}`})
+				c.wantListApplied(c.step(), first)
+				return
+			}
+			c.allows(personsFile{bundles: `{"projects":{` + theirs + `}}`})
+			res := c.step()
+			if v := c.place(RoleRuthless, 0); v.Verdict != "SHIP" {
+				t.Fatalf("not filed: %+v (%s)", v.Connected, res.Next)
+			}
+			wantSays(t, "the record", c.record(), "under abcd's own list, every part")
+		})
+	}
 }
 
-// Two of the history's first commits named under projects leave the review
-// waiting until one entry is kept.
-func TestTwoNamedFirstCommitsLeaveTheReviewWaiting(t *testing.T) {
-	repo := briefRepo(t, agentsMarked)
-	first := (&connectedRun{t: t, repo: repo}).project()
-	other := unrelatedRoot(t, repo)
-	repo.Git("merge", "-q", "-s", "ours", "--allow-unrelated-histories", "--no-edit", other)
-	c := newConnectedRunOn(t, repo, `["top"]`, "code", "")
-	c.allows(personsFile{bundles: `{"projects":{` + c.entry(first, "diff", "changed_files") + `,` + c.entry(other) + `}}`})
-	res := c.step()
-	c.wantNothingSent(res, ConnectedWaiting, "projects names 2 first commits", first, other)
-	c.allows(personsFile{bundles: `{"projects":{` + c.entry(first, "diff", "changed_files") + `}}`})
-	c.wantListApplied(c.step(), first)
+// Another project's history merged into this one brings its first commit along.
+// The entry under this project's own first commit, the end of the first-parent
+// line, holds; without one the review waits for it and never takes the other's.
+func TestAMergedProjectsEntryNeverStandsForThisOne(t *testing.T) {
+	for name, tc := range map[string]struct{ own, theirs bool }{
+		"both named":                   {own: true, theirs: true},
+		"only this project named":      {own: true},
+		"only the merged one is named": {theirs: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := briefRepo(t, agentsMarked)
+			first := (&connectedRun{t: t, repo: repo}).project()
+			other := unrelatedRoot(t, repo)
+			repo.Git("merge", "-q", "-s", "ours", "--allow-unrelated-histories", "--no-edit", other)
+			c := newConnectedRunOn(t, repo, `["top"]`, "code", "")
+			mine := c.entry(first, "diff", "changed_files")
+			theirs := c.entry(other, "diff", "changed_files", "lane", "brief")
+			if tc.own {
+				bundles := mine
+				if tc.theirs {
+					bundles += "," + theirs
+				}
+				c.allows(personsFile{bundles: `{"projects":{` + bundles + `}}`})
+				c.wantListApplied(c.step(), first)
+				return
+			}
+			c.allows(personsFile{bundles: `{"projects":{` + theirs + `}}`})
+			res := c.step()
+			c.wantNothingSent(res, ConnectedWaiting, "this project has no entry of its own", "projects."+first)
+			c.allows(personsFile{bundles: `{"projects":{` + theirs + `,` + mine + `}}`})
+			c.wantListApplied(c.step(), first)
+		})
+	}
 }
 
 // The record keeps a long list whole, and the cap after it.
@@ -197,8 +230,9 @@ func TestTheRecordKeepsALongListAndItsCap(t *testing.T) {
 	wantSays(t, "the record", c.record(), "name-39), and a cap of 500000 bytes (oracle.bundles.cap_bytes)")
 }
 
-// A list that cannot be read never gives the place to the host over a text it
-// might have kept out; what keeps the change itself at home still does.
+// A list that cannot be read never gives the place to the host over a brief or
+// a report it might have kept out; what keeps the change itself at home still
+// does.
 func TestAListThatCannotBeReadGivesNothingToTheHostByAText(t *testing.T) {
 	for name, tc := range map[string]struct {
 		change map[string]string
@@ -234,7 +268,7 @@ func TestAListThatCannotBeReadGivesNothingToTheHostByAText(t *testing.T) {
 func TestASecurityReviewTakesItsOwnList(t *testing.T) {
 	c := newConnectedRun(t, `["top"]`, "security", "")
 	c.allows(personsFile{bundles: `{"projects":{"` + c.project() + `":{"kinds":{` +
-		`"code_review":["diff","changed_files","brief"],"security_review":["diff","changed_files","report"]}}}}}`})
+		`"code_review":["diff","changed_files","brief"],"security_review":["diff","changed_files","report"]}}}}`})
 	c.in.verdict = "APPROVE"
 	aw := c.wantHandOut(RoleRuthless, 0)
 	returnAt(t, c.repo, c.id, DefaultStages(), aw, reviewerReturn("SHIP"))

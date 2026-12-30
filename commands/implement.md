@@ -583,11 +583,14 @@ own `oracle.bundles` allows: a `cap_bytes` for every project, and under
 `changed_files` and `path:<pattern>`. A `path:` entry also sends files the
 change leaves alone, not only the changed ones it names. With none set, every
 part goes and no cap applies beyond the limit on one whole request. The first
-commit is one of the history of the default branch's commit the lane stands on;
-where that history has several and `projects` names more than one, the review
-waits. A changed file the list or the cap would leave out holds the review with
-nothing sent; anything else left out is named to the model. A repository's value
-is skipped with a notice. The run record names the list and cap applied.
+commit is the project's own: the one the first-parent line of the default
+branch's commit the lane stands on ends at. An entry under it holds whatever else
+was merged into that history. Where there is none, and `projects` names another
+first commit of that history, the review waits, and the reason names your
+project's own, to add an entry under. A changed file the list or the cap would
+leave out holds the review with nothing sent; anything else left out is named to
+the model. A repository's value is skipped with a notice. The run record names
+the list and cap applied.
 
 A writer not yet known stops nothing. The unattended drive, a planning run and a
 repository whose own file keeps the role's review with the host start as with no

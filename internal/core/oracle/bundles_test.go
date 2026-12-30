@@ -13,7 +13,7 @@ import (
 
 var bundleProjectID = strings.Repeat("0a", 20)
 
-func thisProject() ([]string, error) { return []string{bundleProjectID}, nil }
+func thisProject(bool) ([]string, error) { return []string{bundleProjectID}, nil }
 
 func (f *fx) bundle(kind string) Bundle {
 	f.t.Helper()
@@ -57,33 +57,44 @@ func TestLoadBundleTakesThePersonsDefaultCapForAnotherProject(t *testing.T) {
 	}
 }
 
-// Of several first commits the one the file names keys the entry; several
-// named, and none found, are told and not guessed.
-func TestLoadBundleKeysOnTheNamedFirstCommit(t *testing.T) {
+// The entry under the project's own first commit holds, whatever else its
+// history holds. Another first commit named without it is told and not taken,
+// and no first commit found, or a failed read, is not guessed past.
+func TestLoadBundleKeysOnTheProjectsOwnFirstCommit(t *testing.T) {
 	other, third := strings.Repeat("b", 40), strings.Repeat("c", 40)
 	f := newFx(t)
-	entry := `{"cap_bytes":7}`
-	f.machineConfig(`{"oracle":{"bundles":{"cap_bytes":9,"projects":{"` + bundleProjectID + `":` + entry +
-		`,"` + other + `":` + entry + `}}}}`)
-	of := func(ids ...string) (Bundle, error) {
-		return LoadBundle(f.roots, BundleCodeReview, func() ([]string, error) { return ids, nil })
+	f.machineConfig(`{"oracle":{"bundles":{"cap_bytes":9,"projects":{"` + bundleProjectID + `":{"cap_bytes":7},"` +
+		other + `":{"cap_bytes":8}}}}}`)
+	// of answers own for the first-parent line and all for the whole history.
+	of := func(own string, all ...string) (Bundle, error) {
+		return LoadBundle(f.roots, BundleCodeReview, func(firstParent bool) ([]string, error) {
+			if firstParent {
+				return strings.Fields(own), nil
+			}
+			return all, nil
+		})
 	}
-	for name, ids := range map[string][]string{"named last": {third, bundleProjectID}, "named first": {bundleProjectID, third}} {
-		if b, err := of(ids...); err != nil || b.Cap != 7 || b.CapKey != BundlesKey+".projects."+bundleProjectID+".cap_bytes" {
-			t.Errorf("%s: %+v, %v", name, b, err)
-		}
+	if b, err := of(bundleProjectID, other, third, bundleProjectID); err != nil || b.Cap != 7 ||
+		b.CapKey != BundlesKey+".projects."+bundleProjectID+".cap_bytes" {
+		t.Errorf("its own named beside another named one: %+v, %v", b, err)
 	}
-	if b, err := of(third); err != nil || b.Cap != 9 {
+	if b, err := of(third, third); err != nil || b.Cap != 9 {
 		t.Errorf("none named: %+v, %v", b, err)
 	}
-	if _, err := of(bundleProjectID, third, other); err == nil || !strings.Contains(err.Error(), "projects names 2") ||
-		!strings.Contains(err.Error(), other) || !strings.Contains(err.Error(), "config.json") {
-		t.Errorf("two named: %v", err)
+	_, err := of(third, other, third)
+	if err == nil || !strings.Contains(err.Error(), "no entry of its own") ||
+		!strings.Contains(err.Error(), "projects."+third) || !strings.Contains(err.Error(), "config.json") {
+		t.Errorf("only another named: %v", err)
 	}
-	if _, err := of(); err == nil || !strings.Contains(err.Error(), "no first commit") {
-		t.Errorf("none found: %v", err)
+	for name, found := range map[string]struct {
+		own string
+		all []string
+	}{"no line's end": {"", []string{bundleProjectID}}, "no history": {third, nil}} {
+		if _, err := of(found.own, found.all...); err == nil || !strings.Contains(err.Error(), "no first commit") {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
-	unread := func() ([]string, error) { return nil, errors.New("shallow") }
+	unread := func(bool) ([]string, error) { return nil, errors.New("shallow") }
 	if _, err := LoadBundle(f.roots, BundleCodeReview, unread); err == nil || !strings.Contains(err.Error(), "shallow") {
 		t.Errorf("a failed read: %v", err)
 	}
