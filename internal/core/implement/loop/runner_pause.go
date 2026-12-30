@@ -245,7 +245,7 @@ func releaseToHost(repoRoot, runID string, o Options, rs Runners, res StepResult
 				continue
 			}
 			for k, a := range l.Awaits {
-				if a.Paused == nil || rs.Config.RouteFor(a.Role).Runner != runner.Host {
+				if a.Paused == nil || !leftToHost(rs.Config.RouteFor(a.Role).Runner) {
 					continue
 				}
 				if a.Running != nil && now.Before(a.Running.Until) {

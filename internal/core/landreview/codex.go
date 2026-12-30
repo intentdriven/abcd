@@ -36,9 +36,9 @@ const (
 // codexAgents are the roles the runner knows the two reviews by.
 var codexAgents = map[string]string{RoleCode: "ruthless-reviewer", RoleSecurity: "security-reviewer"}
 
-// codexRunTimeout bounds the wait for the profile and the run where the person
+// CodexRunTimeout bounds the wait for the profile and the run where the person
 // set no roles.<role>.timeout: what a provider's review has.
-const codexRunTimeout = 45 * time.Minute
+const CodexRunTimeout = 45 * time.Minute
 
 var (
 	// errDeclined is a turn codex completed with the decline line.
@@ -150,10 +150,10 @@ func runCodex(ctx context.Context, o Options, root, branch string, res Result) (
 	}
 	filed := res
 	reply, err := codex.Review(ctx, runner.CodexReview{
-		Role: agent, Dir: root, Checkout: checkout, Prompt: res.instr + res.clean, Timeout: codexRunTimeout,
-		Admit: func(listed []string) (string, error) { return codexRepository(root, listed) },
+		Role: agent, Dir: root, Checkout: checkout, Prompt: res.instr + res.clean, Timeout: CodexRunTimeout,
+		Admit: func(listed []string) (string, error) { return AdmitCodexRepository(root, listed) },
 		Still: func() error {
-			err := unmoved(root, branch, res.Head)
+			err := Unmoved(root, branch, res.Head)
 			if err == nil {
 				err = unedited(root)
 			}
@@ -163,38 +163,16 @@ func runCodex(ctx context.Context, o Options, root, branch string, res Result) (
 			return nil
 		},
 		Judge: func(reply runner.CodexReply) (bool, error) {
-			answer := string(reply.Text)
-			spoken := filesSpokenOf(answer, res.form)
 			answered := res
 			answered.Model, answered.Tokens = reply.Model, reply.Usage
-			answered.facts = append(codexFacts(reply), fmt.Sprintf("%s%d of %d", landing.SpokenLabel, spoken, len(res.form)))
-			// Without a section that counts, no way to a return is offered,
-			// whatever else is wrong with the answer.
-			answered.unspoken = spoken == 0
-			verdict, malformed := checkReturn(returnText(answered, "", answer), res.Head)
-			// A well-formed FIX FIRST can only hold a landing back, so it needs
-			// no section and no wording takes it away.
-			holdsBack := malformed == nil && verdict == "FIX FIRST"
-			var unfinished error
-			switch {
-			case reply.Broke != "":
-				unfinished = errors.New("the run broke: " + reply.Broke)
-			case holdsDeclineLine(answer, res.Head):
-				unfinished = errDeclined
-			case spoken == 0 && !holdsBack && opensWithRefusal(answer):
-				unfinished = errReadsDeclined
-			default:
-				// The material came from the commits, so an edited tree
-				// discards nothing.
-				if err := unmoved(root, branch, res.Head); err != nil {
-					unfinished = fmt.Errorf("%w while codex reviewed it, so the answer is discarded", err)
-				} else if spoken == 0 && malformed == nil && verdict == "SHIP" {
-					unfinished = errNoSection
-				}
-			}
+			worth := judgeCodex(res.Head, res.form, reply, func(answer string) (bool, error) {
+				verdict, err := checkReturn(returnText(answered, "", answer), res.Head)
+				return verdict == "SHIP", err
+			}, func() error { return Unmoved(root, branch, res.Head) })
+			answered.facts, answered.unspoken = worth.Facts, worth.Unspoken
 			var ferr error
-			filed, ferr = settle(root, branch, o.Out, CodexProvider+"/"+reply.Model, answered, answer, unfinished)
-			return isDeclined(unfinished), ferr
+			filed, ferr = settle(root, branch, o.Out, CodexProvider+"/"+reply.Model, answered, worth.Answer, worth.Fault)
+			return worth.Declined, ferr
 		},
 	})
 	if errors.Is(err, runner.ErrCodexStopped) {
@@ -220,6 +198,79 @@ func runCodex(ctx context.Context, o Options, root, branch string, res Result) (
 	return res, refuse(2, "%s; nothing was sent", termsafe.Sanitize(fsutil.RedactHome(why)))
 }
 
+// ScreenForCodex assembles and clears g for one review by Codex of role,
+// RoleCode or RoleSecurity, as `abcd land review codex` does: the request opens
+// with what Codex is told ahead of the caller's instructions, and carries the
+// section for Codex to fill in.
+func ScreenForCodex(ctx context.Context, g Given, role string) (*Screened, error) {
+	if _, known := codexAgents[role]; !known || g.Instructions == nil {
+		return nil, refuse(2, "codex is asked for the %s review or the %s review, with its instructions; nothing was sent",
+			RoleCode, RoleSecurity)
+	}
+	instructions := g.Instructions
+	g.Instructions = func(head, tok string) string { return codexOpening(role, head) + instructions(head, tok) }
+	return screenGiven(ctx, g, true)
+}
+
+// Prompt is the whole request as Codex takes it: the instructions and the
+// material, as screened.
+func (s *Screened) Prompt() string { return s.res.instr + s.res.clean }
+
+// CodexWorth is what Codex's answer to a request is worth.
+type CodexWorth struct {
+	// Answer is its final message.
+	Answer string
+	// Facts are the header's lines on the launch and on the section to fill in.
+	Facts []string
+	// Unspoken says its section speaks of no file the change touches.
+	Unspoken bool
+	// Fault says why it is no review whatever its verdict, nil where nothing
+	// says so; a caller still judges the verdict's form.
+	Fault error
+	// Declined says Codex would not make the review.
+	Declined bool
+}
+
+// JudgeCodex judges reply, Codex's answer to s. verdict reads the verdict an
+// answer states: whether it passes the change, and why it states none. moved
+// says why the change is no longer the one s was made from.
+func (s *Screened) JudgeCodex(reply runner.CodexReply, verdict func(answer string) (bool, error), moved func() error) CodexWorth {
+	return judgeCodex(s.res.Head, s.res.form, reply, verdict, moved)
+}
+
+// judgeCodex is JudgeCodex for a request at head whose section to fill in was
+// form. Every answer of Codex's is judged here.
+func judgeCodex(head string, form []formLine, reply runner.CodexReply, verdict func(string) (bool, error), moved func() error) CodexWorth {
+	answer := string(reply.Text)
+	spoken := filesSpokenOf(answer, form)
+	// Without a section that counts, no way to a return is offered, whatever
+	// else is wrong with the answer.
+	w := CodexWorth{Answer: answer, Unspoken: spoken == 0,
+		Facts: append(codexFacts(reply), fmt.Sprintf("%s%d of %d", landing.SpokenLabel, spoken, len(form)))}
+	passes, malformed := verdict(answer)
+	// A well-formed verdict that does not pass can only hold a landing back, so
+	// it needs no section and no wording takes it away.
+	holdsBack := malformed == nil && !passes
+	switch {
+	case reply.Broke != "":
+		w.Fault = errors.New("the run broke: " + reply.Broke)
+	case holdsDeclineLine(answer, head):
+		w.Fault = errDeclined
+	case spoken == 0 && !holdsBack && opensWithRefusal(answer):
+		w.Fault = errReadsDeclined
+	default:
+		// The material came from the commits, so an edited tree discards
+		// nothing.
+		if err := moved(); err != nil {
+			w.Fault = fmt.Errorf("%w while codex reviewed it, so the answer is discarded", err)
+		} else if spoken == 0 && malformed == nil && passes {
+			w.Fault = errNoSection
+		}
+	}
+	w.Declined = isDeclined(w.Fault)
+	return w
+}
+
 // codexFacts are the header's lines for what a Codex return must state: what
 // held codex, what reached OpenAI and what admitted the repository. No address
 // is written, since a return names no one.
@@ -243,9 +294,9 @@ func unedited(root string) error {
 	return nil
 }
 
-// unmoved refuses a checkout that is no longer on branch at head, as it was
+// Unmoved refuses a checkout that is no longer on branch at head, as it was
 // when the change was gathered.
-func unmoved(root, branch, head string) error {
+func Unmoved(root, branch, head string) error {
 	now, err := gitutil.Run(root, "symbolic-ref", "--quiet", "--short", "HEAD")
 	if err != nil || now != branch {
 		return errors.New("the checkout's branch moved")
@@ -260,12 +311,12 @@ func unmoved(root, branch, head string) error {
 // codexNamed is how a repository admitted by the person's list is recorded.
 const codexNamed = "named in runner.codex.repositories"
 
-// codexRepository admits the repository at root against the person's list:
-// every address git would fetch from or push to is in it. A repository with no
-// remote has none, and cannot be reviewed yet: the change is measured against
-// origin's default branch. A forge's word on a private repository is not asked
-// yet, so nothing else admits one.
-func codexRepository(root string, listed []string) (string, error) {
+// AdmitCodexRepository admits the repository at root against the person's
+// list: every address git would fetch from or push to is in it. A repository
+// with no remote has none, and cannot be reviewed yet: the change is measured
+// against origin's default branch. A forge's word on a private repository is
+// not asked yet, so nothing else admits one. It says what admitted it.
+func AdmitCodexRepository(root string, listed []string) (string, error) {
 	addresses, err := gitAddresses(root)
 	var r *Refusal
 	if errors.As(err, &r) {

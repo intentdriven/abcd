@@ -104,7 +104,11 @@ type Screened struct {
 
 // Screen assembles and clears what g names. Every refusal is a *Refusal, made
 // before anything is sent, and says which kind it is (kinds.go).
-func Screen(ctx context.Context, g Given) (*Screened, error) {
+func Screen(ctx context.Context, g Given) (*Screened, error) { return screenGiven(ctx, g, false) }
+
+// screenGiven is Screen, with form writing into the material the section for a
+// reviewer to fill in.
+func screenGiven(ctx context.Context, g Given, form bool) (*Screened, error) {
 	if !gitutil.IsFullSHA(g.Base) || !gitutil.IsFullSHA(g.Head) || g.Instructions == nil ||
 		(g.Trusted != "" && !gitutil.IsFullSHA(g.Trusted)) {
 		return nil, refuse(2, "a review is given the commits to read, by their full names, and its instructions; nothing was sent")
@@ -115,7 +119,7 @@ func Screen(ctx context.Context, g Given) (*Screened, error) {
 	}
 	res, err := fitted(ctx, Result{Head: g.Head, Base: g.Base}, g.Root, g.Allow, tok,
 		frame{trusted: g.Trusted, instructions: g.Instructions, context: g.Context, limit: g.Limit,
-			allowed: g.Allowed, leftOut: g.LeftOut})
+			allowed: g.Allowed, leftOut: g.LeftOut, form: form})
 	if err != nil {
 		return nil, err
 	}

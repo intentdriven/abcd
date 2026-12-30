@@ -30,6 +30,8 @@ type DrainConnected struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
 	Why      string `json:"why"`
+	// Codex says the review is Codex's (codex_place.go).
+	Codex bool `json:"codex,omitempty"`
 	// sent says what stands there went out or was charged; moved that the
 	// person's settings no longer name the model it holds, so an ordinary step
 	// follows them.
@@ -51,7 +53,7 @@ func connectedStanding(run State) (DrainConnected, ValidationRound, int, bool) {
 			continue
 		}
 		return DrainConnected{RunID: run.RunID, Lane: at.lane, Status: c.Status, Provider: c.Provider, Model: c.Model, Why: c.Why,
-			sent: c.SentAt != nil}, r, vi, true
+			Codex: c.Codex, sent: c.SentAt != nil}, r, vi, true
 	}
 	return DrainConnected{}, ValidationRound{}, 0, false
 }
@@ -104,7 +106,7 @@ func (s DrainConnected) stands(why string) string {
 	if s.Status == ConnectedHeld {
 		verb = "is held"
 	}
-	return fmt.Sprintf("connected review by %s (%s) %s: %s", s.Provider, s.Model, verb, why)
+	return fmt.Sprintf("%s %s: %s", reviewCalled(s.Provider, s.Model, s.Codex), verb, why)
 }
 
 // ConnectedLine is a status's line for lane's connected review that waits or is

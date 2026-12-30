@@ -43,11 +43,22 @@ func (p *placeCall) preparedFor(api *oracle.APIConfig, provider oracle.Provider,
 	if !elsewhere(api, provider) {
 		return out, nil
 	}
+	b, err := p.bundleFor(role, base)
+	if err != nil {
+		return out, err
+	}
+	out.bundle = &b
+	return out, nil
+}
+
+// bundleFor reads the person's list and cap for role's review of this project,
+// which base's history tells.
+func (p *placeCall) bundleFor(role, base string) (oracle.Bundle, error) {
 	kind := oracle.BundleCodeReview
 	if role == RoleSecurity {
 		kind = oracle.BundleSecurityReview
 	}
-	b, err := oracle.LoadBundle(p.cr.Roots, kind, func(firstParent bool) ([]string, error) {
+	return oracle.LoadBundle(p.cr.Roots, kind, func(firstParent bool) ([]string, error) {
 		// First commits of base's history, never of the checkout's HEAD or of
 		// the change under review, neither of which may move which entry holds.
 		// The first-parent line ends at the project's own, whatever a merge
@@ -66,11 +77,6 @@ func (p *placeCall) preparedFor(api *oracle.APIConfig, provider oracle.Provider,
 		}
 		return strings.Fields(list), nil
 	})
-	if err != nil {
-		return out, err
-	}
-	out.bundle = &b
-	return out, nil
 }
 
 // unlisted is what a request is screened with where the person's list is not

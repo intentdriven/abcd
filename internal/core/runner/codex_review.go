@@ -92,6 +92,13 @@ type CodexReply struct {
 	// Broke says why the run is no run that answered, "" for one that is: no
 	// completed turn, a failed turn or an empty message.
 	Broke string
+	// Waits is abcd's own sentence on a run that only time or the person's own
+	// sign-in mends, a used-up allowance or a failed sign-in, where no other
+	// reviewer is due; "" for any other run.
+	Waits string
+	// Said is codex's own message on a failed run, cleaned and bounded, ""
+	// where it printed none.
+	Said string
 	// Model is the model asked for; codex reports none.
 	Model   string
 	Version string
@@ -189,7 +196,7 @@ func (x *CodexCLI) launchReview(ctx context.Context, rv CodexReview, r codexRead
 		}
 		events := readCodexEvents(res.stdout)
 		reply.Text, reply.Usage = readCodexAnswer(r.dirs.answer), events.usage
-		reply.Broke = codexBroke(events, runErr, r.profile, reply.Text)
+		reply.Broke, reply.Waits, reply.Said = codexBroke(events, runErr, r.profile, reply.Text)
 		// A held output fails the run, so Broke says why already; this goes
 		// ahead of it, where the ledger's bound on a reason keeps it.
 		if reply.LeftRunning {
@@ -250,18 +257,19 @@ const codexSaid = 400
 // codexBroke is why a run is no run that answered, or "". A used-up allowance
 // is named with what codex printed, the reset time among it where codex prints
 // one, and a failed sign-in with the profile and the one sign-in command.
-// Nothing is sent by another route either way.
-func codexBroke(ev codexEvents, runErr error, profile string, answer []byte) string {
+// Nothing is sent by another route either way. waits is abcd's own sentence on
+// either of those two, and said is what codex printed.
+func codexBroke(ev codexEvents, runErr error, profile string, answer []byte) (why, waits, said string) {
 	if runErr == nil && ev.failed == "" {
 		switch {
 		case ev.completed == 0:
-			return "codex finished no turn"
+			return "codex finished no turn", "", ""
 		case len(answer) == 0:
-			return "codex answered with nothing"
+			return "codex answered with nothing", "", ""
 		}
-		return ""
+		return "", "", ""
 	}
-	said := ev.failed
+	said = ev.failed
 	if said == "" && len(ev.errors) > 0 {
 		said = ev.errors[len(ev.errors)-1]
 	}
@@ -271,16 +279,18 @@ func codexBroke(ev codexEvents, runErr error, profile string, answer []byte) str
 	}
 	switch {
 	case codexAllowanceSpent.MatchString(said):
-		return fmt.Sprintf("the plan's allowance on the codex profile %s is used up; codex said: %s", profile, said)
+		waits = fmt.Sprintf("the plan's allowance on the codex profile %s is used up", profile)
+		return waits + "; codex said: " + said, waits, said
 	case codexSignInFailed.MatchString(said):
-		return fmt.Sprintf("codex says its sign-in on the codex profile %s failed (%s); sign in once, in your own terminal, with `%s`",
-			profile, said, codexSignIn(profile))
+		signIn := fmt.Sprintf("sign in once, in your own terminal, with `%s`", codexSignIn(profile))
+		failed := fmt.Sprintf("codex says its sign-in on the codex profile %s failed", profile)
+		return failed + " (" + said + "); " + signIn, failed + "; " + signIn, said
 	case said != "":
-		return "codex's turn failed: " + said
+		return "codex's turn failed: " + said, "", said
 	}
 	var fl *Failure
 	if errors.As(runErr, &fl) {
-		return fl.Detail
+		return fl.Detail, "", ""
 	}
-	return "codex did not run to an end"
+	return "codex did not run to an end", "", ""
 }

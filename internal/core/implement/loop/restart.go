@@ -52,7 +52,6 @@ import (
 	"unicode"
 
 	"github.com/intentdriven/abcd/internal/core/implement"
-	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/localtier"
@@ -825,7 +824,7 @@ func RestartDrive(ctx context.Context, repoRoot, runID, laneID, yielded string, 
 	}
 	for _, aw := range told {
 		route := rs.Config.RouteFor(aw.Role)
-		if route.Runner == runner.Host || toolsFor(aw.Role) == nil {
+		if leftToHost(route.Runner) || toolsFor(aw.Role) == nil {
 			continue
 		}
 		if st.NextEligibleAt != nil && o.now().Before(*st.NextEligibleAt) {

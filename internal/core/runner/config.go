@@ -69,6 +69,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -1236,6 +1237,16 @@ func (c *Config) Walled(p Profile) *Config {
 	for _, a := range oracle.Roster() {
 		w.roles[a] = walledRoute
 	}
+	return &w
+}
+
+// Unrouted is c with every role routed to name left to the host, for a caller
+// that asks that runner its own way and dispatches none of its roles; c is left
+// as it was.
+func (c *Config) Unrouted(name string) *Config {
+	w := *c
+	w.roles = maps.Clone(c.roles)
+	maps.DeleteFunc(w.roles, func(_ string, r Route) bool { return r.Runner == name })
 	return &w
 }
 

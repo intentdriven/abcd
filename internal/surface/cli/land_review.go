@@ -24,8 +24,8 @@ import (
 // first-byte and idle limits apply within it.
 const landReviewTimeout = 45 * time.Minute
 
-// codexReviewer makes the Codex reviewer `abcd land review codex` asks; nil is
-// the one on this computer, and a test stands another in.
+// codexReviewer makes the Codex reviewer `abcd land review codex` and a build's
+// review ask; nil is the one on this computer, and a test stands another in.
 var codexReviewer func(*runner.Config) *runner.CodexCLI
 
 // landReviewCodexHelp is what the help says of Codex in a provider's place.

@@ -1168,7 +1168,11 @@ func renderStepResult(w io.Writer, verb string, res loop.StepResult) {
 		fmt.Fprintf(w, "blocked: %s (%s): %s\n", r.Lane, termsafe.Sanitize(r.Stage), termsafe.Sanitize(fsutil.RedactHome(r.Reason)))
 	}
 	if c := res.Connected; c != nil {
-		fmt.Fprintf(w, "  connected: %s\n", wholeField(summaryFrame(w, false),
+		lead := "connected"
+		if c.Codex {
+			lead = "codex"
+		}
+		fmt.Fprintf(w, "  %s: %s\n", lead, wholeField(summaryFrame(w, false),
 			fmt.Sprintf("%s by %s (%s): %s", c.Role, c.Provider, c.Model, connectedSaid(c))))
 	}
 	renderStepOutage(w, res.Outage)
@@ -1678,7 +1682,7 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 				// The connected review follows the step's move, and runs beside
 				// a wait or a hand-back's refusal too.
 				res, err = loop.ConnectedAfterStep(ctx, root, id, res, err, loop.DefaultStages(), loop.Options{Connected: connected},
-					loop.ConnectedRoute{Roots: roots, AgentPrompt: agentPrompt, Runners: cfg, Again: askAgain})
+					loop.ConnectedRoute{Roots: roots, AgentPrompt: agentPrompt, Runners: cfg, Again: askAgain, Codex: codexReviewer})
 				if err == nil {
 					// Only now is a role with the host known to stay there.
 					loop.ListHostRole(ctx, root, id, res, cfg)

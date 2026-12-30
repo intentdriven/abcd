@@ -218,6 +218,10 @@ type Options struct {
 	// text that put it there; "" for the host. Drive sets it from the runner
 	// configuration, so a round's route names the runner it ran on.
 	runnerRoute func(role string) (name, override string)
+	// codexRoute says which review roles codex is asked for (codex_place.go),
+	// nil for none. Drive sets it from the runner configuration, and never for
+	// a drive or a trial.
+	codexRoute func(role string) *codexAsk
 	// remote is what a drive read when it started (remoteid.go): the
 	// settings the run's fingerprint watches, at every scope, with http.proxy
 	// and http.sslVerify, the files include settings name and the attributes
@@ -1107,6 +1111,11 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 		if review.Judge != nil {
 			st.Record = append(st.Record, Entry{At: now, Stage: StageReview, Note: review.Judge.note()})
 		}
+		var unread []string
+		if chk.autoPlan == nil && codexReviewsAll(repoRoot, o, review) {
+			unread = []string{codexAllNote}
+			st.Record = append(st.Record, Entry{At: now, Stage: StageReview, Note: codexAllNote})
+		}
 		st.Record = append(st.Record, Entry{At: now, Stage: CheckBudget, Note: budget.Detail})
 		if judgedHere != "" {
 			st.Record = append(st.Record, Entry{At: now, Stage: CheckEligible, Note: judgedHere})
@@ -1158,7 +1167,7 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 			}
 		}
 		res = startResult(st, chk.Checks, false)
-		res.Diagnostics = reviewNotes
+		res.Diagnostics = append(slices.Clone(reviewNotes), unread...)
 		res.Claim = claim
 		res.Reservation, res.ForkUnchecked, res.ForkAllowed = rsv.note, rsv.forkUnchecked, rsv.forkAllowed
 		res.ReservationWarnings = rsv.warnings

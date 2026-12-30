@@ -38,6 +38,10 @@ import (
 // bundledContextKey is the override's configuration key.
 const bundledContextKey = "oracle.bundled_context_providers"
 
+// CodexReviewer is the name the list gives the Codex reviewer, which is no
+// provider block: a build sends it a change only where the list names it.
+const CodexReviewer = "codex"
+
 // selfContained is the agents whose emitted request carries all their input,
 // sorted. An agent joins it only with a test proving its request reads no
 // file.
@@ -93,7 +97,7 @@ func (c *APIConfig) readBundled(s *layered.Stack) error {
 				return fmt.Errorf("oracle adapter: %s (machine layer): %s entry %q is not a provider's name",
 					fd.Origin, bundledContextKey, layered.BoundKey(n))
 			}
-			if _, ok := c.providers[n]; !ok {
+			if _, ok := c.providers[n]; !ok && n != CodexReviewer {
 				c.Diagnostics = append(c.Diagnostics, fmt.Sprintf("oracle adapter: %s (machine layer): %s names provider %q, "+
 					"which is not configured on this machine; the entry admits nothing", fd.Origin, bundledContextKey, n))
 				continue

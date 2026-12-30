@@ -339,7 +339,7 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 		if res.Connected == nil || p.called {
 			res.Connected = got
 		}
-		who := fmt.Sprintf("%s: the connected review by %s (%s)", at.lane, got.Provider, got.Model)
+		who := at.lane + ": the " + reviewCalled(got.Provider, got.Model, got.Codex)
 		switch got.Status {
 		case ConnectedFiled:
 			after, err := ReadState(repoRoot, runID)
@@ -354,10 +354,19 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 			}
 			res.Next = joinNext(res.Next, who+" is filed, "+got.Verdict, next)
 		case ConnectedWaiting:
-			res.Next = joinNext(res.Next, who+" waits, nothing sent: "+ownWords(got.Why)+"; "+
+			waits := " waits, nothing sent: "
+			if got.Codex {
+				// Codex's allowance and sign-in are learnt by asking it.
+				waits = " waits: "
+			}
+			res.Next = joinNext(res.Next, who+waits+ownWords(got.Why)+"; "+
 				connectedWays(runID, at.lane, got.Status, false))
 		case ConnectedHost:
-			res.Next = joinNext(res.Next, who+" sends nothing: "+ownWords(got.Why)+"; the next `abcd implement step` hands the place to the host's reviewer")
+			sends := " sends nothing: "
+			if got.Codex {
+				sends = " is not had: "
+			}
+			res.Next = joinNext(res.Next, who+sends+ownWords(got.Why)+"; the next `abcd implement step` hands the place to the host's reviewer")
 		case ConnectedSent:
 			res.Next = joinNext(res.Next, who+" has no answer recorded yet: "+ownWords(got.Why))
 		case ConnectedHeld:
@@ -408,16 +417,18 @@ func setAsidePlaced(repoRoot, runID string, at connectedAt, o Options) (string, 
 		return said, nil
 	}
 	err := saveRun(repoRoot, runID, o, func(_ *os.Root, st *State) (bool, error) {
-		li, _, ok := at.find(st)
+		li, vi, ok := at.find(st)
 		if !ok {
 			return false, nil
 		}
+		rounds := st.Lanes[li].Validation
+		codex := rounds[len(rounds)-1].Validators[vi].Connected.Codex
 		now := o.now()
-		rel, dir, err := moveAside(repoRoot, st, st.Lanes[li], at.ret, now, "from the connected model's place")
+		rel, dir, err := moveAside(repoRoot, st, st.Lanes[li], at.ret, now, "from "+placeHolder(codex)+" place")
 		if err != nil || rel == "" {
 			return false, err
 		}
-		said = asideSentence(rel, dir)
+		said = asideSentence(codex, rel, dir)
 		st.Record = append(st.Record, Entry{At: now, Lane: at.lane, Stage: string(StageValidate), Note: said})
 		st.UpdatedAt = now
 		return true, nil
@@ -425,8 +436,20 @@ func setAsidePlaced(repoRoot, runID string, at connectedAt, o Options) (string, 
 	return said, err
 }
 
-func asideSentence(rel, dir string) string {
-	return fmt.Sprintf("%s stood at the connected model's place, which only abcd's connected call fills: it does not count, and is set aside at %s, unread", rel, dir)
+// placeHolder names whose a marked place is, as a possessive.
+func placeHolder(codex bool) string {
+	if codex {
+		return "codex's"
+	}
+	return "the connected model's"
+}
+
+func asideSentence(codex bool, rel, dir string) string {
+	call := "connected call"
+	if codex {
+		call = "launch of codex"
+	}
+	return fmt.Sprintf("%s stood at %s place, which only abcd's %s fills: it does not count, and is set aside at %s, unread", rel, placeHolder(codex), call, dir)
 }
 
 // placeCall is one connected place's turn in one call.
@@ -541,8 +564,12 @@ func (p *placeCall) fill(send bool) (*ConnectedResult, error) {
 	r := lane.Validation[len(lane.Validation)-1]
 	v := r.Validators[vi]
 	place := *v.Connected
-	out := &ConnectedResult{Role: v.Role, Reviewer: v.Reviewer, Provider: place.Provider, Model: place.Model, Status: place.Status, Why: place.Why}
+	out := &ConnectedResult{Role: v.Role, Reviewer: v.Reviewer, Provider: place.Provider, Model: place.Model, Status: place.Status, Why: place.Why,
+		Codex: place.Codex}
 	p.sent = place.SentAt != nil
+	if place.Codex {
+		return p.fillCodex(out, st, lane, r, vi, send)
+	}
 	switch place.Status {
 	case ConnectedSent:
 		if place.Reply != "" {
@@ -1478,12 +1505,16 @@ func (p *placeCall) file(out *ConnectedResult, reported, facts string, body []by
 			return false, nil
 		}
 		now := p.o.now()
-		rel, dir, err := moveAside(p.root, st, lane, p.at.ret, now, "before the connected review was filed")
+		before := "before the connected review was filed"
+		if out.Codex {
+			before = "before the Codex review was filed"
+		}
+		rel, dir, err := moveAside(p.root, st, lane, p.at.ret, now, before)
 		if err != nil {
 			return false, err
 		}
 		if rel != "" {
-			p.aside = asideSentence(rel, dir)
+			p.aside = asideSentence(out.Codex, rel, dir)
 			st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: string(StageValidate), Note: p.aside})
 		}
 		if err := fsutil.EnsureRealDirAll(p.root, path.Dir(p.at.ret), dirPerm); err != nil {
@@ -1494,6 +1525,9 @@ func (p *placeCall) file(out *ConnectedResult, reported, facts string, body []by
 		}
 		aw := v.await()
 		route := &runner.RouteRecord{Asked: connectedRouteName, Ran: connectedRouteName, Model: reported}
+		if out.Codex {
+			route.Asked, route.Ran = runner.Codex, runner.Codex
+		}
 		c := Context{RepoRoot: p.root, RunDir: runRel(st.RunID), State: *st, Now: now, Await: &aw, Route: route, connectedReturn: body}
 		if err := def.Verify(c, &lane, p.at.ret); err != nil {
 			rf, ok := AsRefusal(err)
@@ -1510,6 +1544,9 @@ func (p *placeCall) file(out *ConnectedResult, reported, facts string, body []by
 		v.Connected = &place
 		verdict, filed = v.Verdict, true
 		note := fmt.Sprintf("round %d: the connected review by provider %s (%s) is filed at %s; the reviewer saw only what it was sent", p.at.round, out.Provider, facts, p.at.ret)
+		if out.Codex {
+			note = fmt.Sprintf("round %d: the Codex review (%s) is filed at %s; codex was sent the change and not the repository", p.at.round, facts, p.at.ret)
+		}
 		if n := validationNote(lane, p.at.ret); n != "" {
 			note += "; " + n
 		}
@@ -1526,6 +1563,10 @@ func (p *placeCall) file(out *ConnectedResult, reported, facts string, body []by
 		return nil, err
 	}
 	if refused != "" {
+		if out.Codex {
+			return p.codexUnusable(out, runner.ReasonInvalid, "codex's answer is no review: the loop refuses the return it makes",
+				p.words("", refused), string(body))
+		}
 		return p.hold(out, "the loop refused the return the answer makes", p.words("", refused), facts, string(body))
 	}
 	if !filed {

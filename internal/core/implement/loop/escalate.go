@@ -97,6 +97,8 @@ type roundRouter struct {
 	// connected is the person's connected review where it is in use
 	// (connected_review.go).
 	connected *oracle.Connected
+	// codex says which review roles codex is asked for (codex_place.go).
+	codex func(role string) *codexAsk
 }
 
 // connectedSetting is the connected review in use, nil for none.
@@ -107,14 +109,22 @@ func (rt *roundRouter) connectedSetting() *oracle.Connected {
 	return rt.connected
 }
 
+// codexAsked is what codex is asked for role with, nil where it is not asked.
+func (rt *roundRouter) codexAsked(role string) *codexAsk {
+	if rt == nil || rt.codex == nil {
+		return nil
+	}
+	return rt.codex(role)
+}
+
 // newRoundRouter is the router a step with o hands its stages; nil when the
 // step read no routing, so it records nothing, and uses no connected review.
 func newRoundRouter(o Options) *roundRouter {
 	routed := o.Tiers != nil && o.Tiers.Table != nil
-	if !routed && o.Connected == nil {
+	if !routed && o.Connected == nil && o.codexRoute == nil {
 		return nil
 	}
-	rt := &roundRouter{connected: o.Connected}
+	rt := &roundRouter{connected: o.Connected, codex: o.codexRoute}
 	if routed {
 		rt.tiers, rt.runner = o.Tiers, o.runnerRoute
 	}

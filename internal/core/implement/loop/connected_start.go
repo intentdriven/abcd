@@ -154,7 +154,7 @@ func filesFault(roots layered.Roots, runners *runner.Config, st State, role stri
 		if r == role {
 			others--
 		}
-		if others > 0 && runners != nil && runners.RouteFor(r).Runner != runner.Host {
+		if others > 0 && runners != nil && !leftToHost(runners.RouteFor(r).Runner) {
 			return nil
 		}
 	}
