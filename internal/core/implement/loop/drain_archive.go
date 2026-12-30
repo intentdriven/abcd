@@ -2,7 +2,6 @@ package loop
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -93,11 +92,10 @@ func archiveEndedDrain(repoRoot string, st DrainState, now time.Time) (string, e
 	if !drainWorthKeeping(st) {
 		return "", nil
 	}
-	data, err := json.MarshalIndent(st, "", "  ")
+	data, err := encodeDrain(st)
 	if err != nil {
 		return "", fmt.Errorf("encoding the ended drain's state: %w", err)
 	}
-	data = append(data, '\n')
 	if err := fsutil.EnsureRealDirAll(repoRoot, drainArchiveRel, dirPerm); err != nil {
 		return "", fmt.Errorf("creating %s: %w", drainArchiveRel, err)
 	}

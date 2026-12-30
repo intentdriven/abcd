@@ -59,7 +59,9 @@ const DrainStateRel = RunRelDir + "/drain.json"
 // lock, which Start takes inside it.
 const drainLockRel = RunRelDir + "/drain.lock"
 
-// DrainSchemaVersion is the drain state's shape.
+// DrainSchemaVersion is the newest drain state's shape, and the highest one
+// this abcd reads. It is not the version every state is written at: that is
+// writtenVersion's, the lowest one holding what the state carries.
 //
 // Version 2 added a route's pins and override to a routed judge's stored
 // route: a judgement's route carries the pin and sealed configuration's
@@ -104,15 +106,17 @@ const drainLockRel = RunRelDir + "/drain.lock"
 // it. Releases that write version 4 refuse a version-5 file as a newer abcd's
 // before any strict decode.
 //
-// Version 6 is a drain that can wait on a connected review
-// (spc-2612281014127771): `waiting` may say `review`. Version 5 and lower are
-// its strict subsets and are written back at 6; a file of version 5 or lower
-// saying `review` is refused naming it. Releases that write version 5 refuse a
-// version-6 file as a newer abcd's before any strict decode.
+// Version 6 is a drain that waits on a connected review
+// (spc-2612281014127771): `waiting` says `review`. It is written only while
+// the state carries that wait; every other state is written at version 5, as
+// before (dcn-2612300440314542), so the installed release, which refuses a
+// later version before any strict decode, still reads it. A file of version 5
+// or lower saying `review` is refused naming it; a version-6 file without the
+// wait is read, and written back at 5.
 const DrainSchemaVersion = 6
 
-// drainSchemaVersionUnreviewed is the drain state's version before the wait on
-// a connected review: read, never written.
+// drainSchemaVersionUnreviewed is the drain state's version without a wait on
+// a connected review: what every state but one with that wait is written at.
 const drainSchemaVersionUnreviewed = 5
 
 // drainSchemaVersionUnworked is the drain state's version before the limit on
@@ -3109,12 +3113,32 @@ func writeDrain(repoRoot string, st DrainState) error {
 		return fmt.Errorf("opening the checkout: %w", err)
 	}
 	defer root.Close()
-	data, err := json.MarshalIndent(st, "", "  ")
+	data, err := encodeDrain(st)
 	if err != nil {
 		return fmt.Errorf("encoding the drain's state: %w", err)
 	}
-	data = append(data, '\n')
 	return fsutil.WriteFileAtomicInRoot(root, DrainStateRel, data, filePerm)
+}
+
+// writtenVersion is the schema_version st is stored at: version 6 only while it
+// carries the wait on a connected review, which no earlier version wrote, and
+// version 5 otherwise.
+func (s DrainState) writtenVersion() int {
+	if s.Waiting == DrainWaitReview {
+		return DrainSchemaVersion
+	}
+	return drainSchemaVersionUnreviewed
+}
+
+// encodeDrain is st as a drain state is stored, at writtenVersion's version
+// whatever version it was read at.
+func encodeDrain(st DrainState) ([]byte, error) {
+	st.SchemaVersion = st.writtenVersion()
+	data, err := json.MarshalIndent(st, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(data, '\n'), nil
 }
 
 // inWords is an agent's text as a line of abcd's own carries it: quoted, and

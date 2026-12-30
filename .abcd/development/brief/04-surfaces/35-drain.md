@@ -358,10 +358,12 @@ Version 5 adds the drain's `in_work_max`: a version-4 state or lower is read
 as a drain that started with the bundled limit of one lane in work and is
 written back at 5, one of version 4 or lower carrying it is refused naming
 it, and releases that write version 4 refuse a version-5 file as a newer
-abcd's. Version 6 adds the wait on a connected review: a version-5 state or
-lower is read and written back at 6, one of version 5 or lower whose `waiting`
-says `review` is refused naming it, and releases that write version 5 refuse a
-version-6 file as a newer abcd's.
+abcd's. Version 6 adds the wait on a connected review and is written only
+while `waiting` says `review`: every other state is written at version 5, as
+before, so a release that reads version 5 still reads it, and refuses only a
+state that waits on a review, as a newer abcd's. A version-5 file whose
+`waiting` says `review` is refused naming it, and a version-6 file without
+that wait is read and written back at 5.
 
 ## The dry run's summary
 
@@ -1760,7 +1762,7 @@ schema version is a newer abcd's: it is refused as that before it is strictly pa
 and the person is told to run the newer abcd and not to remove the file, which
 holds that drain. A drain state git tracks came with a commit, not from this
 checkout, and is refused before it is read, naming the file and saying to
-untrack it. The state is at its fifth schema version (the fourth added the bundling fields and the fifth the in-work limit, both above); the second added the
+untrack it. The state is written at its fifth schema version, and at its sixth only while it waits on a connected review (the fourth added the bundling fields, the fifth the in-work limit and the sixth that wait, all above); the second added the
 pins, the local flag and the override field a routed judge's route record
 shares with the run state's (no drain flag sets an override);
 the third added a judge fallback receipt's `spent`, and an earlier version's state carrying it is refused, naming it; a state of the fourth version or lower is read as the fifth's strict subset and written back at

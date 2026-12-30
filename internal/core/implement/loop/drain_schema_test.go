@@ -16,10 +16,10 @@ import (
 // The drain state's version 2: a routed judge's stored route (a
 // DrainJudgement's runner.RouteRecord) can carry a route's pins and say that
 // its model is local, which version 1 never wrote. Version 1 is read as
-// version 2's strict subset and written back at 2; a version-1 file carrying
-// any of those fields is refused naming it; a version above 2 is a newer
-// abcd's. Version 3 added a judge fallback receipt's `spent`
-// (iss-2611021751406429), on the same terms.
+// version 2's strict subset; a version-1 file carrying any of those fields is
+// refused naming it. Version 3 added a judge fallback receipt's `spent`
+// (iss-2611021751406429), on the same terms. Versions up to 5 are written back
+// at 5; version 6 is written only for a wait on a connected review.
 
 // judgedDrain is writtenDrain with its first judgement answered by a routed
 // judge whose route carries sides.
@@ -70,44 +70,118 @@ func TestDrainSchemaVersionIsSix(t *testing.T) {
 	}
 }
 
+// waitingDrain is writtenDrain waiting an hour on kind.
+func waitingDrain(kind string) DrainState {
+	st := writtenDrain()
+	until := st.UpdatedAt.Add(time.Hour)
+	st.WaitingUntil, st.Waiting = &until, kind
+	return st
+}
+
+// writtenBackAt writes st as the drain does and returns the version the file
+// then states.
+func writtenBackAt(t *testing.T, root string, st DrainState) int {
+	t.Helper()
+	if err := writeDrain(root, st); err != nil {
+		t.Fatal(err)
+	}
+	return storedDrainVersion(t, filepath.Join(root, filepath.FromSlash(DrainStateRel)))
+}
+
 // TestAReviewWaitIsVersionSixes: the wait on a connected review is version
-// 6's. A version-5 file carrying one is refused naming it; one carrying none
-// reads and is written back at 6, and version 6's own reads back as written.
+// 6's. A version-5 file carrying one is refused naming it, and version 6's own
+// reads back as written. A state is written at 6 only while it carries that
+// wait: without it, one read at 5 or at 6 is written at 5.
 func TestAReviewWaitIsVersionSixes(t *testing.T) {
 	repo := loopRepo(t, readyIntent("", settledQuestions), specWithSteps(""))
 	root := repo.Root()
-	waiting := func() DrainState {
-		st := writtenDrain()
-		until := st.UpdatedAt.Add(time.Hour)
-		st.WaitingUntil, st.Waiting = &until, DrainWaitReview
-		return st
-	}
-	writeDrainAt(t, root, waiting(), 5)
+	writeDrainAt(t, root, waitingDrain(DrainWaitReview), 5)
 	_, _, err := readDrain(root)
 	rf := mustRefusal(t, err)
 	if !strings.Contains(rf.Reason, "schema version 5 but carries `waiting: review`") {
 		t.Errorf("a version-5 drain state carrying a review wait is refused naming it: %q", rf.Reason)
 	}
-	path := writeDrainAt(t, root, writtenDrain(), 5)
-	st, _, err := readDrain(root)
-	if err != nil {
-		t.Fatalf("a version-5 drain state reads: %v", err)
+	for _, from := range []int{5, 6} {
+		writeDrainAt(t, root, writtenDrain(), from)
+		st, _, err := readDrain(root)
+		if err != nil {
+			t.Fatalf("a version-%d drain state reads: %v", from, err)
+		}
+		if v := writtenBackAt(t, root, st); v != 5 {
+			t.Errorf("a version-%d drain state with no review wait is written back at %d, want 5", from, v)
+		}
 	}
-	if err := writeDrain(root, st); err != nil {
+	writeDrainAt(t, root, waitingDrain(DrainWaitReview), 6)
+	st, _, err := readDrain(root)
+	if err != nil || st.Waiting != DrainWaitReview {
+		t.Fatalf("version 6's review wait reads back as written: %q %v", st.Waiting, err)
+	}
+	if v := writtenBackAt(t, root, st); v != 6 {
+		t.Errorf("a drain state waiting on a review is written at %d, want 6", v)
+	}
+	waitFrom(&st)
+	if v := writtenBackAt(t, root, st); v != 5 {
+		t.Errorf("a drain state whose review wait was taken off is written at %d, want 5", v)
+	}
+}
+
+// TestOnlyAReviewWaitTakesTheDrainStatePastVersionFive: the installed release
+// refuses a drain state above version 5, so every state without the wait on a
+// connected review is stored at 5, differing in nothing else from what that
+// version's writer stored, the copy kept of an ended drain included.
+func TestOnlyAReviewWaitTakesTheDrainStatePastVersionFive(t *testing.T) {
+	repo := loopRepo(t, readyIntent("", settledQuestions), specWithSteps(""))
+	root := repo.Root()
+	if err := fsutil.EnsureRealDirAll(root, RunRelDir, dirPerm); err != nil {
 		t.Fatal(err)
 	}
-	if v := storedDrainVersion(t, path); st.SchemaVersion != 6 || v != 6 {
-		t.Errorf("a version-5 drain state is read at %d and written back at %d, want 6", st.SchemaVersion, v)
+	asVersionFive := func(st DrainState) string {
+		st.SchemaVersion = 5
+		data, err := json.MarshalIndent(st, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data) + "\n"
 	}
-	writeDrainAt(t, root, waiting(), 6)
-	if st, _, err = readDrain(root); err != nil || st.Waiting != DrainWaitReview {
-		t.Errorf("version 6's review wait reads back as written: %q %v", st.Waiting, err)
+	stored := func(rel string) string {
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	ended := writtenDrain()
+	ended.Stopped, ended.EndedAt = DrainStoppedEmpty, &ended.UpdatedAt
+	for name, st := range map[string]DrainState{
+		"in progress":         writtenDrain(),
+		"with bundles":        bundledDrain(),
+		"with a pinned judge": judgedDrain(filledJudgeRoute()),
+		"waiting at the cap":  waitingDrain(DrainWaitCap),
+		"waiting on a hold":   waitingDrain(DrainWaitHeld),
+		"ended":               ended,
+	} {
+		if err := writeDrain(root, st); err != nil {
+			t.Fatal(err)
+		}
+		if got := stored(DrainStateRel); got != asVersionFive(st) {
+			t.Errorf("a drain state %s is not stored as version 5 stored it:\n%.120s", name, got)
+		}
+	}
+	rel, err := archiveEndedDrain(root, ended, ended.UpdatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stored(rel); got != asVersionFive(ended) {
+		t.Errorf("the copy of an ended drain is not stored as version 5 stored it:\n%.120s", got)
+	}
+	if v := writtenBackAt(t, root, waitingDrain(DrainWaitReview)); v != 6 {
+		t.Errorf("a drain state waiting on a review is written at %d, want 6", v)
 	}
 }
 
 // TestAVersionFourDrainStateReadsAsOneLaneInWork: a version-4 file reads as a
 // drain that started with the bundled limit of one lane in work, its layer
-// recorded as bundled, and is written back at 6; version 5's own limit reads
+// recorded as bundled, and is written back at 5; version 5's own limit reads
 // back as written.
 func TestAVersionFourDrainStateReadsAsOneLaneInWork(t *testing.T) {
 	repo := loopRepo(t, readyIntent("", settledQuestions), specWithSteps(""))
@@ -126,8 +200,8 @@ func TestAVersionFourDrainStateReadsAsOneLaneInWork(t *testing.T) {
 	if err := writeDrain(root, st); err != nil {
 		t.Fatal(err)
 	}
-	if v := storedDrainVersion(t, path); v != 6 {
-		t.Errorf("the drain writes a version-4 state back at version %d, want 6", v)
+	if v := storedDrainVersion(t, path); v != 5 {
+		t.Errorf("the drain writes a version-4 state back at version %d, want 5", v)
 	}
 	worked := writtenDrain()
 	worked.InWorkMax = &PaceValue{Value: 3, Layer: "repo", Origin: ".abcd/config.json at origin/main"}
@@ -172,7 +246,7 @@ func TestAnInWorkLimitTheDrainNeverWritesIsRefused(t *testing.T) {
 
 // TestAJudgeFallbacksSpendIsVersionThrees: a judge fallback receipt's
 // `spent` is version 3's (iss-2611021751406429): a version-2 file carrying one
-// is refused naming it, one carrying none reads and is written back at 3, and
+// is refused naming it, one carrying none reads and is written back at 5, and
 // version 3's own reads with the spend kept.
 func TestAJudgeFallbacksSpendIsVersionThrees(t *testing.T) {
 	spent := func() DrainState {
@@ -197,8 +271,8 @@ func TestAJudgeFallbacksSpendIsVersionThrees(t *testing.T) {
 	if err := writeDrain(root, st); err != nil {
 		t.Fatal(err)
 	}
-	if v := storedDrainVersion(t, path); v != DrainSchemaVersion {
-		t.Errorf("the drain writes a version-2 state back at version %d, want %d", v, DrainSchemaVersion)
+	if v := storedDrainVersion(t, path); v != 5 {
+		t.Errorf("the drain writes a version-2 state back at version %d, want 5", v)
 	}
 	writeDrainAt(t, root, spent(), 3)
 	st, _, err = readDrain(root)
@@ -210,11 +284,11 @@ func TestAJudgeFallbacksSpendIsVersionThrees(t *testing.T) {
 	}
 }
 
-// TestAVersionOneDrainStateReadsAndIsWrittenBackAtTwo: a version-1 drain
+// TestAVersionOneDrainStateReadsAndIsWrittenBackAtFive: a version-1 drain
 // state carrying none of version 2's fields, the sides version 1 already
 // recorded kept, reads as the current version, and the drain's next write
-// stores it at 2.
-func TestAVersionOneDrainStateReadsAndIsWrittenBackAtTwo(t *testing.T) {
+// stores it at 5.
+func TestAVersionOneDrainStateReadsAndIsWrittenBackAtFive(t *testing.T) {
 	repo := loopRepo(t, readyIntent("", settledQuestions), specWithSteps(""))
 	root := repo.Root()
 	path := writeDrainAt(t, root, judgedDrain(runner.Sides{ModelAsked: "qwen3-coder", HarnessVersion: "1.2.3"}), 1)
@@ -231,8 +305,8 @@ func TestAVersionOneDrainStateReadsAndIsWrittenBackAtTwo(t *testing.T) {
 	if err := writeDrain(root, st); err != nil {
 		t.Fatal(err)
 	}
-	if v := storedDrainVersion(t, path); v != DrainSchemaVersion {
-		t.Errorf("the drain writes a version-1 state back at version %d, want %d", v, DrainSchemaVersion)
+	if v := storedDrainVersion(t, path); v != 5 {
+		t.Errorf("the drain writes a version-1 state back at version %d, want 5", v)
 	}
 }
 
@@ -369,8 +443,8 @@ func TestAVersionThreeDrainStateReadsWithTheBundledCap(t *testing.T) {
 	if err := writeDrain(root, st); err != nil {
 		t.Fatal(err)
 	}
-	if v := storedDrainVersion(t, path); v != 6 {
-		t.Errorf("the drain writes a version-3 state back at version %d, want 6", v)
+	if v := storedDrainVersion(t, path); v != 5 {
+		t.Errorf("the drain writes a version-3 state back at version %d, want 5", v)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
