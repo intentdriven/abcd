@@ -363,15 +363,16 @@ in. Three cases need a further step:
   worktree's `.abcd/development/`, `.abcd/work/` and `.abcd/positioning.json`
   into the main checkout's `.abcd/`, before the worktree is removed.
 - **A repository with no remote.** Nothing lands the branch, and abcd refuses
-  an agent the merge of a local branch in the main checkout. Ask the person to
-  run, in their own terminal,
-  `git -C <main checkout> merge --ff-only adopt`.
-- **A setup already made by hand in the main checkout.** Ask the person to deal
-  with it there, in their own terminal. To keep it, they read `git status`, then
-  `git add` the setup's paths and `git commit`. Where the same setup has already
-  landed from a branch, `git pull --ff-only` stops on their copy: they run
-  `git stash push --include-untracked`, which sets aside every uncommitted
-  change of that checkout, pull again, and read
+  an agent the merge of a local branch in the main checkout. Ask the technical
+  facilitator to run, in their own terminal,
+  `git -C <main checkout> merge --ff-only adopt`. Before this stop and the next
+  run `abcd mode facilitator`, and `abcd mode managed` once it is done.
+- **A setup already made by hand in the main checkout.** Ask the technical
+  facilitator to deal with it there, in their own terminal. To keep it, they
+  read `git status`, then `git add` the setup's paths and `git commit`. Where
+  the same setup has already landed from a branch, `git pull --ff-only` stops on
+  their copy: they run `git stash push --include-untracked`, which sets aside
+  every uncommitted change of that checkout, pull again, and read
   `git stash show --include-untracked -p` before they drop the entry.
 
 1. **Three tiers.** Create `.abcd/development/` (subdirectories only where
