@@ -111,8 +111,11 @@ type Ran struct {
 	// Stopped is a line that was running when the run was stopped.
 	Stopped bool `json:"stopped,omitempty"`
 	// NotRun is a line that was not started: the run's limit left no time for
-	// it, or the run was stopped.
+	// it, the run was stopped, or Why says what kept it from starting.
 	NotRun bool `json:"not_run,omitempty"`
+	// Why is what kept a line from starting where that is neither the run's
+	// limit nor its stop. A run with such a line has failed.
+	Why string `json:"why,omitempty"`
 }
 
 // Result is one run: the lines refused, and then nothing ran, or what each line
@@ -192,9 +195,14 @@ func Judge(lines []Line, check func(string) (guard.Decision, error)) []Refused {
 	return out
 }
 
+// notRun is a line that was never started.
+func notRun(l Line) Ran { return Ran{Line: l.N, Command: l.Text, Exit: -1, NotRun: true} }
+
 // Run judges lines and, where none is refused, runs each in the confinement.
 // The new folder stays after the run for what the lines made to be read. An
-// error that is ErrUnproven, or any other, means no line ran.
+// error that is ErrUnproven, or any other, means no line ran. A run stopped
+// before its first line is no error: each line is reported as not run, and no
+// folder is left.
 func Run(ctx context.Context, o Options, lines []Line) (Result, error) {
 	name := o.Shell
 	if name == "" {
@@ -230,6 +238,13 @@ func Run(ctx context.Context, o Options, lines []Line) (Result, error) {
 		for _, sub := range []string{"work", "home", "tmp", ""} {
 			_ = os.Remove(filepath.Join(folder, sub))
 		}
+		// A proof that the run's stop cut short says nothing of the sandbox.
+		if ctx.Err() != nil {
+			for _, l := range lines {
+				res.Lines = append(res.Lines, notRun(l))
+			}
+			return res, nil
+		}
 		return res, fmt.Errorf("%w: %w", ErrUnproven, err)
 	}
 	res.Folder = folder
@@ -239,7 +254,7 @@ func Run(ctx context.Context, o Options, lines []Line) (Result, error) {
 	env := environment(folder, shell[0])
 	for _, l := range lines {
 		if ctx.Err() != nil {
-			res.Lines = append(res.Lines, Ran{Line: l.N, Command: l.Text, Exit: -1, NotRun: true})
+			res.Lines = append(res.Lines, notRun(l))
 			continue
 		}
 		argv := slices.Concat(prefix, limited(append(slices.Clone(shell), l.Text)))
@@ -291,7 +306,8 @@ func runOne(ctx context.Context, argv []string, dir string, env []string, limit 
 	defer cancel()
 	group, err := procgroup.Supervise(ctx, limit+backstopPast)
 	if err != nil {
-		return Ran{Exit: -1, Stderr: err.Error()}
+		// With no group to end it in, the line is not started.
+		return Ran{Exit: -1, NotRun: true, Why: "no supervisor could be started for its processes: " + err.Error()}
 	}
 	defer group.End()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)

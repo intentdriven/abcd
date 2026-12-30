@@ -3527,7 +3527,8 @@ or inside another sandbox, nothing runs. It stops mistakes and is no
 boundary against someone writing lines to get past it.
 
 Exit status: 0 when the lines ran, whatever each exited with; 1 when a line
-was refused or the run was stopped; 2 when they could not be run.
+was refused or could not be started, or the run was stopped; 2 when they
+could not be run.
 
 **Flags:**
 

@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -70,7 +71,8 @@ func newGuardProbeCommand(asJSON *bool) *cobra.Command {
 			"boundary against someone writing lines to get past it.\n" +
 			"\n" +
 			"Exit status: 0 when the lines ran, whatever each exited with; 1 when a line\n" +
-			"was refused or the run was stopped; 2 when they could not be run.",
+			"was refused or could not be started, or the run was stopped; 2 when they\n" +
+			"could not be run.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "guard probe"
@@ -106,7 +108,8 @@ func newGuardProbeCommand(asJSON *bool) *cobra.Command {
 			if err := render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { writeProbeResult(w, res, len(lines)) }); err != nil {
 				return err
 			}
-			if len(res.Refused) > 0 || ctx.Err() != nil {
+			unstarted := slices.ContainsFunc(res.Lines, func(l shellprobe.Ran) bool { return l.Why != "" })
+			if len(res.Refused) > 0 || unstarted || ctx.Err() != nil {
 				return exitWith(1, refusal.None, "")
 			}
 			return nil
@@ -136,8 +139,9 @@ func readProbeInput(cmd *cobra.Command, src string) ([]byte, error) {
 
 // probeCheck is the verdict a probe asks of each line: the stricter of the
 // bundled entries' and the repository's, so a repository's guard file, its off
-// switch included, adds refusals and takes none away. A merge command is judged
-// as one the person's answer is needed for, so judging asks no remote.
+// switch included, adds refusals and takes none away. Judging asks nothing
+// outside: a merge command is judged as one the person's answer is needed for,
+// and no delete prover is attached, so a delete the registry reads is refused.
 func probeCheck(warnings io.Writer) (func(string) (guard.Decision, error), error) {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -152,7 +156,7 @@ func probeCheck(warnings io.Writer) (func(string) (guard.Decision, error), error
 	case guard.LoadRepoDropped:
 		return nil, ld.Err
 	}
-	repo := ld.Registry.ProvingDeletes(guardDeleteProver())
+	repo := ld.Registry
 	bundled := guard.Defaults()
 	return func(line string) (guard.Decision, error) {
 		ours, err := bundled.Check(line)
@@ -179,10 +183,18 @@ func writeProbeResult(w io.Writer, res shellprobe.Result, asked int) {
 		}
 		return
 	}
+	// A run stopped before its first line has no folder.
+	if res.Folder == "" {
+		fmt.Fprintln(w, "abcd guard probe: the run was stopped before any line started; nothing was run")
+		return
+	}
 	fmt.Fprintf(w, "abcd guard probe: %d lines run with %s, sandboxed to %s\n", len(res.Lines), res.Shell, wholeField(wf, res.Folder))
 	for _, l := range res.Lines {
 		fmt.Fprintf(w, "line %d: %s\n", l.Line, strconv.Quote(l.Command))
 		switch {
+		case l.NotRun && l.Why != "":
+			fmt.Fprintf(w, "  not run: %s\n", wholeField(wf, fsutil.RedactHome(l.Why)))
+			continue
 		case l.NotRun:
 			fmt.Fprintln(w, "  not run: the run was stopped, or its time was spent")
 			continue

@@ -137,6 +137,39 @@ func TestRunStartsNothingWithoutAProvenSandbox(t *testing.T) {
 	}
 }
 
+// stoppingWall is a wall under which the run is stopped while its sandbox is
+// being tried.
+type stoppingWall struct {
+	countingWall
+	stop context.CancelFunc
+}
+
+func (w *stoppingWall) Confine(ctx context.Context, c writewall.Confinement, argv []string) ([]string, error) {
+	w.stop()
+	return w.countingWall.Confine(ctx, c, argv)
+}
+
+func TestRunStoppedDuringTheProofIsStoppedNotUnproven(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	got, err := Run(ctx, Options{Check: allows, Wall: &stoppingWall{stop: cancel}, Homes: []string{t.TempDir()}},
+		[]Line{{N: 1, Text: "echo a"}, {N: 2, Text: "echo b"}})
+	if err != nil || got.Folder != "" || len(got.Lines) != 2 || !got.Lines[0].NotRun || !got.Lines[1].NotRun {
+		t.Errorf("Run = %+v, %v, want both lines not run and no error", got, err)
+	}
+	left, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range left {
+		if strings.HasPrefix(e.Name(), "abcd-probe-") {
+			t.Errorf("a run stopped before its first line left %s", e.Name())
+		}
+	}
+}
+
 func TestRunNeedsAJudge(t *testing.T) {
 	if _, err := Run(context.Background(), Options{Wall: &countingWall{}}, []Line{{N: 1, Text: "echo a"}}); err == nil {
 		t.Fatal("Run with no check of the guard's ran")

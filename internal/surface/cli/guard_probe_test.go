@@ -17,8 +17,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/guard"
 	shellprobe "github.com/intentdriven/abcd/internal/core/probe"
 	"github.com/intentdriven/abcd/internal/core/writewall"
+	"github.com/intentdriven/abcd/internal/procgroup"
 )
 
 // deadWall counts what it is asked and starts nothing but /usr/bin/false.
@@ -94,6 +96,105 @@ func TestGuardProbeJudgesAMergeWithoutTheRemote(t *testing.T) {
 	}
 	if !strings.Contains(string(out), "a probe judges a merge command") {
 		t.Errorf("the reason is not the probe's own:\n%s", out)
+	}
+}
+
+// askedProver proves every delete safe and counts what it is asked, so a judging
+// that hands it a delete lets the line through.
+type askedProver struct{ asked int }
+
+func (p *askedProver) ProveDelete(guard.DeleteTarget) guard.DeleteProof {
+	p.asked++
+	return guard.DeleteProof{Safe: true}
+}
+
+// Judging a line asks nothing outside: no delete prover is attached, so a
+// branch delete in the short form is refused unasked. The line is judged and
+// never started, and names a remote and a branch the fixture does not have.
+func TestGuardProbeJudgesABranchDeleteWithoutAProver(t *testing.T) {
+	wall := &deadWall{}
+	probeFixture(t, wall)
+	prover := &askedProver{}
+	withProver(t, prover)
+	out, err := runCLIStdinErr(t, "git push -d no-such-remote no-such-branch\n", "guard", "probe", "-")
+	if exitCodeOf(err) != 1 || wall.asked != 0 || prover.asked != 0 {
+		t.Fatalf("exit %d after %d asks of the wall and %d of the prover (%v), want the line refused unasked",
+			exitCodeOf(err), wall.asked, prover.asked, err)
+	}
+	if !strings.Contains(string(out), "nothing was run") {
+		t.Errorf("the answer does not say nothing ran:\n%s", out)
+	}
+}
+
+// provingWall passes the proof with no sandbox: the proof's own harmless tries
+// that must succeed run as they are, and those that must be refused are answered
+// with the system's words. A line is put behind /usr/bin/false, which reads no
+// argument, so no line starts.
+type provingWall struct{ connects int }
+
+func (w *provingWall) Wrap(context.Context, writewall.Protection, []string) ([]string, error) {
+	return nil, errors.New("not used")
+}
+
+func (w *provingWall) Confine(_ context.Context, c writewall.Confinement, argv []string) ([]string, error) {
+	if len(argv) == 0 {
+		return []string{"/usr/bin/false"}, nil
+	}
+	allowed := strings.HasPrefix(argv[len(argv)-1], c.Folder)
+	if argv[0] == "/usr/bin/nc" {
+		w.connects++
+		allowed = w.connects == 1
+	}
+	if allowed {
+		return argv, nil
+	}
+	return []string{"/bin/sh", "-c", "echo 'Operation not permitted' >&2; exit 1"}, nil
+}
+
+// A line no supervisor could be started for is reported as not run, and the
+// command does not exit 0.
+func TestGuardProbeWithNoSupervisorSaysNotRunAndFails(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the proof's tries are macOS's programs")
+	}
+	probeFixture(t, &provingWall{})
+	t.Setenv("TMPDIR", t.TempDir())
+	t.Cleanup(procgroup.NoBackstopForTest(filepath.Join(t.TempDir(), "none")))
+	out, err := runCLIStdinErr(t, "echo a\n", "guard", "probe", "-")
+	if exitCodeOf(err) != 1 {
+		t.Errorf("exit %d (%v), want 1", exitCodeOf(err), err)
+	}
+	if !strings.Contains(string(out), "not run: no supervisor") {
+		t.Errorf("the answer does not say the line was not run:\n%s", out)
+	}
+}
+
+// stoppedWall sends abcd the signal that stops it while its sandbox is being
+// tried.
+type stoppedWall struct{ deadWall }
+
+func (w *stoppedWall) Confine(ctx context.Context, c writewall.Confinement, argv []string) ([]string, error) {
+	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+		return nil, err
+	}
+	select {
+	case <-ctx.Done():
+	case <-time.After(5 * time.Second):
+	}
+	return w.deadWall.Confine(ctx, c, argv)
+}
+
+// A signal during the proof is a stopped run, exit 1, and not a sandbox that
+// could not be proven.
+func TestGuardProbeStoppedDuringTheProofExitsOne(t *testing.T) {
+	probeFixture(t, &stoppedWall{})
+	t.Setenv("TMPDIR", t.TempDir())
+	out, err := runCLIStdinErr(t, "echo a\n", "guard", "probe", "-")
+	if exitCodeOf(err) != 1 {
+		t.Fatalf("exit %d (%v), want 1", exitCodeOf(err), err)
+	}
+	if !strings.Contains(string(out), "stopped before any line started") {
+		t.Errorf("the answer does not say the run was stopped:\n%s", out)
 	}
 }
 

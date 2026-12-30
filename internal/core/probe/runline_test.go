@@ -81,6 +81,15 @@ func TestRunOneEndsWhatTheLineLeftInItsGroup(t *testing.T) {
 	t.Error("what the line left behind outlived it")
 }
 
+// With no supervisor there is no group to end a line in, so it is not started.
+func TestRunOneWithNoSupervisorDoesNotRunTheLine(t *testing.T) {
+	t.Cleanup(procgroup.NoBackstopForTest(filepath.Join(t.TempDir(), "none")))
+	got := runOne(context.Background(), []string{"/bin/echo", "a"}, t.TempDir(), nil, 10*time.Second)
+	if !got.NotRun || got.Exit != -1 || got.Stdout != "" {
+		t.Errorf("got %+v, want a line not run", got)
+	}
+}
+
 // TestSayFileLimit is no test: it is the program the one below starts.
 func TestSayFileLimit(t *testing.T) {
 	if os.Getenv("ABCD_TEST_SAY_LIMIT") == "" {

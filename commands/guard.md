@@ -170,9 +170,10 @@ failed for another reason. A repository's `.abcd/guard.json` can make the probe
 refuse more lines and never fewer.
 
 Report each line's `exit`, `stdout`, `stderr`, `timed_out`, `stopped` and
-`not_run`, the `folder`, and `refused` when lines were refused. Exit codes: `0`
-when the lines ran, whatever each exited with, `1` when a line was refused or
-the run was stopped, `2` when they could not be run.
+`not_run`, with `why` where a line could not be started, the `folder`, and
+`refused` when lines were refused. Exit codes: `0` when the lines ran, whatever
+each exited with, `1` when a line was refused or could not be started, or the
+run was stopped, `2` when they could not be run.
 
 ## `question` — check a draft question before it is asked
 
