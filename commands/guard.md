@@ -134,8 +134,9 @@ ABCD_PROBE_EOF
 Every line is judged before any starts. A line that holds a delete's name
 anywhere, quoted or echoed, or that the guard blocks or cannot read, refuses the
 whole run: nothing runs, and each refused line is named with its reason. A merge
-command is judged as the person's to approve, so judging reads no remote. Do not
-reword a line to get a delete past this; report the question as unconfirmed.
+command the repository's guard judges is judged as the person's to approve, so
+judging reads no remote. Do not reword a line to get a delete past this; report
+the question as unconfirmed.
 
 Each line runs in its own `bash`, or `zsh` or `sh` with `--shell`, in one new
 folder's `work` directory, so a file one line makes is there for the next. The
@@ -168,8 +169,14 @@ folder stays, so what a line made can be read.
 
 Nothing runs where the sandbox cannot be proven first: on Linux, where abcd has
 none, from inside a sandbox, or where an act it must refuse got through or
-failed for another reason. A repository's `.abcd/guard.json` can make the probe
-refuse more lines and never fewer.
+failed for another reason.
+
+Whatever a repository's `.abcd/guard.json` says, its off switch included, the
+probe refuses a line that holds a delete's name, a line the bundled entries block
+by themselves and a line the guard cannot read. The file can add refusals of its
+own. A refusal that rests on the repository's own entry, one the guard makes only
+with that repository behind it, goes where the file takes it away. The probe
+still starts no program outside its own list.
 
 Report each line's `exit`, `stdout`, `stderr`, `timed_out`, `stopped` and
 `not_run`, with `why` where a line could not be started, the `folder`, and

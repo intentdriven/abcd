@@ -3498,9 +3498,16 @@ line in a real shell. The lines are read from the file named, or from stdin
 when the argument is -, one command to a line; blank lines and comment lines
 are passed over. Every line is judged before any starts. A line that holds a
 delete's name anywhere, quoted or echoed, or that the shell guard blocks or
-cannot read, refuses the whole run, and nothing runs. The repository's guard
-file can add a refusal here and take none away, and a merge command is judged
-as the person's to approve, so judging reads no remote.
+cannot read, refuses the whole run, and nothing runs. A merge command the
+repository's guard judges is judged as the person's to approve, so judging
+reads no remote.
+
+Whatever the repository's guard file says, its off switch included, these
+are refused: a line that holds a delete's name, a line the bundled entries
+block by themselves and a line the guard cannot read. The file can add
+refusals of its own. A refusal that rests on the repository's own entry, one
+the guard makes only with that repository behind it, goes where the file
+takes it away. The probe still starts no program outside its own list.
 
 Each line runs in its own shell, in the work folder of one new folder, under
 rules macOS holds. Read are the system's own programs, libraries and settings,

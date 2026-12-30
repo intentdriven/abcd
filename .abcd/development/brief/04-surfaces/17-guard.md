@@ -165,11 +165,18 @@ line is judged before any starts, and one refused line means nothing runs. A
 line is refused when it holds a delete, read far more strictly than the registry
 reads a command: a delete's name anywhere in it, quoted or echoed, is enough.
 It is also refused when the bundled entries or the repository's block it, or
-when the guard cannot read it. A repository's guard file can add a refusal here
-and take none away, its off switch included. A merge command is judged as the
-person's to approve, whatever the repository's mode, and no delete is proven for
-a probe, so judging a line asks nothing outside. So the probe starts no line the registry blocks, whatever the guard's
-hook made of the probe's own command line.
+when the guard cannot read it. A merge command the repository's guard judges is
+judged as the person's to approve, whatever the repository's mode, and no delete
+is proven for a probe, so judging a line asks nothing outside. So the probe
+starts no line the registry blocks, whatever the guard's hook made of the
+probe's own command line.
+
+What a repository's guard file can change is bounded. Whatever it says, its off
+switch included, a line that holds a delete's name, a line the bundled entries
+block by themselves and a line the guard cannot read are refused. The file can
+add refusals of its own. A refusal that rests on the repository's own entry, one
+the guard makes only with that repository behind it, goes where the file takes
+it away. The probe still starts no program outside its own list.
 
 Each line then runs in its own fresh shell, `bash` unless `zsh` or `sh` is
 named, under rules the operating system holds that refuse everything but:

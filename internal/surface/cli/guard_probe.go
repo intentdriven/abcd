@@ -42,9 +42,16 @@ func newGuardProbeCommand(asJSON *bool) *cobra.Command {
 			"when the argument is -, one command to a line; blank lines and comment lines\n" +
 			"are passed over. Every line is judged before any starts. A line that holds a\n" +
 			"delete's name anywhere, quoted or echoed, or that the shell guard blocks or\n" +
-			"cannot read, refuses the whole run, and nothing runs. The repository's guard\n" +
-			"file can add a refusal here and take none away, and a merge command is judged\n" +
-			"as the person's to approve, so judging reads no remote.\n" +
+			"cannot read, refuses the whole run, and nothing runs. A merge command the\n" +
+			"repository's guard judges is judged as the person's to approve, so judging\n" +
+			"reads no remote.\n" +
+			"\n" +
+			"Whatever the repository's guard file says, its off switch included, these\n" +
+			"are refused: a line that holds a delete's name, a line the bundled entries\n" +
+			"block by themselves and a line the guard cannot read. The file can add\n" +
+			"refusals of its own. A refusal that rests on the repository's own entry, one\n" +
+			"the guard makes only with that repository behind it, goes where the file\n" +
+			"takes it away. The probe still starts no program outside its own list.\n" +
 			"\n" +
 			"Each line runs in its own shell, in the work folder of one new folder, under\n" +
 			"rules macOS holds. Read are the system's own programs, libraries and settings,\n" +
@@ -138,10 +145,13 @@ func readProbeInput(cmd *cobra.Command, src string) ([]byte, error) {
 }
 
 // probeCheck is the verdict a probe asks of each line: the stricter of the
-// bundled entries' and the repository's, so a repository's guard file, its off
-// switch included, adds refusals and takes none away. Judging asks nothing
-// outside: a merge command is judged as one the person's answer is needed for,
-// and no delete prover is attached, so a delete the registry reads is refused.
+// bundled entries' and the repository's. So what the bundled entries block by
+// themselves stands whatever the repository's guard file says, its off switch
+// included, and the file can add refusals. A refusal only the repository's
+// registry makes goes where the file takes it away. Judging asks nothing
+// outside: the repository's registry judges a merge command as one the person's
+// answer is needed for, and no delete prover is attached, so a delete it reads
+// is refused.
 func probeCheck(warnings io.Writer) (func(string) (guard.Decision, error), error) {
 	cwd, err := os.Getwd()
 	if err != nil {
