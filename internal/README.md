@@ -140,8 +140,10 @@ plugin surface, and a future MCP server share one engine.
 - **`core/writewall/`** — the write refusal the load gate puts around the
   command it starts where a repository asks (`ABCD_PROTECT_RUNS=1`), for the
   person's settings files and folders: the fixed list, the macOS Seatbelt
-  adapter behind the `Wall` seam (none on Linux), and the proof the preflight
-  runs from inside its stages (`cmd/write-proof`). Beside it, the confinement a
+  adapter behind the `Wall` seam (none on a person's Linux computer), the wall a
+  forge's runner puts around its test steps (that adapter on macOS, Landlock on
+  Linux), and the proof run from inside the preflight's stages and, on a runner,
+  before each test step (`cmd/write-proof`). Beside it, the confinement a
   probe runs a line under, which refuses all but reading the system's own places,
   starting named programs and writing one folder, and its proof.
 - **`core/probe/`** — the run of shell lines `abcd guard probe` makes: the
