@@ -725,8 +725,9 @@ type DrainResult struct {
 	Passed         []Excluded             `json:"passed"`
 	Dispositions   []capture.DrainVerdict `json:"dispositions"`
 	NextEligibleAt *time.Time             `json:"next_eligible_at"`
-	// WaitingUntil is when a drain waiting at the cap, or on held work alone,
-	// looks again, and Waiting which it waits on (drain_wait.go).
+	// WaitingUntil is when a drain waiting at the cap, on held work alone or on
+	// a connected review looks again, and Waiting which it waits on
+	// (drain_wait.go).
 	WaitingUntil *time.Time `json:"waiting_until"`
 	Waiting      string     `json:"waiting,omitempty"`
 	Stopped      string     `json:"stopped,omitempty"`
