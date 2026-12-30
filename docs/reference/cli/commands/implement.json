@@ -593,6 +593,10 @@
           "type": "bool"
         },
         {
+          "name": "ask-again",
+          "type": "string"
+        },
+        {
           "name": "discard",
           "type": "string"
         },

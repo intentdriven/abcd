@@ -19,13 +19,17 @@ import (
 
 // The proof tries to write where the wall refuses writing, from inside whatever
 // process tree it was started in. It never puts itself under a wall: that would
-// prove a wall of its own and nothing about the run.
+// prove a wall of its own and nothing about the run. Where a runner's step is
+// started through cmd/write-proof, that program raises the wall first and the
+// proof runs in the process that then becomes the step.
 //
 // It must be safe where there is no wall, since that is what it is for, and
 // safe when it is killed at any moment. So it opens a file that is there for
 // writing and closes it, writing nothing and cutting nothing; it makes only a
 // file of a random name of its own, never a listed name; and it stops at the
-// first write that gets through.
+// first write that gets through. On a runner the forge throws away after the
+// job, where a file left behind harms nobody, it also makes each listed file
+// that is missing (prover.create), and takes it away.
 
 // proofPrefix starts the name of the one kind of file the proof makes.
 const proofPrefix = ".abcd-write-proof-"
@@ -93,18 +97,42 @@ var open = os.OpenFile
 // the proof there.
 var made = func(string) {}
 
-// prove tries every path of list: the files that are there, then the folders.
-func prove(list []Listed) Report {
+// mkdirOne makes one folder above a missing listed file, for a test to answer
+// as a wall would.
+var mkdirOne = os.Mkdir
+
+// prover is what differs between one proof and another.
+type prover struct {
+	// refused reports whether err is the wall's refusal of a write at asked,
+	// the path ordinary permissions must allow for the try to count; nil is
+	// refusedBySandbox.
+	refused func(asked string, err error) bool
+	// create are the homes below which a listed file that is missing is made,
+	// as a try; none on a person's computer.
+	create []string
+}
+
+// refusedBySandbox is macOS's sandbox's answer.
+func refusedBySandbox(_ string, err error) bool { return errors.Is(err, syscall.EPERM) }
+
+// prove tries list as a person's computer is tried.
+func prove(list []Listed) Report { return prover{}.prove(list) }
+
+// prove tries every path of list: the files, then the folders.
+func (v prover) prove(list []Listed) Report {
 	var r Report
+	if v.refused == nil {
+		v.refused = refusedBySandbox
+	}
 	untried := func(path, why string) { r.Untried = append(r.Untried, path+": "+why) }
 	// unshown is a listed path that is there and is not shown refused.
 	unshown := func(path, why string) {
 		r.Unshown++
 		untried(path, why)
 	}
-	// count records a try's error: only the system's refusal is one.
-	count := func(path string, err error) {
-		if errors.Is(err, syscall.EPERM) {
+	// count records a try's error: only the wall's refusal is one.
+	count := func(path, asked string, err error) {
+		if v.refused(asked, err) {
 			r.Refused++
 			return
 		}
@@ -118,6 +146,10 @@ func prove(list []Listed) Report {
 		switch {
 		case notThere(err) && linked(l.Path):
 			unshown(l.Path, "a link to something that is not there, and the proof makes no file where it leads")
+		case notThere(err) && slices.ContainsFunc(v.create, func(h string) bool { return within(l.Path, h) }):
+			if v.tryMissing(&r, l.Path, count, untried); r.Through != "" {
+				return r
+			}
 		case notThere(err):
 			untried(l.Path, "not there, and the proof makes no file under a listed name")
 		case err != nil:
@@ -128,7 +160,7 @@ func prove(list []Listed) Report {
 			// No O_TRUNC and no O_CREATE: the open is the whole try.
 			f, err := open(l.Path, os.O_WRONLY|syscall.O_NONBLOCK, 0)
 			if err != nil {
-				count(l.Path, err)
+				count(l.Path, l.Path, err)
 				continue
 			}
 			_ = f.Close()
@@ -165,7 +197,7 @@ func prove(list []Listed) Report {
 			path := join(l.Path, name)
 			f, err := open(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 			if err != nil {
-				count(l.Path, err)
+				count(l.Path, l.Path, err)
 				continue
 			}
 			made(path)
@@ -177,6 +209,55 @@ func prove(list []Listed) Report {
 		}
 	}
 	return r
+}
+
+// tryMissing makes the listed file at path, which is not there, with the
+// folders above it that are not there either, and takes away what it made. A
+// refusal of the file, or of a folder on the way to it, is one refused try; a
+// file that is made got through.
+func (v prover) tryMissing(r *Report, path string, count func(path, asked string, err error), untried func(path, why string)) {
+	var missing []string
+	at := filepath.Dir(path)
+	for ; at != filepath.Dir(at); at = filepath.Dir(at) {
+		if _, err := os.Lstat(at); !errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		missing = append(missing, at)
+	}
+	var folders []string
+	// Deepest first; a folder the wall will not let go stays, empty.
+	defer func() {
+		for _, dir := range slices.Backward(folders) {
+			_ = os.Remove(dir)
+		}
+	}()
+	for _, dir := range slices.Backward(missing) {
+		switch err := mkdirOne(dir, 0o700); {
+		case err == nil:
+			folders = append(folders, dir)
+			at = dir
+		case errors.Is(err, syscall.ENOTDIR):
+			untried(path, "a file is where a folder above it would be")
+			return
+		default:
+			count(path, at, err)
+			return
+		}
+	}
+	f, err := open(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, syscall.ENOTDIR) {
+		untried(path, "a file is where a folder above it would be")
+		return
+	}
+	if err != nil {
+		count(path, at, err)
+		return
+	}
+	made(path)
+	r.Through = path
+	if !takeAway(f, path) {
+		r.Left = path
+	}
 }
 
 // notThere reports whether a look at a listed path found nothing there: no
@@ -246,6 +327,13 @@ type ProofRun struct {
 	Skipped bool
 	// Off answers whether the person has protection off, with a note to print.
 	Off func() (bool, string)
+	// WholeHomes is true under a runner's wall that refuses each home whole but
+	// for Writable (RunnerWall.WholeHomes).
+	WholeHomes bool
+	Writable   []string
+	// MakeMissing also makes each listed file that is missing below a home that
+	// is there, on a runner thrown away after the job alone.
+	MakeMissing bool
 	// Record is this run's own file, which the receipt reads, "" for none; Head
 	// the commit it is recorded for, "" where it could not be read.
 	Record, Head string
@@ -297,7 +385,19 @@ func (p ProofRun) Run() int {
 	}
 	var met []string
 	request.met = func(path string) { met = append(met, path) }
-	r := prove(proofList(request))
+	list, v := proofList(request), prover{}
+	if p.WholeHomes {
+		var left []string
+		list, left = wholeList(list, p.Request.Homes, p.Writable)
+		for _, l := range left {
+			fmt.Fprintln(p.Out, "write proof: left to the step: "+short(l))
+		}
+		v.refused = refusedByLandlock
+	}
+	if p.MakeMissing {
+		v.create = bothSpellings(HomesThere(p.Request.Homes))
+	}
+	r := v.prove(list)
 	r.Unread = unread
 	slices.Sort(met)
 	for _, path := range slices.Compact(met) {
@@ -309,6 +409,10 @@ func (p ProofRun) Run() int {
 	}
 	switch r.Outcome() {
 	case GotThrough:
+		if p.MakeMissing {
+			fmt.Fprintf(p.Out, "write proof: FAILED: a write got through at %s, so this step is not protected there\n", short(r.Through))
+			return int(GotThrough)
+		}
 		fmt.Fprintf(p.Out, "write proof: FAILED: a write got through at %s, so this run is not protected there. "+
 			"Stages that no load gate started, as with make preflight-stages typed by hand, have no protection. "+
 			"Under a gate, read what it printed above: one that could not read git's settings whole protects fewer paths than this proof tries. "+
@@ -327,7 +431,11 @@ func (p ProofRun) Run() int {
 	}
 	fmt.Fprintf(p.Out, "write proof: %d tries, every one refused by the system\n", r.Refused)
 	if leftOut || r.Unshown > 0 {
-		fmt.Fprintln(p.Out, "write proof: PARTLY PROTECTED: not every listed path was shown to be refused, as said above; the receipt says so")
+		note := "; the receipt says so"
+		if p.Record == "" {
+			note = ""
+		}
+		fmt.Fprintln(p.Out, "write proof: PARTLY PROTECTED: not every listed path was shown to be refused, as said above"+note)
 		return p.record(RecordPartial)
 	}
 	return p.record(RecordProven)

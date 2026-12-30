@@ -140,8 +140,10 @@ plugin surface, and a future MCP server share one engine.
 - **`core/writewall/`** — the write refusal the load gate puts around the
   command it starts where a repository asks (`ABCD_PROTECT_RUNS=1`), for the
   person's settings files and folders: the fixed list, the macOS Seatbelt
-  adapter behind the `Wall` seam (none on Linux), and the proof the preflight
-  runs from inside its stages (`cmd/write-proof`).
+  adapter behind the `Wall` seam (none on a person's Linux computer), the wall a
+  forge's runner puts around its test steps (that adapter on macOS, Landlock on
+  Linux), and the proof run from inside the preflight's stages and, on a runner,
+  before each test step (`cmd/write-proof`).
 - **`core/layered/`** — the one layered configuration resolver: a value comes
   from the invocation's flag, else the repository's file, else the machine's file
   under `~/.abcd.noindex/`, else the bundled default, and returns with the layer and the

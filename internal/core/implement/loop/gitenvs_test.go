@@ -74,6 +74,7 @@ import (
 // nonGitPrograms are the functions a drive reaches that start a program
 // named by a value, not the constant "git", each with what that program is.
 var nonGitPrograms = map[string]string{
+	"banlist.ScanText":       "grep, the pre-commit guard's engine, found on PATH and never in the working tree",
 	"credential.runKeychain": "the system keychain tool the credential store names",
 	"github.runContext":      "the GitHub CLI (gh)",
 	"gitleaks.run":           "the gitleaks binary",

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -40,6 +41,12 @@ type Given struct {
 	Limit int
 	// Allow names advisory ids of other projects, already public.
 	Allow []string
+	// Allowed, where set, is what of the change the person lets this provider
+	// have (allowed.go); nil is all of it.
+	Allowed *Allowed
+	// LeftOut names what the caller kept out of Context, for the model to be
+	// told.
+	LeftOut []string
 }
 
 // frame is what of a run its caller sets: nothing for `abcd land review`.
@@ -48,6 +55,8 @@ type frame struct {
 	instructions func(head, tok string) string
 	context      []Part
 	limit        int
+	allowed      *Allowed
+	leftOut      []string
 	// found, where set, asks for each refusal's kind (kinds.go), and spare is
 	// how far under the limit the files are cut, for what masking adds. It
 	// refuses nothing by itself.
@@ -96,7 +105,8 @@ func Screen(ctx context.Context, g Given) (*Screened, error) {
 		return nil, refuse(2, "no random token could be made for the section markers (%s); nothing was sent", termsafe.Sanitize(err.Error()))
 	}
 	res, err := fitted(ctx, Result{Head: g.Head, Base: g.Base}, g.Root, g.Allow, tok,
-		frame{trusted: g.Trusted, instructions: g.Instructions, context: g.Context, limit: g.Limit})
+		frame{trusted: g.Trusted, instructions: g.Instructions, context: g.Context, limit: g.Limit,
+			allowed: g.Allowed, leftOut: g.LeftOut})
 	if err != nil {
 		return nil, err
 	}
@@ -111,6 +121,10 @@ func (s *Screened) MaskedIn() string { return s.res.maskedIn }
 
 // InPart is the touched files sent in part.
 func (s *Screened) InPart() []string { return s.res.InPart }
+
+// Bytes is the size of what Send sends: the instructions and the material, as
+// screened.
+func (s *Screened) Bytes() int { return len(s.res.instr) + len(s.res.clean) }
 
 // Dispatch is the call's part of a send.
 type Dispatch struct {
@@ -149,7 +163,8 @@ func (s *Screened) Send(ctx context.Context, d Dispatch) (Reply, error) {
 		d.FirstByteWait = DefaultFirstByteWait
 	}
 	if d.FirstByteWait < 0 || d.FirstByteWait > MaxFirstByteWait {
-		return Reply{}, refuse(2, "the wait for an answer to begin must be over 0 and at most %s; nothing was sent", MaxFirstByteWait)
+		return Reply{}, modelapi.RefusedBeforeCall(modelapi.OwnWords(refuse(2,
+			"the wait for an answer to begin must be over 0 and at most %s; nothing was sent", MaxFirstByteWait)))
 	}
 	res := s.res
 	res.Provider, res.Model = d.Target.Provider, d.Target.Model
