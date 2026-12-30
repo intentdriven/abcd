@@ -1228,15 +1228,15 @@ tree being tagged.
 ### The sign-off
 
 A cut is approved before its release pull request merges, and the approval is
-asked for last: once the receipts of every review the release workflow requires,
-in abcd's own repository both docs reviews, name the very commit to be merged
-with a passing result, as the local run of the release job's receipt gate judges
-it (iss-2612281624101979). Where a review ran after the approval, its
-corrections each needed the reviewers again. A commit after that point makes the
-receipts owed again until they name the new head, by a fresh read of what
-changed, or by the carry where nothing a review reads changed. An owed review
-holds back the approval alone: the reservation is taken, renewed, taken over,
-admits and is released as it would be with none owed.
+asked for last: once the local run of the release job's receipt gate passes on
+the head to be merged (iss-2612281624101979). Every review the release workflow
+requires, in abcd's own repository both docs reviews, then has a passing receipt
+naming the content commit, and nothing it reads has changed between that commit
+and the head. Where a review ran after the approval, its corrections each needed
+the reviewers again. A later commit that changes what a review reads makes that
+review owed again. An owed review holds back the approval alone: the reservation
+is taken, renewed, taken over, admits and is released as it would be with none
+owed.
 
 abcd asks for the approval through no command. It stands in the release-day
 steps of `commands/launch.md`, in the checklist the emit step ends with and in
@@ -1244,11 +1244,13 @@ the preview's semantic-receipts row, so nothing stops the question being asked
 early.
 
 The approval is the person's. Where the person has given a repository a standing
-permission to release while the technical facilitator is on auto, kept in that
-repository's record, the session takes the step itself on the same condition and
-tells the person once the release is out. abcd reads no such permission and
-grants none, so auto alone is not one, and with auto off the cut waits for the
-person. abcd's own repository holds that permission.
+permission to release while the technical facilitator is on auto, recorded in
+that repository's own rules and naming it, the session takes the step itself on
+the same condition and tells the person when the release is out, or that it
+slipped. `commands/launch.md` says how the permission is read: from origin's
+default branch at the time, never from the checkout. abcd reads no such
+permission and grants none, so auto alone is not one, and with auto off the cut
+waits for the person. abcd's own repository holds that permission.
 
 ## 4. Reports
 
@@ -1300,8 +1302,8 @@ it.
 
 `commands/launch.md` documents the publishing chain rather than deferring it.
 Its release-day runbook walks the two semantic passes, the local gate proof, the
-release pull request and its merge, the tag (automatic where `auto-release.yml`
-is there), the sign-off that comes before that merge (§ 3, "The sign-off"), the
+sign-off (§ 3, "The sign-off"), the release pull request and its merge, the tag
+(automatic where `auto-release.yml` is there), the
 build-checksum-attest-publish step, which pauses for an approval only when the
 repository's `release` environment carries a reviewer (abcd's own is set to
 carry none, adr-2610281718537125), the site deploy that follows it in the same run, and the

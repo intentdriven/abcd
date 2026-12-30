@@ -239,7 +239,8 @@ func TestAwayRouteUnderAutoGrantsTheAdvisoryActs(t *testing.T) {
 // names the person's standing permission as what lifts one off the list, and
 // off auto the publishing line stays as it was.
 func TestAwayRouteUnderAutoKeepsAReleaseBehindTheRepositorysOwnPermission(t *testing.T) {
-	const except = "a release a standing permission of theirs covers"
+	const except = "a release that a standing permission recorded in this repository's own rules " +
+		"on its default branch covers"
 	routeWants(t, QuestionRoute(true), "publishing anything", except)
 	if off := QuestionRoute(false); strings.Contains(off, except) {
 		t.Errorf("off auto the route excepts a release:\n%s", off)

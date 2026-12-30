@@ -219,7 +219,7 @@ func TestReceiptsProtocolAsksTheSignOffAfterTheReceipts(t *testing.T) {
 		t.Fatalf("want the receipts, their check, then the sign-off; got %d, %d, %d in:\n%s",
 			write, check, sign, strings.Join(p.Steps, "\n"))
 	}
-	for _, want := range []string{"exits 0", "standing permission", "on auto"} {
+	for _, want := range []string{"exits 0", "standing permission", "on auto", "default branch", "it slipped"} {
 		if !strings.Contains(p.Steps[sign], want) {
 			t.Errorf("the sign-off step must carry %q:\n%s", want, p.Steps[sign])
 		}

@@ -51,10 +51,10 @@ check and the acts the guard keeps for the person read the away record as
 before, and a setting that cannot be read sends no line and is named on
 stderr. Only a checkout abcd manages hears it.
 
-Auto grants no release. The approval of a cut stays the person's unless the
-repository's own record holds their standing permission to release while the
-technical facilitator is on auto, which abcd neither writes nor reads
-(`04-launch.md`, "The sign-off").
+Auto grants no release. The approval of a cut stays the person's unless they
+gave the repository a standing permission to release while the technical
+facilitator is on auto, which abcd neither writes nor reads (`04-launch.md`,
+"The sign-off").
 
 ## Sub-verbs
 

@@ -630,14 +630,14 @@ still leaves its receipt behind.
 7. **Run `abcd launch receipts`** on the release branch: the release job's
    receipt gate, run locally, which also refuses a gate whose reads changed
    between the commit its receipt names and HEAD. Merge only when it exits 0.
-8. **Take the sign-off**, now and not before: ask only once step 7 exits 0 on
-   the head to be merged, so that both docs reviews have read that very roll and
-   no correction follows the yes (iss-2612281624101979). A commit after that
-   point sends you back to step 6 or 7 first. While the technical facilitator is
-   on auto, abcd's own releases ask nobody: the product thinker's standing
-   permission covers them, and the cutting session takes this step itself on
-   the same exit 0 and tells the person once the release is out. With auto off
-   the cut waits for the person. The permission is this repository's alone.
+8. **Take the sign-off**, now and not before (step 2a of
+   `commands/launch.md`): only once step 7 exits 0 on the head to be merged, so
+   that no correction follows the yes (iss-2612281624101979). A commit after
+   that point sends you back to step 6 or 7 first. The product thinker's
+   standing permission lets the cutting session take this step for abcd's own
+   releases on auto: the `RELEASE` rule in `.abcd/rules.json` says where it
+   holds, how it is read, what the person is told and what stays theirs
+   (dcn-2612300159189836). Without it the cut waits for the person.
 9. **Open the pull request and enter the merge queue.** `ci.yml`'s required
    checks gate the merge.
 10. **Auto-release tags after `verify` passes.** On the merge, `auto-release.yml`

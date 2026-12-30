@@ -101,9 +101,11 @@ func ReceiptsProtocolFor(root string) (ReceiptsProtocol, error) {
 			// runs after it costs a round of corrections each time.
 			"Only then ask the person who approves the cut for their sign-off: once `abcd launch receipts` " +
 				"exits 0 on the head to be merged, and not before, so that no review runs after their yes. A " +
-				"commit after that makes the receipts owed again. Where the repository's record holds their " +
-				"standing permission to release while the technical facilitator is on auto, and the mode is " +
-				"auto, take the step yourself on the same exit 0 and tell them once the release is out.",
+				"later commit that changes what a review reads makes that review owed again. Where the " +
+				"repository's own rules hold their standing permission to release it while the technical " +
+				"facilitator is on auto, and the mode is auto, both as origin's default branch has them now " +
+				"(step 2a of `/abcd:launch` gives the check), take the step yourself on the same exit 0 and " +
+				"tell them when the release is out, or that it slipped.",
 		}
 		// Where auto-release.yml tags the merge with nothing to do first, the
 		// merge needs no further word.

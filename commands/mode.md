@@ -152,14 +152,12 @@ default branch holds it: where they refuse a landing, their reading stands, so
 queue the step. With the mode not on auto, you
 push and open, and the person arms it.
 
-Auto does not grant a release. The sign-off on a cut
-([`/abcd:launch`](launch.md), step 2a of the release day) stays the person's,
-unless the repository's own record holds their standing permission to release
-while the technical facilitator is on auto. Under that permission the agent
-takes the sign-off itself, once the receipts name the commit to be merged, and
-tells the person when the release is out; with auto off the cut waits for them.
-abcd writes no such permission and reads none: it is the person's decision,
-kept in that repository alone, and their word takes it back.
+Auto does not grant a release. The sign-off on a cut stays the person's, unless
+they gave that repository a standing permission to release while the technical
+facilitator is on auto. Step 2a of the release day
+([`/abcd:launch`](launch.md)) says where the permission is recorded, how it is
+read and what the agent then tells you. abcd writes none and reads none, and
+your word takes yours back.
 
 Auto also grants an agent the judgement calls the person once kept
 (dcn-2612111730178396): the embargo triage verdict, recorded with `abcd

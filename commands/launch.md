@@ -314,29 +314,39 @@ every pull request it withdrew before the new freeze is taken.
 ### Step 2a — the sign-off, after the receipts
 
 The sign-off is asked for last. Ask the person who approves the cut only when
-`abcd launch receipts` (step 2) exits 0 on the head to be merged: the receipts
-of every review `release.yml` requires, in abcd's own repository both docs
-reviews, then name that very roll with a passing result. A review that runs
-after the yes brings corrections, and each one needs its reviewers again
-(iss-2612281624101979). A commit after that point makes the receipts owed again,
-and the sign-off waits until they name the new head: where the commit changed
-something a review reads, that review reads the change and its receipt is
-written; where it changed nothing a review reads, `launch receipts --carry`
-moves the receipt. The preview's `semantic-receipts` row says which of the two
-states holds. Only the sign-off waits: an owed review never refuses the
-reservation, or its renewal, take-over, admission or release. abcd cannot stop
-the question being asked early, so hold it yourself.
+`abcd launch receipts` (step 2) exits 0 on the head to be merged: every review
+`release.yml` requires, in abcd's own repository both docs reviews, then has a
+passing receipt naming the content commit, and nothing that review reads has
+changed between that commit and the head. A review that runs after the yes
+brings corrections, and each one needs its reviewers again
+(iss-2612281624101979). A later commit that changes what a review reads makes
+that review owed again, and the sign-off waits for the check to exit 0 once
+more. The preview's `semantic-receipts` row says which of the two states holds.
+Only the sign-off waits: an owed review never refuses the reservation, or its
+renewal, take-over, admission or release. abcd cannot stop the question being
+asked early, so hold it yourself.
 
 The yes is the person's. One thing lifts it: their standing permission to
 release while the technical facilitator is on auto, recorded in the
-repository's own record as a decision. Where the record holds one and
-`facilitator.mode` reads `auto` (from the default branch, fetched now, or this
-machine's settings where it commits none; a failed read is not auto), take the
-step yourself on the same condition, and tell the person once the release is
-out. abcd reads no such permission and grants none, so auto alone is not one:
-without the record, or off auto, ask. The permission covers the sign-off and no
-other act, and every gate still has to pass. A required reviewer on the release
-environment (step 5) still waits for that reviewer.
+repository's own rules (`.abcd/rules.json`) and naming the repository it was
+given for by the address of its origin. Read it only as origin's default branch
+holds it, at the time of the step:
+
+1. Check with `git remote get-url origin` that origin is the repository the
+   permission names. A copy under another owner gets nothing from it.
+2. Fetch the default branch (`git fetch origin <branch>`), then read the rule
+   with `git show FETCH_HEAD:.abcd/rules.json` and `facilitator.mode` with
+   `git show FETCH_HEAD:.abcd/config.json` (this machine's settings where the
+   repository commits none), never from the checkout's copy. A rule or a
+   decision on another branch, or in an old checkout, gives nothing.
+3. If the fetch or a read fails, there is no permission: ask.
+
+Where the permission holds and the mode reads `auto`, take the step yourself on
+the same condition, and tell the person when the release is out, or that it
+slipped. abcd reads no such permission and grants none, so auto alone is not
+one. The permission covers the sign-off and no other act, and every gate still
+has to pass. A required reviewer on the release environment (step 5) still waits
+for that reviewer.
 
 ### Step 3 — merging, and the one hazard
 
