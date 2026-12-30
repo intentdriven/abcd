@@ -297,6 +297,10 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 	var res StepResult
 	var afterAccept *pendingAccept
 	released := ""
+	// What went with the worktree, named in the record, or in the failure of
+	// a step after the removal; done is that the move was made and only its
+	// save is left.
+	went, done := "", false
 	err = saveRun(repoRoot, runID, o, func(root *os.Root, st *State) (bool, error) {
 		i, err := decidable(repoRoot, *st, laneID, "--discard")
 		if err != nil {
@@ -353,18 +357,23 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 					return false, err
 				}
 			}
-			if err := removeLaneWorktree(c, lane, "run `abcd implement step --discard "+lane.ID+"` again"); err != nil {
+			shown, err := removeLaneWorktree(c, lane, "run `abcd implement step --discard "+lane.ID+"` again")
+			if err != nil {
 				unsaveBundle(c, root, lane, bundle, tip)
 				return false, err
 			}
-			did = append(did, "removed its worktree")
+			removed := "removed its worktree"
+			if went = shown.listed(); went != "" {
+				removed += " (" + went + ")"
+			}
+			did = append(did, removed)
 		}
 		// The branch is deleted only at the tip its commits were saved from, so
 		// one that moved since is refused rather than deleted.
 		if tip != "" {
 			if _, err := gitutil.Run(repoRoot, "update-ref", "-d", "refs/heads/"+lane.Branch, tip); err != nil {
-				return false, refuse(string(StageHeld), "", lane.ID, "git could not delete "+lane.Branch+" at "+shortSHA(tip)+", the tip its commits were saved from: "+fsutil.RedactHome(err.Error()),
-					"settle what git reports, then run `abcd implement step --discard "+lane.ID+"` again")
+				return false, errAfterRemoval(refuse(string(StageHeld), "", lane.ID, "git could not delete "+lane.Branch+" at "+shortSHA(tip)+", the tip its commits were saved from: "+fsutil.RedactHome(err.Error()),
+					"settle what git reports, then run `abcd implement step --discard "+lane.ID+"` again"), went)
 			}
 			did = append(did, "deleted its branch "+lane.Branch+" at "+shortSHA(tip))
 		}
@@ -380,7 +389,7 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 					if r, ok := AsRefusal(err); ok {
 						g.take(r)
 					}
-					return false, err
+					return false, errAfterRemoval(err, went)
 				}
 				if found != nil {
 					pr = found.Number
@@ -400,7 +409,7 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 				if r, ok := AsRefusal(err); ok {
 					g.take(r)
 				}
-				return false, err
+				return false, errAfterRemoval(err, went)
 			}
 			did = append(did, "closed pull request #"+n)
 		}
@@ -414,9 +423,13 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 		res = laneResult(*st, lane, "", nil)
 		res.AcceptedConfigChange, res.Bundle = accepted, bundle
 		afterAccept = pa
+		done = true
 		return true, nil
 	})
 	res.Released = released
+	if err != nil && done {
+		err = errAfterRemoval(err, went)
+	}
 	if err == nil {
 		err = afterAccept.failed()
 	}

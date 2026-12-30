@@ -88,7 +88,7 @@ func (p *Plan) Rewrites(files map[string]string) {
 			}
 		}
 		if !folded {
-			p.Writes = append(p.Writes, Write{Path: path, Action: Replace, Bytes: len(files[path])})
+			p.Writes = append(p.Writes, Write{Path: path, Action: Replace, Bytes: len(files[path]), Content: []byte(files[path])})
 		}
 	}
 }

@@ -1217,6 +1217,10 @@ over each of the run's lanes' own diff.
    loop recorded it from (one whose digest is not the one recorded with it is
    refused, and nothing is committed), and for each capture the
    lane's receipts declared fixed it runs `capture resolve` with that commit.
+   The loop draws its own dry run of the close and of each resolve before the
+   close is made, and draws each again before its move; a step refused over
+   one (exit 2) names what could not be read or what changed. Settle the
+   worktree and run the step again (`commands/build.md`).
    A commit a fix round's rebase or amend left off the lane's branch is first
    repointed at the lane's commit with the same change, by patch id with
    white space kept, and repointed again when a later call finds the
