@@ -61,6 +61,7 @@ func terminalWriterKeyEnforcedByFile(key string) bool {
 // those values alone.
 var terminalWriterArgsAllowed = map[string]string{
 	"build.go newImplementStatusCommand: e.At.Format(\"2006-01-02T15:04:05Z\")":                         "a time abcd formats",
+	"build.go newImplementStatusCommand: noteLine(n)":                                                   "a note on this machine's own configuration roots, printed only through noteLine",
 	"build.go newImplementStatusCommand: st.NextEligibleAt.UTC().Format(\"2006-01-02T15:04:05Z07:00\")": "a time abcd formats",
 	"build.go renderFallbacks: c.Total":                                                                 "a count",
 	"build.go renderLaneLine: l.SpecStep":                                                               "a step number",
