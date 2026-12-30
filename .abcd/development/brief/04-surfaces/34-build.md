@@ -1072,7 +1072,10 @@ list and cap applied.
 What a provider wrote is never part of a line that says what to do next, a
 step's or a drain's. Where a reason shows it, it stands last, marked as the
 provider's words, quoted on one line and bounded; a reported model that is no
-name is described rather than repeated.
+name is described rather than repeated. A failed call's report counts as such a
+reason unless abcd knows the whole of it to be its own text, whether the call
+failed after it left or was refused by a check before it that may quote a
+server.
 
 Where the setting is in use, the place it names is marked as the connected
 model's as that reviewer falls due, under the run's lock, and is handed to no

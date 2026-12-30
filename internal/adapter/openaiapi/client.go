@@ -391,7 +391,7 @@ func loopback(host string) bool { return modelapi.Loopback(host) }
 func (c *Client) Complete(ctx context.Context, req Request, contract func([]byte) error) (Result, error) {
 	body, err := c.render(req)
 	if err != nil {
-		return Result{}, err
+		return Result{}, modelapi.OwnWords(err)
 	}
 	l := c.limit(ctx)
 	defer l.Stop()

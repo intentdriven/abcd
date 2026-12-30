@@ -316,17 +316,21 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 		p.again = cr.Again == at.lane
 		got, err := p.fill((cr.Again == "" || p.again) && !called && !resting)
 		if err != nil {
-			return res, err
+			return res, p.sayUnsaid(err)
 		}
 		res.Next = joinNext(append([]string{res.Next}, p.warned...)...)
+		// A request made is the step's one, though its place may be gone.
+		called = called || p.called
 		if got == nil {
+			// The place is gone, and no result is left to say what stays
+			// booked.
+			res.Next = joinNext(res.Next, p.booked())
 			continue
 		}
 		res.Next = joinNext(res.Next, p.aside)
 		if res.Connected == nil || p.called {
 			res.Connected = got
 		}
-		called = called || p.called
 		who := fmt.Sprintf("%s: the connected review by %s (%s)", at.lane, got.Provider, got.Model)
 		switch got.Status {
 		case ConnectedFiled:
@@ -444,6 +448,8 @@ type placeCall struct {
 	// applied is the list and cap applied to a provider elsewhere, as the
 	// record names them, "" before they are read and for one here.
 	applied string
+	// sum is what this call set aside, nil where it set nothing aside.
+	sum *connectedSum
 }
 
 // providerWords opens the part of a review's reason that a provider may have
@@ -475,9 +481,18 @@ func ownWords(why string) string {
 	return own + "; what the provider said is kept with the review's reason, which `abcd implement status` shows"
 }
 
+// abcdsAlone is the closed list of what says a failed call's whole report is
+// abcd's own words: the mark a message is given where it is made of nothing
+// but abcd's sentences and this machine's settings, and a time limit's, which
+// only the call's own wording carries.
+var abcdsAlone = []error{modelapi.ErrOwnWords, modelapi.ErrFirstByteLimit}
+
 // callWords splits what a failed call says into abcd's own sentence and the
-// marked part: the reason a service gave with a status, or, for any other
-// failure of a call that went out, the whole report, which may quote it.
+// marked part. The reason a service gave with a status is marked. So is the
+// whole of any other report, abcd's part then a fixed sentence, unless
+// abcdsAlone says it holds no word from the other end: a check made before the
+// call may quote a server's model list or what it says it serves, as a failed
+// call may.
 func (p *placeCall) callWords(err error, sent bool) (own, theirs string) {
 	msg := err.Error()
 	var status *modelapi.StatusError
@@ -488,9 +503,14 @@ func (p *placeCall) callWords(err error, sent bool) (own, theirs string) {
 			return own, p.words("", status.Said)
 		}
 		return fmt.Sprintf("the provider answered HTTP %d", status.Code), p.words(reported, msg)
-	case !sent || errors.Is(err, modelapi.ErrUnreachable) || errors.Is(err, modelapi.ErrNoAnswer) ||
-		errors.Is(err, modelapi.ErrRefusedBeforeCall) || errors.Is(err, modelapi.ErrFirstByteLimit):
+	case errors.Is(err, modelapi.ErrTransportWords) && (!sent || errors.Is(err, modelapi.ErrNoAnswer)):
+		return "abcd could not reach the provider", p.words(", as the connection reports them", msg)
+	case slices.ContainsFunc(abcdsAlone, func(own error) bool { return errors.Is(err, own) }):
 		return msg, ""
+	case errors.Is(err, modelapi.ErrRefusedBeforeCall):
+		return "the call was refused by a check made before it", p.words(reported, msg)
+	case !sent:
+		return "the call ended before anything was sent", p.words(reported, msg)
 	}
 	return "the request went out and the call ended in an error", p.words(reported, msg)
 }
@@ -703,6 +723,7 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	if err != nil {
 		return wait(p.reason(err.Error()))
 	}
+	p.sum = sum
 	connectedAfterSetAside()
 	note := ""
 	if from == ConnectedHeld {
@@ -730,9 +751,8 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		c.Reply, c.ReplySHA256, c.Kept = "", "", ""
 	}, note)
 	if err != nil || !marked {
-		if said := sum.release(); said != "" {
-			p.warned = append(p.warned, p.reason(said))
-		}
+		// What could not be given back is said by the step (booked).
+		sum.release()
 		return nil, err
 	}
 	// back is where a request that did not leave puts the place: held again
@@ -858,6 +878,29 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	connectedAfterKeep()
 	got, err := p.answered(out, v, kept)
 	return got, answerKept(err, rel)
+}
+
+// booked is what became of a sum the step set aside and could not write back,
+// "" where there is none.
+func (p *placeCall) booked() string {
+	if p.sum == nil || p.sum.stays == "" {
+		return ""
+	}
+	return p.reason(p.sum.stays)
+}
+
+// sayUnsaid adds to err, which ends the step with no answer of its own, what
+// the spending ledger could not say and what became of such a sum.
+func (p *placeCall) sayUnsaid(err error) error {
+	said := joinNext(append(slices.Clone(p.warned), p.booked())...)
+	if said == "" {
+		return err
+	}
+	if rf, ok := AsRefusal(err); ok {
+		rf.Wrote = joinNext(rf.Wrote, said)
+		return err
+	}
+	return fmt.Errorf("%w; %s", err, said)
 }
 
 // answerKept adds to err, met once the model's answer was on disk at rel, that

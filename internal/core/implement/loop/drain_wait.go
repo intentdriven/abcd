@@ -1,8 +1,8 @@
 package loop
 
-// drain_wait.go is the drain's wait at the cap and on held work
-// (spc-2610161044461448 step 6; iss-2610161015371794, iss-2610161015422836;
-// dcn-2610161040364312). A drain whose holder is at the cap of live
+// drain_wait.go is the drain's waits: at the cap, on held work and on a
+// connected review (spc-2610161044461448 step 6; iss-2610161015371794,
+// iss-2610161015422836; dcn-2610161040364312). A drain whose holder is at the cap of live
 // reservations, counted in the move's view before any reservation or
 // judgement, or whose every eligible issue left is held by another, neither
 // refuses nor ends: it writes waiting_until, when it looks again, fifteen
@@ -13,6 +13,10 @@ package loop
 // fetches and pushes nothing, so the move takes any issue freed since, and a
 // move that still waits keeps the time first written. The drain stops as
 // empty only when nothing eligible is left, held or not.
+//
+// A drain that only a lane's connected review keeps open waits the same way
+// where a step may move that review, and names no time where each one is held
+// for an act (waitOnStanding).
 
 import (
 	"fmt"
@@ -49,8 +53,9 @@ type drainWait struct {
 	kind  string
 }
 
-// waitFrom takes the wait st records off it and returns it, so a move that
-// takes work leaves none and one that still waits writes it again.
+// waitFrom takes the wait st records off it and returns it. A move does this
+// as it begins, so only one that still waits writes it again, with the time
+// first written.
 func waitFrom(st *DrainState) drainWait {
 	w := drainWait{until: st.WaitingUntil, kind: st.Waiting}
 	st.WaitingUntil, st.Waiting = nil, ""

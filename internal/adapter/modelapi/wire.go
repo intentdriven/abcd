@@ -292,14 +292,27 @@ type noAnswerError struct {
 
 func (e *noAnswerError) Error() string { return e.msg }
 func (e *noAnswerError) Unwrap() []error {
+	// The message is ReachFailure's.
+	wraps := []error{ErrNoAnswer, ErrTransportWords}
 	switch e.before {
 	case ReachedNothing:
-		return []error{ErrNoAnswer, ErrUnreachable}
+		return append(wraps, ErrUnreachable)
 	case ReachedBrief:
-		return []error{ErrNoAnswer, ErrBriefCounted}
+		return append(wraps, ErrBriefCounted)
 	}
-	return []error{ErrNoAnswer}
+	return wraps
 }
+
+// ErrTransportWords is what a call's error wraps when its message holds a
+// transport fault in the transport's own words, which the other end or the way
+// there may have chosen: a certificate's names, a proxy's status. A caller that
+// repeats it marks it as not abcd's.
+var ErrTransportWords = errors.New("modelapi: the fault is said in the transport's own words")
+
+// transportError is such a fault, its wording kept.
+type transportError struct{ error }
+
+func (transportError) Is(target error) bool { return target == ErrTransportWords }
 
 // ErrFirstByteLimit is what a call's error wraps when a time limit ended it
 // before its answer began, whichever limit that was, for a caller that says
@@ -336,10 +349,10 @@ func (w Wire) CallError(l *Limits, err error) error {
 	case errors.Is(err, ErrRedirect):
 		return w.Fail(w.Host + " answered with a redirect, and abcd never follows one: the base URL is pinned, so the key and the brief go nowhere else")
 	case errors.Is(l.parent.Err(), context.Canceled):
-		return w.Fail("the call to " + w.Host + " was cancelled")
+		return OwnWords(w.Fail("the call to " + w.Host + " was cancelled"))
 	case errors.Is(l.parent.Err(), context.DeadlineExceeded) && !ours(context.Cause(l.ctx)):
 		// The caller's own deadline, not one of the call's limits.
-		return w.Fail("the caller's deadline for the call to " + w.Host + " passed, so the call is abandoned")
+		return OwnWords(w.Fail("the caller's deadline for the call to " + w.Host + " passed, so the call is abandoned"))
 	case NeverConnected(err):
 		// No answer was received. A check before the call that connected
 		// means the key, and the brief a count carries, may have left this
@@ -380,7 +393,7 @@ func (w Wire) CallError(l *Limits, err error) error {
 		return w.Fail(fmt.Sprintf("%s was still answering at the call's total limit of %s, so the call is abandoned", w.Host, w.Total))
 	}
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || (errors.As(err, &ne) && ne.Timeout()) {
-		return w.Fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", w.Total, w.Host))
+		return OwnWords(w.Fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", w.Total, w.Host)))
 	}
 	return w.ReachFailure(err)
 }
@@ -393,7 +406,7 @@ func (w Wire) ReachFailure(err error) error {
 	if errors.As(err, &ue) {
 		err = ue.Err
 	}
-	return w.Fail("could not reach " + w.Host + ": " + termsafe.Sanitize(Bound(w.Scrubber.Scrub(err.Error()))))
+	return transportError{w.Fail("could not reach " + w.Host + ": " + termsafe.Sanitize(Bound(w.Scrubber.Scrub(err.Error()))))}
 }
 
 // NeverConnected reports whether err is a failure to connect at all: a name

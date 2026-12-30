@@ -59,7 +59,9 @@ const DrainStateRel = RunRelDir + "/drain.json"
 // lock, which Start takes inside it.
 const drainLockRel = RunRelDir + "/drain.lock"
 
-// DrainSchemaVersion is the drain state's shape.
+// DrainSchemaVersion is the newest drain state's shape, and the highest one
+// this abcd reads. It is not the version every state is written at: that is
+// writtenVersion's, the lowest one holding what the state carries.
 //
 // Version 2 added a route's pins and override to a routed judge's stored
 // route: a judgement's route carries the pin and sealed configuration's
@@ -103,7 +105,19 @@ const drainLockRel = RunRelDir + "/drain.lock"
 // at version 5; a file of version 4 or lower carrying it is refused naming
 // it. Releases that write version 4 refuse a version-5 file as a newer abcd's
 // before any strict decode.
-const DrainSchemaVersion = 5
+//
+// Version 6 is a drain that waits on a connected review
+// (spc-2612281014127771): `waiting` says `review`. It is written only while
+// the state carries that wait; every other state is written at version 5, as
+// before (dcn-2612300440314542), so the installed release, which refuses a
+// later version before any strict decode, still reads it. A file of version 5
+// or lower saying `review` is refused naming it; a version-6 file without the
+// wait is read, and written back at 5.
+const DrainSchemaVersion = 6
+
+// drainSchemaVersionUnreviewed is the drain state's version without a wait on
+// a connected review: what every state but one with that wait is written at.
+const drainSchemaVersionUnreviewed = 5
 
 // drainSchemaVersionUnworked is the drain state's version before the limit on
 // lanes in work: read, never written.
@@ -711,8 +725,9 @@ type DrainResult struct {
 	Passed         []Excluded             `json:"passed"`
 	Dispositions   []capture.DrainVerdict `json:"dispositions"`
 	NextEligibleAt *time.Time             `json:"next_eligible_at"`
-	// WaitingUntil is when a drain waiting at the cap, or on held work alone,
-	// looks again, and Waiting which it waits on (drain_wait.go).
+	// WaitingUntil is when a drain waiting at the cap, on held work alone or on
+	// a connected review looks again, and Waiting which it waits on
+	// (drain_wait.go).
 	WaitingUntil *time.Time `json:"waiting_until"`
 	Waiting      string     `json:"waiting,omitempty"`
 	Stopped      string     `json:"stopped,omitempty"`
@@ -1099,6 +1114,11 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	// endedUnread names the ended lanes' worktrees the move passed over unread.
 	endedUnread := ""
 	hr := handBackRouter{outside: d.RecordsOutside}
+	// The wait the drain was in is taken off before the move decides anything:
+	// a move leaves a wait only where it writes one itself (waitMove), so a
+	// move that drives a lane in work, or pauses, names no time left from an
+	// earlier one.
+	prevWait := waitFrom(&st)
 	finish := func(write bool) (DrainResult, error) {
 		if stopNote != "" {
 			res.Next = joinNext(res.Next, stopNote)
@@ -1113,9 +1133,6 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		if st.Stopped != "" && st.Forming != nil {
 			res.Next = joinNext(res.Next, endForming(st.Forming))
 			st.Forming, write = nil, true
-		}
-		if st.Stopped != "" && st.WaitingUntil != nil {
-			st.WaitingUntil, st.Waiting, write = nil, "", true
 		}
 		if skipped != "" {
 			res.Next = joinNext(skipped, res.Next)
@@ -1846,7 +1863,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			return finish(passedOnlyMove(&res, passed, d, "the cap is reached"))
 		}
 		if standingLanes > 0 {
-			waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot)), waitFrom(&st),
+			waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot)), prevWait,
 				capWhy+"; "+connectedStaysOpen, now, time.Time{})
 			return finish(true)
 		}
@@ -1861,7 +1878,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		if ok, r, err := inHand(why); ok {
 			return r, err
 		}
-		waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot)), waitFrom(&st),
+		waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot)), prevWait,
 			"it opens no lane: "+why+"; "+connectedStaysOpen, now, time.Time{})
 		return finish(true)
 	}
@@ -1900,9 +1917,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	// The wait this move may end in (drain_wait.go): the cap, counted in the
 	// move's view before any reservation or judgement for the holder this
 	// copy reserves as (capHolder, above), and the issues passed over
-	// because another holds them. A wait the drain was in is taken off here,
-	// and written again if the move still waits.
-	prevWait := waitFrom(&st)
+	// because another holds them.
 	var capped, held []string
 	// visited are the issues this move has walked, each walked once, but for
 	// one the walk stopped at for the reservation cap, walked again should a
@@ -2896,6 +2911,11 @@ func readDrain(repoRoot string) (DrainState, bool, error) {
 			DrainStateRel, version, version),
 			"the drain is the file's only writer; restore it or remove it")
 	}
+	if version <= drainSchemaVersionUnreviewed && st.Waiting == DrainWaitReview {
+		return DrainState{}, false, refuse(StageDrain, "", "", fmt.Sprintf("%s is schema version %d but carries `waiting: %s`, which version %d never wrote",
+			DrainStateRel, version, DrainWaitReview, version),
+			"the drain is the file's only writer; restore it or remove it")
+	}
 	if st.SchemaVersion <= drainSchemaVersionUnbundled {
 		if p := st.bundled(); p != "" {
 			return DrainState{}, false, refuse(StageDrain, "", "", fmt.Sprintf("%s is schema version %d but carries %s, which version %d never wrote",
@@ -2912,6 +2932,8 @@ func readDrain(repoRoot string) (DrainState, bool, error) {
 		// A drain before the limit held one lane in work at a time.
 		limit := bundledInWorkMax()
 		st.InWorkMax = &limit
+	}
+	if version <= drainSchemaVersionUnreviewed {
 		st.SchemaVersion = DrainSchemaVersion
 	}
 	if !inWorkMaxWritten(st.InWorkMax) {
@@ -3092,12 +3114,32 @@ func writeDrain(repoRoot string, st DrainState) error {
 		return fmt.Errorf("opening the checkout: %w", err)
 	}
 	defer root.Close()
-	data, err := json.MarshalIndent(st, "", "  ")
+	data, err := encodeDrain(st)
 	if err != nil {
 		return fmt.Errorf("encoding the drain's state: %w", err)
 	}
-	data = append(data, '\n')
 	return fsutil.WriteFileAtomicInRoot(root, DrainStateRel, data, filePerm)
+}
+
+// writtenVersion is the schema_version st is stored at: version 6 only while it
+// carries the wait on a connected review, which no earlier version wrote, and
+// version 5 otherwise.
+func (s DrainState) writtenVersion() int {
+	if s.Waiting == DrainWaitReview {
+		return DrainSchemaVersion
+	}
+	return drainSchemaVersionUnreviewed
+}
+
+// encodeDrain is st as a drain state is stored, at writtenVersion's version
+// whatever version it was read at.
+func encodeDrain(st DrainState) ([]byte, error) {
+	st.SchemaVersion = st.writtenVersion()
+	data, err := json.MarshalIndent(st, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(data, '\n'), nil
 }
 
 // inWords is an agent's text as a line of abcd's own carries it: quoted, and
