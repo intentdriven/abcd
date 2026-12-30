@@ -942,12 +942,22 @@ every verb that reads a runner. The probe of a version needs none of them
   both are asked again before each launch. The `oracle.bundles` list and cap for
   the review's kind bound the request; a provider block named `codex` makes the
   name ambiguous, and nothing is sent.
+  Both lists, the list and cap, the route, the profile, the model and the
+  repository's rule to keep a review at the host are read again once the launch
+  holds the profile, and any difference sends nothing.
   It runs on the person's subscription, so nothing is booked in the spending
   ledger. A used-up allowance or a sign-in reported as failed leaves the place
-  waiting; every other refusal or failure, a declined review among them, gives
-  it to the host's reviewer with a fallback receipt, and an answer that was no
-  review is kept beside the run as unusable. A drive and a trial ask Codex
-  nothing.
+  waiting until the reset time Codex names, or fifteen minutes on; every other
+  refusal or failure, a declined review among them, gives it to the host's
+  reviewer with a fallback receipt, and an answer that was no review is kept
+  beside the run as unusable. A start says when Codex cannot be used as things
+  stand. A drive and a trial ask Codex nothing, and each review routed to Codex
+  that the host takes is named in the run's record.
+- **Setting it up** takes, in order: these keys; a passing probe log for the
+  installed Codex version built into the installed abcd
+  (`scripts/probe-codex.sh`, in a source checkout, which makes the profile); and
+  the profile signed in once by the person, with
+  `CODEX_HOME=~/.abcd.noindex/codex/profiles/<profile> codex login`.
 - **What a hand run's answer is worth** (dcn-2612300709597724). The request's
   material carries the section to fill in: the heading `### Files read` and one
   line for each path the change touches, each once, as `What was read in file

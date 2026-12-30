@@ -1071,24 +1071,80 @@ A code or security reviewer role the person routes to Codex
 takes one place of a round the same way: `implement step` marks the place and
 then starts Codex on it itself, once, after the step's move. Codex is sent the
 lane's self-contained review request and not the repository, within their
-`oracle.bundles` list and size cap.
+`oracle.bundles` list and size cap. The result's `connected` names the place with
+`codex: true`; the verdict is recorded as any reviewer's.
 
-**Two lists in that file both have to admit it**, on each computer and account
-that builds: `oracle.bundled_context_providers` lists `codex`, and
-`runner.codex.repositories` lists every address git would fetch from or push to
-in this repository. A start that routes a review to Codex with either missing is
-refused before anything is written, naming the key and what to add there; tell
-the user, who types it. `/abcd:land` says what else Codex needs. The
-result's `connected` names the place with `codex: true`; the verdict is recorded
-as any reviewer's. A used-up plan allowance, or a sign-in Codex reports as
-failed, leaves the place waiting: every ordinary step starts Codex again, no
-other reviewer is asked, and you tell the user the reason and, for a sign-in,
-the command it names. Every other refusal or failure, a declined review and an
-answer that is no review among them, gives the place to the host's reviewer with
-a fallback receipt, and the next step hands it to you. Where every code and
-security review of a run goes to Codex or a connected model, the start says that
-no code or security reviewer of its lanes opens the repository's files; tell the
-user. A drive and a model trial ask Codex nothing.
+**Setting it up** is the person's, on each computer and account that builds; you
+type none of it and sign in to nothing. In `~/.abcd.noindex/config.json`:
+
+```json
+{
+  "runner": {
+    "codex": {
+      "profile": "reviewer",
+      "model": "openai/<model>",
+      "repositories": ["<each address git would fetch from or push to>"]
+    }
+  },
+  "roles": { "ruthless-reviewer": { "runner": "codex" } },
+  "oracle": { "bundled_context_providers": ["codex"] }
+}
+```
+
+- **Both lists have to admit it:** `oracle.bundled_context_providers` lists
+  `codex`, and `runner.codex.repositories` every address git would fetch from or
+  push to in this repository. A start that routes a review to Codex with either
+  missing is refused before anything is written, naming the key and what to add.
+- **Sign the profile in** once, in their own terminal, with
+  `CODEX_HOME=~/.abcd.noindex/codex/profiles/<profile> codex login`.
+- **A passing probe log for the installed Codex version has to be part of the
+  installed abcd.** `scripts/probe-codex.sh`, run by the person in a source
+  checkout of abcd, makes the profile (and first says to sign it in) and writes
+  the log; the log is reviewed, committed and built into the abcd they run. A new
+  Codex version needs a new log.
+
+The configuration chapter
+(`.abcd/development/brief/05-internals/03-configuration.md`, "The Codex
+reviewer's keys") says what each key admits.
+
+**A Codex review is never quietly another reviewer's.** A start says when Codex
+cannot be used as things stand, and why (not installed, no profile or sign-in, no
+passing log for the installed version); the run goes on, and the host reviews.
+Each review that goes to the host although its role is routed to Codex has a
+`fallback` (the `role`, `asked: codex`, the `reason`, `ran: host`) in a step's
+result and in the run's record: tell the user the reason, and count them there. A
+drive and a model trial ask Codex nothing, and their reviews are named the same
+way.
+
+**A used-up plan allowance, or a sign-in Codex reports as failed, leaves the
+place waiting.** The result's `waiting_until` is the time to look again: the
+reset time Codex names, otherwise fifteen minutes on. An `implement step` before
+it starts no Codex; take the next one at or after it. A connected review that
+waits gives the same field. No other reviewer is asked; tell the user the reason
+and, for a sign-in, the command it names. A review that is held has no time: it
+waits for the act named for it.
+
+**A step that starts Codex is long.** For each open Codex place it can wait for
+the profile (another build on it) up to the review's bound and then run up to the
+same: `roles.<role>.timeout`, 45 minutes where unset, so about 90 minutes a
+place and three hours where a step fills both. A host's own command limit is
+often ten minutes, so run `implement step` in the background, with no shorter
+timeout, and read its result when it ends. If it is cut off:
+
+- **interrupted or terminated:** Codex is ended and nothing it had not yet
+  answered is kept. A place Codex was running on goes to the host with a
+  `fallback` saying the step was stopped; one it had not been started on stays
+  waiting. An answer that had arrived is on disk, and the next step records it.
+- **killed outright** (or the computer stops): the place stays `sent`. The next
+  step records the answer if one was kept; otherwise it says Codex may still
+  answer, and once no launch of it could (125 minutes after it was started, with
+  no timeout set) gives the place to the host with a `fallback`.
+
+Every other refusal or failure, a declined review and an answer that is no review
+among them, gives the place to the host's reviewer with a `fallback`, and the next
+step hands it to you. Where no code or security reviewer of a run opens the
+repository's files, because each is sent the change, the start says so; tell the
+user.
 
 A runner that answers with a rate-limit response is the one failure not handed
 to you: every lane spends the same budget, so the run's window ends early. The

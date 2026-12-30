@@ -1442,7 +1442,7 @@ func (s State) codexPlaced() string {
 	for _, l := range s.Lanes {
 		for _, r := range l.Validation {
 			for i, v := range r.Validators {
-				if c := v.Connected; c != nil && c.Codex {
+				if c := v.Connected; c != nil && (c.Codex || c.NotBefore != nil) {
 					return fmt.Sprintf("`connected.codex` on %s's round %d validator %d", l.ID, r.Round, i+1)
 				}
 			}
