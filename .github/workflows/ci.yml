@@ -482,7 +482,7 @@ jobs:
       # synced write on macOS that no test asserts anything about. It needs a
       # test binary as well, so nothing built here stops flushing.
       #
-      # Every step of this workflow that runs tests, here and in the jobs below,
+      # Every step of this workflow that runs Go tests, here and in the jobs below,
       # is started through cmd/write-proof (iss-2612241040255608): it puts the
       # step under Landlock, which refuses each home folder but the checkout,
       # the runner's temporary folder, the step's cache and Go's own folders,

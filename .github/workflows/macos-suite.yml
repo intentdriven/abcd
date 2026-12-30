@@ -139,7 +139,8 @@ jobs:
         if: inputs.shard == 1
         run: go vet ./...
 
-      # Each step that runs tests is started through cmd/write-proof
+      # Each step that runs tests, but the one below that tests the sandbox
+      # itself, is started through cmd/write-proof
       # (iss-2612241040255608), which puts it under the sandbox the preflight
       # uses, with the person's list of settings, proves it from inside and only
       # then becomes the step's shell; where it cannot, the step fails and no
