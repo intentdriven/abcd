@@ -100,6 +100,10 @@
         {
           "name": "out",
           "type": "string"
+        },
+        {
+          "name": "role",
+          "type": "string"
         }
       ],
       "inputs": [],
