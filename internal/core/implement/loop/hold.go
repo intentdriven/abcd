@@ -297,6 +297,10 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 	var res StepResult
 	var afterAccept *pendingAccept
 	released := ""
+	// What went with the worktree, named in the record, or in the failure of
+	// a step after the removal; done is that the move was made and only its
+	// save is left.
+	went, done := "", false
 	err = saveRun(repoRoot, runID, o, func(root *os.Root, st *State) (bool, error) {
 		i, err := decidable(repoRoot, *st, laneID, "--discard")
 		if err != nil {
@@ -344,9 +348,6 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 		if bundle != "" {
 			did = append(did, bundleNote(bundle, n, lane.Branch))
 		}
-		// What went with the worktree, named in the record, or in the failure
-		// of a step after the removal.
-		went := ""
 		if lane.Worktree != "" {
 			// Looked at again: the check before this move passed over a
 			// worktree that was not there, and one may stand there now.
@@ -422,9 +423,13 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 		res = laneResult(*st, lane, "", nil)
 		res.AcceptedConfigChange, res.Bundle = accepted, bundle
 		afterAccept = pa
+		done = true
 		return true, nil
 	})
 	res.Released = released
+	if err != nil && done {
+		err = errAfterRemoval(err, went)
+	}
 	if err == nil {
 		err = afterAccept.failed()
 	}

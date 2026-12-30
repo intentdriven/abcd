@@ -101,10 +101,31 @@ func errAfterRemoval(err error, listed string) error {
 	const removed = "; the lane's worktree was removed, and "
 	if r, ok := AsRefusal(err); ok {
 		r.Reason += removed + listed
+		// Else the refusal is reported as having written nothing.
+		r.Wrote = joinNext(r.Wrote, "removed the lane's worktree")
 		return err
 	}
 	return fmt.Errorf("%w%s%s", err, removed, listed)
 }
+
+// partGone is what the report of a removal git did not finish adds: "" where
+// the worktree still reads as the removal's dry run, shown, drew it, as where
+// git refused before it began. git can delete some of a worktree, fail on the
+// rest and drop it from its list all the same, so one that reads otherwise may
+// have lost files, and what the dry run listed is named.
+func partGone(ctx context.Context, repoRoot string, shown removalRow) string {
+	if shown.Path == "" || showRemoval(ctx, repoRoot, shown.Path).changedSince(shown) == "" {
+		return ""
+	}
+	said := "; the removal may have stopped partway, so files may be gone from the worktree"
+	if len(shown.Taken) > 0 {
+		said += "; its dry run had listed " + strconv.Itoa(len(shown.Taken)) + " path(s) no commit holds: " + shown.names()
+	}
+	return said
+}
+
+// wrotePartGone is a refusal's Wrote where partGone found something to say.
+const wrotePartGone = "files may be gone from the lane's worktree"
 
 // changedSince names what differs between the row the dry run drew, shown,
 // and r, drawn immediately before the removal; "" when they are the same.
@@ -237,15 +258,32 @@ func tooLarge(largest string, most int) string {
 		", with at least " + strconv.Itoa(most) + " (a dependency or build folder, say)"
 }
 
-// tooLargeRemedy is what settles a row past maxRemovalEntries where a step
-// removes the worktree.
-var tooLargeRemedy = tooLargeWayOut("run the step again")
+// tooLargeRemedy is what settles a row past maxRemovalEntries for a landed
+// lane, whose branch is merged.
+const tooLargeRemedy = "remove the largest of those paths by its own path in the lane's worktree, then run the step again; or, " +
+	"having looked at what the worktree holds, remove it yourself with `git worktree remove --force <worktree>` and delete its branch"
 
-// tooLargeWayOut is the way past a row past maxRemovalEntries; then is what
-// tries the removal again once the largest paths are gone.
-func tooLargeWayOut(then string) string {
-	return "remove the largest of those paths by its own path in the lane's worktree, then " + then + "; or, " +
-		"having looked at what the worktree holds, remove it yourself with `git worktree remove --force <worktree>` and delete its branch"
+// discardCommand is the discard of one run's lane. It names the run, since
+// without one a newer run of the same issue is the one addressed.
+func discardCommand(runID, laneID string) string {
+	return "abcd implement step --run " + runID + " --discard " + laneID
+}
+
+// discardSaves says why a way out ends with the discard.
+const discardSaves = "which saves the lane's commits to a bundle before it deletes the branch"
+
+// tooLargeDiscard is the way past a row past maxRemovalEntries for a lane that
+// did not land: its commits are on its branch alone, so both ways end with its
+// discard.
+func tooLargeDiscard(discard string) string {
+	return "remove the largest of those paths by its own path in the lane's worktree, or, having looked at what the worktree holds, " +
+		"remove it yourself with `git worktree remove --force <worktree>`; then, as the last step, run `" + discard + "`, " + discardSaves
+}
+
+// keptDiscard ends a lane whose handed-back worktree was kept for another
+// reason.
+func keptDiscard(discard string) string {
+	return "to end the lane, settle what is named here, then run `" + discard + "`, " + discardSaves
 }
 
 // treeDigest is the digest of what stands at abs: its kind, size and
@@ -303,6 +341,9 @@ func (r laneRetired) note() string {
 			return "kept its worktree and branch: " + r.Kept + "; nothing of the lane was removed: " + tooLargeRemedy
 		}
 		return "kept its worktree and branch: " + r.Kept + "; nothing of the lane was removed, and `abcd sweep` lists the worktree once it can be cleared"
+	}
+	if r.Shown.Path == "" {
+		return "its worktree was already gone, so no dry run was drawn"
 	}
 	if len(r.Shown.Taken) == 0 {
 		return "its dry run listed nothing beyond the commits"

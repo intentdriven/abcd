@@ -124,7 +124,7 @@ func TestALandingWhoseResolveCannotBeDrawnClosesNothing(t *testing.T) {
 	}
 }
 
-// TestALandingWhoseMovesRewriteEachOthersFilesLands:the intent and the spec
+// TestALandingWhoseMovesRewriteEachOthersFilesLands: the intent and the spec
 // link the lane's issue, and a second issue the lane resolves links it too, so
 // the close, the ingest and the first resolve each rewrite a file a later dry
 // run read. None of that is a change. A landing cut off after the first

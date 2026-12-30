@@ -3934,8 +3934,8 @@ func retireLanded(ctx context.Context, c Context, lane Lane, merged, stage, agai
 	afterLaneRemoved(ctx)
 	if tip != "" {
 		if _, err := gitutil.RunCappedContext(context.WithoutCancel(ctx), c.RepoRoot, 4096, "update-ref", "-d", ref, tip); err != nil {
-			return laneRetired{}, refuse(stage, "", lane.ID, "git could not delete "+lane.Branch+": "+fsutil.RedactHome(err.Error()),
-				"settle what git reports, then "+again)
+			return laneRetired{}, errAfterRemoval(refuse(stage, "", lane.ID, "git could not delete "+lane.Branch+": "+fsutil.RedactHome(err.Error()),
+				"settle what git reports, then "+again), shown.listed())
 		}
 	}
 	return laneRetired{Shown: shown}, nil
@@ -4052,28 +4052,43 @@ func removeLaneWorktree(c Context, lane Lane, again string) (removalRow, error) 
 	if err == nil && kept != "" {
 		settle := again
 		if shown.TooLarge {
-			settle = tooLargeRemedy
+			// Only a person's discard comes here, and its lane did not land.
+			settle = tooLargeDiscard(discardCommand(c.State.RunID, lane.ID))
 		}
 		err = refuse(string(StageLand), "", lane.ID, kept+"; nothing was removed", settle)
 	}
 	return shown, err
 }
 
+// gitRemoveWorktree is git's plain removal of the worktree at path; a test
+// stands a failure in for it.
+var gitRemoveWorktree = func(repoRoot, path string) error {
+	// git reads the status itself before it removes, and the person's
+	// status.showUntrackedFiles=no would hide an untracked file from it.
+	_, err := pickGit(repoRoot, "-c", "status.showUntrackedFiles=all", "worktree", "remove", "--", path)
+	return err
+}
+
 // removeLaneTree removes the lane's worktree at path by git's plain removal, as
-// the person's own git makes it, and forces none. Where git refuses although
-// the worktree's status, read again, lists nothing, the error is a
-// *cleanRefusal: git keeps there what a status does not show, such as commits
-// made in a submodule checked out in it. Where the status lists something, or
-// cannot be read, git's own refusal is the error.
-func removeLaneTree(repoRoot, path string) error {
-	_, refused := pickGit(repoRoot, "worktree", "remove", "--", path)
+// the person's own git makes it but for listing untracked files, and forces
+// none. Where git refuses although the worktree's status, read again, lists
+// nothing, the error is a *cleanRefusal: git keeps there what a status does not
+// show, such as commits made in a submodule checked out in it. Where the status
+// lists something, or cannot be read, git's own refusal is the error. So it is
+// where the worktree no longer reads as its dry run, shown, drew it, and gone
+// is then what the report adds (partGone).
+func removeLaneTree(repoRoot, path string, shown removalRow) (gone string, err error) {
+	refused := gitRemoveWorktree(repoRoot, path)
 	if refused == nil {
-		return nil
+		return "", nil
+	}
+	if gone = partGone(context.Background(), repoRoot, shown); gone != "" {
+		return gone, refused
 	}
 	if left, err := statusPaths(path); err != nil || len(left) > 0 {
-		return refused
+		return "", refused
 	}
-	return &cleanRefusal{said: refused}
+	return "", &cleanRefusal{said: refused}
 }
 
 // cleanRefusal is git refusing to remove a worktree in which nothing is
@@ -4133,13 +4148,17 @@ func removeLaneWorktreeAt(ctx context.Context, c Context, lane Lane, shown remov
 			}
 			return keptRemoval(changed), nil
 		}
-		if err := removeLaneTree(c.RepoRoot, wt.Path); err != nil {
+		if gone, err := removeLaneTree(c.RepoRoot, wt.Path, shown); err != nil {
 			var clean *cleanRefusal
 			if errors.As(err, &clean) {
 				return "", clean
 			}
-			return "", refuse(stage, "", lane.ID, "git could not remove the lane's worktree: "+gitSaid(err),
+			r := refuse(stage, "", lane.ID, "git could not remove the lane's worktree: "+gitSaid(err)+gone,
 				"settle what git reports (it refuses a worktree with changes), then "+again)
+			if gone != "" {
+				r.Wrote = wrotePartGone
+			}
+			return "", r
 		}
 		return "", nil
 	}

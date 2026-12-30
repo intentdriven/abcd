@@ -590,6 +590,9 @@ type handBackSaved struct {
 	// kept is why the lane's worktree and branch were kept, "" when they were
 	// removed.
 	kept string
+	// went is what went with a removed worktree, which the hand-in's failure
+	// names where the run's state is not saved after it.
+	went string
 }
 
 // discardLane discards a handed-back lane's work. The lane's commits are saved
@@ -654,8 +657,7 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 	if len(worktrees) > 0 && !gone {
 		left, err := statusPaths(lane.Worktree)
 		if err != nil {
-			return "", refuse("receipt", "", lane.ID, "git could not say whether the lane's worktree holds anything uncommitted: "+gitSaid(err),
-				"settle what git reports, then "+again+"; this hand-in removed nothing")
+			return "", unreadStatusRefusal(lane, err, again)
 		}
 		if len(left) > 0 {
 			return "", uncommittedRefusal(lane, left, again)
@@ -676,6 +678,9 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 			"settle what git reports, then "+again+"; this hand-in removed nothing")
 	}
 	kept, went := "", ""
+	// The hand-back is taken where its worktree is kept, so no step tries the
+	// removal again: the record names the lane's discard.
+	discard := discardCommand(c.State.RunID, lane.ID)
 	for _, path := range worktrees {
 		if gone && !laneWorktreeGone(c.RepoRoot, c.State.RunID, lane) {
 			unsaveBundle(c, root, lane, bundle, tip)
@@ -688,32 +693,41 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 			if changed := now.changedSince(was); changed != "" {
 				// What arrived uncommitted since the first read refuses the
 				// hand-in, as it would have there (dcn-2612231532416359).
-				if left, err := statusPaths(path); err == nil && len(left) > 0 {
+				left, err := statusPaths(path)
+				if err != nil {
+					unsaveBundle(c, root, lane, bundle, tip)
+					return "", unreadStatusRefusal(lane, err, again)
+				}
+				if len(left) > 0 {
 					unsaveBundle(c, root, lane, bundle, tip)
 					return "", uncommittedRefusal(lane, left, again)
 				}
-				kept = keptRemoval(changed)
-				// The hand-back is taken, so no step tries the removal
-				// again: the lane's discard does.
+				kept = keptRemoval(changed) + "; "
 				if was.TooLarge || now.TooLarge {
-					kept += "; " + tooLargeWayOut("run `abcd implement step --discard "+lane.ID+"`")
+					kept += tooLargeDiscard(discard)
+				} else {
+					kept += keptDiscard(discard)
 				}
 				continue
 			}
 		}
-		err := removeLaneTree(c.RepoRoot, path)
+		partly, err := removeLaneTree(c.RepoRoot, path, was)
 		if err == nil {
 			went = was.listed()
 		}
 		var clean *cleanRefusal
 		if errors.As(err, &clean) {
-			kept = clean.Error()
+			kept = clean.Error() + "; " + cleanRemedy + "; then, as the last step, run `" + discard + "`, " + discardSaves
 			continue
 		}
 		if err != nil {
 			unsaveBundle(c, root, lane, bundle, tip)
-			return "", refuse("receipt", "", lane.ID, "git could not discard the lane's worktree: "+gitSaid(err),
+			r := refuse("receipt", "", lane.ID, "git could not discard the lane's worktree: "+gitSaid(err)+partly,
 				"settle what git reports, then "+again)
+			if partly != "" {
+				r.Wrote = wrotePartGone
+			}
+			return "", r
 		}
 	}
 	// A kept worktree has the branch checked out, so the branch stays with it
@@ -755,12 +769,20 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 		}
 	}
 	if went != "" {
-		saved.said = joinNext(saved.said, went)
+		saved.said, saved.went = joinNext(saved.said, went), went
 	}
 	if c.saved != nil {
 		*c.saved = saved
 	}
 	return tip, nil
+}
+
+// unreadStatusRefusal refuses a hand-back where git cannot say whether the
+// lane's worktree holds anything uncommitted; again is the command that hands
+// it in once more.
+func unreadStatusRefusal(lane Lane, err error, again string) error {
+	return refuse("receipt", "", lane.ID, "git could not say whether the lane's worktree holds anything uncommitted: "+gitSaid(err),
+		"settle what git reports, then "+again+"; this hand-in removed nothing")
 }
 
 // uncommittedRefusal refuses a hand-back whose lane's worktree holds left,
