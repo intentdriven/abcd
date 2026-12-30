@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -127,13 +128,24 @@ func ownWords(t *testing.T, extra ...string) {
 // among the holder's words does not stand in for the release's own.
 func TestImplementLoadWaitAWrongMarkGivesWayToTheRightOne(t *testing.T) {
 	p, _, _ := releaseGateWorld(t, false)
-	reexec := reexecFixture(t)
+	reexecFixture(t) // restores loadReexec; the calls are all kept here
+	var calls [][]string
+	loadReexec = func(argv []string) error {
+		calls = append(calls, argv)
+		return errors.New("recorded")
+	}
 	ownWords(t, "--release-run=v9.9.9")
 	if code, out, errOut := reserveRun(t, p, append(slices.Clone(waitForTheRelease), "--release-run=v9.9.9")...); code != 0 {
 		t.Fatalf("exit %d\n%s%s", code, out, errOut)
 	}
-	if !slices.Contains(*reexec, "--release-run=v0.16.0") || slices.Contains(*reexec, "--release-run=v9.9.9") {
-		t.Fatalf("the waiter replaced itself with %v", *reexec)
+	// First the right mark in place of the wrong one. That replacement fails
+	// here, so the wrong mark stays and the first look takes it off.
+	want := [][]string{
+		{"abcd", "implement", "load", "--wait", "--timeout", "1m", "--release-run=v0.16.0"},
+		{"abcd", "implement", "load", "--wait", "--timeout=1m0s"},
+	}
+	if !slices.EqualFunc(calls, want, slices.Equal[[]string]) {
+		t.Fatalf("the waiter replaced itself with %q, want %q", calls, want)
 	}
 }
 
