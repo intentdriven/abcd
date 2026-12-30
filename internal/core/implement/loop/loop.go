@@ -961,7 +961,8 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 	}
 	// The person's connected review is judged once the record may start,
 	// before anything of the run is written or reserved (connected_start.go).
-	if err := connectedStartRefusal(repoRoot, o, review, chk.autoPlan != nil); err != nil {
+	connectedNotes, err := connectedStartRefusal(repoRoot, o, review, chk.autoPlan != nil)
+	if err != nil {
 		return StartResult{}, err
 	}
 	if o.Trial && len(chk.steps) > 1 {
@@ -1158,7 +1159,7 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 			}
 		}
 		res = startResult(st, chk.Checks, false)
-		res.Diagnostics = reviewNotes
+		res.Diagnostics = append(reviewNotes, connectedNotes...)
 		res.Claim = claim
 		res.Reservation, res.ForkUnchecked, res.ForkAllowed = rsv.note, rsv.forkUnchecked, rsv.forkAllowed
 		res.ReservationWarnings = rsv.warnings

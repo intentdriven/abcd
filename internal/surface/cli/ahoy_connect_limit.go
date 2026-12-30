@@ -9,8 +9,9 @@ package cli
 // (~/.abcd.noindex/config.json), under the account's name and nowhere else: a
 // committed file never sets anybody's spending. --limits-to and --clear-limits
 // see to figures kept under a name no provider has any more. With no answer an
-// account has no weekly limit and nothing is written. No call is held to any of
-// them yet, which every screen says.
+// account has no weekly limit and nothing is written. One call is held to them, a
+// build's connected review on a keyed account of an admitted kind (holdsReview),
+// and every screen says which holds for its account.
 //
 // Like --use, a limit is the person's own choice, so each of these flags is
 // refused off a terminal: a mistake filter (adr-42), not a wall.

@@ -19,6 +19,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"runtime"
@@ -79,21 +80,54 @@ var locateKeychain = func() (keychainTool, error) {
 // runKeychain runs the tool with argv and stdin, returning stdout and the
 // exit status (-1 when it did not run to an exit).
 func runKeychain(t keychainTool, stdin []byte, args ...string) ([]byte, int, error) {
+	var out bytes.Buffer
+	code, err := runKeychainTo(&out, t, stdin, args...)
+	if err != nil {
+		return nil, code, err
+	}
+	return out.Bytes(), code, nil
+}
+
+// runKeychainTo is runKeychain with stdout written to out, nil to throw it away.
+func runKeychainTo(out io.Writer, t keychainTool, stdin []byte, args ...string) (int, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), keychainTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, t.path, args...)
 	cmd.Stdin = bytes.NewReader(stdin)
-	var out bytes.Buffer
-	cmd.Stdout = &out
+	cmd.Stdout = out
 	err := cmd.Run()
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
-		return out.Bytes(), 0, nil
+		return 0, nil
 	case errors.As(err, &exit):
-		return out.Bytes(), exit.ExitCode(), nil
+		return exit.ExitCode(), nil
 	}
-	return nil, -1, fmt.Errorf("credential: the keychain tool %s could not be run", t.kind)
+	return -1, fmt.Errorf("credential: the keychain tool %s could not be run", t.kind)
+}
+
+// keychainHas says whether name's item is there without its secret reaching
+// abcd: macOS is asked for the item's attributes alone, and the Secret Service's
+// lookup, which has no such form, is run with its output thrown away.
+func keychainHas(name string) error {
+	t, err := locateKeychain()
+	if err != nil {
+		return err
+	}
+	args, absent := []string{"lookup", "service", keychainService, "account", name}, 1
+	if t.kind == keychainMacOS {
+		args, absent = []string{"find-generic-password", "-s", keychainService, "-a", name}, 44 // errSecItemNotFound
+	}
+	code, err := runKeychainTo(nil, t, nil, args...)
+	switch {
+	case err != nil:
+		return err
+	case code == absent:
+		return notSetError{name: name, why: "the keychain holds no item for it"}
+	case code != 0:
+		return fmt.Errorf("credential: the keychain refused to read %s (%s exited %d); unlock it, or choose another home", name, t.kind, code)
+	}
+	return nil
 }
 
 // keychainLookup reads name's item. An absent item is ErrNotSet.

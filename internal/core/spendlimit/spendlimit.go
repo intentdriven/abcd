@@ -48,8 +48,10 @@
 // folded by the hours it was opened and settled in.
 //
 // One caller reserves here: a build's connected review
-// (internal/core/implement/loop), which is sent to no provider outside tests. So
-// no call a person makes is held to a limit, and the screens say so.
+// (internal/core/implement/loop), sent to a Vertex account with a key. A figure
+// holds those calls alone: no other call on the same key is held to it or
+// counted in it. The ledger is the account's own home's, so two accounts on one
+// computer, or two computers, holding one key each spend up to the figure.
 package spendlimit
 
 import (

@@ -1741,10 +1741,10 @@ audit of one intent is sent to no provider, keyed or not, because its request
 does not carry the delivered code; it runs on the host with `--route
 intent-auditor=host-decides`.
 `oracle.bundled_context_providers` in `~/.abcd.noindex/config.json` is the person's
-override, naming providers that may take bundled-context requests for
-file-reading agents; it is read from the machine alone, a repository declaring
-it is refused, and it admits an agent only once abcd builds that agent's
-bundle, which none has yet.
+override, naming providers that may take bundled-context requests; it is read
+from the machine alone, and a repository declaring it is refused. It decides
+whether a build's connected review may be sent: a Vertex provider it does not
+list is sent none. It admits no other file-reading agent yet.
 
 The bare board names the same adapter as an optional gap
 (`oracle_api.none_configured`) while none is configured, and a configuration the

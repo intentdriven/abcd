@@ -1,11 +1,14 @@
 package loop
 
 import (
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/adapter/modelapi"
+	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/core/oracle"
@@ -19,7 +22,10 @@ import (
 // review (spc-2612281014127771 step 4, dcn-2612280908059111,
 // dcn-2612280935503964, dcn-2612280935497933). One that does not hold refuses a
 // run at its start, saying why and what to change, and is asked again before
-// each request, where the review waits on it and nothing is sent.
+// each request, where the review waits on it and nothing is sent. A start also
+// refuses every other cause that would keep each review waiting for a person and
+// can be known without calling the provider, and warns of a figure already used
+// up, which time clears.
 
 // setupFault is one rule that does not hold: why, and what to change.
 type setupFault struct{ why, change string }
@@ -41,15 +47,15 @@ func placeChange() string {
 		", or leave it out where the run runs one, in " + layered.Config.MachineOrigin()
 }
 
-// connectedStartRefusal refuses a run whose connected review could not be kept
-// to the rules, before anything of the run is written. None of them applies
-// where nothing would be sent: the unattended drive, a planning run, a
-// repository whose own file keeps the role's review with the host, and a
-// provider abcd sends a build's review to none of. A writer not yet known stops
-// nothing; a price not to hand leaves the sum to the step.
-func connectedStartRefusal(repoRoot string, o Options, review ReviewSet, planning bool) error {
+// connectedStartRefusal refuses a run whose connected review could not be
+// given, before anything of the run is written, and returns what a run that may
+// start is to be told. Nothing applies where nothing would be sent: the
+// unattended drive, a planning run, a repository whose own file keeps the role's
+// review with the host, and a provider of a kind abcd sends a build's review to
+// none of. A writer not yet known stops nothing.
+func connectedStartRefusal(repoRoot string, o Options, review ReviewSet, planning bool) (warnings []string, err error) {
 	if planning || o.driverIsSelf || drivenBy(o) {
-		return nil
+		return nil, nil
 	}
 	refusal := func(f *setupFault) error {
 		return refuse(StageReview, "", "", fsutil.RedactHome(f.why), f.change+"; nothing was written")
@@ -57,47 +63,83 @@ func connectedStartRefusal(repoRoot string, o Options, review ReviewSet, plannin
 	roots := o.roots(repoRoot)
 	// A setting that cannot be read is refused by the step that reads it, so a
 	// run with no setting starts as it did.
-	s, _, err := oracle.LoadConnected(roots)
-	if err != nil || s == nil || !s.Admitted {
-		return nil
+	s, _, loadErr := oracle.LoadConnected(roots)
+	if loadErr != nil || s == nil || !s.Admitted {
+		return nil, nil
 	}
 	role := connectedRole(s)
 	// A repository's setting that cannot be read is the step's to wait on.
 	if home, _ := reviewsKeptHome(roots, role, defaultCommit(repoRoot)); home != "" {
-		return nil
+		return nil, nil
 	}
 	st := State{Review: &review}
 	vs := roundReviewers(st, role)
 	for i := range vs {
 		if _, why := connectedNames(s, vs, i); why != "" {
-			return refusal(&setupFault{why, placeChange()})
+			return nil, refusal(&setupFault{why, placeChange()})
 		}
 	}
 	if f := modelFault(s.Model); f != nil {
-		return refusal(f)
+		return nil, refusal(f)
 	}
 	if f := writerFault(o.Runners, s.Model); f != nil {
-		return refusal(f)
+		return nil, refusal(f)
 	}
 	if f := filesFault(roots, o.Runners, st, role); f != nil {
-		return refusal(f)
+		return nil, refusal(f)
 	}
-	api, err := oracle.LoadAPI(roots)
-	if err != nil {
-		return nil
+	origin := layered.Config.MachineOrigin()
+	api, apiErr := oracle.LoadAPI(roots)
+	if apiErr != nil {
+		return nil, refusal(&setupFault{apiErr.Error(), "put right what it names, in your own settings or the repository's"})
 	}
 	p, ok := api.Provider(s.Provider)
 	if !ok {
-		return nil
+		return nil, refusal(&setupFault{fmt.Sprintf("%s names provider %s, which is not configured on this computer", oracle.ConnectedKey,
+			layered.BoundKey(s.Provider)),
+			"set it up with `abcd ahoy connect` at a terminal, or name a configured provider in " + oracle.ConnectedKey + ", in " + origin})
 	}
 	if f := providerFault(api, p); f != nil {
-		return refusal(f)
+		return nil, refusal(f)
 	}
-	if err := moneyFault(roots, o.now, p.Name, s.Model); err != nil {
-		return refusal(&setupFault{err.Error(), "set a weekly figure for " + p.Name + " that holds one request, or raise it, under spending in " +
-			layered.Config.MachineOrigin()})
+	if err := api.Admit(p.Name, s.Model); err != nil {
+		return nil, refusal(&setupFault{fmt.Sprintf("the model %s cannot be asked of provider %s, %v", spannedModel(s.Model), p.Name, err),
+			"name in " + oracle.ConnectedKey + " a model that oracle.api." + p.Name + ".models lists and oracle.denylist does not match, or change those, in " + origin})
 	}
-	return nil
+	if f := moneyFault(roots, o.now, p.Name, s.Model); f != nil {
+		return nil, refusal(f)
+	}
+	if p.Key != "" {
+		if err := credential.Held(roots.Home, p.Key); err != nil {
+			return nil, refusal(&setupFault{fmt.Sprintf("the key of provider %s cannot be used: %v", p.Name, err),
+				"store it with `abcd ahoy credential " + p.Key + "` at a terminal"})
+		}
+	}
+	used, f := usedUp(roots, o.now, p.Name)
+	if f != nil {
+		return nil, refusal(f)
+	}
+	if used != "" {
+		warnings = append(warnings, "connected review: each review of this run waits until there is room again: "+used)
+	}
+	return warnings, nil
+}
+
+// usedUp is a figure of block's already used up, which a turn of its period or
+// the end of the calls still open clears, "" where there is room. A ledger that
+// cannot be judged by is a fault: only the person clears that.
+func usedUp(roots layered.Roots, now func() time.Time, block string) (string, *setupFault) {
+	ledger := &spendlimit.Ledger{Roots: roots, Now: now}
+	err := ledger.Check(block)
+	var reached *spendlimit.LimitReached
+	var open *spendlimit.HeldByOpen
+	switch {
+	case err == nil:
+		return "", nil
+	case errors.As(err, &reached), errors.As(err, &open):
+		return err.Error(), nil
+	}
+	return "", &setupFault{err.Error(), "put right what it names"}
 }
 
 // defaultCommit is the default branch's commit, "" where it cannot be read:
@@ -190,21 +232,45 @@ func providerFault(api *oracle.APIConfig, p oracle.Provider) *setupFault {
 }
 
 // moneyFault is what the ledger holds against a request on block before its
-// text is known: no weekly limit, a figure that cannot be read, and a figure
-// smaller than what the request's output limit alone costs, where a price for
-// model is to hand. A block that spends nothing has none.
-func moneyFault(roots layered.Roots, now func() time.Time, block, model string) error {
+// text is known: no weekly limit, a figure that cannot be read, no current price
+// for model, and a figure smaller than what the request's output limit alone
+// costs. A block that spends nothing has none.
+func moneyFault(roots layered.Roots, now func() time.Time, block, model string) *setupFault {
+	figure := func(err error) *setupFault {
+		if err == nil {
+			return nil
+		}
+		return &setupFault{err.Error(), "set a weekly figure for " + block + " that holds one request, or raise it, under spending in " +
+			layered.Config.MachineOrigin()}
+	}
 	ledger := &spendlimit.Ledger{Roots: roots, Now: now}
 	if held, err := ledger.Holds(block); err != nil || !held {
-		return err
+		return figure(err)
 	}
 	table, err := connectedRates()
 	if err != nil {
-		return nil
+		return &setupFault{err.Error(), "update abcd"}
 	}
+	today := now().UTC().Truncate(24 * time.Hour)
 	rate, none := table.Entry(model)
-	if none != "" || now().UTC().Truncate(24*time.Hour).After(rate.LastDay()) {
-		return nil
+	if none == "" && today.After(rate.LastDay()) {
+		none = fmt.Sprintf("its price was read on %s and was trusted until %s",
+			rate.Read.Format(time.DateOnly), rate.LastDay().Format(time.DateOnly))
+	}
+	if none != "" {
+		var priced []string
+		for _, r := range table.Rates {
+			if !today.After(r.LastDay()) {
+				priced = append(priced, r.Model)
+			}
+		}
+		change := "update abcd, whose table holds the prices"
+		if len(priced) > 0 {
+			change = "name a model priced now (" + strings.Join(priced, ", ") + ") in " + oracle.ConnectedKey +
+				" and in oracle.api." + block + ".models, in " + layered.Config.MachineOrigin() + ", or update abcd"
+		}
+		return &setupFault{fmt.Sprintf("the model %s has no current price, so what its review costs cannot be set aside: %s",
+			spannedModel(model), none), change}
 	}
 	limit, err := connectedOutput(model)
 	if err != nil {
@@ -214,7 +280,7 @@ func moneyFault(roots layered.Roots, now func() time.Time, block, model string) 
 	if err != nil {
 		return nil
 	}
-	return ledger.TooLow(block, ceiling)
+	return figure(ledger.TooLow(block, ceiling))
 }
 
 // connectedCeiling is the most a request of size bytes asking for at most limit

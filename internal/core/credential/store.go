@@ -129,6 +129,21 @@ func (s store) Resolve(name string) (string, error) {
 // person keeps it in. The variable is named where it is not set too, beside
 // ErrNotSet, and is from the one read of the index the value came by.
 func ResolveIn(home, name string) (value, env string, err error) {
+	return resolveWith(home, name, keychainLookup)
+}
+
+// Held says whether a home holds name and hands nothing back: nil where one
+// does, ErrNotSet where none does, and any other error where its home cannot be
+// asked. A keychain item is asked for without its secret reaching abcd; the abcd
+// home's store and an external pointer have to be read, and the value is dropped
+// here.
+func Held(home, name string) error {
+	_, _, err := resolveWith(home, name, func(n string) (string, error) { return "", keychainHas(n) })
+	return err
+}
+
+// resolveWith is ResolveIn with the keychain home's read as keychain does it.
+func resolveWith(home, name string, keychain func(string) (string, error)) (value, env string, err error) {
 	if !nameRe.MatchString(name) {
 		return "", "", errors.New("credential: the name is not a plain credential name")
 	}
@@ -139,7 +154,7 @@ func ResolveIn(home, name string) (value, env string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	value, err = resolveIndexed(home, name, idx)
+	value, err = resolveIndexed(home, name, idx, keychain)
 	if err == nil || errors.Is(err, ErrNotSet) {
 		env = idx[name].Env
 	}
@@ -160,7 +175,7 @@ func EnvName(home, name string) string {
 }
 
 // resolveIndexed is name's value in the home idx, the index, gives it.
-func resolveIndexed(home, name string, idx map[string]indexEntry) (string, error) {
+func resolveIndexed(home, name string, idx map[string]indexEntry, keychain func(string) (string, error)) (string, error) {
 	v, err := Machine(home).Resolve(name)
 	e, indexed := idx[name]
 	switch {
@@ -189,7 +204,7 @@ func resolveIndexed(home, name string, idx map[string]indexEntry) (string, error
 	}
 	switch e.Home {
 	case HomeKeychain:
-		return keychainLookup(name)
+		return keychain(name)
 	case HomeExternal:
 		return resolvePointer(home, name, e.Pointer)
 	}

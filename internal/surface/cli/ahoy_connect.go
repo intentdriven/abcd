@@ -67,14 +67,16 @@ import (
 )
 
 // dispatchNote is what a configured provider does to a delegated step: a verb
-// whose agent's role points at it sends the step there itself, and a provider
-// that holds a key takes only the self-contained agents (ruling DR5), and no
-// provider is sent the audit of one intent.
+// whose agent's role points at it sends the step there itself, a provider that
+// holds a key takes only the self-contained agents (ruling DR5) and, beside
+// them, a build's connected review, and no provider is sent the audit of one
+// intent.
 var dispatchNote = "a delegating verb whose agent's oracle.roles entry points at a provider sends the step there itself " +
 	"and ingests the answer, and every other step runs on the host; a provider whose block names a key takes only " +
 	"self-contained agents (" + strings.Join(oracle.SelfContained(), ", ") + "), under ruling DR5 of 2026-09-29, " +
-	"and oracle.bundled_context_providers in " + abcdhome.Display("config.json") + " is the person's override for file-reading agents " +
-	"whose bundle abcd builds (none yet); the audit of one intent is sent to no provider, keyed or not, since its request " +
+	"with one exception, a build's connected review (oracle.connected_review), which sends a change's files to a vertex " +
+	"provider listed in oracle.bundled_context_providers in " + abcdhome.Display("config.json") + "; that list admits no " +
+	"other file-reading agent yet; the audit of one intent is sent to no provider, keyed or not, since its request " +
 	"does not carry the delivered code, so it runs on the host with --route intent-auditor=host-decides"
 
 // providerView is one configured provider as the board shows it: the block,

@@ -3231,7 +3231,9 @@ func drainStartRefusal(repoRoot string, lane Options) error {
 	if err != nil {
 		return nil
 	}
-	return connectedStartRefusal(repoRoot, lane, review, false)
+	// What the start warns of is said by the lane's own start.
+	_, err = connectedStartRefusal(repoRoot, lane, review, false)
+	return err
 }
 
 // reviewStopped is a review-stage refusal of a start as a drain's move stops on it.
