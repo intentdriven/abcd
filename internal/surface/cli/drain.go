@@ -159,7 +159,9 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"stage does not hold, or when the only lanes left in progress are ones it passed over,\n" +
 			"since it may not save them; where one of those is a lane it set aside, having waited\n" +
 			"on it as long as pace.stuck_minutes, it waits instead and tries that lane again once\n" +
-			"an hour. One with no end time also ends on a wait that runs, or\n" +
+			"an hour. A lane a session opened whose connected review waits, is held or first\n" +
+			"falls due under the drive is passed over too, for a session to step, with no other\n" +
+			"reviewer in its place; the drive renews that lane's reservation meanwhile. One with no end time also ends on a wait that runs, or\n" +
 			"would run, past eight hours, and when a run gives up on a lost connection or the\n" +
 			"drain gives up waiting on origin. With no --until the end time is seven\n" +
 			"days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at\n" +
@@ -383,7 +385,11 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"and asks nothing, writes waiting_until fifteen minutes on (apart from the pace\n" +
 			"window) and waiting, \"cap\" or \"held\", for which of the two it waits on, names the\n" +
 			"reservations and pull requests or the holds it waits on, and keeps its judgements;\n" +
-			"run it again at or after that time. Once a drain has ended, the\n" +
+			"run it again at or after that time. A drain kept open only by lanes whose connected\n" +
+			"review waits or is held writes waiting_until too, waiting \"review\", where a step may\n" +
+			"move one with no act first, and no time where only held reviews stand. A move asks\n" +
+			"what would refuse a lane's start over your connected review before it reserves or\n" +
+			"asks a judgement, and stops there. Once a drain has ended, the\n" +
 			"next `abcd drain` begins a new one. A cap named while a drain is in progress that\n" +
 			"differs from the one it began with is refused. Every lane the drain opens runs on\n" +
 			"the drain's pace; --pace, --sub-agents and --fix-rounds given while it runs are\n" +

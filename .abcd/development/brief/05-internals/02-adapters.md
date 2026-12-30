@@ -619,7 +619,10 @@ It runs the hand-run provider review's one assembly, one screening and one send
 (`internal/core/landreview`), handed the commits to read, the role's definition,
 the lane's context and the size limit by its caller. The reader is the role the
 place belongs to, with no tools: the request carries all it reads. What may be
-sent is judged at the default branch's commit in every round. Screening sorts
+sent is judged at the default branch's commit in every round. A provider
+elsewhere takes only the parts on the person's list for the project, within
+their cap ([`oracle.bundles`](03-configuration.md)), and a `path:` entry of that
+list also sends files the change leaves alone, screened as the rest. Screening sorts
 each refusal into one of three kinds, and where one change gives several the
 first decides: a rule that keeps the change at home, a cause in the change
 itself, and something outside the change, a check that cannot run among them. No test

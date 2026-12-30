@@ -342,16 +342,18 @@ func callURL(base *url.URL, model string) string {
 // output contract the host sub-agent's payload is judged by; nil admits any
 // answer (a verification call).
 func (c *Client) Complete(ctx context.Context, req modelapi.Request, contract func([]byte) error) (modelapi.Result, error) {
+	// A refusal here is made before any request, and is marked so: a spending
+	// ledger charges it nothing.
 	body, err := render(req)
 	if err != nil {
-		return modelapi.Result{}, err
+		return modelapi.Result{}, modelapi.RefusedBeforeCall(modelapi.OwnWords(err))
 	}
 	l := modelapi.StartLimits(ctx, c.timeout, c.idle)
 	defer l.Stop()
 	l.Send(c.firstByte)
 	httpReq, err := http.NewRequestWithContext(l.Context(), http.MethodPost, callURL(c.base, req.Model), bytes.NewReader(body))
 	if err != nil {
-		return modelapi.Result{}, c.fail("the request could not be built")
+		return modelapi.Result{}, modelapi.RefusedBeforeCall(modelapi.OwnWords(c.fail("the request could not be built")))
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "text/event-stream, application/json")
@@ -378,7 +380,12 @@ func (c *Client) Complete(ctx context.Context, req modelapi.Request, contract fu
 // with the hint for the status appended to that finished message, never
 // passed through the prefix a second time.
 func (c *Client) failedStatus(l *modelapi.Limits, resp *http.Response) error {
-	_, invalid, err := c.wire().FailedStatusRead(l, resp, func(raw []byte) bool { return keyInvalid(string(raw)) })
+	// The read is handed the body only where it arrived whole.
+	var whole, usage bool
+	_, invalid, err := c.wire().FailedStatusRead(l, resp, func(raw []byte) bool {
+		whole, usage = true, bytes.Contains(raw, []byte("usageMetadata"))
+		return keyInvalid(string(raw))
+	})
 	keyRefused := keyRefusal(resp.StatusCode, invalid)
 	msg := err
 	if h := hint(resp.StatusCode, keyRefused); h != "" {
@@ -386,8 +393,10 @@ func (c *Client) failedStatus(l *modelapi.Limits, resp *http.Response) error {
 	}
 	out := modelapi.WithStatus(resp.StatusCode, keyRefused, msg)
 	// The service's own reason, as the wire read it, stays with the status.
+	refusal := out.(*modelapi.StatusError)
+	refusal.Whole, refusal.Usage = whole, usage
 	if st, ok := modelapi.Status(err); ok {
-		out.(*modelapi.StatusError).Said = st.Said
+		refusal.Said = st.Said
 	}
 	return out
 }

@@ -41,8 +41,9 @@ Usage: cache_read_tokens cache_write_tokens completion_tokens prompt_tokens reas
 `
 
 // TestTheDrainStateStoresOnlyKeysTheReleaseReads: the hooks run the installed
-// release, which reads drain.json strictly at the same schema version, so one
-// key it does not know makes it refuse the whole state
+// release, which reads drain.json strictly and up to schema version 5, the
+// version this build writes for every state but one waiting on a connected
+// review, so one key it does not know makes it refuse the whole state
 // (dcn-2612042325075359). Words go in a key there is, or in a file beside the
 // state; a key added on purpose changes the list here once every release a hook
 // can run reads it.

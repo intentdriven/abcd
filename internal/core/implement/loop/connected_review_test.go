@@ -48,6 +48,11 @@ type connectedStandIn struct {
 	model, finish string
 	body          func(head string) string
 	fail          func(w http.ResponseWriter)
+	// noUsage leaves the token counts out of the answer, and zeroInput counts no
+	// token in.
+	noUsage, zeroInput bool
+	// counts, when set, are the token counts in place of the usual ones.
+	counts map[string]any
 }
 
 var headUnderReview = regexp.MustCompile("which is `([0-9a-f]{40})`")
@@ -83,6 +88,15 @@ func newConnectedStandIn(t *testing.T) *connectedStandIn {
 		if s.model != "" {
 			answer["modelVersion"] = s.model
 		}
+		if s.noUsage {
+			delete(answer, "usageMetadata")
+		}
+		if s.zeroInput {
+			answer["usageMetadata"] = map[string]any{"promptTokenCount": 0, "candidatesTokenCount": 6, "totalTokenCount": 6}
+		}
+		if s.counts != nil {
+			answer["usageMetadata"] = s.counts
+		}
 		ev, _ := json.Marshal(answer)
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = io.WriteString(w, "data: "+string(ev)+"\r\n\r\n")
@@ -110,15 +124,12 @@ type connectedRun struct {
 }
 
 // connectedHomeConfig writes the test home's configuration: the review set
-// reviewers ("" leaves the package's pair) and a Vertex block at base.
+// reviewers ("" leaves the package's pair), a Vertex block at base and a weekly
+// figure, with its calls priced from made-up prices.
 func connectedHomeConfig(t *testing.T, reviewers, base string) {
 	t.Helper()
-	review := ""
-	if reviewers != "" {
-		review = `"review":{"reviewers":` + reviewers + `},`
-	}
-	machineConfig(t, `{`+review+`"oracle":{"api":{"work-gemini":{"api":"vertex","base_url":"`+base+
-		`/v1/projects/my-proj/locations/global","key":"work-gemini","models":["gemini-2.5-flash","gemini-2.5-pro"]}}}}`)
+	madeUpPrices(t, 1)
+	connectedMoneyConfig(t, reviewers, base, connectedKeyMember, connectedSpending)
 }
 
 func storeConnectedKey(t *testing.T, home string) {
@@ -148,11 +159,18 @@ func newConnectedRunOn(t *testing.T, repo *gittest.Repo, reviewers, role, place 
 		t.Fatal(err)
 	}
 	implemented(t, repo, start.RunID, DefaultStages(), "built.txt")
-	return &connectedRun{t: t, repo: repo, id: start.RunID, home: home, in: in,
+	return (&connectedRun{t: t, repo: repo, id: start.RunID, home: home, in: in,
 		route: ConnectedRoute{Roots: layered.Roots{Repo: repo.Root(), Home: home},
 			AgentPrompt: func(role string) (string, error) { return "name: " + role + "\nRead the diff and judge it.\n", nil }},
 		o: Options{Connected: &oracle.Connected{Role: role, Place: place, Provider: "work-gemini",
-			Model: "gemini-2.5-flash", Admitted: true}}}
+			Model: "gemini-2.5-flash", Admitted: true}}}).settingInMemory()
+}
+
+// settingInMemory has the send read the setting the step was handed, which a
+// test world keeps in no file.
+func (c *connectedRun) settingInMemory() *connectedRun {
+	c.route.Setting = func() (*oracle.Connected, error) { return c.o.Connected, nil }
+	return c
 }
 
 // step is one `implement step`: the loop's move, then the connected review.
@@ -348,19 +366,20 @@ func TestTheConnectedModelTakesOneNamedPlaceOfTwo(t *testing.T) {
 	}
 }
 
-// TestAPlaceTheSettingCannotNameRefusesTheStep: with two reviewers of the role
-// and no place named, or a place the role does not run, abcd does not guess.
-func TestAPlaceTheSettingCannotNameRefusesTheStep(t *testing.T) {
+// TestAPlaceTheSettingCannotNameWaitsMidRun: with two reviewers of the role and
+// no place named, or a place the role does not run, abcd does not guess: the
+// review waits on the setting and no agent is handed it.
+func TestAPlaceTheSettingCannotNameWaitsMidRun(t *testing.T) {
 	for name, tc := range map[string]struct{ reviewers, place, want string }{
 		"two and none named": {"", "", "names no place"},
 		"one and the second": {`["top"]`, "second", "runs one"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := newConnectedRun(t, tc.reviewers, "code", tc.place)
-			_, err := advance(c.repo.Root(), c.id, DefaultStages(), c.o)
-			rf, ok := AsRefusal(err)
-			if !ok || !strings.Contains(rf.Reason, tc.want) {
-				t.Fatalf("err = %v, want %q", err, tc.want)
+			res := c.step()
+			p := c.place(RoleRuthless, 0).Connected
+			if res.Awaiting != nil || p == nil || p.Status != ConnectedWaiting || !strings.Contains(p.Why, tc.want) {
+				t.Fatalf("the place: %+v, awaiting %+v", p, res.Awaiting)
 			}
 			if n := len(c.in.requests()); n != 0 {
 				t.Fatalf("requests = %d", n)
@@ -847,21 +866,22 @@ func TestAConnectedPlaceIsStateVersion37(t *testing.T) {
 // TestTheOutputLimitNeverPassesTheModelsLargest: the request asks for 65536,
 // or the model's largest listed output where that is less.
 func TestTheOutputLimitNeverPassesTheModelsLargest(t *testing.T) {
+	if got := outputWithin(&spendlimit.RateTable{}, "another"); got != 65536 {
+		t.Errorf("a model the table leaves out is asked for %d", got)
+	}
 	for name, tc := range map[string]struct {
-		rate spendlimit.Rate
-		want int
+		listed int64
+		want   int
 	}{
-		"a model listed with less":     {spendlimit.Rate{Model: "gemini-2.5-flash", LargestOutput: 8192}, 8192},
-		"a model listed with more":     {spendlimit.Rate{Model: "gemini-2.5-flash", LargestOutput: 1 << 20}, 65536},
-		"a model the table leaves out": {spendlimit.Rate{Model: "another", LargestOutput: 8192}, 65536},
+		"a model listed with less": {8192, 8192},
+		"a model listed with more": {1 << 20, 65536},
 	} {
 		t.Run(name, func(t *testing.T) {
-			was := connectedRates
-			t.Cleanup(func() { connectedRates = was })
-			connectedRates = func() (*spendlimit.RateTable, error) {
-				return &spendlimit.RateTable{Rates: []spendlimit.Rate{tc.rate}}, nil
-			}
 			c := newConnectedRun(t, `["top"]`, "code", "")
+			table := madeUpPrices(t, 1)
+			for i := range table.Rates {
+				table.Rates[i].LargestOutput = tc.listed
+			}
 			c.step()
 			got := c.in.requests()
 			if len(got) != 1 {
