@@ -323,10 +323,148 @@ func TestARouteTakenAwayAsCodexWaitsForItsProfileStartsNothing(t *testing.T) {
 	c.atValidate()
 	c.stepNaming(false)
 	codextest.Answered(t, c.fake, c.says("SHIP"))
-	underSlot(t, func() { c.instead = nil; c.configure() })
+	changed := false
+	underSlot(t, func() { c.instead, changed = nil, true; c.configure() })
 	res := c.stepNaming(false)
+	if n := c.launches(); !changed || n != 0 {
+		t.Fatalf("the change ran %v, codex was started %d times (%s)", changed, n, res.Next)
+	}
+	v := c.place(RoleRuthless, 1)
+	if v.Connected == nil || !v.Connected.Codex || !strings.Contains(v.Connected.Why, "open files") {
+		t.Fatalf("codex's place does not give the rule on files as its cause: %+v %+v", v, v.Connected)
+	}
+}
+
+// TestASettingMovedMidRoundNamesAChangeThatEndsTheWait: the model has filed the
+// code review when the setting is moved to security, so neither role would be
+// left a reviewer with files. The waiting place names taking the setting out,
+// and that ends the wait.
+func TestASettingMovedMidRoundNamesAChangeThatEndsTheWait(t *testing.T) {
+	c := codexSetUp(t)
+	c.connects("code", "")
+	c.atValidate()
+	c.stepNaming(false)
+	if v := c.place(RoleRuthless, 0); v.Verdict == "" || v.Connected == nil {
+		t.Fatalf("premise: %+v", v)
+	}
+	c.oracle["connected_review"].(map[string]any)["role"] = "security"
+	c.configure()
+	c.readSetting()
+	res := c.stepNaming(false)
+	v := c.place(RoleSecurity, 0)
+	if v.Connected == nil || v.Connected.Status != ConnectedWaiting {
+		t.Fatalf("premise: the security place does not wait: %+v %+v (%s)", v, v.Connected, res.Next)
+	}
+	if !strings.Contains(v.Connected.Why, "open files") || !strings.Contains(v.Connected.Why, "take oracle.connected_review out") {
+		t.Fatalf("the wait names no change: %q", v.Connected.Why)
+	}
+	delete(c.oracle, "connected_review")
+	c.configure()
+	c.o.Connected = nil
+	c.stepNaming(false)
+	res = c.stepNaming(false)
+	if res.Awaiting == nil || res.Awaiting.Role != RoleSecurity || len(c.in.requests()) != 1 {
+		t.Fatalf("the change did not end the wait: %+v, requests %d (%s)", res.Awaiting, len(c.in.requests()), res.Next)
+	}
+}
+
+// TestARouteToCodexAfterTheModelFiledGivesTheReasonAlone: the connected model
+// has filed the code review when security is routed to codex. No change of the
+// settings is left to offer and the host's reviewer takes the place, so the
+// receipt states the cause and nothing more.
+func TestARouteToCodexAfterTheModelFiledGivesTheReasonAlone(t *testing.T) {
+	c := codexSetUp(t)
+	c.connects("code", "")
+	c.atValidate()
+	c.stepNaming(false)
+	if v := c.place(RoleRuthless, 0); v.Verdict == "" || v.Connected == nil {
+		t.Fatalf("premise: %+v", v)
+	}
+	c.routed = []string{RoleSecurity}
+	c.configure()
+	codextest.Answered(t, c.fake, c.says("APPROVE"))
+	for range 2 {
+		c.stepNaming(false)
+	}
 	if n := c.launches(); n != 0 {
-		t.Fatalf("codex was started %d times (%s)", n, res.Next)
+		t.Fatalf("codex was started %d times", n)
+	}
+	fbs := c.fallbacks()
+	if len(fbs) != 1 || fbs[0].Ran != runner.Host || !strings.Contains(fbs[0].Detail, "open files") ||
+		!strings.HasSuffix(fbs[0].Detail, "takes a place of the "+RoleSecurity) {
+		t.Fatalf("fallbacks = %+v\n%s", fbs, c.record())
+	}
+}
+
+// TestTakingTheSettingOutIsOfferedWhileAPlaceOfTheModelsIsNotAsked: the model
+// has filed the code review and the setting now names security. It is offered
+// while the security place is free, waiting or held, and not once that place
+// has been asked, where the cause stands alone.
+func TestTakingTheSettingOutIsOfferedWhileAPlaceOfTheModelsIsNotAsked(t *testing.T) {
+	for name, tc := range map[string]struct {
+		security *ConnectedPlace
+		offered  bool
+	}{
+		"free":    {offered: true},
+		"waiting": {security: &ConnectedPlace{Status: ConnectedWaiting}, offered: true},
+		"held":    {security: &ConnectedPlace{Status: ConnectedHeld}, offered: true},
+		"sent":    {security: &ConnectedPlace{Status: ConnectedSent}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := briefRepo(t, agentsMarked)
+			testHome(t)
+			machineConfig(t, `{}`)
+			lane := Lane{Validation: []ValidationRound{{Validators: []ValidatorRun{
+				{Role: RoleRuthless, Return: "code", Verdict: "SHIP", Connected: &ConnectedPlace{Status: ConnectedFiled}},
+				{Role: RoleSecurity, Return: "security", Connected: tc.security}}}}}
+			f := filesFault(Options{}.roots(repo.Root()), nil, State{}, lane, RoleSecurity, "")
+			if f == nil {
+				t.Fatal("no fault")
+			}
+			if got := strings.Contains(f.change, "take oracle.connected_review out"); got != tc.offered {
+				t.Fatalf("change = %q, want the setting offered %v", f.change, tc.offered)
+			}
+			if !tc.offered && f.sentence() != f.why {
+				t.Fatalf("with no change to offer the sentence is %q", f.sentence())
+			}
+		})
+	}
+}
+
+// TestAModelTrialLeavesCodexNoPlaceAtTheStart: a trial asks codex nothing, so a
+// route to it beside the connected review leaves the host a role with files.
+func TestAModelTrialLeavesCodexNoPlaceAtTheStart(t *testing.T) {
+	c := filesSetup{routed: RoleSecurity, connected: "code"}.setUp(t, nil)
+	cfg := c.config()
+	o := Options{noReserve: true, Runners: cfg, Codex: c.pass(cfg).Codex}
+	_, err := connectedStartRefusal(c.repo.Root(), o, ReviewSet{}, false)
+	if r := mustRefusal(t, err); !strings.Contains(r.Reason, "open files") {
+		t.Fatalf("premise: %q", r.Reason)
+	}
+	o.Trial = true
+	if _, err := connectedStartRefusal(c.repo.Root(), o, ReviewSet{}, false); err != nil {
+		t.Fatalf("a trial is refused: %v", err)
+	}
+}
+
+// TestARoleTheRepositoryKeepsWithTheHostIsNotCodexs: the default branch keeps
+// security with the host though the checkout's file no longer says so, so the
+// route to codex takes no place of it and the run starts.
+func TestARoleTheRepositoryKeepsWithTheHostIsNotCodexs(t *testing.T) {
+	setup := filesSetup{routed: RoleSecurity, connected: "code"}
+	_, err := setup.setUp(t, nil).begin()
+	if r := mustRefusal(t, err); !strings.Contains(r.Reason, "open files") {
+		t.Fatalf("premise: %q", r.Reason)
+	}
+	c := setup.setUp(t, nil)
+	c.repo.Write(".abcd/config.json", `{"roles":{"security-reviewer":{"runner":"host"}}}`+"\n")
+	c.repo.Commit("security is kept with the host")
+	c.repo.Write(".abcd/config.json", "{}\n")
+	if got := c.config().RouteFor(RoleSecurity).Runner; got != runner.Codex {
+		t.Fatalf("premise: security runs on %s", got)
+	}
+	if _, err := c.begin(); err != nil {
+		t.Fatalf("the run did not start: %v", err)
 	}
 }
 

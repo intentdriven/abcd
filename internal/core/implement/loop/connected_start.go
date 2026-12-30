@@ -29,11 +29,17 @@ import (
 // left than one request costs, which time clears. What only the key's value or
 // the change itself would show is the step's to find.
 
-// setupFault is one rule that does not hold: why, and what to change.
+// setupFault is one rule that does not hold: why, and what to change, "" where
+// there is no change to offer.
 type setupFault struct{ why, change string }
 
 // sentence is the fault as a waiting place says it.
-func (f *setupFault) sentence() string { return f.why + ": " + f.change }
+func (f *setupFault) sentence() string {
+	if f.change == "" {
+		return f.why
+	}
+	return f.why + ": " + f.change
+}
 
 // connectedRole is the loop's role whose place the setting's role names.
 func connectedRole(s *oracle.Connected) string {
@@ -270,6 +276,8 @@ func filesFault(roots layered.Roots, runners *runner.Config, st State, lane Lane
 	// left is how many of role r's reviews still to be made neither the
 	// connected model nor codex takes, codex whether codex takes one, where
 	// codexToo lets it, and read whether a review made already opened files.
+	// due is set where the model has still to take a place of role.
+	due := false
 	left := func(r string, codexToo bool) (n int, codex, read bool) {
 		vs := roundReviewers(st, r)
 		if rounds := lane.Validation; len(rounds) > 0 {
@@ -304,7 +312,7 @@ func filesFault(roots layered.Roots, runners *runner.Config, st State, lane Lane
 			}
 		}
 		if r == role && !modelHad && free > 0 {
-			n, free = n-1, free-1
+			n, free, due = n-1, free-1, true
 		}
 		if codexToo && !codexHad && free > 0 && codexAsks(r) {
 			n, codex = n-1, true
@@ -345,11 +353,13 @@ func filesFault(roots layered.Roots, runners *runner.Config, st State, lane Lane
 		}
 	}
 	// A request already made stays made, whatever the setting says later.
-	if !lane.modelAsked() {
+	// Taking the setting out still gives the host every place of the model's
+	// not yet asked, and where none was asked it takes the rule away.
+	if !lane.modelAsked() || lane.modelUnasked() || due {
 		changes = append(changes, "take "+oracle.ConnectedKey+" out")
 	}
 	if len(changes) == 0 {
-		return &setupFault{why, "no change to your settings gives this round one"}
+		return &setupFault{why: why}
 	}
 	return &setupFault{why, strings.Join(changes, ", or ") + ", in " + layered.Config.MachineOrigin()}
 }
@@ -369,6 +379,16 @@ func (l Lane) modelAsked() bool {
 	return n > 0 && slices.ContainsFunc(l.Validation[n-1].Validators, func(v ValidatorRun) bool {
 		return v.Connected != nil && !v.Connected.Codex &&
 			(v.Connected.Status == ConnectedSent || v.Connected.Status == ConnectedFiled)
+	})
+}
+
+// modelUnasked reports whether a place of the lane's latest round is the
+// connected model's and waits or is held.
+func (l Lane) modelUnasked() bool {
+	n := len(l.Validation)
+	return n > 0 && slices.ContainsFunc(l.Validation[n-1].Validators, func(v ValidatorRun) bool {
+		return v.Connected != nil && !v.Connected.Codex &&
+			(v.Connected.Status == ConnectedWaiting || v.Connected.Status == ConnectedHeld)
 	})
 }
 
