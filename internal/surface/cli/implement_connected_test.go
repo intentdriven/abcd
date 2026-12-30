@@ -461,9 +461,11 @@ func TestBuildIsRefusedByAConnectedReviewItCannotKeep(t *testing.T) {
 			top:   `"roles":{"implementer":{"runner":"claude"}},"runner":{"claude":{"model":"anthropic/claude-sonnet-5"}},`,
 			model: "claude-sonnet-5", key: key, list: listed, spending: connectedCLISpending, want: "writes the change",
 		},
+		"a key the credential home does not hold": {model: "gemini-2.5-flash", key: key, list: listed, spending: connectedCLISpending, want: "not set on this machine"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo := buildRepo(t)
+			priceConnected(t)
 			conventions(repo)
 			writeMachineConfig(t, `{`+tc.top+`"review":{"reviewers":["top"]},"oracle":{`+
 				`"connected_review":{"role":"code","provider":"work-gemini","model":"`+tc.model+`"},`+

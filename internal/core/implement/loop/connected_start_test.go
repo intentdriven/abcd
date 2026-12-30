@@ -5,9 +5,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/core/spendlimit"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -34,6 +36,14 @@ type startSetup struct {
 	review string
 	// top are further top-level members, each ending in a comma.
 	top string
+	// named is the provider the setting names, the block's own when "".
+	named string
+	// listed is the one model the block lists, the setting's when "".
+	listed string
+	// denied is a pattern on oracle.denylist, none when "".
+	denied string
+	// noStore leaves the key out of the credential home.
+	noStore bool
 }
 
 func (s startSetup) config() string {
@@ -63,6 +73,9 @@ func (s startSetup) config() string {
 	if !s.unlisted {
 		oracleMore += `,"bundled_context_providers":["work-gemini"]`
 	}
+	if s.denied != "" {
+		oracleMore += `,"denylist":["` + s.denied + `"]`
+	}
 	if s.review != "" {
 		oracleMore += `,"review":"` + s.review + `","rp":{"url":"http://127.0.0.1:1/mcp"}`
 	}
@@ -71,8 +84,8 @@ func (s startSetup) config() string {
 		spending = `,"spending":{"work-gemini":` + or(s.spending, connectedSpending) + `}`
 	}
 	return `{` + s.top + review + `"oracle":{"connected_review":{"role":"` + or(s.role, "code") + `",` + place +
-		`"provider":"work-gemini","model":"` + model + `"},` +
-		`"api":{"work-gemini":{` + block + `"models":["` + model + `"]}}` + oracleMore + `}` + spending + `}`
+		`"provider":"` + or(s.named, "work-gemini") + `","model":"` + model + `"},` +
+		`"api":{"work-gemini":{` + block + `"models":["` + or(s.listed, model) + `"]}}` + oracleMore + `}` + spending + `}`
 }
 
 // startUnder starts itd-10 over repo with setup as the person's own
@@ -81,6 +94,9 @@ func startUnder(t *testing.T, repo *gittest.Repo, setup startSetup, o Options) (
 	t.Helper()
 	madeUpPrices(t, 1)
 	machineConfig(t, setup.config())
+	if !setup.noStore {
+		storeConnectedKey(t, testHome(t))
+	}
 	kind := setup.kind
 	if kind == "" {
 		kind = oracle.KindVertex
@@ -127,6 +143,13 @@ func TestAStartTheConnectedReviewCannotKeepIsRefused(t *testing.T) {
 		"a month's figure under the answer limit": {startSetup{spending: `{"weekly_limit_usd":100,"monthly_limit_usd":0.000001}`},
 			"monthly limit", "raise it"},
 		"both roles with no reviewer that opens files": {startSetup{review: "rp"}, "open files", "oracle.review"},
+		"a provider that is not configured":            {startSetup{named: "work-gemni"}, "not configured", "oracle.connected_review"},
+		"a model with no price": {startSetup{model: "gemini-3-pro", spending: `{"weekly_limit_usd":0.000001}`},
+			"no current price", "gemini-2.5-pro"},
+		"a model the block does not list": {startSetup{listed: "gemini-2.5-pro"}, "not on work-gemini's list", "models"},
+		"a model on the denylist":         {startSetup{denied: "gemini-2.5-flash"}, "denylist", "oracle.connected_review"},
+		"a key the credential home does not hold": {startSetup{noStore: true},
+			"not set on this machine", "abcd ahoy credential work-gemini"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo := briefRepo(t, agentsMarked)
@@ -163,7 +186,6 @@ func TestAStartThatKeepsTheConnectedRulesGoesAhead(t *testing.T) {
 		"another model writes":                   {setup: startSetup{top: implementerOnClaude}},
 		"a role a runner runs still opens files": {setup: startSetup{review: "rp", top: securityOnRunner}},
 		"two reviewers and one named":            {setup: startSetup{reviewers: "pair", place: "second"}},
-		"a price not to hand":                    {setup: startSetup{model: "gemini-3-pro", spending: `{"weekly_limit_usd":0.000001}`}},
 		"the drive":                              {setup: unlisted, o: Options{driverIsSelf: true}},
 		"a repository that keeps its reviews at home": {setup: unlisted, prepare: func(t *testing.T, repo *gittest.Repo) {
 			writeUnder(t, repo.Root(), map[string]string{".abcd/config.json": `{"oracle":{"review":"host"}}`})
@@ -180,6 +202,7 @@ func TestAStartThatKeepsTheConnectedRulesGoesAhead(t *testing.T) {
 			}
 			madeUpPrices(t, 1)
 			machineConfig(t, tc.setup.config())
+			storeConnectedKey(t, testHome(t))
 			admit := func() func() { return oracle.AdmitConnectedForTest(oracle.KindVertex) }
 			if tc.admit != nil {
 				admit = tc.admit
@@ -197,6 +220,51 @@ func TestAStartThatKeepsTheConnectedRulesGoesAhead(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A price too old to be trusted prices nothing, so the start says so.
+func TestAStartUnderAPriceOutOfDateIsRefused(t *testing.T) {
+	repo := briefRepo(t, agentsMarked)
+	_, err := startUnder(t, repo, startSetup{}, Options{now: func() time.Time { return time.Now().AddDate(0, 6, 0) }})
+	rf, ok := AsRefusal(err)
+	if !ok || rf.Stage != StageReview || !strings.Contains(rf.Reason, "no current price") || !strings.Contains(rf.Remedy, "update abcd") {
+		t.Fatalf("err = %v, want a refusal over the price's age", err)
+	}
+}
+
+// A weekly figure already used up clears by itself, so the run starts and says
+// which day that is.
+func TestAStartUnderAUsedUpWeeklyFigureWarns(t *testing.T) {
+	said := func(t *testing.T, spent float64) string {
+		t.Helper()
+		repo := briefRepo(t, agentsMarked)
+		setup := startSetup{spending: `{"weekly_limit_usd":5}`}
+		machineConfig(t, setup.config())
+		if spent > 0 {
+			ledger := &spendlimit.Ledger{Roots: (Options{}).roots(repo.Root())}
+			if err := ledger.Record("work-gemini", spent); err != nil {
+				t.Fatal(err)
+			}
+		}
+		res, err := startUnder(t, repo, setup, Options{})
+		if err != nil {
+			t.Fatalf("the run did not start: %v", err)
+		}
+		return strings.Join(res.Diagnostics, "\n")
+	}
+	t.Run("used up", func(t *testing.T) {
+		got := said(t, 5)
+		for _, want := range []string{"connected review", "work-gemini", "weekly limit", "Monday 00:00 UTC"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("the start says %q, want %q in it", got, want)
+			}
+		}
+	})
+	t.Run("room left", func(t *testing.T) {
+		if got := said(t, 0); strings.Contains(got, "connected review") {
+			t.Errorf("the start warns with nothing spent: %q", got)
+		}
+	})
 }
 
 // A planning run sends nothing, so none of the refusals applies to it.
