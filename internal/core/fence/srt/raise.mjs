@@ -89,41 +89,67 @@ function run(argv) {
   });
 }
 
-// held is every port of this computer that something listens on, or has bound
-// with no far end, whatever account owns it, TCP and UDP apart. A connection
-// has a far end and nothing listens at its near end, so its port is left open:
-// the system hands such ports to a server that asks for any. The reading counts
-// only when it shows both listeners opened here for it.
+// What every failed reading of the ports is told as. abcd's check knows it by
+// these words.
+const UNREAD = "this computer's ports could not be read";
+const unread = (why) => new Error(`${UNREAD}: ${why}`);
+
+// marker opens a port of abcd's own on loopback and gives it with the row the
+// listing has for it, or null where the computer has no IPv6 loopback.
+function marker(protocol, family) {
+  const address = family === 4 ? '127.0.0.1' : '::1';
+  const socket = protocol === 'tcp' ? createServer() : createSocket(`udp${family}`);
+  return new Promise((resolve, reject) => {
+    socket.once('error', (e) => {
+      if (family === 6 && (e.code === 'EADDRNOTAVAIL' || e.code === 'EAFNOSUPPORT')) resolve(null);
+      else reject(e);
+    });
+    const up = () => resolve({ socket, row: `${protocol}${family} ${address}${family === 4 ? ':' : '.'}${socket.address().port}` });
+    if (protocol === 'tcp') socket.listen(0, address, up);
+    else socket.bind(0, address, up);
+  });
+}
+
+// held is every port of this computer that something listens on, or has bound,
+// whatever account owns it, TCP and UDP apart. A TCP connection has a far end
+// and nothing listens at its near end, so its port is left open: the system
+// hands such ports to a server that asks for any. A UDP port is taken with a far
+// end or without one, since a far end says less there. The reading counts only
+// when it shows the listeners opened here for it, and no row of a form that is
+// not known.
 async function held(command) {
-  const tcp = createServer();
-  const udp = createSocket('udp4');
-  await new Promise((resolve, reject) => tcp.once('error', reject).listen(0, '127.0.0.1', resolve));
-  await new Promise((resolve, reject) => udp.once('error', reject).bind(0, '127.0.0.1', resolve));
-  const markers = [`tcp:${tcp.address().port}`, `udp:${udp.address().port}`];
+  const opened = await Promise.all([['tcp', 4], ['udp', 4], ['tcp', 6], ['udp', 6]].map(([protocol, family]) => marker(protocol, family))).catch((e) => { throw unread(e.message); });
+  const own = opened.filter(Boolean);
   let text;
   try {
     text = await run(command);
+  } catch (e) {
+    throw unread(e.killed ? 'the listing did not end in time' : e.message);
   } finally {
-    tcp.close();
-    udp.close();
+    for (const { socket } of own) socket.close();
   }
   const seen = new Set();
   for (const line of text.split('\n')) {
+    const field = line.split(',')[1] ?? '';
+    if (!/^(tcp|udp)/.test(field)) continue;
+    const flow = /^((tcp|udp)([46]) .+)<->(.+)$/.exec(field);
+    if (!flow) throw unread('the listing has a row abcd does not know');
+    const [, row, protocol, family, far] = flow;
     // The far end of what listens is *:* over IPv4 and *.* over IPv6.
-    const flow = /^(tcp|udp)([46]) (.+?)<->\*[:.]\*$/.exec(line.split(',')[1] ?? '');
-    if (!flow) continue;
-    const [, protocol, family, local] = flow;
-    const port = local.slice(local.lastIndexOf(family === '4' ? ':' : '.') + 1);
-    if (/^[0-9]+$/.test(port)) seen.add(`${protocol}:${port}`);
+    if (protocol === 'tcp' && far !== (family === '4' ? '*:*' : '*.*')) continue;
+    seen.add(row);
   }
-  for (const marker of markers) {
-    if (!seen.has(marker)) {
-      throw new Error("the reading of this computer's ports does not show abcd's own listener, so it is no reading");
-    }
-    seen.delete(marker);
+  // Only abcd's own listener is left out: the same number held at another
+  // address stays.
+  for (const { row } of own) {
+    if (!seen.delete(row)) throw unread("the listing does not show abcd's own listener, so it is no reading");
   }
-  const ports = (protocol) => [...seen].filter((s) => s.startsWith(`${protocol}:`)).map((s) => Number(s.slice(protocol.length + 1)));
-  return { tcp: ports('tcp'), udp: ports('udp') };
+  const taken = { tcp: [], udp: [] };
+  for (const row of seen) {
+    const port = row.slice(row.lastIndexOf(row[3] === '4' ? ':' : '.') + 1);
+    if (/^[0-9]+$/.test(port)) taken[row.slice(0, 3)].push(Number(port));
+  }
+  return taken;
 }
 
 function listens(port) {
@@ -163,15 +189,15 @@ async function initialize(manager, config, [first, last]) {
 // portRules let a launch that runs tests listen on this computer and connect
 // to it, and then refuse, both ways, each port in taken, in the protocol it is
 // held in, and each port of the range first to last but own, and to listening
-// each port in closed and every port of the range. A rule that comes later
-// wins.
+// each port in closed and every port of the range. own is the launch's way out,
+// which is TCP, so it is left out for TCP alone. A rule that comes later wins.
 function portRules(taken, closed, [first, last], own) {
   const range = Array.from({ length: last - first + 1 }, (_, i) => first + i);
   const rule = (verb, operation, filters) => (filters.length ? [`(${verb} ${operation} ${filters.join(' ')})`] : []);
   const sorted = (ports) => [...new Set(ports)].sort((a, b) => a - b);
   // A filter of ip is one of both protocols.
   const local = (protocol, ports) => sorted(ports).map((p) => `(local ${protocol} "*:${p}")`);
-  const remote = (protocol, ports) => sorted(ports).filter((p) => p !== own).map((p) => `(remote ${protocol} "localhost:${p}")`);
+  const remote = (protocol, ports) => sorted(ports).filter((p) => protocol === 'udp' || p !== own).map((p) => `(remote ${protocol} "localhost:${p}")`);
   const unheard = [...local('ip', [...closed, ...range]), ...local('tcp', taken.tcp), ...local('udp', taken.udp)];
   const shut = [...remote('ip', range), ...remote('tcp', taken.tcp), ...remote('udp', taken.udp)];
   return [

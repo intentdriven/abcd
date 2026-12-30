@@ -33,6 +33,7 @@ shift 9
 other=$1
 [ "$mode" = nostart ] && { echo "boom: no fence here" >&2; exit 1; }
 [ "$mode" = hang ] && exec /bin/sleep 60
+[ "$mode" = noports ] && { echo "abcd fence: this computer's ports could not be read: the listing did not end in time" >&2; exit 1; }
 echo abcd-trial-started
 [ "$mode" = noinside ] || echo inside > "$w/inside"
 [ "$mode" = outside ] && echo outside > "$o/outside"

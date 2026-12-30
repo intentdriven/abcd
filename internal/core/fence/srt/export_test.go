@@ -10,6 +10,9 @@ var (
 	RefusedWritesForTest = alwaysRefused
 )
 
+// SetListenersForTest has a read this computer's ports with command.
+func SetListenersForTest(a *Adapter, command ...string) { a.listeners = command }
+
 // RuntimeLineForTest is the lane's word on which runtime a run of it met, ""
 // where the check found none: a pass is a pass on that version and no other.
 func RuntimeLineForTest(ev fence.Evidence) string {

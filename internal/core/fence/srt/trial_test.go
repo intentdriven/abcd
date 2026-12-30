@@ -152,6 +152,31 @@ func TestATrialCutOffIsNotAFenceThatDoesNotHold(t *testing.T) {
 	y.left()
 }
 
+// TestAReadingOfThePortsThatFailsIsToldAsThat, never as a fence that does not
+// hold, and with no install as its remedy.
+func TestAReadingOfThePortsThatFailsIsToldAsThat(t *testing.T) {
+	if !strings.Contains(string(raiseScript), strings.TrimPrefix(portsUnread, "abcd fence: ")) {
+		t.Fatal("the script and the check name a failed reading in different words")
+	}
+	y := newStandIn(t, TestedVersion)
+	y.mode("noports")
+	_, err := (&Adapter{Home: y.home}).Check(context.Background(), runner.Admit, fence.Policy{RunsTests: true})
+	if err == nil {
+		t.Fatal("it passed")
+	}
+	for _, said := range []string{"ports could not be read", "did not end in time", "runner.sandbox.off"} {
+		if !strings.Contains(err.Error(), said) {
+			t.Errorf("it lacks %q: %v", said, err)
+		}
+	}
+	for _, wrong := range []string{"does not hold", "install"} {
+		if strings.Contains(err.Error(), wrong) {
+			t.Errorf("it says %q: %v", wrong, err)
+		}
+	}
+	y.left()
+}
+
 // TestTheCheckForTestRunsTriesTheReadingOfThePorts: the trial goes through what
 // such a launch goes through, so a reading that fails is told at the check.
 func TestTheCheckForTestRunsTriesTheReadingOfThePorts(t *testing.T) {

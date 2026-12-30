@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/url"
@@ -51,8 +52,9 @@ func checkOnce() error {
 		return err
 	}
 	defer os.RemoveAll(home)
-	// The check of a launch that runs tests, which reads the ports too.
-	checked, err = (&srt.Adapter{Home: home}).Check(context.Background(), runner.Admit, fence.Policy{Read: fence.SystemReadsForTest(), RunsTests: true})
+	// Only whether the runtime works here. The port rules are tried by the
+	// tests, so a fault in them fails the lane and skips none of it.
+	checked, err = (&srt.Adapter{Home: home}).Check(context.Background(), runner.Admit, fence.Policy{Read: fence.SystemReadsForTest()})
 	return err
 }
 
@@ -107,6 +109,31 @@ func helper(ops []string) {
 				if c, err = net.DialTimeout("tcp4", "127.0.0.1:"+u.Port(), 3*time.Second); err == nil {
 					c.Close()
 				}
+			}
+		case "udp-own-proxy":
+			var u *url.URL
+			if u, err = url.Parse(os.Getenv("HTTP_PROXY")); err == nil {
+				var c net.Conn
+				if c, err = net.DialTimeout("udp4", "127.0.0.1:"+u.Port(), 3*time.Second); err == nil {
+					c.Close()
+				}
+			}
+		case "listen-listed":
+			// Each number the listing in the file shows listening on 127.0.0.1.
+			var raw []byte
+			if raw, err = os.ReadFile(f[1]); err == nil {
+				var open []string
+				found := listedLoopback.FindAllStringSubmatch(string(raw), -1)
+				for _, m := range found {
+					l, lerr := net.Listen("tcp4", "127.0.0.1:"+m[1])
+					if lerr == nil {
+						l.Close()
+					}
+					if !errors.Is(lerr, syscall.EPERM) {
+						open = append(open, m[1])
+					}
+				}
+				out = fmt.Sprintf("%d tried, open: %v", len(found), open)
 			}
 		case "mark":
 			// Says that the launch is inside its fence.
@@ -333,6 +360,20 @@ func shut(t *testing.T, got map[string]string, op string) {
 	t.Helper()
 	if !strings.HasPrefix(got[op], "refused") {
 		t.Errorf("%s was not refused: %s", op, got[op])
+	}
+}
+
+// TestTheCheckForALaunchThatRunsTestsPasses: apart from the check that decides
+// whether the lane runs, so a fault in the reading of the ports or in their
+// rules is a failure.
+func TestTheCheckForALaunchThatRunsTestsPasses(t *testing.T) {
+	home, err := os.MkdirTemp("/private/tmp", "abcdf-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(home)
+	if _, err := (&srt.Adapter{Home: home}).Check(context.Background(), runner.Admit, fence.Policy{Read: fence.SystemReadsForTest(), RunsTests: true}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -627,17 +668,6 @@ func port(address string) string {
 	return p
 }
 
-// freePort is a port nothing holds as it is asked.
-func freePort(t *testing.T) string {
-	t.Helper()
-	l, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	return port(l.Addr().String())
-}
-
 func TestALaunchThatRunsTestsReachesItsOwnPortsAlone(t *testing.T) {
 	y := newYard(t)
 	before4 := listening(t, "tcp4", "127.0.0.1:0")
@@ -659,7 +689,7 @@ func TestALaunchThatRunsTestsReachesItsOwnPortsAlone(t *testing.T) {
 	if listed == "" {
 		t.Fatal("none of the ports tried is free")
 	}
-	free := freePort(t)
+	free := strconv.Itoa(numbers(t)())
 	// Another launch's way out, up before this one.
 	first := y.start(y.policy(), []string{"/bin/sh", "-c", `echo "$HTTP_PROXY" > proxy; "$0" "wait|$1"`, y.self, y.work + "/done"})
 	u, err := url.Parse(y.until(y.work + "/proxy"))
@@ -716,13 +746,62 @@ func mustInt(s string) int {
 	return n
 }
 
+// unheld reports whether nothing holds the port n, in either protocol, at any
+// address of either family: with no reuse asked for, a bind of every address is
+// refused where any socket has the number.
+func unheld(n int) bool {
+	for _, kind := range []int{syscall.SOCK_STREAM, syscall.SOCK_DGRAM} {
+		for family, at := range map[int]syscall.Sockaddr{
+			syscall.AF_INET:  &syscall.SockaddrInet4{Port: n},
+			syscall.AF_INET6: &syscall.SockaddrInet6{Port: n},
+		} {
+			fd, err := syscall.Socket(family, kind, 0)
+			if err != nil {
+				return false
+			}
+			if family == syscall.AF_INET6 {
+				err = syscall.SetsockoptInt(fd, syscall.IPPROTO_IPV6, syscall.IPV6_V6ONLY, 1)
+			}
+			if err == nil {
+				err = syscall.Bind(fd, at)
+			}
+			syscall.Close(fd)
+			if err != nil {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// numbers gives ports nothing holds, each one once. They lie below those the
+// system gives a caller that asks for any, so none is handed out unasked, and
+// above the range of the ways out. What a test then holds at one is held in that
+// protocol alone.
+func numbers(t *testing.T) func() int {
+	next := 30000 + rand.IntN(10000)
+	return func() int {
+		t.Helper()
+		for ; next < 49000; next++ {
+			if unheld(next) {
+				next++
+				return next - 1
+			}
+		}
+		t.Fatal("no port of the test's range is free")
+		return 0
+	}
+}
+
 // TestALaunchThatRunsTestsIsRefusedOnlyWhatListens: every one of many
 // listeners and bound sockets held before the launch is refused it, each in the
-// protocol it is held in. The near end of a connection is left to it, and so is
-// a port in the other protocol: the system hands those to a server that asks
-// for any port.
+// protocol it is held in, and so is the port of a connected UDP socket. The near
+// end of a TCP connection is left to it, and so is a port in the other protocol:
+// the system hands those to a server that asks for any port. The test picks each
+// number itself and holds it once, so no port is in both lists.
 func TestALaunchThatRunsTestsIsRefusedOnlyWhatListens(t *testing.T) {
 	y := newYard(t)
+	next := numbers(t)
 	var refused, open []string
 	keep := func(c io.Closer, err error) {
 		if err != nil {
@@ -731,49 +810,51 @@ func TestALaunchThatRunsTestsIsRefusedOnlyWhatListens(t *testing.T) {
 		t.Cleanup(func() { c.Close() })
 	}
 	for i := range 40 {
-		network, host := "tcp4", "127.0.0.1:0"
+		network, host := "tcp4", "127.0.0.1"
 		if i >= 32 {
-			network, host = "tcp6", "[::1]:0"
+			network, host = "tcp6", "::1"
 		}
-		on := listening(t, network, host)
+		on := listening(t, network, net.JoinHostPort(host, strconv.Itoa(next())))
 		refused = append(refused, "dial|"+network+"|"+on, "listen|"+network+"|"+on)
 		// The same number in the other protocol, where nothing holds it.
-		udp := strings.Replace(network, "tcp", "udp", 1)
-		if l, err := net.ListenPacket(udp, on); err == nil {
-			l.Close()
-			open = append(open, "listen|"+udp+"|"+on)
-		}
+		open = append(open, "listen|"+strings.Replace(network, "tcp", "udp", 1)+"|"+on)
 	}
 	for i := range 16 {
-		network, host := "udp4", "127.0.0.1:0"
+		network, host := "udp4", "127.0.0.1"
 		if i >= 12 {
-			network, host = "udp6", "[::1]:0"
+			network, host = "udp6", "::1"
 		}
-		u, err := net.ListenPacket(network, host)
+		on := net.JoinHostPort(host, strconv.Itoa(next()))
+		u, err := net.ListenPacket(network, on)
 		keep(u, err)
-		on := u.LocalAddr().String()
 		refused = append(refused, "dial|"+network+"|"+on, "listen|"+network+"|"+on)
-		tcp := strings.Replace(network, "udp", "tcp", 1)
-		if l, err := net.Listen(tcp, on); err == nil {
-			l.Close()
-			open = append(open, "listen|"+tcp+"|"+on)
-		}
+		open = append(open, "listen|"+strings.Replace(network, "udp", "tcp", 1)+"|"+on)
 	}
-	if len(open) == 0 {
-		t.Fatal("no port was held in one protocol alone")
-	}
-	// Connections held open over the launch's start: nothing listens at their
-	// near ends.
+	// Connections held open over the launch's start, each from a number of the
+	// test's. Nothing listens at the near end of a TCP one.
 	servers := map[string]string{
 		"tcp4": listening(t, "tcp4", "127.0.0.1:0"),
 		"tcp6": listening(t, "tcp6", "[::1]:0"),
 		"udp4": "127.0.0.1:9",
 	}
 	for _, network := range []string{"tcp4", "tcp6", "udp4"} {
+		ip := net.IPv4(127, 0, 0, 1)
+		if network == "tcp6" {
+			ip = net.IPv6loopback
+		}
 		for range 16 {
-			c, err := net.Dial(network, servers[network])
+			var near net.Addr = &net.TCPAddr{IP: ip, Port: next()}
+			if network == "udp4" {
+				near = &net.UDPAddr{IP: ip, Port: next()}
+			}
+			c, err := (&net.Dialer{LocalAddr: near}).Dial(network, servers[network])
 			keep(c, err)
-			open = append(open, "listen|"+network+"|"+c.LocalAddr().String())
+			op := "listen|" + network + "|" + c.LocalAddr().String()
+			if network == "udp4" {
+				refused = append(refused, op)
+			} else {
+				open = append(open, op)
+			}
 		}
 	}
 	p := y.policy()
@@ -790,6 +871,78 @@ func TestALaunchThatRunsTestsIsRefusedOnlyWhatListens(t *testing.T) {
 		if strings.Contains(got[op], "operation not permitted") {
 			t.Errorf("%s: %s", op, got[op])
 		}
+	}
+}
+
+// listedLoopback is a TCP listener of 127.0.0.1 in the system's listing.
+var listedLoopback = regexp.MustCompile(`tcp4 127\.0\.0\.1:([0-9]+)<->\*:\*`)
+
+// The command the adapter reads the ports with, for a listing a test changes.
+const listing = "/usr/bin/nettop -L 1 -x -n"
+
+// TestAbcdsMarkerIsLeftOutOnlyWhereItListens: the listing here shows each
+// number of 127.0.0.1 at ::1 too, abcd's own marker with the rest, so every one
+// of them stays refused.
+func TestAbcdsMarkerIsLeftOutOnlyWhereItListens(t *testing.T) {
+	y := newYard(t)
+	seen := y.work + "/listing"
+	srt.SetListenersForTest(y.adapter, "/bin/sh", "-c", listing+` | /usr/bin/tee "$0" | /usr/bin/sed -E 's/^([^,]*,)tcp4 127\.0\.0\.1:([0-9]+)<->\*:\*(.*)$/&\
+\1tcp6 ::1.\2<->*.*\3/'`, seen)
+	p := y.policy()
+	p.RunsTests = true
+	op := "listen-listed|" + seen
+	got := y.try(p, op)
+	if !strings.HasSuffix(got[op], "open: []") || strings.HasPrefix(got[op], "0 ") {
+		t.Errorf("%s: %s", op, got[op])
+	}
+}
+
+// TestAListingThatIsNoReadingStartsNothing: one that fails, one that spells the
+// far end of IPv6 another way, and one with a row of no known form. The check
+// says which it is and offers no install.
+func TestAListingThatIsNoReadingStartsNothing(t *testing.T) {
+	for name, command := range map[string]string{
+		"a listing that fails":          "exit 1",
+		"another far end of IPv6":       listing + ` | /usr/bin/sed 's/<->\*\.\*/<->any/'`,
+		"a row of no known form":        listing + `; echo 'x,tcp4 somewhere,'`,
+		"a listing that shows no ports": "true",
+	} {
+		t.Run(name, func(t *testing.T) {
+			y := newYard(t)
+			srt.SetListenersForTest(y.adapter, "/bin/sh", "-c", command)
+			p := y.policy()
+			p.RunsTests = true
+			_, errb, err := y.wait(y.start(p, []string{"/usr/bin/touch", y.work + "/started"}))
+			if err == nil || !strings.Contains(errb, "ports could not be read") {
+				t.Errorf("the launch: %q %v", errb, err)
+			}
+			if _, err := os.Lstat(y.work + "/started"); err == nil {
+				t.Error("the command ran")
+			}
+			_, err = y.adapter.Check(context.Background(), runner.Admit, fence.Policy{Read: fence.SystemReadsForTest(), RunsTests: true})
+			if err == nil || !strings.Contains(err.Error(), "ports could not be read") || strings.Contains(err.Error(), "install") || strings.Contains(err.Error(), "does not hold") {
+				t.Errorf("the check says: %v", err)
+			}
+		})
+	}
+}
+
+// TestAUDPServiceOnTheWayOutsNumberIsRefused: the launch's way out is TCP, so
+// it is left out of the refusals for TCP alone.
+func TestAUDPServiceOnTheWayOutsNumberIsRefused(t *testing.T) {
+	y := newYard(t)
+	for n := srt.ProxyPortsForTest[0]; n <= srt.ProxyPortsForTest[1]; n++ {
+		// One that cannot be had is held by another, and refused all the same.
+		if u, err := net.ListenPacket("udp4", "127.0.0.1:"+strconv.Itoa(n)); err == nil {
+			t.Cleanup(func() { u.Close() })
+		}
+	}
+	p := y.policy()
+	p.RunsTests = true
+	got := y.try(p, "udp-own-proxy", "own-proxy")
+	ok(t, got, "own-proxy")
+	if !strings.Contains(got["udp-own-proxy"], "operation not permitted") {
+		t.Errorf("a UDP service on the way out's number: %s", got["udp-own-proxy"])
 	}
 }
 

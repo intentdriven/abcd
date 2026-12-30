@@ -31,7 +31,8 @@ const systemPath = "/usr/bin:/bin:/usr/sbin:/sbin"
 // which the launch may not write, and gives the command that runs argv with env
 // behind the fence p. The caller starts it in the launch's working directory.
 // An error, whatever it is for, leaves none of the launch's folders but a run's
-// own, so the caller makes new ones for another wrap.
+// own, so the caller makes new ones for another wrap. Removal goes by name:
+// where the temporary folder is not of the shape abcd makes, nothing is removed.
 func (a *Adapter) Wrap(p fence.Policy, argv, env []string) (_ fence.Command, err error) {
 	defer func() {
 		if err != nil {

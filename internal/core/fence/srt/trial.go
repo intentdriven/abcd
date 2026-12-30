@@ -30,6 +30,14 @@ var trialBound = 2 * time.Minute
 // so its refusal offers no install.
 var errCutOff = errors.New("fence: the trial did not end in time, so it shows nothing about the fence; check again when the computer is less busy, or run without a fence with runner.sandbox.off")
 
+// portsUnread is what abcd's script says, before why, where it could not read
+// this computer's ports.
+const portsUnread = "abcd fence: this computer's ports could not be read"
+
+// errPortsUnread is that reading failing. It says nothing about the fence, so
+// its refusal offers no install either.
+var errPortsUnread = errors.New("fence: this computer's ports could not be read, so no launch that runs tests is fenced; check again, or run without a fence with runner.sandbox.off")
+
 // lookArgs prints the arguments of the process whose number it is given, "own"
 // for itself, as the system holds them (the kern.procargs2 sysctl).
 const lookArgs = `my $pid = $ARGV[0] eq "own" ? $$ : $ARGV[0];
@@ -73,14 +81,14 @@ func word() string {
 // and makes a trial launch under the read list and denials of trial, in a
 // folder of its own that is gone however the trial ends. Where trial runs
 // tests, so does the trial launch, so the ports of this computer are read. An
-// error is a fence that cannot be put up, or a trial that did not end in time,
-// and either says how to run without one. A check that begins ends the pass of
-// the one before it.
+// error is a fence that cannot be put up, a reading of the ports that failed, or
+// a trial that did not end in time, and each says how to run without one. A
+// check that begins ends the pass of the one before it.
 func (a *Adapter) Check(ctx context.Context, admit fence.Admit, trial fence.Policy) (_ fence.Evidence, err error) {
 	a.admit, a.passed = nil, nil
 	// Deferred first, so it has the last word on the error, the cleanup's too.
 	defer func() {
-		if err != nil && !errors.Is(err, errCutOff) {
+		if err != nil && !errors.Is(err, errCutOff) && !errors.Is(err, errPortsUnread) {
 			err = withOffSwitch(err)
 		}
 	}()
@@ -144,6 +152,11 @@ func (a *Adapter) Check(ctx context.Context, admit fence.Admit, trial fence.Poli
 	stdout, stderr, cut, ran := runTrial(ctx, cmd, y.writable)
 	if ctx.Err() != nil {
 		return ev, fmt.Errorf("fence: the trial was stopped: %w", context.Cause(ctx))
+	}
+
+	// A reading of the ports that failed ended the script before the trial.
+	if len(stdout) == 0 && bytes.Contains(stderr, []byte(portsUnread)) {
+		return ev, fmt.Errorf("%w%s", errPortsUnread, said(nil, stderr))
 	}
 
 	var why []string
