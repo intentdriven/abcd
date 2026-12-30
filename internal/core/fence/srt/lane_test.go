@@ -51,7 +51,8 @@ func checkOnce() error {
 		return err
 	}
 	defer os.RemoveAll(home)
-	_, err = (&srt.Adapter{Home: home}).Check(context.Background(), runner.Admit, fence.Policy{Read: fence.SystemReadsForTest()})
+	// The check of a launch that runs tests, which reads the ports too.
+	checked, err = (&srt.Adapter{Home: home}).Check(context.Background(), runner.Admit, fence.Policy{Read: fence.SystemReadsForTest(), RunsTests: true})
 	return err
 }
 
@@ -107,8 +108,11 @@ func helper(ops []string) {
 					c.Close()
 				}
 			}
+		case "mark":
+			// Says that the launch is inside its fence.
+			err = os.WriteFile(f[1], []byte("up\n"), 0o600)
 		case "wait":
-			for range 600 {
+			for range 3000 {
 				if _, err = os.Stat(f[1]); err == nil {
 					break
 				}
@@ -261,7 +265,27 @@ func (y *yard) run(c fence.Command) *launch {
 	if err := l.cmd.Start(); err != nil {
 		y.t.Fatal(err)
 	}
+	// A test that ends early leaves no launch running.
+	y.t.Cleanup(func() {
+		if l.cmd.ProcessState == nil {
+			cancel()
+			y.wait(l)
+		}
+	})
 	return l
+}
+
+// until is what a launch wrote to the file at p, a whole line of it, waiting as
+// long as a crowded computer may take.
+func (y *yard) until(p string) string {
+	y.t.Helper()
+	for end := time.Now().Add(5 * time.Minute); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		if b, err := os.ReadFile(p); err == nil && bytes.HasSuffix(b, []byte("\n")) {
+			return strings.TrimSpace(string(b))
+		}
+	}
+	y.t.Fatalf("%s was not written", p)
+	return ""
 }
 
 func (y *yard) wait(l *launch) (string, string, error) {
@@ -493,7 +517,7 @@ func TestNoSharedFolderAndNoTerminal(t *testing.T) {
 // group and another launch under the same policy.
 func TestNoProcessOutsideIsLookedInto(t *testing.T) {
 	y := newYard(t)
-	sibling := y.start(y.policy(), []string{y.self, "wait|" + y.work + "/done", "look|0"}, "SIBLING=sibling-word")
+	sibling := y.start(y.policy(), []string{y.self, "mark|" + y.work + "/up", "wait|" + y.work + "/done", "look|0"}, "SIBLING=sibling-word")
 	ready := y.work + "/go"
 	p := y.policy()
 	stand := func(word string, pgid int) *exec.Cmd {
@@ -514,7 +538,7 @@ func TestNoProcessOutsideIsLookedInto(t *testing.T) {
 for p in $(cat "$2"); do "$0" "look|$p"; /usr/sbin/lsof -a -p "$p" -d cwd -Fn; done
 /bin/sleep 30 & "$0" "look|$!"; /usr/sbin/lsof -a -p $! -d cwd -Fn; kill $!`, y.self, ready, pids})
 	joined := stand("group-word", probe.cmd.Process.Pid)
-	time.Sleep(time.Second)
+	y.until(y.work + "/up")
 	others := []int{apart.Process.Pid, joined.Process.Pid, sibling.cmd.Process.Pid}
 	// The sibling's processes inside its fence.
 	ps, err := exec.Command("/bin/ps", "-axo", "pid=,command=").Output()
@@ -638,19 +662,11 @@ func TestALaunchThatRunsTestsReachesItsOwnPortsAlone(t *testing.T) {
 	free := freePort(t)
 	// Another launch's way out, up before this one.
 	first := y.start(y.policy(), []string{"/bin/sh", "-c", `echo "$HTTP_PROXY" > proxy; "$0" "wait|$1"`, y.self, y.work + "/done"})
-	var other string
-	for range 100 {
-		if b, err := os.ReadFile(y.work + "/proxy"); err == nil && bytes.HasSuffix(b, []byte("\n")) {
-			if u, err := url.Parse(strings.TrimSpace(string(b))); err == nil {
-				other = "127.0.0.1:" + u.Port()
-			}
-			break
-		}
-		time.Sleep(100 * time.Millisecond)
+	u, err := url.Parse(y.until(y.work + "/proxy"))
+	if err != nil || u.Port() == "" {
+		t.Fatalf("the first launch named no proxy: %v", err)
 	}
-	if other == "" {
-		t.Fatal("the first launch named no proxy")
-	}
+	other := "127.0.0.1:" + u.Port()
 	p := y.policy()
 	p.RunsTests = true
 	p.ListenDeny = []int{mustInt(listed)}
@@ -700,17 +716,94 @@ func mustInt(s string) int {
 	return n
 }
 
+// TestALaunchThatRunsTestsIsRefusedOnlyWhatListens: every one of many
+// listeners and bound sockets held before the launch is refused it, each in the
+// protocol it is held in. The near end of a connection is left to it, and so is
+// a port in the other protocol: the system hands those to a server that asks
+// for any port.
+func TestALaunchThatRunsTestsIsRefusedOnlyWhatListens(t *testing.T) {
+	y := newYard(t)
+	var refused, open []string
+	keep := func(c io.Closer, err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+	}
+	for i := range 40 {
+		network, host := "tcp4", "127.0.0.1:0"
+		if i >= 32 {
+			network, host = "tcp6", "[::1]:0"
+		}
+		on := listening(t, network, host)
+		refused = append(refused, "dial|"+network+"|"+on, "listen|"+network+"|"+on)
+		// The same number in the other protocol, where nothing holds it.
+		udp := strings.Replace(network, "tcp", "udp", 1)
+		if l, err := net.ListenPacket(udp, on); err == nil {
+			l.Close()
+			open = append(open, "listen|"+udp+"|"+on)
+		}
+	}
+	for i := range 16 {
+		network, host := "udp4", "127.0.0.1:0"
+		if i >= 12 {
+			network, host = "udp6", "[::1]:0"
+		}
+		u, err := net.ListenPacket(network, host)
+		keep(u, err)
+		on := u.LocalAddr().String()
+		refused = append(refused, "dial|"+network+"|"+on, "listen|"+network+"|"+on)
+		tcp := strings.Replace(network, "udp", "tcp", 1)
+		if l, err := net.Listen(tcp, on); err == nil {
+			l.Close()
+			open = append(open, "listen|"+tcp+"|"+on)
+		}
+	}
+	if len(open) == 0 {
+		t.Fatal("no port was held in one protocol alone")
+	}
+	// Connections held open over the launch's start: nothing listens at their
+	// near ends.
+	servers := map[string]string{
+		"tcp4": listening(t, "tcp4", "127.0.0.1:0"),
+		"tcp6": listening(t, "tcp6", "[::1]:0"),
+		"udp4": "127.0.0.1:9",
+	}
+	for _, network := range []string{"tcp4", "tcp6", "udp4"} {
+		for range 16 {
+			c, err := net.Dial(network, servers[network])
+			keep(c, err)
+			open = append(open, "listen|"+network+"|"+c.LocalAddr().String())
+		}
+	}
+	p := y.policy()
+	p.RunsTests = true
+	got := y.try(p, append(append([]string{}, refused...), open...)...)
+	// A port in use refuses by itself too: what tells the two apart is the word
+	// the system gives.
+	for _, op := range refused {
+		if !strings.Contains(got[op], "operation not permitted") {
+			t.Errorf("%s was not refused by the fence: %s", op, got[op])
+		}
+	}
+	for _, op := range open {
+		if strings.Contains(got[op], "operation not permitted") {
+			t.Errorf("%s: %s", op, got[op])
+		}
+	}
+}
+
 // TestALaunchThatRunsTestsIsRefusedTheWayOutOfALaterOne: the proxy of a launch
 // started after its fence went up.
 func TestALaunchThatRunsTestsIsRefusedTheWayOutOfALaterOne(t *testing.T) {
 	y := newYard(t)
 	p := y.policy()
 	p.RunsTests = true
-	later := y.work + "/later"
+	later, up := y.work+"/later", y.work+"/up"
 	op := "dial-named|" + later
-	first := y.start(p, []string{y.self, "wait|" + later, op})
+	first := y.start(p, []string{y.self, "mark|" + up, "wait|" + later, op})
 	// The second starts once the first is inside its fence.
-	time.Sleep(3 * time.Second)
+	y.until(up)
 	second := y.start(y.policy(), []string{"/bin/sh", "-c", `echo "$HTTP_PROXY" > new; mv new later; "$0" "wait|$1"`, y.self, y.work + "/done"})
 	out, errb, err := y.wait(first)
 	way, rerr := os.ReadFile(later)

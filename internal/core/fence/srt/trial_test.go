@@ -132,6 +132,48 @@ func TestAStoppedTrialLeavesNothing(t *testing.T) {
 	y.left()
 }
 
+// TestATrialCutOffIsNotAFenceThatDoesNotHold: it ran out of time, so it says
+// nothing about the fence and offers no install.
+func TestATrialCutOffIsNotAFenceThatDoesNotHold(t *testing.T) {
+	was := trialBound
+	t.Cleanup(func() { trialBound = was })
+	trialBound = time.Second
+	y := newStandIn(t, TestedVersion)
+	y.mode("hang")
+	_, err := (&Adapter{Home: y.home}).Check(context.Background(), runner.Admit, fence.Policy{})
+	if err == nil || !strings.Contains(err.Error(), "did not end") || !strings.Contains(err.Error(), "runner.sandbox.off") {
+		t.Fatalf("it says: %v", err)
+	}
+	for _, wrong := range []string{"does not hold", "install"} {
+		if strings.Contains(err.Error(), wrong) {
+			t.Errorf("it says %q: %v", wrong, err)
+		}
+	}
+	y.left()
+}
+
+// TestTheCheckForTestRunsTriesTheReadingOfThePorts: the trial goes through what
+// such a launch goes through, so a reading that fails is told at the check.
+func TestTheCheckForTestRunsTriesTheReadingOfThePorts(t *testing.T) {
+	for _, runsTests := range []bool{true, false} {
+		y := newStandIn(t, TestedVersion)
+		trial := fence.Policy{RunsTests: runsTests}
+		if runsTests {
+			trial.ListenDeny = []int{3000}
+		}
+		if _, err := (&Adapter{Home: y.home}).Check(context.Background(), runner.Admit, trial); err != nil {
+			t.Fatal(err)
+		}
+		var r rules
+		if err := json.Unmarshal([]byte(y.read("rules.copy")), &r); err != nil {
+			t.Fatal(err)
+		}
+		if r.RunsTests != runsTests || !slices.Equal(r.ClosedPorts, trial.ListenDeny) || len(r.Listeners) == 0 {
+			t.Errorf("for launches that run tests %v, the trial's rules are %+v", runsTests, r)
+		}
+	}
+}
+
 // TestTheTrialRunsUnderTheLaunchsListAndDenies, from a folder of its own that
 // is for this account alone.
 func TestTheTrialRunsUnderTheLaunchsListAndDenies(t *testing.T) {

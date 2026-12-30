@@ -89,9 +89,11 @@ function run(argv) {
   });
 }
 
-// held is every port of this computer that something listens on or has bound,
-// whatever account owns it. The reading counts only when it shows both
-// listeners opened here for it.
+// held is every port of this computer that something listens on, or has bound
+// with no far end, whatever account owns it, TCP and UDP apart. A connection
+// has a far end and nothing listens at its near end, so its port is left open:
+// the system hands such ports to a server that asks for any. The reading counts
+// only when it shows both listeners opened here for it.
 async function held(command) {
   const tcp = createServer();
   const udp = createSocket('udp4');
@@ -107,7 +109,8 @@ async function held(command) {
   }
   const seen = new Set();
   for (const line of text.split('\n')) {
-    const flow = /^(tcp|udp)([46]) (.+?)<->/.exec(line.split(',')[1] ?? '');
+    // The far end of what listens is *:* over IPv4 and *.* over IPv6.
+    const flow = /^(tcp|udp)([46]) (.+?)<->\*[:.]\*$/.exec(line.split(',')[1] ?? '');
     if (!flow) continue;
     const [, protocol, family, local] = flow;
     const port = local.slice(local.lastIndexOf(family === '4' ? ':' : '.') + 1);
@@ -119,7 +122,8 @@ async function held(command) {
     }
     seen.delete(marker);
   }
-  return new Set([...seen].map((s) => Number(s.slice(s.indexOf(':') + 1))));
+  const ports = (protocol) => [...seen].filter((s) => s.startsWith(`${protocol}:`)).map((s) => Number(s.slice(protocol.length + 1)));
+  return { tcp: ports('tcp'), udp: ports('udp') };
 }
 
 function listens(port) {
@@ -157,23 +161,26 @@ async function initialize(manager, config, [first, last]) {
 }
 
 // portRules let a launch that runs tests listen on this computer and connect
-// to it, and then refuse, both ways, each port in taken and each port of the
-// range first to last but own, and to listening each port in closed and every
-// port of the range. A rule that comes later wins.
+// to it, and then refuse, both ways, each port in taken, in the protocol it is
+// held in, and each port of the range first to last but own, and to listening
+// each port in closed and every port of the range. A rule that comes later
+// wins.
 function portRules(taken, closed, [first, last], own) {
   const range = Array.from({ length: last - first + 1 }, (_, i) => first + i);
   const rule = (verb, operation, filters) => (filters.length ? [`(${verb} ${operation} ${filters.join(' ')})`] : []);
-  const local = (ports) => ports.map((p) => `(local ip "*:${p}")`);
-  const remote = (ports) => ports.map((p) => `(remote ip "localhost:${p}")`);
-  const shut = [...new Set([...taken, ...range])].filter((p) => p !== own).sort((a, b) => a - b);
-  const unheard = [...new Set([...taken, ...closed, ...range])].sort((a, b) => a - b);
+  const sorted = (ports) => [...new Set(ports)].sort((a, b) => a - b);
+  // A filter of ip is one of both protocols.
+  const local = (protocol, ports) => sorted(ports).map((p) => `(local ${protocol} "*:${p}")`);
+  const remote = (protocol, ports) => sorted(ports).filter((p) => p !== own).map((p) => `(remote ${protocol} "localhost:${p}")`);
+  const unheard = [...local('ip', [...closed, ...range]), ...local('tcp', taken.tcp), ...local('udp', taken.udp)];
+  const shut = [...remote('ip', range), ...remote('tcp', taken.tcp), ...remote('udp', taken.udp)];
   return [
     '(allow network-bind (local ip "localhost:*"))',
     '(allow network-inbound (local ip "localhost:*"))',
     '(allow network-outbound (remote ip "localhost:*"))',
-    ...rule('deny', 'network-bind', local(unheard)),
-    ...rule('deny', 'network-inbound', local(unheard)),
-    ...rule('deny', 'network-outbound', remote(shut)),
+    ...rule('deny', 'network-bind', unheard),
+    ...rule('deny', 'network-inbound', unheard),
+    ...rule('deny', 'network-outbound', shut),
   ];
 }
 
@@ -219,9 +226,7 @@ async function main() {
     // The last thing read before the fence goes up. The launch's own way out
     // is the one port left out.
     const taken = await held(rules.listeners);
-    const own = SandboxManager.getProxyPort();
-    taken.delete(own);
-    profile.push(...portRules(taken, rules.closed_ports, rules.proxy_ports, own));
+    profile.push(...portRules(taken, rules.closed_ports, rules.proxy_ports, SandboxManager.getProxyPort()));
   }
   profile.push(...rules.profile);
   line[at + 2] = profile.join('\n');

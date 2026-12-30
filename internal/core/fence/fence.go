@@ -27,7 +27,9 @@ type Fence interface {
 	// which refuses the run.
 	Check(ctx context.Context, admit Admit, trial Policy) (Evidence, error)
 	// Wrap says how to start argv with env under p. It takes any command, a
-	// harness or a preflight alike. An error starts nothing.
+	// harness or a preflight alike. An error starts nothing, and a refused wrap
+	// removes the launch's folders, but for a folder a run keeps: the caller makes
+	// new ones.
 	Wrap(p Policy, argv, env []string) (Command, error)
 	// Refusals reads what the mechanism refused back out of a finished
 	// launch's error output and transcript.

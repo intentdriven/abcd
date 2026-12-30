@@ -30,7 +30,14 @@ const systemPath = "/usr/bin:/bin:/usr/sbin:/sbin"
 // Wrap writes the fence's two files and the script into the launch's folder,
 // which the launch may not write, and gives the command that runs argv with env
 // behind the fence p. The caller starts it in the launch's working directory.
-func (a *Adapter) Wrap(p fence.Policy, argv, env []string) (fence.Command, error) {
+// An error, whatever it is for, leaves none of the launch's folders but a run's
+// own, so the caller makes new ones for another wrap.
+func (a *Adapter) Wrap(p fence.Policy, argv, env []string) (_ fence.Command, err error) {
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, discard(p))
+		}
+	}()
 	if a.passed == nil {
 		return fence.Command{}, errors.New("fence: no fence was checked, so none is put up")
 	}
@@ -48,9 +55,7 @@ func (a *Adapter) wrap(progs programs, p fence.Policy, argv, env []string, repor
 	if len(argv) == 0 {
 		return fence.Command{}, errors.New("fence: no command to fence")
 	}
-	// Cleanup removes by these names, so they are held to the shape
-	// fence.NewTempFolder gives.
-	if !filepath.IsAbs(p.Folder) || !filepath.IsAbs(p.Temp) || filepath.Base(p.Temp) != "t" || !inFence(filepath.Dir(p.Temp), "t") {
+	if !filepath.IsAbs(p.Folder) || !madeTemp(p.Temp) {
 		return fence.Command{}, errors.New("fence: the launch's folders are not ones abcd makes")
 	}
 	wrapDir := filepath.Dir(p.Temp)
@@ -79,14 +84,13 @@ func (a *Adapter) wrap(progs programs, p fence.Policy, argv, env []string, repor
 	}
 
 	cleanup := func() error {
-		errs := []error{os.RemoveAll(wrapDir)}
-		// A wrap with no run has a folder of its own, which goes whole.
-		if inFence(p.Folder, "checks") {
-			return errors.Join(append(errs, os.RemoveAll(p.Folder))...)
-		}
-		for _, f := range []string{settingsPath, rulesPath, scriptPath} {
-			if err := os.Remove(f); !errors.Is(err, os.ErrNotExist) {
-				errs = append(errs, err)
+		errs := []error{discard(p)}
+		// A run's folder stays, and keeps all but the wrap's files.
+		if !inFence(p.Folder, "checks") {
+			for _, f := range []string{settingsPath, rulesPath, scriptPath} {
+				if err := os.Remove(f); !errors.Is(err, os.ErrNotExist) {
+					errs = append(errs, err)
+				}
 			}
 		}
 		return errors.Join(errs...)
@@ -124,6 +128,26 @@ func (a *Adapter) wrap(progs programs, p fence.Policy, argv, env []string, repor
 		},
 		Cleanup: cleanup,
 	}, nil
+}
+
+// madeTemp reports whether temp has the shape fence.NewTempFolder gives.
+// Removal goes by name, so nothing of another shape is removed.
+func madeTemp(temp string) bool {
+	return filepath.IsAbs(temp) && filepath.Base(temp) == "t" && inFence(filepath.Dir(temp), "t")
+}
+
+// discard removes a launch's folders: the one holding its temporary folder, and
+// its own where the wrap has no run. A run's folder stays.
+func discard(p fence.Policy) error {
+	if !madeTemp(p.Temp) {
+		return nil
+	}
+	err := os.RemoveAll(filepath.Dir(p.Temp))
+	// A wrap with no run has a folder of its own, which goes whole.
+	if filepath.IsAbs(p.Folder) && inFence(p.Folder, "checks") {
+		err = errors.Join(err, os.RemoveAll(p.Folder))
+	}
+	return err
 }
 
 // inFence reports whether dir is one folder of fence/<kind>.

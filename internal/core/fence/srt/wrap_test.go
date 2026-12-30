@@ -105,11 +105,81 @@ func TestTheFencesOwnFilesAreNowhereTheLaunchLooks(t *testing.T) {
 			q.WriteDeny = []string{y.top + "/work/held"}
 		},
 	} {
-		q := p
+		// Folders of its own: a refused wrap removes the ones it was given.
+		q := wrapFolders(t, y)
+		q.Write = append(q.Write, p.Write[0])
 		change(&q)
 		if _, err := a.Wrap(q, []string{"/usr/bin/true"}, nil); err == nil {
 			t.Errorf("%s: it wraps", name)
 		}
+	}
+}
+
+// TestARefusedWrapRemovesTheLaunchsFolders, whatever it is refused for, so the
+// caller always knows that none is left. A run's own folder stays.
+func TestARefusedWrapRemovesTheLaunchsFolders(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(y *standInYard, a *Adapter, q *fence.Policy)
+		argv   []string
+	}{
+		"no command": {argv: []string{}},
+		"no check passed": {change: func(_ *standInYard, a *Adapter, _ *fence.Policy) {
+			a.passed = nil
+		}},
+		"a changed runtime": {change: func(y *standInYard, _ *Adapter, _ *fence.Policy) {
+			y.put(y.pkg+"/dist/sandbox/manager.js", "changed", 0o600)
+		}},
+		"a program that is refused": {change: func(y *standInYard, _ *Adapter, _ *fence.Policy) {
+			os.Chmod(y.pkg+"/dist/cli.js", 0o777)
+		}},
+		"the files readable": {change: func(_ *standInYard, _ *Adapter, q *fence.Policy) {
+			q.Read = []string{q.Folder}
+		}},
+		"a link out of a denied folder": {change: func(y *standInYard, _ *Adapter, q *fence.Policy) {
+			os.MkdirAll(y.top+"/work/held", 0o700)
+			os.MkdirAll(y.top+"/work/open", 0o700)
+			os.Symlink(y.top+"/work/open", y.top+"/work/held/x")
+			q.Write = append(q.Write, y.top+"/work")
+			q.WriteDeny = []string{y.top + "/work/held"}
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, run := range []bool{false, true} {
+				y := newStandIn(t, TestedVersion)
+				a := &Adapter{Home: y.home}
+				if _, err := a.Check(context.Background(), runner.Admit, fence.Policy{}); err != nil {
+					t.Fatal(err)
+				}
+				q := wrapFolders(t, y)
+				if run {
+					q.Folder = y.top + "/run/fence"
+					if err := os.MkdirAll(q.Folder, 0o700); err != nil {
+						t.Fatal(err)
+					}
+					y.put(q.Folder+"/record", "kept", 0o600)
+				}
+				if c.change != nil {
+					c.change(y, a, &q)
+				}
+				argv := c.argv
+				if argv == nil {
+					argv = []string{"/usr/bin/true"}
+				}
+				if _, err := a.Wrap(q, argv, nil); err == nil {
+					t.Fatal("it wraps")
+				}
+				if _, err := os.Lstat(filepath.Dir(q.Temp)); err == nil {
+					t.Error("the temporary folder's own is left")
+				}
+				left, err := os.ReadDir(q.Folder)
+				if run && (err != nil || len(left) != 1) {
+					t.Errorf("the run's folder holds %v, %v", left, err)
+				}
+				if !run && err == nil {
+					t.Error("the wrap's own folder is left")
+				}
+			}
+		})
 	}
 }
 

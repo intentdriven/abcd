@@ -30,8 +30,8 @@ type Policy struct {
 	ReadDeny []string
 	// RunsTests says the launch may listen on this computer's ports and connect
 	// to them, but to none that something listens on or has bound when the
-	// fence goes up, and it may listen on none of ListenDeny. Without it the
-	// launch opens no port of its own.
+	// fence goes up, in the protocol it is held in, and it may listen on none
+	// of ListenDeny. Without it the launch opens no port of its own.
 	RunsTests  bool
 	ListenDeny []int
 	// OwnProcessesOnly says the launch may look into its own processes and no

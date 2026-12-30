@@ -140,7 +140,7 @@ func profileFor(p fence.Policy) []string {
 		// The keychain's files are refused; so are the services that answer
 		// for it.
 		`(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc"))`,
-		// Only a program the launch may read is started.
+		// The launch is refused executing a file it may not read.
 		`(deny process-exec*)`,
 		`(allow process-exec*` + filters("subpath", slices.Concat(p.Read, p.Write)) + `)`,
 		// Nothing is typed into a terminal on the launch's behalf.

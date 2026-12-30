@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -29,13 +30,33 @@ func outside(t *testing.T, name string, arg ...string) string {
 	return string(out)
 }
 
+// elsewhere reports that this computer keeps a tool where no launch of the
+// test's reads it, which says nothing against the fence: the test leaves the
+// tool out, and on the machine whose job is to run the lane that is a failure.
+func elsewhere(t *testing.T, why string) {
+	t.Helper()
+	if os.Getenv("ABCD_FENCE_REQUIRE") != "" {
+		t.Error(why)
+		return
+	}
+	t.Log("not tried: " + why)
+}
+
+// readable reports whether the program at path leads into a folder of list.
+func readable(path string, list []string) bool {
+	real, err := filepath.EvalSymlinks(path)
+	return err == nil && slices.ContainsFunc(list, func(dir string) bool { return strings.HasPrefix(real, dir+"/") })
+}
+
 // TestTheNamedSystemFilesAreEnough: a module with cgo is built, vetted and
 // tested, also under the race detector, git commits, and Node and a login shell
 // run in the machine's own time zone, while a file beside a named one and a
 // listing of the folders that hold them are refused.
 func TestTheNamedSystemFilesAreEnough(t *testing.T) {
 	if _, err := os.Stat(commandLineTools + "/usr/bin/clang"); err != nil {
-		t.Fatalf("the system's C compiler is not where the list reads it: %v", err)
+		why := "the system's C compiler is not where the list reads it: " + err.Error()
+		elsewhere(t, why)
+		t.Skip(why)
 	}
 	goroot := strings.TrimSpace(outside(t, "go", "env", "GOROOT"))
 	goroot, err := filepath.EvalSymlinks(goroot)
@@ -43,11 +64,6 @@ func TestTheNamedSystemFilesAreEnough(t *testing.T) {
 		t.Fatal(err)
 	}
 	zone := outside(t, "/bin/date", "+%Z %z")
-	node, err := runner.Admit("node")
-	if err != nil {
-		t.Fatal(err)
-	}
-	offset := outside(t, node, "-p", "new Date(0).getTimezoneOffset()")
 	prefix := "/opt/homebrew"
 	if _, err := os.Stat(prefix); err != nil {
 		prefix = "/usr/local"
@@ -96,8 +112,14 @@ func TestTheNamedSystemFilesAreEnough(t *testing.T) {
 	if got := step("the time zone of another", "/bin/bash -l -c '/bin/date \"+%Z %z\"'"); got != zone {
 		t.Errorf("bash reads %q, and outside it is %q", got, zone)
 	}
-	if got := step("Node", "node -p 'new Date(0).getTimezoneOffset()'"); got != offset {
-		t.Errorf("Node reads %q, and outside it is %q", got, offset)
+	// The Node on the launch's PATH, which a version manager's is not.
+	if node := prefix + "/bin/node"; readable(node, p.Read) {
+		offset := outside(t, node, "-p", "new Date(0).getTimezoneOffset()")
+		if got := step("Node", "node -p 'new Date(0).getTimezoneOffset()'"); got != offset {
+			t.Errorf("Node reads %q, and outside it is %q", got, offset)
+		}
+	} else {
+		elsewhere(t, "no Node at "+node+" that the launch's list reads")
 	}
 
 	// Beside what is named: a listing of each folder, and a file there.

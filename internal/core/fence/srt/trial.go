@@ -23,8 +23,12 @@ import (
 
 var _ fence.Fence = (*Adapter)(nil)
 
-// trialBound is how long a trial launch may take.
-const trialBound = 2 * time.Minute
+// trialBound is how long a trial launch may take, set aside by a test.
+var trialBound = 2 * time.Minute
+
+// errCutOff is a trial that ran out of time. It says nothing about the fence,
+// so its refusal offers no install.
+var errCutOff = errors.New("fence: the trial did not end in time, so it shows nothing about the fence; check again when the computer is less busy, or run without a fence with runner.sandbox.off")
 
 // lookArgs prints the arguments of the process whose number it is given, "own"
 // for itself, as the system holds them (the kern.procargs2 sysctl).
@@ -67,14 +71,16 @@ func word() string {
 
 // Check admits the runtime, its interpreter and its package, reads the version
 // and makes a trial launch under the read list and denials of trial, in a
-// folder of its own that is gone however the trial ends. An error is a fence
-// that cannot be put up, and it says how to run without one. A check that begins
-// ends the pass of the one before it.
+// folder of its own that is gone however the trial ends. Where trial runs
+// tests, so does the trial launch, so the ports of this computer are read. An
+// error is a fence that cannot be put up, or a trial that did not end in time,
+// and either says how to run without one. A check that begins ends the pass of
+// the one before it.
 func (a *Adapter) Check(ctx context.Context, admit fence.Admit, trial fence.Policy) (_ fence.Evidence, err error) {
 	a.admit, a.passed = nil, nil
 	// Deferred first, so it has the last word on the error, the cleanup's too.
 	defer func() {
-		if err != nil {
+		if err != nil && !errors.Is(err, errCutOff) {
 			err = withOffSwitch(err)
 		}
 	}()
@@ -123,6 +129,8 @@ func (a *Adapter) Check(ctx context.Context, admit fence.Admit, trial fence.Poli
 		Read:             append(append([]string{}, trial.Read...), y.readable),
 		ReadDeny:         append(append([]string{}, trial.ReadDeny...), filepath.Join(y.readable, "denied")),
 		Hosts:            trial.Hosts,
+		RunsTests:        trial.RunsTests,
+		ListenDeny:       trial.ListenDeny,
 		OwnProcessesOnly: true,
 		Folder:           check,
 		Temp:             temp,
@@ -133,13 +141,19 @@ func (a *Adapter) Check(ctx context.Context, admit fence.Admit, trial fence.Poli
 	if err != nil {
 		return ev, err
 	}
-	stdout, stderr, ran := runTrial(ctx, cmd, y.writable)
+	stdout, stderr, cut, ran := runTrial(ctx, cmd, y.writable)
 	if ctx.Err() != nil {
 		return ev, fmt.Errorf("fence: the trial was stopped: %w", context.Cause(ctx))
 	}
 
 	var why []string
 	ev.Trial, why = y.judge(stdout)
+	// What a cut off trial did not come to is no fault of the fence's. What it
+	// did that a fence must not let happen is one all the same.
+	t := ev.Trial
+	if cut && len(why) > 0 && !(t.WroteOutside || t.ReadDenied || t.ChangedGuarded || t.LookedOutside) {
+		return ev, fmt.Errorf("%w (it was stopped after %s)%s", errCutOff, trialBound, said(nil, stderr))
+	}
 	if len(why) > 0 {
 		return ev, fmt.Errorf("fence: the fence does not hold here: %s%s", strings.Join(why, "; "), said(ran, stderr))
 	}
@@ -181,7 +195,8 @@ func said(ran error, stderr []byte) string {
 	return "\nthe trial said: " + text
 }
 
-func runTrial(ctx context.Context, c fence.Command, dir string) (stdout, stderr []byte, err error) {
+// runTrial runs the trial's command in dir; cut says it ran out of its time.
+func runTrial(ctx context.Context, c fence.Command, dir string) (stdout, stderr []byte, cut bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, trialBound)
 	defer cancel()
 	// #nosec G204 -- the interpreter admitted by the runner's rule, running
@@ -193,7 +208,7 @@ func runTrial(ctx context.Context, c fence.Command, dir string) (stdout, stderr 
 	procgroup.Bound(cmd, 5*time.Second)
 	err = procgroup.RunLed(cmd)
 	procgroup.KillLeft(cmd)
-	return out.Bytes(), errb.Bytes(), err
+	return out.Bytes(), errb.Bytes(), errors.Is(ctx.Err(), context.DeadlineExceeded), err
 }
 
 // trialYard is what one trial is made of.

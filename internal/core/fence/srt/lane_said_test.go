@@ -7,8 +7,23 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/core/fence"
 )
+
+// TestTheFencedLaneNamesTheRuntimeItRanAgainst: the one found and the one
+// abcd names as tested, so a pass on another version reads as that.
+func TestTheFencedLaneNamesTheRuntimeItRanAgainst(t *testing.T) {
+	line := RuntimeLineForTest(fence.Evidence{Version: "0.0.79"})
+	if !strings.Contains(line, "0.0.79") || !strings.Contains(line, TestedVersion) {
+		t.Errorf("it says %q", line)
+	}
+	if line := RuntimeLineForTest(fence.Evidence{}); line != "" {
+		t.Errorf("with no runtime found it says %q", line)
+	}
+}
 
 // TestTheFencedLaneSaysWhetherItRanOnEverySystem: a system with no lane of its
 // own would otherwise pass it without a word, ABCD_FENCE_REQUIRE or not.
