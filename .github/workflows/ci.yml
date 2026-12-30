@@ -20,8 +20,9 @@ name: ci
 # check). The macOS suite runs as shard jobs nightly and on demand: on a pull
 # request and on a merge-queue entry its required context reports from an ubuntu
 # runner without taking a macOS one, and says so (see macos-suite and
-# check-macos). release.yml runs the same suite on each release cut, through the
-# same reusable workflow, macos-suite.yml.
+# check-macos). release.yml runs the same suite on a release cut, through the same
+# reusable workflow, macos-suite.yml, and accepts a passed run of this workflow on
+# exactly the released commit for a shard it could not run.
 # Separate jobs run full-history
 # secret scanning, a workflow audit, the reviews-charter and issue-resolution
 # gates (RS001-RS007), dependency review, govulncheck, the smoke harness, the
@@ -936,7 +937,9 @@ jobs:
   # skipped.
   #
   # A shard's steps and its ceiling are in macos-suite.yml, which release.yml's
-  # macOS gate calls too, so a cut runs the same suite (dcn-2611042202509334).
+  # shard jobs call too, so a cut runs the same suite. A run of this workflow on the
+  # released commit may stand in there for a shard the cut could not run, read by
+  # the job names here (cmd/ci-macos-standin, dcn-2612282203107814).
   #
   # The packages come from cmd/ci-shard, computed from `go list` under the race
   # build in every shard, so no list is kept by hand and a package added later is tested without
