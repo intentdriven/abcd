@@ -1,0 +1,19 @@
+{
+  "highlight": "Plain files beside your code",
+  "footer": [
+    { "label": "Who it’s for", "file": "docs/explanation/rationale.md" },
+    { "label": "How it works", "file": "docs/explanation/process.md" },
+    { "label": "Commands", "file": "docs/reference/cli/commands.md" },
+    { "label": "Security", "file": ".github/SECURITY.md" }
+  ],
+  "downloads": {
+    "Mac": {
+      "Apple silicon": "abcd-darwin-arm64",
+      "Intel": "abcd-darwin-amd64"
+    },
+    "Linux": {
+      "x86-64": "abcd-linux-amd64",
+      "ARM64": "abcd-linux-arm64"
+    }
+  }
+}
