@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
 )
 
 const (
@@ -773,7 +775,7 @@ func TestTheLinkFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := filepath.Join(home, ".abcd.noindex", "session-requests", testSession)
+	want := abcdhome.Path(home, "session-requests", testSession)
 	if s.Dir() != want || s.RequestsDir() != filepath.Join(want, "requests") {
 		t.Fatalf("dir = %s", s.Dir())
 	}
@@ -803,7 +805,7 @@ func TestTheLinkFolder(t *testing.T) {
 		}
 	}
 	linked := t.TempDir()
-	os.Symlink(t.TempDir(), filepath.Join(linked, ".abcd.noindex"))
+	os.Symlink(t.TempDir(), abcdhome.Path(linked))
 	if _, err := create(linked, testSession, 3); err == nil {
 		t.Fatal("a linked home of abcd's was written through")
 	}
