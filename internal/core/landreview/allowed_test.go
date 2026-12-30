@@ -35,11 +35,12 @@ func TestAChangedFileTheListDoesNotCoverIsACauseInTheChange(t *testing.T) {
 		strings.Contains(r.Msg, "c.txt") {
 		t.Fatalf("refusal (%s) = %s", kindOf(r), r.Msg)
 	}
-	privateNames(t, root)
 	writeFiles(t, root, map[string]string{"c.txt": "for zorbelfex\n"})
 	gitAt(t, root, "add", "-A")
 	gitAt(t, root, "commit", "-q", "-m", "more")
 	g.Head = gitAt(t, root, "rev-parse", "HEAD")
+	// The list is this checkout's own, never committed.
+	privateNames(t, root)
 	if r := refusalOf(t, g); kindOf(r) != kindHome {
 		t.Fatalf("refusal (%s) = %s", kindOf(r), r.Msg)
 	}
