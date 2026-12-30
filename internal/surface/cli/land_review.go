@@ -39,10 +39,14 @@ const landReviewCodexHelp = "With codex in the provider's place (abcd land revie
 	"(scripts/probe-codex.sh) so that a passing log for your installed version of codex is\n" +
 	"reviewed, committed and built into abcd. The configuration chapter of the design record says\n" +
 	"how, under the Codex reviewer's keys. Every address git would fetch from or push to must be\n" +
-	"in runner.codex.repositories, so a repository with no remote cannot be reviewed yet. An\n" +
-	"answer that declines to make the review is named as declined, is no return, counts for\n" +
-	"nothing and is not asked again; an approval that names no file the change touches counts for\n" +
-	"nothing either. An interrupt or a termination ends codex and keeps nothing of its answer.\n\n"
+	"in runner.codex.repositories, so a repository with no remote cannot be reviewed yet. The\n" +
+	"request asks for a section headed ### Files read before the verdict, one line for each file\n" +
+	"sent, as in path/as/given.go: what you checked or found there. The section counts where one\n" +
+	"line names a sent file by its exact path and says at least three words of its own. Without it a\n" +
+	"SHIP makes no return and counts for nothing. The line DECLINED <head> makes the answer a\n" +
+	"declined review, which is no return and is not asked again; so does an opening that refuses,\n" +
+	"where no section counts. The return says how many of the files sent the section speaks of.\n" +
+	"An interrupt or a termination ends codex and keeps nothing of its answer.\n\n"
 
 // newLandReviewCommand is `abcd land review <provider>` (iss-2612181439175637):
 // the branch's change reviewed by a provider block in one call, or by Codex in

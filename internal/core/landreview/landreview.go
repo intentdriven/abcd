@@ -294,7 +294,7 @@ func settle(root, branch, out, from string, res Result, answer string, unfinishe
 		if kerr != nil {
 			r := refuse(1, "the answer from %s is not a usable return: %s; no return was written, and the answer could not be kept (%s)",
 				termsafe.Sanitize(from), why, termsafe.Sanitize(fsutil.RedactHome(kerr.Error())))
-			r.Declined = errors.Is(unfinished, errDeclined)
+			r.Declined = isDeclined(unfinished)
 			return res, r
 		}
 		at := termsafe.Sanitize(fsutil.RedactHome(kept))
@@ -304,10 +304,10 @@ func settle(root, branch, out, from string, res Result, answer string, unfinishe
 		}
 		r := refuse(1, "the answer from %s is not a usable return: %s; no return was written; the answer is kept at %s, and is no return%s",
 			termsafe.Sanitize(from), why, at, advice)
-		if errors.Is(unfinished, errDeclined) || errors.Is(unfinished, errSaysNothing) {
+		if isDeclined(unfinished) || errors.Is(unfinished, errNoSection) {
 			r = refuse(1, "%s; no return was written, it counts for nothing, and it is not asked again in other words; "+
 				"what it answered is kept at %s", why, at)
-			r.Declined = errors.Is(unfinished, errDeclined)
+			r.Declined = isDeclined(unfinished)
 		}
 		r.Own = []string{at}
 		return res, r

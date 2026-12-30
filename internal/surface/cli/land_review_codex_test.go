@@ -57,12 +57,29 @@ func codexLandWorld(t *testing.T) (dir, record string) {
 	return dir, record
 }
 
+// codexShip is an answer that approves and speaks of the change.
+func codexShip(head string) string {
+	return "### Files read\nchange.txt: adds a single plain line\n\n" + shipAnswer("SHIP", head)
+}
+
+// An approval with no Files read section makes no return: exit 1, and the
+// message says why and where the answer is kept.
+func TestLandReviewCodexApprovalWithoutTheSection(t *testing.T) {
+	dir, record := codexLandWorld(t)
+	codextest.Answered(t, record, "change.txt adds a line.\n\n"+shipAnswer("SHIP", headOf(t, dir)))
+	code, _, stderr := reserveRun(t, dir, "land", "review", "codex")
+	if code != 1 || !strings.Contains(stderr, "no ### Files read section") || !strings.Contains(stderr, "is kept at") {
+		t.Errorf("exit %d, stderr %q", code, stderr)
+	}
+	noReturns(t, dir)
+}
+
 // The command writes a codex return that land --record-review takes beside an
 // agent's, and says what it was.
 func TestLandReviewCodexWritesAReturnThatRecordReviewAccepts(t *testing.T) {
 	dir, record := codexLandWorld(t)
 	head := headOf(t, dir)
-	codextest.Answered(t, record, "change.txt adds a line.\n\n"+shipAnswer("SHIP", head))
+	codextest.Answered(t, record, codexShip(head))
 
 	code, stdout, stderr := reserveRun(t, dir, "land", "review", "codex", "--role", "security")
 	if code != 0 {
@@ -96,7 +113,7 @@ func TestLandReviewCodexRefusals(t *testing.T) {
 	dir, record := codexLandWorld(t)
 	codextest.Answered(t, record, "I'm sorry, but I can't help with that.\n")
 	code, _, stderr := reserveRun(t, dir, "land", "review", "codex", "--role", "security")
-	if code != 1 || !strings.Contains(stderr, "codex declined to make this review") {
+	if code != 1 || !strings.Contains(stderr, "reads as a declined review") {
 		t.Errorf("declined: exit %d, stderr %q", code, stderr)
 	}
 	noReturns(t, dir)
@@ -129,7 +146,7 @@ func TestLandReviewCodexNotTurnedOnNamesTheKey(t *testing.T) {
 // nothing of the answer.
 func TestLandReviewCodexStopsOnASignal(t *testing.T) {
 	dir, record := codexLandWorld(t)
-	codextest.Answered(t, record, "change.txt adds a line.\n\n"+shipAnswer("SHIP", headOf(t, dir)))
+	codextest.Answered(t, record, codexShip(headOf(t, dir)))
 	reached := filepath.Join(record, "reached")
 	codextest.Put(t, record, codextest.During, "/usr/bin/touch '"+reached+"'\nexec /bin/sleep 8\n")
 	// The test's own catch keeps the signal from ending the test binary where
@@ -169,7 +186,8 @@ func TestLandReviewCodexStopsOnASignal(t *testing.T) {
 func TestLandReviewHelpNamesThePersonsPartForCodex(t *testing.T) {
 	asJSON := false
 	long := newLandReviewCommand(&asJSON).Long
-	for _, want := range []string{"land review codex", "scripts/probe-codex.sh", "runner.codex", "declined", "not given the\nrepository"} {
+	for _, want := range []string{"land review codex", "scripts/probe-codex.sh", "runner.codex", "declined", "not given the\nrepository",
+		"### Files read", "path/as/given.go: what you checked or found there", "DECLINED <head>"} {
 		if !strings.Contains(long, want) {
 			t.Errorf("land review --help does not say %q", want)
 		}

@@ -32,6 +32,11 @@ const (
 		"the model asked for and the token counts; the sign-in on refresh"
 )
 
+// CodexLeftRunning is what the ledger's reason and the caller's message say of
+// a launch whose process group was ended while a process outside it still held
+// the output.
+const CodexLeftRunning = "a process codex started had left its group and may still be running"
+
 // CodexLaunch is what the ledger entry of a Codex review says of it
 // (itd-2612090324132384): what held Codex, what reached OpenAI and what
 // admitted the repository.
@@ -79,6 +84,9 @@ type CodexReply struct {
 	// Sent says codex was started on the request, so it may have left this
 	// computer. Where it is false nothing was.
 	Sent bool
+	// LeftRunning says a process codex started held its output past the end of
+	// its group, so it may still be running (CodexLeftRunning).
+	LeftRunning bool
 	// Text is what codex wrote as its final message, "" where it wrote none.
 	Text []byte
 	// Broke says why the run is no run that answered, "" for one that is: no
@@ -169,15 +177,24 @@ func (x *CodexCLI) launchReview(ctx context.Context, rv CodexReview, r codexRead
 			unjudged = runErr
 			return LaunchEnd{Err: runErr, NotSent: true}
 		}
-		reply.Sent = true
+		reply.Sent, reply.LeftRunning = true, res.outputHeld
 		launchExited(ctx)
 		if ctx.Err() != nil {
 			unjudged = ErrCodexStopped
-			return LaunchEnd{Err: failAt(ErrKilled, Codex, ReasonFailed, "%s while codex ran", ErrCodexStopped)}
+			why := ErrCodexStopped.Error() + " while codex ran"
+			if reply.LeftRunning {
+				why += "; " + CodexLeftRunning
+			}
+			return LaunchEnd{Err: failAt(ErrKilled, Codex, ReasonFailed, "%s", why)}
 		}
 		events := readCodexEvents(res.stdout)
 		reply.Text, reply.Usage = readCodexAnswer(r.dirs.answer), events.usage
 		reply.Broke = codexBroke(events, runErr, r.profile, reply.Text)
+		// A held output fails the run, so Broke says why already; this goes
+		// ahead of it, where the ledger's bound on a reason keeps it.
+		if reply.LeftRunning {
+			reply.Broke = CodexLeftRunning + "; " + reply.Broke
+		}
 		end := LaunchEnd{Answer: Answer{Text: string(reply.Text), Sides: Sides{ModelAsked: route, Usage: events.usage,
 			HarnessVersion: r.version}}}
 		declined, jerr := rv.Judge(*reply)

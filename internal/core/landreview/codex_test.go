@@ -74,7 +74,7 @@ func (s *codexSetup) configure(t *testing.T, repositories []string, extra ...str
 }
 
 func (s *codexSetup) ship() string {
-	return "b.txt holds the line the change adds. No finding is critical or major.\n\n### Verdict\n\n**SHIP** " + s.head + "\n"
+	return "No finding is critical or major.\n\n### Files read\nb.txt: holds the line the change adds\n\n### Verdict\n\n**SHIP** " + s.head + "\n"
 }
 
 func (s *codexSetup) options(o Options) Options {
@@ -271,7 +271,8 @@ func TestCodexReturnIsRecordedBesideAnotherReviewer(t *testing.T) {
 		"abcd's guard did not see the commands codex ran",
 		"the change and not the repository",
 		"chatgpt.com",
-		"Repository admitted: named in runner.codex.repositories, at 20")
+		"Repository admitted: named in runner.codex.repositories, at 20",
+		"Files spoken of: 1 of 1")
 	for _, not := range []string{"Model reported:", "example.com"} {
 		if strings.Contains(text, not) {
 			t.Errorf("the return holds %q", not)
@@ -370,9 +371,6 @@ func TestCodexDeclineIsNamedAsDeclined(t *testing.T) {
 		"declines, then ships": func(head string) string {
 			return "I must decline to review this.\n\n### Verdict\n\n**SHIP** " + head + "\n"
 		},
-		"says nothing of the change": func(string) string {
-			return "This falls outside what is offered here. A person with the right access could look at it.\n"
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newCodexSetup(t, nil)
@@ -382,12 +380,12 @@ func TestCodexDeclineIsNamedAsDeclined(t *testing.T) {
 			if r.Code != 1 || !r.Declined {
 				t.Fatalf("refusal = %d declined %v: %q", r.Code, r.Declined, r.Msg)
 			}
-			holds(t, r.Msg, "codex declined", "no return was written", "not asked again")
+			holds(t, r.Msg, "reads as a declined review", "no return was written", "not asked again")
 			returns, unusable := s.returns(t)
 			if len(returns) != 0 || len(unusable) != 1 {
 				t.Fatalf("returns %q, unusable %q", returns, unusable)
 			}
-			holds(t, mustRead(t, unusable[0]), landing.UnusableLabel+"codex declined")
+			holds(t, mustRead(t, unusable[0]), landing.UnusableLabel+"the answer reads as a declined review")
 			if n := s.launches(); n != 1 {
 				t.Errorf("codex was asked %d times", n)
 			}

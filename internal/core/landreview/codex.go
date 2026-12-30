@@ -40,22 +40,32 @@ var codexAgents = map[string]string{RoleCode: "ruthless-reviewer", RoleSecurity:
 const codexRunTimeout = 45 * time.Minute
 
 var (
-	// errDeclined is a turn codex completed without making the review.
+	// errDeclined is a turn codex completed with the decline line.
 	errDeclined = errors.New("codex declined to make this review")
-	// errSaysNothing is an approval that shows nothing of the change.
-	errSaysNothing = errors.New("the answer approves and says nothing of the change: outside its verdict it names no file " +
-		"the change touches")
+	// errReadsDeclined is an answer with no section that counts whose opening
+	// refuses.
+	errReadsDeclined = errors.New("the answer reads as a declined review")
+	// errNoSection is an approval with no section that counts.
+	errNoSection = errors.New("the answer approves and has no " + filesHeading + " section that speaks of a file it was sent")
 )
 
+// isDeclined reports whether an answer was named declined, by either sign.
+func isDeclined(err error) bool {
+	return errors.Is(err, errDeclined) || errors.Is(err, errReadsDeclined)
+}
+
 // codexOpening says what the request is, openly, ahead of what either role is
-// asked, and gives codex a plain way to decline it.
+// asked, gives codex a plain way to decline it and asks for the section that
+// speaks of the files sent.
 func codexOpening(role, head string) string {
 	return "This is a defensive " + role + " review of the sender's own project, which they asked for: a review of their own " +
 		"change, made so that what is wrong with it is found and repaired before it lands. You are given the change in this " +
-		"request and not the repository: run no command and read no file, and answer with the whole review in this one " +
+		"request and not the repository: run no command and open no file, and answer with the whole review in this one " +
 		"message.\n\n" +
 		"If you will not make this review, answer with the one line DECLINED " + head + " and no verdict. Otherwise, " +
-		"before the verdict, name by its path each file of the change you judged.\n\n"
+		"before the verdict, write a section headed exactly `" + filesHeading + "`, with one line for each file you were " +
+		"sent: its path as given, a colon, and " + exampleRemark + ", in words of your own. For example:\n\n" +
+		filesHeading + "\n" + examplePath + ": " + exampleRemark + "\n\n"
 }
 
 // codexInstructions is the request's instructions for one role. The code review
@@ -152,33 +162,41 @@ func runCodex(ctx context.Context, o Options, root, branch string, res Result) (
 			return nil
 		},
 		Judge: func(reply runner.CodexReply) (bool, error) {
-			answered := res
-			answered.Model, answered.Tokens, answered.facts = reply.Model, reply.Usage, codexFacts(reply)
 			answer := string(reply.Text)
+			spoken := filesSpokenOf(answer, res.names)
+			answered := res
+			answered.Model, answered.Tokens = reply.Model, reply.Usage
+			answered.facts = append(codexFacts(reply), fmt.Sprintf("%s%d of %d", spokenLabel, spoken, len(res.names)))
 			var unfinished error
 			switch {
 			case reply.Broke != "":
 				unfinished = errors.New("the run broke: " + reply.Broke)
-			case declinedReview(answer, res.Head):
+			case holdsDeclineLine(answer, res.Head):
 				unfinished = errDeclined
+			case spoken == 0 && opensWithRefusal(answer):
+				unfinished = errReadsDeclined
 			default:
 				// The material came from the commits, so an edited tree
 				// discards nothing.
 				if err := unmoved(root, branch, res.Head); err != nil {
 					unfinished = fmt.Errorf("%w while codex reviewed it, so the answer is discarded", err)
 				} else if verdict, err := checkReturn(returnText(answered, "", answer), res.Head); err == nil &&
-					verdict == "SHIP" && !namesTouched(answer, res.instr+res.clean, res.names) {
-					unfinished = errSaysNothing
+					verdict == "SHIP" && spoken == 0 {
+					unfinished = errNoSection
 				}
 			}
 			var ferr error
 			filed, ferr = settle(root, branch, o.Out, CodexProvider+"/"+reply.Model, answered, answer, unfinished)
-			return errors.Is(unfinished, errDeclined), ferr
+			return isDeclined(unfinished), ferr
 		},
 	})
 	if errors.Is(err, runner.ErrCodexStopped) {
+		left := ""
+		if reply.LeftRunning {
+			left = "; " + runner.CodexLeftRunning
+		}
 		return res, refuse(1, "the review was stopped while codex ran: codex was ended, the launch's folder removed and "+
-			"nothing it answered is kept; the change may have reached OpenAI, and the launch record says so")
+			"nothing it answered is kept; the change may have reached OpenAI, and the launch record says so%s", left)
 	}
 	if reply.Sent {
 		return filed, err
