@@ -41,10 +41,13 @@ const codexZone = "UTC"
 
 // codexSearchPath is list without the relative entries and without every folder
 // of the repository (SearchPathOutside), so that no program out of it runs
-// beside the sign-in. The repository is each of repos and every working tree it
-// belongs to, its main checkout included, on the list a program is admitted
-// against (tools.GuardForms), so naming one tree of it is enough. Where that
-// list cannot be told, no entry is kept: any might lie in a tree not named.
+// beside the sign-in. The repository is each of repos, the checkouts above it
+// and the working trees git's link files name for it, its main checkout
+// included, on the list a program is admitted against (tools.GuardForms), so
+// naming one tree of it is enough. Where that list is an error (a lane a fenced
+// launch holds, or a tree's .git file that cannot be read), no entry is kept.
+// The list is only as complete as those link files are readable: a damaged git
+// folder can name fewer trees with no error.
 func codexSearchPath(list string, repos []string) string {
 	for _, r := range repos {
 		if r == "" {
