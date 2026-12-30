@@ -29,8 +29,10 @@ import (
 // session starts in (iss-2610240859590333), so a record-writing verb can tell
 // a main working tree another live session also works in. It never fails the
 // hook: a session it cannot record is one the count cannot see, which is said
-// on stderr whatever the reason.
-func noteOccupancy(cmd *cobra.Command, in hookInput, cwd string) {
+// on stderr whatever the reason. It returns the host process it found for the
+// session, which the session's start marker is keyed on too
+// (hook_recover.go); ok is false when it found none.
+func noteOccupancy(cmd *cobra.Command, in hookInput, cwd string) (host sessionname.Host, ok bool) {
 	if in.SessionID == "" || in.AgentID != "" {
 		return
 	}
@@ -38,8 +40,8 @@ func noteOccupancy(cmd *cobra.Command, in hookInput, cwd string) {
 	if err != nil {
 		return // not a checkout: there is no working tree to share
 	}
-	m, ok := sessionNameMachine()
-	if !ok || m.Home == "" {
+	m, named := sessionNameMachine()
+	if !named || m.Home == "" {
 		return
 	}
 	unseen := func(why string) {
@@ -51,14 +53,15 @@ func noteOccupancy(cmd *cobra.Command, in hookInput, cwd string) {
 		unseen(err.Error())
 		return
 	}
-	host, err := sessionname.FindHost(tab, m.From)
+	found, err := sessionname.FindHost(tab, m.From)
 	if err != nil {
 		unseen(err.Error())
 		return
 	}
-	if err := occupancy.Note(m.Home, in.SessionID, top, host, tab); err != nil {
+	if err := occupancy.Note(m.Home, in.SessionID, top, found, tab); err != nil {
 		unseen(err.Error())
 	}
+	return found, true
 }
 
 // forgetOccupancy is the session-end hook's removal of that record: one file
