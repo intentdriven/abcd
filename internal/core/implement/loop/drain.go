@@ -1301,7 +1301,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 				continue
 			}
 			if k := slices.IndexFunc(res.Connected, func(s DrainConnected) bool { return s.RunID == l.RunID }); k >= 0 {
-				if standing < 0 && res.Connected[k].steppable() {
+				if standing < 0 && res.Connected[k].due(o.now()) {
 					standing = i
 				}
 				continue

@@ -31,6 +31,10 @@ type codexRun struct {
 	listed       []string
 	repositories []string
 	origin       string
+	// model is runner.codex.model, the test model when "", and oracle further
+	// members of the person's oracle block.
+	model  string
+	oracle map[string]any
 }
 
 // configure writes the person's file.
@@ -40,12 +44,20 @@ func (c *codexRun) configure() {
 	for _, r := range c.routed {
 		roles[r] = map[string]any{"runner": "codex"}
 	}
+	model := c.model
+	if model == "" {
+		model = "openai/gpt-5.1-codex"
+	}
+	orc := map[string]any{"bundled_context_providers": c.listed}
+	for k, v := range c.oracle {
+		orc[k] = v
+	}
 	cfg, err := json.Marshal(map[string]any{
 		"review": map[string]any{"reviewers": []string{"top"}},
-		"runner": map[string]any{"codex": map[string]any{"profile": "reviewer", "model": "openai/gpt-5.1-codex",
+		"runner": map[string]any{"codex": map[string]any{"profile": "reviewer", "model": model,
 			"repositories": c.repositories}},
 		"roles":  roles,
-		"oracle": map[string]any{"bundled_context_providers": c.listed},
+		"oracle": orc,
 	})
 	if err != nil {
 		c.t.Fatal(err)
@@ -79,7 +91,8 @@ func newCodexRun(t *testing.T, routed ...string) *codexRun {
 // begin starts the run.
 func (c *codexRun) begin() (StartResult, error) {
 	c.t.Helper()
-	return Start(c.repo.Root(), "itd-10", Options{noReserve: true, Runners: c.config()})
+	cfg := c.config()
+	return Start(c.repo.Root(), "itd-10", Options{noReserve: true, Runners: cfg, Codex: c.pass(cfg).Codex})
 }
 
 // codexSetUp is a repository with a remote and the person's set-up for codex,

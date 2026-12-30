@@ -2,6 +2,7 @@ package loop
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
@@ -36,6 +37,9 @@ type DrainConnected struct {
 	// person's settings no longer name the model it holds, so an ordinary step
 	// follows them.
 	sent, moved bool
+	// notBefore is when codex is started on a waiting Codex place again, nil
+	// where it keeps no time.
+	notBefore *time.Time
 }
 
 // connectedStanding is the first of run's connected places that stands waiting
@@ -53,7 +57,7 @@ func connectedStanding(run State) (DrainConnected, ValidationRound, int, bool) {
 			continue
 		}
 		return DrainConnected{RunID: run.RunID, Lane: at.lane, Status: c.Status, Provider: c.Provider, Model: c.Model, Why: c.Why,
-			Codex: c.Codex, sent: c.SentAt != nil}, r, vi, true
+			Codex: c.Codex, sent: c.SentAt != nil, notBefore: c.NotBefore}, r, vi, true
 	}
 	return DrainConnected{}, ValidationRound{}, 0, false
 }
@@ -99,6 +103,20 @@ func (st DrainState) drainConnected(repoRoot string, d DrainOptions, roots layer
 // steppable reports whether an ordinary step can move the lane's review.
 func (s DrainConnected) steppable() bool { return s.Status == ConnectedWaiting || s.moved }
 
+// due reports whether an ordinary step taken now can: a Codex place that keeps
+// a time is not started again before it.
+func (s DrainConnected) due(now time.Time) bool {
+	return s.steppable() && (s.notBefore == nil || !now.Before(*s.notBefore))
+}
+
+// ways is what moves the review.
+func (s DrainConnected) ways(runID, lane string) string {
+	if s.Codex && s.Status == ConnectedWaiting {
+		return codexWays(runID, s.notBefore)
+	}
+	return connectedWays(runID, lane, s.Status, s.sent)
+}
+
 // stands says which review stands, how and why, why being s.Why or the part of
 // it a line may hold.
 func (s DrainConnected) stands(why string) string {
@@ -118,12 +136,12 @@ func ConnectedLine(runID string, lane Lane) string {
 	}
 	// What the provider wrote stays last, after what moves the review.
 	own, theirs := splitWords(s.Why)
-	return s.stands(own) + "; " + connectedWays(runID, lane.ID, s.Status, s.sent) + theirs
+	return s.stands(own) + "; " + s.ways(runID, lane.ID) + theirs
 }
 
 // said names the lane with why it stands and what moves it.
 func (s DrainConnected) said() string {
-	ways := connectedWays(s.RunID, s.Lane, s.Status, s.sent)
+	ways := s.ways(s.RunID, s.Lane)
 	if s.moved {
 		ways = fmt.Sprintf("your settings now say otherwise: `abcd implement step --run %s` follows them", s.RunID)
 	}

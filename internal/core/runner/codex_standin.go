@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 // codex_standin.go stands a computer in for a test of the Codex reviewer, in
@@ -53,4 +54,14 @@ func StandInCodexForTest(c *Config, admitted, none string, environ []string) *Co
 		managed: codexManaged{etc: none + "/etc", preferences: none + "/preferences", person: "someone"},
 		logs:    fs.FS(logs),
 	}}
+}
+
+// WaitForSlotForTest shortens how long x waits for a profile another launch
+// holds. It panics outside a test binary.
+func (x *CodexCLI) WaitForSlotForTest(d time.Duration) *CodexCLI {
+	if !testing.Testing() {
+		panic("runner: the slot wait is shortened in tests only")
+	}
+	x.slotWait = d
+	return x
 }

@@ -45,6 +45,9 @@ type CodexCLI struct {
 	config   *Config
 	launch   launcher
 	computer codexComputer
+	// slotWait is how long a launch waits for a held profile, the run's own
+	// time where zero; a test shortens it.
+	slotWait time.Duration
 }
 
 func buildCodex(c *Config, _ RunnerConfig) Runner { return newCodexCLI(c) }
@@ -142,6 +145,26 @@ type codexHolder struct {
 	Deadline time.Time `json:"deadline"`
 }
 
+// errCodexBusy is a profile whose slot another launch holds.
+var errCodexBusy = errors.New("the codex profile is in use")
+
+// codexBusy is the refusal of a launch that found the slot held.
+type codexBusy struct{ msg string }
+
+func (b codexBusy) Error() string        { return b.msg }
+func (b codexBusy) Is(target error) bool { return target == errCodexBusy }
+
+// Usable says why no review of role on the checkout at dir could be launched as
+// things stand: every check of a launch up to the repository's admission, and
+// no review started. A profile another launch holds is in use, so it is nil.
+func (x *CodexCLI) Usable(ctx context.Context, role, dir string) error {
+	err := x.readyWithin(ctx, Request{Role: role, Dir: dir}, 0, func(codexReady) error { return nil })
+	if errors.Is(err, errCodexBusy) {
+		return nil
+	}
+	return err
+}
+
 // codexSlotLook is how long a wait for the slot runs before ctx is looked at
 // again.
 const codexSlotLook = 200 * time.Millisecond
@@ -195,14 +218,26 @@ func (x *CodexCLI) onProfile(ctx context.Context, profile string, req Request, w
 				termsafe.SanitizeLine(h.Dir), h.Started.Format(time.RFC3339), h.Deadline.Format(time.RFC3339))
 		}
 	}
-	return fmt.Errorf("the codex profile %s is in use by %s; one launch runs on a profile at a time, and abcd waited %s for it",
-		profile, who, time.Since(waited).Round(time.Second))
+	return codexBusy{fmt.Sprintf("the codex profile %s is in use by %s; one launch runs on a profile at a time, and abcd waited %s for it",
+		profile, who, time.Since(waited).Round(time.Second))}
 }
 
 // ready makes every check a launch passes and hands then what passed, holding
 // the profile's slot until then returns. The settings are read again once the
 // slot is held, and that one reading governs the launch.
 func (x *CodexCLI) ready(ctx context.Context, req Request, then func(codexReady) error) error {
+	wait := req.Timeout
+	if wait <= 0 {
+		wait = DefaultTimeout
+	}
+	if x.slotWait > 0 {
+		wait = x.slotWait
+	}
+	return x.readyWithin(ctx, req, wait, then)
+}
+
+// readyWithin is ready, waiting at most wait for the profile's slot.
+func (x *CodexCLI) readyWithin(ctx context.Context, req Request, wait time.Duration, then func(codexReady) error) error {
 	profile, _, err := x.settings(x.config)
 	if err != nil {
 		return codexRefusal(err)
@@ -214,7 +249,7 @@ func (x *CodexCLI) ready(ctx context.Context, req Request, then func(codexReady)
 	if timeout <= 0 {
 		timeout = DefaultTimeout
 	}
-	err = x.onProfile(ctx, profile, req, timeout, timeout, func() error {
+	err = x.onProfile(ctx, profile, req, wait, timeout, func() error {
 		home := x.config.home
 		now, err := Load(layered.Roots{Repo: req.Dir, Home: home})
 		if err != nil {
@@ -277,6 +312,9 @@ func (x *CodexCLI) ready(ctx context.Context, req Request, then func(codexReady)
 		return then(codexReady{bin: bin, version: version, model: model, profile: profile, dirs: dirs, env: env,
 			hosts: log.Hosts, repositories: repositories})
 	})
+	if errors.Is(err, errCodexBusy) && wait == 0 {
+		return err
+	}
 	if err != nil {
 		return codexRefusal(err)
 	}

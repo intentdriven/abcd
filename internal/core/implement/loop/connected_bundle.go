@@ -2,10 +2,12 @@ package loop
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/landreview"
+	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
@@ -133,10 +135,15 @@ func (w prepared) allowed() *landreview.Allowed {
 	return a
 }
 
+// bundleMoved is said where the list or cap a request was prepared under no
+// longer stands as it did.
+const bundleMoved = "your oracle.bundles list or cap for this review changed"
+
 // since asks again, as the request is about to leave, for what it was prepared
 // under: home says why the place is the host's now, changed why nothing may be
 // sent under what stands now; both are "" where all of it still stands. A
-// person can change any of it while a step waits for a lock.
+// person can change any of it while a step waits for a lock, so st and r are
+// read at the asking (stillOurs).
 func (p *placeCall) since(st State, lane Lane, r ValidationRound, vi int, was prepared) (home, changed string) {
 	v := r.Validators[vi]
 	home, homeErr := reviewsKeptHome(p.cr.Roots, v.Role, diffBase(lane))
@@ -154,13 +161,16 @@ func (p *placeCall) since(st State, lane Lane, r ValidationRound, vi int, was pr
 		return "", "your settings changed while this step ran, so nothing was sent"
 	case homeErr != nil:
 		return "", homeErr.Error() + "; nothing was sent"
+	case latest != nil && matrix.KnownModel(latest.Model) && !differsFromAll(v.WriterModels, latest.Model):
+		return "", fmt.Sprintf("%s counts as a model that wrote the change (%s) now, so nothing was sent", latest.Model,
+			writersPhrase(v.WriterModels))
 	}
 	now, err := p.stillPrepared(st, v.Role, was)
 	if err != nil {
 		return "", err.Error() + "; nothing was sent"
 	}
 	if !reflect.DeepEqual(now.bundle, was.bundle) {
-		return "", "your oracle.bundles list or cap for this review changed while this step ran, so nothing was sent"
+		return "", bundleMoved + " while this step ran, so nothing was sent"
 	}
 	return "", ""
 }

@@ -50,6 +50,9 @@ type Options struct {
 	// Connected is the person's connected review where it is in use
 	// (oracle.LoadConnected), nil otherwise.
 	Connected *oracle.Connected
+	// Codex makes the Codex reviewer a start asks whether it can be used; nil
+	// is the one on this computer.
+	Codex func(*runner.Config) *runner.CodexCLI
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 	// AcceptConfig is `implement step --accept-config-change` given with
@@ -568,6 +571,9 @@ type StepResult struct {
 	// NextEligibleAt is set when this call closed the run's window: nothing
 	// was performed, and no stage is taken before this time.
 	NextEligibleAt *time.Time `json:"next_eligible_at,omitempty"`
+	// WaitingUntil is when to look again, where a review of the run waits for
+	// its connected model or for Codex (reviewsWaitUntil).
+	WaitingUntil *time.Time `json:"waiting_until,omitempty"`
 	// HandBack is set when the lane was handed back to the person: this call
 	// stopped it, or it stood stopped when the run was started again.
 	HandBack *HandBack `json:"hand_back,omitempty"`
@@ -975,6 +981,11 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 			return StartResult{}, err
 		}
 	}
+	// What the start says of codex, asked before anything of the run is written.
+	var unread []string
+	if chk.autoPlan == nil {
+		unread = codexStartNotes(repoRoot, o, review)
+	}
 	if o.Trial && len(chk.steps) > 1 {
 		return StartResult{}, trialSteps(chk)
 	}
@@ -1118,10 +1129,8 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 		if review.Judge != nil {
 			st.Record = append(st.Record, Entry{At: now, Stage: StageReview, Note: review.Judge.note()})
 		}
-		var unread []string
-		if chk.autoPlan == nil && codexReviewsAll(repoRoot, o, review) {
-			unread = []string{codexAllNote}
-			st.Record = append(st.Record, Entry{At: now, Stage: StageReview, Note: codexAllNote})
+		for _, note := range unread {
+			st.Record = append(st.Record, Entry{At: now, Stage: StageReview, Note: note})
 		}
 		st.Record = append(st.Record, Entry{At: now, Stage: CheckBudget, Note: budget.Detail})
 		if judgedHere != "" {

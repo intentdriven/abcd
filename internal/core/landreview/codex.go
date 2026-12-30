@@ -152,7 +152,7 @@ func runCodex(ctx context.Context, o Options, root, branch string, res Result) (
 	reply, err := codex.Review(ctx, runner.CodexReview{
 		Role: agent, Dir: root, Checkout: checkout, Prompt: res.instr + res.clean, Timeout: CodexRunTimeout,
 		Admit: func(listed []string) (string, error) { return AdmitCodexRepository(root, listed) },
-		Still: func() error {
+		Still: func(string) error {
 			err := Unmoved(root, branch, res.Head)
 			if err == nil {
 				err = unedited(root)

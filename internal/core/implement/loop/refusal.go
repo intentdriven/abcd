@@ -32,6 +32,9 @@ type Refusal struct {
 	Contention bool `json:"contention,omitempty"`
 	// Wrote says what the call did before it refused, "" for nothing.
 	Wrote string `json:"wrote,omitempty"`
+	// WaitingUntil is when to look again, where a review of the run waits for
+	// its connected model or for Codex (reviewsWaitUntil).
+	WaitingUntil *time.Time `json:"waiting_until,omitempty"`
 	// Checks is every pre-start check's row, when Stage is "check", so a caller
 	// sees the whole picture rather than the first failure.
 	Checks []CheckRow `json:"checks,omitempty"`

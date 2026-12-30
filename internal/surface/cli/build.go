@@ -1175,6 +1175,9 @@ func renderStepResult(w io.Writer, verb string, res loop.StepResult) {
 		fmt.Fprintf(w, "  %s: %s\n", lead, wholeField(summaryFrame(w, false),
 			fmt.Sprintf("%s by %s (%s): %s", c.Role, c.Provider, c.Model, connectedSaid(c))))
 	}
+	if res.WaitingUntil != nil {
+		fmt.Fprintf(w, "  waiting: a review waits; look again at or after %s\n", res.WaitingUntil.UTC().Format(time.RFC3339))
+	}
 	renderStepOutage(w, res.Outage)
 	fmt.Fprintf(w, "next: %s\n", termsafe.Sanitize(fsutil.RedactHome(res.Next)))
 }

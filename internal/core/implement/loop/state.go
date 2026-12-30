@@ -446,7 +446,8 @@ const lockFileName = ".lock"
 // a newer abcd's before any strict decode.
 //
 // Version 38 let such a place be Codex's (itd-2612090324132384): the `codex`
-// mark on a validator's `connected`. Version 37 is its strict subset, read as a
+// mark on a validator's `connected`, and `not_before`, when codex is started on
+// a waiting one again. Version 37 is its strict subset, read as a
 // run that gave no place to Codex, and written back at version 38; a file of
 // version 37 or lower carrying it is not one its version wrote, and is refused
 // naming it. Releases that write version 37 refuse a version-38 file as a newer

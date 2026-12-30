@@ -23,8 +23,9 @@ import (
 // (itd-2612090324132384, step 1b): the launch every check passed, the request on
 // its input, its answer read from abcd's own file, and the ledger entry that
 // stands from before Codex starts. What is sent, and what the answer is worth,
-// are the caller's (internal/core/landreview); a lane's review is not sent yet
-// (Run).
+// are the caller's: internal/core/landreview for one asked by hand and for what
+// a build's answer is worth, internal/core/implement/loop for a lane's review.
+// The dispatch every runner takes (Run) starts none.
 
 // What a Codex review's ledger entry states of every launch.
 const (
@@ -73,8 +74,10 @@ type CodexReview struct {
 	// Admit admits the repository against the person's list as it was read
 	// under the profile's slot, and says what admitted it.
 	Admit func(repositories []string) (string, error)
-	// Still refuses a change that is no longer the one Prompt was made from.
-	Still func() error
+	// Still refuses a launch where what Prompt was prepared under no longer
+	// stands, the change it was made from among it. It is asked under the
+	// profile's slot, ahead of the one start, with the model that start names.
+	Still func(model string) error
 	// Judge says what the answer is worth: nil for a review, and declined for
 	// one Codex would not make. It runs once, before the entry is completed.
 	Judge func(CodexReply) (declined bool, err error)
@@ -97,6 +100,9 @@ type CodexReply struct {
 	// sign-in mends, a used-up allowance or a failed sign-in, where no other
 	// reviewer is due; "" for any other run.
 	Waits string
+	// ResetsAt is when codex says a used-up allowance is there again, zero
+	// where it names no time.
+	ResetsAt time.Time
 	// Said is codex's own message on a failed run, cleaned and bounded, ""
 	// where it printed none.
 	Said string
@@ -151,7 +157,7 @@ func (x *CodexCLI) Review(ctx context.Context, rv CodexReview) (CodexReply, erro
 			outcome = err
 			return nil
 		}
-		if err := rv.Still(); err != nil {
+		if err := rv.Still(r.model); err != nil {
 			outcome = err
 			return nil
 		}
@@ -206,7 +212,10 @@ func (x *CodexCLI) launchReview(ctx context.Context, rv CodexReview, r codexRead
 		}
 		events := readCodexEvents(res.stdout)
 		reply.Text, reply.Usage = readCodexAnswer(r.dirs.answer), events.usage
-		reply.Broke, reply.Waits, reply.Said = codexBroke(events, runErr, r.profile, reply.Text)
+		reply.Broke, reply.Waits, reply.Said = codexBroke(events, runErr, string(res.stderr), r.profile, reply.Text)
+		if reply.Waits != "" {
+			reply.ResetsAt = codexResetsAt(events.failed, time.Now())
+		}
 		// A held output fails the run, so Broke says why already; this goes
 		// ahead of it, where the ledger's bound on a reason keeps it.
 		if reply.LeftRunning {
@@ -257,9 +266,40 @@ func readCodexAnswer(path string) []byte {
 }
 
 var (
-	codexAllowanceSpent = regexp.MustCompile(`(?i)usage limit|rate limit|quota|too many requests|\b429\b`)
-	codexSignInFailed   = regexp.MustCompile(`(?i)\b401\b|unauthori[sz]ed|\blog ?in\b|\bsign(ed)? ?in\b|authentication`)
+	// codexAllowanceSpent is codex's wording for a plan, a workspace or a key
+	// with nothing left to spend for now.
+	codexAllowanceSpent = regexp.MustCompile(`(?i)usage limit|rate limit|quota|too many requests|\b429\b|out of credits|spend (cap|limit)`)
+	// codexSignInFailed is codex's own wording for a sign-in that failed, as
+	// its sources at rust-v0.180.0 print it and nothing wider: a refused token
+	// refresh, and the HTTP 401 that stands after one, at the start of its
+	// message. A failed turn that only speaks of signing in is not one.
+	codexSignInFailed = regexp.MustCompile(`Your access token could not be refreshed\b` +
+		`|^unexpected status 401 Unauthorized\b|^exceeded retry limit, last status: 401 Unauthorized\b`)
+	// codexResetNamed is how codex names when an allowance is there again, in
+	// this computer's zone: a time alone for today, else the date with it.
+	codexResetNamed = regexp.MustCompile(`(?i)\btry again at (?:([A-Z][a-z]{2} \d{1,2})(?:st|nd|rd|th), (\d{4}) )?(\d{1,2}:\d{2} [AP]M)\b`)
 )
+
+// codexNotSignedIn is what `codex exec` prints on stderr where it holds no
+// sign-in: it ends there, with no turn.
+const codexNotSignedIn = "Not logged in. Run `codex login`"
+
+// codexResetsAt is the time said names, read in now's zone, or zero.
+func codexResetsAt(said string, now time.Time) time.Time {
+	m := codexResetNamed.FindStringSubmatch(said)
+	if m == nil {
+		return time.Time{}
+	}
+	date := m[1] + " " + m[2]
+	if m[1] == "" {
+		date = now.Format("Jan 2 2006")
+	}
+	at, err := time.ParseInLocation("Jan 2 2006 3:04 PM", date+" "+strings.ToUpper(m[3]), now.Location())
+	if err != nil {
+		return time.Time{}
+	}
+	return at
+}
 
 // codexSaid bounds how much of codex's own error message a refusal repeats.
 const codexSaid = 400
@@ -269,7 +309,7 @@ const codexSaid = 400
 // one, and a failed sign-in with the profile and the one sign-in command.
 // Nothing is sent by another route either way. waits is abcd's own sentence on
 // either of those two, and said is what codex printed.
-func codexBroke(ev codexEvents, runErr error, profile string, answer []byte) (why, waits, said string) {
+func codexBroke(ev codexEvents, runErr error, stderr, profile string, answer []byte) (why, waits, said string) {
 	if runErr == nil && ev.failed == "" {
 		switch {
 		case ev.completed == 0:
@@ -283,18 +323,23 @@ func codexBroke(ev codexEvents, runErr error, profile string, answer []byte) (wh
 	if said == "" && len(ev.errors) > 0 {
 		said = ev.errors[len(ev.errors)-1]
 	}
+	signIn := fmt.Sprintf("sign in once, in your own terminal, with `%s`", codexSignIn(profile))
+	if said == "" && strings.Contains(stderr, codexNotSignedIn) {
+		waits = fmt.Sprintf("codex says nobody is signed in on the codex profile %s; %s", profile, signIn)
+		return waits, waits, ""
+	}
 	said = termsafe.Sanitize(fsutil.RedactHome(gitutil.ScrubURLCredentials(said)))
+	signInFailed := codexSignInFailed.MatchString(said)
 	if len(said) > codexSaid {
 		said = strings.ToValidUTF8(said[:codexSaid], "") + "..."
 	}
 	switch {
+	case signInFailed:
+		failed := fmt.Sprintf("codex says its sign-in on the codex profile %s failed", profile)
+		return failed + " (" + said + "); " + signIn, failed + "; " + signIn, said
 	case codexAllowanceSpent.MatchString(said):
 		waits = fmt.Sprintf("the plan's allowance on the codex profile %s is used up", profile)
 		return waits + "; codex said: " + said, waits, said
-	case codexSignInFailed.MatchString(said):
-		signIn := fmt.Sprintf("sign in once, in your own terminal, with `%s`", codexSignIn(profile))
-		failed := fmt.Sprintf("codex says its sign-in on the codex profile %s failed", profile)
-		return failed + " (" + said + "); " + signIn, failed + "; " + signIn, said
 	case said != "":
 		return "codex's turn failed: " + said, "", said
 	}

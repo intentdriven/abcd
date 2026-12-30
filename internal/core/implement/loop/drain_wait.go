@@ -84,10 +84,25 @@ func waitMove(st *DrainState, res *DrainResult, prev drainWait, kind, why string
 // waitOnStanding ends a move that lanes with a connected review waiting or
 // held keep open, with why saying so. Where an ordinary step may move one of
 // them (steppable) it gives the time to look again, as the drain's other waits
-// do (waitMove); a held review moves only by a person's or a session's act, so
-// with held ones alone it gives no time and says that none would help.
+// do (waitMove), or the first time Codex is started again where every such one
+// keeps a later time; a held review moves only by a person's or a session's
+// act, so with held ones alone it gives no time and says that none would help.
 func waitOnStanding(st *DrainState, res *DrainResult, standing []DrainConnected, prev drainWait, why string, now, cooling time.Time) {
 	if slices.ContainsFunc(standing, DrainConnected.steppable) {
+		var first *time.Time
+		timed := true
+		for _, s := range standing {
+			switch {
+			case !s.steppable():
+			case s.notBefore == nil || s.moved:
+				timed = false
+			case first == nil || s.notBefore.Before(*first):
+				first = s.notBefore
+			}
+		}
+		if timed && first.After(now.Add(drainWaitMinutes*time.Minute)) {
+			prev = drainWait{until: first, kind: DrainWaitReview}
+		}
 		waitMove(st, res, prev, DrainWaitReview, why, now, cooling)
 		return
 	}

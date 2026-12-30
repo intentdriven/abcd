@@ -336,7 +336,7 @@ func TestCodexAnswerThatIsNoReviewLeavesNoReturn(t *testing.T) {
 			codextest.Failed(t, s.record, "You've hit your usage limit. Try again in 3 hours 2 minutes.")
 		}, []string{"allowance", "Try again in 3 hours 2 minutes"}},
 		"a lapsed sign-in": {func(t *testing.T, s *codexSetup) {
-			codextest.Failed(t, s.record, "401 Unauthorized: please log in again")
+			codextest.Failed(t, s.record, "unexpected status 401 Unauthorized: please log in again")
 		},
 			[]string{"sign-in", "profile reviewer", "codex login"}},
 		"no verdict": {func(t *testing.T, s *codexSetup) {

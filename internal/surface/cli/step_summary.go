@@ -91,6 +91,9 @@ func stepSummary(mode string, res loop.StepResult, now time.Time) summary.Model 
 		}
 		m.Body = append(m.Body, summary.Line{Lead: lead, Text: termsafe.SanitizeLine(text)})
 	}
+	if u := res.WaitingUntil; u != nil {
+		m.Body = append(m.Body, summary.Line{Lead: "Look again", Text: "at or after " + drainClock(*u, now)})
+	}
 	if n := len(res.Blocked); n > 0 {
 		m.Facts = append(m.Facts, summary.Fact{Count: n, Noun: nounFor(n, "lane blocked", "lanes blocked"), Sub: "abcd implement status"})
 	}

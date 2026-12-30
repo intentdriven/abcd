@@ -3426,6 +3426,9 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 			if err == nil {
 				res, err = DriveReview(ctx, t.repoRoot, runID, res, t.o.Stages, t.o.Options, t.o.Review)
 			}
+			if err == nil {
+				err = nameUnasked(t.repoRoot, runID, &res, stepOptions, t.o.Runners.Config)
+			}
 		})
 		if ctx.Err() != nil {
 			return TerminalKilled, nil
