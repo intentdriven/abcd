@@ -157,8 +157,13 @@ list is the four cold-reading positions, each handed one assembled bundle; every
 other agent pointed at a keyed provider is refused before any call, naming the
 rule and the person's override, `oracle.bundled_context_providers`
 (configuration chapter). A provider whose block names no key (a local server)
-spends nothing of the person's and is outside the rule. That rule weighs cost
-alone. The audit of one intent is sent to no provider, keyed or not, because its
+spends nothing of the person's and is outside the rule. One request is excepted
+from the rule, a build's connected review
+([below](#the-connected-review--one-reviewers-place-sent-by-abcd),
+[adr-2612261157312670](../../decisions/adrs/2612261157312670-a-connected-review-may-send-a-change-s.md)):
+it carries the change and the text of each touched file to a keyed provider the
+person named for it, and every other agent that reads files stays refused. That
+rule weighs cost alone. The audit of one intent is sent to no provider, keyed or not, because its
 request does not carry the delivered code: `intent audit` and `intent audit
 --owed` refuse a provider route before anything is written, and `spec close`
 warns and leaves the audit owed
@@ -767,8 +772,17 @@ it cannot give or does not get back never passes to the host, a runner or
 another model for that reason: it waits with nothing sent, or it is held. The
 host's reviewer takes the place only where a rule keeps the change from being
 sent or the person's own settings do not name the place
-([`34-build.md`](../04-surfaces/34-build.md)). No provider kind is admitted for
-it, so the setting is answered as not yet in use.
+([`34-build.md`](../04-surfaces/34-build.md)).
+
+One kind of provider is admitted for it, `vertex`; a block of another kind is
+answered as not yet in use. It is admitted beside ruling DR5, which lets a
+provider that holds a key take only self-contained agents
+([adr-2612261157312670](../../decisions/adrs/2612261157312670-a-connected-review-may-send-a-change-s.md)).
+The person's own file names the provider and the review, and no repository file,
+flag or environment variable can. The provider is one the person has listed to
+receive files, held to their list of parts and size cap; a weekly limit abcd
+enforces covers the call; and detected secrets are blanked, while nothing a rule
+keeps from being sent goes.
 
 It runs the hand-run provider review's one assembly, one screening and one send
 (`internal/core/landreview`), handed the commits to read, the role's definition,

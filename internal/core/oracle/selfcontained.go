@@ -19,7 +19,13 @@ package oracle
 // layer's trust in $HOME, pending iss-2609300012273350. A provider it names
 // takes a file-reading agent only once abcd builds that agent's bundle, and
 // none is built: which files travel, a size cap and a scan before sending are
-// choices no ruling has made, so every file-reading agent stays refused.
+// choices no ruling has made for them, so every file-reading agent stays refused
+// here.
+//
+// One request that carries a change's files to a keyed provider does not pass
+// through this file: a build's connected review (adr-2612261157312670). Its
+// admission is connected.go's, it is sent by internal/core/implement/loop, and
+// the same list names the providers it may go to.
 //
 // A provider whose block names no key (a local server) spends nothing of the
 // person's and is outside DR5: any agent pointed at it is dispatched. DR5

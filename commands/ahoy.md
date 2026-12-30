@@ -1731,15 +1731,20 @@ Relay `dispatch` too: a delegating verb whose agent's `oracle.roles` entry
 points at a provider sends the step there itself and ingests the answer, and
 every other step runs on the host. A provider whose block names a key takes
 only the self-contained agents, the four cold-reading positions (ruling DR5 of
-2026-09-29); every other agent pointed at one is refused before any call. The
+2026-09-29); every other agent pointed at one is refused before any call. One
+request is admitted beside them: a build's connected review, which the person's
+own `oracle.connected_review` gives to a Vertex block, and which sends the
+change's files (`/abcd:implement` says when it is sent and what it takes). It can
+take many minutes, so a session runs the step that sends it where its host's
+command time limit does not end it. The
 audit of one intent is sent to no provider, keyed or not, because its request
 does not carry the delivered code; it runs on the host with `--route
 intent-auditor=host-decides`.
 `oracle.bundled_context_providers` in `~/.abcd.noindex/config.json` is the person's
-override, naming providers that may take bundled-context requests for
-file-reading agents; it is read from the machine alone, a repository declaring
-it is refused, and it admits an agent only once abcd builds that agent's
-bundle, which none has yet.
+override, naming providers that may take bundled-context requests; it is read
+from the machine alone, and a repository declaring it is refused. It decides
+whether a build's connected review may be sent: a Vertex provider it does not
+list is sent none. It admits no other file-reading agent yet.
 
 The bare board names the same adapter as an optional gap
 (`oracle_api.none_configured`) while none is configured, and a configuration the
@@ -2063,14 +2068,19 @@ hand.
 There is no default limit, for a Vertex account or any other: the row for no
 figure is "No weekly limit", which sets no figure
 (choosing it over a weekly figure already kept removes that figure and writes the
-file), and the screens say that no weekly limit is set and that calls are not held
-to a limit yet. A server that takes no key spends nothing and takes no limit: a
-figure given with `--home none` is refused, and `default`, which is no figure, is
-not.
+file), and the screens say that no weekly limit is set: of a Vertex account with a
+key, that a build's connected review is not sent and no other call is held to a
+limit yet, and of any other, that calls are not held to a limit yet. A server
+that takes no key spends nothing and takes no limit: a figure given with
+`--home none` is refused, and `default`, which is no figure, is not.
 
-**No limit holds a call yet.** Every screen that sets or shows a day, week or
-month figure says beside it that it is kept and not yet enforced, and beside the
-figure for one run that it is read and no call is held by it yet. A Vertex
+**One call is held to a limit: a build's connected review** (`/abcd:implement`),
+which goes to a Vertex account with a key. Beside each day, week and month figure
+of such an account the screens say that it holds a build's connected review and
+no other call yet; beside any other account's, that it is kept and not yet
+enforced. The figure counts those reviews alone, in this account's own ledger, so
+two accounts, or two computers, on one key can each spend up to it. Beside the figure for one run they say that it is read and no call is
+held by it yet. A Vertex
 account's screens have the line for one run whether or not a figure is set, and
 also give, for each of the account's models, whether it is a fixed version or a
 preview, the day its own price was read (the oldest day one of its entry's pages
@@ -2122,8 +2132,8 @@ That holds for a Vertex provider at one of Google's own addresses; every other
 provider has a file under its own name, and nothing made from its key is written.
 The ledger is built to hold the most a call can cost against the day, the week and the month
 before the call starts, and to put its priced cost in that place when it ends.
-Nothing calls it yet, so today the limits are asked and kept and nothing refuses
-on them. The guard refuses an edit of the ledger by a shell line or a file tool
+One call reserves on it, a build's connected review, so that call is refused at a
+figure; nothing else calls it yet, so no other call is held. The guard refuses an edit of the ledger by a shell line or a file tool
 (`spend-store-write`), and a ledger file with another hard link is refused when
 read, its remedy the person's.
 

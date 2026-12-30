@@ -200,6 +200,7 @@ func TestTheDriveRenewsALaneLeftForItsConnectedReview(t *testing.T) {
 			term.renewHeld()
 		},
 		"at a move": func(t *testing.T, c *connectedTerminal, d DrainOptions) {
+			defer c.holdKey()()
 			d.driveEnds = true
 			if _, err := Drain(c.terminalWorld.repo.Root(), Options{Now: c.clock.now}, d); err != nil {
 				t.Fatal(err)

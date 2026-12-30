@@ -67,7 +67,10 @@ func fakeKeychain(dir, kind string, args []string) int {
 				fmt.Fprintln(os.Stderr, "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.")
 				return 44
 			}
-			fmt.Println(string(b))
+			// Without -w the tool prints the item's attributes and no secret.
+			if args[len(args)-1] == "-w" {
+				fmt.Println(string(b))
+			}
 			return 0
 		case "-i":
 			in, _ := io.ReadAll(os.Stdin)

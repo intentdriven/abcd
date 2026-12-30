@@ -1031,9 +1031,13 @@ by the plain step of a host-driven run, and by the unattended drive and a drain
 for a lane that waits on the review. The drive sends none of it: a lane a session
 opened, whose review waits, is held or first falls due under the drive, it passes
 over to a session ([`35-drain.md`](35-drain.md)), and the lanes it opened it
-reviews as with no setting. No provider is admitted for it, a Vertex block's
-included: the step says the setting is not yet in use, marks no place, and every
-review runs as it does with no setting.
+reviews as with no setting. abcd sends it to a `vertex` block alone, one that
+names a key, has a weekly spending figure and is listed in
+`oracle.bundled_context_providers`. For a block of another kind the step says the
+setting is not yet in use, marks no place, and every review runs as it does with
+no setting. One call lasts up to thirty minutes and any plain step may be the one
+that makes it, so a session runs its steps where its host's command time limit
+does not end them.
 
 **What refuses a run at its start.** Where the setting is in use, a run that
 would send under it is refused before anything of it is written, saying why and
@@ -1046,9 +1050,23 @@ is a `vertex` block or elsewhere, takes one under a kind abcd holds no spending
 limit for, or is elsewhere and not listed in
 `oracle.bundled_context_providers`, a `vertex` block counting as elsewhere; or
 the block has no weekly figure, or a figure below what the request's output
-limit alone would cost, where a price for the model is to hand. A writer not yet
-known stops nothing. The unattended drive, a planning run and a repository whose
-own file keeps the role's review with the host start as they do with no setting.
+limit alone would cost. A start refuses as well every other cause that would keep
+each review waiting for a person and can be known without calling the provider: a
+setting of the person's that is there and cannot be read; a block that is not
+configured; a model with no current price, not on the block's list or on the
+denylist; a newer price table that has priced on this computer; a key that is
+not held, or cannot be asked for; a spending ledger that cannot be judged by;
+and, for a provider elsewhere, a list of parts that cannot be read, or that names
+another first commit of this history and not this project's own. The start asks
+whether the key is held and keeps no value: the keychain is asked for the item
+without its secret, and a key in the owner-only file or behind a pointer is read
+and dropped at once. What only the key's value or the change itself would show is
+left to the step. A figure with less left than one request costs refuses nothing,
+since the turn of its period or the end of the calls still open clears it: the
+start warns with when there is room, and a drain's move that opens the lane says
+the same. A writer not yet known stops nothing. The unattended drive, a planning run and a repository whose
+own file keeps the role's review with the host start as they do with no setting,
+save that a setting that cannot be read is refused in such a repository too.
 A drain's move asks these before it reserves anything or asks a judgement, once
 a move, and stops there; the start asks them again.
 
@@ -1111,7 +1129,7 @@ answer's own counts where it arrived whole and names the model asked; at
 nothing where the call was refused before any request, its name lookup or
 connection failed, or a whole 4xx or 5xx reply reported no usage; and otherwise
 whole. A step cut short leaves the ledger to settle it. The run record says what
-was charged. No provider is admitted, so no call made today sets anything aside.
+was charged.
 
 The place stands at one of five statuses, and the step's result names it:
 
