@@ -34,6 +34,13 @@ func shrunk(t *testing.T) {
 	}
 }
 
+// Outside a case that shrunk sets smaller, a reading is held to these sizes.
+func TestAReadingIsHeldToTheDeclaredSizes(t *testing.T) {
+	if materialLimit != 900_000 || printLimit != 200*1024 || textLimit != 1<<20 || embargo.MaxTextBytes != 1<<20 {
+		t.Fatalf("whole %d, printed in full %d, one text %d", materialLimit, printLimit, textLimit)
+	}
+}
+
 // The check a reading asks refuses a text over the size the reading cuts to,
 // with nothing checked: what shrunk's stand-in does at its smaller size.
 func TestTheEmbargoCheckRefusesATextOverItsLimit(t *testing.T) {
