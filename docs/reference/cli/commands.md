@@ -4593,6 +4593,20 @@ The load, memory, waiters held by them and a quiet holder count against the time
 Each waiting line says whether the clock is paused or runs, and the
 pause stops at 6 times --timeout from the start, so nothing waits for ever.
 
+While a release is being cut (a `rel-vX.Y.Z` reservation, read from origin's refs as
+this checkout last fetched them, so with no network), a whole run of an account that
+holds no release waits at the first gate while a run of another account marked as a
+release's is queued or running at the gates on this computer, for 2 hours at most;
+with none it starts and prints that none was found. Either line names the release, the
+holder and when the reservation ends. The holder is the account, from any checkout of
+it: each of its full runs, related to the release or not, marks itself in its own
+arguments, which every gate reads, is never held by the release and does not queue
+behind any waiter that carries no mark. A marked waiter whose account no longer holds
+the release takes its mark off. The mark is a word any local account can write, and it
+is believed. The race gate, a waiter inside a turn already won, a run already under way
+and a narrow run are not held, and a lapsed, released or tagged release changes
+nothing.
+
 A wait that gives up exits 1 and ends with a line starting `LOAD GATE TIMED OUT`,
 naming how long it waited and that nothing ran, so a pipe that loses the exit
 code still shows it; with --json that line is the last on stderr.

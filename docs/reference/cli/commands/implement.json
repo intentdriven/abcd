@@ -228,6 +228,11 @@
           "type": "bool"
         },
         {
+          "name": "release-run",
+          "type": "string",
+          "hidden": true
+        },
+        {
           "name": "site",
           "type": "string",
           "allowed": [

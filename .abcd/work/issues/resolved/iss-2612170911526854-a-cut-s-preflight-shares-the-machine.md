@@ -11,6 +11,8 @@ production_mode: hand-written
 found_at: "internal/core/implement"
 remedy: "While a release reservation is held, a full run of another branch waits as long as the holder has a run at the gates on this computer and otherwise says that it slows a release, and the holder's own runs are never held"
 refines: [iss-2610161639025702, iss-2612021244212147]
+resolution: "The load gate reads the release reservations: a full run of an account that holds no release waits while a run of another account marked as a release's is queued or running at the gates on this computer, for two hours at most, and otherwise starts saying none was found, both lines naming the release, holder and end. The holding account's runs are not held; narrow runs and runs under way are untouched; a lapsed, released or tagged reservation changes nothing. The holder is the account, so each of its full runs holds the others, related to the release or not."
+impact: additive
 ---
 
 A cut's preflight shares the machine with every other full preflight and race run: the v0.19.1 cut's final preflight waited 12 minutes at the load gate, and v0.19.0's waited 66 minutes, most of it at the race gate behind other runs.

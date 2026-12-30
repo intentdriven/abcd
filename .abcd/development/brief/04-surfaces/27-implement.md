@@ -597,6 +597,43 @@ account owns, or does not parse, carries nothing and stops no wait. An entry lap
 of its first try's timeouts after the last try gave up, a try that opens drops it, and
 a whole-run waiter carries nothing, since its place is its start in the process table.
 
+A release that is being cut is not crowded by another account's full run
+(iss-2612170911526854). The gate of whole runs reads the release reservations from
+origin's refs as the checkout last fetched them, the view the merge hold judges from,
+so it uses no network. While it finds, queued or running at the gates, a run of
+another account marked as a release's, a full run of an account that holds none waits
+there; while it finds none, that run starts and says that no such run was found. Both
+lines name the release, the holder and when the reservation ends. The wait keys on
+marked runs, never on the reservation alone, which can stand for a day while the cut
+waits on the forge. The holder is the account, from any checkout of it, and a gate
+that cannot read another account's home has to tell the holder's runs apart from the
+process table: the holder's waiter replaces itself with the same command carrying the
+release's name, which keeps its process id and start time, and so its place.
+
+What the holder's full run passes and whom it holds are both wider than the cut. It
+does not queue behind any queued waiter that carries no release mark, a run of another
+repository or of a checkout that has not fetched included, though the release holds
+only those that can see the reservation. And every full run of the holder's account is
+marked, one that has nothing to do with the release included, so each holds the full
+runs of other accounts that see the reservation.
+
+Two runs do not wait for each other on a release. The mark lives in a waiter's
+arguments and the holding can change under it, so a marked waiter takes the mark off,
+by replacing itself again with the time it has left, at the first look at which its
+checkout no longer reads that release as its account's: ended, lapsed, taken over or
+unreadable. And a reader that holds no release is never held by a marked run of its
+own account. As a stop, a wait is held by marked runs for two hours at most, added
+up, after which it says so and goes on in the ordinary order. The mark is a word that
+any local account can write on its own waiter, and it is believed: the accounts that
+share a computer trust each other with this gate, and the two hours bound what one
+wait loses to it. A mark written by hand does not keep the holder's waiter from
+setting the right one.
+
+A run already under way, the race gate, a waiter inside a turn already won and a
+narrow run are not held. An abcd that does not know the mark reads a marked waiter as
+any other, marks nothing and waits for no release. A release that cannot be read holds
+nothing and is said once.
+
 A wait gives up after six hours by default, the figure sessions came to
 pass by hand once thirty minutes ended every gated test on a busy machine. It exits
 1 as ever, and its last line starts `LOAD GATE TIMED OUT`, naming how long it waited
@@ -1409,6 +1446,7 @@ Sub-verbs: `abcd implement load limit`.
 | `--narrow-sequence` | string |
 | `--preflight-state` | string |
 | `--race-gate` | bool |
+| `--release-run` (hidden) | string |
 | `--site` | string |
 | `--timeout` | duration |
 | `--unprotected` | bool |

@@ -1548,7 +1548,9 @@ mode is `auto`, back at `validate`, and a sync.
    one head. Each is refused at exit 2,
    naming the forge's reason, the checks that failed on its last merge group
    (quoted as the forge names them), why the loop did not arm it again and how
-   many times it did, the `gh run rerun <id> --failed` of the failed run and
+   many times it did, that the failed run's log is to be read first, since a
+   check that judges the tree ends the same at the same head, the
+   `gh run rerun <id> --failed` of the failed run and
    the `gh pr merge` command that arms it again. A gate refusing the head
    leaves it open with the gate's reason instead, asked again on each step,
    and a gate, mode or holds that cannot be read arm nothing. While a release

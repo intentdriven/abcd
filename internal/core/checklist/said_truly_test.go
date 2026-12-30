@@ -91,6 +91,7 @@ func TestNoRemedyTellsOfAWriteThatIsRefused(t *testing.T) {
 // TestAHalfUndoneMoveSaysEachThingOnce: a move that fails and then cannot be
 // undone tells what is kept beside the list, and tells it one time.
 func TestAHalfUndoneMoveSaysEachThingOnce(t *testing.T) {
+	withoutGit(t)
 	const kept = "what the list did not take is kept as"
 	said := 0
 	for what, lay := range movingFixtures() {
