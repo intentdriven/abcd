@@ -2531,6 +2531,20 @@
       "flags": []
     },
     {
+      "path": "abcd guard probe",
+      "hidden": false,
+      "sentence": "Run shell lines in a sandbox to see what they do: Writes only new temporary folders; refuses a delete, a hazard, or where no sandbox is proven.",
+      "flags": [
+        {
+          "name": "shell",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        }
+      ]
+    },
+    {
       "path": "abcd guard question",
       "hidden": false,
       "sentence": "Check a draft question as the hook will judge it: Writes nothing; refuses an unreadable draft, a store it cannot read, and any finding.",

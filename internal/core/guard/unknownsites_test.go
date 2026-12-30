@@ -19,6 +19,7 @@ import (
 // decision someone writes down, never a bypass nobody saw (review3-guard). An
 // entry that is not "exempt:" must also call something unknown.go defines.
 var wordReaders = map[string]string{
+	"deleteWord":            "exempt: reads every word of a trial line's text for a delete's name and refuses on one, whatever its place; a word the line does not fix names nothing here, and the sandbox the line runs under, not this reading, refuses what it would delete",
 	"changesBelow":          "exempt: reads find's action words (-exec, -delete) only to refuse a find that names the spend ledger's folder and runs or deletes below it, a program the walk places by sitesNamed; a word it cannot read leaves the line to the write model as before",
 	"labMatrixStoreSignal":  "exempt: reads the last name of a directory the walk placed the shell in, to see the home folder named by a cd; a directory the line does not fix is never among them",
 	"labMatrixStoreUse":     "exempt: reads the last name of a directory a tree is placed in, to see the home folder itself; that directory is one the line fixes, and a word it does not fix is judged on the branch before it",

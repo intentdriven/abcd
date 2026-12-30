@@ -354,6 +354,7 @@ var nextSteps = map[string]Next{
 	),
 	"abcd guard hook":     none("the host calls it on each tool call and reads its answer; nothing follows it"),
 	"abcd guard settings": none("an agent commits the change only when the check exits 0; otherwise it is the person's, and no abcd command follows"),
+	"abcd guard probe":    none("it prints what each line did; no abcd command follows it"),
 	"abcd guard question": none("a clean draft is handed to the host's question tool; no abcd command follows it"),
 
 	"abcd history": steps(
