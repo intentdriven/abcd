@@ -552,8 +552,10 @@ The changes refused are:
   there: `commit`, `merge`, `rebase`, `cherry-pick`, `revert`, `am`, `reset` to
   another commit or with `--hard`, `checkout` and `switch` to anything but the
   branch already out, `restore` (but `--staged` alone), `rm`, `mv`, `apply` (but
-  `--cached`, which writes the index alone, and `--check`, `--stat`, `--numstat`
-  and `--summary` without `--apply`, which apply nothing), `stash` (but the
+  `--cached`, which writes the index alone, `--check`, `--stat`, `--numstat`
+  and `--summary` without `--apply`, which apply nothing, and a patch applied
+  from a folder of the local tier, where git applies only what lies below
+  that folder), `stash` (but the
   forms that change no file, `list`, `show` and `create` among them), `bisect`,
   a rename of the branch, and `update-ref` and `symbolic-ref` of `HEAD` or that
   branch;
@@ -565,8 +567,12 @@ worktree verbs; abcd's other verbs, `ahoy install` among them, whose writes the
 command line does not name (the record verbs keep their own refusal); staging,
 `push`, tags and new branches; untracked and ignored paths, a new file included,
 and writes under `.abcd/.work.local/` (a git command run from a folder there
-acts on the checkout like any other, unless the same line makes a repository
-there with `git init` or `git clone`); a command aimed at another tree with
+acts on the checkout like any other; a repository made there, by an earlier
+command or a bare one included, is its own, and so is one the line first makes
+by `git init`, naming no folder or one the line spells out, or by a
+`git clone` that `&&` joins to what follows. A repository there that holds
+`.abcd/` is a main checkout of its own. Where the line makes one another way,
+a copy or a script, make it in one call and use it in the next); a command aimed at another tree with
 `-C`, `env -C` or a full path; a repository with no commit yet or without `.abcd/`; a linked
 worktree; and a lab's snapshot. A person's own terminal is never judged, since
 the hook runs only for an agent's calls. No agent's session is exempt, whatever
@@ -577,7 +583,8 @@ another name), no pull counts as a fast-forward of it; make a branch with
 `git branch <name>` and its worktree with
 `abcd ahoy worktree add <name> --branch <name>`. Where git cannot answer in
 full (it runs out of time or fails, or its list of files runs past the cap),
-nothing is refused on this ground, and the hook says the check was not made.
+nothing is refused on this ground, and the hook says the check was not made;
+on a drive's stage the call is denied instead.
 
 Work an agent already has in a main checkout moves to a worktree without loss.
 `abcd ahoy worktree add <name>` cuts a new branch from the default branch;

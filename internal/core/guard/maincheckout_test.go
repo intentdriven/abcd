@@ -49,15 +49,17 @@ func TestMainCheckoutUnjudgedIsAnyFailureButAPlainNo(t *testing.T) {
 		Route: func(string) string { return "make a worktree" },
 	})
 	for name, tc := range map[string]struct {
+		line     string
 		err      error
 		unjudged bool
 	}{
-		"a plain no":   {no, false},
-		"a failed git": {errors.New("git ls-files: output exceeded the cap"), true},
-		"out of time":  {context.DeadlineExceeded, true},
+		"a plain no":       {"git commit -m x", no, false},
+		"a failed git":     {"git commit -m x", errors.New("git rev-parse: cannot run"), true},
+		"out of time":      {"git commit -m x", context.DeadlineExceeded, true},
+		"a list has no no": {"echo y > f", no, true},
 	} {
 		mainGit = func(context.Context, string, int, ...string) (string, error) { return "", tc.err }
-		d, err := reg.Check("git commit -m x")
+		d, err := reg.Check(tc.line)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

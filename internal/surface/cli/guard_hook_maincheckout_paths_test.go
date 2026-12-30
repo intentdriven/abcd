@@ -122,8 +122,9 @@ func TestGuardHookSaysWhenGitCannotReadTheCheckout(t *testing.T) {
 }
 
 // TestGuardHookReadsTheLocalTierAsTheCheckout: a git command run from the
-// local tier of a main checkout acts on the checkout, unless the line makes a
-// repository there.
+// local tier of a main checkout acts on the checkout, unless the folder is a
+// bare repository or the line makes a repository there. A patch applied from
+// there reaches no tracked file.
 func TestGuardHookReadsTheLocalTierAsTheCheckout(t *testing.T) {
 	newNameFixture(t)
 	f := newMainCheckout(t)
@@ -131,15 +132,19 @@ func TestGuardHookReadsTheLocalTierAsTheCheckout(t *testing.T) {
 	if err := os.MkdirAll(scratch, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	gitFixture(t, scratch, "clone", "-q", "--bare", filepath.Join(filepath.Dir(f.main), "origin.git"), "bare.git")
 	for _, c := range []string{
+		"git -C " + f.main + " apply fix.diff",
 		"git commit -am x",
 		"git reset --hard",
 		"git checkout other",
 		"git stash",
 		"git -C . commit -m x",
 		"gh pr checkout 5",
-		// A repository made elsewhere is not one made here.
-		"git init && git commit -m x",
+		// A repository made elsewhere, or in a folder the line does not fix, is
+		// not one made here, and a clone may have failed before a `;`.
+		"d=$(mktemp -d); git init \"$d\" && git add -A && git commit -m x",
+		"git clone -q " + filepath.Join(filepath.Dir(f.main), "origin.git") + " .; git commit --allow-empty -m x",
 		"git init " + filepath.Join(filepath.Dir(f.main), "elsewhere") + " && git commit -m x",
 	} {
 		if reason := verdictIn(t, scratch, c); !mainDenied(reason) {
@@ -148,14 +153,40 @@ func TestGuardHookReadsTheLocalTierAsTheCheckout(t *testing.T) {
 	}
 	for _, c := range []string{
 		"git init && git commit --allow-empty -m x",
+		"git init -q\ngit commit --allow-empty -m x",
 		"git init -q -b main . && git add -A && git commit -m x",
 		"git init " + scratch + " && git -C " + scratch + " commit --allow-empty -m x",
 		"git clone -q " + filepath.Join(filepath.Dir(f.main), "origin.git") + " . && git commit --allow-empty -m x",
 		"git status && git log --oneline | head",
+		"git apply fix.diff",
+		"git -C bare.git symbolic-ref HEAD refs/heads/main",
+		"git -C bare.git branch -m main trunk",
+		"cd bare.git && git symbolic-ref HEAD refs/heads/main",
 	} {
 		if reason := verdictIn(t, scratch, c); mainDenied(reason) {
-			t.Errorf("%q works in a repository of its own and was refused: %s", c, reason)
+			t.Errorf("%q changes nothing in the checkout and was refused: %s", c, reason)
 		}
+	}
+}
+
+// TestGuardHookSaysTheCheckoutWentUnjudgedOnAnAllowedDelete: the note that a
+// delete the person allowed runs says too that git left the main checkout
+// unjudged.
+func TestGuardHookSaysTheCheckoutWentUnjudgedOnAnAllowedDelete(t *testing.T) {
+	newNameFixture(t)
+	f := newMainCheckout(t)
+	withProver(t, unprovable)
+	t.Chdir(f.main)
+	if err := os.WriteFile(filepath.Join(f.main, ".git", "index"), []byte("not an index\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const line = "git branch -D other && echo y >> README.md"
+	if _, stderr, code := runGuard("", "guard", "allow", "--once", "--command", line); code != 0 {
+		t.Fatalf("guard allow: exit %d (%s)", code, stderr)
+	}
+	stdout, stderr, code := runGuard(preToolUse(t, "Bash", line, f.main), "guard", "hook")
+	if code != 0 || isDeny(stdout) || !strings.Contains(stdout, "allowed this exact command once") || !strings.Contains(stdout, "main checkout") {
+		t.Fatalf("the allowed line: exit %d, stdout %q, stderr %q; want it admitted, saying the main checkout was not judged", code, stdout, stderr)
 	}
 }
 

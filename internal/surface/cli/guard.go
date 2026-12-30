@@ -736,9 +736,13 @@ func guardHookDecide(cmd *cobra.Command) error {
 		// second judge, which would find the allow used and deny the line.
 		if allowable {
 			if a, ok := takeGuardAllow(runDir, candidate); ok {
-				return writeHookNote(cmd.OutOrStdout(), fmt.Sprintf("abcd guard: the person allowed this exact command once, at %s, "+
+				note := fmt.Sprintf("abcd guard: the person allowed this exact command once, at %s, "+
 					"though the guard could not prove its delete safe; it runs, and the allow is used.",
-					a.AllowedAt.Format(time.RFC3339)))
+					a.AllowedAt.Format(time.RFC3339))
+				if dec.Unjudged {
+					note += " NOT CHECKED — " + guard.MainUnjudged + "."
+				}
+				return writeHookNote(cmd.OutOrStdout(), note)
 			}
 		}
 		// The host's deny: its reason is what the person sees and the

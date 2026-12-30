@@ -27,7 +27,7 @@ var wordReaders = map[string]string{
 	"checkout":              "exempt: asks fixed, and refuses a checkout of a word nothing fixes as a switch or a restore, since it cannot tell which it is",
 	"fastForwards":          "exempt: a word the line does not fix is one the guard cannot tell, and what it cannot tell this rule does not refuse (isUnknown, fixed)",
 	"ghAct":                 "exempt: reads gh's help options, which only lift a refusal where the line spells them; a word nothing fixes is neither `pr` nor `checkout`, so it is not refused",
-	"makes":                 "exempt: finds the folder a git init or clone names among its words; a folder the line does not fix is taken as the one the command runs in, which refuses nothing more",
+	"makes":                 "exempt: finds the folder a git init or clone names among its words; a folder the line does not fix is noted as none, so no command is let through for it",
 	"fileWrite":             "exempt: asks only whether the segment names touch or mkdir, whose targets are not writes; a target the line does not fix is skipped",
 	"flag":                  "exempt: matches the line's fixed option words; a word nothing fixes is no option that lifts a refusal",
 	"gitAct":                "a git option or subcommand nothing fixes leaves the command unjudged (isUnknown)",

@@ -95,7 +95,14 @@ type mainJudge struct {
 	m        *MainCheckouts
 	ctx      context.Context
 	unjudged *bool
-	made     *[]string
+	made     *[]madeRepo
+}
+
+// madeRepo is a folder the line makes a repository in; cloned marks one a
+// clone makes, which may fail.
+type madeRepo struct {
+	dir    string
+	cloned bool
 }
 
 // mainCheckoutRefusal is the block of the change what, in the checkout at root.
@@ -125,8 +132,13 @@ func (j mainJudge) born(dir string) bool {
 func (r Registry) mainCheckoutSignal(rc *readCtx, line []placedSeg, v verdicts) (sig payloadSignal, refused, unjudged bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), mainGitBudget)
 	defer cancel()
-	j := mainJudge{rc: rc, m: r.mains, ctx: ctx, unjudged: new(bool), made: new([]string)}
+	j := mainJudge{rc: rc, m: r.mains, ctx: ctx, unjudged: new(bool), made: new([]madeRepo)}
 	for _, p := range placedLine(line, v.segs) {
+		// A clone may fail, so its folder is a repository of its own only for
+		// what `&&` joins to it.
+		if !p.seg.afterAnd {
+			*j.made = slices.DeleteFunc(*j.made, func(m madeRepo) bool { return m.cloned })
+		}
 		for _, st := range p.states {
 			if what, root, ok := j.change(p.seg, st); ok {
 				return j.mainCheckoutRefusal(root, what), true, false
@@ -290,9 +302,10 @@ func (j mainJudge) tracked(u pathUse) (root, rel string, ok bool) {
 // answer, and returns what git wrote as it wrote it.
 func (j mainJudge) ask(dir string, args ...string) (string, bool) {
 	out, err := mainGit(j.ctx, dir, mainListCap, args...)
-	// Exit status 1 is git's plain no. Any other failure, a run out of time or
-	// an answer past the cap included, leaves the question unanswered.
-	if err != nil && gitutil.ExitCode(err) != 1 {
+	// Exit status 1 is git's plain no, where a question has one: a listing has
+	// none. Any other failure, a run out of time or an answer past the cap
+	// included, leaves the question unanswered.
+	if err != nil && (gitutil.ExitCode(err) != 1 || args[0] == "ls-files") {
 		*j.unjudged = true
 	}
 	return out, err == nil
@@ -330,8 +343,8 @@ func (j mainJudge) ghAct(s segment, st *shellState, idx int) (what, root string,
 // standing is the protected checkout a command run in dir works in. A folder
 // that is not there when the line is judged (a worktree or a clone the line
 // makes first) is one whose repository the guard cannot tell. A folder of the
-// local tier is the checkout's like any other, unless the line makes a
-// repository there.
+// local tier is the checkout's like any other, unless it lies in a bare
+// repository of its own or the line makes a repository there.
 func (j mainJudge) standing(dir string) (root string, ok bool) {
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
 		return "", false
@@ -340,27 +353,49 @@ func (j mainJudge) standing(dir string) (root string, ok bool) {
 	if !ok {
 		return "", false
 	}
-	if rel, err := filepath.Rel(root, at); err == nil && j.ownRepository(root, rel) {
+	if rel, ok := inTier(root, at); ok && (bareRepository(root, at) || j.ownRepository(root, rel)) {
 		return "", false
 	}
 	return root, true
 }
 
-// ownRepository reports whether rel, below the checkout at root, lies in a
-// folder of the local tier the line has made a repository in: git run there
+// inTier is at, below the checkout at root, where it lies in its local tier.
+func inTier(root, at string) (rel string, ok bool) {
+	rel, err := filepath.Rel(root, at)
+	if err != nil {
+		return "", false
+	}
+	_, ok = fsutil.RelWithin(filepath.FromSlash(localtier.RelDir), rel, approveFoldsCase())
+	return rel, ok
+}
+
+// bareRepository reports whether at, a folder below root, lies in a bare
+// repository of its own: git run there acts on it, though no `.git` marks it.
+func bareRepository(root, at string) bool {
+	is := func(dir, name string, folder bool) bool {
+		fi, err := os.Stat(filepath.Join(dir, name))
+		return err == nil && fi.IsDir() == folder
+	}
+	for dir := at; len(dir) > len(root); dir = filepath.Dir(dir) {
+		if is(dir, "HEAD", false) && is(dir, "objects", true) && is(dir, "refs", true) {
+			return true
+		}
+	}
+	return false
+}
+
+// ownRepository reports whether rel, a folder of root's local tier, lies in
+// one the line has made a repository in: git run there
 // acts on that repository, which is not there yet when the line is judged.
 func (j mainJudge) ownRepository(root, rel string) bool {
 	fold := approveFoldsCase()
-	return slices.ContainsFunc(*j.made, func(dir string) bool {
-		_, at, ok := j.m.At(dir)
+	return slices.ContainsFunc(*j.made, func(m madeRepo) bool {
+		_, at, ok := j.m.At(m.dir)
 		if !ok {
 			return false
 		}
-		made, err := filepath.Rel(root, at)
-		if err != nil {
-			return false
-		}
-		if _, in := fsutil.RelWithin(filepath.FromSlash(localtier.RelDir), made, fold); !in {
+		made, ok := inTier(root, at)
+		if !ok {
 			return false
 		}
 		_, in := fsutil.RelWithin(made, rel, fold)
@@ -369,8 +404,9 @@ func (j mainJudge) ownRepository(root, rel string) bool {
 }
 
 // makes notes the folder that a `git init` or a `git clone`, the subcommand at
-// i run in dir, makes a repository in. Where the line does not fix that folder,
-// the one the command runs in stands for it.
+// i run in dir, makes a repository in. Where the line names a folder it does
+// not fix, the repository is elsewhere for all the guard knows, and none is
+// noted.
 func (j mainJudge) makes(s segment, st *shellState, dir string, i int) {
 	valued := []string{"-b", "--initial-branch", "--template", "--separate-git-dir", "--object-format", "--ref-format"}
 	want := 1
@@ -393,14 +429,16 @@ func (j mainJudge) makes(s segment, st *shellState, dir string, i int) {
 	case len(operands) >= want:
 		at := *st
 		at.dir, at.dirOK = dir, true
-		if named, known := at.resolveToken(j.rc, s, operands[want-1]); known {
-			dir = named
+		named, known := at.resolveToken(j.rc, s, operands[want-1])
+		if !known {
+			return
 		}
+		dir = named
 	case want == 2:
 		// A clone given no folder makes one that is not there yet.
 		return
 	}
-	*j.made = append(*j.made, dir)
+	*j.made = append(*j.made, madeRepo{dir: dir, cloned: want == 2})
 }
 
 // gitCall is one git command in a protected checkout: the directory it runs
@@ -681,6 +719,13 @@ func (c gitCall) judge(sub string) string {
 		report := r.has(0, "check") || r.has(0, "stat") || r.has(0, "numstat") || r.has(0, "summary")
 		if r.has(0, "cached") || report && !r.has(0, "apply") {
 			return ""
+		}
+		// From a folder below the root git applies only what lies below that
+		// folder, and nothing below the local tier is tracked.
+		if root, at, ok := c.m.At(c.dir); ok {
+			if _, in := inTier(root, at); in {
+				return ""
+			}
 		}
 		return moves("applies a patch to its tracked files")
 	case "branch":
