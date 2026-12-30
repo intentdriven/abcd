@@ -1262,6 +1262,10 @@ or asks a judgement: the move stops at the `review` stage with the reason and
 the remedy, nothing reserved and nothing asked. A reservation an earlier move
 took for a judgement still awaited is released with it.
 
+A lane whose Codex review is out (`/abcd:build`) is in work: it keeps its place
+under the limit, and each move names it and the time from which a step gives
+that review to the host.
+
 A lane whose connected review waits or is held (`/abcd:implement`), or whose
 Codex review waits on a plan allowance or a sign-in (`/abcd:build`) while its run
 has no other work, is not in work: it keeps its reservation, the drain goes on to other issues beside it, and

@@ -1135,7 +1135,9 @@ its reset, when that is ahead and at most eight days on, otherwise fifteen
 minutes on. An `implement step` before it starts no Codex; take the next one at
 or after it. A change to your lists for Codex, the role's route, the profile or
 the repository's rule ends the wait at once: step straight away, and the step
-acts on the change. A connected review that waits gives the same field. A review
+acts on the change. A setting or a repository address that cannot be read just
+then is no change: the wait stands, nothing is sent and the step says what it
+could not read. A connected review that waits gives the same field. A review
 that is held has no time: it waits for the act named for it.
 
 **A step that starts Codex is long.** For each open Codex place it can wait for

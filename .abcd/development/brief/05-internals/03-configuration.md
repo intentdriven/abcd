@@ -952,11 +952,14 @@ every verb that reads a runner. The probe of a version needs none of them
   leaves the place waiting. Codex prints a reset time in whole minutes, rounded
   down, in the zone of its own process, so abcd starts it in UTC and reads the
   time there, and takes it only when it is at most eight days ahead, waiting for
-  the named minute to end; otherwise the wait is fifteen minutes. The wait is
-  the profile's and holds back the start of Codex and nothing else: a step, the
-  status line and a drain go on with any other work in the run, and give the
-  time only where nothing else can be done. A change to either list, the role's
-  route, the profile or the repository's rule ends the wait at once.
+  the named minute to end; otherwise the wait is fifteen minutes. The wait holds
+  for the run that met the limit, on the profile it met it with, and holds back
+  the start of Codex and nothing else: a step, the status line and a drain go on
+  with any other work in the run, and give the time only where nothing else can
+  be done. A change to either list, the role's route, the profile or the
+  repository's rule ends the wait at once; a setting or address that cannot be
+  read just then ends nothing. A review that is out with Codex is not a wait: a
+  drain counts its lane as in work.
 - **A review Codex did not make.** Every other refusal or failure, a declined
   review among them, gives the place to the host's reviewer, and an answer that
   was no review is kept beside the run as unusable. A drive, a trial and an
