@@ -74,8 +74,8 @@ func TestGuardCodexProfileLines(t *testing.T) {
 		{"ls ~/.abcd.noindex/worktrees/$sha/$name", runs},
 		{"cat ~/.abcd.noindex/codex/launches/$id/answer", runs},
 		{"cd ~/.abcd.noindex && $EDITOR config.json", runs},
-		// Only a cd that is a command's own first word surely moves the shell:
-		// every other keeps the folder the line was in too.
+		// No change of folder surely moves the shell, so the folder the line was
+		// in stays followed: one behind another word may not run, or not there.
 		{"cd ~/.abcd.noindex; if test -d docs; then cd docs; fi; cat codex/profiles/reviewer/auth.json", refused},
 		{"cd ~/.abcd.noindex; env cd /tmp; cat codex/profiles/reviewer/auth.json", refused},
 		{"cd ~/.abcd.noindex; ! cd /nonexistent; cat codex/profiles/reviewer/auth.json", refused},
@@ -168,8 +168,9 @@ func TestGuardCodexProfileLines(t *testing.T) {
 		{"echo x > ~/.abcd.noindex/$(x)/codex/profiles/reviewer/config.toml", refused},
 		{"echo x > logs/$(date +%F).log", runs},
 		{"echo x > ~/.abcd.noindex/worktrees/$(date +%F).log", runs},
-		// Folders held in variables do not add up: an operand that opens with
-		// an unknown word is not read from a folder that holds one already.
+		// Folders held in variables do not add up: a change to a folder that
+		// opens with an unknown word is not followed from one that holds such a
+		// word already, save one under abcd's home or wholly unknown.
 		{`cd "$ROOT" && git fetch; cd "$ROOT/web" && npm test; cd "$ROOT" && ls; cd "$ROOT/api" && go vet ./...; cd "$ROOT" && git status`, runs},
 		{`for d in a b; do cd "$ROOT/$d" && make; cd "$ROOT"; done; cd "$OUT/x" && ls`, runs},
 		{`cd "$API" && git status; cd "$WEB" && git status; cd "$DOCS" && git status; cd "$OPS" && git status; cd "$CLI" && git status; cd "$API" && git log -1`, runs},
