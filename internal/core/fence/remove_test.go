@@ -5,94 +5,79 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"testing"
 )
 
 // TestRemovingChangesNothingOutsideWhenAFolderIsSwapped: a process of the
-// launch may still write in the folder while it is removed. Here it waits for
-// the removal to be busy in an early folder, and puts a link to a folder
-// outside in the place of a later one, which the removal has already listed.
+// launch may still write in the folder while it is removed. Here, as soon as the
+// removal has listed the folder, a link to a folder outside takes the place of
+// one it has listed and not yet reached.
 func TestRemovingChangesNothingOutsideWhenAFolderIsSwapped(t *testing.T) {
-	top := t.TempDir()
-	for try := range 5 {
-		at := filepath.Join(top, strconv.Itoa(try))
-		victim := filepath.Join(at, "victim")
-		locked := filepath.Join(victim, "locked")
-		folder := filepath.Join(at, "folder")
-		early, later := filepath.Join(folder, "aa"), filepath.Join(folder, "zz")
-		for _, dir := range []string{filepath.Join(victim, "sub"), early, later} {
-			if err := os.MkdirAll(dir, 0o755); err != nil {
-				t.Fatal(err)
-			}
-		}
-		for _, dir := range []string{victim, filepath.Join(victim, "sub")} {
-			if err := os.Chmod(dir, 0o755); err != nil {
-				t.Fatal(err)
-			}
-		}
-		files := []string{locked, filepath.Join(later, "f")}
-		for i := range 3000 {
-			files = append(files, filepath.Join(early, strconv.Itoa(i)))
-		}
-		for _, f := range files {
-			if err := os.WriteFile(f, nil, 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if runtime.GOOS == "darwin" {
-			if out, err := exec.Command("chflags", "uchg", locked).CombinedOutput(); err != nil {
-				t.Fatalf("%v: %s", err, out)
-			}
-			t.Cleanup(func() { _ = exec.Command("chflags", "nouchg", locked).Run() })
-		}
-		// The mode coming back is how the other process sees the removal at work.
-		if err := os.Chmod(early, 0o500); err != nil {
+	at := t.TempDir()
+	victim := filepath.Join(at, "victim")
+	locked := filepath.Join(victim, "locked")
+	folder := filepath.Join(at, "folder")
+	later := filepath.Join(folder, "zz")
+	for _, dir := range []string{filepath.Join(victim, "sub"), later} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-
-		swapped := make(chan bool)
-		go func() {
-			for {
-				fi, err := os.Lstat(early)
-				if err != nil {
-					swapped <- false
-					return
-				}
-				if fi.Mode().Perm() == 0o700 {
-					break
-				}
-			}
-			swapped <- os.Rename(later, filepath.Join(at, "aside")) == nil && os.Symlink(victim, later) == nil
-		}()
-		err := removeAll(folder)
-		made := <-swapped
-
-		for _, dir := range []string{victim, filepath.Join(victim, "sub")} {
-			fi, serr := os.Stat(dir)
-			if serr != nil {
-				t.Fatal(serr)
-			}
-			if fi.Mode().Perm() != 0o755 {
-				t.Errorf("%s, outside the folder removed, has mode %o", dir, fi.Mode().Perm())
-			}
-		}
-		if runtime.GOOS == "darwin" {
-			if f, err := os.OpenFile(locked, os.O_WRONLY, 0); err == nil {
-				f.Close()
-				t.Errorf("%s, outside the folder removed, lost the mark that forbids change", locked)
-			}
-		}
-		if made {
-			if err != nil {
-				t.Errorf("removing: %v", err)
-			}
-			gone(t, folder)
-			return
+	}
+	for _, dir := range []string{victim, filepath.Join(victim, "sub")} {
+		if err := os.Chmod(dir, 0o755); err != nil {
+			t.Fatal(err)
 		}
 	}
-	t.Fatal("no swap was made in time")
+	for _, f := range []string{locked, filepath.Join(later, "f")} {
+		if err := os.WriteFile(f, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if runtime.GOOS == "darwin" {
+		if out, err := exec.Command("chflags", "uchg", locked).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		t.Cleanup(func() { _ = exec.Command("chflags", "nouchg", locked).Run() })
+	}
+
+	swapped := false
+	r := &removal{top: folder}
+	r.listed = func() {
+		if swapped {
+			return
+		}
+		swapped = true
+		if err := os.Rename(later, filepath.Join(at, "aside")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(victim, later); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.all(); err != nil {
+		t.Errorf("removing: %v", err)
+	}
+	if !swapped {
+		t.Fatal("no swap was made")
+	}
+	gone(t, folder)
+
+	for _, dir := range []string{victim, filepath.Join(victim, "sub")} {
+		fi, err := os.Stat(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm() != 0o755 {
+			t.Errorf("%s, outside the folder removed, has mode %o", dir, fi.Mode().Perm())
+		}
+	}
+	if runtime.GOOS == "darwin" {
+		if f, err := os.OpenFile(locked, os.O_WRONLY, 0); err == nil {
+			f.Close()
+			t.Errorf("%s, outside the folder removed, lost the mark that forbids change", locked)
+		}
+	}
 }
 
 // TestGivingAFoldersRightsBackTakesOnlyAFolder: the one act made on a name
