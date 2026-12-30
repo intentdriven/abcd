@@ -365,8 +365,7 @@ in. Three cases need a further step:
 - **A repository with no remote.** Nothing lands the branch, and abcd refuses
   an agent the merge of a local branch in the main checkout. Ask the technical
   facilitator to run, in their own terminal,
-  `git -C <main checkout> merge --ff-only adopt`. Before this stop and the next
-  run `abcd mode facilitator`, and `abcd mode managed` once it is done.
+  `git -C <main checkout> merge --ff-only adopt`.
 - **A setup already made by hand in the main checkout.** Ask the technical
   facilitator to deal with it there, in their own terminal. To keep it, they
   read `git status`, then `git add` the setup's paths and `git commit`. Where
@@ -374,6 +373,12 @@ in. Three cases need a further step:
   their copy: they run `git stash push --include-untracked`, which sets aside
   every uncommitted change of that checkout, pull again, and read
   `git stash show --include-untracked -p` before they drop the entry.
+- **Both of those stops.** They are stops, not questions: before each, run
+  `abcd mode facilitator`, and `abcd mode managed` once it is done. Both stay
+  the person's in every mode, `facilitator.mode` auto too: no session runs them
+  or says yes for them, and none drops what the person set aside (a question
+  about either carries the line
+  `Only you: other-reserved, commands/ahoy.md keeps this step yours`).
 
 1. **Three tiers.** Create `.abcd/development/` (subdirectories only where
    there is content), `.abcd/work/` with a repo-specific `CONTEXT.md` (what the
