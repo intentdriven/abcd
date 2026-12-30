@@ -95,7 +95,36 @@ func TestALandingWhoseDryRunCannotBeReadWholeMovesNothing(t *testing.T) {
 	}
 }
 
-// TestALandingWhoseMovesRewriteEachOthersFilesLands: the intent and the spec
+// TestALandingWhoseResolveCannotBeDrawnClosesNothing: the close draws, the
+// lane's resolution does not, and the step is refused before the close moves a
+// record.
+func TestALandingWhoseResolveCannotBeDrawnClosesNothing(t *testing.T) {
+	f := newLandFixture(t, queueRuleset("MERGE"))
+	l := f.validatedOnce(t)
+	if err := mutate(f.repo.Root(), f.runID, func(_ *os.Root, st *State) (bool, error) {
+		st.Lanes[st.current()].Resolves[0].Impact = "sideways"
+		return true, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var err error
+	for range 2 {
+		if _, err = advance(f.repo.Root(), f.runID, f.stages, Options{}); err != nil {
+			break
+		}
+	}
+	r := mustRefusal(t, err)
+	if r.Stage != string(StageLand) || !strings.Contains(r.Reason, "capture resolve "+f.issue) || !strings.Contains(r.Reason, "sideways") {
+		t.Fatalf("the landing refuses over the resolution it could not draw: %+v", r)
+	}
+	for _, pattern := range []string{".abcd/development/specs/open/spc-1-*.md",
+		".abcd/development/intents/planned/itd-10-*.md", ".abcd/work/issues/open/iss-*.md"} {
+		assertStandsOnce(t, l.Worktree, pattern)
+	}
+}
+
+// TestALandingWhoseMovesRewriteEachOthersFilesLands:the intent and the spec
 // link the lane's issue, and a second issue the lane resolves links it too, so
 // the close, the ingest and the first resolve each rewrite a file a later dry
 // run read. None of that is a change. A landing cut off after the first
