@@ -1911,6 +1911,9 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 	// refused is a verifier's refusal the save writes the record's line of
 	// before it is returned (noteInconclusive).
 	var refused error
+	// went is the dry run of a worktree the verifier removed, named where the
+	// run's state is not saved after it.
+	went := removalRow{}
 	err := saveRun(repoRoot, runID, o, func(root *os.Root, st *State) (bool, error) {
 		now := o.now()
 		release, alone, aloneNote, refused = nil, nil, "", nil
@@ -2001,6 +2004,7 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 			}
 			return false, refuse("receipt", "", lane.ID, err.Error(), "correct what the reason names, then hand the receipt back")
 		}
+		went = saved.went
 		route := route
 		if route == nil && await.Answered != nil {
 			// Only a reviewer's await carries a placed answer (DriveReview
@@ -2087,6 +2091,9 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 		res = laneResult(*st, lane, performed, nil)
 		return true, nil
 	})
+	if err != nil {
+		err = errAfterRemoval(err, went)
+	}
 	if err == nil && refused != nil {
 		return StepResult{}, refused
 	}

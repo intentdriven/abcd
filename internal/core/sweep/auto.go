@@ -141,7 +141,8 @@ type Auto struct {
 // the worktrees, the local branches and the branches on origin, the branches
 // it deletes held to the ones abcd made (abcdMade) and the worktrees it
 // removes to ones holding no ignored file outside the local tier
-// (keptForIgnored). It never returns an error
+// (keptForIgnored). Each such removal stands on the sweep's own dry run of it
+// (judge.remove). It never returns an error
 // and never panics: a refusal, a fault, or a panic in any half, is the
 // answer's Fault. ctx bounds the whole of it, the fetch and each delete's
 // push included; once ctx ends, it stops between removals.
@@ -222,7 +223,7 @@ func (a Auto) Text() string {
 			left = append(left, r)
 		}
 	}
-	parts := []string{fmt.Sprintf("abcd swept on its own: %d removed or deleted, %d saved as a patch and kept, %d left as they were", removed, saved, len(left))}
+	parts := []string{fmt.Sprintf("abcd swept on its own: %d removed or deleted, %d saved as a patch and kept, %d left as they were%s", removed, saved, len(left), heldByDryRun(left))}
 	shown := append(acted, left...)
 	more := 0
 	if len(shown) > autoRows {
@@ -267,11 +268,35 @@ func (a Auto) Summary() string {
 			left++
 		}
 	}
-	line := fmt.Sprintf("abcd swept on its own: %d removed or deleted, %d saved as a patch and kept, %d left as they were; %s", removed, saved, left, list)
+	line := fmt.Sprintf("abcd swept on its own: %d removed or deleted, %d saved as a patch and kept, %d left as they were%s; %s", removed, saved, left, heldByDryRun(a.Result.Rows), list)
 	if a.Fault != "" {
 		line += "; part of it was refused, and `abcd sweep` says why"
 	}
 	return line
+}
+
+// heldByDryRun is what the report's counts say of the rows kept because the
+// sweep's own dry run of their removal no longer held, "" when there are none.
+func heldByDryRun(rows []Row) string {
+	n := 0
+	for _, r := range rows {
+		if r.Outcome != OutcomeKept {
+			continue
+		}
+		for _, e := range r.Evidence {
+			if e.Kind == KindDryRun {
+				n++
+				break
+			}
+		}
+	}
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return " (1 kept because its dry run no longer held)"
+	}
+	return fmt.Sprintf(" (%d kept because their dry runs no longer held)", n)
 }
 
 // rowLine is one row in the sweep's wording: what apply would do (applied,

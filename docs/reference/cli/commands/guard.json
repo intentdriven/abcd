@@ -13,6 +13,7 @@
         "approve",
         "check",
         "hook",
+        "probe",
         "question",
         "settings"
       ],
@@ -106,6 +107,21 @@
       "inputs": [],
       "example": "abcd guard hook < payload.json",
       "no_next": "the host calls it on each tool call and reads its answer; nothing follows it"
+    },
+    {
+      "path": "abcd guard probe",
+      "sentence": "Run shell lines in a sandbox to see what they do: Writes only new temporary folders; refuses a delete, a hazard, or where no sandbox is proven.",
+      "usage": "abcd guard probe <file>|- [flags]",
+      "flags": [
+        {
+          "name": "shell",
+          "type": "string",
+          "default": "bash"
+        }
+      ],
+      "inputs": [],
+      "example": "abcd guard probe lines.txt",
+      "no_next": "it prints what each line did; no abcd command follows it"
     },
     {
       "path": "abcd guard question",

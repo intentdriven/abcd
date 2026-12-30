@@ -220,7 +220,7 @@ func checkCodexConfig(at string, fi os.FileInfo, shown string) error {
 // baseline into it, abcd's own file in its own folder.
 func renderCodexProfile(home, name string) (string, error) {
 	rel := abcdhome.Rel(codexLeaf, codexProfilesLeaf, name)
-	root, err := fsutil.EnsureHomeScope(home, rel, 0o700)
+	root, err := fsutil.EnsureHomeScope(home, rel, abcdhome.DirMode)
 	if err != nil {
 		return "", err
 	}

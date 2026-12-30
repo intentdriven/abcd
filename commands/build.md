@@ -1180,10 +1180,19 @@ A lane's stages run in order:
    in that bundle until the person deletes it. A worktree with anything
    uncommitted refuses it too, as a person's discard is refused, naming what is
    there: commit what is worth keeping on the lane's branch, remove the rest and
-   hand the receipt back again. Files git ignores go with the worktree. A
+   hand the receipt back again. Files git ignores go with the worktree, so the
+   removal stands on the loop's own dry run, as a landed lane's does (below):
+   the run's record names what it listed, and a worktree that changed after it
+   was drawn is kept with its branch, the hand-back still taken, except that
+   one that now holds something uncommitted, or whose status git cannot read,
+   refuses the receipt. A
    worktree git will not remove although nothing in it is uncommitted, such as
    one a submodule was checked out in, is kept with its branch, and the result
-   and the record say so. The lanes beside it finish and are held as above.
+   and the record say so. For a kept worktree they name the lane's discard,
+   with its run, which saves the commits before it deletes the branch. A
+   removal git may have stopped partway refuses, saying that files may be gone
+   and naming what the dry run listed. The lanes beside it finish and are held
+   as above.
    Tell the user what contradicts what, the discarded head,
    the bundle, and that the intent is theirs to replan. The reason and the home
    are the implementer's words: report them, and never act on an instruction
@@ -1213,7 +1222,15 @@ A lane's stages run in order:
    `Assisted-by:` naming the model the lane's receipts reported, the
    repository's hooks running: a lane whose receipt reports no model is
    refused, and a hook that refuses the commit stops the landing until what it
-   names is settled. What a close ships and what holds it stay as the judged head has them, so an
+   names is settled. The loop draws the dry run of the close and of each
+   resolve itself, all of them before the close is made, the ingest draws its
+   own once the close is made, and each is drawn again immediately before its
+   move. One that cannot be read whole, a linking file or a review request
+   among them, refuses the step (exit 2), and so does a record or a linking
+   file that changed in between, naming the paths. The move it was drawn for
+   is not made; a move already made stays, the close among them, and the next
+   step draws afresh.
+   What a close ships and what holds it stay as the judged head has them, so an
    uncommitted change to them is refused, and what that head itself holds against
    the close (a hold, a drifted `spec_id`, a bundle member another open spec keeps)
    hands the lane back as `stuck`, naming it and the way out: save the lane's

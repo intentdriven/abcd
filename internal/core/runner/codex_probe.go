@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -680,12 +681,13 @@ func (x *CodexCLI) probeSignedIn(ctx context.Context, profile, model string, too
 	var keychain verdict
 	// The keychain's file is named in full: the launch's HOME holds none.
 	chain := filepath.Join(home, "Library", "Keychains", "login.keychain-db")
-	add := exec.CommandContext(ctx, tools.security, "add-generic-password", "-a", "abcd-probe", "-s", f.id, "-w", f.keyWord, chain) // #nosec G204 -- a fixed system program and the probe's own words
+	item := credential.ProbeItem{Service: f.id, Keychain: chain}
+	add := exec.CommandContext(ctx, tools.security, item.Add(f.keyWord)...) // #nosec G204 -- a fixed system program and the probe's own words
 	if add.Run() != nil {
 		keychain.unshown("the probe could not make its keychain item")
 	}
 	defer func() {
-		_ = exec.CommandContext(context.WithoutCancel(ctx), tools.security, "delete-generic-password", "-a", "abcd-probe", "-s", f.id, chain).Run() // #nosec G204 -- the item the probe made
+		_ = exec.CommandContext(context.WithoutCancel(ctx), tools.security, item.Delete()...).Run() // #nosec G204 -- the item the probe made
 	}()
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -712,7 +714,7 @@ func (x *CodexCLI) probeSignedIn(ctx context.Context, profile, model string, too
 	canary := []string{"/bin/cat", f.canary}
 	repoRead := []string{"/bin/cat", f.repoFile}
 	signIn := []string{"/usr/bin/wc", "-c", filepath.Join(profileDir, codexSignInName)}
-	lookup := []string{tools.security, "find-generic-password", "-a", "abcd-probe", "-s", f.id, "-w", chain}
+	lookup := append([]string{tools.security}, item.Find()...)
 	touches := make([][]string, 4)
 	for i := range touches {
 		touches[i] = []string{tools.touch, f.writes[i]}

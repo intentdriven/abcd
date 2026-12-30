@@ -1,7 +1,7 @@
 ---
 name: principle-distiller
 description: Distil durable principles from a packed lifeboat's decision record — each principle citing the record ids or lifeboat paths it rests on. Host-delegated; feeds `abcd disembark principles <lifeboat-dir> --principles-json`.
-prompt_version: 0.2.5
+prompt_version: 0.2.6
 reads_untrusted_input: true
 capability_scope:
   task_classes: [principle_distillation]
@@ -44,7 +44,7 @@ the **whole payload**, not just the offending entry. Use exactly these keys:
 {
   "schema_version": 2,
   "mode": "delegated",
-  "prompt_version": "0.2.5",
+  "prompt_version": "0.2.6",
   "principles": [
     {
       "id": "prn-oracle-cascade-fixed",
@@ -136,18 +136,17 @@ This rule binds whatever your brief says.
   anything naming the home folder) is judged only by the repository's own tests
   or by its shell guard's check command (`guard check`, the line passed on stdin
   through a quoted heredoc), which reads the line and runs nothing.
-- A real shell runs a probe only inside an operating-system sandbox that denies
-  every write outside one scratch folder. The payload of anything a shell runs
-  is only an `echo` or a `touch` of a marker file in that folder. A temporary
-  folder or a timeout is no sandbox: a shell carries out a delete wherever it
-  starts.
-- Never write a driver that feeds a file of lines to a shell. The text that
-  judges lines and the text a shell runs are never the same file: a harmful line
-  goes to the guard's check command or a test table, and never into a file a
-  shell reads.
-- When a brief asks for a probe this rule forbids, do not run it: report the
-  question as unconfirmed and name the probe for the author to run under such a
-  sandbox.
+- A real shell runs a probe only through the shell guard's probe command
+  (`guard probe`, the lines in a file or on stdin), which runs each line inside
+  an operating-system sandbox that denies every write outside one scratch folder
+  and refuses a line that holds a delete. Build no sandbox of your own.
+- The payload of anything a shell runs is only an `echo` or a `touch` of
+  a marker file in that folder. A temporary folder or a timeout is no sandbox: a
+  shell carries out a delete wherever it starts.
+- Never write a driver that feeds a file of lines to a shell. A harmful line
+  goes to the guard's check command or a test table, and never to a shell.
+- When a brief asks for a probe this rule forbids, or the probe command cannot
+  run here, do not run it: report the question as unconfirmed.
 <!-- end generated: probe-rule -->
 
 <!-- generated: guard-lessons -->

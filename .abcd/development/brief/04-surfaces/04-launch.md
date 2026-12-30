@@ -9,7 +9,7 @@ those records, and a release that would publish a compatibility lie does not
 happen.
 
 Two things bound what it will do. It publishes nothing: the shipped verb writes
-a dated changelog heading and the release page and stops, and CI and a human take it from there.
+a dated changelog heading and the release page and stops; whoever is cutting, and CI, take it from there.
 And it never ships the design record: the payload is default-deny with the whole
 `.abcd/` namespace excluded structurally, so no include line can put it back.
 
@@ -633,10 +633,14 @@ which makes each warning a refusal:
 
 Two rows report without a tier. The **citation baseline** tallies cited claims
 against their receipts and refuses on a broken, unreceipted or overdue one. The
-**semantic-receipts** row reports presence only, never a verdict, because the
-release workflow owns the required-gates list and judges receipt validity: the
-row exists because a preview silent about the receipt gate once let a
-one-commit release branch reach a tag and fail-close there
+**semantic-receipts** row says whether the cut's approval may be asked (§ 3,
+"The sign-off"). It has no judgement of its own: it runs the local run of the
+release job's receipt gate, which reads the required reviews from the release
+workflow, and repeats its answer, naming each review still owed where the
+answer is no. It refuses nothing in the preview. A content commit whose version
+is already tagged is no roll of a cut still to be made, so there the row says the
+approval waits. The row exists because a preview silent about the receipt gate
+once let a one-commit release branch reach a tag and fail-close there
 (iss-2608231226342272).
 
 The plain-text preview is a summary: a short warning for each gate row that did
@@ -1221,6 +1225,33 @@ reservation reading as unreadable, which holds every merge.
 The hosted release run reuses no test result: its test steps pass `-count=1` on the
 tree being tagged.
 
+### The sign-off
+
+A cut is approved before its release pull request merges, and the approval is
+asked for last: once the local run of the release job's receipt gate passes on
+the head to be merged (iss-2612281624101979). Every review the release workflow
+requires, in abcd's own repository both docs reviews, then has a passing receipt
+naming the content commit, and nothing it reads has changed between that commit
+and the head. Where a review ran after the approval, its corrections each needed
+the reviewers again. A later commit that changes what a review reads makes that
+review owed again. An owed review holds back the approval alone: the reservation
+is taken, renewed, taken over, admits and is released as it would be with none
+owed.
+
+abcd asks for the approval through no command. It stands in the release-day
+steps of `commands/launch.md`, in the checklist the emit step ends with and in
+the preview's semantic-receipts row, so nothing stops the question being asked
+early.
+
+The approval is the person's. Where the person has given a repository a standing
+permission to release while the technical facilitator is on auto, recorded in
+that repository's own rules and naming it, the session takes the step itself on
+the same condition and tells the person when the release is out, or that it
+slipped. `commands/launch.md` says how the permission is read: from origin's
+default branch at the time, never from the checkout. abcd reads no such
+permission and grants none, so auto alone is not one, and with auto off the cut
+waits for the person. abcd's own repository holds that permission.
+
 ## 4. Reports
 
 Every preview, and every cut that renders a payload, writes a pre-flight report:
@@ -1271,15 +1302,16 @@ it.
 
 `commands/launch.md` documents the publishing chain rather than deferring it.
 Its release-day runbook walks the two semantic passes, the local gate proof, the
-release pull request and its merge, the tag (automatic where `auto-release.yml`
-is there), the
+sign-off (§ 3, "The sign-off"), the release pull request and its merge, the tag
+(automatic where `auto-release.yml` is there), the
 build-checksum-attest-publish step, which pauses for an approval only when the
 repository's `release` environment carries a reviewer (abcd's own is set to
 carry none, adr-2610281718537125), the site deploy that follows it in the same run, and the
 post-release check. What stays a design
 target is abcd's own publishing **automation** (itd-72): the shipped cut
 neither commits, tags, nor publishes, so every step past the changelog heading is
-performed by a human and by CI.
+performed by CI and by whoever is cutting, a person or the session cutting for
+them.
 
 ## 6. Acceptance
 

@@ -143,17 +143,42 @@ func TestAHandBackWhoseSaveFailsRemovesNothing(t *testing.T) {
 	wantNothingRemoved(t, repo, runID, l, state)
 }
 
-// TestAHandBackDeletesTheBranchOnlyAtTheTipItSaved: a branch that moves after
-// its commits were saved is refused, not deleted, and the next hand-in saves
-// it where it stands.
-func TestAHandBackDeletesTheBranchOnlyAtTheTipItSaved(t *testing.T) {
+// TestAHandBackKeepsAWorktreeWhoseBranchMovedWhileItsCommitsWereSaved: the
+// removal's dry run was drawn before the save, so the worktree and branch are
+// kept, and so is the bundle of the tip that was saved.
+func TestAHandBackKeepsAWorktreeWhoseBranchMovedWhileItsCommitsWereSaved(t *testing.T) {
 	repo, runID, l, dir := awaitingLane(t)
 	saved := laneCommit(t, repo, l, "one.txt")
 	moved := ""
 	standInSave(t, func(save func(*os.Root, string, string, Lane) (string, int, string, error), root *os.Root, repoRoot, id string, lane Lane) (string, int, string, error) {
 		rel, n, at, err := save(root, repoRoot, id, lane)
+		moved = laneCommit(t, repo, l, "two.txt")
+		return rel, n, at, err
+	})
+	line := wantKeptHandBack(t, repo, runID, l, dir)
+	if !strings.Contains(line, "HEAD moved") {
+		t.Fatalf("the record says why it was kept: %q", line)
+	}
+	wantWorktreeStands(t, repo, l, moved)
+	if b := bundlesIn(t, repo, runID); len(b) != 1 || !strings.Contains(b[0], saved[:12]) {
+		t.Fatalf("the saved tip's bundle stays: %v", b)
+	}
+}
+
+// TestAHandBackDeletesTheBranchOnlyAtTheTipItSaved: a branch that moves after
+// its commits were saved is refused, not deleted, and the next hand-in saves
+// it where it stands. The worktree is already gone, so no removal's dry run
+// stands before the delete.
+func TestAHandBackDeletesTheBranchOnlyAtTheTipItSaved(t *testing.T) {
+	repo, runID, l, dir := awaitingLane(t)
+	saved := laneCommit(t, repo, l, "one.txt")
+	repo.Git("worktree", "remove", "--", l.Worktree)
+	moved := ""
+	standInSave(t, func(save func(*os.Root, string, string, Lane) (string, int, string, error), root *os.Root, repoRoot, id string, lane Lane) (string, int, string, error) {
+		rel, n, at, err := save(root, repoRoot, id, lane)
 		if moved == "" {
-			moved = laneCommit(t, repo, l, "two.txt")
+			moved = strings.TrimSpace(repo.Git("commit-tree", saved+"^{tree}", "-p", saved, "-m", "lane: moved"))
+			repo.Git("update-ref", "refs/heads/"+l.Branch, moved)
 		}
 		return rel, n, at, err
 	})
@@ -218,7 +243,8 @@ func wantHandBackKeeps(t *testing.T, repo *gittest.Repo, runID string, l Lane, p
 	}
 	line := handedBackLine(t, repo, runID)
 	if !strings.Contains(string(b), `"kept":`) || !strings.Contains(string(b), "git will not remove") ||
-		!strings.Contains(line, "kept its worktree and branch "+l.Branch) || !strings.Contains(line, "git will not remove") {
+		!strings.Contains(line, "kept its worktree and branch "+l.Branch) || !strings.Contains(line, "git will not remove") ||
+		!strings.Contains(line, "`git worktree remove --force ") {
 		t.Fatalf("the result and the record say what was kept and why: %s / %q", b, line)
 	}
 	if strings.Contains(line, "is discarded") || strings.Contains(res.Next, "is discarded") {
@@ -720,9 +746,8 @@ func TestAHandBackOfALaneThatOnceHeldASubmoduleKeepsItsWorktree(t *testing.T) {
 	repo.Git("--git-dir="+filepath.Join(gitDir, "modules", "vendored"), "--work-tree="+l.Worktree, "cat-file", "-e", only)
 }
 
-// TestAHandBackIsRefusedForAFileThatAppeared: a worktree git will not remove is
-// kept only where its status, read again, lists nothing, so a file made after
-// the worktree was first read refuses the receipt and stays.
+// TestAHandBackIsRefusedForAFileThatAppeared: a file made after the worktree
+// was first read refuses the receipt and stays, as one there at that read does.
 func TestAHandBackIsRefusedForAFileThatAppeared(t *testing.T) {
 	repo, runID, l, dir := awaitingLane(t)
 	onceHeldASubmodule(t, repo, l)
@@ -731,7 +756,7 @@ func TestAHandBackIsRefusedForAFileThatAppeared(t *testing.T) {
 		return save(root, repoRoot, id, lane)
 	})
 	r := wantHandBackRefused(t, repo, runID, l, handingLaneBack(t, runID, l, dir))
-	if !strings.Contains(r.Reason, "could not discard the lane's worktree") {
+	if !strings.Contains(r.Reason, "holds what is not committed") || !strings.Contains(r.Reason, "late.txt") {
 		t.Fatalf("the refusal says why: %+v", r)
 	}
 	wantStillUncommitted(t, l, "late.txt", "made since the worktree was read\n")

@@ -29,11 +29,11 @@ type DryRunRequest struct {
 	// RateTable is the state of the rate table the tree carries, MEASURED by the
 	// caller for the reason Citations is. Nil means the tree holds none.
 	RateTable *RateTablePreflight
-	// Receipts is the semantic-pass receipts' state, MEASURED by the caller for
-	// the same reason as Citations: it needs a git rev-parse and a directory
-	// read, and this package does not reach back through the front door. Nil
-	// means the measurement was not taken, which the gate reports as such rather
-	// than as an absence of receipts.
+	// Receipts is what the release job's receipt gate answers here, MEASURED by
+	// the caller for the same reason as Citations: the check is the lint
+	// engine's, which imports this package. Nil means the measurement was not
+	// taken, which the gate reports as such rather than as an absence of
+	// receipts.
 	Receipts *ReceiptPreflight
 	// DocAudit is the documentation audit's result, MEASURED by the caller for
 	// the same reason as Citations. Nil means the repository has not armed a

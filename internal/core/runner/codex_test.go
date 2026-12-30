@@ -406,7 +406,7 @@ func TestCodexProfileHoldsOnlyCodexsOwnFiles(t *testing.T) {
 	if _, err := renderCodexProfile(home, "reviewer"); err != nil {
 		t.Fatal(err)
 	}
-	if err := check(home); err == nil || !strings.Contains(err.Error(), "CODEX_HOME=~/.abcd.noindex/codex/profiles/reviewer codex login") {
+	if err := check(home); err == nil || !strings.Contains(err.Error(), "CODEX_HOME="+abcdhome.Display(codexLeaf, codexProfilesLeaf, "reviewer")+" codex login") {
 		t.Errorf("no sign-in: %v, want the sign-in command", err)
 	}
 }

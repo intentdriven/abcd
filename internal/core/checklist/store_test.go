@@ -31,6 +31,17 @@ func newRepo(t *testing.T) string {
 	return root
 }
 
+// withoutGit takes git off PATH for a test that writes thousands of times, and
+// only in directories that are in no repository. Every read and write builds a
+// scanner, which asks `git config` who the caller is, once or twice; the
+// checklist refuses secrets alone, so nothing such a test asks about turns on
+// the answer, and starting git for each took much of the package's time
+// (iss-2612281846340709). A test that asks git anything keeps PATH.
+func withoutGit(t *testing.T) {
+	t.Helper()
+	t.Setenv("PATH", t.TempDir())
+}
+
 func abs(root, rel string) string { return filepath.Join(root, filepath.FromSlash(rel)) }
 
 func readFile(t *testing.T, path string) []byte {

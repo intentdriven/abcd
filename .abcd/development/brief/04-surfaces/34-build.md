@@ -1489,7 +1489,15 @@ mode is `auto`, back at `validate`, and a sync.
    as the bytes the validate stage recorded it from, so a verdict whose digest
    is not the one recorded with it is refused before anything moves; and
    for every capture the lane's receipts declared fixed it runs the capture
-   store's resolve with the lane's commit that fixed it. What a close ships and what holds it stay as the judged head has them, so an
+   store's resolve with the lane's commit that fixed it. The close and each
+   resolve stand on a dry run the loop draws itself (iss-2611281623098395, as
+   [`06-capture.md`](06-capture.md) states it): the close and each resolve are
+   drawn before the close is made, the ingest draws its own moves once the close
+   is made, all of them before the first of those, and every move is drawn again
+   immediately before it is made. So a close or a resolve whose first draw cannot
+   be read whole leaves no record moved, while a refusal at the ingest, or at a
+   second draw after the close, can leave the close made. A move already made
+   stays, and the next step takes it from there. What a close ships and what holds it stay as the judged head has them, so an
    uncommitted change to them is refused, and what that head itself holds against
    the close (a hold, a drifted `spec_id`, a bundle member another open spec keeps)
    hands the lane back as `stuck`, naming it and the way out: save the lane's
@@ -1620,7 +1628,13 @@ mode is `auto`, back at `validate`, and a sync.
    is removed and again immediately before git removes it. Only an unchanged row
    is removed, and the paths it listed are named in the run's record; a changed
    or unreadable one keeps the worktree and branch, the lane done all the same,
-   and the record says why. The wait names the forge's verdict, and `UNKNOWN`, a
+   and the record says why. The discard of a handed-back or a held lane is held
+   to the same row: where it differs, a hand-back is still taken, its worktree
+   and branch kept and the lane's discard named, unless the worktree now holds
+   something uncommitted, or git cannot say whether it does, which refuses the
+   hand-back, and a person's discard is refused. A removal git may have stopped
+   partway refuses, saying that files may be gone and naming what the dry run
+   listed. The wait names the forge's verdict, and `UNKNOWN`, a
    verdict the forge computes lazily and has not computed yet, keeps it
    waiting. A pull request closed without merging, or merged in a way that
    rewrote the head, is refused and nothing is cleaned up, and so is an open
@@ -1660,7 +1674,9 @@ mode is `auto`, back at `validate`, and a sync.
    one head. Each is refused at exit 2,
    naming the forge's reason, the checks that failed on its last merge group
    (quoted as the forge names them), why the loop did not arm it again and how
-   many times it did, the `gh run rerun <id> --failed` of the failed run and
+   many times it did, that the failed run's log is to be read first, since a
+   check that judges the tree ends the same at the same head, the
+   `gh run rerun <id> --failed` of the failed run and
    the `gh pr merge` command that arms it again. A gate refusing the head
    leaves it open with the gate's reason instead, asked again on each step,
    and a gate, mode or holds that cannot be read arm nothing. While a release

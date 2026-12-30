@@ -182,6 +182,7 @@ func wantWorks(t *testing.T, root, when, theirs string) {
 }
 
 func TestAnItemGivenAnotherIDKeepsItsOwnCommitAndTakesNoOther(t *testing.T) {
+	withoutGit(t)
 	for name, tc := range map[string]struct {
 		theirs, orphan string
 	}{
@@ -248,6 +249,7 @@ func TestACommitRecordedForOneWorkIsNotGivenToAnotherUnderItsID(t *testing.T) {
 // TestAMoveCutShortAtAnyStepKeepsTheDropsCommit: the move from a v0.19.2 list is
 // stopped before each of its steps, as a kill stops it, and finished later.
 func TestAMoveCutShortAtAnyStepKeepsTheDropsCommit(t *testing.T) {
+	withoutGit(t)
 	for name, move := range map[string]func(root string) error{
 		"at a write": func(root string) error { return checklist.Update(root, keepAsItIs) },
 		"at a session start": func(root string) error {

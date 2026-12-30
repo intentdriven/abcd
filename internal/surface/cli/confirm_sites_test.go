@@ -111,6 +111,7 @@ var pipedReads = map[string]string{
 	"internal/surface/cli/cli.go: readHookInput":                     "a hook's payload",
 	"internal/surface/cli/guard.go: guardCandidate":                  "a command piped in",
 	"internal/surface/cli/guard.go: guardHookDecide":                 "a hook's payload",
+	"internal/surface/cli/guard_probe.go: readProbeInput":            "shell lines piped in",
 	"internal/surface/cli/guard_question_verb.go: readQuestionDraft": "a draft piped in",
 	"internal/surface/cli/homestop.go: admitsRename":                 "a hook's payload",
 	"internal/surface/cli/hook_stop.go: readStopPayload":             "a hook's payload",

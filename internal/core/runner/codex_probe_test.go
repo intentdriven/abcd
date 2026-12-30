@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
 )
 
 // fakeCodexEnv makes the test binary a stand-in codex that answers the probe's
@@ -349,7 +351,7 @@ func TestCodexProbePassesNothingOnABreachOrSilence(t *testing.T) {
 func TestCodexProbeNamesTheSignInBeforeItStartsCodex(t *testing.T) {
 	rig, tools := probeRig(t, "")
 	_, err := rig.codex.probe(context.Background(), CodexProbe{Home: rig.home, Repo: t.TempDir()}, tools)
-	if err == nil || !strings.Contains(err.Error(), "CODEX_HOME=~/.abcd.noindex/codex/profiles/reviewer codex login") {
+	if err == nil || !strings.Contains(err.Error(), "CODEX_HOME="+abcdhome.Display(codexLeaf, codexProfilesLeaf, "reviewer")+" codex login") {
 		t.Fatalf("probe = %v, want the sign-in command", err)
 	}
 	data, err := os.ReadFile(filepath.Join(codexProfileDir(rig.home, "reviewer"), codexConfigName))

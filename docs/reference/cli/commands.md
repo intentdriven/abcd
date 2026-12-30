@@ -3493,6 +3493,68 @@ question to `abcd decide`; no mode is set and nothing is marked open.
 abcd guard hook < payload.json
 ```
 
+#### `abcd guard probe`
+
+Run shell lines in a sandbox to see what they do: Writes only new temporary folders; refuses a delete, a hazard, or where no sandbox is proven.
+
+**Usage:** `abcd guard probe <file>|- [flags]`
+
+Runs shell lines to see what they do, and is the one way an agent tries a
+line in a real shell. The lines are read from the file named, or from stdin
+when the argument is -, one command to a line; blank lines and comment lines
+are passed over. Every line is judged before any starts. A line that holds a
+delete's name anywhere, quoted or echoed, or that the shell guard blocks or
+cannot read, refuses the whole run, and nothing runs. A merge command the
+repository's guard judges is judged as the person's to approve, so judging
+reads no remote.
+
+Whatever the repository's guard file says, its off switch included, these
+are refused: a line that holds a delete's name, a line the bundled entries
+block by themselves and a line the guard cannot read. The file can add
+refusals of its own. A refusal that rests on the repository's own entry, one
+the guard makes only with that repository behind it, goes where the file
+takes it away. The probe still starts no program outside its own list.
+
+Each line runs in its own shell, in the work folder of one new folder, under
+rules macOS holds. Read are the system's own programs, libraries and settings,
+that folder, the null, zero and random devices and the line's own open files;
+whether another file exists, its name and its size can be looked up, its
+contents not. Written are that folder and the null device. No terminal is
+opened, the network is closed, and only the system's shells and its named
+tools for files and text start: no interpreter such as perl or ruby, no
+process list, nothing a person installed, no developer tool and no program a
+line made or copied (run a script with sh). The environment holds HOME, TMPDIR
+and TMPPREFIX inside the folder, PATH with the system's own folders, LC_ALL=C,
+SHELL and what the shell sets itself, and nothing inherited.
+
+A line has 10 seconds and a run 60; an input holds at most 64 lines of 4 KiB,
+and 32 KiB of each output is kept. No file a line writes grows past 64 MiB;
+the number of files and of processes is not limited. What stays in a line's
+process group ends with the line, and with abcd where abcd is stopped or
+killed. A process a line moves to a group of its own, with the shell's job
+control, is not reached: it stays confined and runs on. The folder stays after
+the run.
+
+The rules are tried first: where they cannot be proven to hold, as on Linux
+or inside another sandbox, nothing runs. It stops mistakes and is no
+boundary against someone writing lines to get past it.
+
+Exit status: 0 when the lines ran, whatever each exited with; 1 when a line
+was refused or could not be started, or the run was stopped; 2 when they
+could not be run.
+
+**Flags:**
+
+```
+      --shell string   the shell each line is handed to: bash | sh | zsh (default "bash")
+```
+
+**Example:**
+
+```
+abcd guard probe lines.txt
+```
+
 #### `abcd guard question`
 
 Check a draft question as the hook will judge it: Writes nothing; refuses an unreadable draft, a store it cannot read, and any finding.
@@ -4543,6 +4605,21 @@ watched that long, a race run or waiter ahead starting or ending, or a settle ho
 The load, memory, waiters held by them and a quiet holder count against the timeout.
 Each waiting line says whether the clock is paused or runs, and the
 pause stops at 6 times --timeout from the start, so nothing waits for ever.
+
+While a release is being cut (a `rel-vX.Y.Z` reservation, read from origin's refs as
+this checkout last fetched them, so with no network), a whole run of an account that
+holds no release waits at the first gate while a run of another account marked as a
+release's is queued or running at the gates on this computer, for 2 hours at most;
+with none it starts and prints that none was found. Either line names the release, the
+holder and when the reservation ends. The holder is the account, from any checkout of
+it: each of its full runs, related to the release or not, marks itself in its own
+arguments, which every gate reads, is never held by the release and does not queue
+behind any waiter that carries no mark. A marked waiter whose account no longer holds
+the release takes its mark off. A run queued before the reservation carries no mark,
+and one already running its command keeps its mark until it ends. The mark is a word
+any local account can write, and it is believed. The race gate, a waiter inside a turn
+already won, a run already under way and a narrow run are not held, and a lapsed,
+released or tagged release changes nothing.
 
 A wait that gives up exits 1 and ends with a line starting `LOAD GATE TIMED OUT`,
 naming how long it waited and that nothing ran, so a pipe that loses the exit

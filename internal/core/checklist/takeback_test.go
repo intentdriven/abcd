@@ -98,6 +98,7 @@ func stepsOfAWrite(t *testing.T, root string) []string {
 // TestARefusedWriteLeavesEveryFileAsItWas fails each step of a write that moves
 // the list, up to the change itself, the folder's making among them.
 func TestARefusedWriteLeavesEveryFileAsItWas(t *testing.T) {
+	withoutGit(t)
 	for what, lay := range movingFixtures() {
 		steps := stepsOfAWrite(t, lay(t))
 		last := slices.Index(steps, "write-list")
@@ -139,6 +140,7 @@ func TestARefusedWriteLeavesEveryFileAsItWas(t *testing.T) {
 // TestAMoveThatCannotBeTakenBackSaysWhereEverythingIs fails the folder's making
 // and then, in turn, each step of putting the files back.
 func TestAMoveThatCannotBeTakenBackSaysWhereEverythingIs(t *testing.T) {
+	withoutGit(t)
 	lay := movingFixtures()["two lists that differ"]
 	for stop := 1; ; stop++ {
 		root := lay(t)
