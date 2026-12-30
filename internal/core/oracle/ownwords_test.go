@@ -3,6 +3,7 @@ package oracle
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/adapter/modelapi"
@@ -23,16 +24,24 @@ func TestARefusalThatQuotesNoServerSaysItIsAbcds(t *testing.T) {
 		block func(base string) string
 		model string
 		alone bool
+		// served changes what the server reports, nil for as pinned.
+		served func(l *localFake)
 	}{
 		"a key not stored": {func(base string) string {
 			return `{"oracle":{"api":{"local":{"base_url":"` + base + `","key":"absent-key","models":["` + localModel + `"]}}}}`
-		}, localModel, true},
-		"a model not listed":           {pinned(ollamaPin), "absent", true},
-		"a probe that fails":           {pinned(llamaPinFile(`"weights_file":"` + llamaFile + `",`)), localModel, true},
-		"a version the server reports": {pinned(localPinText("ollama", "0.1.0", "32768", "f16")), localModel, false},
+		}, localModel, true, nil},
+		"a model not listed":           {pinned(ollamaPin), "absent", true, nil},
+		"a probe that fails":           {pinned(llamaPinFile(`"weights_file":"` + llamaFile + `",`)), localModel, true, nil},
+		"a version the server reports": {pinned(localPinText("ollama", "0.1.0", "32768", "f16")), localModel, false, nil},
+		// A digest is read only as hex digits, so it carries no words.
+		"a digest that differs": {pinned(ollamaPin), localModel, true,
+			func(l *localFake) { l.digest = strings.Repeat("a", 64) }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			l := newLocalFake(t)
+			if tc.served != nil {
+				tc.served(l)
+			}
 			f := newFx(t)
 			f.machineConfig(tc.block(l.srv.URL + "/v1"))
 			_, _, err := f.loadAPI().Call(context.Background(), credential.Machine(f.roots.Home), CallRequest{

@@ -2925,7 +2925,8 @@ func readDrain(repoRoot string) (DrainState, bool, error) {
 		// A drain before bundles started with the bundled cap.
 		bundled := bundledBundleMax()
 		st.BundleMax = &bundled
-		// Read as the current version; the move's write carries it.
+		// Read as the current version; a write sets the one it stores by the
+		// wait the state holds (writtenVersion), not this one.
 		st.SchemaVersion = DrainSchemaVersion
 	}
 	if version <= drainSchemaVersionUnworked {

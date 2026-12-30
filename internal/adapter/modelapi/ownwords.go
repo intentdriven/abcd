@@ -6,7 +6,8 @@ import "errors"
 // no word in it came from the provider, the server or the way there. It is
 // marked where the message is made. A caller treats a report that does not say
 // so, with this value or another that only abcd's own sentences carry
-// (ErrFirstByteLimit), as holding the other end's words.
+// (ErrFirstByteLimit), as holding the other end's words. An error that wraps a
+// marked one inherits the mark, so a wrap may add only abcd's own words.
 var ErrOwnWords = errors.New("modelapi: the fault is said in abcd's words alone")
 
 // ownWords is such an error, its wording kept.

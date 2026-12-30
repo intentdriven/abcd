@@ -310,8 +310,9 @@ func holdLocal(rep openaiapi.LocalReport, p Provider, pin LocalPin, model string
 			"serve the model with the version pinned, or pin the version that serves it")
 	}
 	if s.WeightsSHA256 != "" && s.WeightsSHA256 != pin.WeightsSHA256 {
-		return nil, differs("weights_sha256", pin.WeightsSHA256, s.WeightsSHA256,
-			"the model under that name is other weights; pull the pinned ones, or pin these")
+		// A digest is read only as hex digits, which carry no words.
+		return nil, modelapi.OwnWords(differs("weights_sha256", pin.WeightsSHA256, s.WeightsSHA256,
+			"the model under that name is other weights; pull the pinned ones, or pin these"))
 	}
 	// llama-server reports no digest, so the model file it has loaded is the
 	// one thing that tells its weights apart.

@@ -408,7 +408,7 @@ func (c *Client) Complete(ctx context.Context, req Request, contract func([]byte
 	l.Send(c.firstByte)
 	httpReq, err := http.NewRequestWithContext(l.Context(), http.MethodPost, c.endpoint, bytes.NewReader(body))
 	if err != nil {
-		return Result{}, c.fail("the request could not be built")
+		return Result{}, modelapi.OwnWords(c.fail("the request could not be built"))
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "text/event-stream, application/json")
