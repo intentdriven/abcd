@@ -210,6 +210,12 @@ type holderWatch struct {
 	// (raceQueueProgress).
 	raceQueue []int
 	raceSeen  bool
+	// releaseAt is the last look at which marked runs held this wait, zero
+	// when the last look did not, releaseHeld the time they have held it, and
+	// releaseSaid that the end of the bound was said (releaseHolds).
+	releaseAt   time.Time
+	releaseHeld time.Duration
+	releaseSaid bool
 }
 
 // cpuMeter follows one holder's tree between a waiter's looks: when it was

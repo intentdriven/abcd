@@ -476,6 +476,16 @@ type WaitRequest struct {
 	// read origin's reservations, at each look that judges them
 	// (load_release.go); nil judges none.
 	ReadReleases func(dir string, at time.Time) ([]ReleaseCut, error)
+	// ReleaseMark is the release this waiter's arguments mark it as a run of,
+	// "" when none. DropMark takes the mark off, by replacing the process with
+	// itself without it, given the time left before the timeout; it returns
+	// only when it could not. It is called once at most, at the first look
+	// that no longer reads that release as this account's.
+	ReleaseMark string
+	DropMark    func(left time.Duration)
+	// OnReleaseBound is called once, at the look at which the runs marked for
+	// a release have held this wait for WaitReleaseBound and no longer do.
+	OnReleaseBound func(WaitResult)
 }
 
 // TreeState is a checkout's HEAD and the first path git status lists, "" when
@@ -634,13 +644,17 @@ type WaitResult struct {
 	// nil when this wait writes no marker.
 	EndMark func() `json:"-"`
 	// ReleaseCuts is the releases being cut that the last look judged this run
-	// by, at the gate of whole runs, and ReleaseRuns the holder's runs it
-	// found queued or running there, by pid (load_release.go).
+	// by, at the gate of whole runs, and ReleaseRuns the marked runs of other
+	// accounts it found queued or running there, by pid (load_release.go).
 	ReleaseCuts []ReleaseCut `json:"release_cuts,omitempty"`
 	ReleaseRuns []int        `json:"release_runs,omitempty"`
 	// ReleaseNote says why the releases being cut could not be read, when they
 	// could not; such a look holds nothing on a release.
 	ReleaseNote string `json:"release_note,omitempty"`
+	// deadline is when the wait times out, as the loop has it at this look,
+	// and unmarked says DropMark has been called.
+	deadline time.Time
+	unmarked bool
 }
 
 // WaitLoad waits until the gate opens or the timeout passes. Its error is a
@@ -987,6 +1001,7 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 	}
 	for {
 		res.Progress, res.AtCeiling = false, false
+		res.deadline = deadline
 		open, held, err := readSlots(false)
 		if err != nil || open {
 			return res, err
@@ -1273,16 +1288,26 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 			ahead = machineload.QueueAhead(snap, req.Self, args)
 			// The releases being cut judge a whole run at its first gate
 			// (load_release.go): the holder's run passes the runs they hold,
-			// and another's is held while the holder runs anything here.
-			if !req.Race && !req.Narrow {
+			// and another's is held while another account's marked run is
+			// here. A marked waiter at the race gate is looked at too, so
+			// that its mark comes off when the release stops being its own.
+			if !req.Narrow {
 				cut := lookForReleases(req, res, snap, args, t)
 				res.ReleaseCuts = cut.cuts
-				switch {
-				case cut.own:
+				if cut.own {
 					ahead = ahead.OnlyQueued(cut.runs)
-				case len(cut.runs) > 0:
-					res.ReleaseRuns = cut.runs
-					shut = append(shut, WaitOnRelease)
+				} else if others := machineload.OtherAccounts(snap, req.Self, cut.runs); len(others) > 0 {
+					res.ReleaseRuns = others
+				}
+				if !req.Race {
+					if watch.releaseHolds(t, len(res.ReleaseRuns) > 0) {
+						shut = append(shut, WaitOnRelease)
+					} else if len(res.ReleaseRuns) > 0 && !watch.releaseSaid {
+						watch.releaseSaid = true
+						if req.OnReleaseBound != nil {
+							req.OnReleaseBound(*res)
+						}
+					}
 				}
 			}
 			// Named only while the load is what shuts the gate, the condition

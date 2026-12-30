@@ -496,15 +496,18 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"Each waiting line says whether the clock is paused or runs, and the\n" +
 			"pause stops at " + strconv.Itoa(implement.WaitRaceCeilingFactor) + " times --timeout from the start, so nothing waits for ever.\n\n" +
 			"While a release is being cut (a `rel-vX.Y.Z` reservation, read from origin's refs as\n" +
-			"this checkout last fetched them, so with no network), a whole run of another account\n" +
-			"at the first gate waits as long as the holder has a run queued or running at the gates\n" +
-			"on this computer, and otherwise starts and prints that it slows the release; either\n" +
-			"way the line names the release, the holder and when the reservation ends. The holder\n" +
-			"is the account, from any checkout of it: its waiters mark themselves in their own\n" +
-			"arguments, which every gate reads, are never held by the release and do not queue\n" +
-			"behind the runs it holds. The race gate, a waiter inside a turn already won, a run\n" +
-			"already under way and a narrow run are not held, and a lapsed, released or tagged\n" +
-			"release changes nothing.\n\n" +
+			"this checkout last fetched them, so with no network), a whole run of an account that\n" +
+			"holds no release waits at the first gate while a run of another account marked as a\n" +
+			"release's is queued or running at the gates on this computer, for " + strconv.Itoa(int(implement.WaitReleaseBound/time.Hour)) + " hours at most;\n" +
+			"with none it starts and prints that none was found. Either line names the release, the\n" +
+			"holder and when the reservation ends. The holder is the account, from any checkout of\n" +
+			"it: each of its full runs, related to the release or not, marks itself in its own\n" +
+			"arguments, which every gate reads, is never held by the release and does not queue\n" +
+			"behind any waiter that carries no mark. A marked waiter whose account no longer holds\n" +
+			"the release takes its mark off. The mark is a word any local account can write, and it\n" +
+			"is believed. The race gate, a waiter inside a turn already won, a run already under way\n" +
+			"and a narrow run are not held, and a lapsed, released or tagged release changes\n" +
+			"nothing.\n\n" +
 			"A wait that gives up exits 1 and ends with a line starting `LOAD GATE TIMED OUT`,\n" +
 			"naming how long it waited and that nothing ran, so a pipe that loses the exit\n" +
 			"code still shows it; with --json that line is the last on stderr.",
@@ -657,8 +660,9 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 			// account cutting a release marks itself before it waits
 			// (implement_load_release.go).
 			req.ReadReleases = loadReleases
-			if marked, _ := cmd.Flags().GetString(releaseRunFlag); marked == "" && !narrow {
+			if !narrow {
 				markReleaseRun(cmd.ErrOrStderr(), root)
+				req.ReleaseMark = machineload.MarkedRelease(loadArgv())
 			}
 		}
 	}
@@ -690,6 +694,15 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 	// The marker's note is said at the look that could not write it, not when
 	// the wait returns: a preflight can stay queued for hours.
 	req.OnMarkNote = func(note string) { fmt.Fprintf(errOut, "abcd implement load %s: %s\n", flag, note) }
+	req.DropMark = dropReleaseMark(errOut, req.ReleaseMark)
+	req.OnReleaseBound = func(r implement.WaitResult) {
+		// On standard error under --json, so that stays one document.
+		w := out
+		if asJSON {
+			w = errOut
+		}
+		fmt.Fprintln(w, releaseBoundText(r))
+	}
 	// The trim at the disk floor says each step as it goes, since walking a
 	// large cache takes minutes.
 	req.OnDiskTrim = func(line string) { fmt.Fprintf(errOut, "abcd implement load %s: %s\n", flag, line) }

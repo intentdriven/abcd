@@ -204,6 +204,159 @@ func TestANarrowRunDoesNotStandAsideForAHeldRun(t *testing.T) {
 	}
 }
 
+// gateRun is one waiter at the gate in a table several of them share, with what
+// its own checkout reads of the release.
+type gateRun struct {
+	pid  int
+	uid  uint32
+	age  time.Duration
+	mark string
+	cuts []ReleaseCut
+	err  error
+	// stuck says its mark cannot be taken off.
+	stuck bool
+}
+
+// stillWaiting looks once for each waiting run in turn, until each has opened;
+// a run that opened leaves the table, and no clock runs, so no timeout or bound
+// ends anything. It returns the pids still waiting after.
+func stillWaiting(t *testing.T, runs ...*gateRun) []int {
+	t.Helper()
+	left := slices.Clone(runs)
+	for range len(runs) + 2 {
+		for _, r := range slices.Clone(left) {
+			var procs []machineload.Proc
+			args := map[int][]string{}
+			for _, o := range left {
+				if o == r {
+					continue
+				}
+				procs = append(procs, machineload.Proc{PID: o.pid, PPID: 1, PGID: o.pid, UID: o.uid, Age: o.age, Name: "abcd"})
+				args[o.pid] = []string{"implement", "load", "--wait"}
+				if o.mark != "" {
+					args[o.pid] = append(args[o.pid], "--release-run="+o.mark)
+				}
+			}
+			clock := &fakeClock{now: waitT0}
+			req := waitReq(t.TempDir(), r.pid, clock, poll{load: 3, procs: procs, args: args})
+			req.Self.UID, req.Timeout = r.uid, 0
+			read := req.Read
+			req.Read = func() (machineload.Snapshot, error) {
+				s, err := read()
+				for i := range s.Procs {
+					if s.Procs[i].PID == r.pid {
+						s.Procs[i].UID, s.Procs[i].Age = r.uid, s.Procs[i].Age+r.age
+					}
+				}
+				return s, err
+			}
+			req.ReadReleases = func(string, time.Time) ([]ReleaseCut, error) { return r.cuts, r.err }
+			req.ReleaseMark = r.mark
+			req.DropMark = func(time.Duration) {
+				if !r.stuck {
+					r.mark = ""
+				}
+			}
+			res, err := WaitLoad(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Status == WaitOpen {
+				left = slices.DeleteFunc(left, func(o *gateRun) bool { return o == r })
+			}
+		}
+	}
+	var out []int
+	for _, r := range left {
+		out = append(out, r.pid)
+	}
+	return out
+}
+
+// The reader's account is 501 and the former holder's 502.
+const (
+	otherUID  = 501
+	holderUID = 502
+	marked    = "v0.20.0"
+)
+
+// TestAReleaseThatEndedUnseenStopsNoTwoRuns: only the holder's clone knows the
+// release ended. Its marked run takes the mark off, so the other account's
+// earlier held run is not left waiting for a run that queues behind it.
+func TestAReleaseThatEndedUnseenStopsNoTwoRuns(t *testing.T) {
+	held := &gateRun{pid: 40000, uid: otherUID, age: 10 * time.Minute, cuts: []ReleaseCut{theirCut}}
+	former := &gateRun{pid: 50000, uid: holderUID, age: time.Minute, mark: marked}
+	if left := stillWaiting(t, held, former); len(left) != 0 {
+		t.Fatalf("still waiting: %v", left)
+	}
+}
+
+// TestATakeoverUnderTheSameTagStopsNoTwoRuns: the release changes hands while
+// two runs of the former holder wait with its mark, beside one of the new.
+func TestATakeoverUnderTheSameTagStopsNoTwoRuns(t *testing.T) {
+	runs := func() (first, second, taker *gateRun) {
+		return &gateRun{pid: 40000, uid: holderUID, age: 10 * time.Minute, mark: marked, cuts: []ReleaseCut{theirCut}},
+			&gateRun{pid: 50000, uid: holderUID, age: 9 * time.Minute, mark: marked, cuts: []ReleaseCut{theirCut}},
+			&gateRun{pid: 60000, uid: otherUID, age: time.Minute, mark: marked, cuts: []ReleaseCut{ownCut}}
+	}
+	first, second, taker := runs()
+	if left := stillWaiting(t, first, second, taker); len(left) != 0 {
+		t.Fatalf("still waiting: %v", left)
+	}
+	if first.mark != "" || second.mark != "" || taker.mark != marked {
+		t.Fatalf("marks %q %q %q; the former holder's come off, the new one's stays", first.mark, second.mark, taker.mark)
+	}
+	// Where the marks cannot be taken off, one account's marked runs still do
+	// not hold each other.
+	first, second, _ = runs()
+	first.stuck, second.stuck = true, true
+	if left := stillWaiting(t, first, second); len(left) != 0 {
+		t.Fatalf("with marks that stay, still waiting: %v", left)
+	}
+}
+
+// TestAReservationThatCannotBeReadStopsNoTwoRuns: the holder's clone reads an
+// unreadable reservation, or none at all for an error.
+func TestAReservationThatCannotBeReadStopsNoTwoRuns(t *testing.T) {
+	for name, former := range map[string]*gateRun{
+		"unreadable reservation": {cuts: []ReleaseCut{{Release: marked, Until: theirCut.Until}}},
+		"unreadable refs":        {err: errors.New("no refs")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			held := &gateRun{pid: 40000, uid: otherUID, age: 10 * time.Minute, cuts: []ReleaseCut{theirCut}}
+			former.pid, former.uid, former.age, former.mark = 50000, holderUID, time.Minute, marked
+			if left := stillWaiting(t, held, former); len(left) != 0 {
+				t.Fatalf("still waiting: %v", left)
+			}
+		})
+	}
+}
+
+// TestAHeldRunWaitsForMarkedRunsNoLongerThanTheBound: a marked run that stays
+// holds another account's run for the bound and no longer, and the wait says so
+// once before it goes on.
+func TestAHeldRunWaitsForMarkedRunsNoLongerThanTheBound(t *testing.T) {
+	running, args := holderWaiter(90000, 10*time.Minute, "--wait")
+	clock := &fakeClock{now: waitT0}
+	req := waitReq(t.TempDir(), 50000, clock,
+		poll{load: 3, procs: []machineload.Proc{running, runningUnder(90000)}, args: map[int][]string{90000: args}})
+	req.Getenv, req.Timeout, req.Poll = slotsEnv("4"), 3*WaitReleaseBound, time.Minute
+	req.ReadReleases = releasesRead([]ReleaseCut{theirCut})
+	var said []WaitResult
+	req.OnReleaseBound = func(r WaitResult) { said = append(said, r) }
+	res, err := WaitLoad(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waited := time.Duration(res.WaitedS * float64(time.Second))
+	if res.Status != WaitOpen || waited < WaitReleaseBound || waited > WaitReleaseBound+5*time.Minute {
+		t.Fatalf("status %q after %s", res.Status, waited)
+	}
+	if len(said) != 1 || !slices.Equal(said[0].ReleaseRuns, []int{90000}) || !slices.Equal(res.ReleaseRuns, []int{90000}) {
+		t.Fatalf("said %+v, runs %v", said, res.ReleaseRuns)
+	}
+}
+
 // TestReleasesThatCannotBeReadHoldNothing: the gate never refuses on them, and
 // says why.
 func TestReleasesThatCannotBeReadHoldNothing(t *testing.T) {

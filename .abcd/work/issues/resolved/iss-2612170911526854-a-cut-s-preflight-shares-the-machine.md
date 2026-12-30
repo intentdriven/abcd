@@ -11,7 +11,7 @@ production_mode: hand-written
 found_at: "internal/core/implement"
 remedy: "While a release reservation is held, a full run of another branch waits as long as the holder has a run at the gates on this computer and otherwise says that it slows a release, and the holder's own runs are never held"
 refines: [iss-2610161639025702, iss-2612021244212147]
-resolution: "The load gate reads the release reservations: another account's full run waits while the holder has a run queued or running at the gates on this computer and otherwise starts saying it slows the release, both lines naming the release, holder and end. The holder's runs are never held; narrow runs and runs under way are untouched; a lapsed, released or tagged reservation changes nothing. The holder is the account, so the cutting account's other lanes are not held."
+resolution: "The load gate reads the release reservations: a full run of an account that holds no release waits while a run of another account marked as a release's is queued or running at the gates on this computer, for two hours at most, and otherwise starts saying none was found, both lines naming the release, holder and end. The holding account's runs are not held; narrow runs and runs under way are untouched; a lapsed, released or tagged reservation changes nothing. The holder is the account, so each of its full runs holds the others, related to the release or not."
 impact: additive
 ---
 

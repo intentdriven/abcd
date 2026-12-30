@@ -13,8 +13,8 @@ import (
 // and it means something only to a reader that itself sees that release held.
 const ReleaseRunFlag = "--release-run"
 
-// releaseRun is the release a waiter's args are marked with, "" when none.
-func releaseRun(args []string) string {
+// MarkedRelease is the release a waiter's args are marked with, "" when none.
+func MarkedRelease(args []string) string {
 	for _, a := range args {
 		if a == "--" {
 			break
@@ -38,13 +38,24 @@ func ReleaseRuns(snap Snapshot, self Self, args map[int][]string, releases []str
 	for _, race := range []bool{false, true} {
 		running, waiting := t.waiters(args, race)
 		for _, pid := range append(running, waiting...) {
-			if slices.Contains(releases, releaseRun(args[pid])) {
+			if slices.Contains(releases, MarkedRelease(args[pid])) {
 				out = append(out, pid)
 			}
 		}
 	}
 	sort.Ints(out)
 	return out
+}
+
+// OtherAccounts is pids without those of self's account. A reader that holds
+// no release is not held by a marked run of its own account: that account is
+// not cutting it, so the mark is left over.
+func OtherAccounts(snap Snapshot, self Self, pids []int) []int {
+	own := map[int]bool{}
+	for _, p := range snap.Procs {
+		own[p.PID] = p.UID == self.UID
+	}
+	return slices.DeleteFunc(slices.Clone(pids), func(pid int) bool { return own[pid] })
 }
 
 // TurnWon reports whether self runs beneath a waiter, so it is part of a turn

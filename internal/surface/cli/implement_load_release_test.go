@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -20,7 +21,7 @@ func releaseGateWorld(t *testing.T, marked bool) (p, q string, advance func(time
 	t.Helper()
 	var procs []machineload.Proc
 	if marked {
-		procs = []machineload.Proc{{PID: 90000, PPID: 1, PGID: 90000, UID: 502, Age: 500 * time.Millisecond, Name: "abcd"}}
+		procs = []machineload.Proc{{PID: 90000, PPID: 1, PGID: 90000, UID: uint32(os.Geteuid()) + 1, Age: 500 * time.Millisecond, Name: "abcd"}}
 	}
 	waitFixture(t, machine(3, 3, 3, procs...))
 	loadArgsReader = func([]int) (map[int][]string, error) {
@@ -52,7 +53,7 @@ func TestImplementLoadWaitHoldsAnotherRunWhileTheReleaseRuns(t *testing.T) {
 		t.Fatalf("exit %d, want the wait to time out:\n%s%s", code, out, errOut)
 	}
 	want := "waiting for capacity: release v0.16.0 is being cut by " + heldBy(t, p) + " (claimed), until "
-	if !strings.Contains(out, want) || !strings.Contains(out, "has a run at the gates here (pid 90000), so this full run waits") {
+	if !strings.Contains(out, want) || !strings.Contains(out, "a run marked as the release's is at the gates here (pid 90000), so this full run waits") {
 		t.Fatalf("output lacks %q or the holder's run:\n%s", want, out)
 	}
 }
@@ -69,7 +70,7 @@ func TestImplementLoadWaitSaysARunSlowsTheRelease(t *testing.T) {
 	holder := heldBy(t, p)
 	code, out, errOut := reserveRun(t, q, waitForTheRelease...)
 	want := "release v0.16.0 is being cut by " + holder + " (claimed), until "
-	if code != 0 || !strings.Contains(out, want) || !strings.Contains(out, "this full run starts and slows it") {
+	if code != 0 || !strings.Contains(out, want) || !strings.Contains(out, "no run of another account marked as the release's was found at the gates here, so this full run starts") {
 		t.Fatalf("exit %d, output:\n%s%s", code, out, errOut)
 	}
 	advance(pastTheHold)
@@ -78,7 +79,7 @@ func TestImplementLoadWaitSaysARunSlowsTheRelease(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &res); err != nil {
 		t.Fatalf("exit %d, not one JSON document: %v\n%s", code, err, out)
 	}
-	if len(res.ReleaseCuts) != 1 || res.ReleaseCuts[0].Release != "v0.16.0" || !strings.Contains(errOut, "slows it") {
+	if len(res.ReleaseCuts) != 1 || res.ReleaseCuts[0].Release != "v0.16.0" || !strings.Contains(errOut, "so this full run starts") {
 		t.Fatalf("release cuts %+v, stderr:\n%s", res.ReleaseCuts, errOut)
 	}
 	advance(48 * time.Hour)
@@ -106,9 +107,53 @@ func TestImplementLoadWaitTheHoldersOwnRunStartsAsBefore(t *testing.T) {
 	}
 	// Once marked it does not replace itself again.
 	*reexec = nil
+	ownWords(t, "--release-run=v0.16.0")
 	advance(pastTheHold)
 	if code, out, errOut := reserveRun(t, p, append(slices.Clone(waitForTheRelease), "--release-run=v0.16.0")...); code != 0 || *reexec != nil {
 		t.Fatalf("exit %d, reexec %v\n%s%s", code, *reexec, out, errOut)
+	}
+}
+
+// ownWords sets what the waiter reads as its own arguments.
+func ownWords(t *testing.T, extra ...string) {
+	t.Helper()
+	prev := loadArgv
+	argv := append([]string{"abcd", "implement", "load", "--wait", "--timeout", "1m"}, extra...)
+	loadArgv = func() []string { return argv }
+	t.Cleanup(func() { loadArgv = prev })
+}
+
+// TestImplementLoadWaitAWrongMarkGivesWayToTheRightOne: a mark for another tag
+// among the holder's words does not stand in for the release's own.
+func TestImplementLoadWaitAWrongMarkGivesWayToTheRightOne(t *testing.T) {
+	p, _, _ := releaseGateWorld(t, false)
+	reexec := reexecFixture(t)
+	ownWords(t, "--release-run=v9.9.9")
+	if code, out, errOut := reserveRun(t, p, append(slices.Clone(waitForTheRelease), "--release-run=v9.9.9")...); code != 0 {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	if !slices.Contains(*reexec, "--release-run=v0.16.0") || slices.Contains(*reexec, "--release-run=v9.9.9") {
+		t.Fatalf("the waiter replaced itself with %v", *reexec)
+	}
+}
+
+// TestImplementLoadWaitTakesOffAMarkThatIsNotItsOwn: a marked waiter whose
+// account does not hold the release replaces itself without the mark, keeping
+// the time it has left, and says so.
+func TestImplementLoadWaitTakesOffAMarkThatIsNotItsOwn(t *testing.T) {
+	_, q, _ := releaseGateWorld(t, false)
+	reexec := reexecFixture(t)
+	ownWords(t, "--release-run=v0.16.0")
+	code, out, errOut := reserveRun(t, q, append(slices.Clone(waitForTheRelease), "--release-run=v0.16.0")...)
+	if code != 0 {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	want := []string{"abcd", "implement", "load", "--wait", "--timeout=1m0s"}
+	if !slices.Equal(*reexec, want) {
+		t.Fatalf("the waiter replaced itself with %q, want %q", *reexec, want)
+	}
+	if !strings.Contains(errOut, "takes its mark off") || !strings.Contains(errOut, "could not take release v0.16.0's mark off") {
+		t.Fatalf("stderr:\n%s", errOut)
 	}
 }
 

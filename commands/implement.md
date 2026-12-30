@@ -2528,21 +2528,38 @@ written is named on stderr and holds nothing back.
 While a release is being cut, a full run of another account does not crowd it
 (iss-2612170911526854). The first gate reads the `rel-vX.Y.Z` reservations from
 origin's refs as the waiter's checkout last fetched them, so it uses no
-network, and a run waits while the reservation's holder has a run queued or
-running at the gates on this computer, its `release` condition in `--json`.
-With no such run it starts and prints that it slows the release. Both lines
-name the release, the holder and when the reservation ends, and `--json`
-carries them as `release_cuts`. It never waits for the reservation itself,
-which can stand for a day while the cut waits on the forge. The holder is the
-account, from any checkout of it: its waiters add `--release-run=vX.Y.Z` to
-their own arguments by replacing themselves, keeping pid and start time, so
-every account's gate can tell the release's runs from the rest; they are never
-held by the release, print nothing about it and do not queue behind the runs it
-holds. A run already under way is not stopped, the race gate, a waiter inside a
-turn already won and narrow runs are not held, and a lapsed, released or tagged
+network. A run of an account that holds no release waits while a run of another
+account marked as a release's is queued or running at the gates on this
+computer, its `release` condition in `--json`. With no such run it starts and
+prints that none was found. Both lines name the release, the holder and when
+the reservation ends, and `--json` carries them as `release_cuts`. It never
+waits for the reservation itself, which can stand for a day while the cut waits
+on the forge. It waits for marked runs for two hours at most, added up over the
+wait, then says so and goes on in the ordinary order.
+
+The holder is the account, from any checkout of it: its waiters add
+`--release-run=vX.Y.Z` to their own arguments by replacing themselves, keeping
+pid and start time, so every account's gate can tell the release's runs from the
+rest. That is every full run of the holder's account, one that has nothing to do
+with the release included: each holds the other accounts' full runs, and each
+passes every queued waiter that carries no release mark, those of other
+repositories and of checkouts that have not fetched included. They are never
+held by the release and print nothing about it. A marked waiter whose checkout
+no longer reads the release as its account's (ended, lapsed, taken over or
+unreadable) takes the mark off at that look, again by replacing itself, with the
+time it has left, and says so.
+
+The mark is a word any local account can write on its own waiter, and every gate
+believes it: the accounts of one computer trust each other with this gate. A
+mark written by hand does not keep the holder's waiter from setting the right
+one.
+
+A run already under way is not stopped, the race gate, a waiter inside a turn
+already won and narrow runs are not held, and a lapsed, released or tagged
 reservation changes nothing. A checkout that has not fetched since the
 reservation was made does not see it, and a waiter queued before its account
-reserved the release is not marked. Relay both lines as printed.
+reserved the release is not marked, so the gate does not find it. Relay the
+lines as printed.
 
 Before its race stage `make preflight` waits again, at the race gate,
 `implement load --race-gate`. It takes no command: it gates the race stage
