@@ -116,7 +116,8 @@ type ConnectedResult struct {
 	Verdict  string `json:"verdict,omitempty"`
 	// Codex says the review is Codex's (codex_place.go).
 	Codex bool `json:"codex,omitempty"`
-	// WaitingUntil is when to look again at a waiting place.
+	// WaitingUntil is when to look again at a waiting place, never further off
+	// than heldLookAgain: the place's own not_before may be days on.
 	WaitingUntil *time.Time `json:"waiting_until,omitempty"`
 }
 
@@ -397,11 +398,18 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 	if err != nil {
 		return res, err
 	}
-	until, codexWait := after.reviewsWaitUntil(codexView{repoRoot, cr.Roots, cr.Runners, after, o.now()})
+	now := o.now()
+	due, codexWait := after.reviewsWaitUntil(codexView{repoRoot, cr.Roots, cr.Runners, after, now})
 	// The time to look again is given only where nothing else can be done: a
 	// codex place alone carries none while the run has other work.
-	if res.Connected != nil && res.Connected.Codex && until == nil {
+	if res.Connected != nil && res.Connected.Codex && due == nil {
 		res.Connected.WaitingUntil = nil
+	}
+	// The place keeps the time it waits for; the session is told none so far
+	// off that the lane's reservation would lapse before it comes back.
+	until := timeTold(due, now)
+	if res.Connected != nil {
+		res.Connected.WaitingUntil = timeTold(res.Connected.WaitingUntil, now)
 	}
 	if until != nil {
 		res.WaitingUntil = until
@@ -410,6 +418,13 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 		}
 		said := fmt.Sprintf("look again at or after %s: run `abcd implement step --run %s` then",
 			until.UTC().Format(time.RFC3339), runID)
+		if until != due {
+			waits := "codex may still answer until "
+			if codexWait {
+				waits = "codex is started again from "
+			}
+			said += "; " + waits + due.UTC().Format(time.RFC3339) + ", and " + askedSooner
+		}
 		if codexWait {
 			said += "; " + codexWaitEnds
 		}
@@ -590,10 +605,11 @@ type placeCall struct {
 	sentKey string
 	// waitSince is when a codex place's wait began, as the call found the place.
 	waitSince *time.Time
-	// once has the next note kept as one entry (noteOnce), and fell is the
+	// once has the next note kept as one entry (noteOnce), renew the next
+	// marking renew what is due of the run's reservation, and fell is the
 	// fallback receipt this call wrote.
-	once bool
-	fell *runner.FallbackReceipt
+	once, renew bool
+	fell        *runner.FallbackReceipt
 }
 
 // mine reports whether c stands at from and, once this call has a request out,
@@ -1304,8 +1320,8 @@ func (p *placeCall) save(fn func(root *os.Root, st *State) (bool, error)) error 
 // mark changes the place under the run's lock while it still stands at from,
 // and writes note to the record where one is given.
 func (p *placeCall) mark(from string, change func(*ConnectedPlace), note string) (bool, error) {
-	marked, once := false, p.once
-	p.once = false
+	marked, once, renew := false, p.once, p.renew
+	p.once, p.renew = false, false
 	err := p.save(func(_ *os.Root, st *State) (bool, error) {
 		marked = false
 		li, vi, ok := p.at.find(st)
@@ -1331,6 +1347,9 @@ func (p *placeCall) mark(from string, change func(*ConnectedPlace), note string)
 		v.Connected = &place
 		st.Lanes[li] = lane
 		st.UpdatedAt = now
+		if renew {
+			p.aside = joinNext(p.aside, renewReservation(p.root, st, now, nil))
+		}
 		marked = true
 		return true, nil
 	})

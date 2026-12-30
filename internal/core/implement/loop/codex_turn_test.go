@@ -24,11 +24,17 @@ import (
 // the plan's allowance until a reset three days on, with nothing else to do.
 func codexDrain(t *testing.T) (c *codexRun, now *time.Time, reset time.Time) {
 	t.Helper()
+	return codexDrainFor(t, 72*time.Hour)
+}
+
+// codexDrainFor is codexDrain with codex's allowance back wait from now.
+func codexDrainFor(t *testing.T, wait time.Duration) (c *codexRun, now *time.Time, reset time.Time) {
+	t.Helper()
 	repo, bare := reservingDrainRepo(t, "commands/drain.md")
 	madeUpPrices(t, 1)
 	c = codexOn(t, repo, testHome(t), bare, RoleRuthless, RoleSecurity)
 	now = c.clock()
-	reset = now.Add(72 * time.Hour).Truncate(time.Minute)
+	reset = now.Add(wait).Truncate(time.Minute)
 	codextest.Failed(t, c.fake, limitUntil(reset))
 	cfg := c.config()
 	c.o.Runners, c.o.Codex = cfg, c.pass(cfg).Codex
@@ -62,7 +68,8 @@ func (c *codexRun) move() DrainResult {
 func TestADrainMoveFollowsASettingChangedDuringAWait(t *testing.T) {
 	c, now, reset := codexDrain(t)
 	res := c.move()
-	if res.WaitingUntil == nil || !res.WaitingUntil.Equal(reset) || !strings.Contains(res.Next, codexWaitEnds) {
+	if res.WaitingUntil == nil || !res.WaitingUntil.Equal(now.Add(heldLookAgain)) ||
+		!strings.Contains(res.Next, reset.Format(time.RFC3339)) || !strings.Contains(res.Next, codexWaitEnds) {
 		t.Fatalf("premise: the drain waits for the reset: %v %s", res.WaitingUntil, res.Next)
 	}
 	// Only the security review, the second place of the run, goes back to the host.

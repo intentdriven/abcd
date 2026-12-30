@@ -85,28 +85,36 @@ func waitMove(st *DrainState, res *DrainResult, prev drainWait, kind, why string
 // held keep open, with why saying so. Where an ordinary step may move one of
 // them (steppable) it gives the time to look again, as the drain's other waits
 // do (waitMove), or the first time Codex is started again where every such one
-// keeps a later time; a held review moves only by a person's or a session's
-// act, so with held ones alone it gives no time and says that none would help.
+// keeps a later time, though no further off than heldLookAgain (timeTold),
+// naming Codex's own time where it is later than the one given; a held review
+// moves only by a person's or a session's act, so with held ones alone it
+// gives no time and says that none would help.
 func waitOnStanding(st *DrainState, res *DrainResult, standing []DrainConnected, prev drainWait, why string, now, cooling time.Time) {
 	if slices.ContainsFunc(standing, DrainConnected.steppable) {
-		var first *time.Time
+		// back is the first time codex is started again on one of them.
+		var first, back *time.Time
 		timed := true
 		for _, s := range standing {
 			switch {
 			case !s.steppable():
 			case s.notBefore == nil || s.moved:
 				timed = false
-			case first == nil || s.notBefore.Before(*first):
-				first = s.notBefore
+			default:
+				first = earlier(first, s.notBefore)
+				if s.Codex {
+					back = earlier(back, s.notBefore)
+				}
 			}
 		}
 		// A time first written stands only while nothing ends sooner: a wait
 		// for codex that ends earlier, or that a changed setting ended, drops
 		// a longer time stored for it.
 		poll := now.Add(drainWaitMinutes * time.Minute)
+		look := timeTold(first, now)
 		switch {
-		case timed && (first.After(poll) || prev.until != nil && first.Before(*prev.until)):
-			prev = drainWait{until: first, kind: DrainWaitReview}
+		case timed && prev.kind == DrainWaitReview && prev.until != nil && now.Before(*prev.until) && !prev.until.After(*look):
+		case timed && (look.After(poll) || prev.until != nil && look.Before(*prev.until)):
+			prev = drainWait{until: look, kind: DrainWaitReview}
 		case !timed && prev.until != nil && prev.until.After(poll):
 			prev = drainWait{}
 		}
@@ -114,6 +122,9 @@ func waitOnStanding(st *DrainState, res *DrainResult, standing []DrainConnected,
 			why += "; " + codexWaitEnds
 		}
 		waitMove(st, res, prev, DrainWaitReview, why, now, cooling)
+		if timed && back != nil && back.After(*st.WaitingUntil) {
+			res.Next += "; codex is started again from " + stamp(*back) + ", and " + askedSooner + "; a move before then starts no codex"
+		}
 		return
 	}
 	res.Next = joinNext(res.Next, why+"; nothing here moves with time: each held review waits for the act named for it")

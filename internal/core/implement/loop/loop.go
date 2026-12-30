@@ -1703,15 +1703,11 @@ func advanceWith(repoRoot, runID string, steps Stages, o Options, routed func(ro
 		if consumed {
 			changed = true
 		}
-		if until, ok := windowElapsed(*st, now); ok {
-			closeWindow(st, now, until)
-			res = idleResult(*st)
-			res.NextEligibleAt = &until
-			res.Next = pausedMove(*st, until)
-			return true, nil
-		}
 		// The run's reservation is renewed at half its lease before a stage
-		// (reservation.go); a renewal that fails is named and the stage runs.
+		// (reservation.go), and by a step that only closes the window, as a
+		// drain's move renews before its own window gate: it may be the one move
+		// a waiting session makes. A renewal that fails is named and the stage
+		// runs.
 		// An issue run whose lane is handed back is not renewed here: the
 		// issue is a person's again, and a reservation its release left held
 		// lapses once nothing renews it, though a load-gate waiter in this
@@ -1723,6 +1719,13 @@ func advanceWith(repoRoot, runID string, steps Stages, o Options, routed func(ro
 			renewNote = renewReservation(repoRoot, st, now, nil)
 		}
 		renewed := len(st.Record) != logged
+		if until, ok := windowElapsed(*st, now); ok {
+			closeWindow(st, now, until)
+			res = idleResult(*st)
+			res.NextEligibleAt = &until
+			res.Next = joinNext(pausedMove(*st, until), renewNote)
+			return true, nil
+		}
 		// A lane stopped on its receipt is no wait: it counts as a refused
 		// step does, and a drain hands it back at the bounds (stuck.go).
 		if noteStopped(st, stopped, now) {

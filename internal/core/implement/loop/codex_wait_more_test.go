@@ -48,7 +48,12 @@ func TestADrainDoesNotComeBackToACodexReviewBeforeItsTime(t *testing.T) {
 	var st DrainState
 	var res DrainResult
 	waitOnStanding(&st, &res, []DrainConnected{s}, drainWait{}, "a review waits", now, time.Time{})
-	if st.WaitingUntil == nil || !st.WaitingUntil.Equal(later) {
-		t.Fatalf("the drain waits until %v, want %v", st.WaitingUntil, later)
+	// The time the drain writes is not codex's own, three hours on: a session
+	// that stayed away that long would outlast the lane's two-hour
+	// reservation. It is asked back within the lease, told codex's time, and
+	// the place is still not due before it.
+	want := now.Add(heldLookAgain)
+	if st.WaitingUntil == nil || !st.WaitingUntil.Equal(want) || !strings.Contains(res.Next, later.Format(time.RFC3339)) {
+		t.Fatalf("the drain waits until %v, want %v, naming %v: %s", st.WaitingUntil, want, later, res.Next)
 	}
 }

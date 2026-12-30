@@ -17,6 +17,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/landreview"
 	"github.com/intentdriven/abcd/internal/core/layered"
+	"github.com/intentdriven/abcd/internal/core/lease"
 	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/runner"
@@ -62,6 +63,33 @@ import (
 // codexRetry is how long a waiting codex place stands before codex is started
 // on it again where codex names no reset time: the drain's own wait.
 const codexRetry = drainWaitMinutes * time.Minute
+
+// heldLookAgain is the longest a session is told to stay away from a lane
+// that waits on codex: a quarter of the reservation's lease. A renewal is due
+// from half the lease and only a move makes one, so a session that comes when
+// it is told renews with about a quarter of the lease still to run.
+const heldLookAgain = lease.Default / 4
+
+// timeTold is the time a session is told for a wait that ends at t: t itself,
+// or heldLookAgain from now where t is further off. A move made before codex's
+// own time starts no codex.
+func timeTold(t *time.Time, now time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	if most := now.Add(heldLookAgain).UTC().Truncate(time.Second); t.After(most) {
+		return &most
+	}
+	return t
+}
+
+// What is said beside a time that is, or may be, later than the next move is
+// due: how often a session is to move, and why it is asked sooner.
+var (
+	heldEvery   = fmt.Sprintf("at least every %d minutes", int(heldLookAgain/time.Minute))
+	askedSooner = fmt.Sprintf("you are asked back sooner because only a move renews the lane's reservation, which lapses %d hours after its last renewal",
+		int(lease.Default/time.Hour))
+)
 
 // codexUnderSlot stands between the profile's slot being held and the asking
 // again; a test stops a step there.
@@ -338,7 +366,8 @@ func (p *placeCall) fillCodex(out *ConnectedResult, st State, lane Lane, r Valid
 		if at != nil && p.o.now().Sub(*at) < codexStale(p.cr.Runners, v.Role) {
 			then := at.Add(codexStale(p.cr.Runners, v.Role)).UTC().Truncate(time.Second)
 			out.Why = fmt.Sprintf("codex was started on it at %s and may still answer; run `abcd implement step --run %s` again at or after %s: "+
-				"with no answer by then, the host's reviewer takes the place", at.UTC().Format(time.RFC3339), p.runID, then.Format(time.RFC3339))
+				"with no answer by then, the host's reviewer takes the place; until then take one %s, which keeps the lane's reservation",
+				at.UTC().Format(time.RFC3339), p.runID, then.Format(time.RFC3339), heldEvery)
 			out.WaitingUntil = &then
 			return out, nil
 		}
@@ -981,7 +1010,8 @@ func codexWays(runID string, until *time.Time, busy bool) string {
 	case busy:
 		return "the run has other work now, and a later " + step + " starts codex again"
 	}
-	return "run " + step + " again at or after " + until.UTC().Format(time.RFC3339) + ", which starts codex again; " + codexWaitEnds
+	return step + " starts codex again from " + until.UTC().Format(time.RFC3339) + "; until then take one " + heldEvery +
+		", which starts no codex and keeps the lane's reservation; " + codexWaitEnds
 }
 
 // codexWaits leaves the place waiting with why, until until where codex is not
@@ -999,7 +1029,10 @@ func (p *placeCall) codexWaits(out *ConnectedResult, from, why string, until *ti
 	}
 	note := fmt.Sprintf("round %d: the %s's %s has waited since %s: %s; `abcd implement step --run %s` asks again, at the time the run's state holds",
 		p.at.round, out.Role, reviewCalled(out.Provider, out.Model, true), since.UTC().Format(time.RFC3339), own, p.runID) + theirs
-	p.once = true
+	// The launch behind this wait may have run long since the step renewed the
+	// lane's reservation, and the session is about to be told to come back
+	// later: what is due is renewed in the same write.
+	p.once, p.renew = true, true
 	marked, err := p.mark(from, func(c *ConnectedPlace) {
 		next := until
 		// A try that names no time clears none that is still ahead.

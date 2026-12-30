@@ -624,7 +624,8 @@ func TestAQueuedCodexLaunchSeesTheNewWait(t *testing.T) {
 	c.step()
 	c.otherWork()
 	*now = now.Add(codexRetry)
-	later := now.Add(time.Hour)
+	// Later than the retry, and near enough to be told as it stands.
+	later := now.Add(codexRetry + 5*time.Minute)
 	underSlot(t, func() {
 		c.onPlace(RoleSecurity, func(v *ValidatorRun) { v.Connected.NotBefore, v.Connected.Profile = &later, "reviewer" })
 	})
