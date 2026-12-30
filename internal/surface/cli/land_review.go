@@ -49,10 +49,16 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"Before anything leaves the machine the secret scanner abcd capture uses reads each touched file as\n" +
 			"it now stands, and as it stood before wherever the diff quotes any of it, with the commit messages,\n" +
 			"the diff and the request. A private key is never masked and sent:\n" +
-			"where the scanner finds one anywhere in those, the command exits 1 without calling the provider, and\n" +
-			"an opening marker written on its own in prose or code counts as one. The message says where to look\n" +
-			"and quotes nothing found there; such a branch needs a reviewer that runs locally. With no\n" +
-			"key found, what the scanner reports in the request is masked where it stands.\n" +
+			"where any of those holds what looks like part of one, in the clear or encoded, the command exits 1\n" +
+			"without calling the provider. The message gives the line and the text and quotes nothing found\n" +
+			"there; such a branch needs a reviewer that runs locally. Text written with escapes or in base64\n" +
+			"counts where what it decodes to holds a private key's opening marker. Base64 counts on a closing\n" +
+			"marker too, and where it opens as a private key does; a marker cut into pieces over several lines\n" +
+			"of it may count as well. The check errs on the side of refusing: an opening marker merely\n" +
+			"mentioned, either marker mentioned in text written in base64, a change in or next to a\n" +
+			"certificate block, or a file of encoded values one to a line, such as a signed attestation, can\n" +
+			"each do it. With no such text found, what the scanner reports in the request is masked where it\n" +
+			"stands.\n" +
 			"Where the repository arms gitleaks, it honours no gitleaks:allow comment here, and one that cannot\n" +
 			"run so ends the run. A reported value (8 characters or more) still standing after masking ends the\n" +
 			"run, exit 1, as do a scan setting on disk (.abcd/config/pii.json or .abcd/config/gitleaks.json,\n" +

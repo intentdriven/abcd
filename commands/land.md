@@ -609,18 +609,22 @@ request cannot hold it.
 Excerpting does not narrow what is inspected. The scanner goes over each
 touched file as it now stands, and as it stood before wherever the diff quotes any
 of it, then the messages of the commits, the diff and the request as put together,
-none of them altered. **A private key is never masked and sent: wherever
-in those texts the scanner finds one, the run exits 1 before any provider is
-called**, and an armed gitleaks's `private-key` finding is enough. The message says
-where to look and quotes nothing it saw there; give such a branch to a reviewer that
-runs locally. Expect this more often than a real key would warrant. An opening
-marker merely mentioned in prose or code is enough, as is a key that only the old
-version of a file holds, one the change takes out, or one sitting far from the edit
-in a file the change touches.
+none of them altered. **A private key is never masked and sent: where one of those
+texts holds what looks like part of a private key, in the clear or encoded, the run
+exits 1 before any provider is called.** Text written with escapes or in base64
+counts where what it decodes to holds a private key's opening marker. Base64 counts
+on a closing marker too, and where it opens as a private key does; a marker cut into
+pieces over several lines of it may count as well.
+The message gives the line and the text's name and quotes nothing it saw there; give
+such a branch to a reviewer that runs locally. The check errs on the side of
+refusing: an opening marker merely mentioned in prose or code, either marker
+mentioned in text written in base64, a change in or next to a certificate block, or a
+file of encoded values written one to a line, such as a signed attestation, can each
+stop the run.
 
-A branch with no key in it is masked as `capture` masks a record: each finding in
-the request, where it stands and no wider. The model is told what the marks look
-like and, for each place, how many findings the scanner had there, which is not a
+A branch with nothing of the kind in it is masked as `capture` masks a record: each
+finding in the request, where it stands and no wider. The model is told what the marks
+look like and, for each place, how many findings the scanner had there, which is not a
 count of marks. A scan can report something that the masked request still shows, at
 a spot where the scanner would not know it unaided; the run then ends and names the
 text it was reported in (exit 1). That search covers secrets, not names, addresses

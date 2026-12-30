@@ -54,6 +54,8 @@ var delimiterSites = map[string]delimiterSite{
 	"internal/core/embargo/close.go":             {1, "a WRITER: the thematic break a closed advisory's GitHub description carries between the approved closing text and the reporter's own; not frontmatter, and the read-back compares the approved text, never the break"},
 	"internal/core/guard/script.go":              {1, "a shell ARGUMENT, not a line: ksh93 runs a word opening with three dashes as its script, and parseShellCall reads it as one"},
 	"internal/core/guard/payload.go":             {1, "a shell ARGUMENT, not a line: ksh93 runs a word opening with three dashes as its script, and the stream reading reads it as one"},
+	"internal/adapter/scanner/keymaterial.go":    {2, "a key block's marker, not frontmatter: two tests of whether a line holds four dashes, as every marker of either form does, before the marker patterns read it"},
+	"internal/adapter/scanner/keyencoded.go":     {1, "a key block's marker, not frontmatter: one test of whether decoded text holds four dashes, as every marker of either form does, before the marker pattern reads it"},
 	// Deliberate, documented differences.
 	"internal/core/memory/yaml.go":     {3, "the memory store's opener tolerates an indented delimiter (documented at frontmatterOpenIndex and textOpensFrontmatter); joinFileFrontmatter WRITES the block's two delimiters; every close is IsDelimiter"},
 	"internal/core/memory/writer.go":   {3, "a WRITER rebuilding a region for parseFrontmatter, and a byte-0 test that leaves a page with a tolerated preamble alone because rebuilding it would drop the preamble"},
