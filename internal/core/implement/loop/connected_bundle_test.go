@@ -1,0 +1,459 @@
+package loop
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/gitutil"
+)
+
+// What a provider elsewhere may be sent: the person's list of providers, and
+// the list of parts and size cap their own file holds for a project
+// (spc-2612281014127771 step 6, dcn-2610020000000022, dcn-2610020000000023,
+// dcn-2612280908220836). The reading of the file and the assembly are tested
+// where they stand; a run is built here only for what the loop adds.
+
+// personsFile is the person's configuration as a test of step 6 writes it. A
+// zero member is the usual one.
+type personsFile struct {
+	// project is the block's project segment, "my-proj" when "".
+	project string
+	// key is the credential the block names, "work-gemini" when "".
+	key string
+	// unlisted leaves the provider out of the providers files may reach.
+	unlisted bool
+	// bundles is oracle.bundles, none when "".
+	bundles string
+}
+
+func (c *connectedRun) allows(f personsFile) {
+	c.t.Helper()
+	or := func(v, d string) string {
+		if v == "" {
+			return d
+		}
+		return v
+	}
+	more := ""
+	if !f.unlisted {
+		more = `,"bundled_context_providers":["work-gemini"]`
+	}
+	if f.bundles != "" {
+		more += `,"bundles":` + f.bundles
+	}
+	machineConfig(c.t, `{"review":{"reviewers":["top"]},"oracle":{"api":{"work-gemini":{"api":"vertex","base_url":"`+
+		c.in.srv.URL+`/v1/projects/`+or(f.project, "my-proj")+`/locations/global","key":"`+or(f.key, "work-gemini")+
+		`","models":["gemini-2.5-flash"]}}`+more+`},"spending":{"work-gemini":`+connectedSpending+`}}`)
+}
+
+// project is the run's repository as oracle.bundles keys it.
+func (c *connectedRun) project() string {
+	c.t.Helper()
+	id, err := gitutil.RootCommit(c.repo.Root())
+	if err != nil || id == "" {
+		c.t.Fatalf("root commit: %q, %v", id, err)
+	}
+	return id
+}
+
+// listFor is oracle.bundles holding entries for this project's code review.
+func (c *connectedRun) listFor(entries ...string) string {
+	c.t.Helper()
+	list, err := json.Marshal(append([]string{}, entries...))
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return `{"projects":{"` + c.project() + `":{"kinds":{"code_review":` + string(list) + `}}}}`
+}
+
+// material is the input of the one request the stand-in was sent.
+func (c *connectedRun) material() string {
+	c.t.Helper()
+	got := c.in.requests()
+	if len(got) != 1 {
+		c.t.Fatalf("requests = %d, want one", len(got))
+	}
+	var req struct {
+		Contents []struct{ Parts []struct{ Text string } }
+	}
+	if err := json.Unmarshal([]byte(got[0]), &req); err != nil {
+		c.t.Fatal(err)
+	}
+	return req.Contents[0].Parts[0].Text
+}
+
+// wantNothingSent fails unless the step left the place at status with nothing
+// sent and nothing set aside.
+func (c *connectedRun) wantNothingSent(res StepResult, status string, says ...string) {
+	c.t.Helper()
+	p := c.place(RoleRuthless, 0).Connected
+	if n := len(c.in.requests()); n != 0 {
+		c.t.Fatalf("requests = %d: %s", n, res.Next)
+	}
+	if p == nil || p.Status != status || p.SentAt != nil {
+		c.t.Fatalf("connected = %+v, want %s: %s", p, status, res.Next)
+	}
+	wantSays(c.t, "the place's reason", p.Why, says...)
+	if sum, open := charged(c.ledger()); sum != 0 || open != 0 {
+		c.t.Fatalf("charged %d, %d open, with nothing sent", sum, open)
+	}
+}
+
+// The project's cap beats the person's default, and neither raises the limit on
+// a whole request.
+func TestTheProjectsCapBeatsThePersonsDefault(t *testing.T) {
+	for name, tc := range map[string]struct {
+		// standing is the default cap, own the project's.
+		standing, own string
+		// whole is the limit on a whole request, where set.
+		whole int
+		sent  bool
+		says  string
+	}{
+		"the project's smaller": {standing: "500000", own: "1000", says: "cap of 1000"},
+		"the project's none":    {standing: "1000", own: "0", sent: true, says: "no size cap (oracle.bundles.projects."},
+		"over the whole limit":  {standing: "50000000", own: "40000000", whole: 1000, says: "cap of 1000"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newChangedRun(t, nil, map[string]string{"b.txt": manyLines(200, 0)})
+			c.allows(personsFile{bundles: `{"cap_bytes":` + tc.standing + `,"projects":{"` + c.project() +
+				`":{"cap_bytes":` + tc.own + `}}}`})
+			if tc.whole != 0 {
+				setLimit(t, tc.whole)
+			}
+			res := c.step()
+			if !tc.sent {
+				c.wantNothingSent(res, ConnectedHeld, tc.says)
+				wantSays(t, "the record", c.record(), "under abcd's own list, every part")
+				return
+			}
+			if v := c.place(RoleRuthless, 0); v.Verdict != "SHIP" || len(c.in.requests()) != 1 {
+				t.Fatalf("not sent and filed: %+v (%s)", v.Connected, res.Next)
+			}
+			wantSays(t, "the record", c.record(), "under abcd's own list, every part", tc.says)
+		})
+	}
+}
+
+// A part the list leaves out that is no changed file is not sent, and the model
+// is told it was left out.
+func TestAPartTheListLeavesOutIsNamedToTheModel(t *testing.T) {
+	c := newConnectedRun(t, `["top"]`, "code", "")
+	c.allows(personsFile{bundles: c.listFor("diff", "changed_files")})
+	res := c.step()
+	in := c.material()
+	for _, absent := range []string{"CONTEXT: the lane", "Lane brief", "built it", "COMMIT MESSAGES", "lane: built.txt"} {
+		if strings.Contains(in, absent) {
+			t.Errorf("a part off the list was sent (%q):\n%s", absent, in)
+		}
+	}
+	for _, want := range []string{"LEFT OUT BY ABCD", "the lane\n", "the lane's brief\n", "the implementer's report\n",
+		"the commit messages\n", "+built.txt", "FILE built.txt"} {
+		if !strings.Contains(in, want) {
+			t.Errorf("the request lacks %q:\n%s", want, in)
+		}
+	}
+	if v := c.place(RoleRuthless, 0); v.Verdict != "SHIP" {
+		t.Fatalf("not filed: %+v (%s)", v.Connected, res.Next)
+	}
+	wantSays(t, "the record", c.record(),
+		"under the list oracle.bundles.projects."+c.project()+".kinds.code_review (diff, changed_files), and no size cap")
+}
+
+// A changed file the list leaves out sends nothing and holds the review, and
+// the next step after the person's list takes it in sends it.
+func TestAChangedFileTheListLeavesOutHoldsTheReview(t *testing.T) {
+	c := newChangedRun(t, nil, map[string]string{"a/x.txt": "one\n", "b/y.txt": "two\n"})
+	c.allows(personsFile{bundles: c.listFor("diff", "path:a/**")})
+	res := c.step()
+	c.wantNothingSent(res, ConnectedHeld, "leaves out", "b/y.txt")
+	wantSays(t, "the record", c.record(), "is held", ".kinds.code_review")
+	// The list takes the change in, and an ordinary step follows.
+	c.allows(personsFile{bundles: c.listFor("diff", "path:a", "path:b/**")})
+	res = c.step()
+	if v := c.place(RoleRuthless, 0); v.Verdict != "SHIP" || len(c.in.requests()) != 1 {
+		t.Fatalf("not followed: %+v (%s)", v.Connected, res.Next)
+	}
+}
+
+// A changed file goes where the diff is on the list and either every changed
+// file is or a pattern names it; a provider on this computer takes everything.
+func TestWhatAListLetsAProviderTake(t *testing.T) {
+	for name, tc := range map[string]struct {
+		list  []string
+		taken bool
+	}{
+		"both parts":          {[]string{"diff", "changed_files"}, true},
+		"the diff and a path": {[]string{"diff", "path:a/*.go"}, true},
+		"no changed files":    {[]string{"brief", "diff"}, false},
+		"no diff":             {[]string{"brief", "changed_files"}, false},
+		"another path":        {[]string{"diff", "path:b"}, false},
+		"an empty list":       {nil, false},
+	} {
+		w := prepared{bundle: &oracle.Bundle{Entries: tc.list}}
+		if got := w.allowed().Changed("a/x.go"); got != tc.taken {
+			t.Errorf("%s: a changed file taken = %v, want %v", name, got, tc.taken)
+		}
+	}
+	t.Setenv("HOME", t.TempDir())
+	machineConfig(t, `{"oracle":{"api":{"here":{"base_url":"http://127.0.0.1:1/v1","models":["gemini-2.5-flash"]}},`+
+		`"bundles":{"cap_bytes":10}}}`)
+	roots := (&Options{}).roots(t.TempDir())
+	api, err := oracle.LoadAPI(roots)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, _ := api.Provider("here")
+	p := &placeCall{cr: ConnectedRoute{Roots: roots}}
+	w, err := p.preparedFor(api, provider, RoleRuthless)
+	if err != nil || w.bundle != nil || w.allowed() != nil || w.limit() != connectedMaterialLimit || w.applied() != "" {
+		t.Fatalf("a provider on this computer is held to a list: %+v, %v", w, err)
+	}
+}
+
+// A path: entry also sends a file the change leaves alone, under the same
+// screening; one that cannot go is left out and named.
+func TestAPathEntryAddsAFileTheChangeLeavesAlone(t *testing.T) {
+	c := newChangedRun(t, map[string]string{
+		"docs/rules.md":    "the standing rule\n",
+		"docs/.env":        "standing=hidden-value\n",
+		"docs/large.txt":   strings.Repeat("large filler line\n", 20000),
+		"docs/store.bin":   notText,
+		"other/notice.txt": "not on the list\n",
+	}, map[string]string{"b.txt": "plain\n"})
+	c.allows(personsFile{bundles: c.listFor("diff", "changed_files", "path:docs/**")})
+	res := c.step()
+	in := c.material()
+	for _, want := range []string{"UNCHANGED FILE docs/rules.md", "the standing rule", "LEFT OUT BY ABCD",
+		"docs/.env (", "docs/large.txt (", "docs/store.bin ("} {
+		if !strings.Contains(in, want) {
+			t.Errorf("the request lacks %q:\n%s", want, in)
+		}
+	}
+	for _, absent := range []string{"hidden-value", "large filler line", "not on the list", "other/notice.txt"} {
+		if strings.Contains(in, absent) {
+			t.Errorf("the request holds %q", absent)
+		}
+	}
+	if v := c.place(RoleRuthless, 0); v.Verdict != "SHIP" {
+		t.Fatalf("not filed: %+v (%s)", v.Connected, res.Next)
+	}
+}
+
+// A file a path: entry adds is screened as a changed one is.
+func TestAnAddedFileIsScreenedLikeTheRest(t *testing.T) {
+	c := newChangedRun(t, map[string]string{"docs/names.md": "for zorbelfex\n"}, map[string]string{"b.txt": "plain\n"})
+	privateNamesList(t, c, "client zorbelfex\n")
+	c.allows(personsFile{bundles: c.listFor("diff", "changed_files", "path:docs")})
+	res := c.step()
+	c.wantNothingSent(res, ConnectedHost, "private names list entry client")
+	if why := c.place(RoleRuthless, 0).Connected.Why; strings.Contains(why, "zorbelfex") {
+		t.Fatalf("the reason repeats the name: %s", why)
+	}
+}
+
+// A repository's list or cap changes nothing: every part goes.
+func TestARepositorysListAndCapAreNotRead(t *testing.T) {
+	c := newConnectedRun(t, `["top"]`, "code", "")
+	connectedRepoConfig(t, c, `{"oracle":{"bundles":{"cap_bytes":10,"projects":{"`+c.project()+
+		`":{"kinds":{"code_review":[]}}}}}}`)
+	res := c.step()
+	in := c.material()
+	for _, want := range []string{"CONTEXT: the lane ===", "Lane brief", "built it", "COMMIT MESSAGES", "+built.txt"} {
+		if !strings.Contains(in, want) {
+			t.Errorf("the request lacks %q:\n%s", want, in)
+		}
+	}
+	if strings.Contains(in, "LEFT OUT BY ABCD") {
+		t.Errorf("something is said to be left out:\n%s", in)
+	}
+	if v := c.place(RoleRuthless, 0); v.Verdict != "SHIP" {
+		t.Fatalf("not filed: %+v (%s)", v.Connected, res.Next)
+	}
+	wantSays(t, "the record", c.record(), "under abcd's own list, every part, and no size cap")
+}
+
+// A list abcd cannot read, and a project it cannot tell, leave the review
+// waiting with nothing sent.
+func TestAListThatCannotBeReadLeavesTheReviewWaiting(t *testing.T) {
+	for name, tc := range map[string]struct {
+		cause func(c *connectedRun) (bundles string, fix func())
+		says  []string
+	}{
+		"a misspelt part": {func(c *connectedRun) (string, func()) {
+			return c.listFor("diff", "chnaged_files"), func() {}
+		}, []string{"oracle.bundles", "chnaged_files"}},
+		"a shallow checkout": {func(c *connectedRun) (string, func()) {
+			shallow := filepath.Join(c.repo.Root(), ".git", "shallow")
+			writeUnder(c.t, c.repo.Root(), map[string]string{".git/shallow": c.project() + "\n"})
+			return c.listFor("diff", "changed_files"), func() {
+				if err := os.Remove(shallow); err != nil {
+					c.t.Fatal(err)
+				}
+			}
+		}, []string{"which project's entry", "shallow"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newChangedRun(t, nil, map[string]string{"b.txt": "plain\n"})
+			bundles, fix := tc.cause(c)
+			c.allows(personsFile{bundles: bundles})
+			res := c.step()
+			c.wantNothingSent(res, ConnectedWaiting, tc.says...)
+			fix()
+			c.allows(personsFile{bundles: c.listFor("diff", "changed_files")})
+			res = c.step()
+			if v := c.place(RoleRuthless, 0); v.Verdict != "SHIP" || len(c.in.requests()) != 1 {
+				t.Fatalf("not sent once readable: %+v (%s)", v.Connected, res.Next)
+			}
+		})
+	}
+}
+
+// laterChanges are what a person can change while a step waits to send, past
+// the setting itself. home says the change keeps the review with the host.
+var laterChanges = map[string]struct {
+	change func(c *connectedRun)
+	home   bool
+	says   string
+}{
+	"the provider's address": {func(c *connectedRun) { c.allows(personsFile{project: "other-proj"}) },
+		false, "provider block work-gemini changed"},
+	"the key's name": {func(c *connectedRun) { c.allows(personsFile{key: "other-key"}) },
+		false, "provider block work-gemini changed"},
+	"the provider's entry in the list": {func(c *connectedRun) { c.allows(personsFile{unlisted: true}) },
+		false, "not listed"},
+	"the provider block": {func(c *connectedRun) {
+		machineConfig(c.t, `{"review":{"reviewers":["top"]}}`)
+	}, false, "no longer configured"},
+	"the list of parts": {func(c *connectedRun) { c.allows(personsFile{bundles: c.listFor("diff")}) },
+		false, "list or cap for this review changed"},
+	"the cap": {func(c *connectedRun) { c.allows(personsFile{bundles: `{"cap_bytes":900}`}) },
+		false, "list or cap for this review changed"},
+	"a list that no longer reads": {func(c *connectedRun) { c.allows(personsFile{bundles: `{"cap":1}`}) },
+		false, "oracle.bundles"},
+	"a rule that keeps reviews at home": {func(c *connectedRun) {
+		connectedRepoConfig(c.t, c, `{"oracle":{"review":"host"}}`)
+	}, true, "keeps this review with the host"},
+}
+
+// What a request was prepared under is asked again before it leaves: each
+// change since is found, and nothing changed finds nothing.
+func TestAChangeSinceTheRequestWasPreparedIsFound(t *testing.T) {
+	c := newConnectedRun(t, `["top"]`, "code", "")
+	c.allows(personsFile{})
+	res, err := advance(c.repo.Root(), c.id, DefaultStages(), c.o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := stateOnDisk(t, c.repo.Root(), c.id)
+	places := openConnectedPlaces(st)
+	if len(places) != 1 {
+		t.Fatalf("premise: one marked place: %+v (%s)", places, res.Next)
+	}
+	li, vi, ok := places[0].find(&st)
+	if !ok {
+		t.Fatal("no open place")
+	}
+	lane := st.Lanes[li]
+	r := lane.Validation[len(lane.Validation)-1]
+	p := &placeCall{ctx: context.Background(), root: c.repo.Root(), runID: c.id, at: places[0], o: c.o, cr: c.route}
+	api, err := oracle.LoadAPI(c.route.Roots)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, ok := api.Provider("work-gemini")
+	if !ok {
+		t.Fatal("premise: the block is configured")
+	}
+	was, err := p.preparedFor(api, provider, RoleRuthless)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repoFile := filepath.Join(c.repo.Root(), ".abcd", "config.json")
+	for name, tc := range laterChanges {
+		if home, changed := p.since(st, lane, r, vi, was); home != "" || changed != "" {
+			t.Fatalf("before %s: %q, %q with nothing changed", name, home, changed)
+		}
+		tc.change(c)
+		home, changed := p.since(st, lane, r, vi, was)
+		got, other := changed, home
+		if tc.home {
+			got, other = home, changed
+		}
+		if other != "" || !strings.Contains(got, tc.says) {
+			t.Errorf("%s: home %q, changed %q", name, home, changed)
+		}
+		c.allows(personsFile{})
+		if tc.home {
+			if err := os.Remove(repoFile); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// asLeaving has change made between the marking of the sum as released and the
+// request, once.
+func asLeaving(t *testing.T, change func()) {
+	t.Helper()
+	old := connectedAfterLeaving
+	t.Cleanup(func() { connectedAfterLeaving = old })
+	connectedAfterLeaving = func() {
+		connectedAfterLeaving = old
+		change()
+	}
+}
+
+// What has changed or gone as the request is about to leave sends nothing, and
+// the sum set aside is given back.
+func TestWhatChangedAsTheRequestLeavesSendsNothing(t *testing.T) {
+	for name, status := range map[string]string{
+		"the provider's entry in the list":  ConnectedWaiting,
+		"the cap":                           ConnectedWaiting,
+		"a rule that keeps reviews at home": ConnectedHost,
+	} {
+		t.Run(name, func(t *testing.T) {
+			tc := laterChanges[name]
+			c := newConnectedRun(t, `["top"]`, "code", "")
+			c.allows(personsFile{})
+			asLeaving(t, func() { tc.change(c) })
+			res := c.step()
+			c.wantNothingSent(res, status, tc.says)
+		})
+	}
+}
+
+// A held review asked again stays held, as it stood, under the same.
+func TestAnAskedAgainReviewSendsNothingUnderWhatChanged(t *testing.T) {
+	for name, status := range map[string]string{
+		"the provider's address":            ConnectedHeld,
+		"a rule that keeps reviews at home": ConnectedHost,
+	} {
+		t.Run(name, func(t *testing.T) {
+			tc := laterChanges[name]
+			c := newConnectedRun(t, `["top"]`, "code", "")
+			c.allows(personsFile{})
+			noVerdict(c)
+			c.held()
+			before, _ := charged(c.ledger())
+			asLeaving(t, func() { tc.change(c) })
+			res := c.named()
+			p := c.place(RoleRuthless, 0).Connected
+			if n := len(c.in.requests()); n != 1 {
+				t.Fatalf("requests = %d, want the one the held review made: %s", n, res.Next)
+			}
+			if p.Status != status || p.SentAt == nil {
+				t.Fatalf("connected = %+v, want %s: %s", p, status, res.Next)
+			}
+			wantSays(t, "the reason", p.Why, tc.says)
+			if after, open := charged(c.ledger()); after != before || open != 0 {
+				t.Fatalf("charged %d then %d, %d open", before, after, open)
+			}
+		})
+	}
+}

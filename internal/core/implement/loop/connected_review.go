@@ -180,8 +180,10 @@ type connectedReply struct {
 	InPart   []string `json:"in_part,omitempty"`
 	Base     string   `json:"base"`
 	Head     string   `json:"head"`
-	// Charge is what the record says of the call's cost, as it was settled.
-	Charge string `json:"charge,omitempty"`
+	// Charge is what the record says of the call's cost, as it was settled;
+	// Applied the list and cap it was sent under, for a provider elsewhere.
+	Charge  string `json:"charge,omitempty"`
+	Applied string `json:"applied,omitempty"`
 }
 
 // connectedModels reports whether the validator's place is the connected
@@ -439,6 +441,9 @@ type placeCall struct {
 	// theirs is the marked part of the reason being settled that the provider
 	// may have written (words), "" for none.
 	theirs string
+	// applied is the list and cap applied to a provider elsewhere, as the
+	// record names them, "" before they are read and for one here.
+	applied string
 }
 
 // providerWords opens the part of a review's reason that a provider may have
@@ -603,10 +608,21 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 			return give("this abcd sends a build's review to no provider of this kind")
 		}
 	}
+	// A provider elsewhere takes only what the person's list and cap allow. One
+	// whose list cannot be read is screened as though all of it went, and
+	// nothing so screened is sent.
+	var was prepared
+	var wasErr error
+	if configured {
+		was, wasErr = p.preparedFor(api, provider, v.Role)
+		if wasErr == nil {
+			p.applied = p.reason(was.applied())
+		}
+	}
 	// Where a text of the request cannot be had, the change is screened all the
 	// same for what keeps it at home or holds it, and nothing so screened is
 	// sent.
-	given, givenErr := p.given(st, lane, r, v)
+	given, givenErr := p.given(st, lane, r, v, was)
 	screened, screenErr := landreview.Screen(p.ctx, given)
 	var rf *landreview.Refusal
 	refused := errors.As(screenErr, &rf)
@@ -651,6 +667,9 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 			return wait(p.reason(f.sentence()))
 		}
 	}
+	if wasErr != nil {
+		return wait(p.reason(wasErr.Error()))
+	}
 	if err := api.Admit(s.Provider, s.Model); err != nil {
 		return wait(p.reason(err.Error()))
 	}
@@ -689,6 +708,14 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 			why = "asked for by a step that named it"
 		}
 		note = fmt.Sprintf("round %d: the held connected review is sent to %s (%s), %s", p.at.round, s.Provider, s.Model, why)
+	}
+	// What goes to a provider elsewhere is recorded before it goes, so a step
+	// cut short leaves it on record.
+	if p.applied != "" {
+		if note == "" {
+			note = fmt.Sprintf("round %d: the connected review by %s (%s) is about to go out", p.at.round, s.Provider, s.Model)
+		}
+		note += ", " + p.applied
 	}
 	marked, err := p.mark(from, func(c *ConnectedPlace) {
 		// The time is read here, under the lock, which may have been waited
@@ -745,29 +772,25 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		}
 		return back(p.reason(why))
 	}
-	// The setting is read once more, with nothing between it and the request:
-	// one changed or gone since the step read it sends nothing, and the place
-	// goes the way it goes where the setting changed before the step.
-	if latest, serr := p.setting(); serr != nil || !sameConnected(latest, p.o.Connected) {
+	// What the request was prepared under is read once more, with nothing
+	// between it and the request: anything changed or gone since sends nothing,
+	// and the place goes the way it goes where it changed before the step.
+	if home, changed := p.since(st, lane, r, vi, was); home != "" || changed != "" {
 		p.unsent = true
-		why := "your settings changed while this step ran, so nothing was sent"
-		if serr != nil {
-			why = "your connected review setting cannot be read again, so nothing was sent: " + serr.Error()
-		}
-		why = p.reason(why)
 		kept := sum.release()
 		if kept != "" {
 			kept = p.reason(kept)
 		}
-		if named, unclear := connectedNames(latest, r.Validators, vi); serr == nil && unclear == "" && !named {
+		if home != "" {
 			// A sum that stays open is charged whole, and the place keeps
 			// that its request is counted.
 			p.sent = sentBefore || kept != ""
-			return p.settle(out, ConnectedSent, ConnectedHost, joinNext("your settings no longer name this place", kept))
+			return p.settle(out, ConnectedSent, ConnectedHost, joinNext(p.reason(home), kept))
 		}
+		why := p.reason(changed)
 		if from == ConnectedHeld && sentBefore {
 			// A hold that went out or was charged goes back as it stood, for
-			// the next step to follow the setting from.
+			// the next step to follow the change from.
 			p.sent = true
 			out.Provider, out.Model = v.Connected.Provider, v.Connected.Model
 			return p.settle(out, ConnectedSent, ConnectedHeld, joinNext(why, kept))
@@ -804,7 +827,7 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	kept := connectedReply{Answer: p.unkeyed(string(reply.Text)), Reported: p.unkeyed(reply.Record.ModelReported),
 		Unfinished: p.unkeyed(reply.Unfinished), Usage: reply.Record.Usage, Redacted: screened.Redacted(),
 		MaskedIn: screened.MaskedIn(), InPart: screened.InPart(),
-		Base: given.Base, Head: given.Head, Charge: sum.unsettled(reply)}
+		Base: given.Base, Head: given.Head, Charge: sum.unsettled(reply), Applied: p.applied}
 	// The answer is on disk before any lock is asked for, the ledger's among
 	// them: a step stopped from here on keeps it, and a sum it left unsettled is
 	// charged whole.
@@ -1090,6 +1113,9 @@ func (p *placeCall) settle(out *ConnectedResult, from, to, why string) (*Connect
 		}
 		note += "; " + connectedWays(p.runID, p.at.lane, to, p.sent)
 	}
+	if to != ConnectedHost && p.applied != "" {
+		note += "; " + p.applied
+	}
 	note += p.theirs
 	why += p.theirs
 	marked, err := p.mark(from, func(c *ConnectedPlace) {
@@ -1130,10 +1156,11 @@ func sameConnected(a, b *oracle.Connected) bool {
 }
 
 // given is what the assembly and screening are handed for v's review: the
-// lane's commits, the role's instructions, and the lane's own texts. With an
-// error it still tells the commits, so the change can be screened without the
-// texts that could not be had.
-func (p *placeCall) given(st State, lane Lane, r ValidationRound, v ValidatorRun) (landreview.Given, error) {
+// lane's commits, the role's instructions, and the lane's own texts, held to
+// the list and cap of was. A text off the list is not read. With an error it
+// still tells the commits, so the change can be screened without the texts that
+// could not be had.
+func (p *placeCall) given(st State, lane Lane, r ValidationRound, v ValidatorRun, was prepared) (landreview.Given, error) {
 	base := diffBase(lane)
 	if lane.readsRecords(r) {
 		base = lane.recordsBase(r)
@@ -1141,7 +1168,7 @@ func (p *placeCall) given(st State, lane Lane, r ValidationRound, v ValidatorRun
 	// What may be sent is judged at the default branch's commit in every
 	// round, never at a head of the lane's own, where a range may start.
 	g := landreview.Given{Root: lane.Worktree, Base: base, Head: r.HeadSHA, Trusted: diffBase(lane),
-		Limit:        connectedMaterialLimit,
+		Limit: was.limit(), Allowed: was.allowed(),
 		Instructions: func(string, string) string { return "" }}
 	if p.cr.AgentPrompt == nil {
 		return g, errors.New("no agent definition can be read for the request")
@@ -1163,6 +1190,10 @@ func (p *placeCall) given(st State, lane Lane, r ValidationRound, v ValidatorRun
 	// The implementer's notes are material, between the markers; abcd's own
 	// sentence on how to judge them is the instruction.
 	resolved := resolutionsList(lane, r)
+	if resolved != "" && !was.keeps(oracle.PartResolutions) {
+		g.LeftOut = append(g.LeftOut, connectedResolutions)
+		resolved = ""
+	}
 	if resolved != "" {
 		fmt.Fprintf(&scope, "%s\n\n%s They are listed in the material, in the section CONTEXT: %s.\n\n",
 			resolutionsHeading, resolutionsAsk, connectedResolutions)
@@ -1179,13 +1210,28 @@ func (p *placeCall) given(st State, lane Lane, r ValidationRound, v ValidatorRun
 		about = fmt.Sprintf("- the run: `abcd build %s`, fixing %s by its remedy\n- the lane: %s, %q\n", st.Key, iss, lane.ID, lane.StepTitle)
 	}
 	about += fmt.Sprintf("- the branch: `%s`, its own changes `%s..%s`\n", lane.Branch, base, r.HeadSHA)
-	brief, err := localtier.ReadInRoot(root, lane.Brief, maxRecordBytes)
-	if err != nil {
-		return g, fmt.Errorf("the lane's brief %s: %w", lane.Brief, errCause(err))
+	var context []landreview.Part
+	// kept reports whether part is on the list, and names to the model the text
+	// of it that is not.
+	kept := func(part, name string) bool {
+		if was.keeps(part) {
+			return true
+		}
+		g.LeftOut = append(g.LeftOut, name)
+		return false
 	}
-	context := []landreview.Part{{Name: "the lane", Text: about}, {Name: "the lane's brief", Text: string(brief)}}
-	add := func(name, receiptRel string) error {
-		if receiptRel == "" {
+	if kept(oracle.PartLane, "the lane") {
+		context = append(context, landreview.Part{Name: "the lane", Text: about})
+	}
+	if kept(oracle.PartBrief, "the lane's brief") {
+		brief, err := localtier.ReadInRoot(root, lane.Brief, maxRecordBytes)
+		if err != nil {
+			return g, fmt.Errorf("the lane's brief %s: %w", lane.Brief, errCause(err))
+		}
+		context = append(context, landreview.Part{Name: "the lane's brief", Text: string(brief)})
+	}
+	add := func(part, name, receiptRel string) error {
+		if receiptRel == "" || !kept(part, name) {
 			return nil
 		}
 		body, err := reportOf(p.root, root, p.runID, lane.ID, receiptRel)
@@ -1195,12 +1241,12 @@ func (p *placeCall) given(st State, lane Lane, r ValidationRound, v ValidatorRun
 		context = append(context, landreview.Part{Name: name, Text: body})
 		return nil
 	}
-	if err := add("the implementer's report", lane.Receipt); err != nil {
+	if err := add(oracle.PartReport, "the implementer's report", lane.Receipt); err != nil {
 		return g, err
 	}
 	for _, prev := range lane.Validation {
 		if prev.Round < r.Round && prev.Fix != "" {
-			if err := add(fmt.Sprintf("round %d's fix report", prev.Round), prev.Fix); err != nil {
+			if err := add(oracle.PartFixReports, fmt.Sprintf("round %d's fix report", prev.Round), prev.Fix); err != nil {
 				return g, err
 			}
 		}
@@ -1267,7 +1313,7 @@ func (p *placeCall) answered(out *ConnectedResult, v ValidatorRun, reply connect
 	}
 	inPart := landing.InPartLine(reply.InPart)
 	facts := joinNext(fmt.Sprintf("asked %s, reported %s; %s; %d spans masked%s", out.Model, named, tokens, reply.Redacted, masked),
-		strings.TrimSuffix(inPart, "\n"), reply.Charge)
+		strings.TrimSuffix(inPart, "\n"), reply.Charge, reply.Applied)
 	body := fmt.Sprintf("Reviewed head: %s\n\n%s %s\nReviewer: connected provider %s\nModel asked: %s\nModel reported: %s\nTokens: %s\n"+
 		"Range: %s..%s\nRedacted spans: %d\n%s%sThe reviewer saw only what it was sent.\n\n%s\n",
 		reply.Head, ReviewerModelPrefix, shown, out.Provider, out.Model, shown, tokens, reply.Base, reply.Head, reply.Redacted,

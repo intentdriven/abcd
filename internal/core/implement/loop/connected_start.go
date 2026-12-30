@@ -171,8 +171,7 @@ func filesFault(roots layered.Roots, runners *runner.Config, st State, role stri
 func providerFault(api *oracle.APIConfig, p oracle.Provider) *setupFault {
 	origin := layered.Config.MachineOrigin()
 	block := "oracle.api." + p.Name
-	vertex := p.Kind() == oracle.KindVertex
-	elsewhere := vertex || !api.IsLocal(p.Name)
+	vertex, away := p.Kind() == oracle.KindVertex, elsewhere(api, p)
 	switch {
 	case vertex && p.Key == "":
 		return &setupFault{fmt.Sprintf("the Vertex block %s names no key, so nothing it costs is held to a limit", p.Name),
@@ -180,10 +179,10 @@ func providerFault(api *oracle.APIConfig, p oracle.Provider) *setupFault {
 	case p.Kind() == oracle.KindOpenAI && p.Key != "":
 		return &setupFault{fmt.Sprintf("provider %s is of the chat-completions kind and takes a key, and abcd holds no spending limit for it", p.Name),
 			"name a Vertex block, or a provider on this computer that takes no key, in " + oracle.ConnectedKey + ", in " + origin}
-	case elsewhere && p.Key == "":
+	case away && p.Key == "":
 		return &setupFault{fmt.Sprintf("provider %s is not on this computer and takes no key", p.Name),
 			"name a key in " + block + ", or a provider on this computer, in " + origin}
-	case elsewhere && !slices.Contains(api.BundledContextProviders(), p.Name):
+	case away && !slices.Contains(api.BundledContextProviders(), p.Name):
 		return &setupFault{fmt.Sprintf("provider %s is not on this computer and is not listed as one a checkout's text may go to", p.Name),
 			"add " + p.Name + " to oracle.bundled_context_providers, in " + origin}
 	}
