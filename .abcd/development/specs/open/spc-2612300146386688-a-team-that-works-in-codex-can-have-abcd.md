@@ -85,8 +85,8 @@ answer decide what it is worth (dcn-2612300709597724):
    the colon. What the request wrote there, and the words it asks with (`what
    you checked or found there`), are not its own. The section counts when at
    least one line does. Each line of the answer speaks for one line of the
-   section only, the longest path it names, and two paths shown alike are two
-   lines and need two.
+   section only, the path that reaches furthest into the line, and two paths
+   shown alike are two lines and need two.
 2. **The decline line.** `DECLINED <head>`, on a line of its own, makes the
    answer a declined review, whatever else it holds.
 3. **With a section that counts,** the answer is judged by the same check as a

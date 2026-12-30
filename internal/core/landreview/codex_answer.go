@@ -83,10 +83,13 @@ func formLines(request, tok string) []formLine {
 
 // filesSpokenOf is how many of the form's lines the answer's section speaks of:
 // a line of the section names the path as the form does, then a colon, then
-// words of its own. It speaks for one line of the form only, the longest path it
-// names, so words in one file's name are never the remark on another, and two
-// paths shown alike need two. The form's opening words may be dropped, and a
-// list mark and marks of code or emphasis change nothing.
+// words of its own. The form's opening words may be dropped, and a list mark and
+// marks of code or emphasis change nothing. A line speaks for one line of the
+// form only: the path that reaches furthest into it, leaving the shortest remark
+// after the colon; on a tie, a match that has the opening words; then the first
+// not yet taken. A line given back unfilled leaves its own path nothing of a
+// name behind the colon, so words in one file's name are never the remark on
+// another. Two paths shown alike need two lines.
 func filesSpokenOf(answer string, form []formLine) int {
 	var section []string
 	in := false
@@ -103,27 +106,32 @@ func filesSpokenOf(answer string, form []formLine) int {
 	}
 	at := make([]*regexp.Regexp, len(form))
 	for i, f := range form {
-		at[i] = regexp.MustCompile("^\\s*(?:(?:[-*+]|\\d+[.)])\\s+)?[`*_]*(?:" + regexp.QuoteMeta(linePrefix) + "[`*_]*)?" +
+		at[i] = regexp.MustCompile("^\\s*(?:(?:[-*+]|\\d+[.)])\\s+)?[`*_]*(?:(" + regexp.QuoteMeta(linePrefix) + ")[`*_]*)?" +
 			regexp.QuoteMeta(f.name) + "[`*_]*\\s*:(.*)$")
 	}
 	taken := make([]bool, len(form))
 	spoken := 0
 	for _, line := range section {
-		// The lines of the form holding the longest path this line names.
+		// The lines of the form this one may speak for: all of one match.
 		var named []int
 		var remark, given string
+		opened := false
 		for i, f := range form {
-			if !strings.Contains(line, f.name) || len(named) > 0 && len(f.name) < len(form[named[0]].name) {
+			if !strings.Contains(line, f.name) {
 				continue
 			}
 			m := at[i].FindStringSubmatch(line)
 			if m == nil {
 				continue
 			}
-			if len(named) > 0 && len(f.name) > len(form[named[0]].name) {
-				named, given = nil, ""
+			opening, after := m[1] != "", m[2]
+			switch {
+			case len(named) == 0 || len(after) < len(remark) || len(after) == len(remark) && opening && !opened:
+				named, given, remark, opened = nil, "", after, opening
+			case len(after) > len(remark) || opening != opened:
+				continue
 			}
-			named, remark, given = append(named, i), m[1], cmp.Or(given, f.given)
+			named, given = append(named, i), cmp.Or(given, f.given)
 		}
 		free := slices.IndexFunc(named, func(i int) bool { return !taken[i] })
 		if free < 0 {

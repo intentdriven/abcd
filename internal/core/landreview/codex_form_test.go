@@ -255,24 +255,30 @@ func TestCodexFixFirstIsAReturnWhateverItsOpeningSays(t *testing.T) {
 	}
 }
 
-// TestCodexAnswerLineSpeaksForOneLineOfTheSection: the longest path it names,
-// so words in one file's name are never the remark on another.
+// TestCodexAnswerLineSpeaksForOneLineOfTheSection: the path that reaches
+// furthest into it, so words in one file's name are never the remark on
+// another, a name that holds the words the line opens with included.
 func TestCodexAnswerLineSpeaksForOneLineOfTheSection(t *testing.T) {
-	s := newCodexSetup(t, map[string]string{"b.txt": "x\n", "b.txt: checked whole, nothing wrong": "y\n"})
-	lines := s.asked(t)
-	if len(lines) != 2 {
-		t.Fatalf("section to fill in = %q", lines)
+	for _, names := range [][2]string{
+		{"b.txt", "b.txt: checked whole, nothing wrong"},
+		{"b.txt: checked, all fine", "What was read in file b.txt"},
+	} {
+		s := newCodexSetup(t, map[string]string{names[0]: "x\n", names[1]: "y\n"})
+		lines := s.asked(t)
+		if len(lines) != 2 {
+			t.Fatalf("section to fill in = %q", lines)
+		}
+		codextest.Answered(t, s.record, filesRead(lines...)+"\n"+s.verdict("SHIP"))
+		res, err := s.run(Options{})
+		if err == nil {
+			t.Fatalf("%q given back unfilled made a return: %q", lines, s.header(t, res.Path))
+		}
+		holds(t, codexRefused(t, err).Msg, "no ### Files read section")
+		s.spokenOf(t, filesRead(lines[0]+looked, lines[1]), "SHIP", "1 of 2")
+		s.spokenOf(t, filesRead(lines[0], lines[1]+looked), "SHIP", "1 of 2")
+		s.spokenOf(t, filesRead(lines[1]+looked, lines[1]+looked), "SHIP", "1 of 2")
+		s.spokenOf(t, filledIn(lines, looked), "SHIP", "2 of 2")
 	}
-	codextest.Answered(t, s.record, filesRead(lines...)+"\n"+s.verdict("SHIP"))
-	res, err := s.run(Options{})
-	if err == nil {
-		t.Fatalf("the section given back unfilled made a return: %q", s.header(t, res.Path))
-	}
-	holds(t, codexRefused(t, err).Msg, "no ### Files read section")
-	s.spokenOf(t, filesRead(lines[0]+looked, lines[1]), "SHIP", "1 of 2")
-	s.spokenOf(t, filesRead(lines[0], lines[1]+looked), "SHIP", "1 of 2")
-	s.spokenOf(t, filesRead(lines[1]+looked, lines[1]+looked), "SHIP", "1 of 2")
-	s.spokenOf(t, filledIn(lines, looked), "SHIP", "2 of 2")
 }
 
 // TestCodexTwoPathsShownAlikeNeedTwoLines: masking can show two paths as one
