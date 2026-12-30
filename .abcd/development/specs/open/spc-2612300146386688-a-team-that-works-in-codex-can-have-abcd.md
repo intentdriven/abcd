@@ -40,17 +40,19 @@ profile's one slot, with a file beside it naming the holder and its deadline.
 -C <work> -o <file> -m <model> -`, the request on standard input, and an
 environment of `PATH`, `HOME`, `CODEX_HOME`, `CODEX_SQLITE_HOME` and the locale,
 built from nothing. Before it, under the profile's lock and on one reading of
-the settings: the system, a CI mark, the settings, the profile against the
-baseline and the version's closed list, `/etc/codex` and the managed
-preferences, the version of the executable against its probe log, the launch
-folder, and the git configuration the launch folder reads.
+the settings, first all that needs no version: the system, a CI mark, the
+settings, the profile's baseline, sign-in, links and loadable names,
+`/etc/codex` and the managed preferences, the launch folder, and the git
+configuration the launch folder reads. Then the version of the executable is
+asked, the one start before the closed list, and held against its probe log,
+and the profile against that log's closed list.
 
 **The probe log** (dcn-2612300146215090). `codexprobes/<version>.json` under
 `internal/core/runner`, compiled in: the version, the fingerprint of the
 `config.toml` it was run on, each item of the intent's Step 0 as `passed`,
-`refused` or `not_shown`, the closed list of profile entries and the addresses
-contacted. A launch needs every item `passed` and the fingerprint of today's
-baseline. `scripts/probe-codex.sh` writes it: it renders the profile where it
+`refused` or `not_shown`, the closed list of profile entries, the hosts
+contacted and what no run could probe. A launch needs every item `passed`, the
+fingerprint of today's baseline and a list of hosts that are all allowed. `scripts/probe-codex.sh` writes it: it renders the profile where it
 has none, names the sign-in command where nobody has signed in, and otherwise
 makes three launches. An item passes only on what a run shows: the events of
 the commands Codex ran, the files on disk, the listener's count and the
