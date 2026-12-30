@@ -52,6 +52,24 @@ func TestGuardCodexProfileLines(t *testing.T) {
 		// grep's -T takes no value, so the word after it is the pattern and the
 		// path is judged.
 		{"grep -T token ~/.abcd.noindex/codex/profiles/reviewer/auth.json", refused},
+		// A word the line does not fix passes as nothing harmless (unknown.go):
+		// it can be the folder it stands for, or print nothing.
+		{"cp x ~/.abcd.noindex/codex/$P/reviewer/config.toml", refused},
+		{"cp x ~/.abcd.noindex/$D/profiles/reviewer/config.toml", refused},
+		{"cp x ~/.abcd.noindex/co`true`dex/profiles/reviewer/config.toml", refused},
+		{"cp x ~/.abcd.noindex/$(true)/codex/profiles/reviewer/config.toml", refused},
+		{"cp x ~/.abcd.$(true)noindex/codex/profiles/reviewer/config.toml", refused},
+		{"cd ~/.abcd.noindex && cp x $D/profiles/reviewer/config.toml", refused},
+		{"cd $EMPTY ~/.abcd.noindex && cp x codex/profiles/reviewer/config.toml", refused},
+		{"$CD ~/.abcd.noindex && cp x codex/profiles/reviewer/config.toml", refused},
+		{"cd ~/.abcd.noindex && $CD docs; cp x codex/profiles/reviewer/config.toml", refused},
+		{"command cd ~/.abcd.noindex && cp x codex/profiles/reviewer/config.toml", refused},
+		{"grep \"$F\"/.abcd.noindex/codex/profiles/reviewer/auth.json notes.txt", refused},
+		// A word wholly unknown right under abcd's home folder is a bare star.
+		{"cat ~/.abcd.noindex/$f", runs},
+		{"ls ~/.abcd.noindex/worktrees/$sha/$name", runs},
+		{"cat ~/.abcd.noindex/codex/launches/$id/answer", runs},
+		{"cd ~/.abcd.noindex && $EDITOR config.json", runs},
 
 		{"git commit -m 'docs: the profile is in ~/.abcd.noindex/codex/profiles/<name>'", runs},
 		{"git commit -m 'docs: moved a -> ~/.abcd.noindex/codex/profiles/reviewer'", runs},

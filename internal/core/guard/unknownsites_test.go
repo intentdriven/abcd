@@ -82,6 +82,12 @@ var wordReaders = map[string]string{
 	"printerAssigns":        "flagCouldBe and clusterCouldCarry for -v: a word no line fixes that can carry v keeps the name after it assigned",
 	"declaresOnly":          "isUnknown and nameCouldBeAny on the words commandSites places as the program: a word no line fixes is read as a command that assigns its operands",
 	"assignmentStart":       "exempt: steps the opening keywords and time's -p and -- by their fixed text, which a word no line fixes never is, and repeat's count whatever it is; a step only adds the assignments read after it, so a word it misreads makes the reading stricter, never laxer",
+	// codexprofile.go: a reach into a codex profile.
+	"changesTo":           "commandNamed on the sites commandSites places, so a program name the line does not fix can be cd or pushd, and vanishable on each operand: one that may print nothing is read with the one after it",
+	"openedWords":         "isUnknown on each word it would leave out as a search's pattern: one the line does not fix is judged with the rest",
+	"patternWords":        "exempt: reads a search's option words as the line spells them, only to mark the patterns openedWords may leave out; an option whose name holds a substitution is on no list, so every word is judged",
+	"programOf":           "exempt: serves openedWords alone, which leaves a word out only where the name returned is a listed search's or git's, so a name the line does not fix has every word judged",
+	"reachesCodexProfile": "knownText on each path it reads, the reading where a substitution prints nothing, and namesCodexProfile reads a component the line does not fix as any name it can spell",
 	// unknown.go: the rule and the walks that apply it.
 	"unknownFlagCouldBe":   "the rule itself",
 	"flagCouldBe":          "the rule itself",
