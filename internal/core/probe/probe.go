@@ -29,6 +29,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -297,10 +298,25 @@ func environment(folder, shell string) []string {
 	}
 }
 
+// ownLimit is why no line is started where abcd itself runs under a fixed
+// file-size limit below FileBytes, "" otherwise: the shell that sets a line's
+// limit cannot raise it, and would end in the line's place.
+func ownLimit() string {
+	var held syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &held); err != nil || held.Max >= FileBytes {
+		return ""
+	}
+	return fmt.Sprintf("abcd itself runs under a fixed file-size limit of %d bytes and cannot raise it to the %d a line runs under",
+		held.Max, FileBytes)
+}
+
 // runOne runs one line's command in a group abcd's supervisor leads, which is
 // ended at limit, once the command has exited and closed its outputs, when ctx
 // ends, and by the supervisor itself once abcd is gone.
 func runOne(ctx context.Context, argv []string, dir string, env []string, limit time.Duration) Ran {
+	if why := ownLimit(); why != "" {
+		return Ran{Exit: -1, NotRun: true, Why: why}
+	}
 	run := ctx
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
@@ -334,6 +350,8 @@ func runOne(ctx context.Context, argv []string, dir string, env []string, limit 
 		ran.Exit = 0
 	case errors.As(err, &exit):
 		ran.Exit = exit.ExitCode()
+	case cmd.Process == nil:
+		ran.NotRun, ran.Why = true, "it could not be started: "+err.Error()
 	default:
 		ran.Stderr += err.Error()
 	}

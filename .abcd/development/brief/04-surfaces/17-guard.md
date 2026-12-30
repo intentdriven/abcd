@@ -204,8 +204,10 @@ A line's processes run in a group that abcd's supervisor leads. What stays in it
 ends with the line, and with abcd: a signal that stops abcd ends the group, and
 the supervisor ends it where abcd is killed. A process a line moves to a group
 of its own, with a shell's job control, is beyond that. The command does not
-forbid it; such a process outlives the run and stays confined. A line no
-supervisor can be started for is not run.
+forbid it; such a process outlives the run and stays confined. A line is not
+run, and says why, where no supervisor can be started for it, where its command
+cannot be started, or where abcd itself runs under a fixed file-size limit below
+the line's.
 
 The rules are the wall's (`core/writewall`), a second shape beside the one the
 load gate uses: that one refuses a fixed list and lets the rest through, which

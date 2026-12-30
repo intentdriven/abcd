@@ -90,6 +90,39 @@ func TestRunOneWithNoSupervisorDoesNotRunTheLine(t *testing.T) {
 	}
 }
 
+// A line whose command cannot be started is not reported as if it had run.
+func TestRunOneWithACommandThatCannotStartSaysNotRun(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "none")
+	got := runOne(context.Background(), []string{missing}, t.TempDir(), nil, 10*time.Second)
+	if !got.NotRun || got.Exit != -1 || got.Stderr != "" || !strings.HasPrefix(got.Why, "it could not be started: ") {
+		t.Errorf("got %+v, want a line not run, with the reason in Why", got)
+	}
+}
+
+// TestSayRunUnderALowerFileLimit is no test: it is the program the one below
+// starts. It lowers its own fixed file-size limit, which only it then keeps.
+func TestSayRunUnderALowerFileLimit(t *testing.T) {
+	if os.Getenv("ABCD_TEST_LOWER_LIMIT") == "" {
+		t.Skip("run as the program of the lower file limit's test")
+	}
+	lower := syscall.Rlimit{Cur: FileBytes - 1024, Max: FileBytes - 1024}
+	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &lower); err != nil {
+		t.Fatal(err)
+	}
+	got := runOne(context.Background(), limited([]string{"/bin/echo", "a"}), t.TempDir(), nil, 10*time.Second)
+	fmt.Printf("not run %v, exit %d, why %q\n", got.NotRun, got.Exit, got.Why)
+}
+
+// Where abcd's own limit is below the one a line runs under, the shell that
+// sets it would end in the line's place, so the line is reported as not run.
+func TestRunOneUnderALowerFileLimitOfAbcdsOwnSaysNotRun(t *testing.T) {
+	got := runOne(context.Background(), []string{os.Args[0], "-test.run=^TestSayRunUnderALowerFileLimit$"},
+		t.TempDir(), []string{"ABCD_TEST_LOWER_LIMIT=1"}, 10*time.Second)
+	if want := `not run true, exit -1, why "abcd itself runs under`; !strings.Contains(got.Stdout, want) {
+		t.Errorf("got %+v, want %q", got, want)
+	}
+}
+
 // TestSayFileLimit is no test: it is the program the one below starts.
 func TestSayFileLimit(t *testing.T) {
 	if os.Getenv("ABCD_TEST_SAY_LIMIT") == "" {
