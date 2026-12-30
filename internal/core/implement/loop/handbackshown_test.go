@@ -161,6 +161,14 @@ func TestAPersonsDiscardWhoseBranchDeleteFailsNamesWhatWentWithTheWorktree(t *te
 func TestABranchDeleteRefusedAfterAnUnlistedRemovalStillSaysTheWorktreeWent(t *testing.T) {
 	repo, runID, l, _ := awaitingLane(t)
 	laneCommit(t, repo, l, "one.txt")
+	// A lane's worktree holds an ignored local tier from the start; without it
+	// the dry run has nothing to list.
+	if err := os.RemoveAll(filepath.Join(l.Worktree, ".abcd", ".work.local")); err != nil {
+		t.Fatal(err)
+	}
+	if row := showRemoval(context.Background(), repo.Root(), l.Worktree); row.Path == "" || row.Unread != "" || len(row.Taken) != 0 {
+		t.Fatalf("premise: the dry run draws the worktree and lists nothing: %+v", row)
+	}
 	lockBranchAtRemoval(t, repo, l.Branch)
 	_, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID))
 	r := mustRefusal(t, err)
