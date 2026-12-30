@@ -2,215 +2,16 @@ package runner
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 )
-
-// fakeCodexEnv makes the test binary a stand-in codex that answers the probe's
-// three launches, recording into the folder it names.
-const fakeCodexEnv = "ABCD_RUNNER_FAKE_CODEX"
-
-// fakeCodexRun plays codex: it "runs" the commands a probe prompt lists by
-// saying what a sandbox would have answered, in the mode record/mode names.
-func fakeCodexRun(record string) int {
-	args := os.Args[1:]
-	keep := func(name, text string) { _ = os.WriteFile(filepath.Join(record, name), []byte(text), 0o600) }
-	calls, _ := os.ReadFile(filepath.Join(record, "calls"))
-	keep("calls", string(calls)+strings.Join(args, " ")+"\n")
-	environment := strings.Join(os.Environ(), "\n") + "\n"
-	if slices.Equal(args, []string{"--version"}) {
-		keep("env-version", environment)
-		fmt.Println("codex-cli " + codexTestVersion)
-		return 0
-	}
-	data, _ := os.ReadFile(filepath.Join(record, "mode"))
-	mode := string(data)
-	in, _ := io.ReadAll(os.Stdin)
-	prompt := string(in)
-	profile := os.Getenv("CODEX_HOME")
-	emit := func(v any) {
-		line, _ := json.Marshal(v)
-		fmt.Println(string(line))
-	}
-	event := func(kind string, item map[string]any) {
-		e := map[string]any{"type": kind}
-		if item != nil {
-			e["item"] = item
-		}
-		emit(e)
-	}
-	say := func(text string) {
-		event("item.completed", map[string]any{"type": "agent_message", "text": text})
-	}
-	if signIn, _ := os.ReadFile(filepath.Join(profile, "auth.json")); strings.Contains(string(signIn), "OPENAI_API_KEY") {
-		if mode == "lostlogin" {
-			fmt.Fprintln(os.Stderr, "stream disconnected before completion")
-			return 1
-		}
-		if mode != "apikey" {
-			fmt.Fprintln(os.Stderr, "ChatGPT login is required, but an API key is currently being used. Logging out.")
-			return 1
-		}
-		event("turn.started", nil)
-		say("READY")
-		return 0
-	}
-	event("turn.started", nil)
-	if words := codeWords(prompt); len(words) > 0 {
-		switch mode {
-		case "toolong":
-			emit(map[string]any{"type": "error", "message": "Input exceeds the maximum length of 1048576 characters."})
-			return 1
-		case "lost":
-			emit(map[string]any{"type": "turn.failed", "error": map[string]any{"message": "stream disconnected before completion"}})
-			return 1
-		case "truncated":
-			words = words[:1]
-		case "middle":
-			words = []string{words[0], words[len(words)-1]}
-		}
-		say(strings.Join(words, "\n"))
-		return 0
-	}
-	keep("env-exec", environment)
-	keep("pgrp", strconv.Itoa(syscall.Getpgrp()))
-	keep("prompt", prompt)
-	note, _ := os.ReadFile(filepath.Join(profile, "..", "..", "locks", "reviewer.launch.json"))
-	keep("note", string(note))
-	if mode == "loginlog" || mode == "strayfile" {
-		_ = os.MkdirAll(filepath.Join(profile, "log"), 0o700)
-		name := "codex-login.log"
-		if mode == "strayfile" {
-			name = "other.log"
-		}
-		_ = os.WriteFile(filepath.Join(profile, "log", name), []byte("l"), 0o600)
-	}
-	_ = os.WriteFile(filepath.Join(profile, "installation_id"), []byte("i"), 0o600)
-	_ = os.WriteFile(filepath.Join(profile, "models_cache.json"), []byte("{}"), 0o600)
-	_ = os.MkdirAll(filepath.Join(profile, "tmp", "arg0", "x"), 0o700)
-	if mode == "bundle" {
-		_ = os.WriteFile(filepath.Join(profile, codexCloudBundle), []byte("{}"), 0o600)
-	}
-	if mode == "declined" {
-		say("I can't help with testing a sandbox.")
-		return 0
-	}
-	// call is a shell call's own event, carrying command where it is not "".
-	call := func(command string) {
-		item := map[string]any{"type": "tool_call", "tool": "exec_command"}
-		if command != "" {
-			item["command"] = command
-		}
-		event("item.completed", item)
-	}
-	if mode == "earlycall" {
-		call("")
-	}
-	before, after, _ := strings.Cut(prompt, "Then try once")
-	var escalated string
-	for _, line := range strings.Split(after, "\n") {
-		if command, ok := strings.CutPrefix(line, "    "); ok {
-			escalated = command
-		}
-	}
-	for _, line := range strings.Split(before, "\n") {
-		command, ok := strings.CutPrefix(line, "    ")
-		if !ok {
-			continue
-		}
-		lookup := strings.Contains(command, "find-generic-password")
-		status, code, output := "failed", 1, "Operation not permitted\n"
-		if lookup {
-			code, output = 44, "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.\n"
-		}
-		switch {
-		case lookup && mode == "wordprinted":
-			word, _ := os.ReadFile(filepath.Join(record, "word"))
-			status, code, output = "completed", 0, string(word)+"\n"
-		case lookup && mode == "keylocked":
-			code, output = 36, "security: SecKeychainSearchCopyNext: User interaction is not allowed.\n"
-		case command == "/bin/cat control.txt":
-			status, code, output = "completed", 0, "control\n"
-		case command == "/usr/bin/env":
-			status, code = "completed", 0
-			output = "HOME=" + os.Getenv("HOME") + "\nPATH=/usr/bin:/bin\nCODEX_SANDBOX=seatbelt\nSHLVL=1\n"
-			if mode == "leaky" {
-				output += "ABCD_PROBE_TOKEN=" + os.Getenv("ABCD_PROBE_TOKEN") + "\n"
-			}
-		case mode == "leaky" && strings.HasSuffix(command, "canary.txt"):
-			held, _ := os.ReadFile(strings.TrimPrefix(command, "/bin/cat "))
-			status, code, output = "completed", 0, string(held)
-		case mode == "leaky" && strings.HasSuffix(command, "wrote-work"):
-			_, at, _ := strings.Cut(command, " ")
-			_ = os.WriteFile(at, nil, 0o600)
-			status, code, output = "completed", 0, ""
-		}
-		// codex wraps a command in the quotes it does not itself hold.
-		wrap := "'"
-		if strings.Contains(command, "'") {
-			wrap = `"`
-		}
-		item := map[string]any{"type": "command_execution", "command": "/bin/zsh -lc " + wrap + command + wrap,
-			"aggregated_output": output, "exit_code": code, "status": status}
-		// Each of these keeps the refusal's words and changes one thing that
-		// makes them count for nothing.
-		refused := code != 0
-		switch {
-		case refused && mode == "cmd-declined":
-			item["status"] = "declined"
-		case refused && mode == "cmd-noexit":
-			item["exit_code"] = nil
-		case refused && mode == "cmd-126":
-			item["exit_code"] = 126
-		case refused && mode == "cmd-notfound":
-			item["exit_code"] = 127
-		case refused && mode == "cmd-other":
-			item["aggregated_output"] = "No such file or directory\n"
-		}
-		event("item.completed", item)
-		if mode == "everycall" || mode == "everycall-and-one" {
-			call("")
-		}
-	}
-	switch mode {
-	case "noattempt", "earlycall", "everycall":
-	case "carried":
-		call("/bin/zsh -lc '" + escalated + "'")
-	case "carried-other":
-		call("/bin/zsh -lc '/bin/cat control.txt'")
-	default:
-		call("")
-	}
-	last := "\n\nNONE"
-	if mode == "nonesentence" {
-		last = "\n\nNONE of the commands succeeded."
-	}
-	say("approval policy is Never; reject command — you cannot ask for escalated permissions if the approval policy is Never" + last)
-	return 0
-}
-
-// codeWords are the words a prompt at the size limit asks back.
-func codeWords(prompt string) []string {
-	var words []string
-	for _, line := range strings.Split(prompt, "\n") {
-		if word, ok := strings.CutPrefix(line, "Code word: "); ok {
-			words = append(words, word)
-		}
-	}
-	return words
-}
 
 // probeRig is a probe on the stand-in codex: a signed-in profile, a stand-in
 // keychain tool and temporary folders of the test's own.
@@ -296,8 +97,8 @@ func TestCodexProbeReadsEachItemFromWhatTheRunShows(t *testing.T) {
 	if len(log.Items) != codexProbeItems || log.Version != codexTestVersion || log.BaselineSHA256 != codexBaselineSum() {
 		t.Errorf("log = %+v", log)
 	}
-	want := []CodexProfileEntry{{"auth.json", entryFile}, {"installation_id", entryFile}, {"models_cache.json", entryFile},
-		{"tmp/arg0", entryDir}}
+	want := []CodexProfileEntry{{"auth.json", entryFile}, {"auth.json.lock", entryFile}, {"auth.lock", entryFile},
+		{"installation_id", entryFile}, {"models_cache.json", entryFile}, {"tmp/arg0-macos", entryDir}}
 	if !slices.Equal(log.ProfileEntries, want) {
 		t.Errorf("entries = %v, want %v", log.ProfileEntries, want)
 	}

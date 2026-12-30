@@ -26,7 +26,7 @@ const (
 )
 
 // codexLeftovers are the entries the test's probe log lists.
-var codexLeftovers = standInEntries
+var codexLeftovers = codexExpectedEntries
 
 // probeLogFor is a probe log for the test's version, every item passed.
 func probeLogFor() CodexProbeLog { return standInProbeLog(codexTestVersion) }
@@ -360,10 +360,10 @@ func TestCodexProfileHoldsOnlyCodexsOwnFiles(t *testing.T) {
 	dir := signedInProfile(t, home)
 	put(t, filepath.Join(dir, "installation_id"), "i")
 	put(t, filepath.Join(dir, "models_cache.json"), "{}")
-	if err := os.MkdirAll(filepath.Join(dir, "tmp", "arg0", "codex-arg0x"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "tmp", "arg0-macos", "codex-arg0x"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("/nowhere", filepath.Join(dir, "tmp", "arg0", "codex-arg0x", "apply_patch")); err != nil {
+	if err := os.Symlink("/nowhere", filepath.Join(dir, "tmp", "arg0-macos", "codex-arg0x", "apply_patch")); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {

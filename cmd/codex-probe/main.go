@@ -33,10 +33,14 @@ func probeContext() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGHUP, syscall.SIGTERM)
 }
 
-// askModel asks at the terminal which model the probe's launches name. The wait
-// for the answer ends with ctx.
-func askModel(ctx context.Context, in io.Reader, out io.Writer) func() (string, error) {
-	return func() (string, error) {
+// askModel asks at the terminal which model the probe's launches name, naming
+// first the models codex knows where it has listed any. The wait for the answer
+// ends with ctx.
+func askModel(ctx context.Context, in io.Reader, out io.Writer) func([]string) (string, error) {
+	return func(known []string) (string, error) {
+		if len(known) > 0 {
+			_, _ = fmt.Fprintf(out, "Codex lists these models for you: %s\n", strings.Join(known, ", "))
+		}
 		_, _ = fmt.Fprint(out, "Which model shall the probe ask for? Type it as openai/<model>: ")
 		answer := make(chan string, 1)
 		// A read of a terminal cannot be ended, so it is left to end with the
@@ -97,6 +101,15 @@ func run(ctx context.Context, args []string, getenv func(string) string, in io.R
 	}
 	log, err := runner.ProbeCodex(ctx, runner.CodexProbe{Home: home, Repo: root, Profile: profile, Model: model,
 		Ask: askModel(ctx, in, out), Say: func(s string) { _, _ = fmt.Fprintln(out, s) }})
+	// The raw events are kept whether the probe ended or broke off, so that one
+	// run is enough to see why.
+	kept, keptErr := runner.WriteCodexProbeEvents(root, log)
+	switch {
+	case keptErr != nil:
+		_, _ = fmt.Fprintln(errOut, "codex-probe:", keptErr)
+	case kept != "":
+		_, _ = fmt.Fprintf(out, "raw events: %s (yours alone to read; never commit it)\n", kept)
+	}
 	if err != nil {
 		return refuse(err)
 	}
