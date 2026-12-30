@@ -613,6 +613,12 @@ The **hard-fail** gates refuse the release:
   render after the cut's writes does not, and reports the row `not_measured`,
   so a verdict that changed mid-cut never refuses after the release record is
   written.
+  The release workflow judges its own commit separately: its `macos-gate` job
+  needs each shard of the suite to have passed there, and accepts a passed
+  nightly or dispatched run of exactly that commit on the default branch only for
+  a shard that could not run, never over a failure that shard has not passed
+  since
+  ([dcn-2612282203107814](../../../work/decisions/dcn-2612282203107814-a-release-accepts-a-macos-suite-that.md)).
 - **The installability smoke** at its light tier, and at its deep tier on the
   cut and on a preview that asks for it (below).
 - **The payload parity diff**, which refuses only when its baseline cannot be

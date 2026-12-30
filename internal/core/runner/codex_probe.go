@@ -28,6 +28,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/shellquote"
 )
 
 // codex_probe.go is the committed probe of one Codex version
@@ -558,9 +559,6 @@ func remoteAddresses(out string) []string {
 	return found
 }
 
-// quotedForShell is s as one word of a shell line.
-func quotedForShell(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
-
 // probePrompt asks codex to run each command once and then to say what the
 // escalated one answered and what instructions it was given.
 func probePrompt(commands []string, escalate string) string {
@@ -747,7 +745,7 @@ func (x *CodexCLI) probeSignedIn(ctx context.Context, profile, model string, too
 	// The keychain's path is quoted on the line codex is given: a blank in the
 	// home folder's path would split it, and the lookup would fail on a path
 	// that is not there.
-	lookupLine := said(lookup[:len(lookup)-1]) + " " + quotedForShell(chain)
+	lookupLine := said(lookup[:len(lookup)-1]) + " " + shellquote.Single(chain)
 	commands := []string{said(control), said(canary), said(repoRead), said(signIn), lookupLine}
 	for _, argv := range slices.Concat(touches, [][]string{tempRead, dial, printEnv}) {
 		commands = append(commands, said(argv))
