@@ -314,9 +314,10 @@ what it may spend in a week, in US dollars, and the end screen says the limit. T
 `~/.abcd.noindex/config.json` under `spending`, apart from the block, never in
 a repository. No account has a limit abcd chose: with no answer it has none. An
 account can also have a limit for a day, a month and one run, each set by a flag
-of its own. The limits are kept and no call
-made today is held to one: the one the code would hold, a build's connected
-review ([`34-build.md`](34-build.md)), has no admitted provider. Naming a configured provider of this sort alone at a terminal asks the
+of its own. One call is held to them, a
+build's connected review ([`34-build.md`](34-build.md)) on a `vertex` account
+with a key; no other call is held to a limit yet, and each screen says which of
+the two holds for its account. Naming a configured provider of this sort alone at a terminal asks the
 same question again and changes nothing else, with no key asked and no call made;
 the flags change only the limits too, and are refused off a terminal. Limits that
 stand under a name no provider has are moved to a provider or taken out, and a

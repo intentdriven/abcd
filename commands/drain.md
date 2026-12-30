@@ -1255,6 +1255,12 @@ or asks a judgement: the move stops at the `review` stage with the reason and
 the remedy, nothing reserved and nothing asked. A reservation an earlier move
 took for a judgement still awaited is released with it.
 
+A connected review can take many minutes, and one call lasts up to thirty. Where
+one is in use (`/abcd:implement` says when), run each lane's `implement step` in
+the background, or with a time limit above thirty minutes, so that your host's
+command time limit does not end it: a step ended while its request is out may
+still be billed, and its review is held.
+
 A lane whose connected review waits or is held (`/abcd:implement`) is not in
 work: it keeps its reservation, the drain goes on to other issues beside it, and
 no refused step is counted against it, by number or by time, so it is not handed

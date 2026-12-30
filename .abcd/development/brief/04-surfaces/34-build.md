@@ -1031,9 +1031,13 @@ by the plain step of a host-driven run, and by the unattended drive and a drain
 for a lane that waits on the review. The drive sends none of it: a lane a session
 opened, whose review waits, is held or first falls due under the drive, it passes
 over to a session ([`35-drain.md`](35-drain.md)), and the lanes it opened it
-reviews as with no setting. No provider is admitted for it, a Vertex block's
-included: the step says the setting is not yet in use, marks no place, and every
-review runs as it does with no setting.
+reviews as with no setting. abcd sends it to a `vertex` block alone, one that
+names a key, has a weekly spending figure and is listed in
+`oracle.bundled_context_providers`. For a block of another kind the step says the
+setting is not yet in use, marks no place, and every review runs as it does with
+no setting. One call lasts up to thirty minutes and any plain step may be the one
+that makes it, so a session runs its steps where its host's command time limit
+does not end them.
 
 **What refuses a run at its start.** Where the setting is in use, a run that
 would send under it is refused before anything of it is written, saying why and
@@ -1111,7 +1115,7 @@ answer's own counts where it arrived whole and names the model asked; at
 nothing where the call was refused before any request, its name lookup or
 connection failed, or a whole 4xx or 5xx reply reported no usage; and otherwise
 whole. A step cut short leaves the ledger to settle it. The run record says what
-was charged. No provider is admitted, so no call made today sets anything aside.
+was charged.
 
 The place stands at one of five statuses, and the step's result names it:
 

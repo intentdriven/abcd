@@ -1058,13 +1058,18 @@ or configures RepoPrompt.
 `oracle.connected_review`, in the person's `~/.abcd.noindex/config.json` alone,
 gives one reviewer's place to a connected model, which `implement step` sends
 the review to itself; `/abcd:implement` says what it holds, what waits or is
-held and when the place goes back to the host. Where it is in use, a start the
-setting could not be kept under is refused before anything is written, saying
-why and what to change; tell the user, who changes their own settings. It is not
-yet in use: this abcd admits no provider for it, a Vertex block's included, so a `step` that reads the
-setting says so on stderr and hands you the review as usual; tell the user.
-Start no agent for a place a result's `connected` names as waiting, sent or
-held: only abcd's own call fills it.
+held and when the place goes back to the host. It is in use for a `vertex` block;
+where it names a block of another kind, a `step` says on stderr that the setting
+is not yet in use and hands you the review as usual; tell the user. Where it is
+in use, a start the setting could not be kept under is refused before anything is
+written, saying why and what to change; tell the user, who changes their own
+settings. A connected review can take many minutes: any `implement step` of such
+a run may be the one that sends it, and one call lasts up to thirty minutes, so
+run each in the background, or with a time limit above thirty minutes, so that
+your host's command time limit does not end it. A step ended while its request is
+out may still be billed, and its review is then held. Start no agent for a place
+a result's `connected` names as waiting, sent or held: only abcd's own call fills
+it.
 
 A runner that answers with a rate-limit response is the one failure not handed
 to you: every lane spends the same budget, so the run's window ends early. The

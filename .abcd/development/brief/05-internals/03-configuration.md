@@ -476,8 +476,8 @@ rather than skipped:
   takes out by hand is named. `abcd ahoy connect` writes the figures, and sets a
   new provider up over an entry of its name only once the person has seen it and
   agreed. They are kept. The one call the code holds to them is a build's
-  connected review ([`34-build.md`](../04-surfaces/34-build.md)), and no provider
-  is admitted for one yet, so no call made today is held to one.
+  connected review ([`34-build.md`](../04-surfaces/34-build.md)), which goes to a
+  `vertex` block with a key; no other call is held to one yet.
 
 - **A provider block sits on the machine alone.** It names the address a key is
   sent to, so a repository's `.abcd/config.json` declaring `oracle.api` is
@@ -825,7 +825,11 @@ rather than skipped:
   Like every machine-layer key, the list is read only from a home outside
   every git working tree but the account's own (`layered.MachineRoots`,
   iss-2609300012273350); under any other the machine layer reads as absent
-  and the list admits nothing.
+  and the list admits nothing. One request passes the rule: a build's connected
+  review, which this list must name the provider of, and which carries the
+  change's files to a `vertex` block with a key
+  ([adr-2612261157312670](../../decisions/adrs/2612261157312670-a-connected-review-may-send-a-change-s.md),
+  [the connected review's key](#the-connected-reviews-key)).
 - **The model a provider reports is held to the denylist too.** An aggregator
   that answers with a model an `oracle.denylist` entry matches has substituted
   a model the configuration refuses; the answer is discarded and the refusal
@@ -911,10 +915,13 @@ cannot be read, another key among them, refuses the step, naming the file and
 the key. A run's start and the plain step of a host-driven run read it, as do
 the unattended drive and a drain for a lane that waits on the review.
 
-No provider is admitted for a connected review, a Vertex block's included: the
-step says the setting is not yet in use and the host's reviewer takes the place.
-What the place's statuses mean and how each moves on is the build surface's
-([`34-build.md`](../04-surfaces/34-build.md)).
+abcd sends a connected review to a `vertex` block alone. Beside this key the
+person's file then holds what lets it go: the block under `oracle.api`, naming a
+`key`; the block's name in `oracle.bundled_context_providers`; and a
+`weekly_limit_usd` for it under `spending`. Where the block is of another kind,
+the step says the setting is not yet in use and the host's reviewer takes the
+place. What the place's statuses mean and how each moves on is the build
+surface's ([`34-build.md`](../04-surfaces/34-build.md)).
 
 A repository can keep its reviews with the host: its own `.abcd/config.json`
 setting `oracle.review`, or the role's `roles.<role>.runner`, to `host`, read in

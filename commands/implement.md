@@ -554,10 +554,19 @@ left out). A run's start and a plain `step` read it, as do the unattended drive
 and a drain for a lane that waits on the review, and no flag or environment
 variable sets it. A repository's value is skipped with a notice on stderr. A
 value in your own file that cannot be read (another key, role or place, a wait
-out of range) refuses the step, naming the file and the key. It is not yet in
-use: this abcd admits no provider for it, a Vertex block's included, so `step`
-says so on stderr, the host's reviewer takes the place and reviews run as they
-do with no setting.
+out of range) refuses the step, naming the file and the key. abcd sends a
+build's review to a `vertex` block that names a key, has a weekly spending figure
+and is on your `oracle.bundled_context_providers` list. For a block of any other
+kind the setting is not yet in use: `step` says so on stderr, the host's reviewer
+takes the place and reviews run as they do with no setting. With no setting
+nothing changes.
+
+A connected review can take many minutes: the wait for its answer to begin is
+`wait`, and one call lasts up to thirty minutes. Any `step` of such a run may be
+the one that sends it, a `--ask-again` among them, so a session runs each `step`
+in the background, or with a time limit above thirty minutes, so that its host's
+command time limit does not end it. A step ended while its request is out may
+still be billed, and its review is held.
 
 Where the setting is in use, a run's start (`/abcd:build`, or a drain opening a
 lane) is refused before anything of the run is written, saying why and what to
@@ -568,10 +577,9 @@ change, where any of these holds:
   implementer's runner is set to;
 - no reviewer of either role could open files, as with `oracle.review` `rp`
   beside the connected place and neither role on a runner;
-- the provider is a `vertex` block with no key, a chat-completions block with
-  one, a block elsewhere with none, or a block elsewhere that
+- the provider is a `vertex` block with no key, or one that
   `oracle.bundled_context_providers` does not list (a `vertex` block counts as
-  elsewhere);
+  elsewhere wherever it points);
 - the block has no weekly spending figure, or a figure below what the request's
   output limit alone would cost, where a price for the model is to hand.
 
@@ -617,8 +625,7 @@ both. The result's `connected` carries the `role`, `reviewer`, `provider`,
 block's `spending` figures, and settles that as the call ends; a block that
 holds a key needs a weekly figure, and a `vertex` block needs a key as well: one
 with no key refuses a run's start, and mid-run its review waits until the block
-names one, whatever its figures. The run record says what was charged. No
-provider is admitted, so no call made today sets anything aside.
+names one, whatever its figures. The run record says what was charged.
 
 What a provider wrote in `why` (a refusal's message, how it ended an answer,
 what a verdict line says, what a server lists or says it serves) comes last,
