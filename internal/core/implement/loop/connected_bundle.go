@@ -43,34 +43,42 @@ func (p *placeCall) preparedFor(api *oracle.APIConfig, provider oracle.Provider,
 	if !elsewhere(api, provider) {
 		return out, nil
 	}
-	kind := oracle.BundleCodeReview
-	if role == RoleSecurity {
-		kind = oracle.BundleSecurityReview
+	b, err := oracle.LoadBundle(p.cr.Roots, bundleKind(role), firstCommits(p.root, base))
+	if err != nil {
+		return out, err
 	}
-	b, err := oracle.LoadBundle(p.cr.Roots, kind, func(firstParent bool) ([]string, error) {
-		// First commits of base's history, never of the checkout's HEAD or of
-		// the change under review, neither of which may move which entry holds.
-		// The first-parent line ends at the project's own, whatever a merge
-		// brought in. A shallow clone lacks the oldest ones, and a replace ref
-		// or graft could name others.
-		if err := gitutil.RequireFullHistory(p.root); err != nil {
+	out.bundle = &b
+	return out, nil
+}
+
+// firstCommits lists the first commits of base's history for oracle.LoadBundle,
+// never of the checkout's HEAD or of the change under review, neither of which
+// may move which entry holds. The first-parent line ends at the project's own,
+// whatever a merge brought in. A shallow clone lacks the oldest ones, and a
+// replace ref or graft could name others.
+func firstCommits(root, base string) func(firstParent bool) ([]string, error) {
+	return func(firstParent bool) ([]string, error) {
+		if err := gitutil.RequireFullHistory(root); err != nil {
 			return nil, err
 		}
 		args := []string{"rev-list", "--max-parents=0"}
 		if firstParent {
 			args = append(args, "--first-parent")
 		}
-		list, err := gitutil.RunCappedAsStored(p.root, maxFirstCommits, append(args, base, "--")...)
+		list, err := gitutil.RunCappedAsStored(root, maxFirstCommits, append(args, base, "--")...)
 		if err != nil {
 			return nil, err
 		}
 		return strings.Fields(list), nil
-	})
-	if err != nil {
-		return out, err
 	}
-	out.bundle = &b
-	return out, nil
+}
+
+// bundleKind is the kind of list role's review reads.
+func bundleKind(role string) string {
+	if role == RoleSecurity {
+		return oracle.BundleSecurityReview
+	}
+	return oracle.BundleCodeReview
 }
 
 // unlisted is what a request is screened with where the person's list is not

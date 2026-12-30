@@ -1407,12 +1407,17 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"minutes, so run each step where no shorter time limit of yours ends it: a step ended while\n" +
 			"its request is out may still be billed, and its review is held.\n" +
 			"Where the setting is in use, a run's start is refused, saying why and what\n" +
-			"to change, when the setting names no one place the role runs, the model cannot be compared\n" +
-			"or matches the implementer's runner, no reviewer could open files, the provider takes no\n" +
-			"key, takes one abcd holds no limit for or is elsewhere and unlisted, or no weekly figure\n" +
-			"holds a request; the drive, a planning run and a repository keeping its reviews with the\n" +
-			"host start as before, and before each request each rule is asked again, where the review\n" +
-			"waits. A provider elsewhere takes only the parts on your own oracle.bundles list for the\n" +
+			"to change, when the setting cannot be read or names no one place the role runs, the model\n" +
+			"cannot be compared or matches the implementer's runner, no reviewer could open files, the\n" +
+			"provider is not configured, takes no key, takes one abcd holds no limit for, holds one\n" +
+			"that is not to hand or is elsewhere and unlisted, the model is not on the block's list, is\n" +
+			"on oracle.denylist or has no current price, a newer price table has priced on this\n" +
+			"computer, oracle.bundles cannot be read or names another project of this history and not\n" +
+			"this one, or no weekly figure holds one request. A figure with less left than one request\n" +
+			"costs refuses nothing: the start warns with the day there is room again, a drain's lane\n" +
+			"too. The drive, a planning run and a repository keeping its reviews with the host start as\n" +
+			"before, and before each request each rule is asked again, where the review waits.\n" +
+			"A provider elsewhere takes only the parts on your own oracle.bundles list for the\n" +
 			"project, within its cap: a changed file they would leave out holds the review, anything\n" +
 			"else left out is named to the model, and the run record names both. The setting, the\n" +
 			"provider block, that list, cap and the host rule are read once more just before the request\n" +

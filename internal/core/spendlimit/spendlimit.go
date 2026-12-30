@@ -539,3 +539,29 @@ func (l *Ledger) Check(block string) error {
 	}
 	return judge(block, caps, entries, now, 0, 0)
 }
+
+// Short is, for each of block's figures with less left now than a call of
+// ceilingMicro needs, what ReserveCall would refuse that call with, and none
+// where every figure holds one. It writes nothing. A limit, a clock or a ledger
+// it cannot judge by is the error.
+func (l *Ledger) Short(block string, ceilingMicro int64) (short []error, err error) {
+	caps, p, err := l.capsToHold(block)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	if err := l.checkClock(l.now()); err != nil {
+		return nil, err
+	}
+	entries, now, err := l.peek(block)
+	if err != nil {
+		return nil, err
+	}
+	// Each figure is judged by itself, so one that clears sooner never hides
+	// one that clears later.
+	for _, c := range caps {
+		if err := judge(block, []limitFigure{c}, entries, now, 0, ceilingMicro); err != nil {
+			short = append(short, err)
+		}
+	}
+	return short, nil
+}

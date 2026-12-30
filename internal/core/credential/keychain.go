@@ -125,7 +125,7 @@ func keychainHas(name string) error {
 	case code == absent:
 		return notSetError{name: name, why: "the keychain holds no item for it"}
 	case code != 0:
-		return fmt.Errorf("credential: the keychain refused to read %s (%s exited %d); unlock it, or choose another home", name, t.kind, code)
+		return causeError{fmt.Errorf("credential: the keychain refused to read %s (%s exited %d); unlock it, or choose another home", name, t.kind, code), ErrKeychainRefused}
 	}
 	return nil
 }
@@ -154,7 +154,7 @@ func keychainLookup(name string) (string, error) {
 		return "", err
 	}
 	if code != 0 {
-		return "", fmt.Errorf("credential: the keychain refused to read %s (%s exited %d); unlock it, or choose another home", name, t.kind, code)
+		return "", causeError{fmt.Errorf("credential: the keychain refused to read %s (%s exited %d); unlock it, or choose another home", name, t.kind, code), ErrKeychainRefused}
 	}
 	v := strings.TrimSuffix(strings.TrimSuffix(string(out), "\n"), "\r")
 	if v == "" {

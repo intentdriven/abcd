@@ -1,6 +1,7 @@
 package oracle
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -14,6 +15,17 @@ import (
 
 // ConnectedKey is the setting.
 const ConnectedKey = "oracle.connected_review"
+
+// ErrConnectedUnreadable is a connected review the person's file sets and abcd
+// cannot read, as against a file in which no setting could be looked for.
+var ErrConnectedUnreadable = errors.New("the connected review's setting cannot be read")
+
+// unreadableSetting is such a refusal in its own words.
+type unreadableSetting struct{ error }
+
+func (e unreadableSetting) Unwrap() error { return e.error }
+
+func (unreadableSetting) Is(target error) bool { return target == ErrConnectedUnreadable }
 
 // MaxConnectedWait is the longest wait the setting may ask for.
 const MaxConnectedWait = 30 * time.Minute
@@ -91,7 +103,7 @@ func LoadConnected(r layered.Roots) (*Connected, []string, error) {
 			continue
 		}
 		if c, err = readConnected(fd); err != nil {
-			return nil, nil, fmt.Errorf("oracle adapter: %s (machine layer): %s: %w", fd.Origin, ConnectedKey, err)
+			return nil, nil, unreadableSetting{fmt.Errorf("oracle adapter: %s (machine layer): %s: %w", fd.Origin, ConnectedKey, err)}
 		}
 	}
 	if c == nil {

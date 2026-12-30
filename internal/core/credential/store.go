@@ -132,6 +132,34 @@ func ResolveIn(home, name string) (value, env string, err error) {
 	return resolveWith(home, name, keychainLookup)
 }
 
+// ErrTwoHomes is a name two homes hold, so neither is read.
+var ErrTwoHomes = errors.New("credential named in two homes")
+
+// ErrKeychainRefused is a keychain that would not answer for a name, a locked one
+// among them.
+var ErrKeychainRefused = errors.New("the keychain refused to answer")
+
+// causeError is a refusal in its own words that errors.Is knows as cause.
+type causeError struct {
+	error
+	cause error
+}
+
+func (e causeError) Is(target error) bool { return target == e.cause }
+
+// Remedy is what the person does about err, which Held or Resolve gave for name.
+func Remedy(name string, err error) string {
+	switch {
+	case errors.Is(err, ErrNotSet):
+		return "store it with `" + Walkthrough(name) + "` at a terminal"
+	case errors.Is(err, ErrTwoHomes):
+		return "remove it by hand from one of the two homes the reason names"
+	case errors.Is(err, ErrKeychainRefused):
+		return "unlock the keychain and start again, or keep the key in another home"
+	}
+	return "put right what the reason names"
+}
+
 // Held says whether a home holds name and hands nothing back: nil where one
 // does, ErrNotSet where none does, and any other error where its home cannot be
 // asked. A keychain item is asked for without its secret reaching abcd; the abcd
@@ -199,8 +227,8 @@ func resolveIndexed(home, name string, idx map[string]indexEntry, keychain func(
 		}
 		return v, nil
 	case err == nil:
-		return "", fmt.Errorf("credential: %s is named in two homes, %s and the %s home in %s, so it is not read; remove one by hand",
-			name, StorePath, e.Home, IndexPath)
+		return "", causeError{fmt.Errorf("credential: %s is named in two homes, %s and the %s home in %s, so it is not read; remove one by hand",
+			name, StorePath, e.Home, IndexPath), ErrTwoHomes}
 	}
 	switch e.Home {
 	case HomeKeychain:
