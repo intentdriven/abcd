@@ -199,11 +199,13 @@ func TestALaneWorktreeTooLargeForItsRemovalsDryRunIsKeptSayingWhatToDo(t *testin
 	}
 	if !slices.ContainsFunc(st.Record, func(e Entry) bool {
 		return e.Lane == l.ID && strings.Contains(e.Note, "kept its worktree and branch") &&
-			strings.Contains(e.Note, "more than 1 files and directories") && strings.Contains(e.Note, "by its own path")
+			strings.Contains(e.Note, "more than 1 files and directories") && strings.Contains(e.Note, "by its own path") &&
+			strings.Contains(e.Note, "running the step again does not try this lane's removal again") &&
+			strings.Contains(e.Note, "`abcd sweep` lists the worktree once it can be cleared")
 	}) {
 		t.Fatalf("the record says the row was too large and what to do: %+v", st.Record)
 	}
-	// The lane has ended, so no step tries the removal again.
+	// The lane has ended, so running the step again removes nothing of it.
 	if slices.ContainsFunc(st.Record, func(e Entry) bool { return strings.Contains(e.Note, "run the step again") }) {
 		t.Fatalf("the record sends nobody to a step that removes nothing: %+v", st.Record)
 	}

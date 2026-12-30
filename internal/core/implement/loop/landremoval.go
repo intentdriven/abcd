@@ -264,9 +264,9 @@ func tooLarge(largest string, most int) string {
 
 // tooLargeRemedy is what settles a row past maxRemovalEntries for a landed
 // lane, whose branch is merged.
-const tooLargeRemedy = "no step tries the removal again: having looked at what the worktree holds, remove it yourself with " +
-	"`git worktree remove --force <worktree>` and delete its branch, or first remove the largest of those paths by its own path " +
-	"in the lane's worktree"
+const tooLargeRemedy = "running the step again does not try this lane's removal again: having looked at what the worktree holds, " +
+	"remove it yourself with `git worktree remove --force <worktree>` and delete its branch, or first remove the largest of those " +
+	"paths by its own path in the lane's worktree, and `abcd sweep` lists the worktree once it can be cleared"
 
 // discardCommand is the discard of one run's lane. It names the run, since
 // without one a newer run of the same issue is the one addressed.
