@@ -658,8 +658,7 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 				"settle what git reports, then "+again+"; this hand-in removed nothing")
 		}
 		if len(left) > 0 {
-			return "", refuse("receipt", "", lane.ID, "the lane's worktree holds what is not committed, so it is not discarded: "+uncommittedNamed(left),
-				"commit what is worth keeping on "+lane.Branch+", where the hand-back saves it, remove the rest, then "+again+"; this hand-in removed nothing")
+			return "", uncommittedRefusal(lane, left, again)
 		}
 	}
 	ctx := context.Background()
@@ -687,6 +686,12 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 		if drawn {
 			now := showRemoval(ctx, c.RepoRoot, path)
 			if changed := now.changedSince(was); changed != "" {
+				// What arrived uncommitted since the first read refuses the
+				// hand-in, as it would have there (dcn-2612231532416359).
+				if left, err := statusPaths(path); err == nil && len(left) > 0 {
+					unsaveBundle(c, root, lane, bundle, tip)
+					return "", uncommittedRefusal(lane, left, again)
+				}
 				kept = keptRemoval(changed)
 				// The hand-back is taken, so no step tries the removal
 				// again: the lane's discard does.
@@ -756,6 +761,13 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 		*c.saved = saved
 	}
 	return tip, nil
+}
+
+// uncommittedRefusal refuses a hand-back whose lane's worktree holds left,
+// which is not committed; again is the command that hands it in once more.
+func uncommittedRefusal(lane Lane, left []string, again string) error {
+	return refuse("receipt", "", lane.ID, "the lane's worktree holds what is not committed, so it is not discarded: "+uncommittedNamed(left),
+		"commit what is worth keeping on "+lane.Branch+", where the hand-back saves it, remove the rest, then "+again+"; this hand-in removed nothing")
 }
 
 // maxUncommittedNamed bounds the uncommitted paths a refusal names.
