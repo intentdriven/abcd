@@ -342,8 +342,8 @@ target's `.abcd/.work.local/scratch/` (create the directory via
 ### Phase 3 — Adopt
 
 **Where the work is done.** In a repository with a commit, make a worktree
-before anything under `.abcd/` is created, and take every step of this phase in
-the path it prints, the binary's install included:
+before the setup writes anything but that report, and take every step of this
+phase in the path it prints, the binary's install included:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" ahoy worktree add adopt

@@ -293,12 +293,17 @@ func newGuardHookCommand() *cobra.Command {
 			"record (under a record family's folder) in a main checkout, whatever the\n" +
 			"count of live sessions there, since only an agent writes through these\n" +
 			"tools and an agent writes records only in a linked worktree, naming the\n" +
-			"worktree command, and when it lands in a main checkout two or more live\n" +
+			"worktree command, when it is a file git tracks in the main checkout of a\n" +
+			"repository abcd manages (main-checkout, which a shell command that writes\n" +
+			"such a file or moves history or the branch there is denied with too), and\n" +
+			"when it lands in a main checkout two or more live\n" +
 			"sessions started in, with the refusal the record verbs give, naming the\n" +
 			"worktree store. The file's working tree is found by walking up to its .git,\n" +
-			"so a linked worktree, another file in a checkout one session or none works in, a path in no\n" +
-			"checkout, and a file in a checkout's own local tier (.abcd/.work.local/,\n" +
-			"which git ignores) are written silently. A file call naming no path, a\n" +
+			"so a linked worktree, an untracked file in a checkout one session or none\n" +
+			"works in, a path in no checkout, and a file in a checkout's own local tier\n" +
+			"(.abcd/.work.local/, which git ignores) are written silently. Where git\n" +
+			"cannot say whether a call changes a main checkout, nothing is refused on\n" +
+			"that ground and the hook says it was not checked. A file call naming no path, a\n" +
 			"relative path with no absolute session directory, or a count that cannot\n" +
 			"be made, lets the write run and warns loudly.\n\n" +
 			"A sub-agent's write is held until the sub-agent has read the conventions\n" +

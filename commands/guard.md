@@ -564,8 +564,10 @@ upstream (`pull`, and `merge` or `rebase` onto it); `git worktree` and abcd's
 worktree verbs; abcd's other verbs, `ahoy install` among them, whose writes the
 command line does not name (the record verbs keep their own refusal); staging,
 `push`, tags and new branches; untracked and ignored paths, a new file included,
-and `.abcd/.work.local/`; a command aimed at another tree with `-C`, `env -C` or
-a full path; a repository with no commit yet or without `.abcd/`; a linked
+and writes under `.abcd/.work.local/` (a git command run from a folder there
+acts on the checkout like any other, unless the same line makes a repository
+there with `git init` or `git clone`); a command aimed at another tree with
+`-C`, `env -C` or a full path; a repository with no commit yet or without `.abcd/`; a linked
 worktree; and a lab's snapshot. A person's own terminal is never judged, since
 the hook runs only for an agent's calls. No agent's session is exempt, whatever
 it declares. `disabled` in `.abcd/guard.json` switches the shell half off, which
@@ -573,9 +575,9 @@ the hook then says on each command; the file tools stay refused. Where abcd
 cannot tell the default branch (no `origin/HEAD` recorded, and a branch of
 another name), no pull counts as a fast-forward of it; make a branch with
 `git branch <name>` and its worktree with
-`abcd ahoy worktree add <name> --branch <name>`. Where git does not answer in
-time, nothing is refused on this ground, and the hook says the check was not
-made.
+`abcd ahoy worktree add <name> --branch <name>`. Where git cannot answer in
+full (it runs out of time or fails, or its list of files runs past the cap),
+nothing is refused on this ground, and the hook says the check was not made.
 
 Work an agent already has in a main checkout moves to a worktree without loss.
 `abcd ahoy worktree add <name>` cuts a new branch from the default branch;

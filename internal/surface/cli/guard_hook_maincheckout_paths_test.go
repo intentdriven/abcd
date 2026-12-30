@@ -1,11 +1,15 @@
 package cli
 
 import (
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // TestGuardHookReadsALinkAndASpacedNameAsGitDoes: removing a link changes the
@@ -59,21 +63,120 @@ func TestGuardHookReadsALinkAndASpacedNameAsGitDoes(t *testing.T) {
 
 // TestGuardHookSaysWhenGitLeavesTheCheckoutUnjudged: what git does not answer
 // about is not refused, and the hook says it was not checked, for a shell
-// command and for a file tool.
+// command and for a file tool. The session stands in another repository, which
+// answers, so the question left open is the one about the checkout named.
 func TestGuardHookSaysWhenGitLeavesTheCheckoutUnjudged(t *testing.T) {
 	repo, pipe := pipeIncludedRepo(t)
 	writeUnder(t, repo, "README.md", "x\n")
-	for tool, input := range map[string]map[string]any{
-		"Bash":  {"command": "echo y >> README.md"},
-		"Write": {"file_path": filepath.Join(repo, "README.md"), "content": "y"},
+	other := realPath(t, t.TempDir())
+	gitInitAt(t, other)
+	for _, call := range []struct {
+		tool  string
+		input map[string]any
+	}{
+		{"Bash", map[string]any{"command": "echo y >> " + filepath.Join(repo, "README.md")}},
+		{"Bash", map[string]any{"command": "git -C " + repo + " commit -m x"}},
+		{"Write", map[string]any{"file_path": filepath.Join(repo, "README.md"), "content": "y"}},
 	} {
-		c := heldCall{session: "s1", cwd: repo, tool: tool, input: input}
+		c := heldCall{session: "s1", cwd: other, tool: call.tool, input: call.input}
 		a := runGuardHookWithin(t, c.payload(t), pipe, time.Minute)
 		if isDeny(a.stdout) {
-			t.Errorf("%s with git stalled was refused: %s", tool, a.stdout)
+			t.Errorf("%s %v with git stalled was refused: %s", call.tool, call.input, a.stdout)
 		}
 		if a.code != 1 || !strings.Contains(a.stderr, "NOT CHECKED") || !strings.Contains(a.stderr, "main checkout") {
-			t.Errorf("%s with git stalled: exit %d, stderr %q, want exit 1 saying the main checkout was not checked", tool, a.code, a.stderr)
+			t.Errorf("%s %v with git stalled: exit %d, stderr %q, want exit 1 saying the main checkout was not checked",
+				call.tool, call.input, a.code, a.stderr)
 		}
+	}
+}
+
+// TestGuardHookSaysWhenGitCannotReadTheCheckout: a git that fails for another
+// reason than a plain no leaves the change unjudged, and the hook says so. A
+// plain no is an answer: a pull of a default branch never fetched says nothing.
+func TestGuardHookSaysWhenGitCannotReadTheCheckout(t *testing.T) {
+	newNameFixture(t)
+	f := newMainCheckout(t)
+	run := func(tool string, input map[string]any) (string, string, int) {
+		return runGuard(heldCall{session: "s1", cwd: f.main, tool: tool, input: input}.payload(t), "guard", "hook")
+	}
+	gitFixture(t, f.main, "remote", "remove", "origin")
+	if stdout, stderr, code := run("Bash", map[string]any{"command": "git pull"}); code != 0 || isDeny(stdout) || stderr != "" {
+		t.Errorf("a pull with no remote: exit %d, stdout %q, stderr %q, want silence", code, stdout, stderr)
+	}
+	if err := os.WriteFile(filepath.Join(f.main, ".git", "index"), []byte("not an index\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for tool, input := range map[string]map[string]any{
+		"Bash":  {"command": "echo y >> README.md"},
+		"Write": {"file_path": filepath.Join(f.main, "README.md"), "content": "y"},
+	} {
+		stdout, stderr, code := run(tool, input)
+		if isDeny(stdout) {
+			t.Errorf("%s with a damaged index was refused: %s", tool, stdout)
+		}
+		if code != 1 || !strings.Contains(stderr, "NOT CHECKED") || !strings.Contains(stderr, "main checkout") {
+			t.Errorf("%s with a damaged index: exit %d, stderr %q, want exit 1 saying the main checkout was not checked",
+				tool, code, stderr)
+		}
+	}
+}
+
+// TestGuardHookReadsTheLocalTierAsTheCheckout: a git command run from the
+// local tier of a main checkout acts on the checkout, unless the line makes a
+// repository there.
+func TestGuardHookReadsTheLocalTierAsTheCheckout(t *testing.T) {
+	newNameFixture(t)
+	f := newMainCheckout(t)
+	scratch := filepath.Join(f.main, ".abcd", ".work.local", "scratch")
+	if err := os.MkdirAll(scratch, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{
+		"git commit -am x",
+		"git reset --hard",
+		"git checkout other",
+		"git stash",
+		"git -C . commit -m x",
+		"gh pr checkout 5",
+		// A repository made elsewhere is not one made here.
+		"git init && git commit -m x",
+		"git init " + filepath.Join(filepath.Dir(f.main), "elsewhere") + " && git commit -m x",
+	} {
+		if reason := verdictIn(t, scratch, c); !mainDenied(reason) {
+			t.Errorf("%q from the local tier: reason = %q, want the main-checkout deny", c, reason)
+		}
+	}
+	for _, c := range []string{
+		"git init && git commit --allow-empty -m x",
+		"git init -q -b main . && git add -A && git commit -m x",
+		"git init " + scratch + " && git -C " + scratch + " commit --allow-empty -m x",
+		"git clone -q " + filepath.Join(filepath.Dir(f.main), "origin.git") + " . && git commit --allow-empty -m x",
+		"git status && git log --oneline | head",
+	} {
+		if reason := verdictIn(t, scratch, c); mainDenied(reason) {
+			t.Errorf("%q works in a repository of its own and was refused: %s", c, reason)
+		}
+	}
+}
+
+// TestGuardHookReadsAWholeListOfTrackedFiles: a checkout whose list of tracked
+// files runs past a megabyte is judged on all of it.
+func TestGuardHookReadsAWholeListOfTrackedFiles(t *testing.T) {
+	newNameFixture(t)
+	f := newMainCheckout(t)
+	writeUnder(t, f.main, "mkdocs.yml", "x\n")
+	gitFixture(t, f.main, "add", "mkdocs.yml")
+	// The long names are index entries only, and sort before the file asked about.
+	var entries strings.Builder
+	for i := range 5000 {
+		fmt.Fprintf(&entries, "100644 e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\ta/%s%05d\n", strings.Repeat("n", 230), i)
+	}
+	cmd := exec.Command("git", "update-index", "--add", "--index-info")
+	cmd.Dir, cmd.Env, cmd.Stdin = f.main, gittest.Env(t), strings.NewReader(entries.String())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git update-index: %v\n%s", err, out)
+	}
+	if reason := verdictIn(t, f.main, "rm *.yml"); !mainDenied(reason) {
+		t.Errorf("removing a tracked file that sorts past a megabyte of names: reason = %q, want the main-checkout deny", reason)
 	}
 }

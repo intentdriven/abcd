@@ -3350,12 +3350,17 @@ stop is read (the person's own, by `abcd implement stop`), when it is a
 record (under a record family's folder) in a main checkout, whatever the
 count of live sessions there, since only an agent writes through these
 tools and an agent writes records only in a linked worktree, naming the
-worktree command, and when it lands in a main checkout two or more live
+worktree command, when it is a file git tracks in the main checkout of a
+repository abcd manages (main-checkout, which a shell command that writes
+such a file or moves history or the branch there is denied with too), and
+when it lands in a main checkout two or more live
 sessions started in, with the refusal the record verbs give, naming the
 worktree store. The file's working tree is found by walking up to its .git,
-so a linked worktree, another file in a checkout one session or none works in, a path in no
-checkout, and a file in a checkout's own local tier (.abcd/.work.local/,
-which git ignores) are written silently. A file call naming no path, a
+so a linked worktree, an untracked file in a checkout one session or none
+works in, a path in no checkout, and a file in a checkout's own local tier
+(.abcd/.work.local/, which git ignores) are written silently. Where git
+cannot say whether a call changes a main checkout, nothing is refused on
+that ground and the hook says it was not checked. A file call naming no path, a
 relative path with no absolute session directory, or a count that cannot
 be made, lets the write run and warns loudly.
 

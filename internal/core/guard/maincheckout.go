@@ -36,14 +36,15 @@ const (
 	// mainGitBudget bounds all the git questions one judgement asks. A question
 	// past it is unanswered, and what is unanswered is not refused.
 	mainGitBudget = 3 * time.Second
-	// mainListCap bounds the listing of the tracked files under one path.
-	mainListCap = 1 << 20
+	// mainListCap bounds the listing of the tracked files under one path. A
+	// longer list is not read in part: the question is unanswered.
+	mainListCap = 32 << 20
 	// mainNameCap bounds the characters of a file's name a refusal prints.
 	mainNameCap = 120
 )
 
 // mainGit asks git one question; a test answers it.
-var mainGit = gitutil.RunLimitedContext
+var mainGit = gitutil.RunCappedContext
 
 // MainCheckouts is what the front door tells the guard of the checkouts it
 // protects. Which trees those are depends on what abcd manages, which this
@@ -67,7 +68,7 @@ func (r Registry) ProtectingMainCheckouts(m MainCheckouts) Registry {
 // MainUnjudged is what a front door says where git left the judgement of a
 // main checkout unmade, so that a change nothing refused is not read as one
 // that was checked.
-const MainUnjudged = "git did not answer in time, so whether this changes a main checkout was not judged"
+const MainUnjudged = "git could not answer in full, so whether this changes a main checkout was not judged"
 
 // FileWrite is the refusal of a host file tool's write to a file, given as each
 // reading of its absolute path; refused is false where none names a tracked
@@ -86,13 +87,15 @@ func (m MainCheckouts) FileWrite(readings ...string) (message string, refused, u
 	return "", false, *j.unjudged
 }
 
-// mainJudge is one judgement. ctx is what its git questions share, and
-// unjudged records that the budget left one of them unanswered.
+// mainJudge is one judgement. ctx is what its git questions share, unjudged
+// records that git left one of them unanswered, and made is the folders the
+// line has made a repository in so far.
 type mainJudge struct {
 	rc       *readCtx
 	m        *MainCheckouts
 	ctx      context.Context
 	unjudged *bool
+	made     *[]string
 }
 
 // mainCheckoutRefusal is the block of the change what, in the checkout at root.
@@ -122,7 +125,7 @@ func (j mainJudge) born(dir string) bool {
 func (r Registry) mainCheckoutSignal(rc *readCtx, line []placedSeg, v verdicts) (sig payloadSignal, refused, unjudged bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), mainGitBudget)
 	defer cancel()
-	j := mainJudge{rc: rc, m: r.mains, ctx: ctx, unjudged: new(bool)}
+	j := mainJudge{rc: rc, m: r.mains, ctx: ctx, unjudged: new(bool), made: new([]string)}
 	for _, p := range placedLine(line, v.segs) {
 		for _, st := range p.states {
 			if what, root, ok := j.change(p.seg, st); ok {
@@ -287,7 +290,9 @@ func (j mainJudge) tracked(u pathUse) (root, rel string, ok bool) {
 // answer, and returns what git wrote as it wrote it.
 func (j mainJudge) ask(dir string, args ...string) (string, bool) {
 	out, err := mainGit(j.ctx, dir, mainListCap, args...)
-	if err != nil && j.ctx.Err() != nil {
+	// Exit status 1 is git's plain no. Any other failure, a run out of time or
+	// an answer past the cap included, leaves the question unanswered.
+	if err != nil && gitutil.ExitCode(err) != 1 {
 		*j.unjudged = true
 	}
 	return out, err == nil
@@ -324,8 +329,9 @@ func (j mainJudge) ghAct(s segment, st *shellState, idx int) (what, root string,
 
 // standing is the protected checkout a command run in dir works in. A folder
 // that is not there when the line is judged (a worktree or a clone the line
-// makes first) is one whose repository the guard cannot tell, and the local
-// tier is left alone, a repository a session makes there included.
+// makes first) is one whose repository the guard cannot tell. A folder of the
+// local tier is the checkout's like any other, unless the line makes a
+// repository there.
 func (j mainJudge) standing(dir string) (root string, ok bool) {
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
 		return "", false
@@ -334,12 +340,67 @@ func (j mainJudge) standing(dir string) (root string, ok bool) {
 	if !ok {
 		return "", false
 	}
-	if rel, err := filepath.Rel(root, at); err == nil {
-		if _, in := fsutil.RelWithin(filepath.FromSlash(localtier.RelDir), rel, approveFoldsCase()); in {
-			return "", false
-		}
+	if rel, err := filepath.Rel(root, at); err == nil && j.ownRepository(root, rel) {
+		return "", false
 	}
 	return root, true
+}
+
+// ownRepository reports whether rel, below the checkout at root, lies in a
+// folder of the local tier the line has made a repository in: git run there
+// acts on that repository, which is not there yet when the line is judged.
+func (j mainJudge) ownRepository(root, rel string) bool {
+	fold := approveFoldsCase()
+	return slices.ContainsFunc(*j.made, func(dir string) bool {
+		_, at, ok := j.m.At(dir)
+		if !ok {
+			return false
+		}
+		made, err := filepath.Rel(root, at)
+		if err != nil {
+			return false
+		}
+		if _, in := fsutil.RelWithin(filepath.FromSlash(localtier.RelDir), made, fold); !in {
+			return false
+		}
+		_, in := fsutil.RelWithin(made, rel, fold)
+		return in
+	})
+}
+
+// makes notes the folder that a `git init` or a `git clone`, the subcommand at
+// i run in dir, makes a repository in. Where the line does not fix that folder,
+// the one the command runs in stands for it.
+func (j mainJudge) makes(s segment, st *shellState, dir string, i int) {
+	valued := []string{"-b", "--initial-branch", "--template", "--separate-git-dir", "--object-format", "--ref-format"}
+	want := 1
+	if s.tokens[i] == "clone" {
+		valued = append(valued, "-o", "--origin", "--branch", "-u", "--upload-pack", "--reference",
+			"--reference-if-able", "--depth", "--shallow-since", "--shallow-exclude", "-c", "--config",
+			"--server-option", "-j", "--jobs", "--filter", "--bundle-uri")
+		want = 2
+	}
+	var operands []int
+	for k := i + 1; k < len(s.tokens); k++ {
+		switch t := s.tokens[k]; {
+		case slices.Contains(valued, t):
+			k++
+		case !strings.HasPrefix(t, "-"):
+			operands = append(operands, k)
+		}
+	}
+	switch {
+	case len(operands) >= want:
+		at := *st
+		at.dir, at.dirOK = dir, true
+		if named, known := at.resolveToken(j.rc, s, operands[want-1]); known {
+			dir = named
+		}
+	case want == 2:
+		// A clone given no folder makes one that is not there yet.
+		return
+	}
+	*j.made = append(*j.made, dir)
 }
 
 // gitCall is one git command in a protected checkout: the directory it runs
@@ -391,10 +452,14 @@ func (j mainJudge) gitAct(s segment, st *shellState, idx int) (what, root string
 	if !known || i >= len(s.tokens) || isUnknown(s.tokens[i]) {
 		return "", "", false
 	}
+	sub := s.tokens[i]
+	if sub == "init" || sub == "clone" {
+		j.makes(s, st, dir, i)
+		return "", "", false
+	}
 	if root, ok = j.standing(dir); !ok {
 		return "", "", false
 	}
-	sub := s.tokens[i]
 	c := gitCall{mainJudge: j, s: s, st: st, dir: dir, from: i + 1, args: s.tokens[i+1:]}
 	if len(c.args) > 0 && (c.args[0] == "--help" || c.args[0] == "-h") {
 		return "", "", false
@@ -528,8 +593,12 @@ func (c gitCall) pulls() bool {
 		return false
 	}
 	// With nothing of its own on the branch, every pull is a fast-forward. A
-	// question git cannot answer (no such ref) refuses nothing.
-	out, ok := c.git(c.dir, "rev-list", "--count", "refs/remotes/origin/"+name+"..HEAD")
+	// branch never fetched has nothing to count against, and refuses nothing.
+	upstream := "refs/remotes/origin/" + name
+	if _, ok := c.git(c.dir, "rev-parse", "-q", "--verify", upstream); !ok {
+		return false
+	}
+	out, ok := c.git(c.dir, "rev-list", "--count", upstream+"..HEAD")
 	return ok && out != "0"
 }
 
