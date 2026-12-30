@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	store "github.com/intentdriven/abcd/internal/core/ahoy/worktree"
+	"github.com/intentdriven/abcd/internal/core/implement/loop"
 )
 
 // runApply judges the repository at repoRoot as runDry does, then acts on each
@@ -93,13 +94,24 @@ func runApply(ctx context.Context, repoRoot string, o Options) (Result, error) {
 
 // remove reclaims the store worktree src through prune, marking row with the
 // outcome. A prune refusal or fault is returned, and row kept naming it.
+//
+// The sweep abcd runs on its own has nobody to run a dry run for it, so it
+// draws one of the removal itself (iss-2611281623098395): every path the
+// removal takes that no commit holds, drawn here and again at the last check
+// before it. A worktree that differs, or a draw that cannot be had, keeps it;
+// a removed one's row says what was listed.
 func (j judge) remove(ctx context.Context, repoRoot string, src store.Row, o Options,
 	prune func(string, string, store.PruneOptions) (store.Pruned, error), row *Row) error {
 	var (
 		last    Liveness
 		asked   bool
 		ignored *store.IgnoredState
+		drawn   loop.DrawnRemoval
+		changed string
 	)
+	if o.keepIgnored {
+		drawn = loop.DrawRemoval(ctx, repoRoot, src.Abs)
+	}
 	opts := store.PruneOptions{
 		Forge: o.Forge,
 		Held:  o.Held,
@@ -125,6 +137,10 @@ func (j judge) remove(ctx context.Context, repoRoot string, src store.Row, o Opt
 				why, _ := ignoredKept(*ignored)
 				return true, why
 			}
+			if changed = drawn.Changed(ctx); changed != "" {
+				changed = "the worktree is not as abcd's own dry run of its removal showed it: " + changed
+				return true, changed
+			}
 			return false, ""
 		},
 	}
@@ -144,6 +160,9 @@ func (j judge) remove(ctx context.Context, repoRoot string, src store.Row, o Opt
 		if pr.Archive != "" {
 			row.Reason += "; its notes were archived to " + pr.Archive
 		}
+		if listed := drawn.Listed(); listed != "" {
+			row.Reason += "; " + clean(listed)
+		}
 		return nil
 	}
 	// Kept by the store, or by the fresh probe: the prune row's reason is
@@ -155,6 +174,9 @@ func (j judge) remove(ctx context.Context, repoRoot string, src store.Row, o Opt
 		*row = keptForIgnored(*row, *ignored)
 		row.Outcome = OutcomeKept
 		row.Reason = clean("at the last check before removal, " + row.Reason)
+	} else if changed != "" {
+		row.Reason = clean("kept at the last check before removal: " + changed)
+		row.Evidence = append(row.Evidence, Evidence{Kind: KindDryRun, Strength: Proven, Detail: clean(changed)})
 	} else if last.Held {
 		row.Reason = "held at the last check before removal: " + pr.Reason
 		for _, e := range last.Evidence {
@@ -164,7 +186,7 @@ func (j judge) remove(ctx context.Context, repoRoot string, src store.Row, o Opt
 	} else {
 		row.Reason = "kept by the store's prune: " + pr.Reason
 	}
-	if failedReclaim(pr, asked, last.Held || ignored != nil) {
+	if failedReclaim(pr, asked, last.Held || ignored != nil || changed != "") {
 		row.Reason = "the store's prune failed, so the worktree is kept: " + pr.Reason
 		return errors.New("sweep: the store's prune failed on " + src.Name + ": " + pr.Reason)
 	}
