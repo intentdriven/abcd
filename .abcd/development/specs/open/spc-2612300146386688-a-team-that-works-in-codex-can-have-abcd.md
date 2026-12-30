@@ -54,10 +54,15 @@ and the profile against that log's closed list.
 contacted and what no run could probe. A launch needs every item `passed`, the
 fingerprint of today's baseline and a list of hosts that are all allowed. `scripts/probe-codex.sh` writes it: it renders the profile where it
 has none, names the sign-in command where nobody has signed in, and otherwise
-makes three launches. An item passes only on what a run shows: the events of
-the commands Codex ran, the files on disk, the listener's count and the
-connection table. A refused command is asked for the sandbox's own error. The
-keychain lookup is not (dcn-2612300515002223): it passes
+makes three launches, and one more where the first holds no refused request
+for more rights. An item passes only on what a run shows: the events of the
+commands Codex ran, what Codex writes on its error stream, the files on disk,
+the listener's count and the connection table. A refused command is asked for
+the sandbox's own error, or for the fixed text that version of Codex puts in
+its place, with the guards of dcn-2612301008314935. The refused request for
+more rights is judged on Codex's own line and call event
+(dcn-2612301008324171). A probe that admits nothing keeps its raw events in
+the local tier. The keychain lookup is asked for neither (dcn-2612300515002223): it passes
 where the same lookup prints the planted word outside Codex before the launch
 and after it, fails inside with one of three answers of the security program
 (the item could not be found, exit 44; the keychain could not be found; or
