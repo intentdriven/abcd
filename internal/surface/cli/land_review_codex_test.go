@@ -3,9 +3,12 @@ package cli
 import (
 	"encoding/json"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/landing"
@@ -59,7 +62,7 @@ func codexLandWorld(t *testing.T) (dir, record string) {
 func TestLandReviewCodexWritesAReturnThatRecordReviewAccepts(t *testing.T) {
 	dir, record := codexLandWorld(t)
 	head := headOf(t, dir)
-	codextest.Answered(t, record, shipAnswer("SHIP", head))
+	codextest.Answered(t, record, "change.txt adds a line.\n\n"+shipAnswer("SHIP", head))
 
 	code, stdout, stderr := reserveRun(t, dir, "land", "review", "codex", "--role", "security")
 	if code != 0 {
@@ -119,6 +122,46 @@ func TestLandReviewCodexNotTurnedOnNamesTheKey(t *testing.T) {
 	code, _, stderr := reserveRun(t, dir, "land", "review", "codex")
 	if code != 2 || !strings.Contains(stderr, "runner.codex is not set") || !strings.Contains(stderr, "nothing was sent") {
 		t.Errorf("exit %d, stderr %q", code, stderr)
+	}
+}
+
+// An interrupt or a termination ends codex, removes the launch folder and keeps
+// nothing of the answer.
+func TestLandReviewCodexStopsOnASignal(t *testing.T) {
+	dir, record := codexLandWorld(t)
+	codextest.Answered(t, record, "change.txt adds a line.\n\n"+shipAnswer("SHIP", headOf(t, dir)))
+	reached := filepath.Join(record, "reached")
+	codextest.Put(t, record, codextest.During, "/usr/bin/touch '"+reached+"'\nexec /bin/sleep 8\n")
+	// The test's own catch keeps the signal from ending the test binary where
+	// the command takes none.
+	caught := make(chan os.Signal, 1)
+	signal.Notify(caught, syscall.SIGTERM)
+	defer signal.Stop(caught)
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		for {
+			if _, err := os.Stat(reached); err == nil {
+				if self, err := os.FindProcess(os.Getpid()); err == nil {
+					_ = self.Signal(syscall.SIGTERM)
+				}
+				return
+			}
+			select {
+			case <-done:
+				return
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+	}()
+	code, _, stderr := reserveRun(t, dir, "land", "review", "codex")
+	if code != 1 || !strings.Contains(stderr, "was stopped") {
+		t.Errorf("exit %d, stderr %q", code, stderr)
+	}
+	noReturns(t, dir)
+	left, err := os.ReadDir(abcdhome.Path(os.Getenv("HOME"), "codex", "launches"))
+	if err != nil || len(left) != 0 {
+		t.Errorf("launch folders left: %v, %v", left, err)
 	}
 }
 

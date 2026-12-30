@@ -156,6 +156,8 @@ type Result struct {
 	// instr and clean are the request as screened: the instructions and the
 	// material with its secrets blanked.
 	instr, clean string
+	// names is every path the change touches.
+	names []string
 	// InPart is the touched files sent in part.
 	InPart  []string      `json:"in_part,omitempty"`
 	Verdict string        `json:"verdict"`
@@ -302,10 +304,10 @@ func settle(root, branch, out, from string, res Result, answer string, unfinishe
 		}
 		r := refuse(1, "the answer from %s is not a usable return: %s; no return was written; the answer is kept at %s, and is no return%s",
 			termsafe.Sanitize(from), why, at, advice)
-		if errors.Is(unfinished, errDeclined) {
+		if errors.Is(unfinished, errDeclined) || errors.Is(unfinished, errSaysNothing) {
 			r = refuse(1, "%s; no return was written, it counts for nothing, and it is not asked again in other words; "+
 				"what it answered is kept at %s", why, at)
-			r.Declined = true
+			r.Declined = errors.Is(unfinished, errDeclined)
 		}
 		r.Own = []string{at}
 		return res, r
@@ -506,6 +508,7 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 		return res, err
 	}
 	res.instr, res.clean, res.added = instr, clean, len(instr)+len(clean)-plain
+	res.names = mat.names
 	return res, nil
 }
 

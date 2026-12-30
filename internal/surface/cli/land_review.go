@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/landreview"
@@ -37,8 +39,10 @@ const landReviewCodexHelp = "With codex in the provider's place (abcd land revie
 	"(scripts/probe-codex.sh) so that a passing log for your installed version of codex is\n" +
 	"reviewed, committed and built into abcd. The configuration chapter of the design record says\n" +
 	"how, under the Codex reviewer's keys. Every address git would fetch from or push to must be\n" +
-	"in runner.codex.repositories. An answer that declines to make the review is named as\n" +
-	"declined, is no return, counts for nothing and is not asked again.\n\n"
+	"in runner.codex.repositories, so a repository with no remote cannot be reviewed yet. An\n" +
+	"answer that declines to make the review is named as declined, is no return, counts for\n" +
+	"nothing and is not asked again; an approval that names no file the change touches counts for\n" +
+	"nothing either. An interrupt or a termination ends codex and keeps nothing of its answer.\n\n"
 
 // newLandReviewCommand is `abcd land review <provider>` (iss-2612181439175637):
 // the branch's change reviewed by a provider block in one call, or by Codex in
@@ -151,6 +155,12 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 				bound = 0
 			}
 			ctx, cancel := parent, context.CancelFunc(func() {})
+			if args[0] == landreview.CodexProvider {
+				// An interrupt, a termination or a hangup ends the group codex
+				// runs in, through the handle abcd holds, and the launch's
+				// folder is removed before abcd returns.
+				ctx, cancel = signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+			}
 			if bound > 0 {
 				ctx, cancel = context.WithTimeout(parent, bound)
 			}

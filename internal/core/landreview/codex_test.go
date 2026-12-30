@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -75,7 +74,7 @@ func (s *codexSetup) configure(t *testing.T, repositories []string, extra ...str
 }
 
 func (s *codexSetup) ship() string {
-	return "No finding is critical or major.\n\n### Verdict\n\n**SHIP** " + s.head + "\n"
+	return "b.txt holds the line the change adds. No finding is critical or major.\n\n### Verdict\n\n**SHIP** " + s.head + "\n"
 }
 
 func (s *codexSetup) options(o Options) Options {
@@ -191,7 +190,7 @@ func TestCodexIsSentWhatAProviderIsSent(t *testing.T) {
 		t.Fatalf("codex's input does not end in the provider's material:\n%s\n---\n%s", got, sent)
 	}
 	asked := strings.TrimSuffix(got, sent)
-	holds(t, asked, "defensive review", "own project", "### Verdict", s.head)
+	holds(t, asked, "defensive code review", "own project", "### Verdict", s.head)
 	if strings.Contains(asked, "the change's line") {
 		t.Errorf("the instructions hold material: %s", asked)
 	}
@@ -300,24 +299,13 @@ func TestCodexReturnIsRecordedBesideAnotherReviewer(t *testing.T) {
 // TestCodexLaunchStandsInTheLedgerBeforeItStarts, with what reached OpenAI.
 func TestCodexLaunchStandsInTheLedgerBeforeItStarts(t *testing.T) {
 	s := newCodexSetup(t, nil)
-	ledger := func() string {
-		var b strings.Builder
-		_ = filepath.WalkDir(abcdhome.Path(s.home), func(p string, d fs.DirEntry, err error) error {
-			if err == nil && !d.IsDir() && strings.Contains(p, "/agents/") {
-				data, _ := os.ReadFile(p)
-				b.Write(data)
-			}
-			return nil
-		})
-		return b.String()
-	}
 	during := filepath.Join(s.record, "ledger-during")
 	codextest.Put(t, s.record, codextest.During, "/usr/bin/grep -rh ruthless-reviewer '"+abcdhome.Path(s.home)+"' > '"+during+"'\n")
 	if _, err := s.run(Options{}); err != nil {
 		t.Fatal(err)
 	}
 	holds(t, mustRead(t, during), `"runner":"codex"`, `"outcome":"running"`, `"guard_saw_commands":false`)
-	holds(t, ledger(), `"model_asked":"openai/gpt-5.1-codex"`, `"outcome":"finished"`, `"approval_policy":"never"`,
+	holds(t, s.ledger(), `"model_asked":"openai/gpt-5.1-codex"`, `"outcome":"finished"`, `"approval_policy":"never"`,
 		`"version":"`+codextest.Version+`"`, `"hosts":["chatgpt.com"]`, `"admitted":"named in runner.codex.repositories"`,
 		`"prompt_tokens":1200`, "not the repository")
 }
@@ -489,18 +477,6 @@ func TestCodexTakesOnlyANamedRepository(t *testing.T) {
 	}
 }
 
-// TestCodexTakesARepositoryWithNoRemoteWhereItIsNamed.
-func TestCodexTakesARepositoryWithNoRemoteWhereItIsNamed(t *testing.T) {
-	s := newCodexSetup(t, nil)
-	gitAt(t, s.root, "remote", "remove", "origin")
-	gitAt(t, s.root, "update-ref", "refs/remotes/origin/main", s.base)
-	gitAt(t, s.root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
-	s.configure(t, []string{mainCheckout(s.root)})
-	if _, err := s.run(Options{}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // TestCodexRefusesWhatItCannotStart: each cause is named and nothing is sent.
 func TestCodexRefusesWhatItCannotStart(t *testing.T) {
 	for name, c := range map[string]struct {
@@ -557,6 +533,6 @@ func TestCodexSecurityReviewAsksForOne(t *testing.T) {
 	if code == security {
 		t.Fatal("the two roles are asked the same")
 	}
-	holds(t, security, "defensive review", "own project", "security reviewer", "### Verdict")
-	holds(t, code, "defensive review", instructions("h", "tok"))
+	holds(t, security, "defensive security review", "own project", "security reviewer", "### Verdict")
+	holds(t, code, "defensive code review", instructions("h", "tok"))
 }

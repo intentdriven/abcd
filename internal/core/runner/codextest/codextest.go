@@ -25,6 +25,10 @@ const (
 	Exit = "exit"
 	// During is a shell script the launch runs before it answers.
 	During = "during"
+	// DuringVersion is a shell script the stand-in runs when it is asked its
+	// version, which a launch does under the profile's slot and before it
+	// reads the checkout again.
+	DuringVersion = "during-version"
 )
 
 // Fake writes a stand-in codex into a folder of its own and returns it with
@@ -35,7 +39,9 @@ func Fake(t testing.TB) (bin, record string) {
 	script := "#!/bin/sh\n" +
 		"r='" + record + "'\n" +
 		"printf '%s\\n' \"$*\" >> \"$r/calls\"\n" +
-		"if [ \"$1\" = --version ]; then /usr/bin/env > \"$r/env-version\"; echo 'codex-cli " + Version + "'; exit 0; fi\n" +
+		"if [ \"$1\" = --version ]; then /usr/bin/env > \"$r/env-version\"\n" +
+		"if [ -f \"$r/" + DuringVersion + "\" ]; then /bin/sh \"$r/" + DuringVersion + "\"; fi\n" +
+		"echo 'codex-cli " + Version + "'; exit 0; fi\n" +
 		"printf '%s\\n' \"$@\" > \"$r/argv\"\n" +
 		"/usr/bin/env > \"$r/env\"\n" +
 		"/bin/cat > \"$r/stdin\"\n" +

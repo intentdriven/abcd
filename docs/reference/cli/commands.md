@@ -6681,8 +6681,10 @@ repositories) in ~/.abcd.noindex/config.json, sign the profile in, and run the p
 (scripts/probe-codex.sh) so that a passing log for your installed version of codex is <!-- docs-lint: allow -->
 reviewed, committed and built into abcd. The configuration chapter of the design record says
 how, under the Codex reviewer's keys. Every address git would fetch from or push to must be <!-- docs-lint: allow -->
-in runner.codex.repositories. An answer that declines to make the review is named as <!-- docs-lint: allow -->
-declined, is no return, counts for nothing and is not asked again.
+in runner.codex.repositories, so a repository with no remote cannot be reviewed yet. An <!-- docs-lint: allow -->
+answer that declines to make the review is named as declined, is no return, counts for
+nothing and is not asked again; an approval that names no file the change touches counts for
+nothing either. An interrupt or a termination ends codex and keeps nothing of its answer. <!-- docs-lint: allow -->
 
 The material is the commit messages since the merge base with origin's default branch,
 the full diff (a text file is diffed as text whatever .gitattributes says of it), and the current text of every file the diff touches (of a deleted file only the diff

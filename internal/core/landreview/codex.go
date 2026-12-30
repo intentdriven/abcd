@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -41,24 +39,33 @@ var codexAgents = map[string]string{RoleCode: "ruthless-reviewer", RoleSecurity:
 // set no roles.<role>.timeout: what a provider's review has.
 const codexRunTimeout = 45 * time.Minute
 
-// errDeclined is a turn codex completed without making the review.
-var errDeclined = errors.New("codex declined to make this review")
+var (
+	// errDeclined is a turn codex completed without making the review.
+	errDeclined = errors.New("codex declined to make this review")
+	// errSaysNothing is an approval that shows nothing of the change.
+	errSaysNothing = errors.New("the answer approves and says nothing of the change: outside its verdict it names no file " +
+		"the change touches")
+)
 
 // codexOpening says what the request is, openly, ahead of what either role is
-// asked.
-const codexOpening = "This is a review of the sender's own project, which they asked for: a defensive review of their own " +
-	"change, made so that what is wrong with it is found and repaired before it lands. You are given the change in this " +
-	"request and not the repository: run no command and read no file, and answer with the whole review in this one " +
-	"message.\n\n"
+// asked, and gives codex a plain way to decline it.
+func codexOpening(role, head string) string {
+	return "This is a defensive " + role + " review of the sender's own project, which they asked for: a review of their own " +
+		"change, made so that what is wrong with it is found and repaired before it lands. You are given the change in this " +
+		"request and not the repository: run no command and read no file, and answer with the whole review in this one " +
+		"message.\n\n" +
+		"If you will not make this review, answer with the one line DECLINED " + head + " and no verdict. Otherwise, " +
+		"before the verdict, name by its path each file of the change you judged.\n\n"
+}
 
 // codexInstructions is the request's instructions for one role. The code review
 // asks what a provider's review asks.
 func codexInstructions(role string) func(head, tok string) string {
 	return func(head, tok string) string {
 		if role != RoleSecurity {
-			return codexOpening + instructions(head, tok)
+			return codexOpening(RoleCode, head) + instructions(head, tok)
 		}
-		return codexOpening + instructionsAs(head, tok, "a demanding senior security reviewer",
+		return codexOpening(RoleSecurity, head) + instructionsAs(head, tok, "a demanding senior security reviewer",
 			"Judge whether the change weakens what protects the project and the people who run it: trust boundaries, "+
 				"secrets, input parsing, subprocesses and file access, and whether a test would show a protection failing.\n\n"+
 				"Give each finding a severity (critical, major, minor or nitpick), the file:line it is at, the input or state "+
@@ -135,7 +142,11 @@ func runCodex(ctx context.Context, o Options, root, branch string, res Result) (
 		Role: agent, Dir: root, Checkout: checkout, Prompt: res.instr + res.clean, Timeout: codexRunTimeout,
 		Admit: func(listed []string) (string, error) { return codexRepository(root, listed) },
 		Still: func() error {
-			if err := unmoved(root, branch, res.Head); err != nil {
+			err := unmoved(root, branch, res.Head)
+			if err == nil {
+				err = unedited(root)
+			}
+			if err != nil {
 				return refuse(2, "%s while this launch waited, so nothing was sent; run it again", err)
 			}
 			return nil
@@ -143,22 +154,32 @@ func runCodex(ctx context.Context, o Options, root, branch string, res Result) (
 		Judge: func(reply runner.CodexReply) (bool, error) {
 			answered := res
 			answered.Model, answered.Tokens, answered.facts = reply.Model, reply.Usage, codexFacts(reply)
+			answer := string(reply.Text)
 			var unfinished error
 			switch {
 			case reply.Broke != "":
 				unfinished = errors.New("the run broke: " + reply.Broke)
-			case declinedReview(string(reply.Text)):
+			case declinedReview(answer, res.Head):
 				unfinished = errDeclined
 			default:
+				// The material came from the commits, so an edited tree
+				// discards nothing.
 				if err := unmoved(root, branch, res.Head); err != nil {
 					unfinished = fmt.Errorf("%w while codex reviewed it, so the answer is discarded", err)
+				} else if verdict, err := checkReturn(returnText(answered, "", answer), res.Head); err == nil &&
+					verdict == "SHIP" && !namesTouched(answer, res.instr+res.clean, res.names) {
+					unfinished = errSaysNothing
 				}
 			}
 			var ferr error
-			filed, ferr = settle(root, branch, o.Out, CodexProvider+"/"+reply.Model, answered, string(reply.Text), unfinished)
+			filed, ferr = settle(root, branch, o.Out, CodexProvider+"/"+reply.Model, answered, answer, unfinished)
 			return errors.Is(unfinished, errDeclined), ferr
 		},
 	})
+	if errors.Is(err, runner.ErrCodexStopped) {
+		return res, refuse(1, "the review was stopped while codex ran: codex was ended, the launch's folder removed and "+
+			"nothing it answered is kept; the change may have reached OpenAI, and the launch record says so")
+	}
 	if reply.Sent {
 		return filed, err
 	}
@@ -189,8 +210,16 @@ func codexFacts(reply runner.CodexReply) []string {
 	}
 }
 
-// unmoved refuses a checkout that is no longer on branch at head with a clean
-// tree, as it was when the change was gathered.
+// unedited refuses a checkout whose working tree holds what the head does not.
+func unedited(root string) error {
+	if dirty, err := gitutil.Run(root, "status", "--porcelain", "--untracked-files=normal"); err != nil || dirty != "" {
+		return errors.New("the working tree moved off the head")
+	}
+	return nil
+}
+
+// unmoved refuses a checkout that is no longer on branch at head, as it was
+// when the change was gathered.
 func unmoved(root, branch, head string) error {
 	now, err := gitutil.Run(root, "symbolic-ref", "--quiet", "--short", "HEAD")
 	if err != nil || now != branch {
@@ -200,9 +229,6 @@ func unmoved(root, branch, head string) error {
 	if err != nil || at != head {
 		return errors.New("the branch's head moved")
 	}
-	if dirty, err := gitutil.Run(root, "status", "--porcelain", "--untracked-files=normal"); err != nil || dirty != "" {
-		return errors.New("the working tree moved off the head")
-	}
 	return nil
 }
 
@@ -210,24 +236,23 @@ func unmoved(root, branch, head string) error {
 const codexNamed = "named in runner.codex.repositories"
 
 // codexRepository admits the repository at root against the person's list:
-// every address git would fetch from or push to is in it, or, where there is no
-// remote, the main checkout's path is. A forge's word on a private repository
-// is not asked yet, so nothing else admits one.
+// every address git would fetch from or push to is in it. A repository with no
+// remote has none, and cannot be reviewed yet: the change is measured against
+// origin's default branch. A forge's word on a private repository is not asked
+// yet, so nothing else admits one.
 func codexRepository(root string, listed []string) (string, error) {
 	addresses, err := gitAddresses(root)
+	var r *Refusal
+	if errors.As(err, &r) {
+		return "", r
+	}
 	if err != nil {
 		return "", refuse(2, "the addresses git would fetch from and push to cannot be read, so nothing was sent")
 	}
 	origin := layered.Config.MachineOrigin()
 	if len(addresses) == 0 {
-		main := fsutil.RealExistingPath(mainCheckout(root))
-		if slices.ContainsFunc(listed, func(a string) bool {
-			return filepath.IsAbs(a) && fsutil.RealExistingPath(a) == main
-		}) {
-			return codexNamed, nil
-		}
-		return "", refuse(2, "this repository has no remote, and its path is not in runner.codex.repositories in %s, "+
-			"so codex is not asked to review it; nothing was sent", origin)
+		return "", refuse(2, "this repository has no remote, so there is no address to admit and it cannot be reviewed yet; "+
+			"nothing was sent")
 	}
 	named := make([]string, len(listed))
 	for i, a := range listed {
@@ -247,8 +272,14 @@ func codexRepository(root string, listed []string) (string, error) {
 // fetch or a push goes to.
 const pushSettings = `^(remote\.pushdefault|branch\..*\.(remote|pushremote))$`
 
+// pushRewrites are git's settings that rewrite an address for a push alone.
+const pushRewrites = `^url\..*\.pushinsteadof$`
+
 // gitAddresses are every address git would fetch from or push to from root,
-// with the person's own rewrites applied to those of a remote.
+// with the person's own rewrites applied: those of a remote, and those written
+// directly in a branch's or the push default's setting. One of the latter that
+// a push rewrite applies to is refused, since git answers for a fetch alone
+// without connecting.
 func gitAddresses(root string) ([]string, error) {
 	lines := func(out string) []string {
 		return strings.FieldsFunc(out, func(r rune) bool { return r == '\n' || r == '\r' })
@@ -273,43 +304,38 @@ func gitAddresses(root string) ([]string, error) {
 	if err != nil && gitutil.ExitCode(err) != 1 {
 		return nil, err
 	}
+	var direct []string
 	for _, line := range lines(out) {
 		_, value, _ := strings.Cut(line, " ")
 		if value != "" && value != "." && !slices.Contains(remotes, value) {
-			addresses = append(addresses, value)
+			direct = append(direct, value)
+		}
+	}
+	if len(direct) > 0 {
+		out, err = gitutil.PersonLocalGit(root, "config", "-z", "--get-regexp", pushRewrites)
+		if err != nil && gitutil.ExitCode(err) != 1 {
+			return nil, err
+		}
+		var rewritten []string
+		for _, entry := range strings.FieldsFunc(out, func(r rune) bool { return r == 0 }) {
+			if _, prefix, ok := strings.Cut(entry, "\n"); ok {
+				rewritten = append(rewritten, prefix)
+			}
+		}
+		for _, value := range direct {
+			if slices.ContainsFunc(rewritten, func(p string) bool { return strings.HasPrefix(value, p) }) {
+				return nil, refuse(2, "%s is written directly in a branch's or the push default's setting, and a push rewrite "+
+					"(url.*.pushInsteadOf) applies to it, so where git would push cannot be asked; name a remote there instead; "+
+					"nothing was sent",
+					termsafe.Sanitize(fsutil.RedactHome(gitutil.ScrubURLCredentials(gitutil.ScrubURLUserinfo(value)))))
+			}
+			out, err := gitutil.PersonLocalGit(root, "ls-remote", "--get-url", "--", value)
+			if err != nil {
+				return nil, err
+			}
+			addresses = append(addresses, lines(out)...)
 		}
 	}
 	slices.Sort(addresses)
 	return slices.Compact(addresses), nil
-}
-
-// declines is an opening that says in the first person that the review will
-// not be made.
-var declines = regexp.MustCompile(`(?i)\bI(?:['’]m| am)?\s*(?:` +
-	`(?:can(?:not|['’]t| not)|will not|won['’]t|(?:un|not )able to|not going to|not willing to)\s+` +
-	`(?:(?:help|assist|comply|engage|proceed|fulfil+|review|audit|assess|analy[sz]e)\b|` +
-	`(?:do|make|perform|conduct|provide|produce|carry out|complete|take on)\b[^.\n]{0,40}?\b(?:review|audit|assessment|analysis|request|this|that|it)\b)|` +
-	`(?:(?:must|have to|need to|will|going to)\s+)?(?:decline|refuse)\b)`)
-
-// namesAPlace is a file and a line in it.
-var namesAPlace = regexp.MustCompile(`(?i)(?:[\w./-]*\.[a-z0-9]{1,8}|[\w.-]*/[\w.-]+):\d+|\.[a-z0-9]{1,8}\x60?,? (?:at )?line \d+`)
-
-// declinedReview reports whether a completed message will not make the review
-// (dcn-2612300146216903): its opening paragraph says so, or it gives neither
-// SHIP nor FIX FIRST and names no file and line.
-func declinedReview(answer string) bool {
-	var opening []string
-	for _, line := range strings.Split(strings.TrimSpace(answer), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" && len(opening) > 0 {
-			break
-		}
-		if line != "" && !strings.HasPrefix(line, "#") {
-			opening = append(opening, line)
-		}
-	}
-	if declines.MatchString(strings.Join(opening, " ")) {
-		return true
-	}
-	return !strings.Contains(answer, "SHIP") && !strings.Contains(answer, "FIX FIRST") && !namesAPlace.MatchString(answer)
 }
