@@ -21,9 +21,9 @@ func besideRun(t *testing.T, repo *gittest.Repo, runID string, in *connectedStan
 	home := testHome(t)
 	t.Cleanup(oracle.AdmitConnectedForTest(oracle.KindVertex))
 	o.Connected = &oracle.Connected{Role: "code", Provider: "work-gemini", Model: "gemini-2.5-flash", Admitted: true}
-	return &connectedRun{t: t, repo: repo, id: runID, home: home, in: in, o: o,
+	return (&connectedRun{t: t, repo: repo, id: runID, home: home, in: in, o: o,
 		route: ConnectedRoute{Roots: layered.Roots{Repo: repo.Root(), Home: home},
-			AgentPrompt: func(role string) (string, error) { return "name: " + role + "\n", nil }}}
+			AgentPrompt: func(role string) (string, error) { return "name: " + role + "\n", nil }}}).settingInMemory()
 }
 
 // twoLaneFixture is a run whose second step needs nothing of its first.
@@ -32,6 +32,8 @@ func twoLaneFixture(t *testing.T, o Options) (*parFixture, *connectedRun) {
 	f := newParFixture(t, "1. One\n2. Two\n   - needs: none\n", o)
 	in := newConnectedStandIn(t)
 	connectedHomeConfig(t, `["top"]`, in.srv.URL)
+	// The fixture's clock is its own, so its prices are read by it.
+	madeUpPricesRead(t, f.opts().now().AddDate(0, 0, -1))
 	return f, besideRun(t, f.repo, f.runID, in, f.opts())
 }
 

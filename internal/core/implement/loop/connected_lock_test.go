@@ -23,8 +23,13 @@ import (
 // and returns once it is held. release lets it go and waits until it has.
 func holdRunLock(t *testing.T, root string) (release func()) {
 	t.Helper()
+	return holdLock(t, filepath.Join(root, filepath.FromSlash(RunRelDir), lockFileName))
+}
+
+// holdLock takes the file lock at lock as holdRunLock takes the run's.
+func holdLock(t *testing.T, lock string) (release func()) {
+	t.Helper()
 	held, let, gone := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	lock := filepath.Join(root, filepath.FromSlash(RunRelDir), lockFileName)
 	go func() {
 		defer close(gone)
 		if err := fsutil.WithFileLock(lock, 10*time.Second, func() error {

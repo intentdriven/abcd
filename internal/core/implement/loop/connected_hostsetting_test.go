@@ -5,6 +5,23 @@ import (
 	"testing"
 )
 
+// A key misspelt in the person's own file makes the review wait too, and what is
+// said of it names that file, not the repository.
+func TestAMisspeltHostKeyInTheOwnFileIsNotLaidOnTheRepository(t *testing.T) {
+	c := newChangedRun(t, nil, map[string]string{"b.txt": "plain\n"})
+	machineConfig(t, `{"review":{"reviewers":["top"]},"oracle":{"Review":"host","api":{"work-gemini":{"api":"vertex","base_url":"`+
+		c.in.srv.URL+`/v1/projects/my-proj/locations/global",`+connectedKeyMember+`"models":["gemini-2.5-flash"]}},`+
+		`"bundled_context_providers":["work-gemini"]},"spending":{"work-gemini":`+connectedSpending+`}}`)
+	res := c.step()
+	p := c.place(RoleRuthless, 0).Connected
+	if p == nil || p.Status != ConnectedWaiting || !strings.Contains(p.Why, "oracle.Review") {
+		t.Fatalf("connected = %+v (%s)", p, res.Next)
+	}
+	if strings.Contains(p.Why, "repository") {
+		t.Errorf("the reason speaks of the repository: %s", p.Why)
+	}
+}
+
 // Where the repository's own setting on whether its reviews stay with the host
 // cannot be read, or holds a value or stands under a key the ordinary readers
 // refuse, at the default branch's commit, the review waits, whatever the

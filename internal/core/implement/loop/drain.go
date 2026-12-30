@@ -59,7 +59,9 @@ const DrainStateRel = RunRelDir + "/drain.json"
 // lock, which Start takes inside it.
 const drainLockRel = RunRelDir + "/drain.lock"
 
-// DrainSchemaVersion is the drain state's shape.
+// DrainSchemaVersion is the newest drain state's shape, and the highest one
+// this abcd reads. It is not the version every state is written at: that is
+// writtenVersion's, the lowest one holding what the state carries.
 //
 // Version 2 added a route's pins and override to a routed judge's stored
 // route: a judgement's route carries the pin and sealed configuration's
@@ -103,7 +105,19 @@ const drainLockRel = RunRelDir + "/drain.lock"
 // at version 5; a file of version 4 or lower carrying it is refused naming
 // it. Releases that write version 4 refuse a version-5 file as a newer abcd's
 // before any strict decode.
-const DrainSchemaVersion = 5
+//
+// Version 6 is a drain that waits on a connected review
+// (spc-2612281014127771): `waiting` says `review`. It is written only while
+// the state carries that wait; every other state is written at version 5, as
+// before (dcn-2612300440314542), so the installed release, which refuses a
+// later version before any strict decode, still reads it. A file of version 5
+// or lower saying `review` is refused naming it; a version-6 file without the
+// wait is read, and written back at 5.
+const DrainSchemaVersion = 6
+
+// drainSchemaVersionUnreviewed is the drain state's version without a wait on
+// a connected review: what every state but one with that wait is written at.
+const drainSchemaVersionUnreviewed = 5
 
 // drainSchemaVersionUnworked is the drain state's version before the limit on
 // lanes in work: read, never written.
@@ -215,11 +229,11 @@ type DrainState struct {
 	// OriginWait is the wait on origin a move that could not read it began
 	// (drain_origin.go); nil while origin answers.
 	OriginWait *DrainOriginWait `json:"origin_wait,omitempty"`
-	// WaitingUntil is when a drain waiting at its holder's cap, or on work
-	// others hold alone, looks again, and Waiting which of the two it waits
-	// on (DrainWaitCap, DrainWaitHeld); both empty otherwise. It is kept
-	// apart from NextEligibleAt, so a wait never resets the pace window
-	// (drain_wait.go).
+	// WaitingUntil is when a drain waiting at its holder's cap, on work others
+	// hold alone or on a connected review looks again, and Waiting which of
+	// those it waits on (DrainWaitCap, DrainWaitHeld, DrainWaitReview); both
+	// empty otherwise. It is kept apart from NextEligibleAt, so a wait never
+	// resets the pace window (drain_wait.go).
 	WaitingUntil *time.Time `json:"waiting_until,omitempty"`
 	Waiting      string     `json:"waiting,omitempty"`
 	// Skips are the issues and paths a person holds back for now, each with
@@ -349,6 +363,10 @@ type DrainOptions struct {
 	// The outage and origin stops end the drain as before. Held in the drive's
 	// memory alone, never written.
 	PassedLanes []string
+	// LeftToSession are the run ids among PassedLanes of lanes whose connected
+	// review a session sends (connected_drive.go). Held in the drive's memory
+	// alone.
+	LeftToSession []string
 	// SetAside are the run ids among PassedLanes of lanes the drive set aside, since each
 	// waited the stuck bound's minutes on what the drive cannot end (terminal.blocked),
 	// rather than for its file's version: the move names them so, as lanes the drive
@@ -598,12 +616,30 @@ func (d DrainOptions) passedLane(runID string) bool {
 }
 
 // withoutPassed is st less the lanes the drive passed over, for the acts over its
-// lanes in progress that save or reserve: the drain's own record keeps them.
+// lanes in progress that save: the drain's own record keeps them.
 func (st DrainState) withoutPassed(d DrainOptions) DrainState {
 	if len(d.PassedLanes) == 0 {
 		return st
 	}
 	st.Lanes = slices.DeleteFunc(slices.Clone(st.Lanes), func(l DrainLane) bool { return d.passedLane(l.RunID) })
+	return st
+}
+
+// unrenewed are the lanes the drive passed over whose reservations it renews no
+// further: every one but a lane left to a session for its connected review
+// (LeftToSession), which the drive renews like its other lanes.
+func (d DrainOptions) unrenewed() []string {
+	return slices.DeleteFunc(slices.Clone(d.PassedLanes), func(id string) bool { return slices.Contains(d.LeftToSession, id) })
+}
+
+// withoutUnrenewed is st less those lanes, for the renewal of its lanes in
+// progress: the drain's own record keeps them.
+func (st DrainState) withoutUnrenewed(d DrainOptions) DrainState {
+	left := d.unrenewed()
+	if len(left) == 0 {
+		return st
+	}
+	st.Lanes = slices.DeleteFunc(slices.Clone(st.Lanes), func(l DrainLane) bool { return slices.Contains(left, l.RunID) })
 	return st
 }
 
@@ -689,8 +725,9 @@ type DrainResult struct {
 	Passed         []Excluded             `json:"passed"`
 	Dispositions   []capture.DrainVerdict `json:"dispositions"`
 	NextEligibleAt *time.Time             `json:"next_eligible_at"`
-	// WaitingUntil is when a drain waiting at the cap, or on held work alone,
-	// looks again, and Waiting which it waits on (drain_wait.go).
+	// WaitingUntil is when a drain waiting at the cap, on held work alone or on
+	// a connected review looks again, and Waiting which it waits on
+	// (drain_wait.go).
 	WaitingUntil *time.Time `json:"waiting_until"`
 	Waiting      string     `json:"waiting,omitempty"`
 	Stopped      string     `json:"stopped,omitempty"`
@@ -715,6 +752,9 @@ type DrainResult struct {
 	// Skips is the drain's skip list as this call leaves it: empty once the
 	// drain has ended, which clears it (drain_skip.go).
 	Skips []DrainSkip `json:"skips"`
+	// Connected are the lanes whose connected review waits or is held, which
+	// take no place among the lanes in work (connected_drain.go).
+	Connected []DrainConnected `json:"connected,omitempty"`
 	// InWork is the drain's lanes in work against its limit as this call
 	// leaves them, and Held the person's live reservations against their
 	// ceiling, when the move's view could tell them (nil otherwise)
@@ -1074,6 +1114,11 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	// endedUnread names the ended lanes' worktrees the move passed over unread.
 	endedUnread := ""
 	hr := handBackRouter{outside: d.RecordsOutside}
+	// The wait the drain was in is taken off before the move decides anything:
+	// a move leaves a wait only where it writes one itself (waitMove), so a
+	// move that drives a lane in work, or pauses, names no time left from an
+	// earlier one.
+	prevWait := waitFrom(&st)
 	finish := func(write bool) (DrainResult, error) {
 		if stopNote != "" {
 			res.Next = joinNext(res.Next, stopNote)
@@ -1088,9 +1133,6 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		if st.Stopped != "" && st.Forming != nil {
 			res.Next = joinNext(res.Next, endForming(st.Forming))
 			st.Forming, write = nil, true
-		}
-		if st.Stopped != "" && st.WaitingUntil != nil {
-			st.WaitingUntil, st.Waiting, write = nil, "", true
 		}
 		if skipped != "" {
 			res.Next = joinNext(skipped, res.Next)
@@ -1128,6 +1170,10 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		}
 		if inWorkNote != "" {
 			res.Next = joinNext(res.Next, inWorkNote)
+		}
+		res.Connected = st.drainConnected(repoRoot, d, o.roots(repoRoot))
+		for _, s := range res.Connected {
+			res.Next = joinNext(res.Next, s.said())
 		}
 		// The state is written before any hold is released over the network
 		// (iss-2611260523161723): no push sits between a new lane's run
@@ -1249,9 +1295,15 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		// The lane a drive takes up is the one the move names: a lane in
 		// progress only for the withdrawal its hand-back owes (owedArming)
 		// comes after any other, as in the move's loop below.
-		pick := -1
+		pick, standing := -1, -1
 		for i, l := range st.Lanes {
 			if l.Outcome != DrainLaneInProgress || d.passedLane(l.RunID) {
+				continue
+			}
+			if k := slices.IndexFunc(res.Connected, func(s DrainConnected) bool { return s.RunID == l.RunID }); k >= 0 {
+				if standing < 0 && res.Connected[k].steppable() {
+					standing = i
+				}
 				continue
 			}
 			if pick < 0 {
@@ -1262,6 +1314,9 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			}
 			pick = i
 			break
+		}
+		if pick < 0 {
+			pick = standing
 		}
 		if pick >= 0 {
 			l := st.Lanes[pick]
@@ -1520,7 +1575,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	}
 	// The lane in progress is renewed at half its lease on every move,
 	// waiting or not, before the window gate (drain_lease.go).
-	leaseNotes = renewInProgress(repoRoot, st.withoutPassed(d), view, now)
+	leaseNotes = renewInProgress(repoRoot, st.withoutUnrenewed(d), view, now)
 	// A bundle forming keeps its holds alive the same way (drain_lease.go).
 	formNotes, formRenewed := renewForming(repoRoot, &st, holds, view, now)
 	leaseNotes = append(leaseNotes, formNotes...)
@@ -1640,6 +1695,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	// working are the lanes in work (drain_inwork.go): every lane in
 	// progress but one owing only its withdrawal, which is not counted.
 	var working []inWorkLane
+	standingLanes := 0
 	for i := range st.Lanes {
 		l := &st.Lanes[i]
 		// A lane the drive passed over is not read for its outcome: it is the later
@@ -1673,7 +1729,11 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			res.Routed = append(res.Routed, alone...)
 		}
 		outcome, pr, hb := laneOutcome(run)
-		if outcome == DrainLaneInProgress {
+		// A lane whose connected review waits or is held refuses no step by
+		// number or by time, and is not handed back (connected_drain.go).
+		_, _, _, stands := connectedStanding(run)
+		stands = stands && !d.driveEnds
+		if outcome == DrainLaneInProgress && !stands {
 			if bounds == nil {
 				b, err := resolveStuckBounds(o.roots(repoRoot))
 				if err != nil {
@@ -1700,6 +1760,10 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 				if owed == nil {
 					owed, owedRun = l, run
 				}
+				continue
+			}
+			if stands {
+				standingLanes++
 				continue
 			}
 			working = append(working, inWorkLane{lane: *l, run: run})
@@ -1796,10 +1860,26 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			return r, err
 		}
 		if passed := passedInProgress(st, d); len(passed) > 0 {
-			return finish(passedOnlyMove(&res, passed, d.SetAside, "the cap is reached"))
+			return finish(passedOnlyMove(&res, passed, d, "the cap is reached"))
+		}
+		if standingLanes > 0 {
+			waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot)), prevWait,
+				capWhy+"; "+connectedStaysOpen, now, time.Time{})
+			return finish(true)
 		}
 		st.Stopped, st.EndedAt = DrainStoppedCap, &now
 		res.Next = capWhy + "; " + capEnd
+		return finish(true)
+	}
+
+	// With connectedStandingMax lanes standing, no further one opens.
+	if standingLanes >= connectedStandingMax {
+		why := fmt.Sprintf("%d lanes have a connected review waiting or held, and the drain opens no lane while %d or more do", standingLanes, connectedStandingMax)
+		if ok, r, err := inHand(why); ok {
+			return r, err
+		}
+		waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot)), prevWait,
+			"it opens no lane: "+why+"; "+connectedStaysOpen, now, time.Time{})
 		return finish(true)
 	}
 
@@ -1837,9 +1917,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	// The wait this move may end in (drain_wait.go): the cap, counted in the
 	// move's view before any reservation or judgement for the holder this
 	// copy reserves as (capHolder, above), and the issues passed over
-	// because another holds them. A wait the drain was in is taken off here,
-	// and written again if the move still waits.
-	prevWait := waitFrom(&st)
+	// because another holds them.
 	var capped, held []string
 	// visited are the issues this move has walked, each walked once, but for
 	// one the walk stopped at for the reservation cap, walked again should a
@@ -1870,6 +1948,9 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			queue = fq
 		}
 	}
+	// startAsked says the move has asked what would refuse a lane's start
+	// whatever its issue (drainStartRefusal).
+	startAsked := false
 walk:
 	for qi := 0; qi < len(queue); qi++ {
 		v := queue[qi]
@@ -1993,6 +2074,20 @@ walk:
 				res.Passed = append(res.Passed, Excluded{ID: v.ID, Check: CheckReservation, Reason: why})
 				held = append(held, termsafe.Sanitize(why))
 				continue
+			}
+		}
+		if !startAsked {
+			startAsked = true
+			if err := drainStartRefusal(repoRoot, drainLaneOptions(o, st, footprint, &plan, rule)); err != nil {
+				if r, ok := AsRefusal(err); ok {
+					reviewStopped(r)
+					// A hold an earlier move took for this issue's judgement
+					// is given up with the move.
+					if clause, _, _ := holds.release(v.ID, ""); clause != "" {
+						r.Reason += "; " + clause
+					}
+				}
+				return refuseMoved(err)
 			}
 		}
 		hold, owned := ownHold(view, v.ID, footprint)
@@ -2325,13 +2420,28 @@ walk:
 	if ok, r, err := inHand("nothing else eligible is left to open beside it"); ok {
 		return r, err
 	}
+	var standing []DrainConnected
+	if standingLanes > 0 {
+		standing = st.drainConnected(repoRoot, d, o.roots(repoRoot))
+	}
 	if !cooling.IsZero() {
+		// A review a step may move is looked at again no later than the
+		// lapsed request is asked again.
+		if slices.ContainsFunc(standing, DrainConnected.steppable) {
+			waitOnStanding(&st, &res, standing, prevWait,
+				"a lapsed judgement request's issue is asked again once its cool-down has passed; "+connectedStaysOpen, now, cooling)
+			return finish(true)
+		}
 		at := stamp(cooling)
 		res.Next = fmt.Sprintf("nothing to ask before %s: the only eligible work left is a lapsed judgement request's issue, asked again once its cool-down has passed; run `abcd drain` again at or after %s", at, at)
 		return finish(true)
 	}
 	if passed := passedInProgress(st, d); len(passed) > 0 {
-		return finish(passedOnlyMove(&res, passed, d.SetAside, "nothing eligible is left"))
+		return finish(passedOnlyMove(&res, passed, d, "nothing eligible is left"))
+	}
+	if standingLanes > 0 {
+		waitOnStanding(&st, &res, standing, prevWait, "nothing eligible is left; "+connectedStaysOpen, now, time.Time{})
+		return finish(true)
 	}
 	st.Stopped, st.EndedAt = DrainStoppedEmpty, &now
 	res.Next = fmt.Sprintf("nothing eligible is left: the drain opened %d lane(s) and ends here", len(st.Lanes))
@@ -2357,16 +2467,20 @@ func admitDrainLane(repoRoot string, st DrainState, run State, rule drainrule.Ru
 // passedOnlyMove is a move whose only lanes left are the drive passed over: the drain
 // would have stopped, why, and stays open instead, so a later drive takes them up through
 // its own claim and judge; the move names each lane and writes the drain's state as any
-// move does. A lane the drive set aside (setAside) is named as set aside, which the drive
-// tries again, and one passed over for its file's version as one it may not save.
-func passedOnlyMove(res *DrainResult, passed []DrainLane, setAside []string, why string) bool {
+// move does. A lane the drive set aside (d.SetAside) is named as set aside, which the drive
+// tries again, one whose connected review is a session's (d.LeftToSession) as that, and one
+// passed over for its file's version as one it may not save.
+func passedOnlyMove(res *DrainResult, passed []DrainLane, d DrainOptions, why string) bool {
 	res.passedOnly = passed
-	var names, aside []string
+	var names, aside, session []string
 	for _, l := range passed {
 		name := fmt.Sprintf("%s's lane, run %s", l.Issue, l.RunID)
-		if slices.Contains(setAside, l.RunID) {
+		switch {
+		case slices.Contains(d.SetAside, l.RunID):
 			aside = append(aside, name)
-		} else {
+		case slices.Contains(d.LeftToSession, l.RunID):
+			session = append(session, name)
+		default:
 			names = append(names, name)
 		}
 	}
@@ -2378,6 +2492,10 @@ func passedOnlyMove(res *DrainResult, passed []DrainLane, setAside []string, why
 	if len(aside) > 0 {
 		parts = append(parts, fmt.Sprintf("ones this drive set aside, each blocked past the stuck bound on what the drive cannot end: %s; the drive tries them again once an hour, and a later drive takes them up",
 			strings.Join(aside, "; ")))
+	}
+	if len(session) > 0 {
+		parts = append(parts, fmt.Sprintf("ones whose connected review is a session's to send: %s; `abcd implement step` in a session goes on with each",
+			strings.Join(session, "; ")))
 	}
 	res.Next = fmt.Sprintf("%s, and the only lanes left in progress are %s; the drain stays open", why, strings.Join(parts, "; and "))
 	return true
@@ -2793,6 +2911,11 @@ func readDrain(repoRoot string) (DrainState, bool, error) {
 			DrainStateRel, version, version),
 			"the drain is the file's only writer; restore it or remove it")
 	}
+	if version <= drainSchemaVersionUnreviewed && st.Waiting == DrainWaitReview {
+		return DrainState{}, false, refuse(StageDrain, "", "", fmt.Sprintf("%s is schema version %d but carries `waiting: %s`, which version %d never wrote",
+			DrainStateRel, version, DrainWaitReview, version),
+			"the drain is the file's only writer; restore it or remove it")
+	}
 	if st.SchemaVersion <= drainSchemaVersionUnbundled {
 		if p := st.bundled(); p != "" {
 			return DrainState{}, false, refuse(StageDrain, "", "", fmt.Sprintf("%s is schema version %d but carries %s, which version %d never wrote",
@@ -2802,13 +2925,16 @@ func readDrain(repoRoot string) (DrainState, bool, error) {
 		// A drain before bundles started with the bundled cap.
 		bundled := bundledBundleMax()
 		st.BundleMax = &bundled
-		// Read as the current version; the move's write carries it.
+		// Read as the current version; a write sets the one it stores by the
+		// wait the state holds (writtenVersion), not this one.
 		st.SchemaVersion = DrainSchemaVersion
 	}
 	if version <= drainSchemaVersionUnworked {
 		// A drain before the limit held one lane in work at a time.
 		limit := bundledInWorkMax()
 		st.InWorkMax = &limit
+	}
+	if version <= drainSchemaVersionUnreviewed {
 		st.SchemaVersion = DrainSchemaVersion
 	}
 	if !inWorkMaxWritten(st.InWorkMax) {
@@ -2989,12 +3115,32 @@ func writeDrain(repoRoot string, st DrainState) error {
 		return fmt.Errorf("opening the checkout: %w", err)
 	}
 	defer root.Close()
-	data, err := json.MarshalIndent(st, "", "  ")
+	data, err := encodeDrain(st)
 	if err != nil {
 		return fmt.Errorf("encoding the drain's state: %w", err)
 	}
-	data = append(data, '\n')
 	return fsutil.WriteFileAtomicInRoot(root, DrainStateRel, data, filePerm)
+}
+
+// writtenVersion is the schema_version st is stored at: version 6 only while it
+// carries the wait on a connected review, which no earlier version wrote, and
+// version 5 otherwise.
+func (s DrainState) writtenVersion() int {
+	if s.Waiting == DrainWaitReview {
+		return DrainSchemaVersion
+	}
+	return drainSchemaVersionUnreviewed
+}
+
+// encodeDrain is st as a drain state is stored, at writtenVersion's version
+// whatever version it was read at.
+func encodeDrain(st DrainState) ([]byte, error) {
+	st.SchemaVersion = st.writtenVersion()
+	data, err := json.MarshalIndent(st, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(data, '\n'), nil
 }
 
 // inWords is an agent's text as a line of abcd's own carries it: quoted, and
@@ -3073,6 +3219,19 @@ func syncRouted(res *DrainResult, st DrainState) {
 			}
 		}
 	}
+}
+
+// drainStartRefusal is what would refuse, over the person's connected review,
+// the start of a lane a drain's move opens with lane, whatever its issue: the
+// move asks it before it reserves anything or asks a judgement, and Start asks
+// it again. Nil where the review set cannot be resolved, which the start
+// refuses with its own reason.
+func drainStartRefusal(repoRoot string, lane Options) error {
+	review, _, err := resolveReviewSet(lane.roots(repoRoot), lane)
+	if err != nil {
+		return nil
+	}
+	return connectedStartRefusal(repoRoot, lane, review, false)
 }
 
 // reviewStopped is a review-stage refusal of a start as a drain's move stops on it.

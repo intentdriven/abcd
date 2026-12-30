@@ -109,6 +109,9 @@ func usdText(m int64) string {
 	return "$" + s
 }
 
+// USD is an amount of micro-dollars as a message writes it.
+func USD(micro int64) string { return usdText(micro) }
+
 // satAdd adds two non-negative amounts, stopping at the largest figure rather
 // than wrapping to a negative one.
 func satAdd(a, b int64) int64 {
@@ -222,6 +225,23 @@ func (e *DoesNotFit) Error() string {
 	return fmt.Sprintf("provider %s: a ceiling of %s does not fit in what is left %s of the %s limit (%s left of %s: %s charged, %s set aside for open calls; %s), so it is not started; "+
 		"wait until %s, start it with a smaller ceiling, or %s",
 		e.Block, usdText(e.CeilingMicro), e.when(), adjective, usdText(e.leftMicro()), usdText(e.LimitMicro), usdText(e.ChargedMicro), usdText(e.HeldMicro), e.origin(), turns, e.change())
+}
+
+// LimitTooLow is the refusal of a call whose ceiling is above a figure itself: it
+// does not wait for a period to turn, since no period holds it.
+type LimitTooLow struct {
+	Block                    string
+	Period                   Period
+	LimitMicro, CeilingMicro int64
+	// Setting is where the person changes the figure.
+	Setting string
+}
+
+func (e *LimitTooLow) Error() string {
+	_, adjective, flag, _ := e.Period.words()
+	return fmt.Sprintf("provider %s: its %s limit of %s (set in %s) is smaller than the %s this call sets aside, so no %s lets it through; "+
+		"raise it with `abcd ahoy connect %s %s <usd>`, or by setting %s",
+		e.Block, adjective, usdText(e.LimitMicro), layered.Config.MachineOrigin(), usdText(e.CeilingMicro), e.Period, e.Block, flag, e.Setting)
 }
 
 // HeldByOpen is the refusal of a call that would fit but for others still open,
