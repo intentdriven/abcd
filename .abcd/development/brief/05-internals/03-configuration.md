@@ -921,6 +921,55 @@ setting `oracle.review`, or the role's `roles.<role>.runner`, to `host`, read in
 the checkout and at the default branch's commit, gives a connected place back to
 the host's reviewer with nothing sent.
 
+### What a provider elsewhere takes of a connected review
+
+`oracle.bundles` holds a connected review sent to a provider elsewhere to a list
+of parts and a size cap (spc-2612281014127771 step 6). A `vertex` block counts
+as elsewhere wherever it points; a provider on this computer takes every part.
+It is read from the person's own file alone, beside the list of providers that
+may be sent files, `oracle.bundled_context_providers`:
+
+```json
+{
+  "oracle": {
+    "bundles": {                        // MACHINE LAYER ONLY: ~/.abcd.noindex/config.json
+      "cap_bytes": 400000,              // the person's default cap, for every project
+      "projects": {
+        "<root commit, in full>": {     // one project
+          "cap_bytes": 100000,          // its own cap, over the default
+          "kinds": {
+            "code_review": ["brief", "diff", "changed_files", "path:docs/**"]
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+The two kinds are `code_review` and `security_review`, and the parts `lane`,
+`brief`, `report`, `fix_reports`, `resolutions`, `commit_messages`, `diff`,
+`changed_files` and `path:<pattern>`. With no list, every part goes. The changed
+files travel in the diff and in their own sections, so a list without `diff`, or
+without both `changed_files` and a `path:` entry naming a touched file, leaves a
+changed file out and holds the review. Any other part left out is named to the
+model. A `path:` entry also sends the files of the reviewed commit it names that
+the change leaves alone, each screened like the rest; one that cannot go, a file
+named like one that holds a secret or one that does not fit among them, is left
+out and named. A pattern with no shell character names that file or everything
+below that folder; in any other, `**` stands for any run of folders and `*`,
+`?` and `[...]` never cross a `/`.
+
+The cap in force is the project's, else the person's default, and one of zero or
+less is none. Neither raises the limit on one whole request. Files are sent in
+part to fit it, and a change that still does not fit holds the review. A value
+abcd cannot read (a misspelt part, kind or member), or a checkout whose root
+commit cannot be told where the file names projects, leaves the review waiting
+with nothing sent. A repository's value is skipped with a notice. The kinds
+of the file-reading agents' bundles (`intent_audit`, `intent_consistency`,
+`release_changelog`, `reading`) are accepted and not read: abcd builds none of
+those bundles. The run's record names the list and cap applied.
+
 ### The model classes and their effort
 
 The build loop's review set (itd-2610240922461281, itd-2611101419006280) names
@@ -2027,8 +2076,8 @@ repository's standing only where it is longer, `sweep.automatic`, where `false`
 from either layer holds, and the `statusline` table, the machine's file and
 then the repository's working-tree file, `visible: false` from either layer
 hiding an element; the
-provider blocks, `oracle.rp`, `oracle.connected_review` (a repository's skipped
-with a notice), `oracle.bundled_context_providers`, the whole
+provider blocks, `oracle.rp`, `oracle.connected_review` and `oracle.bundles` (a
+repository's skipped with a notice), `oracle.bundled_context_providers`, the whole
 `runner` namespace (`runner.fallback_host`, every `runner.<name>` and
 `runner.local_servers`),
 `interview.list`, `matrix.spend_cap` (a repository's figure refused),

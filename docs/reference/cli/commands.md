@@ -5287,8 +5287,11 @@ or matches the implementer's runner, no reviewer could open files, the provider 
 key, takes one abcd holds no limit for or is elsewhere and unlisted, or no weekly figure
 holds a request; the drive, a planning run and a repository keeping its reviews with the
 host start as before, and before each request each rule is asked again, where the review
-waits; the setting is read once more as the request leaves, and one changed since the
-step read it sends nothing. What a provider wrote stands last in a review's why, marked
+waits. A provider elsewhere takes only the parts on your own oracle.bundles list for the
+project, within its cap: a changed file they would leave out holds the review, anything
+else left out is named to the model, and the run record names both. The setting, the
+provider block, that list, cap and the host rule are read once more as the request leaves,
+and one changed since the step read it sends nothing. What a provider wrote stands last in a review's why, marked
 as the provider's words, and in no next line. A place marked as the connected model's takes its verdict from
 that call and nothing else, and the result's connected says what came of it: filed;
 waiting, with nothing sent or charged, so that a later step sends once the cause is
