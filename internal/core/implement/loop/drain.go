@@ -1099,6 +1099,11 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	// endedUnread names the ended lanes' worktrees the move passed over unread.
 	endedUnread := ""
 	hr := handBackRouter{outside: d.RecordsOutside}
+	// The wait the drain was in is taken off before the move decides anything:
+	// a move leaves a wait only where it writes one itself (waitMove), so a
+	// move that drives a lane in work, or pauses, names no time left from an
+	// earlier one.
+	prevWait := waitFrom(&st)
 	finish := func(write bool) (DrainResult, error) {
 		if stopNote != "" {
 			res.Next = joinNext(res.Next, stopNote)
@@ -1113,9 +1118,6 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		if st.Stopped != "" && st.Forming != nil {
 			res.Next = joinNext(res.Next, endForming(st.Forming))
 			st.Forming, write = nil, true
-		}
-		if st.Stopped != "" && st.WaitingUntil != nil {
-			st.WaitingUntil, st.Waiting, write = nil, "", true
 		}
 		if skipped != "" {
 			res.Next = joinNext(skipped, res.Next)
@@ -1846,7 +1848,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			return finish(passedOnlyMove(&res, passed, d, "the cap is reached"))
 		}
 		if standingLanes > 0 {
-			waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot)), waitFrom(&st),
+			waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot)), prevWait,
 				capWhy+"; "+connectedStaysOpen, now, time.Time{})
 			return finish(true)
 		}
@@ -1861,7 +1863,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		if ok, r, err := inHand(why); ok {
 			return r, err
 		}
-		waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot)), waitFrom(&st),
+		waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot)), prevWait,
 			"it opens no lane: "+why+"; "+connectedStaysOpen, now, time.Time{})
 		return finish(true)
 	}
@@ -1900,9 +1902,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	// The wait this move may end in (drain_wait.go): the cap, counted in the
 	// move's view before any reservation or judgement for the holder this
 	// copy reserves as (capHolder, above), and the issues passed over
-	// because another holds them. A wait the drain was in is taken off here,
-	// and written again if the move still waits.
-	prevWait := waitFrom(&st)
+	// because another holds them.
 	var capped, held []string
 	// visited are the issues this move has walked, each walked once, but for
 	// one the walk stopped at for the reservation cap, walked again should a

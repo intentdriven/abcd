@@ -49,8 +49,9 @@ type drainWait struct {
 	kind  string
 }
 
-// waitFrom takes the wait st records off it and returns it, so a move that
-// takes work leaves none and one that still waits writes it again.
+// waitFrom takes the wait st records off it and returns it. A move does this
+// as it begins, so only one that still waits writes it again, with the time
+// first written.
 func waitFrom(st *DrainState) drainWait {
 	w := drainWait{until: st.WaitingUntil, kind: st.Waiting}
 	st.WaitingUntil, st.Waiting = nil, ""
