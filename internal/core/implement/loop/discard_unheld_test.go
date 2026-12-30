@@ -385,7 +385,8 @@ func TestDiscardWritesNoBundleOverANameAlreadyTaken(t *testing.T) {
 	state := stateBytes(t, repo.Root(), runID)
 	_, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID))
 	r := mustRefusal(t, err)
-	if !strings.Contains(r.Reason, "already exists") || !strings.Contains(r.Remedy, "nothing was removed") {
+	if !strings.Contains(r.Reason, "already exists") || !strings.Contains(r.Remedy, "nothing was removed") ||
+		!strings.Contains(r.Remedy, "--run "+runID+" --discard "+l.ID) {
 		t.Fatalf("the discard is refused, naming the name already taken: %+v", r)
 	}
 	if b, err := os.ReadFile(target); err != nil || string(b) != "kept\n" {

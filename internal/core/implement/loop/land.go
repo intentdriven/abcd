@@ -3935,7 +3935,7 @@ func retireLanded(ctx context.Context, c Context, lane Lane, merged, stage, agai
 	if tip != "" {
 		if _, err := gitutil.RunCappedContext(context.WithoutCancel(ctx), c.RepoRoot, 4096, "update-ref", "-d", ref, tip); err != nil {
 			return laneRetired{}, errAfterRemoval(refuse(stage, "", lane.ID, "git could not delete "+lane.Branch+": "+fsutil.RedactHome(err.Error()),
-				"settle what git reports, then "+again), shown.listed())
+				"settle what git reports, then "+again), shown)
 		}
 	}
 	return laneRetired{Shown: shown}, nil
@@ -4047,7 +4047,7 @@ func removeLaneWorktree(c Context, lane Lane, again string) (removalRow, error) 
 	kept, err := removeLaneWorktreeAt(ctx, c, lane, shown, string(StageLand), again)
 	var clean *cleanRefusal
 	if errors.As(err, &clean) {
-		return shown, refuse(string(StageLand), "", lane.ID, clean.Error(), cleanRemedy+", then "+again)
+		return shown, refuse(string(StageLand), "", lane.ID, clean.Error(), cleanRemedy(lane.Worktree)+", then "+again)
 	}
 	if err == nil && kept != "" {
 		settle := again
@@ -4100,9 +4100,13 @@ func (e *cleanRefusal) Error() string {
 	return "git will not remove the lane's worktree, though nothing in it is uncommitted: " + gitSaid(e.said)
 }
 
-// cleanRemedy is what the person does about a cleanRefusal before the same
-// discard again.
-const cleanRemedy = "settle what git reports; where it names submodules, commits made in one may exist nowhere else: fetch what you want to keep into a repository of your own, running no git inside the lane's worktree, then remove the worktree yourself"
+// cleanRemedy is what the person does about a cleanRefusal of the worktree at
+// path before the same discard again.
+func cleanRemedy(path string) string {
+	return "settle what git reports; where it names submodules, commits made in one may exist nowhere else: fetch what you want to keep " +
+		"into a repository of your own, running no git inside the lane's worktree, then remove the worktree yourself with " +
+		"`git worktree remove --force " + fsutil.RedactHome(path) + "`"
+}
 
 // afterLaneRemoved runs once retireLanded has removed a lane's worktree and
 // before it deletes the branch; a test acts there.

@@ -203,6 +203,10 @@ func TestALaneWorktreeTooLargeForItsRemovalsDryRunIsKeptSayingWhatToDo(t *testin
 	}) {
 		t.Fatalf("the record says the row was too large and what to do: %+v", st.Record)
 	}
+	// The lane has ended, so no step tries the removal again.
+	if slices.ContainsFunc(st.Record, func(e Entry) bool { return strings.Contains(e.Note, "run the step again") }) {
+		t.Fatalf("the record sends nobody to a step that removes nothing: %+v", st.Record)
+	}
 }
 
 // TestADiscardOfALaneTooLargeForItsRemovalsDryRunSaysWhatToDo: the held

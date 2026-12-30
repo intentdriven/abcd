@@ -590,9 +590,9 @@ type handBackSaved struct {
 	// kept is why the lane's worktree and branch were kept, "" when they were
 	// removed.
 	kept string
-	// went is what went with a removed worktree, which the hand-in's failure
+	// went is the dry run of a removed worktree, which the hand-in's failure
 	// names where the run's state is not saved after it.
-	went string
+	went removalRow
 }
 
 // discardLane discards a handed-back lane's work. The lane's commits are saved
@@ -677,7 +677,7 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 		return "", refuse("receipt", "", lane.ID, "the lane's commits could not be saved before its branch is deleted: "+gitSaid(err),
 			"settle what git reports, then "+again+"; this hand-in removed nothing")
 	}
-	kept, went := "", ""
+	kept, went := "", removalRow{}
 	// The hand-back is taken where its worktree is kept, so no step tries the
 	// removal again: the record names the lane's discard.
 	discard := discardCommand(c.State.RunID, lane.ID)
@@ -713,11 +713,11 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 		}
 		partly, err := removeLaneTree(c.RepoRoot, path, was)
 		if err == nil {
-			went = was.listed()
+			went = was
 		}
 		var clean *cleanRefusal
 		if errors.As(err, &clean) {
-			kept = clean.Error() + "; " + cleanRemedy + "; then, as the last step, run `" + discard + "`, " + discardSaves
+			kept = clean.Error() + "; " + cleanRemedy(path) + "; then, as the last step, run `" + discard + "`, " + discardSaves
 			continue
 		}
 		if err != nil {
@@ -768,8 +768,9 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 			saved.said = joinNext(saved.said, "the reviewers passed "+shortSHA(head)+", which is not on the branch discarded at "+shortSHA(tip)+", so this discard saved no copy of it")
 		}
 	}
-	if went != "" {
-		saved.said, saved.went = joinNext(saved.said, went), went
+	saved.went = went
+	if listed := went.listed(); listed != "" {
+		saved.said = joinNext(saved.said, listed)
 	}
 	if c.saved != nil {
 		*c.saved = saved

@@ -92,20 +92,24 @@ func (r removalRow) listed() string {
 }
 
 // errAfterRemoval is err, the failure of a step that follows a worktree's
-// removal, naming what went with the worktree (listed): a later call finds no
-// worktree to draw, so this is where the names are.
-func errAfterRemoval(err error, listed string) error {
-	if listed == "" {
+// removal, saying the worktree went and naming what went with it: a later call
+// finds no worktree to draw, so this is where the names are. went is the
+// removal's dry run, the zero row where no worktree was removed.
+func errAfterRemoval(err error, went removalRow) error {
+	if went.Path == "" {
 		return err
 	}
-	const removed = "; the lane's worktree was removed, and "
+	removed := "; the lane's worktree was removed"
+	if listed := went.listed(); listed != "" {
+		removed += ", and " + listed
+	}
 	if r, ok := AsRefusal(err); ok {
-		r.Reason += removed + listed
+		r.Reason += removed
 		// Else the refusal is reported as having written nothing.
 		r.Wrote = joinNext(r.Wrote, "removed the lane's worktree")
 		return err
 	}
-	return fmt.Errorf("%w%s%s", err, removed, listed)
+	return fmt.Errorf("%w%s", err, removed)
 }
 
 // partGone is what the report of a removal git did not finish adds: "" where
@@ -260,8 +264,9 @@ func tooLarge(largest string, most int) string {
 
 // tooLargeRemedy is what settles a row past maxRemovalEntries for a landed
 // lane, whose branch is merged.
-const tooLargeRemedy = "remove the largest of those paths by its own path in the lane's worktree, then run the step again; or, " +
-	"having looked at what the worktree holds, remove it yourself with `git worktree remove --force <worktree>` and delete its branch"
+const tooLargeRemedy = "no step tries the removal again: having looked at what the worktree holds, remove it yourself with " +
+	"`git worktree remove --force <worktree>` and delete its branch, or first remove the largest of those paths by its own path " +
+	"in the lane's worktree"
 
 // discardCommand is the discard of one run's lane. It names the run, since
 // without one a newer run of the same issue is the one addressed.

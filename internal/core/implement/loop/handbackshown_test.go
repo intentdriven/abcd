@@ -151,6 +151,25 @@ func TestAPersonsDiscardWhoseBranchDeleteFailsNamesWhatWentWithTheWorktree(t *te
 	lockBranchAtRemoval(t, repo, l.Branch)
 	_, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID))
 	wantBranchDeleteRefused(t, err, l)
+	if r := mustRefusal(t, err); !strings.Contains(r.Remedy, "--run "+runID+" --discard "+l.ID) {
+		t.Fatalf("the way out names the discard with its run: %+v", r)
+	}
+}
+
+// A worktree with nothing to list is removed all the same, so a refusal of the
+// step after it never reads as nothing written.
+func TestABranchDeleteRefusedAfterAnUnlistedRemovalStillSaysTheWorktreeWent(t *testing.T) {
+	repo, runID, l, _ := awaitingLane(t)
+	laneCommit(t, repo, l, "one.txt")
+	lockBranchAtRemoval(t, repo, l.Branch)
+	_, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID))
+	r := mustRefusal(t, err)
+	if _, serr := os.Stat(l.Worktree); !errors.Is(serr, os.ErrNotExist) {
+		t.Fatalf("premise: the worktree was removed before the delete: %v", serr)
+	}
+	if r.Wrote == "" || !strings.Contains(r.Reason, "worktree was removed") || strings.Contains(r.Reason, "dry run listed") {
+		t.Fatalf("the refusal says the worktree went and lists nothing: %+v", r)
+	}
 }
 
 // wantKeptHandBack hands the lane back and fails the test unless the hand-back

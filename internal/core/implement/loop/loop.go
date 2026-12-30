@@ -1897,9 +1897,9 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 	// refused is a verifier's refusal the save writes the record's line of
 	// before it is returned (noteInconclusive).
 	var refused error
-	// went is what went with a worktree the verifier removed, named where the
+	// went is the dry run of a worktree the verifier removed, named where the
 	// run's state is not saved after it.
-	went := ""
+	went := removalRow{}
 	err := saveRun(repoRoot, runID, o, func(root *os.Root, st *State) (bool, error) {
 		now := o.now()
 		release, alone, aloneNote, refused = nil, nil, "", nil

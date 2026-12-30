@@ -300,7 +300,7 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 	// What went with the worktree, named in the record, or in the failure of
 	// a step after the removal; done is that the move was made and only its
 	// save is left.
-	went, done := "", false
+	went, done := removalRow{}, false
 	err = saveRun(repoRoot, runID, o, func(root *os.Root, st *State) (bool, error) {
 		i, err := decidable(repoRoot, *st, laneID, "--discard")
 		if err != nil {
@@ -331,8 +331,10 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 			return false, refuse(string(StageHeld), "", lane.ID, "the lane's branch is not one the loop made, so its work is not the loop's to discard",
 				"restore the run's state file")
 		}
+		// Every way back into this discard names the run (discardCommand).
+		again := "run `" + discardCommand(st.RunID, lane.ID) + "` again"
 		if lane.Branch != "" {
-			if err := branchCheckedOutElsewhere(c, lane, string(StageHeld), "run `abcd implement step --discard "+lane.ID+"` again"); err != nil {
+			if err := branchCheckedOutElsewhere(c, lane, string(StageHeld), again); err != nil {
 				return false, err
 			}
 		}
@@ -343,7 +345,7 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 		bundle, n, tip, err := saveBundle(root, repoRoot, st.RunID, lane)
 		if err != nil {
 			return false, refuse(string(StageHeld), "", lane.ID, "the lane's commits could not be saved before its branch is deleted: "+fsutil.RedactHome(err.Error()),
-				"settle what git reports, then run `abcd implement step --discard "+lane.ID+"` again; nothing was removed")
+				"settle what git reports, then "+again+"; nothing was removed")
 		}
 		if bundle != "" {
 			did = append(did, bundleNote(bundle, n, lane.Branch))
@@ -357,14 +359,15 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 					return false, err
 				}
 			}
-			shown, err := removeLaneWorktree(c, lane, "run `abcd implement step --discard "+lane.ID+"` again")
+			shown, err := removeLaneWorktree(c, lane, again)
 			if err != nil {
 				unsaveBundle(c, root, lane, bundle, tip)
 				return false, err
 			}
 			removed := "removed its worktree"
-			if went = shown.listed(); went != "" {
-				removed += " (" + went + ")"
+			went = shown
+			if listed := went.listed(); listed != "" {
+				removed += " (" + listed + ")"
 			}
 			did = append(did, removed)
 		}
@@ -373,7 +376,7 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 		if tip != "" {
 			if _, err := gitutil.Run(repoRoot, "update-ref", "-d", "refs/heads/"+lane.Branch, tip); err != nil {
 				return false, errAfterRemoval(refuse(string(StageHeld), "", lane.ID, "git could not delete "+lane.Branch+" at "+shortSHA(tip)+", the tip its commits were saved from: "+fsutil.RedactHome(err.Error()),
-					"settle what git reports, then run `abcd implement step --discard "+lane.ID+"` again"), went)
+					"settle what git reports, then "+again), went)
 			}
 			did = append(did, "deleted its branch "+lane.Branch+" at "+shortSHA(tip))
 		}

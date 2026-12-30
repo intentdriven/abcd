@@ -243,7 +243,8 @@ func wantHandBackKeeps(t *testing.T, repo *gittest.Repo, runID string, l Lane, p
 	}
 	line := handedBackLine(t, repo, runID)
 	if !strings.Contains(string(b), `"kept":`) || !strings.Contains(string(b), "git will not remove") ||
-		!strings.Contains(line, "kept its worktree and branch "+l.Branch) || !strings.Contains(line, "git will not remove") {
+		!strings.Contains(line, "kept its worktree and branch "+l.Branch) || !strings.Contains(line, "git will not remove") ||
+		!strings.Contains(line, "`git worktree remove --force ") {
 		t.Fatalf("the result and the record say what was kept and why: %s / %q", b, line)
 	}
 	if strings.Contains(line, "is discarded") || strings.Contains(res.Next, "is discarded") {
