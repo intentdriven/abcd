@@ -578,7 +578,8 @@ change, where any of these holds:
 - the model's name cannot be compared with a writer's, or matches the model the
   implementer's runner is set to;
 - no reviewer of either role could open files, as with `oracle.review` `rp`
-  beside the connected place and neither role on a runner;
+  beside the connected place and neither role on the `claude` or `opencode`
+  runner, `codex` being given a request and no files;
 - the provider is not configured, or is a `vertex` block with no key or one
   whose key is not held, or one that `oracle.bundled_context_providers` does not
   list (a `vertex` block counts as elsewhere wherever it points);

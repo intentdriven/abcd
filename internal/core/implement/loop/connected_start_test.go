@@ -123,6 +123,8 @@ func startUnder(t *testing.T, repo *gittest.Repo, setup startSetup, o Options) (
 const (
 	implementerOnClaude = `"roles":{"implementer":{"runner":"claude"}},"runner":{"claude":{"model":"anthropic/claude-sonnet-5"}},`
 	securityOnRunner    = `"roles":{"security-reviewer":{"runner":"claude"}},"runner":{"claude":{}},`
+	securityOnCodex     = `"roles":{"security-reviewer":{"runner":"codex"}},` +
+		`"runner":{"codex":{"profile":"reviewer","model":"openai/gpt-5.1-codex"}},`
 )
 
 func TestAStartTheConnectedReviewCannotKeepIsRefused(t *testing.T) {
@@ -150,6 +152,7 @@ func TestAStartTheConnectedReviewCannotKeepIsRefused(t *testing.T) {
 		"a month's figure under the answer limit": {startSetup{spending: `{"weekly_limit_usd":100,"monthly_limit_usd":0.000001}`},
 			"monthly limit", "raise it"},
 		"both roles with no reviewer that opens files": {startSetup{review: "rp"}, "open files", "oracle.review"},
+		"a role on Codex, which is given no files":     {startSetup{review: "rp", top: securityOnCodex}, "open files", "claude or opencode"},
 		"a provider that is not configured":            {startSetup{named: "work-gemni"}, "not configured", "oracle.connected_review"},
 		"a model with no price": {startSetup{model: "gemini-3-pro", spending: `{"weekly_limit_usd":0.000001}`},
 			"no current price", "gemini-2.5-pro"},

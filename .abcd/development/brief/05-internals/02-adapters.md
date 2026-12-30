@@ -157,13 +157,17 @@ list is the four cold-reading positions, each handed one assembled bundle; every
 other agent pointed at a keyed provider is refused before any call, naming the
 rule and the person's override, `oracle.bundled_context_providers`
 (configuration chapter). A provider whose block names no key (a local server)
-spends nothing of the person's and is outside the rule. One request is excepted
-from the rule, a build's connected review
+spends nothing of the person's and is outside the rule. One agent's request is
+excepted from the rule, a build's connected review
 ([below](#the-connected-review--one-reviewers-place-sent-by-abcd),
 [adr-2612261157312670](../../decisions/adrs/2612261157312670-a-connected-review-may-send-a-change-s.md)):
 it carries the change and the text of each touched file to a keyed provider the
-person named for it, and every other agent that reads files stays refused. That
-rule weighs cost alone. The audit of one intent is sent to no provider, keyed or not, because its
+person named for it, and every other agent that reads files stays refused. The
+rule is about agents. A review the person starts by hand, `abcd land review
+<provider>` ([`38-land.md`](../04-surfaces/38-land.md)), sends the change and the
+text of the touched files to a provider block of their own configuration too,
+keyed or not, and reads neither `oracle.bundled_context_providers` nor
+`oracle.bundles`. The rule about agents weighs cost alone. The audit of one intent is sent to no provider, keyed or not, because its
 request does not carry the delivered code: `intent audit` and `intent audit
 --owed` refuse a provider route before anything is written, and `spec close`
 warns and leaves the audit owed

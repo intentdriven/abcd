@@ -1044,8 +1044,8 @@ would send under it is refused before anything of it is written, saying why and
 what to change: the setting names no one place the role runs; the model's name
 cannot be compared with a writer's, or matches the model the implementer's
 runner is set to, which is the one writer known before anything is written; no
-reviewer of either role could open files, the connected model and RepoPrompt
-each reading only what they are sent; the provider's block takes no key where it
+reviewer of either role could open files, the connected model, RepoPrompt and
+Codex each reading only what they are sent; the provider's block takes no key where it
 is a `vertex` block or elsewhere, takes one under a kind abcd holds no spending
 limit for, or is elsewhere and not listed in
 `oracle.bundled_context_providers`, a `vertex` block counting as elsewhere; or

@@ -244,7 +244,8 @@ func writerFault(runners *runner.Config, model string) *setupFault {
 // filesFault is a set-up that leaves neither review role a reviewer that can
 // open files: the connected model takes one place and reads what it is sent,
 // and RepoPrompt, where oracle.review names it, does the same for every review
-// the host would run. A runner's reviewer opens files.
+// the host would run. A runner's reviewer opens files, save Codex, which is
+// given a request and no repository (dcn-2612261157562447).
 func filesFault(roots layered.Roots, runners *runner.Config, st State, role string) *setupFault {
 	rv, err := oracle.LoadReview(roots)
 	if err != nil || rv.Route != oracle.ReviewRP || rv.RP == nil {
@@ -255,13 +256,17 @@ func filesFault(roots layered.Roots, runners *runner.Config, st State, role stri
 		if r == role {
 			others--
 		}
-		if others > 0 && runners != nil && runners.RouteFor(r).Runner != runner.Host {
-			return nil
+		if others > 0 && runners != nil {
+			switch runners.RouteFor(r).Runner {
+			case runner.Host, runner.Codex:
+			default:
+				return nil
+			}
 		}
 	}
 	return &setupFault{fmt.Sprintf("neither review role would be left a reviewer that can open files: the connected model takes a place of the %s, "+
 		"and %s sends every review the host would run to RepoPrompt as text", role, oracle.ReviewKey),
-		"take " + oracle.ReviewKey + " rp out of your settings, or give a review role to a runner (roles.<role>.runner), in " +
+		"take " + oracle.ReviewKey + " rp out of your settings, or give a review role to the claude or opencode runner (roles.<role>.runner), in " +
 			layered.Config.MachineOrigin()}
 }
 
