@@ -254,3 +254,38 @@ func TestCodexFixFirstIsAReturnWhateverItsOpeningSays(t *testing.T) {
 		t.Errorf("the decline line beside FIX FIRST: %q", r.Msg)
 	}
 }
+
+// TestCodexAnswerLineSpeaksForOneLineOfTheSection: the longest path it names,
+// so words in one file's name are never the remark on another.
+func TestCodexAnswerLineSpeaksForOneLineOfTheSection(t *testing.T) {
+	s := newCodexSetup(t, map[string]string{"b.txt": "x\n", "b.txt: checked whole, nothing wrong": "y\n"})
+	lines := s.asked(t)
+	if len(lines) != 2 {
+		t.Fatalf("section to fill in = %q", lines)
+	}
+	codextest.Answered(t, s.record, filesRead(lines...)+"\n"+s.verdict("SHIP"))
+	res, err := s.run(Options{})
+	if err == nil {
+		t.Fatalf("the section given back unfilled made a return: %q", s.header(t, res.Path))
+	}
+	holds(t, codexRefused(t, err).Msg, "no ### Files read section")
+	s.spokenOf(t, filesRead(lines[0]+looked, lines[1]), "SHIP", "1 of 2")
+	s.spokenOf(t, filesRead(lines[0], lines[1]+looked), "SHIP", "1 of 2")
+	s.spokenOf(t, filesRead(lines[1]+looked, lines[1]+looked), "SHIP", "1 of 2")
+	s.spokenOf(t, filledIn(lines, looked), "SHIP", "2 of 2")
+}
+
+// TestCodexTwoPathsShownAlikeNeedTwoLines: masking can show two paths as one
+// name, and each still has its line.
+func TestCodexTwoPathsShownAlikeNeedTwoLines(t *testing.T) {
+	const one, two = "owner@kept-host.org", "other@kept-host.org"
+	s := newCodexSetup(t, map[string]string{one + ".txt": "x\n", two + ".txt": "y\n"})
+	gitAt(t, s.root, "config", "user.email", one)
+	gitAt(t, s.root, "config", "author.email", two)
+	lines := s.asked(t)
+	if len(lines) != 2 || lines[0] != lines[1] || !strings.Contains(lines[0], "[redacted-email]") {
+		t.Fatalf("section to fill in = %q", lines)
+	}
+	s.spokenOf(t, filesRead(lines[0]+looked, lines[1]), "SHIP", "1 of 2")
+	s.spokenOf(t, filledIn(lines, looked), "SHIP", "2 of 2")
+}

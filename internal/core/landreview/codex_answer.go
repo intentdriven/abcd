@@ -1,6 +1,7 @@
 package landreview
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -64,7 +65,7 @@ func writeForm(b *strings.Builder, tok string, changes []*change) {
 
 // formLines reads the section to fill in back out of the cleared request, so an
 // answer is compared with the names as the request shows them, masked ones
-// included.
+// included. Two paths shown alike stay two lines.
 func formLines(request, tok string) []formLine {
 	_, rest, _ := strings.Cut(request, "=== "+tok+" "+formMark+" ===\n"+filesHeading+"\n")
 	block, _, _ := strings.Cut(rest, "\n\n")
@@ -75,18 +76,17 @@ func formLines(request, tok string) []formLine {
 		if !ok || at < 0 {
 			continue
 		}
-		name := line[:at]
-		if !slices.ContainsFunc(out, func(l formLine) bool { return l.name == name }) {
-			out = append(out, formLine{name, strings.TrimSpace(line[at+1:])})
-		}
+		out = append(out, formLine{line[:at], strings.TrimSpace(line[at+1:])})
 	}
 	return out
 }
 
-// filesSpokenOf is how many of the form's paths a line of the answer's section
-// speaks of: the line names the path as the form does, then a colon, then words
-// of its own. The form's opening words may be dropped, and a list mark and marks
-// of code or emphasis change nothing.
+// filesSpokenOf is how many of the form's lines the answer's section speaks of:
+// a line of the section names the path as the form does, then a colon, then
+// words of its own. It speaks for one line of the form only, the longest path it
+// names, so words in one file's name are never the remark on another, and two
+// paths shown alike need two. The form's opening words may be dropped, and a
+// list mark and marks of code or emphasis change nothing.
 func filesSpokenOf(answer string, form []formLine) int {
 	var section []string
 	in := false
@@ -101,22 +101,40 @@ func filesSpokenOf(answer string, form []formLine) int {
 			section = append(section, line)
 		}
 	}
-	spoken := 0
-	for _, f := range form {
-		at := regexp.MustCompile("^\\s*(?:(?:[-*+]|\\d+[.)])\\s+)?[`*_]*(?:" + regexp.QuoteMeta(linePrefix) + "[`*_]*)?" +
+	at := make([]*regexp.Regexp, len(form))
+	for i, f := range form {
+		at[i] = regexp.MustCompile("^\\s*(?:(?:[-*+]|\\d+[.)])\\s+)?[`*_]*(?:" + regexp.QuoteMeta(linePrefix) + "[`*_]*)?" +
 			regexp.QuoteMeta(f.name) + "[`*_]*\\s*:(.*)$")
-		given := words(strings.ToLower(f.given))
-		if slices.ContainsFunc(section, func(line string) bool {
-			m := at.FindStringSubmatch(line)
+	}
+	taken := make([]bool, len(form))
+	spoken := 0
+	for _, line := range section {
+		// The lines of the form holding the longest path this line names.
+		var named []int
+		var remark, given string
+		for i, f := range form {
+			if !strings.Contains(line, f.name) || len(named) > 0 && len(f.name) < len(form[named[0]].name) {
+				continue
+			}
+			m := at[i].FindStringSubmatch(line)
 			if m == nil {
-				return false
+				continue
 			}
-			said := words(strings.ToLower(m[1]))
-			if len(said) >= len(given) && slices.Equal(said[:len(given)], given) {
-				said = said[len(given):]
+			if len(named) > 0 && len(f.name) > len(form[named[0]].name) {
+				named, given = nil, ""
 			}
-			return ownWords(said) >= ownWordsNeeded
-		}) {
+			named, remark, given = append(named, i), m[1], cmp.Or(given, f.given)
+		}
+		free := slices.IndexFunc(named, func(i int) bool { return !taken[i] })
+		if free < 0 {
+			continue
+		}
+		said, wrote := words(strings.ToLower(remark)), words(strings.ToLower(given))
+		if len(said) >= len(wrote) && slices.Equal(said[:len(wrote)], wrote) {
+			said = said[len(wrote):]
+		}
+		if ownWords(said) >= ownWordsNeeded {
+			taken[named[free]] = true
 			spoken++
 		}
 	}
