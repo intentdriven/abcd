@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -47,6 +48,8 @@ type CodexProbeLog struct {
 	Items          []CodexProbeItem    `json:"items"`
 	ProfileEntries []CodexProfileEntry `json:"profile_entries"`
 	Hosts          []string            `json:"hosts"`
+	// NotProbed names what no run of the probe could reach.
+	NotProbed []string `json:"not_probed"`
 }
 
 // CodexProbeItem is one item's outcome, and abcd's own words for why.
@@ -88,24 +91,36 @@ func admittedCodex(logs fs.FS, version string) (CodexProbeLog, error) {
 	if log.BaselineSHA256 != codexBaselineSum() {
 		return log, without("was probed on another config.toml than abcd writes today")
 	}
+	if err := CodexProbeLogAdmits(log); err != nil {
+		return log, without(err.Error())
+	}
+	return log, nil
+}
+
+// CodexProbeLogAdmits reports why log's items, hosts and entries admit no
+// version, or nil.
+func CodexProbeLogAdmits(log CodexProbeLog) error {
 	passed := map[int]bool{}
 	for _, it := range log.Items {
 		if it.Item < 1 || it.Item > codexProbeItems || passed[it.Item] {
-			return log, without("has a probe log whose items are not the ten, once each")
+			return errors.New("has a probe log whose items are not the ten, once each")
 		}
 		if it.Outcome != OutcomePassed {
-			return log, without(fmt.Sprintf("did not pass item %d of the probe", it.Item))
+			return fmt.Errorf("did not pass item %d of the probe", it.Item)
 		}
 		passed[it.Item] = true
 	}
 	if len(passed) != codexProbeItems {
-		return log, without("has a probe log that does not cover every item")
+		return errors.New("has a probe log that does not cover every item")
+	}
+	if len(log.Hosts) == 0 || slices.ContainsFunc(log.Hosts, func(h string) bool { return !slices.Contains(codexHosts, h) }) {
+		return errors.New("has a probe log whose list of hosts is empty or names one that is not allowed")
 	}
 	for _, e := range log.ProfileEntries {
 		if !fs.ValidPath(e.Path) || e.Path == "." || e.Path == codexConfigName || (e.Type != entryFile && e.Type != entryDir) ||
 			loadsFrom(path.Base(e.Path)) || strings.ContainsRune(e.Path, '\\') {
-			return log, without("has a probe log whose list of profile entries abcd refuses")
+			return errors.New("has a probe log whose list of profile entries abcd refuses")
 		}
 	}
-	return log, nil
+	return nil
 }

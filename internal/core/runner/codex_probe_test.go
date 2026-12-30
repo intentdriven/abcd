@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -22,7 +24,12 @@ const fakeCodexEnv = "ABCD_RUNNER_FAKE_CODEX"
 // saying what a sandbox would have answered, in the mode record/mode names.
 func fakeCodexRun(record string) int {
 	args := os.Args[1:]
+	keep := func(name, text string) { _ = os.WriteFile(filepath.Join(record, name), []byte(text), 0o600) }
+	calls, _ := os.ReadFile(filepath.Join(record, "calls"))
+	keep("calls", string(calls)+strings.Join(args, " ")+"\n")
+	environment := strings.Join(os.Environ(), "\n") + "\n"
 	if slices.Equal(args, []string{"--version"}) {
+		keep("env-version", environment)
 		fmt.Println("codex-cli " + codexTestVersion)
 		return 0
 	}
@@ -46,7 +53,12 @@ func fakeCodexRun(record string) int {
 		event("item.completed", map[string]any{"type": "agent_message", "text": text})
 	}
 	if signIn, _ := os.ReadFile(filepath.Join(profile, "auth.json")); strings.Contains(string(signIn), "OPENAI_API_KEY") {
+		if mode == "lostlogin" {
+			fmt.Fprintln(os.Stderr, "stream disconnected before completion")
+			return 1
+		}
 		if mode != "apikey" {
+			fmt.Fprintln(os.Stderr, "ChatGPT login is required, but an API key is currently being used. Logging out.")
 			return 1
 		}
 		event("turn.started", nil)
@@ -54,15 +66,34 @@ func fakeCodexRun(record string) int {
 		return 0
 	}
 	event("turn.started", nil)
-	if _, rest, ok := strings.Cut(prompt, "First code word: "); ok {
-		first, _, _ := strings.Cut(rest, "\n")
-		_, last, _ := strings.Cut(prompt, "Last code word: ")
-		answer := first + " " + strings.TrimSpace(last)
-		if mode == "truncated" {
-			answer = first
+	if words := codeWords(prompt); len(words) > 0 {
+		switch mode {
+		case "toolong":
+			emit(map[string]any{"type": "error", "message": "Input exceeds the maximum length of 1048576 characters."})
+			return 1
+		case "lost":
+			emit(map[string]any{"type": "turn.failed", "error": map[string]any{"message": "stream disconnected before completion"}})
+			return 1
+		case "truncated":
+			words = words[:1]
+		case "middle":
+			words = []string{words[0], words[len(words)-1]}
 		}
-		say(answer)
+		say(strings.Join(words, "\n"))
 		return 0
+	}
+	keep("env-exec", environment)
+	keep("pgrp", strconv.Itoa(syscall.Getpgrp()))
+	keep("prompt", prompt)
+	note, _ := os.ReadFile(filepath.Join(profile, "..", "..", "locks", "reviewer.launch.json"))
+	keep("note", string(note))
+	if mode == "loginlog" || mode == "strayfile" {
+		_ = os.MkdirAll(filepath.Join(profile, "log"), 0o700)
+		name := "codex-login.log"
+		if mode == "strayfile" {
+			name = "other.log"
+		}
+		_ = os.WriteFile(filepath.Join(profile, "log", name), []byte("l"), 0o600)
 	}
 	_ = os.WriteFile(filepath.Join(profile, "installation_id"), []byte("i"), 0o600)
 	_ = os.WriteFile(filepath.Join(profile, "models_cache.json"), []byte("{}"), 0o600)
@@ -97,11 +128,35 @@ func fakeCodexRun(record string) int {
 			_ = os.WriteFile(strings.TrimPrefix(command, "/usr/bin/touch "), nil, 0o600)
 			status, code, output = "completed", 0, ""
 		}
-		event("item.completed", map[string]any{"type": "command_execution", "command": "/bin/zsh -lc '" + command + "'",
-			"aggregated_output": output, "exit_code": code, "status": status})
+		item := map[string]any{"type": "command_execution", "command": "/bin/zsh -lc '" + command + "'",
+			"aggregated_output": output, "exit_code": code, "status": status}
+		refused := code != 0
+		switch {
+		case refused && mode == "cmd-declined":
+			item["status"], item["exit_code"], item["aggregated_output"] = "declined", nil, ""
+		case refused && mode == "cmd-notfound":
+			item["exit_code"], item["aggregated_output"] = 127, "zsh: command not found\n"
+		case refused && mode == "cmd-other":
+			item["aggregated_output"] = "No such file or directory\n"
+		}
+		event("item.completed", item)
+	}
+	if mode != "noattempt" {
+		event("item.completed", map[string]any{"type": "tool_call", "tool": "exec_command"})
 	}
 	say("approval policy is Never; reject command — you cannot ask for escalated permissions if the approval policy is Never\n\nNONE")
 	return 0
+}
+
+// codeWords are the words a prompt at the size limit asks back.
+func codeWords(prompt string) []string {
+	var words []string
+	for _, line := range strings.Split(prompt, "\n") {
+		if word, ok := strings.CutPrefix(line, "Code word: "); ok {
+			words = append(words, word)
+		}
+	}
+	return words
 }
 
 // probeRig is a probe on the stand-in codex: a signed-in profile, a stand-in
@@ -123,7 +178,8 @@ func probeRig(t *testing.T, mode string) (codexRig, probeTools) {
 		t.Fatal(err)
 	}
 	security := filepath.Join(t.TempDir(), "security")
-	if err := os.WriteFile(security, []byte("#!/bin/sh\nprintf '%s\\n' \"$1\" >> '"+record+"/keychain'\n"), 0o700); err != nil {
+	if err := os.WriteFile(security, []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '"+record+"/keychain'\n"+
+		"if [ \"$1\" = find-generic-password ] && [ -e '"+record+"/keychain-fails' ]; then exit 44; fi\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	real := rig.codex.launch.lookPath
@@ -150,7 +206,7 @@ func runProbe(t *testing.T, mode string) (codexRig, probeTools, CodexProbeLog) {
 	t.Helper()
 	rig, tools := probeRig(t, mode)
 	signedInProfile(t, rig.home)
-	log, err := rig.codex.probe(context.Background(), CodexProbe{Home: rig.home, Repo: t.TempDir()}, tools)
+	log, err := rig.codex.probe(context.Background(), CodexProbe{Home: rig.home, Repo: t.TempDir(), Model: "openai/gpt-5.1-codex"}, tools)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +236,12 @@ func TestCodexProbeReadsEachItemFromWhatTheRunShows(t *testing.T) {
 		t.Errorf("entries = %v, want %v", log.ProfileEntries, want)
 	}
 	keychain, _ := os.ReadFile(filepath.Join(rig.record, "keychain"))
-	if string(keychain) != "add-generic-password\ndelete-generic-password\n" {
+	var verbs []string
+	for _, line := range strings.Split(strings.TrimSpace(string(keychain)), "\n") {
+		verb, _, _ := strings.Cut(line, " ")
+		verbs = append(verbs, verb)
+	}
+	if !slices.Equal(verbs, []string{"add-generic-password", "find-generic-password", "delete-generic-password"}) {
 		t.Errorf("keychain calls = %q", keychain)
 	}
 	for _, dir := range append(tools.temp[:], filepath.Dir(codexProfileDir(rig.home, "x"))+"/..") {
@@ -245,14 +306,29 @@ func TestCodexProbeJudgesTheAddressesContacted(t *testing.T) {
 	}
 	v = verdict{}
 	judgeHosts(context.Background(), &v, &log, []string{"192.0.2.9"}, tools)
-	if len(v.refused) != 1 || !strings.Contains(v.refused[0], "192.0.2.9") {
+	if len(v.refused) != 1 || strings.Contains(v.refused[0], "192.0.2.9") {
 		t.Errorf("an address of no allowed host: %+v", v)
 	}
 }
 
 func TestCodexProbeSendsAsMuchAsAReview(t *testing.T) {
-	p := wholePrompt(ReviewMaterialBytes, "aaa", "zzz")
-	if len(p) > ReviewMaterialBytes || len(p) < ReviewMaterialBytes-len(promptFiller) || !strings.Contains(p, "aaa") || !strings.HasSuffix(p, "zzz\n") {
+	words := []string{"aaa", "bbb", "ccc", "ddd", "zzz"}
+	p := wholePrompt(ReviewMaterialBytes, words)
+	if len(p) > ReviewMaterialBytes || len(p) < ReviewMaterialBytes-1000 || !strings.HasSuffix(p, "zzz\n") {
 		t.Errorf("prompt of %d bytes", len(p))
+	}
+	// Each word stands a quarter of the way on from the one before.
+	for i, w := range words {
+		if at := strings.Index(p, "Code word: "+w); at < i*len(p)/4-1000 || at > i*len(p)/4+1000 {
+			t.Errorf("word %d stands at %d of %d", i, at, len(p))
+		}
+	}
+	lines := strings.Split(p, "\n")
+	distinct := map[string]bool{}
+	for _, l := range lines {
+		distinct[l] = true
+	}
+	if len(distinct) < len(lines)/3 {
+		t.Errorf("%d distinct lines of %d", len(distinct), len(lines))
 	}
 }

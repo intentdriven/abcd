@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -30,11 +32,24 @@ func codexArgs(work, answer, model string) []string {
 // codexLocale are the locale variables a launch carries.
 var codexLocale = []string{"LANG", "LC_ALL", "LC_COLLATE", "LC_CTYPE", "LC_MESSAGES", "LC_MONETARY", "LC_NUMERIC", "LC_TIME"}
 
+// codexSearchPath is list without the relative entries and without every folder
+// of the repository (SearchPathOutside), so that no program out of it runs
+// beside the sign-in.
+func codexSearchPath(list string, repos []string) string {
+	for _, r := range repos {
+		if r != "" {
+			list = SearchPathOutside(list, r)
+		}
+	}
+	kept := slices.DeleteFunc(filepath.SplitList(list), func(d string) bool { return !filepath.IsAbs(d) })
+	return strings.Join(kept, string(os.PathListSeparator))
+}
+
 // codexEnv is the whole environment of a launch, built from nothing: the search
-// path, the launch's own home, the profile, a folder for Codex's state
-// databases, and the person's locale. No key, token or other variable of the
-// parent's passes.
-func codexEnv(parent []string, searchPath, home, profile, state string) []string {
+// path held outside repos, the launch's own home, the profile, a folder for
+// Codex's state databases, and the person's locale. No key, token or other
+// variable of the parent's passes.
+func codexEnv(parent []string, searchPath, home, profile, state string, repos ...string) []string {
 	var locale []string
 	for _, kv := range parent {
 		name, value, _ := strings.Cut(kv, "=")
@@ -45,7 +60,7 @@ func codexEnv(parent []string, searchPath, home, profile, state string) []string
 			locale = append(locale, kv)
 		}
 	}
-	return append([]string{"PATH=" + searchPath, "HOME=" + home, "CODEX_HOME=" + profile, "CODEX_SQLITE_HOME=" + state}, locale...)
+	return append([]string{"PATH=" + codexSearchPath(searchPath, repos), "HOME=" + home, "CODEX_HOME=" + profile, "CODEX_SQLITE_HOME=" + state}, locale...)
 }
 
 // startCodex runs the admitted binary in dir with env as its whole environment
@@ -61,8 +76,8 @@ var codexVersionLine = regexp.MustCompile(`^codex-cli (\S+)\s*$`)
 // codexVersion asks the admitted binary its version, in a folder of the launch
 // that is neither the profile nor the launch home, since Codex writes into its
 // CODEX_HOME as it starts.
-func codexVersion(ctx context.Context, l launcher, bin string, parent []string, searchPath string, d codexDirs) (string, error) {
-	env := codexEnv(parent, searchPath, d.scratch, d.scratch, d.scratch)
+func codexVersion(ctx context.Context, l launcher, bin string, parent []string, searchPath string, d codexDirs, repos ...string) (string, error) {
+	env := codexEnv(parent, searchPath, d.scratch, d.scratch, d.scratch, repos...)
 	l.gateWaiting = nil
 	res, err := startCodex(ctx, l, bin, []string{"--version"}, env, d.scratch, nil, codexVersionTimeout)
 	m := codexVersionLine.FindSubmatch(res.stdout)

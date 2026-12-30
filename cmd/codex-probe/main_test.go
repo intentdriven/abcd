@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
-// TestTheProbeIsThePersonsToRun: an agent's session and an argument are both
-// refused before anything is read or started.
+// TestTheProbeIsThePersonsToRun: an agent's session and an argument it does
+// not know are both refused before anything is read or started.
 func TestTheProbeIsThePersonsToRun(t *testing.T) {
 	for want, c := range map[string]struct {
 		args []string
@@ -15,14 +18,46 @@ func TestTheProbeIsThePersonsToRun(t *testing.T) {
 	}{
 		"CLAUDECODE":    {env: map[string]string{"CLAUDECODE": "1"}},
 		"CODEX_SANDBOX": {env: map[string]string{"CODEX_SANDBOX": "seatbelt"}},
-		"no argument":   {args: []string{"--force"}},
+		"--force":       {args: []string{"--force"}},
+		"--model":       {args: []string{"--model"}},
+		"plain folder":  {args: []string{"--profile", "../x"}},
 	} {
 		var out, errOut strings.Builder
-		if code := run(context.Background(), c.args, func(k string) string { return c.env[k] }, &out, &errOut); code != 2 {
+		code := run(context.Background(), c.args, func(k string) string { return c.env[k] }, strings.NewReader(""), &out, &errOut)
+		if code != 2 {
 			t.Errorf("%s: exit %d, want 2", want, code)
 		}
 		if !strings.Contains(errOut.String(), want) || out.Len() != 0 {
 			t.Errorf("%s: stderr %q, stdout %q", want, errOut.String(), out.String())
 		}
+	}
+}
+
+// TestTheProbeAsksForTheModelAtTheTerminal.
+func TestTheProbeAsksForTheModelAtTheTerminal(t *testing.T) {
+	var out strings.Builder
+	got, err := askModel(strings.NewReader(" openai/gpt-x \n"), &out)()
+	if err != nil || got != "openai/gpt-x" || !strings.Contains(out.String(), "openai/") {
+		t.Errorf("asked = %q, %v, %q", got, err, out.String())
+	}
+	if _, err := askModel(strings.NewReader(""), &out)(); err == nil || !strings.Contains(err.Error(), "--model") {
+		t.Errorf("no answer: %v, want a refusal naming --model", err)
+	}
+}
+
+// TestTheProbeEndsOnHangupAndTerminate: the signals that would end the probe
+// without ending codex stop it through its context instead.
+func TestTheProbeEndsOnHangupAndTerminate(t *testing.T) {
+	for _, sig := range []syscall.Signal{syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT} {
+		ctx, stop := probeContext()
+		if err := syscall.Kill(os.Getpid(), sig); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(5 * time.Second):
+			t.Errorf("%v did not end the probe's context", sig)
+		}
+		stop()
 	}
 }

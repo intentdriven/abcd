@@ -47,7 +47,15 @@ type CodexCLI struct {
 }
 
 func buildCodex(c *Config, _ RunnerConfig) Runner {
-	return &CodexCLI{config: c, launch: defaultLauncher(), computer: thisComputer()}
+	return &CodexCLI{config: c, launch: codexLauncher(), computer: thisComputer()}
+}
+
+// codexLauncher starts codex in a group abcd's supervisor leads, so it ends
+// with abcd and no second launch finds its profile's slot free while it runs.
+func codexLauncher() launcher {
+	l := defaultLauncher()
+	l.supervised = true
+	return l
 }
 
 // Name implements Runner.
@@ -125,10 +133,11 @@ type codexHolder struct {
 	Deadline time.Time `json:"deadline"`
 }
 
-// onProfile runs fn holding profile's one slot (dcn-2612161504056801). A live
-// launch is waited for as long as the role's run may take, then the refusal
-// names it, how long was waited and its deadline.
-func (x *CodexCLI) onProfile(profile string, req Request, timeout time.Duration, fn func() error) error {
+// onProfile runs fn holding profile's one slot (dcn-2612161504056801), its
+// record saying the slot is held for at most holds. A live launch is waited for
+// as long as wait, then the refusal names it, how long was waited and its
+// deadline.
+func (x *CodexCLI) onProfile(profile string, req Request, wait, holds time.Duration, fn func() error) error {
 	home := x.config.home
 	scope, err := fsutil.EnsureHomeScope(home, abcdhome.Rel(codexLeaf, codexLocksLeaf), 0o700)
 	if err != nil {
@@ -138,9 +147,9 @@ func (x *CodexCLI) onProfile(profile string, req Request, timeout time.Duration,
 	lock := abcdhome.Path(home, codexLeaf, codexLocksLeaf, profile+".lock")
 	note := abcdhome.Path(home, codexLeaf, codexLocksLeaf, profile+".launch.json")
 	waited := time.Now()
-	err = fsutil.WithFileLock(lock, timeout, func() error {
+	err = fsutil.WithFileLock(lock, wait, func() error {
 		now := time.Now().UTC().Truncate(time.Second)
-		data, err := json.Marshal(codexHolder{Role: req.Role, Dir: req.Dir, Started: now, Deadline: now.Add(timeout)})
+		data, err := json.Marshal(codexHolder{Role: req.Role, Dir: req.Dir, Started: now, Deadline: now.Add(holds)})
 		if err != nil {
 			return err
 		}
@@ -180,7 +189,7 @@ func (x *CodexCLI) ready(ctx context.Context, req Request, then func(codexReady)
 	if timeout <= 0 {
 		timeout = DefaultTimeout
 	}
-	err = x.onProfile(profile, req, timeout, func() error {
+	err = x.onProfile(profile, req, timeout, timeout, func() error {
 		home := x.config.home
 		now, err := Load(layered.Roots{Repo: req.Dir, Home: home})
 		if err != nil {
@@ -204,13 +213,28 @@ func (x *CodexCLI) ready(ctx context.Context, req Request, then func(codexReady)
 		if err != nil {
 			return err
 		}
+		// Every check that needs no version stands before codex is started to
+		// answer its version, the one start before the closed list.
+		if err := checkCodexProfileBare(home, profile); err != nil {
+			return err
+		}
+		if err := x.computer.managed.check(); err != nil {
+			return err
+		}
 		dirs, done, err := makeCodexDirs(home)
 		if err != nil {
 			return err
 		}
 		defer done()
+		if err := dirs.check(x.computer.shared); err != nil {
+			return err
+		}
 		parent := x.computer.environ()
-		version, err := codexVersion(ctx, x.launch, bin, parent, req.SearchPath, dirs)
+		env := codexEnv(parent, req.SearchPath, dirs.home, codexProfileDir(home, profile), dirs.state, repos...)
+		if err := checkCodexGit(ctx, x.launch, dirs.work, env, repos); err != nil {
+			return err
+		}
+		version, err := codexVersion(ctx, x.launch, bin, parent, req.SearchPath, dirs, repos...)
 		if err != nil {
 			return err
 		}
@@ -219,16 +243,6 @@ func (x *CodexCLI) ready(ctx context.Context, req Request, then func(codexReady)
 			return err
 		}
 		if err := checkCodexProfile(home, profile, version, log.ProfileEntries); err != nil {
-			return err
-		}
-		if err := x.computer.managed.check(); err != nil {
-			return err
-		}
-		if err := dirs.check(x.computer.shared); err != nil {
-			return err
-		}
-		env := codexEnv(parent, req.SearchPath, dirs.home, codexProfileDir(home, profile), dirs.state)
-		if err := checkCodexGit(ctx, x.launch, dirs.work, env, repos); err != nil {
 			return err
 		}
 		return then(codexReady{bin: bin, version: version, model: model, profile: profile, dirs: dirs, env: env})

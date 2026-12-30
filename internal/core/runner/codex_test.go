@@ -33,7 +33,7 @@ var codexLeftovers = []CodexProfileEntry{
 // probeLogFor is a probe log for the test's version, every item passed.
 func probeLogFor() CodexProbeLog {
 	log := CodexProbeLog{SchemaVersion: 1, Version: codexTestVersion, Platform: "darwin",
-		BaselineSHA256: codexBaselineSum(), ProfileEntries: codexLeftovers}
+		BaselineSHA256: codexBaselineSum(), ProfileEntries: codexLeftovers, Hosts: []string{"chatgpt.com"}}
 	for i := 1; i <= codexProbeItems; i++ {
 		log.Items = append(log.Items, CodexProbeItem{Item: i, Outcome: OutcomePassed})
 	}
@@ -78,7 +78,7 @@ func fakeCodex(t *testing.T) (bin, record string) {
 	bin, record = filepath.Join(t.TempDir(), "codex"), t.TempDir()
 	script := "#!/bin/sh\n" +
 		"printf '%s\\n' \"$*\" >> '" + record + "/calls'\n" +
-		"if [ \"$1\" = --version ]; then echo 'codex-cli " + codexTestVersion + "'; exit 0; fi\n" +
+		"if [ \"$1\" = --version ]; then /usr/bin/env > '" + record + "/env-version'; echo 'codex-cli " + codexTestVersion + "'; exit 0; fi\n" +
 		"printf '%s\\n' \"$@\" > '" + record + "/argv'\n" +
 		"/usr/bin/env > '" + record + "/env'\n" +
 		"/bin/cat > '" + record + "/stdin'\n"
@@ -535,7 +535,7 @@ func TestOneCodexLaunchOnAProfile(t *testing.T) {
 	held, release := make(chan struct{}), make(chan struct{})
 	first := make(chan error, 1)
 	go func() {
-		first <- rig.codex.onProfile("reviewer", rig.req, time.Hour, func() error {
+		first <- rig.codex.onProfile("reviewer", rig.req, time.Hour, time.Hour, func() error {
 			close(held)
 			<-release
 			return nil
@@ -543,7 +543,7 @@ func TestOneCodexLaunchOnAProfile(t *testing.T) {
 	}()
 	<-held
 	ran := false
-	err := rig.codex.onProfile("reviewer", rig.req, 200*time.Millisecond, func() error { ran = true; return nil })
+	err := rig.codex.onProfile("reviewer", rig.req, 200*time.Millisecond, time.Hour, func() error { ran = true; return nil })
 	close(release)
 	if ferr := <-first; ferr != nil {
 		t.Fatal(ferr)

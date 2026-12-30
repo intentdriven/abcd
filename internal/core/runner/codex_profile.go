@@ -109,6 +109,27 @@ func ownFolder(dir, shown string) error {
 // of the type the list records, and a sign-in. A listed folder is Codex's own
 // and is not walked.
 func checkCodexProfile(home, name, version string, listed []CodexProfileEntry) error {
+	return walkCodexProfile(home, name, version, listed, true)
+}
+
+// checkCodexProfileBare is what of that needs no version: the folder, the
+// config.toml, the sign-in, no link and nothing Codex loads from. It stands
+// before any start of codex.
+func checkCodexProfileBare(home, name string) error {
+	var expected []CodexProfileEntry
+	for _, p := range codexExpectedEntries {
+		kind := entryFile
+		if p == "tmp/arg0" {
+			kind = entryDir
+		}
+		expected = append(expected, CodexProfileEntry{Path: p, Type: kind})
+	}
+	return walkCodexProfile(home, name, "", expected, false)
+}
+
+// walkCodexProfile holds the profile to the rules above; closed also refuses an
+// entry that is not listed or not of its listed type.
+func walkCodexProfile(home, name, version string, listed []CodexProfileEntry, closed bool) error {
 	shown := codexProfileShown(name)
 	scope, err := fsutil.OpenHomeDeclarationScope(home, abcdhome.Rel(codexLeaf, codexProfilesLeaf))
 	if errors.Is(err, os.ErrNotExist) {
@@ -157,13 +178,13 @@ func checkCodexProfile(home, name, version string, listed []CodexProfileEntry) e
 				}
 				configured = true
 			case kind == entryFile && fi.Mode().IsRegular(), kind == entryDir && fi.IsDir():
-			case kind != "":
+			case kind != "" && closed:
 				return fmt.Errorf("%s is not the %s codex %s leaves there", named, kind, version)
 			case fi.IsDir() && slices.ContainsFunc(listed, func(l CodexProfileEntry) bool { return strings.HasPrefix(l.Path, at+"/") }):
 				if err := walk(at); err != nil {
 					return err
 				}
-			default:
+			case closed:
 				return fmt.Errorf("%s is not on the list of the files codex %s leaves in a profile", named, version)
 			}
 		}
