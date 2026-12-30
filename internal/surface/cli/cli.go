@@ -5478,8 +5478,9 @@ func renderSetupReport(w io.Writer, rep ahoy.SetupReport) {
 // writeDetail writes one line of the full record for each of lines, safe for
 // the terminal: a path or a name in them is the repository's own text.
 func writeDetail(w io.Writer, label string, lines []string) {
+	f := summaryFrame(w, false)
 	for _, l := range lines {
-		fmt.Fprintf(w, "  %s: %s\n", label, termsafe.SanitizeLine(l))
+		fmt.Fprintf(w, "  %s: %s\n", label, wholeField(f, l))
 	}
 }
 
@@ -6029,7 +6030,7 @@ func (p *stdinPrompter) Plan(plan ahoy.SetupPlan) (ahoy.PlanChoice, bool) {
 func (p *stdinPrompter) Confirm(question string) bool {
 	heading, full := confirmInFull(ahoy.SetupConfirmQuestion(0, question).ID, p.cwd)
 	writeInFull(p.w, heading, full)
-	line, _ := p.r.Ask(p.w, termsafe.SanitizeBlock(question)+" [y/N] ")
+	line, _ := p.r.Ask(p.w, wholeLines(summaryFrame(p.w, false), question)+" [y/N] ")
 	p.echo(strings.ToLower(line))
 	return ask.Yes(line)
 }
