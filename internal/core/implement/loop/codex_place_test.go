@@ -441,6 +441,10 @@ func TestACodexReviewThatCannotBeHadFallsBack(t *testing.T) {
 // routes to codex among those it replaced.
 func (c *codexRun) walled() *runner.Config {
 	c.t.Helper()
+	// A walled launch commits under the checkout's own identity, and refuses
+	// without one.
+	c.repo.Git("config", "user.name", "Fixture")
+	c.repo.Git("config", "user.email", "fixture@example.invalid")
 	routes, err := ClassRoutes(layered.Roots{Repo: c.repo.Root(), Home: c.home})
 	if err != nil {
 		c.t.Fatal(err)
