@@ -20,7 +20,8 @@ func TestAnEarlierLedgersWarningIsSaidOnABusyLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := held.Settle(0, true); err != nil {
+	// Settled at a cost, so the entry stays and the ledger counts for the block.
+	if err := held.Settle(1e-6, true); err != nil {
 		t.Fatal(err)
 	}
 	names, err := filepath.Glob(filepath.Join(abcdhome.Path(c.home), "spend", "key-*.jsonl"))
