@@ -58,15 +58,21 @@ func SystemReads() []string {
 }
 
 // SystemPrograms are the programs a confined command may start: the system's
-// shells and its tools for files and text. They are named one by one because
-// what a program may ask the system is not all the profile's to refuse, so
-// none that runs a language of its own or lists processes is among them.
+// shells and its tools for files and text, which a trial line is made of. awk
+// is among them, and like the shells it runs what a line writes in its
+// language. No perl, ruby or python is, and no process list.
+//
+// They are named one by one because what a program may ask the system is not
+// all the profile's to refuse. Before a program is added, check that it cannot
+// show another process's environment or arguments: the profile does not keep
+// that from a program that starts, and only this list does.
 func SystemPrograms() []string {
 	var out []string
 	for dir, names := range map[string]string{
-		"/bin": "[ bash cat chmod cp dash date dd echo expr hostname kill ln ls mkdir mv pwd sh sleep sync test zsh",
+		"/bin":  "[ bash cat chmod cp dash date dd echo expr hostname kill ln ls mkdir mv pwd sh sleep sync test zsh",
+		"/sbin": "md5",
 		"/usr/bin": "awk basename cmp comm cut diff dirname du egrep env false fgrep file find fold getconf grep " +
-			"head hexdump id join md5 mktemp nc od paste printenv printf readlink sed seq sort split stat tail tee " +
+			"head hexdump id join mktemp nc od paste printenv printf readlink sed seq sort split stat tail tee " +
 			"touch tr true uname uniq wc which xargs xxd",
 	} {
 		for _, name := range strings.Fields(names) {

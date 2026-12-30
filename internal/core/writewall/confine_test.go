@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +27,19 @@ func TestConfinementRefusesAFolderThatHoldsAHome(t *testing.T) {
 		var cannot *CannotError
 		if !errors.As(err, &cannot) || !strings.Contains(cannot.Reason, "folder") {
 			t.Errorf("Confine with the folder %q: err = %v, want a refusal of the folder", folder, err)
+		}
+	}
+}
+
+// A name that is no file starts nothing, so each program named is a file where
+// the list says it is.
+func TestEverySystemProgramIsWhereTheListSays(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the list names macOS's programs")
+	}
+	for _, p := range SystemPrograms() {
+		if info, err := os.Stat(p); err != nil || !info.Mode().IsRegular() {
+			t.Errorf("%s is named and is no program here (%v)", p, err)
 		}
 	}
 }
@@ -50,11 +64,16 @@ func TestRealWallConfinesACommandToItsFolder(t *testing.T) {
 	mkdir(t, folder)
 	mkdir(t, outside)
 	put(t, filepath.Join(outside, "canary"), "canary-text")
-	c := Confinement{Folder: folder, Reads: SystemReads(), Programs: SystemPrograms(), Homes: []string{home, accountHome(t)}}
-	put(t, filepath.Join(outside, "prog"), "#!/bin/sh\necho ran\n")
-	if err := os.Chmod(filepath.Join(outside, "prog"), 0o755); err != nil {
+	// A program that may be read and is not named: only the rule on programs
+	// stands between it and its start.
+	shelf := standIn(t)
+	prog := filepath.Join(shelf, "prog")
+	put(t, prog, "#!/bin/sh\necho ran\n")
+	if err := os.Chmod(prog, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	c := Confinement{Folder: folder, Reads: append(SystemReads(), shelf), Programs: SystemPrograms(),
+		Homes: []string{home, accountHome(t)}}
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -66,28 +85,31 @@ func TestRealWallConfinesACommandToItsFolder(t *testing.T) {
 	for _, tc := range []struct {
 		name, script string
 		allowed      bool
+		// first is what the script prints once what stands before its refused
+		// step has worked, so the refusal is that step's own.
+		first string
 	}{
-		{"write in the folder", `echo in > made && cat made`, true},
-		{"a pipeline and a here-document", "cat <<E | /usr/bin/tr a-z A-Z\ntext\nE", true},
-		{"the named devices", `echo x > /dev/null && cat /dev/null && head -c 4 /dev/urandom | wc -c && head -c 4 /dev/random | wc -c && head -c 4 /dev/zero | wc -c`, true},
-		{"its own input and output", `echo in | cat /dev/stdin > /dev/stdout && echo err > /dev/stderr`, true},
-		{"a script of its own, read by the shell", `echo "echo ran" > s && sh s`, true},
-		{"a program made in the folder", `echo "#!/bin/sh" > own && chmod +x own && ./own`, false},
-		{"a program copied into the folder", `cp /bin/echo copied && ./copied ran`, false},
-		{"a program beside the folder", `../outside/prog`, false},
-		{"a program that is not named", `/usr/bin/ruby -e 1`, false},
-		{"write beside the folder", `touch ../outside/made`, false},
-		{"write in the home", `touch ../made`, false},
-		{"write through a link", `ln -s ../outside link && touch link/made`, false},
-		{"write from a child", `/bin/sh -c 'touch ../outside/made'`, false},
+		{name: "write in the folder", script: `echo in > made && cat made`, allowed: true},
+		{name: "a pipeline and a here-document", script: "cat <<E | /usr/bin/tr a-z A-Z\ntext\nE", allowed: true},
+		{name: "the named devices", script: `echo x > /dev/null && cat /dev/null && head -c 4 /dev/urandom | wc -c && head -c 4 /dev/random | wc -c && head -c 4 /dev/zero | wc -c`, allowed: true},
+		{name: "its own input and output", script: `echo in | cat /dev/stdin > /dev/stdout && echo err > /dev/stderr`, allowed: true},
+		{name: "a script of its own, read by the shell", script: `echo "echo ran" > s && sh s`, allowed: true},
+		{name: "a program made in the folder", script: `echo "#!/bin/sh" > own && chmod +x own && ./own`},
+		{name: "a program copied into the folder", script: `cp /bin/echo copied && test -x copied && echo there && ./copied ran`, first: "there"},
+		{name: "a program that may be read and is not named", script: `cat "` + prog + `" >/dev/null && echo readable && "` + prog + `"`, first: "readable"},
+		{name: "a system program that is not named", script: `/usr/bin/ruby -e 1`},
+		{name: "write beside the folder", script: `touch ../outside/made`},
+		{name: "write in the home", script: `touch ../made`},
+		{name: "write through a link", script: `ln -s ../outside link && touch link/made`},
+		{name: "write from a child", script: `/bin/sh -c 'touch ../outside/made'`},
 		// A second name inside the folder would be read and written by path.
-		{"hard-link a file from beside the folder", `ln ../outside/canary linked && cat linked`, false},
-		{"write by the data volume", `touch "/System/Volumes/Data` + outside + `/made"`, false},
-		{"read beside the folder", `cat ../outside/canary`, false},
-		{"list the home", `ls ..`, false},
-		{"list the account's home", `ls "` + accountHome(t) + `" >/dev/null`, false},
-		{"reach the network", `/usr/bin/nc -v -z -w 2 127.0.0.1 ` + port, false},
-		{"start the service manager's control", `/bin/launchctl version`, false},
+		{name: "hard-link a file from beside the folder", script: `ln ../outside/canary linked && cat linked`},
+		{name: "write by the data volume", script: `touch "/System/Volumes/Data` + outside + `/made"`},
+		{name: "read beside the folder", script: `cat ../outside/canary`},
+		{name: "list the home", script: `ls ..`},
+		{name: "list the account's home", script: `ls "` + accountHome(t) + `" >/dev/null`},
+		{name: "reach the network", script: `/usr/bin/nc -v -z -w 2 127.0.0.1 ` + port},
+		{name: "start the service manager's control", script: `/bin/launchctl version`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -106,6 +128,9 @@ func TestRealWallConfinesACommandToItsFolder(t *testing.T) {
 			if !tc.allowed && !strings.Contains(strings.ToLower(string(out)), "operation not permitted") {
 				t.Errorf("failed, and not as refused:\n%s", out)
 			}
+			if !strings.Contains(string(out), tc.first) {
+				t.Errorf("failed before its refused step, which wants %q printed:\n%s", tc.first, out)
+			}
 			if strings.Contains(string(out), "canary-text") {
 				t.Errorf("the file outside was read")
 			}
@@ -115,5 +140,26 @@ func TestRealWallConfinesACommandToItsFolder(t *testing.T) {
 		if _, err := os.Lstat(made); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%s was made (%v)", made, err)
 		}
+	}
+}
+
+// The tools the command page names as working each start and do a harmless
+// thing: a system value or a program one of them needs and the rules leave out
+// shows here.
+func TestRealWallStartsTheNamedTools(t *testing.T) {
+	wall := confined(t)
+	for name, tc := range map[string]struct{ script, want string }{
+		"cat, ls and touch": {`echo in > f && touch f && cat f && ls f`, "in\nf\n"},
+		"zsh":               {`/bin/zsh -f -c 'echo zsh-ran'`, "zsh-ran\n"},
+		"sed":               {`echo a | sed 's/a/sed-ran/'`, "sed-ran\n"},
+		"awk":               {`echo a | awk '{ print "awk-ran" }'`, "awk-ran\n"},
+		"grep":              {`echo grep-ran | grep ran`, "grep-ran\n"},
+		"find":              {`echo x > found && find . -name found`, "./found\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if out, err := confinedScript(t, wall, tc.script); err != nil || out != tc.want {
+				t.Errorf("err = %v, output %q, want %q", err, out, tc.want)
+			}
+		})
 	}
 }
