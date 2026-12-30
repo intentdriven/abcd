@@ -112,7 +112,7 @@ func TestConnectWithNoAnswerSetsNoLimitAndWritesNothingForIt(t *testing.T) {
 	if strings.Contains(machineConfig(t), "weekly_limit_usd") {
 		t.Errorf("a limit was written:\n%s", machineConfig(t))
 	}
-	if !strings.Contains(stdout, noLimit) || strings.Contains(stdout, "default") {
+	if !strings.Contains(stdout, noLimitForReview) || strings.Contains(stdout, "default") {
 		t.Errorf("the end screen does not say that no limit is set, or speaks of a default:\n%s", stdout)
 	}
 }
@@ -146,6 +146,50 @@ func TestConnectDoesNotAskAKeylessServer(t *testing.T) {
 // noLimit is what every screen says of an account with no weekly limit: what is
 // set, and what a call is held to today.
 const noLimit = "no weekly limit is set; calls are not held to a limit yet"
+
+// What is said of a Vertex account with a key, which a build's connected review
+// is sent to and so held on: beside each figure, where no week's figure is set,
+// and in the JSON.
+const (
+	reviewHeldSaid   = "(holds a build's connected review, and no other call yet)"
+	noLimitForReview = "no weekly limit is set, so a build's connected review is not sent; no other call is held to a limit yet"
+	reviewHeldJSON   = "the day, week and month figures hold a build's connected review, and no other call yet; the figure for one run is read, and no call is held by it yet"
+)
+
+// TestAConnectedReviewIsSaidToBeHeldToItsFigures: a Vertex account's screens
+// and JSON say that a build's connected review is held to its figures, since it
+// is, and not that nothing enforces them.
+func TestAConnectedReviewIsSaidToBeHeldToItsFigures(t *testing.T) {
+	hermeticEnv(t)
+	t.Chdir(t.TempDir())
+	atTerminal(t, vertexConnectKey, nil)
+	fakeLimit(t)
+	writeLimitMachineConfig(t, gemWith("", `{"weekly_limit_usd":5}`))
+	stdout, stderr, err, _ := runConnect(t, "", "gem", "--daily-limit", "2")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	for _, want := range []string{"weekly limit $5.00 " + reviewHeldSaid, "daily limit $2.00 " + reviewHeldSaid} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("the screen does not say %q:\n%s", want, stdout)
+		}
+	}
+	jout, stderr, err, _ := runConnect(t, "", "gem", "--weekly-limit", "default", "--json")
+	if err != nil || !strings.Contains(jout, reviewHeldJSON) {
+		t.Fatalf("the JSON does not say what the figures hold: %v\n%s%s", err, jout, stderr)
+	}
+	stdout, stderr, err, _ = runConnect(t, "", "gem", "--daily-limit", "3")
+	if err != nil || !strings.Contains(stdout, noLimitForReview) {
+		t.Fatalf("the screen does not say the review is not sent with no weekly figure: %v\n%s%s", err, stdout, stderr)
+	}
+	// An account of the other kind is sent no connected review, so nothing
+	// holds its figures.
+	writeLimitMachineConfig(t, perToken(`{"weekly_limit_usd":5}`))
+	stdout, stderr, err, _ = runConnect(t, "", "gem", "--daily-limit", "2")
+	if err != nil || !strings.Contains(stdout, "weekly limit $5.00 (kept for now, not yet enforced)") || strings.Contains(stdout, "connected review") {
+		t.Fatalf("the other kind: %v\n%s%s", err, stdout, stderr)
+	}
+}
 
 // An account of the OpenAI-compatible kind with no limit has none, writes nothing,
 // and says so, and its JSON has no member for a default.
@@ -456,8 +500,8 @@ func TestTheDayMonthAndRunLimitsAreSetByTheirFlags(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, stderr)
 	}
-	for _, want := range []string{"weekly limit $5.00 (kept for now, not yet enforced)", "daily limit $0.50 (kept for now, not yet enforced)",
-		"monthly limit $8.00 (kept for now, not yet enforced)", "limit for one run $1.00 (read, and no call is held by it yet)"} {
+	for _, want := range []string{"weekly limit $5.00 " + reviewHeldSaid, "daily limit $0.50 " + reviewHeldSaid,
+		"monthly limit $8.00 " + reviewHeldSaid, "limit for one run $1.00 (read, and no call is held by it yet)"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("the screen does not say %q:\n%s", want, stdout)
 		}
@@ -772,7 +816,7 @@ func TestTheKeptLimitsConfirmScreenNamesTheModelsAndTheKeysVariable(t *testing.T
 		if err == nil || code != 2 || len(c.asked) != 1 || v.calls.Load() != 0 || machineConfig(t) != stood {
 			t.Fatalf("%v: %v (code %d), asked %q\n%s", tc.home, err, code, c.asked, stderr)
 		}
-		for _, want := range []string{"weekly limit $20.00 (kept for now, not yet enforced)",
+		for _, want := range []string{"weekly limit $20.00 " + reviewHeldSaid,
 			"gemini-3.8-flash is a fixed version, priced through 2027-03-03", "gemini-3.8-flash's price was read on 2026-12-03"} {
 			if !strings.Contains(stderr, want) {
 				t.Errorf("%v: the screen does not say %q:\n%s", tc.home, want, stderr)
@@ -808,7 +852,7 @@ func TestEveryScreenOfALimitSaysWhatIsTrueToday(t *testing.T) {
 	}
 	fixedRead, fixed := dates("gemini-3.8-flash")
 	previewRead, preview := dates("gemini-3.1-pro-preview")
-	const kept, notHeld = "(kept for now, not yet enforced)", "(read, and no call is held by it yet)"
+	const kept, notHeld = reviewHeldSaid, "(read, and no call is held by it yet)"
 	for _, tc := range []struct {
 		name, config string
 		args         []string
@@ -816,8 +860,8 @@ func TestEveryScreenOfALimitSaysWhatIsTrueToday(t *testing.T) {
 		says         []string
 	}{
 		{"the week set", pricedGem("", "gem"), []string{"gem", "--weekly-limit", "3"}, limitAnswer{}, []string{"weekly limit $3.00 " + kept, "limit for one run: none set " + notHeld}},
-		{"the week cleared", pricedGem("", "gem"), []string{"gem", "--weekly-limit", "default"}, limitAnswer{}, []string{noLimit}},
-		{"the day set", pricedGem("", "gem"), []string{"gem", "--daily-limit", "2"}, limitAnswer{}, []string{"daily limit $2.00 " + kept, noLimit}},
+		{"the week cleared", pricedGem("", "gem"), []string{"gem", "--weekly-limit", "default"}, limitAnswer{}, []string{noLimitForReview}},
+		{"the day set", pricedGem("", "gem"), []string{"gem", "--daily-limit", "2"}, limitAnswer{}, []string{"daily limit $2.00 " + kept, noLimitForReview}},
 		{"the month set", pricedGem("", "gem"), []string{"gem", "--monthly-limit", "8"}, limitAnswer{}, []string{"monthly limit $8.00 " + kept}},
 		{"the run's set", pricedGem("", "gem"), []string{"gem", "--run-limit", "1"}, limitAnswer{}, []string{"limit for one run $1.00 " + notHeld}},
 		{"the re-run", pricedGem(`{"weekly_limit_usd":5}`, "gem"), []string{"gem"}, limitAnswer{Keep: true}, []string{"weekly limit $5.00 " + kept}},
@@ -873,7 +917,7 @@ func TestEveryScreenOfALimitSaysWhatIsTrueToday(t *testing.T) {
 			// A week is given only where the person set one.
 			week := slices.ContainsFunc(tc.says, func(s string) bool { return strings.HasPrefix(s, "weekly limit $") })
 			if out.Provider != "gem" || (out.Weekly != nil) != week || out.Variable != nil ||
-				!strings.Contains(out.Note, "day, week and month figures are kept for now and not yet enforced") || !strings.Contains(out.Note, "figure for one run is read, and no call is held by it yet") {
+				!strings.Contains(out.Note, reviewHeldJSON) {
 				t.Errorf("%s: --json does not say what a limit does today:\n%s", tc.name, stdout)
 			}
 			m := out.Prices.Models
@@ -1014,7 +1058,7 @@ func TestAWeekThatCannotBeUsedIsLeftUnlessThePersonChoosesAnother(t *testing.T) 
 					t.Errorf("%s: a bare ENTER wrote the file, or was marked as done:\n%s\n%s", tc.name, stdout, machineConfig(t))
 				}
 			case limitNone:
-				if strings.Contains(machineConfig(t), "weekly_limit_usd") || !strings.Contains(stdout, noLimit) || !done.MatchString(stdout) {
+				if strings.Contains(machineConfig(t), "weekly_limit_usd") || !strings.Contains(stdout, noLimitForReview) || !done.MatchString(stdout) {
 					t.Errorf("%s: no limit was chosen, and:\n%s\n%s", tc.name, stdout, machineConfig(t))
 				}
 			default:
@@ -1173,9 +1217,9 @@ func TestASetupAndItsQuestionSayWhatALimitDoesToday(t *testing.T) {
 		if said := claims.FindString(stdout + above); said != "" {
 			t.Errorf("a screen says %q, and nothing holds a call yet:\n%s\n%s", said, above, stdout)
 		}
-		wants := []string{"weekly limit $4.00 (kept for now, not yet enforced)", "(read, and no call is held by it yet)", "gemini-3-flash-preview has no price"}
+		wants := []string{"weekly limit $4.00 " + reviewHeldSaid, "(read, and no call is held by it yet)", "gemini-3-flash-preview has no price"}
 		if asJSON {
-			wants = []string{`"limits_note"`, `"prices"`, `"setting": "spending.work-gemini.weekly_limit_usd"`, "not yet enforced", "standard output price"}
+			wants = []string{`"limits_note"`, `"prices"`, `"setting": "spending.work-gemini.weekly_limit_usd"`, "connected review", "standard output price"}
 		}
 		for _, want := range wants {
 			if !strings.Contains(stdout, want) {
@@ -1274,7 +1318,7 @@ func TestTheProvidersBoardCarriesThePricesAndTheKeysVariable(t *testing.T) {
 // The providers board shows a block's figures in its JSON, so it says there what
 // they do; with none it says nothing.
 func TestTheProvidersBoardSaysWhatALimitDoesToday(t *testing.T) {
-	for entry, want := range map[string]string{`{"daily_limit_usd":2}`: limitsNote, `{"weekly_limit_usd":"2"}`: limitsNote, "": ""} {
+	for entry, want := range map[string]string{`{"daily_limit_usd":2}`: reviewHeldJSON, `{"weekly_limit_usd":"2"}`: reviewHeldJSON, "": ""} {
 		hermeticEnv(t)
 		t.Chdir(t.TempDir())
 		writeLimitMachineConfig(t, gemWith("", entry))
@@ -1310,8 +1354,8 @@ func TestTheProvidersBoardNamesAFigureThatCannotBeUsed(t *testing.T) {
 	if strings.Contains(string(stdout), "run_limit_usd") {
 		t.Errorf("the board names a figure that can be used:\n%s", stdout)
 	}
-	if strings.Count(string(stdout), limitsNote) != 1 {
-		t.Errorf("the board does not say once that the figures are not yet enforced:\n%s", stdout)
+	if strings.Count(string(stdout), reviewHeldJSON) != 1 {
+		t.Errorf("the board does not say once that the figures hold a connected review:\n%s", stdout)
 	}
 	// An entry that cannot be read leaves no figure usable, and is one fault.
 	writeLimitMachineConfig(t, gemWith(`5`, `{"week":5}`))

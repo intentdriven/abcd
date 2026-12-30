@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -122,11 +123,138 @@ func connectedStep(t *testing.T) (connectedStepJSON, string) {
 	return res, errOut
 }
 
-// TestImplementStepSaysTheConnectedReviewIsNotYetInUse: with no provider kind
-// admitted the setting is named as not yet in use, nothing is sent and the
-// host's reviewer takes the place.
-func TestImplementStepSaysTheConnectedReviewIsNotYetInUse(t *testing.T) {
+// rewriteMachineConfig replaces old, which the machine's file holds, with new.
+func rewriteMachineConfig(t *testing.T, old, new string) {
+	t.Helper()
+	body := machineConfig(t)
+	if !strings.Contains(body, old) {
+		t.Fatalf("premise: the machine's file does not hold %q:\n%s", old, body)
+	}
+	writeMachineConfig(t, strings.Replace(body, old, new, 1))
+}
+
+// TestImplementStepSendsTheReviewToAProviderSetUpAsAPersonSetsOneUp: the
+// provider is set up by `abcd ahoy connect` at a terminal, the week's figure
+// answered there, and the two settings no command writes are added by hand.
+// `implement step` then sends the review to it, with no test opening anything.
+func TestImplementStepSendsTheReviewToAProviderSetUpAsAPersonSetsOneUp(t *testing.T) {
+	pluginRoot := repoRootForTest(t)
+	repo := buildRepo(t)
+	conventions(repo)
+	t.Setenv("ABCD_PLUGIN_ROOT", pluginRoot)
+	t.Setenv("CLAUDE_PLUGIN_ROOT", "")
+
+	var mu sync.Mutex
+	var keys, paths []string
+	head := regexp.MustCompile("which is `([0-9a-f]{40})`")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		keys, paths = append(keys, r.Header.Get("x-goog-api-key")), append(paths, r.URL.Path)
+		mu.Unlock()
+		text := "ok"
+		if m := head.FindStringSubmatch(string(b)); m != nil {
+			text = "- none\n\n### Verdict\n\n**SHIP** " + m[1] + "\n"
+		}
+		ev, _ := json.Marshal(map[string]any{
+			"candidates": []any{map[string]any{"content": map[string]any{"role": "model",
+				"parts": []any{map[string]any{"text": text}}}, "finishReason": "STOP"}},
+			"modelVersion":  "gemini-2.5-flash-001",
+			"usageMetadata": map[string]any{"promptTokenCount": 40, "candidatesTokenCount": 6, "totalTokenCount": 46},
+		})
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, "data: "+string(ev)+"\r\n\r\n")
+	}))
+	t.Cleanup(srv.Close)
+
+	atTerminal(t, vertexConnectKey, nil)
+	fakeConnectSeams(t, nil)
+	fakeLimit(t, limitAnswer{USD: usd(100)})
+	if _, stderr, err, _ := runConnect(t, "", "work-gemini", "--api", "vertex", "--base-url",
+		srv.URL+"/v1/projects/my-proj-1/locations/global", "--model", "gemini-2.5-flash", "--home", "abcd"); err != nil {
+		t.Fatalf("connect: %v\n%s", err, stderr)
+	}
+	var config map[string]any
+	if err := json.Unmarshal([]byte(machineConfig(t)), &config); err != nil {
+		t.Fatal(err)
+	}
+	providers, ok := config["oracle"].(map[string]any)
+	if !ok {
+		t.Fatalf("connect wrote no oracle block:\n%s", machineConfig(t))
+	}
+	providers["bundled_context_providers"] = []string{"work-gemini"}
+	providers["connected_review"] = map[string]string{"role": "code", "provider": "work-gemini", "model": "gemini-2.5-flash"}
+	edited, err := json.Marshal(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeMachineConfig(t, string(edited))
+	priceConnected(t)
+
+	laneAtValidate(t, repo)
+	res, errOut := connectedStep(t)
+	if res.Awaiting != nil || res.Connected == nil || res.Connected.Status != "filed" || res.Connected.Verdict != "SHIP" {
+		t.Fatalf("the step filed the connected review: %+v (%+v)\n%s", res, res.Connected, errOut)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	// The setup's one check, and the review.
+	if len(paths) != 2 || !strings.HasSuffix(paths[1], "/publishers/google/models/gemini-2.5-flash:streamGenerateContent") ||
+		keys[1] != vertexConnectKey {
+		t.Fatalf("the requests: %q", paths)
+	}
+	if status := mustImplement(t, "implement", "status"); strings.Contains(status+errOut, vertexConnectKey) {
+		t.Fatal("the key reached what was said")
+	}
+}
+
+// TestImplementStepSendsNothingToABlockWithoutAKeyALimitOrTheList: a Vertex
+// block that names no key, has no weekly figure or is not on the person's list
+// is sent nothing, and the review waits, saying which; the host does not take
+// it over.
+func TestImplementStepSendsNothingToABlockWithoutAKeyALimitOrTheList(t *testing.T) {
+	for name, tc := range map[string]struct{ without, want string }{
+		"no key":          {`"key":"work-gemini",`, "names no key"},
+		"no weekly limit": {connectedCLISpending, "no weekly spending limit"},
+		"not on the list": {`,"bundled_context_providers":["work-gemini"]`, "is not listed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sent := connectedAtValidate(t, true)
+			rewriteMachineConfig(t, tc.without, "")
+			res, errOut := connectedStep(t)
+			if res.Awaiting != nil || res.Connected == nil || res.Connected.Status != "waiting" ||
+				!strings.Contains(res.Connected.Why, tc.want) {
+				t.Fatalf("want the review waiting on %q: %+v (%+v)\n%s", tc.want, res, res.Connected, errOut)
+			}
+			if n := sent.Load(); n != 0 {
+				t.Fatalf("requests = %d, want none", n)
+			}
+		})
+	}
+}
+
+// TestImplementStepWithNoConnectedSettingGivesTheHostTheReview: a Vertex block
+// that is keyed, listed and held to a figure is sent nothing where the person's
+// settings name no connected review.
+func TestImplementStepWithNoConnectedSettingGivesTheHostTheReview(t *testing.T) {
 	sent := connectedAtValidate(t, true)
+	rewriteMachineConfig(t, `"connected_review":{"role":"code","provider":"work-gemini","model":"gemini-2.5-flash"},`, "")
+	res, errOut := connectedStep(t)
+	if res.Awaiting == nil || res.Awaiting.Role != "ruthless-reviewer" || res.Connected != nil {
+		t.Fatalf("the host takes the place: %+v", res)
+	}
+	if n := sent.Load(); n != 0 || strings.Contains(errOut, "connected") {
+		t.Fatalf("requests = %d, stderr %q", n, errOut)
+	}
+}
+
+// TestImplementStepSaysAProviderOfAnotherKindIsNotYetInUse: a connected review
+// naming a server on this computer is not sent yet: the setting is named as not
+// in use and the host's reviewer takes the place.
+func TestImplementStepSaysAProviderOfAnotherKindIsNotYetInUse(t *testing.T) {
+	sent := connectedAtValidate(t, true)
+	rewriteMachineConfig(t, `"provider":"work-gemini","model":"gemini-2.5-flash"`, `"provider":"local","model":"qwen3-coder"`)
+	rewriteMachineConfig(t, `"api":{`, `"api":{"local":{"base_url":"http://127.0.0.1:9/v1","models":["qwen3-coder"]},`)
 	res, errOut := connectedStep(t)
 	if !strings.Contains(errOut, "oracle.connected_review is not yet in use") {
 		t.Errorf("stderr does not say the setting is not yet in use: %q", errOut)
@@ -139,10 +267,9 @@ func TestImplementStepSaysTheConnectedReviewIsNotYetInUse(t *testing.T) {
 	}
 }
 
-// TestImplementStepSendsTheConnectedReview: with the kind admitted, `implement
-// step` sends the review itself, files the verdict at the place and says so.
+// TestImplementStepSendsTheConnectedReview: `implement step` sends the review
+// itself, files the verdict at the place and says so.
 func TestImplementStepSendsTheConnectedReview(t *testing.T) {
-	t.Cleanup(oracle.AdmitConnectedForTest(oracle.KindVertex))
 	sent := connectedAtValidate(t, true)
 	res, errOut := connectedStep(t)
 	if res.Awaiting != nil || res.Connected == nil || res.Connected.Status != "filed" || res.Connected.Verdict != "SHIP" {
@@ -325,21 +452,23 @@ func TestADriveEndSaysWhichPassedLaneIsASessions(t *testing.T) {
 // stage, saying why and what to change, and no run is written. The second case
 // turns on the runner configuration the command hands its start.
 func TestBuildIsRefusedByAConnectedReviewItCannotKeep(t *testing.T) {
-	for name, tc := range map[string]struct{ top, model, key, want string }{
-		"a Vertex block with no key": {model: "gemini-2.5-flash", want: "names no key"},
+	const listed, key = `,"bundled_context_providers":["work-gemini"]`, `"key":"work-gemini",`
+	for name, tc := range map[string]struct{ top, model, key, list, spending, want string }{
+		"a Vertex block with no key": {model: "gemini-2.5-flash", list: listed, spending: connectedCLISpending, want: "names no key"},
+		"no weekly limit":            {model: "gemini-2.5-flash", key: key, list: listed, want: "no weekly spending limit"},
+		"a block not on the list":    {model: "gemini-2.5-flash", key: key, spending: connectedCLISpending, want: "is not listed"},
 		"a model the implementer's runner runs": {
 			top:   `"roles":{"implementer":{"runner":"claude"}},"runner":{"claude":{"model":"anthropic/claude-sonnet-5"}},`,
-			model: "claude-sonnet-5", key: `"key":"work-gemini",`, want: "writes the change",
+			model: "claude-sonnet-5", key: key, list: listed, spending: connectedCLISpending, want: "writes the change",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Cleanup(oracle.AdmitConnectedForTest(oracle.KindVertex))
 			repo := buildRepo(t)
 			conventions(repo)
 			writeMachineConfig(t, `{`+tc.top+`"review":{"reviewers":["top"]},"oracle":{`+
 				`"connected_review":{"role":"code","provider":"work-gemini","model":"`+tc.model+`"},`+
 				`"api":{"work-gemini":{"api":"vertex","base_url":"http://127.0.0.1:1/v1/projects/my-proj/locations/global",`+
-				tc.key+`"models":["`+tc.model+`"]}},"bundled_context_providers":["work-gemini"]}`+connectedCLISpending+`}`)
+				tc.key+`"models":["`+tc.model+`"]}}`+tc.list+`}`+tc.spending+`}`)
 			ref := refusalDocs(t, 2, "build", "itd-10", "--json")
 			reason, _ := ref["reason"].(string)
 			if ref["stage"] != "review" || !strings.Contains(reason, tc.want) {
