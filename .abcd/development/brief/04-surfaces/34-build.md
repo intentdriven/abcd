@@ -1053,12 +1053,13 @@ A drain's move asks these before it reserves anything or asks a judgement, once
 a move, and stops there; the start asks them again.
 
 Each of these is asked again before each request: the review waits on it and
-nothing is sent, and a model found to match a writer holds it. With nothing
-between them and the request, the setting, the provider's block, the list of
+nothing is sent, and a model found to match a writer holds it. Just before the
+request is handed to the send, the setting, the provider's block, the list of
 providers, the person's `oracle.bundles` list and cap and the rule that keeps
 reviews with the host are read once more: one changed or gone since the step
 read it sends nothing, and the place goes the way it goes where it changed
-before the step. A hold that went out or was charged is sent
+before the step. The send still opens its record of the call and reads the key,
+so a change in that moment goes unseen. A hold that went out or was charged is sent
 again only by a step that names it or a setting that moves it.
 
 A provider elsewhere, a `vertex` block wherever it points among them, takes only

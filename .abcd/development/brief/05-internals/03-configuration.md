@@ -935,7 +935,7 @@ may be sent files, `oracle.bundled_context_providers`:
     "bundles": {                        // MACHINE LAYER ONLY: ~/.abcd.noindex/config.json
       "cap_bytes": 400000,              // the person's default cap, for every project
       "projects": {
-        "<root commit, in full>": {     // one project
+        "<first commit, in full>": {    // one project
           "cap_bytes": 100000,          // its own cap, over the default
           "kinds": {
             "code_review": ["brief", "diff", "changed_files", "path:docs/**"]
@@ -953,19 +953,36 @@ The two kinds are `code_review` and `security_review`, and the parts `lane`,
 files travel in the diff and in their own sections, so a list without `diff`, or
 without both `changed_files` and a `path:` entry naming a touched file, leaves a
 changed file out and holds the review. Any other part left out is named to the
-model. A `path:` entry also sends the files of the reviewed commit it names that
-the change leaves alone, each screened like the rest; one that cannot go, a file
-named like one that holds a secret or one that does not fit among them, is left
-out and named. A pattern with no shell character names that file or everything
-below that folder; in any other, `**` stands for any run of folders and `*`,
-`?` and `[...]` never cross a `/`.
+model. A pattern with no shell character names that file or everything below that
+folder; in any other, `**` stands for any run of folders and `*`, `?` and
+`[...]` never cross a `/`.
+
+A `path:` entry also sends the files of the reviewed commit it names that the
+reviewed range does not touch, each screened like the rest, and each headed as
+not touched in that range. One that holds a private name or a key keeps the
+review with the host, and the reason names it as a file the list adds. One that
+cannot go, a file named like one that holds a secret or one that does not fit
+among them, is left out and named. At most 500 such files are read for one
+review and the rest are counted; where the names left out do not fit beside the
+change, a count stands in their place; and a listing of the commit's files too
+large to read adds none, which the request says.
+
+The project an entry holds for is told from the first commits of the history of
+the default branch's commit the reviewed range stands on, read as stored, never
+from what the checkout has out and never from the change under review. A history
+that merged an unrelated one has several: the one named under `projects` holds,
+and where `projects` names more than one of them the review waits until one
+entry is left.
 
 The cap in force is the project's, else the person's default, and one of zero or
 less is none. Neither raises the limit on one whole request. Files are sent in
 part to fit it, and a change that still does not fit holds the review. A value
-abcd cannot read (a misspelt part, kind or member), or a checkout whose root
-commit cannot be told where the file names projects, leaves the review waiting
-with nothing sent. A repository's value is skipped with a notice. The kinds
+abcd cannot read (a misspelt part, kind or member, or a member set to `null`),
+or first commits that cannot be told where the file names projects, a shallow
+checkout's among them, leaves the review waiting with nothing sent. The diff and
+the changed files are still screened then for what keeps the change with the
+host; no other text is read, so none the list might keep out can give the place
+to the host. A repository's value is skipped with a notice. The kinds
 of the file-reading agents' bundles (`intent_audit`, `intent_consistency`,
 `release_changelog`, `reading`) are accepted and not read: abcd builds none of
 those bundles. The run's record names the list and cap applied.

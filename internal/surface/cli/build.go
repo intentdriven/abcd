@@ -1411,8 +1411,8 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"waits. A provider elsewhere takes only the parts on your own oracle.bundles list for the\n" +
 			"project, within its cap: a changed file they would leave out holds the review, anything\n" +
 			"else left out is named to the model, and the run record names both. The setting, the\n" +
-			"provider block, that list, cap and the host rule are read once more as the request leaves,\n" +
-			"and one changed since the step read it sends nothing. What a provider wrote stands last in a review's why, marked\n" +
+			"provider block, that list, cap and the host rule are read once more just before the request\n" +
+			"is sent, and one changed since the step read it sends nothing. What a provider wrote stands last in a review's why, marked\n" +
 			"as the provider's words, and in no next line. A place marked as the connected model's takes its verdict from\n" +
 			"that call and nothing else, and the result's connected says what came of it: filed;\n" +
 			"waiting, with nothing sent or charged, so that a later step sends once the cause is\n" +

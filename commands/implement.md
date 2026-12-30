@@ -577,24 +577,29 @@ change, where any of these holds:
 
 A provider elsewhere (a `vertex` block wherever it points) takes only what your
 own `oracle.bundles` allows: a `cap_bytes` for every project, and under
-`projects.<root commit>` a `cap_bytes` of that project's and its
+`projects.<first commit>` a `cap_bytes` of that project's and its
 `kinds.code_review` and `kinds.security_review` lists of the parts `lane`,
 `brief`, `report`, `fix_reports`, `resolutions`, `commit_messages`, `diff`,
-`changed_files` and `path:<pattern>`. With none set, every part goes and no cap
-applies beyond the limit on one whole request. A changed file the list or the
-cap would leave out holds the review with nothing sent; anything else left out
-is named to the model. A repository's value is skipped with a notice. The run
-record names the list and cap applied.
+`changed_files` and `path:<pattern>`. A `path:` entry also sends files the
+change leaves alone, not only the changed ones it names. With none set, every
+part goes and no cap applies beyond the limit on one whole request. The first
+commit is one of the history of the default branch's commit the lane stands on;
+where that history has several and `projects` names more than one, the review
+waits. A changed file the list or the cap would leave out holds the review with
+nothing sent; anything else left out is named to the model. A repository's value
+is skipped with a notice. The run record names the list and cap applied.
 
 A writer not yet known stops nothing. The unattended drive, a planning run and a
 repository whose own file keeps the role's review with the host start as with no
 setting. Each rule is asked again before each request: the review waits on it,
-nothing is sent, and a model found to match a writer holds it. As the request is
-about to leave, the setting, the provider's block, your list of providers, your
-`oracle.bundles` list and cap and the rule that keeps reviews with the host are
-all read once more: one changed or gone since the step read it sends nothing,
-and the place goes where it would had it changed before the step. A held review that went out or was charged is sent again
-only where a step names it or a setting of yours moves it.
+nothing is sent, and a model found to match a writer holds it. Just before the
+request is handed to the send, the setting, the provider's block, your list of
+providers, your `oracle.bundles` list and cap and the rule that keeps reviews
+with the host are all read once more: one changed or gone since the step read it
+sends nothing, and the place goes where it would had it changed before the step.
+A change made after that read, while the send reads the key, goes unseen. A held
+review that went out or was charged is sent again only where a step names it or
+a setting of yours moves it.
 
 A place marked as the connected model's takes its verdict from the call `step`
 makes and from nothing else, so start no agent for it; a return handed in for it
