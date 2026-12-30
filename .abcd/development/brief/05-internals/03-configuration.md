@@ -3147,7 +3147,7 @@ abcd/
 │   ├── test-parallelism/               #   prints the go test -p `make preflight`'s test stages take
 │   ├── precheck-audits/                #   runs `make precheck`'s test lines at the narrow load gate, and `make preflight`'s early audits beside its wait
 │   ├── check-tests/                    #   runs `make preflight`'s test stages from the check directory, replaying what the test cache holds
-│   ├── write-proof/                    #   the preflight's proof that its run cannot write the person's listed settings and folders
+│   ├── write-proof/                    #   the proof that a test run cannot write the person's listed settings and folders, and a forge runner's wall around its test steps
 │   ├── ci-watchdog/                    #   the shell CI's test jobs run go test under, stopping a hang with its dumps before the job's cap
 │   ├── ci-shard/                       #   prints the packages one shard of CI's macOS suite tests, computed from `go list`, and with -part the part of internal/core/implement/loop's tests a shard of it runs
 │   ├── ci-race-times/                  #   holds each package's time in CI's two Linux race steps to .github/race-times.txt and fails a much slower one

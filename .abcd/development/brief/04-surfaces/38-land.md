@@ -426,8 +426,8 @@ answer decide what it is worth (dcn-2612300709597724):
    counts for nothing and is not tried again. A well-formed FIX FIRST for this
    head is a return whatever it says, save beside the decline line, since it can
    only hold a landing back. No answer without the section comes with advice for
-   making a return of it, and `abcd land --record-review` refuses a return whose
-   header says that none of the paths were spoken of.
+   making a return of it, and `abcd land`, asked to record a review, refuses a
+   return whose header says that none of the paths were spoken of.
 5. **The opening** is read only for an answer that has no section that counts
    and no such FIX FIRST, for a few plain first-person refusals, and only to
    name it: one that reads as declined is named so, and the message says where
