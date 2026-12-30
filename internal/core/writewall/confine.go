@@ -62,10 +62,9 @@ func SystemReads() []string {
 // is among them, and like the shells it runs what a line writes in its
 // language. No perl, ruby or python is, and no process list.
 //
-// They are named one by one because what a program may ask the system is not
-// all the profile's to refuse. Before a program is added, check that it cannot
-// show another process's environment or arguments: the profile does not keep
-// that from a program that starts, and only this list does.
+// They are named one by one, and nothing else starts. Before a program is
+// added, check that it cannot show another process's environment or arguments;
+// one that can is not added.
 func SystemPrograms() []string {
 	var out []string
 	for dir, names := range map[string]string{

@@ -184,13 +184,12 @@ named, under rules the operating system holds that refuse everything but:
 So no home folder is read or listed, none is written, no other temporary folder
 or mounted disk is reached, no terminal is opened, and the network is closed.
 The names and sizes of files elsewhere can still be looked up, which running a
-program needs. Programs are named one by one because what a program may ask the
-system is not all the rules' to refuse. Named are the system's shells and its
-tools for files and text, which a trial line is made of; `awk` is among them,
-and like the shells it runs what a line writes in its language. No perl, ruby or
-python is named, no process list, nothing a person installed or a developer
-uses, and nothing a line made or copied into the folder, so a script is run by
-naming the shell that reads it.
+program needs. Programs are named one by one, and nothing else starts. Named are
+the system's shells and its tools for files and text, which a trial line is made
+of; `awk` is among them, and like the shells it runs what a line writes in its
+language. No perl, ruby or python is named, no process list, nothing a person
+installed or a developer uses, and nothing a line made or copied into the folder,
+so a script is run by naming the shell that reads it.
 
 The environment is the run's own: a home and a temporary folder inside the new
 folder, the system's own program folders as the search path, the plain locale
