@@ -6,17 +6,43 @@ package cli
 // terminal acts on what it reads, and some of it makes the terminal type an
 // answer, so the list holds what a full-screen program draws and asks with.
 // Nothing on it sets or reads the clipboard, has a title or the screen's
-// contents typed back, prints, or moves or resizes the window.
+// contents typed back, prints, moves or resizes the window, or changes its tab
+// stops.
+//
+// Modes, keyboard settings, colours, the cursor's shape and the reported folder
+// are put back when the session ends. What outlasts it, as it does where the
+// program runs with no abcd between: the window's title, what was drawn and
+// what was erased (the erase command clears the scrollback when asked to, which
+// a redraw after a resize does), the saved cursor, notices already shown, the
+// marks round a prompt, and the cursor's blink, the wheel as arrows and the
+// width of joined characters, in which terminals differ to begin with.
 
-import "regexp"
-
-// What a control sequence's parameters may be.
-const (
-	htNone = ``
-	htZero = `0?`
-	htOne  = `[0-9]*`
-	htTwo  = `[0-9]*(;[0-9]*)?`
+import (
+	"regexp"
+	"strconv"
 )
+
+// What a control sequence's parameters may be. A place on the screen takes up
+// to five digits, which covers the largest a program sends to reach a corner,
+// and a count of things to draw, move or insert up to four.
+const (
+	htNone  = ``
+	htZero  = `0?`
+	htOne   = `[0-9]{0,5}`
+	htTwo   = `[0-9]{0,5}(;[0-9]{0,5})?`
+	htCount = `[0-9]{0,4}`
+)
+
+// hostTermModesMost is how many private modes one sequence may name, and
+// hostTermModeField the pattern of one.
+const (
+	hostTermModesMost = 16
+	hostTermModeField = `[0-9]{1,4}`
+)
+
+// hostTermModeList is a list of private modes, each named in digits.
+var hostTermModeList = regexp.MustCompile(`^` + hostTermModeField + `(;` + hostTermModeField + `){0,` +
+	strconv.Itoa(hostTermModesMost-1) + `}$`)
 
 // hostTermPatterns compiles each pattern to match the whole of what it is
 // shown, line feeds included.
@@ -34,39 +60,42 @@ func hostTermPatterns(of map[string]string) map[string]*regexp.Regexp {
 const hostTermControls = "\a\b\t\n\v\f\r\x0e\x0f\x18\x1a"
 
 // hostTermEscapes are what may follow ESC apart from a control sequence or a
-// string: save and restore the cursor; index, next line, reverse index and a
-// tab stop; the keypad's two modes; ASCII and line drawing as the first and
-// second character set.
-var hostTermEscapes = []string{"7", "8", "D", "E", "M", "H", "=", ">", "(B", "(0", ")B", ")0"}
+// string: save and restore the cursor; index, next line and reverse index; the
+// keypad's two modes; ASCII and line drawing as the first and second character
+// set.
+var hostTermEscapes = []string{"7", "8", "D", "E", "M", "=", ">", "(B", "(0", ")B", ")0"}
 
 // hostTermSequences are the control sequences that pass, named by their marker,
 // intermediate and final bytes, with what their parameters may be. Private
-// modes are set and reset by hostTermPrivate.
+// modes are set, reset and asked about by hostTermPrivate.
 var hostTermSequences = hostTermPatterns(map[string]string{
-	// The cursor and tab stops: where the program draws next.
+	// The cursor, and forward and back to a tab stop: where the program draws
+	// next.
 	"A": htOne, "B": htOne, "C": htOne, "D": htOne, "E": htOne, "F": htOne,
-	"G": htOne, "H": htTwo, "I": htOne, "Z": htOne, "a": htOne, "d": htOne,
-	"e": htOne, "f": htTwo, "g": htOne, "`": htOne, "s": htNone, "u": htNone,
+	"G": htOne, "H": htTwo, "I": htCount, "Z": htCount, "a": htOne, "d": htOne,
+	"e": htOne, "f": htTwo, "`": htOne, "s": htNone, "u": htNone,
 	// Erasing, inserting, deleting, repeating and scrolling, and the region
 	// that scrolls: how it redraws. "T" with five parameters starts a kind of
 	// mouse tracking, so it takes one.
-	"J": htOne, "K": htOne, "L": htOne, "M": htOne, "P": htOne, "@": htOne,
-	"X": htOne, "S": htOne, "T": htOne, "b": htOne, "r": htTwo,
+	"J": htOne, "K": htOne, "L": htCount, "M": htCount, "P": htCount, "@": htCount,
+	"X": htCount, "S": htCount, "T": htCount, "b": htCount, "r": htTwo,
 	// Colour and style, the cursor's shape, and insert mode.
 	"m": `[0-9;:]*`, " q": htOne, "h": `4`, "l": `4`,
 	// Keys: the kitty protocol's push, pop, set and query, and xterm's
 	// setting for the other keys.
-	">u": htOne, "<u": htOne, "=u": htTwo, "?u": htNone, ">m": `4(;[0-9]*)?`, "?m": `4`,
+	">u": htOne, "<u": htCount, "=u": htTwo, "?u": htNone, ">m": `4(;[0-9]{0,2})?`, "?m": `4`,
 	// Questions answered in numbers and the terminal's own names: status and
 	// cursor position, the colour scheme, what the terminal is, how a mode is
-	// set, and the size of the window and of a cell.
+	// set (of the private ones, a listed mode alone, so the terminal offers the
+	// child none that is then withheld), and the size of the window and of a
+	// cell.
 	"n": `5|6`, "?n": `6|996`, "c": htZero, ">c": htZero, ">q": htZero,
-	"$p": `[0-9]{1,5}`, "?$p": `[0-9]{1,5}`, "t": `1[468]`,
+	"$p": `[0-9]{1,5}`, "t": `1[468]`,
 })
 
 // hostTermPrivate are the private modes that may be set and reset, each with
-// what the end of the session writes to put it back: 'l' turns off one left on,
-// 'h' turns on one left off, and 0 leaves it, since terminals differ in how
+// what the end of the session writes to put it back where the child ever moved
+// it: 'l' turns it off, 'h' turns it on, and 0 leaves it, since terminals differ in how
 // they start and the difference is one of looks.
 var hostTermPrivate = map[int]byte{
 	// Cursor keys, reverse video, origin, line wrap and the cursor's showing.
@@ -89,13 +118,16 @@ var hostTermCommands = hostTermPatterns(map[string]string{
 	// Titles.
 	"0": `.*`, "1": `.*`, "2": `.*`,
 	// Colours of the palette, the text, the ground and the cursor: set, ask
-	// and put back.
-	"4": `[0-9]+;[^;]*(;[0-9]+;[^;]*)*`, "10": `[^;]*`, "11": `[^;]*`, "12": `[^;]*`,
+	// and put back. One command names at most sixteen of the palette.
+	"4": `[0-9]{1,3};[^;]*(;[0-9]{1,3};[^;]*){0,15}`, "10": `[^;]*`, "11": `[^;]*`, "12": `[^;]*`,
 	"104": `([0-9]+(;[0-9]+)*)?`, "110": htNone, "111": htNone, "112": htNone,
 	// The mouse pointer's shape, by name.
 	"22": `[a-z_-]*`,
-	// The folder worked in, a hyperlink and the marks round a prompt.
-	"7": `.*`, "8": `[^;]*;.*`, "133": `[A-D](;.*)?`,
+	// The folder worked in, by its address; a hyperlink to the web, to mail or
+	// to a file, and its end, since a click on another kind goes to whatever
+	// program claims it; and the marks round a prompt, without settings.
+	"7": `((file|kitty-shell-cwd)://.*)?`, "8": `[^;]*;(((?i:https?|file)://|(?i:mailto):).*)?`,
+	"133": `[ABC]|D(;[0-9]{1,3})?`,
 	// A notice, or progress. Some terminals read a leading number under 9 as a
 	// command of its own, so of those only progress passes.
 	"9": `4;[0-4](;[0-9]{0,3})?|[^0-9].*|[0-9]+[^0-9;].*`,
@@ -113,6 +145,9 @@ const htNotice = `([defginostuw]=[^:;]*|p=(title|body|icon|buttons|close)|a=(-?f
 // for the style, cursor shape or scrolling region in force, a capability
 // request in hex, an image, and the older marks round a held frame.
 var hostTermDCS = regexp.MustCompile(`^(\$q(m| q|r)|\+q[0-9A-Fa-f;]*|[0-9;]*q[ -~\r\n]*|=[12]s)$`)
+
+// hostTermLongRepeat is an image's repeat count past five digits.
+var hostTermLongRepeat = regexp.MustCompile(`![0-9]{6}`)
 
 // hostTermWrapped are the commands a tmux or GNU screen wrapping may carry to
 // the terminal outside: titles and notices. A question there would be answered

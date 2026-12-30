@@ -7,12 +7,16 @@ package cli
 // Only printable text and what hostterm_allowed.go names reaches the window. A
 // sequence is held until it ends and then judged whole, so a split between two
 // reads changes nothing and no unfinished or unjudged introducer is ever in the
-// window. What passes is noted for what it leaves on (hostTermModes).
+// window. What passes is noted for what it changes (hostTermModes), and each
+// change is owed its reset whatever the child says of it afterwards.
 //
 // The window is taken to read UTF-8, where a byte from 0x80 to 0x9f inside a
 // character is part of that character and outside one is an 8-bit control; a
 // locale naming an 8-bit character set makes every such byte a control. No
-// 8-bit control passes, and nothing that switches a terminal out of UTF-8.
+// 8-bit control passes, and nothing that switches a terminal out of UTF-8. A
+// locale that names no character set (C, POSIX, a bare language) is taken as
+// UTF-8 too: the terminals in use read it, a host draws in it, and reading it
+// as eight-bit would break the host's every box and symbol.
 
 import (
 	"bytes"
@@ -73,12 +77,16 @@ func newHostTermFilter(eightBit bool) *hostTermFilter {
 	return &hostTermFilter{eightBit: eightBit}
 }
 
-// hostTermEightBit reports whether the locale names an 8-bit character set,
-// in which every byte from 0x80 to 0x9f is a control to the terminal.
+// hostTermEightBit reports whether the locale names a character set other
+// than UTF-8, in which a byte from 0x80 to 0x9f may be a control to the
+// terminal.
 func hostTermEightBit(getenv func(string) string) bool {
 	for _, k := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
 		if v := strings.ToLower(getenv(k)); v != "" {
-			return strings.Contains(v, "8859") || strings.Contains(v, "latin")
+			if strings.Contains(v, "utf-8") || strings.Contains(v, "utf8") {
+				return false
+			}
+			return strings.Contains(v, ".") || strings.Contains(v, "8859") || strings.Contains(v, "latin")
 		}
 	}
 	return false
@@ -95,7 +103,7 @@ func (f *hostTermFilter) filter(p []byte) []byte {
 	return out
 }
 
-// reset returns what turns off the modes the child left on.
+// reset returns what puts back the modes the child changed.
 func (f *hostTermFilter) reset() []byte { return f.modes.reset() }
 
 func (f *hostTermFilter) emit(b ...byte) { f.out = append(f.out, b...) }
@@ -177,8 +185,8 @@ func (f *hostTermFilter) control(b byte) {
 	if strings.IndexByte(hostTermControls, b) < 0 {
 		return
 	}
-	if b == 0x0e || b == 0x0f {
-		f.modes.shifted = b == 0x0e
+	if b == 0x0e {
+		f.modes.shifted = true
 	}
 	f.emit(b)
 }
@@ -277,7 +285,10 @@ func hostTermSequence(seq []byte, final byte) (key, params string, ok bool) {
 		i--
 	}
 	key, params = marker+p[i:]+string(rune(final)), p[:i]
-	if key == "?h" || key == "?l" {
+	if key == "?h" || key == "?l" || key == "?$p" {
+		if !hostTermModeList.MatchString(params) || key == "?$p" && strings.Contains(params, ";") {
+			return key, params, false
+		}
 		for _, field := range strings.Split(params, ";") {
 			n, err := strconv.Atoi(field)
 			if _, listed := hostTermPrivate[n]; err != nil || !listed {
@@ -368,7 +379,7 @@ func (f *hostTermFilter) close(end string) {
 			f.modes.osc(number, rest, func(s string) string { return s })
 		}
 	case f.kind == htDCS:
-		pass = hostTermDCS.Match(body)
+		pass = hostTermDCS.Match(body) && !hostTermLongRepeat.Match(body)
 	case f.kind == htScreen:
 		pass = f.wrapping(body, func(s string) string { return "\x1bP" + s + "\x1b\\" })
 	case f.kind == htTmux:
@@ -442,13 +453,16 @@ func hostTermUndouble(p []byte) ([]byte, bool) {
 	return single, bytes.Count(p, []byte{0x1b}) == 2*bytes.Count(single, []byte{0x1b})
 }
 
-// hostTermModes is what the child's output has turned on and not off again,
-// and what it has asked that the terminal answers.
+// hostTermModes is what the child's output has changed, and what it has asked
+// that the terminal answers. A change once made stays noted: what the child
+// says of it later clears nothing. Only which screen is on and how many
+// keyboard flags are pushed follow the child, to say how to undo them.
 type hostTermModes struct {
-	dec       map[int]bool // a private mode's last setting
+	dec       map[int]bool // private modes moved from how a terminal starts
 	alt       int          // the alternate-screen mode that is on, or 0
-	kitty     [2]int       // keyboard flags pushed, on the main and alternate screen
-	kittySet  [2]bool      // keyboard flags set without a push
+	altUsed   bool
+	kitty     [2]int  // keyboard flags pushed, on the main and alternate screen
+	flags     [2]bool // keyboard flags pushed or set
 	otherKeys bool
 	keypad    bool
 	region    bool
@@ -457,10 +471,12 @@ type hostTermModes struct {
 	charsets  [2]bool // line drawing as the first or second character set
 	shifted   bool
 	colours   map[string]bool // the resets owed
-	link      bool            // a hyperlink left open
+	link      bool            // a hyperlink opened
 	pointer   bool            // a pointer shape
 	progress  string          // what ends the progress shown, or nothing
+	reported  bool            // a folder named
 	asked     int             // primary device attributes requests
+	folder    string          // the address of abcd's own folder
 }
 
 func (m *hostTermModes) screen() int {
@@ -482,34 +498,39 @@ func (m *hostTermModes) csi(key, params string) {
 	s := m.screen()
 	switch key {
 	case "?h", "?l":
+		on := key == "?h"
 		for i := range fields {
 			switch n := number(i); n {
 			case 47, 1047, 1049:
 				m.alt = 0
-				if key == "?h" {
-					m.alt = n
+				if on {
+					m.alt, m.altUsed = n, true
 				}
 			default:
-				if m.dec == nil {
-					m.dec = map[int]bool{}
+				// A mode is moved where it is set to what its reset is not.
+				if back := hostTermPrivate[n]; back == 'l' && on || back == 'h' && !on {
+					if m.dec == nil {
+						m.dec = map[int]bool{}
+					}
+					m.dec[n] = true
 				}
-				m.dec[n] = key == "?h"
 			}
 		}
 	case ">u":
 		m.kitty[s]++
+		m.flags[s] = true
 	case "<u":
 		m.kitty[s] = max(0, m.kitty[s]-max(1, number(0)))
 	case "=u":
-		m.kittySet[s] = number(0) != 0
+		m.flags[s] = m.flags[s] || number(0) != 0
 	case ">m":
-		m.otherKeys = number(1) != 0
-	case "h", "l": // insert mode, the one the list holds
-		m.insert = key == "h"
+		m.otherKeys = m.otherKeys || number(1) != 0
+	case "h": // insert mode, the one the list holds
+		m.insert = true
 	case "r":
-		m.region = params != ""
+		m.region = m.region || params != ""
 	case " q":
-		m.cursor = number(0) != 0
+		m.cursor = m.cursor || number(0) != 0
 	case "c":
 		m.asked++
 	}
@@ -517,12 +538,12 @@ func (m *hostTermModes) csi(key, params string) {
 
 func (m *hostTermModes) escape(rest string) {
 	switch rest {
-	case "=", ">":
-		m.keypad = rest == "="
-	case "(0", "(B":
-		m.charsets[0] = rest == "(0"
-	case ")0", ")B":
-		m.charsets[1] = rest == ")0"
+	case "=":
+		m.keypad = true
+	case "(0":
+		m.charsets[0] = true
+	case ")0":
+		m.charsets[1] = true
 	}
 }
 
@@ -540,33 +561,26 @@ func (m *hostTermModes) osc(number, rest string, wrap func(string) string) {
 				owe("104")
 			}
 		}
+	case "7":
+		m.reported = true
 	case "10", "11", "12":
 		if rest != "?" {
 			owe("1" + number)
 		}
-	case "104":
-		if rest == "" { // with a number it puts back that colour alone
-			delete(m.colours, number)
-		}
-	case "110", "111", "112":
-		delete(m.colours, number)
 	case "8":
 		_, to, _ := strings.Cut(rest, ";")
-		m.link = to != ""
+		m.link = m.link || to != ""
 	case "22":
-		m.pointer = rest != "" && rest != "default"
+		m.pointer = m.pointer || rest != "" && rest != "default"
 	case "9":
-		if state, ok := strings.CutPrefix(rest, "4;"); ok {
-			m.progress = ""
-			if state != "0" && !strings.HasPrefix(state, "0;") {
-				m.progress = wrap("\x1b]9;4;0;\x07")
-			}
+		if state, ok := strings.CutPrefix(rest, "4;"); ok && state != "0" && !strings.HasPrefix(state, "0;") {
+			m.progress = wrap("\x1b]9;4;0;\x07")
 		}
 	}
 }
 
 // reset is what returns the window to the shell: the keyboard, mouse, paste and
-// screen settings, each only where the child left it, so nothing is moved or
+// screen settings, each only where the child changed it, so nothing is moved or
 // erased that the child did not touch.
 func (m *hostTermModes) reset() []byte {
 	var b bytes.Buffer
@@ -575,23 +589,36 @@ func (m *hostTermModes) reset() []byte {
 		if m.kitty[s] > 0 {
 			fmt.Fprintf(&b, "\x1b[<%du", m.kitty[s])
 		}
-		if m.kittySet[s] {
+		if m.flags[s] {
 			b.WriteString("\x1b[=0u")
 		}
 	}
-	if m.alt != 0 {
-		keyboard(1) // each screen keeps its own flags
+	// Each screen keeps its own keyboard flags.
+	switch {
+	case m.alt != 0:
+		keyboard(1)
 		fmt.Fprintf(&b, "\x1b[?%dl", m.alt)
+	case m.altUsed:
+		// Mode 47 changes the screen and nothing else: the cursor stays, and
+		// on the main screen its reset does nothing.
+		if m.flags[1] {
+			b.WriteString("\x1b[?47h")
+			keyboard(1)
+		}
+		b.WriteString("\x1b[?47l")
 	}
 	keyboard(0)
 	if m.otherKeys {
 		b.WriteString("\x1b[>4m")
 	}
+	// Turning off origin mode moves the cursor home, so it is written only
+	// where the child turned it on.
 	for _, n := range slices.Sorted(maps.Keys(m.dec)) {
-		switch back := hostTermPrivate[n]; {
-		case back == 'l' && m.dec[n], back == 'h' && !m.dec[n]:
-			fmt.Fprintf(&b, "\x1b[?%d%c", n, back)
-		}
+		fmt.Fprintf(&b, "\x1b[?%d%c", n, hostTermPrivate[n])
+	}
+	folder := ""
+	if m.reported && m.folder != "" {
+		folder = "\x1b]7;" + m.folder + "\x07"
 	}
 	for _, x := range []struct {
 		left  bool
@@ -607,6 +634,7 @@ func (m *hostTermModes) reset() []byte {
 		{m.link, "\x1b]8;;\x07"},
 		{m.pointer, "\x1b]22;default\x07"},
 		{m.progress != "", m.progress},
+		{folder != "", folder},
 	} {
 		if x.left {
 			b.WriteString(x.write)

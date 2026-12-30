@@ -102,7 +102,8 @@ func TestHostTermFilterDropsTheClipboard(t *testing.T) {
 		// followed by an OSC introducer.
 		hostTermEverySplit(t, true, "a\xc3\x9d52;c;eA==\x07b", "a\xc3b")
 	})
-	for env, want := range map[string]bool{"en_US.ISO8859-1": true, "de_DE.iso-8859-15": true, "en_US.UTF-8": false, "C": false, "": false} {
+	for env, want := range map[string]bool{"en_US.ISO8859-1": true, "de_DE.iso-8859-15": true, "ru_RU.KOI8-R": true, "ru_RU.CP1251": true,
+		"en_US.UTF-8": false, "en_GB.utf8": false, "UTF-8": false, "C.UTF-8": false, "C": false, "de_DE": false, "": false} {
 		if got := hostTermEightBit(func(k string) string {
 			if k == "LANG" {
 				return env
@@ -131,12 +132,17 @@ func TestHostTermFilterPassesTheHostsOwnOutput(t *testing.T) {
 		"a notice of two lines":                       "\x1b]9;\n\nhost:\nwaiting\x07",
 		"the kitty notice's three parts":              "\x1b]99;i=7:d=0:p=title;t\x1b\\\x1b]99;i=7:p=body;b\x1b\\\x1b]99;i=7:d=1:a=focus;\x1b\\",
 		"underline styles":                            "\x1b[4:3m\x1b[58:2::1:2:3m\x1b[59m\x1b[m",
-		"movement, erasing and scrolling":             "\x1b[A\x1b[2B\x1b[C\x1b[D\x1b[E\x1b[F\x1b[9G\x1b[H\x1b[;5f\x1b[2d\x1b[J\x1b[3J\x1b[2K\x1b[L\x1b[M\x1b[P\x1b[@\x1b[X\x1b[S\x1b[2T\x1b[3b\x1b[1;20r\x1b[r\x1b[s\x1b[u\x1bD\x1bE\x1bH\x1bM\x1b)0\x0e\x0f",
+		"movement, erasing and scrolling":             "\x1b[A\x1b[2B\x1b[C\x1b[D\x1b[E\x1b[F\x1b[9G\x1b[H\x1b[;5f\x1b[2d\x1b[J\x1b[3J\x1b[2K\x1b[L\x1b[M\x1b[P\x1b[@\x1b[X\x1b[S\x1b[2T\x1b[3b\x1b[1;20r\x1b[r\x1b[s\x1b[u\x1bD\x1bE\x1bM\x1b)0\x0e\x0f",
 		// Recorded from three harnesses as each started, drew and left.
-		"recorded: one":     "\x1b7\x1b[r\x1b8\x1b[?25h\x1b[?25l\x1b[?2004h\x1b[?2031h\x1b[?1004h\x1b[<u\x1b[>5u\x1b[>4;2m\x1b[?2026h\x1b[9G\x1b[?2026l\x1b]11;?\x07\x1b[c\x1b[>0q\x1b[?u\x1b(B\x1b[?1016l\x1b[?7h",
-		"recorded: two":     "\x1b[>4;0m\x1b[8$p\x1b[?1007$p\x1b[6n\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b[?1049h\x1b[?1007l\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[1;1H\x1b[J\x1b[?1015l\x1b[?1007h\x1b[<1u\x1b[?1049l",
-		"recorded: three":   "\x1bP+q4d73\x1b\\\x1b[?1016$p\x1b[?2027$p\x1b[?2031$p\x1b[?2004$p\x1b[?2026$p\x1b[>4;1m\x1b[?2027h\x1b[14t\x1b]22;default\x1b\\\x1b]22;\x1b\\\x1b]0;a title\x07\x1b]12;#ffffff\x07\x1b[1 q\x1b]12;default\x07\x1b]112\x07\x1b[0 q\x1b[2H",
-		"colours and links": "\x1b]4;0;?\x07\x1b]4;1;#ff0000;2;?\x1b\\\x1b]104\x07\x1b]7;file://host/a\x07\x1b]8;;https://example.invalid/?a=1;b\x07\x1b]8;;\x07",
+		"recorded: one":                           "\x1b7\x1b[r\x1b8\x1b[?25h\x1b[?25l\x1b[?2004h\x1b[?2031h\x1b[?1004h\x1b[<u\x1b[>5u\x1b[>4;2m\x1b[?2026h\x1b[9G\x1b[?2026l\x1b]11;?\x07\x1b[c\x1b[>0q\x1b[?u\x1b(B\x1b[?1016l\x1b[?7h",
+		"recorded: two":                           "\x1b[>4;0m\x1b[8$p\x1b[?1007$p\x1b[6n\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b[?1049h\x1b[?1007l\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[1;1H\x1b[J\x1b[?1015l\x1b[?1007h\x1b[<1u\x1b[?1049l",
+		"recorded: three":                         "\x1bP+q4d73\x1b\\\x1b[?1016$p\x1b[?2027$p\x1b[?2031$p\x1b[?2004$p\x1b[?2026$p\x1b[>4;1m\x1b[?2027h\x1b[14t\x1b]22;default\x1b\\\x1b]22;\x1b\\\x1b]0;a title\x07\x1b]12;#ffffff\x07\x1b[1 q\x1b]12;default\x07\x1b]112\x07\x1b[0 q\x1b[2H",
+		"colours and links":                       "\x1b]4;0;?\x07\x1b]4;1;#ff0000;2;?\x1b\\\x1b]104\x07\x1b]7;file://host/a\x07\x1b]8;;https://example.invalid/?a=1;b\x07\x1b]8;;\x07",
+		"counts and places at their bounds":       "\x1b[9999b\x1b[9999L\x1b[9999S\x1b[32767B\x1b[99999;99999H",
+		"sixteen colours and sixteen modes":       "\x1b]4" + strings.Repeat(";1;?", 16) + "\x07\x1b[?" + strings.Repeat("25;", 15) + "25h",
+		"links to the web, to mail and to a file": "\x1b]8;;HTTPS://example.invalid/\x07\x1b]8;;http://example.invalid/\x07\x1b]8;;mailto:a@example.invalid\x07\x1b]8;id=2;file://host/a%20b\x07\x1b]8;;\x07",
+		"prompt marks and an empty folder":        "\x1b]133;A\x07\x1b]133;B\x07\x1b]133;C\x07\x1b]133;D;130\x07\x1b]133;D\x07\x1b]7;\x07",
+		"an image with a repeat":                  "\x1bPq#0!99999~\x1b\\",
 	} {
 		t.Run(name, func(t *testing.T) {
 			hostTermEverySplit(t, false, in, in)
@@ -168,15 +174,75 @@ func TestHostTermFilterResetsTheModesLeftOn(t *testing.T) {
 	if i, j := strings.Index(left, "\x1b[<1u"), strings.Index(left, "\x1b[?1049l"); i < 0 || j < 0 || i > j {
 		t.Errorf("the alternate screen's keyboard flags are not popped before it is left: %q", left)
 	}
-	for name, quiet := range map[string]string{
-		"nothing":                 reset("text"),
-		"turned on and off again": reset("\x1b[?1049h\x1b[>5u\x1b[<u\x1b[?1049l\x1b[?1h\x1b[?1l\x1b=\x1b>\x1b[5;10r\x1b[r\x1b(0\x1b(B\x0e\x0f\x1b]10;?\x07"),
+	// What the child never turned on is not turned off: there is nothing to
+	// undo, and some of these would move the cursor.
+	untouched := string(newHostTermFilter(false).reset())
+	for name, in := range map[string]string{
+		"text":             "text",
+		"only turned off":  "\x1b[?1049l\x1b[?1000;6;2004l\x1b[?7h\x1b[?25h\x1b[?1l\x1b>\x1b[r\x1b(B\x1b)B\x0f\x1b[4l\x1b[<u\x1b[=0u\x1b[>4m\x1b[0 q\x1b]104\x07\x1b]110\x07\x1b]8;;\x07\x1b]22;default\x07",
+		"only asked about": "\x1b]10;?\x07\x1b]4;1;?\x07\x1b[?u\x1b[?2004$p",
 	} {
-		for _, not := range []string{"\x1b[?1049l", "\x1b[<", "\x1b[?1l", "\x1b>", "\x1b[r", "\x1b(B", "\x0f", "\x1b]1"} {
-			if strings.Contains(quiet, not) {
-				t.Errorf("%s: the reset holds %q, which nothing left on: %q", name, not, quiet)
-			}
+		if got := reset(in); got != untouched {
+			t.Errorf("%s: the reset is %q, want %q", name, got, untouched)
 		}
+	}
+}
+
+// TestHostTermFilterResetsEveryModeTheChildChanged: what the child turned on
+// at any time is put back at the end, whatever it said about it since.
+func TestHostTermFilterResetsEveryModeTheChildChanged(t *testing.T) {
+	const home = "file://here/a%20folder"
+	reset := func(in string) string {
+		f := newHostTermFilter(false)
+		f.modes.folder = home
+		f.filter([]byte(in))
+		return string(f.reset())
+	}
+	got := reset("\x1b[?1049h\x1b[?1049l\x1b[?1000h\x1b[?1000l\x1b[?6h\x1b[?6l\x1b[?25l\x1b[?25h\x1b[?7l\x1b[?7h" +
+		"\x1b[>5u\x1b[<u\x1b[>4;2m\x1b[>4m\x1b=\x1b>\x1b[5;10r\x1b[r\x1b[4h\x1b[4l\x1b[5 q\x1b[0 q" +
+		"\x1b(0\x1b(B\x1b)0\x1b)B\x0e\x0f\x1b]10;#000000\x07\x1b]110\x07\x1b]4;1;#ff0000\x07\x1b]104\x07" +
+		"\x1b]9;4;3\x07\x1b]9;4;0;\x07\x1b]8;;https://example.invalid/\x07\x1b]8;;\x07\x1b]22;pointer\x07\x1b]22;default\x07" +
+		"\x1b]7;file://elsewhere/b\x07")
+	for _, want := range []string{"\x1b[?47l", "\x1b[?1000l", "\x1b[?6l", "\x1b[?25h", "\x1b[?7h", "\x1b[=0u", "\x1b[>4m", "\x1b>",
+		"\x1b7\x1b[r\x1b8", "\x1b[4l", "\x1b[0 q", "\x1b(B", "\x1b)B", "\x0f", "\x1b]110\x07", "\x1b]104\x07", "\x1b]9;4;0;\x07",
+		"\x1b]8;;\x07", "\x1b]22;default\x07", "\x1b]7;" + home + "\x07"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the reset lacks %q; it is %q", want, got)
+		}
+	}
+	// The alternate screen the child left is left again without the cursor
+	// being moved, and no keyboard flags of another program's are popped.
+	for _, not := range []string{"\x1b[?1049l", "\x1b[<"} {
+		if strings.Contains(got, not) {
+			t.Errorf("the reset holds %q: %q", not, got)
+		}
+	}
+	// Each screen keeps its own keyboard flags, so those the child set on the
+	// alternate screen are cleared there.
+	for name, in := range map[string]string{
+		"left and popped since": "\x1b[?1049h\x1b[>5u\x1b[?1049l\x1b[<u",
+		"set without a push":    "\x1b[?1047h\x1b[=5u\x1b[?1047l",
+	} {
+		got := reset(in)
+		i, j, k := strings.Index(got, "\x1b[?47h"), strings.Index(got, "\x1b[=0u"), strings.LastIndex(got, "\x1b[?47l")
+		if i < 0 || j < i || k < j {
+			t.Errorf("%s: the alternate screen's flags are not cleared on it: %q", name, got)
+		}
+	}
+	// Flags once set are cleared at the end, whatever form a later setting takes.
+	for name, in := range map[string]string{
+		"added to":   "\x1b[=5u\x1b[=0;2u",
+		"taken from": "\x1b[=5u\x1b[=0;3u",
+	} {
+		if got := reset(in); !strings.Contains(got, "\x1b[=0u") {
+			t.Errorf("%s: the reset lacks the flags' clearing: %q", name, got)
+		}
+	}
+	// Without a folder of abcd's own there is none to name.
+	f := newHostTermFilter(false)
+	f.filter([]byte("\x1b]7;file://elsewhere/b\x07"))
+	if got := string(f.reset()); strings.Contains(got, "\x1b]7;") {
+		t.Errorf("the reset names a folder abcd does not know: %q", got)
 	}
 }
 
@@ -222,6 +288,18 @@ func TestHostTermFilterDropsWhatIsNotListed(t *testing.T) {
 		"wrapped: a colour":                {tmuxWrap("\x1b]10;#000\x07"), ""},
 		"wrapped twice":                    {tmuxWrap(tmuxWrap("\x1b]9;hi\x07")), ""},
 		"wrapped: a notice then a mode":    {tmuxWrap("\x1b]9;4;1;1\x07\x1b[?25l"), ""},
+		"a mode not named by digits alone": {"\x1b[?+1000h", ""},
+		"more modes than one may name":     {"\x1b[?" + strings.Repeat("1000;", 16) + "1000h", ""},
+		"a repeat count too long":          {"\x1b[10000b\x1b[" + strings.Repeat("9", 200) + "b", ""},
+		"a count of lines too long":        {"\x1b[10000L\x1b[10000S\x1b[10000@", ""},
+		"a place past five digits":         {"\x1b[100000;1H\x1b[100000C", ""},
+		"more colours than one may name":   {"\x1b]4" + strings.Repeat(";1;?", 17) + "\x07", ""},
+		"an image repeating too far":       {"\x1bPq#0!100000~\x1b\\", ""},
+		"a tab stop set or cleared":        {"\x1bH\x1b[g\x1b[3g", ""},
+		"a link of another scheme":         {"\x1b]8;;x-example:run\x07\x1b]8;id=1;ssh://host\x1b\\\x1b]8;;relative/path\x07", ""},
+		"a prompt mark with settings":      {"\x1b]133;A;k=v\x07\x1b]133;C;x\x07\x1b]133;D;x=y\x07", ""},
+		"a folder that is no address":      {"\x1b]7;/tmp\x07", ""},
+		"a question about another mode":    {"\x1b[?69$p\x1b[?5522$p\x1b[?25;69$p", ""},
 	}
 	for name, c := range cases {
 		f := newHostTermFilter(false)
