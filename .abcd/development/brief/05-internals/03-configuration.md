@@ -887,7 +887,10 @@ The Codex reviewer (itd-2612090324132384,
 [`02-adapters.md`](02-adapters.md#reviewer-routes--the-command-line-runner-and-repoprompt-over-mcp))
 is a runner, so its keys are under `runner` and are the machine's alone: a
 repository that declares any of them is refused, as for every runner. The
-person types them in `~/.abcd.noindex/config.json`:
+person types them in `~/.abcd.noindex/config.json`, and only once the abcd that
+reads that file knows the key: an older one refuses the whole file, which stops
+every verb that reads a runner. The probe of a version needs none of them
+(`scripts/probe-codex.sh` takes the profile and the model itself).
 
 ```json
 {

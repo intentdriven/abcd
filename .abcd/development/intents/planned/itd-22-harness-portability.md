@@ -229,7 +229,7 @@ Surveyed on 2026-10-23; sources, evidence tiers and the local fit risks are in t
 | the parity manifest, the host profile seam, the ladder and host states, the parity check and gate, the conformance suite, the docs skeleton | capability | this intent |
 | abcd's plugin on Antigravity at full parity | capability | itd-2612090324119649 (draft) |
 | abcd's plugin on opencode at parity | capability | itd-2612090324124914 (draft) |
-| a Codex runner | capability | itd-2612090324132384 (draft), its builder in itd-2612261148287517 (draft) |
+| a Codex runner | capability | itd-2612090324132384 (planned), its builder in itd-2612261148287517 (draft) |
 | abcd's plugin on Codex at parity | capability | itd-2612261148296589 (draft) |
 | a runner for DeepSeek's harness, then its plugin at parity | capability | itd-2612090324148809 (draft) |
 | every supported host carries every surface entry, checked on every change; a missing function is never baselined | trust rule | adr-2612090323109607, extending adr-39, and a brief invariant written by the spec step that lands the gate, so the brief states it only once it is enforced |

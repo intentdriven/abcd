@@ -101,13 +101,13 @@ Criteria are numbered in the order the intent lists them.
 
 ## Footprint
 
-- packages: internal/core/runner, internal/core/guard, internal/surface/cli, cmd/codex-probe, internal/core/landreview, internal/core/implement/loop, internal/core/update
-- tests: internal/core/runner, internal/core/guard, internal/surface/cli, cmd/codex-probe, internal/core/landreview, internal/core/implement/loop, internal/core/update
+- packages: internal/core/runner, internal/core/guard, internal/surface/cli, cmd/codex-probe, internal/core/landreview, internal/core/implement/loop, internal/core/update, internal/core/needs, internal/core/writewall
+- tests: internal/core/runner, internal/core/guard, internal/surface/cli, cmd/codex-probe, internal/core/landreview, internal/core/implement/loop, internal/core/update, internal/core/needs, internal/core/writewall
 
 ## Steps
 
 1. Step 1a: abcd's Codex profile, the checks before a launch and the probe
-   - packages: internal/core/runner, internal/core/guard, internal/surface/cli, cmd/codex-probe
+   - packages: internal/core/runner, internal/core/guard, internal/surface/cli, cmd/codex-probe, internal/core/landreview, internal/core/needs, internal/core/writewall
    - tests: a repository layer sets no `runner.codex` key; the rendered `config.toml` matches a golden file and each changed line is refused; an unlisted entry, a link and a second `*.config.toml` in a profile are refused; a launch home with anything in it and a managed-settings file are refused; a version with no log, or with an item not passed, is refused; a second launch on a live profile waits, then is refused; a git setting holding a credential is refused; a command line reaching a codex profile is refused; an OpenAI model is admitted with no provider block and the denylist still refuses it; a runner name abcd cannot build is not started as claude; the probe reads each item from a fake codex's events and passes none on silence
    - needs: none
    - also: `scripts/probe-codex.sh`, the brief's adapters, configuration and ahoy chapters; no review is sent, and every launch is refused until a passing log is committed
