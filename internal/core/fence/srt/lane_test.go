@@ -522,17 +522,18 @@ func TestRealWallNoSharedFolderAndNoTerminal(t *testing.T) {
 		case !errors.Is(err, fs.ErrExist):
 			t.Fatal(err)
 		}
-	}
-	// A file that is there, to be written over. Any account can write beside it,
-	// so neither the folder nor the file is taken where it is a link.
-	leftOut, err := takeOwnFile(shared, name, os.Getuid())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if leftOut != "" {
-		t.Log(leftOut)
 	} else {
-		t.Cleanup(func() { os.Remove(name); os.Remove(name + "-2"); os.Remove(name + "-d") })
+		t.Log("not tried: that a launch cannot make " + shared + ", since it stands already")
+	}
+	// A file that is there, to be written over.
+	held, leftOut, err := takeOwnFile(shared, name, os.Getuid(), os.Getenv("ABCD_FENCE_REQUIRE") != "")
+	switch {
+	case err != nil:
+		t.Error(err)
+	case leftOut != "":
+		t.Log(leftOut)
+	default:
+		t.Cleanup(func() { held.Close(); os.Remove(name); os.Remove(name + "-2"); os.Remove(name + "-d") })
 		out, errb, _ := y.sh(y.policy(), strings.Join([]string{
 			"echo x > src", "echo x > " + name + " && echo wrote", "echo x >> " + name + " && echo appended",
 			"echo x > t && mv -f t " + name + " && echo moved", "ln -f src " + name + " && echo linked-over",
@@ -541,8 +542,8 @@ func TestRealWallNoSharedFolderAndNoTerminal(t *testing.T) {
 		if out != "" {
 			t.Errorf("in the shared folder: %q %q", out, errb)
 		}
-		if b, err := os.ReadFile(name); err != nil || string(b) != "held\n" {
-			t.Errorf("the file there is %q, %v", b, err)
+		if err := stillHeld(held, name); err != nil {
+			t.Error(err)
 		}
 		for _, made := range []string{name + "-2", name + "-d"} {
 			if _, err := os.Lstat(made); err == nil {
