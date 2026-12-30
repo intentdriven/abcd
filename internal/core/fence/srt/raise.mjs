@@ -152,7 +152,11 @@ async function held(command) {
   const taken = { tcp: [], udp: [] };
   for (const row of seen) {
     const port = row.slice(row.lastIndexOf(row[3] === '4' ? ':' : '.') + 1);
-    if (/^[0-9]+$/.test(port)) taken[row.slice(0, 3)].push(Number(port));
+    // A star is no port. Anything else that is no number is a service that
+    // would not be refused.
+    if (port === '*') continue;
+    if (!/^[0-9]+$/.test(port)) throw unread('the listing has a port abcd does not know');
+    taken[row.slice(0, 3)].push(Number(port));
   }
   return taken;
 }

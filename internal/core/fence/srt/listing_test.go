@@ -89,6 +89,8 @@ func TestTheScriptReadsTheListingByItsRows(t *testing.T) {
 	for name, c := range map[string]struct{ row, said string }{
 		"a socket's row cut short":       {"tcp4 127.0.0.1", "a row abcd does not know"},
 		"a socket's row of two families": {"tcp46 *.80<->*.*", "a row abcd does not know"},
+		"a port given by its name":       {"tcp4 127.0.0.1:http<->*:*", "a port abcd does not know"},
+		"a port given by its name, udp":  {"udp6 *.domain<->*.*", "a port abcd does not know"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if said, err := run(t, free("tcp4", "127.0.0.1:0"), c.row); err == nil || !strings.Contains(said, "ports could not be read") || !strings.Contains(said, c.said) {
