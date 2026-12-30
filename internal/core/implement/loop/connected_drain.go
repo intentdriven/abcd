@@ -192,8 +192,14 @@ func (st DrainState) drainConnected(repoRoot string, d DrainOptions, roots layer
 			}
 			s.moved, s.notBefore = t.moved, t.from
 			if t.unread != "" {
+				// The error quotes a setting's own value, so it is cleaned as a
+				// step cleans it.
 				own, theirs := splitWords(s.Why)
-				s.Why = own + "; " + t.unread + " could not be read, so the wait stands" + theirs
+				said := (&placeCall{root: repoRoot}).reason(t.unread) + " could not be read"
+				if t.from != nil {
+					said += ", so the wait stands"
+				}
+				s.Why = own + "; " + said + theirs
 			}
 			r := 0
 			switch {

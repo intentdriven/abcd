@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -203,10 +204,16 @@ func TestAnUnreadableSettingEndsNoWait(t *testing.T) {
 	}
 }
 
-// drivesReview is a lane whose code review a drive handed to its own reviewer,
-// that reviewer's return standing and not yet handed in, with no step or runner
-// holding it.
-func drivesReview(t *testing.T) (c *codexRun, receipt string) {
+// codexFallbacks are the run's receipts of reviews codex did not make; a
+// runner that fails leaves a receipt of its own beside them.
+func (c *codexRun) codexFallbacks() []runner.FallbackReceipt {
+	c.t.Helper()
+	return slices.DeleteFunc(slices.Clone(c.fallbacks()), func(f runner.FallbackReceipt) bool { return f.Asked != runner.Codex })
+}
+
+// drivesHandOut is a lane whose code review a drive handed to its own reviewer,
+// which wrote no return, with the drive's configuration.
+func drivesHandOut(t *testing.T) (c *codexRun, receipt string, walled *runner.Config) {
 	t.Helper()
 	c = codexSetUp(t, RoleRuthless)
 	c.claude = true
@@ -218,22 +225,80 @@ func drivesReview(t *testing.T) (c *codexRun, receipt string) {
 	c.start, c.id = start, start.RunID
 	implemented(t, c.repo, c.id, DefaultStages(), "built.txt")
 	newDriveEnv(t, "notloggedin", "claude")
-	walled := c.walled()
-	o := c.o
-	o.driverIsSelf = true
-	if _, err := Drive(context.Background(), c.repo.Root(), c.id, DefaultStages(), o,
-		Runners{Config: walled, Transcripts: &memTranscripts{}}); err != nil {
-		t.Fatal(err)
-	}
-	if fbs := c.fallbacks(); len(fbs) != 1 || fbs[0].Ran != runner.Claude {
+	walled = c.walled()
+	c.drive(walled)
+	fbs := c.codexFallbacks()
+	if len(fbs) != 1 || fbs[0].Ran != runner.Claude {
 		t.Fatalf("premise: the hand-out names the drive's reviewer: %+v\n%s", fbs, c.record())
 	}
-	receipt = c.fallbacks()[0].Place
+	return c, fbs[0].Place, walled
+}
+
+// drive is one step of a drive on walled.
+func (c *codexRun) drive(walled *runner.Config) error {
+	c.t.Helper()
+	o := c.o
+	o.driverIsSelf = true
+	_, err := Drive(context.Background(), c.repo.Root(), c.id, DefaultStages(), o,
+		Runners{Config: walled, Transcripts: &memTranscripts{}})
+	if _, ok := AsRefusal(err); err != nil && !ok {
+		c.t.Fatal(err)
+	}
+	return err
+}
+
+// writeReview writes the return of the review at receipt.
+func (c *codexRun) writeReview(receipt string) {
+	c.t.Helper()
 	body := briefReturnIn("`Reviewed head: "+c.head()+"`", reviewReturn)
 	if err := os.WriteFile(filepath.Join(c.repo.Root(), filepath.FromSlash(receipt)), []byte(body), 0o600); err != nil {
-		t.Fatal(err)
+		c.t.Fatal(err)
 	}
+}
+
+// handInByHand hands in the return at receipt, as `abcd implement receipt` does.
+func (c *codexRun) handInByHand(receipt string) {
+	c.t.Helper()
+	if _, err := Receipt(c.repo.Root(), c.id, receipt, DefaultStages(), c.o); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+// drivesReview is drivesHandOut with that reviewer's return standing and not
+// yet handed in.
+func drivesReview(t *testing.T) (c *codexRun, receipt string) {
+	t.Helper()
+	c, receipt, _ = drivesHandOut(t)
+	c.writeReview(receipt)
 	return c, receipt
+}
+
+// killedDrive is the claim a drive killed some time ago left, lapsed since.
+func killedDrive() *RunnerClaim {
+	return &RunnerClaim{Runner: runner.Claude, Session: "a-killed-drive", Until: time.Now().Add(-time.Hour)}
+}
+
+// ranAs sets who the receipt of the review codex did not make names.
+func (c *codexRun) ranAs(who string) {
+	c.t.Helper()
+	if err := mutate(c.repo.Root(), c.id, func(_ *os.Root, st *State) (bool, error) {
+		for i := range st.Fallbacks {
+			if st.Fallbacks[i].Asked == runner.Codex {
+				st.Fallbacks[i].Ran = who
+			}
+		}
+		return true, nil
+	}); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+// wantNamed demands the one receipt of the review codex did not make names who.
+func (c *codexRun) wantNamed(who string) {
+	c.t.Helper()
+	if fbs := c.codexFallbacks(); len(fbs) != 1 || fbs[0].Ran != who {
+		c.t.Fatalf("fallbacks = %+v, want %s\n%s", fbs, who, c.record())
+	}
 }
 
 // atWork sets what the run holds of the runner on the await at receipt.
@@ -258,14 +323,14 @@ func (c *codexRun) wantMadeByClaude() {
 	if v := c.place(RoleRuthless, 0); v.Verdict == "" {
 		c.t.Fatalf("premise: the return was collected: %+v\n%s", v, c.record())
 	}
-	if fbs := c.fallbacks(); len(fbs) != 1 || fbs[0].Ran != runner.Claude || strings.Contains(c.record(), "was made by host") {
-		c.t.Fatalf("fallbacks = %+v\n%s", fbs, c.record())
+	c.wantNamed(runner.Claude)
+	if strings.Contains(c.record(), "was made by host") {
+		c.t.Fatalf("the record says the host made it\n%s", c.record())
 	}
 }
 
 // Nobody guesses who made a review: a drive's finished review collected by a
-// stop keeps the name from the hand-out, and one collected by a take-over takes
-// the runner the run holds as at work.
+// stop or a take-over, or handed in by hand, keeps the name from the hand-out.
 func TestACollectedReviewIsNotCalledTheHosts(t *testing.T) {
 	t.Run("a stop", func(t *testing.T) {
 		c, receipt := drivesReview(t)
@@ -282,18 +347,160 @@ func TestACollectedReviewIsNotCalledTheHosts(t *testing.T) {
 	})
 	t.Run("a take-over", func(t *testing.T) {
 		c, receipt := drivesReview(t)
-		c.atWork(receipt, &RunnerClaim{Runner: runner.Claude, Session: "a-killed-drive", Until: time.Now().Add(-time.Hour)})
-		if err := mutate(c.repo.Root(), c.id, func(_ *os.Root, st *State) (bool, error) {
-			st.Fallbacks[0].Ran = runner.Host
-			return true, nil
-		}); err != nil {
-			t.Fatal(err)
-		}
+		c.atWork(receipt, killedDrive())
 		if _, err := TakeRun(c.repo.Root(), c.id, c.o); err != nil {
 			t.Fatal(err)
 		}
 		c.wantMadeByClaude()
 	})
+	t.Run("by hand", func(t *testing.T) {
+		c, receipt := drivesReview(t)
+		c.atWork(receipt, killedDrive())
+		c.handInByHand(receipt)
+		c.wantMadeByClaude()
+	})
+}
+
+// A claim that has lapsed names nobody: where the receipt names the host, a
+// claim a killed drive left on the place changes nothing.
+func TestALapsedClaimNamesNobody(t *testing.T) {
+	c, receipt := drivesReview(t)
+	c.atWork(receipt, killedDrive())
+	c.ranAs(runner.Host)
+	c.handInByHand(receipt)
+	c.wantNamed(runner.Host)
+}
+
+// A review a drive's reviewer did not finish is handed out again: the write
+// that does it names the host, and the review the host then makes is the host's.
+func TestAReviewHandedOutAgainNamesWhoHoldsIt(t *testing.T) {
+	kept := func(c *codexRun, receipt, why string) {
+		c.t.Helper()
+		if err := mutate(c.repo.Root(), c.id, func(_ *os.Root, st *State) (bool, error) {
+			for i := range st.Lanes {
+				for k := range st.Lanes[i].Awaits {
+					if a := &st.Lanes[i].Awaits[k]; a.Receipt == receipt {
+						a.Paused, a.Running, a.Kept = nil, nil, why
+					}
+				}
+			}
+			return true, nil
+		}); err != nil {
+			c.t.Fatal(err)
+		}
+	}
+	for name, again := range map[string]func(c *codexRun, receipt string){
+		"a take-over": func(c *codexRun, receipt string) {
+			c.atWork(receipt, killedDrive())
+			if _, err := TakeRun(c.repo.Root(), c.id, c.o); err != nil {
+				c.t.Fatal(err)
+			}
+		},
+		"a restart": func(c *codexRun, receipt string) {
+			kept(c, receipt, whyDriverGone)
+			if _, err := restartLane(c.repo.Root(), c.id, currentLane(c.t, c.repo, c.id).ID, "", c.o); err != nil {
+				c.t.Fatal(err)
+			}
+		},
+		"a limit's release": func(c *codexRun, receipt string) {
+			kept(c, receipt, limitKept)
+			(&terminal{repoRoot: c.repo.Root(), o: TerminalOptions{Options: c.o}}).retellLimit(c.id)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, receipt, _ := drivesHandOut(t)
+			again(c, receipt)
+			c.wantNamed(runner.Host)
+			c.writeReview(receipt)
+			c.handInByHand(receipt)
+			c.wantNamed(runner.Host)
+		})
+	}
+}
+
+// A runner started on a place handed out again is named as its claim is taken,
+// and one whose launch starts nothing gives the name back.
+func TestARunnersClaimNamesItOnTheReceipt(t *testing.T) {
+	handedAgain := func(t *testing.T) (*codexRun, string, *runner.Config) {
+		t.Helper()
+		c, receipt, walled := drivesHandOut(t)
+		c.atWork(receipt, killedDrive())
+		if _, err := TakeRun(c.repo.Root(), c.id, c.o); err != nil {
+			t.Fatal(err)
+		}
+		c.wantNamed(runner.Host)
+		return c, receipt, walled
+	}
+	t.Run("a runner that is started", func(t *testing.T) {
+		c, _, walled := handedAgain(t)
+		c.drive(walled)
+		c.wantNamed(runner.Claude)
+	})
+	t.Run("a launch that starts nothing", func(t *testing.T) {
+		c, receipt, walled := handedAgain(t)
+		if err := mutate(c.repo.Root(), c.id, func(_ *os.Root, st *State) (bool, error) {
+			for i := range st.Lanes {
+				for k := range st.Lanes[i].Awaits {
+					if a := &st.Lanes[i].Awaits[k]; a.Receipt == receipt {
+						a.Model = "made-up/not-admitted"
+					}
+				}
+			}
+			return true, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.drive(walled); err == nil {
+			t.Fatalf("premise: the launch is refused\n%s", c.record())
+		}
+		if !strings.Contains(c.record(), "is now with claude") {
+			t.Fatalf("the claim named nobody\n%s", c.record())
+		}
+		c.wantNamed(runner.Host)
+	})
+}
+
+// A drain cleans the text of a setting it cannot read, as a step does, and says
+// the wait stands only while its time is ahead.
+func TestADrainCleansASettingItCannotRead(t *testing.T) {
+	c, now, reset := codexDrain(t)
+	connectedRepoConfig(t, c.connectedRun, `{"oracle":{"review":"/home/madeupperson/notes"}}`)
+	says := func() string {
+		t.Helper()
+		res := c.move()
+		if len(res.Connected) != 1 || !strings.Contains(res.Connected[0].Why, "could not be read") {
+			t.Fatalf("premise: the drain names the setting it cannot read: %+v (%s)", res.Connected, res.Next)
+		}
+		if why := res.Connected[0].Why; strings.Contains(why, "madeupperson") || strings.Contains(res.Next, "madeupperson") {
+			t.Fatalf("the setting's text is shown uncleaned: %s / %s", why, res.Next)
+		}
+		return res.Connected[0].Why
+	}
+	if why := says(); !strings.Contains(why, "the wait stands") {
+		t.Fatalf("while the time is ahead = %s", why)
+	}
+	*now = reset
+	if why := says(); strings.Contains(why, "the wait stands") {
+		t.Fatalf("once the time is over = %s", why)
+	}
+}
+
+// An address that cannot be read once codex's profile is held is not said to be
+// a changed list of repositories.
+func TestAnAddressThatCannotBeReadSaysNoListChanged(t *testing.T) {
+	c := newCodexRun(t, RoleRuthless)
+	bad := filepath.Join(t.TempDir(), "gitconfig")
+	writeUnder(t, filepath.Dir(bad), map[string]string{"gitconfig": "[unclosed\n"})
+	underSlot(t, func() { t.Setenv("GIT_CONFIG_GLOBAL", bad) })
+	_, err := c.try(context.Background())
+	if _, ok := AsRefusal(err); err != nil && !ok {
+		t.Fatal(err)
+	}
+	v := c.place(RoleRuthless, 0)
+	if c.launches() != 0 || v.Connected == nil || !strings.Contains(v.Connected.Why, "addresses could not be read") ||
+		strings.Contains(v.Connected.Why, "changed") {
+		t.Fatalf("%+v, %d starts\n%s", v.Connected, c.launches(), c.record())
+	}
 }
 
 // A reviewer paused on another runner whose route the person then changes to
@@ -325,8 +532,8 @@ func TestAPausedReviewRoutedToCodexIsNamed(t *testing.T) {
 			break
 		}
 	}
-	fbs := c.fallbacks()
-	if len(fbs) != 1 || fbs[0].Asked != runner.Codex || fbs[0].Ran != runner.Host || fbs[0].Role != RoleRuthless || named.Fallback == nil {
+	fbs := c.codexFallbacks()
+	if len(fbs) != 1 || fbs[0].Ran != runner.Host || fbs[0].Role != RoleRuthless || named.Fallback == nil {
 		t.Fatalf("fallbacks = %+v (%s)\n%s", fbs, named.Next, c.record())
 	}
 	if said := c.record(); !strings.Contains(said, "is routed to codex now") || strings.Contains(said, "not a fallback") {

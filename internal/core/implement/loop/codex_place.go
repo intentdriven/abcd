@@ -45,8 +45,10 @@ import (
 // Every review of a role the person routes to codex that another reviewer makes
 // has exactly one fallback receipt, which names the review by its return path,
 // why codex did not make it, and who did. It is written in the same locked
-// write that hands the place out or takes it from codex, and names who made
-// the review from the write that records its verdict.
+// write that hands the place out or takes it from codex. Every later write that
+// hands the place out again names who is handed it (handTo), a runner's claim
+// among them, and the write that records the verdict names the route that
+// answered, where one did (madeBy).
 //
 // What a request was prepared under is asked again once codex's profile is held,
 // ahead of the one start (codexSince), as a connected review asks as its request
@@ -169,24 +171,36 @@ func (st State) unmadeAt(ret string) int {
 	return slices.IndexFunc(st.Fallbacks, func(f runner.FallbackReceipt) bool { return f.Asked == runner.Codex && f.Place == ret })
 }
 
+// handTo brings the receipt of the review at ret, where codex did not make it,
+// to who is handed its place, as the locked write that hands it out again is
+// made. to "" names nobody.
+func (st *State) handTo(now time.Time, lane, ret, to string) {
+	st.nameRan(now, lane, ret, to, "the %s codex did not make is now with %s, its return at %s")
+}
+
 // madeBy brings the receipt of the review at ret, where codex did not make it,
 // to who did, as its verdict is recorded. by "" says nothing tells who
-// answered, so what the hand-out said stands. A review codex did make after
-// all keeps no receipt.
+// answered, so what the last hand-out said stands. A review codex did make
+// after all keeps no receipt.
 func (st *State) madeBy(now time.Time, lane, ret, by string) {
-	k := st.unmadeAt(ret)
-	if k < 0 || by == "" {
+	if k := st.unmadeAt(ret); k >= 0 && by == runner.Codex {
+		st.Fallbacks = slices.Delete(slices.Clone(st.Fallbacks), k, k+1)
 		return
 	}
-	switch {
-	case by == runner.Codex:
-		st.Fallbacks = slices.Delete(slices.Clone(st.Fallbacks), k, k+1)
-	case st.Fallbacks[k].Ran != by:
-		st.Fallbacks = slices.Clone(st.Fallbacks)
-		st.Fallbacks[k].Ran = by
-		st.Record = append(st.Record, Entry{At: now, Lane: lane, Stage: StageFallback,
-			Note: fmt.Sprintf("the %s codex did not make was made by %s, its return at %s", st.Fallbacks[k].Role, by, ret)})
+	st.nameRan(now, lane, ret, by, "the %s codex did not make was made by %s, its return at %s")
+}
+
+// nameRan sets who ran the review at ret on its receipt, with said as the
+// record's line, where that is another than the receipt names.
+func (st *State) nameRan(now time.Time, lane, ret, ran, said string) {
+	k := st.unmadeAt(ret)
+	if k < 0 || ran == "" || st.Fallbacks[k].Ran == ran {
+		return
 	}
+	st.Fallbacks = slices.Clone(st.Fallbacks)
+	st.Fallbacks[k].Ran = ran
+	st.Record = append(st.Record, Entry{At: now, Lane: lane, Stage: StageFallback,
+		Note: fmt.Sprintf(said, st.Fallbacks[k].Role, ran, ret)})
 }
 
 // sayUnmade has a step's answer say that the review it handed out is one codex
@@ -530,6 +544,10 @@ func (p *placeCall) codexSince(was prepared, asked, model string) error {
 		var r *landreview.Refusal
 		said := err.Error()
 		if errors.As(err, &r) {
+			if r.Unread {
+				// Nothing was read, so nothing is said to have changed.
+				return changed("the repository's addresses could not be read")
+			}
 			said = strings.TrimSuffix(r.Msg, "; nothing was sent")
 		}
 		return changed(said + "; runner.codex.repositories changed")

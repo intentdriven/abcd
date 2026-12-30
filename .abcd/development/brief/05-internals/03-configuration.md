@@ -967,7 +967,9 @@ every verb that reads a runner. The probe of a version needs none of them
   round. Each review of a role routed to Codex that another reviewer makes has
   exactly one fallback receipt, naming its return path, why, and who made it:
   written in the locked write that hands the place out or takes it from Codex,
-  and brought to who did by the write that records the verdict.
+  brought to who is handed it by each write that hands it out again, a runner's
+  claim among them, and to the route that answered by the write that records
+  the verdict.
 - **Setting it up** takes, in order: these keys; the profile made by
   `scripts/probe-codex.sh`, in a source checkout of abcd, since nothing in an
   installed abcd makes it; the profile signed in once by the person, with

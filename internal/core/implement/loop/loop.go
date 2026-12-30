@@ -2062,18 +2062,12 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 			st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: StageRunner, Note: note})
 		}
 		// The verdict is recorded: the receipt of a review codex did not make
-		// names who did. A return handed in by hand, found standing or
-		// collected by a stop or a take-over names nobody, so it is the runner
-		// the run holds as at work, else what the hand-out said.
-		if _, reviewer := reviewerVerdicts[await.Role]; reviewer {
-			by := ""
-			switch {
-			case route != nil:
-				by = route.Ran
-			case await.Running != nil:
-				by = await.Running.Runner
-			}
-			st.madeBy(now, lane.ID, await.Receipt, by)
+		// names the route that answered. A return handed in by hand, found
+		// standing or collected by a stop or a take-over carries none, so what
+		// the last hand-out said stands. A claim on the await is not asked: it
+		// named its runner as it was taken, and a lapsed one names nobody.
+		if _, reviewer := reviewerVerdicts[await.Role]; reviewer && route != nil {
+			st.madeBy(now, lane.ID, await.Receipt, route.Ran)
 		}
 		if lane.HandBack != nil {
 			// The lane's own receipt handed the work back: the verifier has
