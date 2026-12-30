@@ -32,6 +32,11 @@ func codexArgs(work, answer, model string) []string {
 // codexLocale are the locale variables a launch carries.
 var codexLocale = []string{"LANG", "LC_ALL", "LC_COLLATE", "LC_CTYPE", "LC_MESSAGES", "LC_MONETARY", "LC_NUMERIC", "LC_TIME"}
 
+// codexZone is the zone codex is started in. It prints the time an allowance is
+// there again in its own process's zone, so both sides hold to this one
+// (codexResetsAt).
+const codexZone = "UTC"
+
 // codexSearchPath is list without the relative entries and without every folder
 // of the repository (SearchPathOutside), so that no program out of it runs
 // beside the sign-in.
@@ -60,7 +65,8 @@ func codexEnv(parent []string, searchPath, home, profile, state string, repos ..
 			locale = append(locale, kv)
 		}
 	}
-	return append([]string{"PATH=" + codexSearchPath(searchPath, repos), "HOME=" + home, "CODEX_HOME=" + profile, "CODEX_SQLITE_HOME=" + state}, locale...)
+	return append([]string{"PATH=" + codexSearchPath(searchPath, repos), "HOME=" + home, "CODEX_HOME=" + profile, "CODEX_SQLITE_HOME=" + state,
+		"TZ=" + codexZone}, locale...)
 }
 
 // startCodex runs the admitted binary in dir with env as its whole environment

@@ -32,20 +32,28 @@ func TestOnlyCodexsOwnSignInWordingWaits(t *testing.T) {
 	}
 }
 
-// The time codex names for an allowance is read in this computer's zone: a
-// time alone is today's, a dated one carries its date, and none is none.
+// The time codex names for an allowance is read in the zone codex is started
+// in, whatever zone abcd's own clock is in: a time alone is today's there, a
+// dated one carries its date, and none is none.
 func TestTheResetTimeCodexNamesIsRead(t *testing.T) {
 	now := time.Date(2030, time.March, 4, 9, 0, 0, 0, time.UTC)
+	// Later the same UTC day, on a clock nine hours east, where the next day
+	// has begun: today is still codex's day.
+	east := now.Add(11 * time.Hour).In(time.FixedZone("east", 9*60*60))
 	for name, tc := range map[string]struct {
 		said string
+		now  time.Time
 		want time.Time
 	}{
-		"today": {"You've hit your usage limit. Try again at 3:05 PM.", time.Date(2030, time.March, 4, 15, 5, 0, 0, time.UTC)},
-		"dated": {"Upgrade, or try again at Jan 2nd, 2031 11:59 AM.", time.Date(2031, time.January, 2, 11, 59, 0, 0, time.UTC)},
-		"none":  {"You've hit your usage limit. Try again later.", time.Time{}},
+		"today": {"You've hit your usage limit. Try again at 3:05 PM.", now, time.Date(2030, time.March, 4, 15, 5, 0, 0, time.UTC)},
+		"dated": {"Upgrade, or try again at Jan 2nd, 2031 11:59 AM.", now, time.Date(2031, time.January, 2, 11, 59, 0, 0, time.UTC)},
+		"none":  {"You've hit your usage limit. Try again later.", now, time.Time{}},
+		"another zone, dated": {"Try again at Jan 2nd, 2031 11:59 AM.", east,
+			time.Date(2031, time.January, 2, 11, 59, 0, 0, time.UTC)},
+		"another zone, today": {"Try again at 11:05 PM.", east, time.Date(2030, time.March, 4, 23, 5, 0, 0, time.UTC)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := codexResetsAt(tc.said, now); !got.Equal(tc.want) {
+			if got := codexResetsAt(tc.said, tc.now); !got.Equal(tc.want) {
 				t.Fatalf("read %v, want %v", got, tc.want)
 			}
 		})

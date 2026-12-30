@@ -298,7 +298,7 @@ func TestCodexLaunchLineAndEnvironment(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	exact := []string{"CODEX_HOME=/p", "CODEX_SQLITE_HOME=/s", "HOME=/h", "LANG=en_GB.UTF-8", "LC_CTYPE=UTF-8", "PATH=/usr/bin:/bin"}
+	exact := []string{"CODEX_HOME=/p", "CODEX_SQLITE_HOME=/s", "HOME=/h", "LANG=en_GB.UTF-8", "LC_CTYPE=UTF-8", "PATH=/usr/bin:/bin", "TZ=UTC"}
 	if !slices.Equal(got, exact) {
 		t.Errorf("env = %q, want %q", got, exact)
 	}

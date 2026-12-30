@@ -182,6 +182,9 @@ type Config struct {
 	// profile is the walled login every claude launch runs on (Walled), nil
 	// for the bare launch.
 	profile *Profile
+	// walledOver are the routes Walled replaced, the person's own (PersonRoute);
+	// nil on a configuration no drive walled.
+	walledOver map[string]Route
 	// judgeOpenCode says the machine routes the drain's judge to opencode, a
 	// route the read skips (readRoles).
 	judgeOpenCode bool
@@ -1233,11 +1236,26 @@ var walledRoute = Route{Runner: Claude, Layer: layered.Machine, Origin: "the dri
 func (c *Config) Walled(p Profile) *Config {
 	w := *c
 	w.profile = &p
+	if w.walledOver == nil {
+		w.walledOver = c.roles
+	}
 	w.roles = map[string]Route{roleImplementer: walledRoute, roleDrainJudge: walledRoute}
 	for _, a := range oracle.Roster() {
 		w.roles[a] = walledRoute
 	}
 	return &w
+}
+
+// PersonRoute is the route the configured layers give role: RouteFor, and on a
+// drive's walled configuration the route that stood before the wall (Walled).
+func (c *Config) PersonRoute(role string) Route {
+	if r, ok := c.walledOver[role]; ok {
+		return r
+	}
+	if c.walledOver != nil {
+		return Route{Runner: Host, Layer: layered.Bundled, Origin: "bundled"}
+	}
+	return c.RouteFor(role)
 }
 
 // Unrouted is c with every role routed to name left to the host, for a caller

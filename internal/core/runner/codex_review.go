@@ -276,7 +276,8 @@ var (
 	codexSignInFailed = regexp.MustCompile(`Your access token could not be refreshed\b` +
 		`|^unexpected status 401 Unauthorized\b|^exceeded retry limit, last status: 401 Unauthorized\b`)
 	// codexResetNamed is how codex names when an allowance is there again, in
-	// this computer's zone: a time alone for today, else the date with it.
+	// the zone it was started in (codexZone): a time alone for today, else the
+	// date with it, in whole minutes rounded down.
 	codexResetNamed = regexp.MustCompile(`(?i)\btry again at (?:([A-Z][a-z]{2} \d{1,2})(?:st|nd|rd|th), (\d{4}) )?(\d{1,2}:\d{2} [AP]M)\b`)
 )
 
@@ -284,8 +285,10 @@ var (
 // sign-in: it ends there, with no turn.
 const codexNotSignedIn = "Not logged in. Run `codex login`"
 
-// codexResetsAt is the time said names, read in now's zone, or zero.
+// codexResetsAt is the time said names, read in codex's zone (codexZone)
+// whatever now's is, or zero.
 func codexResetsAt(said string, now time.Time) time.Time {
+	now = now.UTC()
 	m := codexResetNamed.FindStringSubmatch(said)
 	if m == nil {
 		return time.Time{}
@@ -294,7 +297,7 @@ func codexResetsAt(said string, now time.Time) time.Time {
 	if m[1] == "" {
 		date = now.Format("Jan 2 2006")
 	}
-	at, err := time.ParseInLocation("Jan 2 2006 3:04 PM", date+" "+strings.ToUpper(m[3]), now.Location())
+	at, err := time.ParseInLocation("Jan 2 2006 3:04 PM", date+" "+strings.ToUpper(m[3]), time.UTC)
 	if err != nil {
 		return time.Time{}
 	}
