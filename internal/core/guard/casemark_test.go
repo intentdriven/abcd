@@ -623,6 +623,7 @@ func TestEveryTokenizerCallerSaysWhatItDoesWithTheMark(t *testing.T) {
 		"HoldsDelete":            noneRead,
 		"dotenvText":             noneRead,
 		"recordActsOf":           noneRead,
+		"redirectWords":          noneRead,
 		"sourcedChangesDir":      noneRead,
 		"spellPayload":           noneRead,
 		"stringHoldsRecursiveRm": noneRead,
