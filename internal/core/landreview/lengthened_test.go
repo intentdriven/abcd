@@ -43,10 +43,11 @@ var publicAddress = strings.Join([]string{"8", "8", "8", "8"}, ".")
 // embargo check reads at once, is a change too large, and it is still looked
 // through for what keeps it at home.
 func TestMaskingPastWhatTheEmbargoCheckReadsIsAChangeTooLarge(t *testing.T) {
+	shrunk(t)
 	id := "GHSA-" + strings.Join([]string{"xxxx", "xxxx", "xxxx"}, "-")
-	list := strings.Repeat(publicAddress+"\n", 40000)
-	oneLine := strings.Repeat(publicAddress+" ", 70000) + "\n"
-	long := strings.Repeat(publicAddress+"\n", 60000)
+	list := strings.Repeat(publicAddress+"\n", 40000/shrink)
+	oneLine := strings.Repeat(publicAddress+" ", 70000/shrink) + "\n"
+	long := strings.Repeat(publicAddress+"\n", 60000/shrink)
 	for name, tc := range map[string]struct {
 		before, after map[string]string
 		kind, says    string
@@ -63,7 +64,7 @@ func TestMaskingPastWhatTheEmbargoCheckReadsIsAChangeTooLarge(t *testing.T) {
 			after:  map[string]string{"l1.txt": "see " + id + "\n" + long + "one more\n"},
 			kind:   kindHome, says: "embargo check refuses"},
 		"a long line of bytes that only continue a character": {
-			after: map[string]string{"silence.pcm": strings.Repeat("\xaa", 2*embargo.MaxTextBytes)},
+			after: map[string]string{"silence.pcm": strings.Repeat("\xaa", 2*textLimit)},
 			kind:  kindChange, says: "over the cap"},
 	} {
 		t.Run(name, func(t *testing.T) {

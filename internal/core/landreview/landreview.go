@@ -65,6 +65,17 @@ const (
 	ReturnsRelDir = landing.TierRelDir + "/reviews"
 )
 
+// The sizes a reading is held to, and the embargo check that holds its texts to
+// textLimit. They are variables so that a test of this package can set the
+// sizes smaller by one factor and cross them with little text. Nothing outside
+// the package can set them.
+var (
+	materialLimit = MaxMaterialBytes // the whole request
+	printLimit    = MaxFileBytes     // a touched file printed in full
+	textLimit     = MaxReadBytes     // one text of the embargo check, and so one file read
+	checkEmbargo  = embargo.CheckContext
+)
+
 // Refusal is a refusal with the exit code the front door gives it: 2 for a
 // refusal made before anything is sent, 1 for a review that could not be had
 // whole or used: a touched file whose text cannot be sent, a provider failure
@@ -478,9 +489,9 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 		if err != nil {
 			return res, unclear(err)
 		}
-		if len(whole) > embargo.MaxTextBytes {
+		if len(whole) > textLimit {
 			if err := pass(inChange(refuse(2, "%s is over %d KB, too large to check; nothing was sent",
-				namedFile(root, f), embargo.MaxTextBytes/1024))); err != nil {
+				namedFile(root, f), textLimit/1024))); err != nil {
 				return res, err
 			}
 			for piece := range pieces(whole) {
@@ -606,10 +617,10 @@ type judged struct {
 func pieces(material string) iter.Seq[judged] {
 	return func(yield func(judged) bool) {
 		rest, skip := material, 0
-		for len(rest) > embargo.MaxTextBytes {
+		for len(rest) > textLimit {
 			// Where no character starts within reach but the first, there is
 			// none to keep whole, and the text is cut where it is full.
-			full := cmp.Or(cutAt(rest, embargo.MaxTextBytes), rest[:embargo.MaxTextBytes])
+			full := cmp.Or(cutAt(rest, textLimit), rest[:textLimit])
 			end := cmp.Or(strings.LastIndexByte(full, '\n')+1, strings.LastIndexByte(full, ' ')+1, len(full))
 			if !yield(judged{text: rest[:end], of: material, skip: skip}) {
 				return
@@ -649,7 +660,7 @@ func withheld(ctx context.Context, root, tok string, texts []judged, allow []str
 	if err != nil {
 		return refuse(2, "the embargo check cannot run: no home directory; nothing was sent")
 	}
-	held, err := embargo.CheckContext(ctx, embargo.CheckRequest{Home: home, RepoRoot: root, Texts: bodies, Allow: allow})
+	held, err := checkEmbargo(ctx, embargo.CheckRequest{Home: home, RepoRoot: root, Texts: bodies, Allow: allow})
 	if err != nil {
 		if !kinds || len(matches) == 0 {
 			return refuse(2, "the embargo check cannot run (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
@@ -1133,10 +1144,10 @@ const unreadable = "not a readable file at the head"
 func fileText(ctx context.Context, root, head, path string) (text, skip string) {
 	// The blob is read exactly as stored and whole: a read that ran past the
 	// cap is an error, never a cut-short text, and no whitespace is trimmed.
-	raw, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", MaxReadBytes, "cat-file", "blob", head+":"+path)
+	raw, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", textLimit, "cat-file", "blob", head+":"+path)
 	switch {
 	case err != nil && strings.Contains(err.Error(), "exceeded the"):
-		return "", fmt.Sprintf("over %d KB, too large to check", MaxReadBytes/1024)
+		return "", fmt.Sprintf("over %d KB, too large to check", textLimit/1024)
 	case err != nil:
 		return "", unreadable
 	case bytes.IndexByte(raw, 0) >= 0 || !utf8.Valid(raw):

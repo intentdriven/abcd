@@ -88,9 +88,9 @@ func (f frame) trustedAt(base string) string {
 
 func (f frame) most() int {
 	if f.limit > 0 {
-		return min(f.limit, MaxMaterialBytes)
+		return min(f.limit, materialLimit)
 	}
-	return MaxMaterialBytes
+	return materialLimit
 }
 
 // Screened is material assembled and cleared for sending, with nothing sent.

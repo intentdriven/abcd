@@ -135,7 +135,8 @@ live proof after step 7 is the person's.
      secret-named and not text goes to the host; a file that cannot
      travel as text, a change the model helped write and a change too large even in
      parts are held with nothing sent (dcn-2612280908229848).
-   - landed: 3bde985baea6, 2c08a354d819, 40c0cb791015, a59188cc97da, 74194a7cf01a, 66fa0b5b551a, dce2b6a1160e, 87232cf83676, c294ecc5549f, 79124b2b4a34, 36069c817465, bc293028a52e, 78d0f0ffb502, 5ed9ea50f6c4, 7bbd3467b00d, 1bea6c07fd40, 2db34aeee818, 0a212330b630
+   - landed: 3bde985baea6, 2c08a354d819, 40c0cb791015, a59188cc97da, 74194a7cf01a, 66fa0b5b551a, dce2b6a1160e, 87232cf83676, c294ecc5549f, 79124b2b4a34, bc293028a52e, 78d0f0ffb502, 5ed9ea50f6c4
+   - also in this step: 36069c817465, 7bbd3467b00d, 1bea6c07fd40, 2db34aeee818
 
 3. The money is set aside before the request and settled after it
    - needs: 1
