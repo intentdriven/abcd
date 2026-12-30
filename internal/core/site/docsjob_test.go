@@ -118,7 +118,9 @@ func TestTheRenderAndThePreviewWaitForTheDocsPages(t *testing.T) {
 	if docs.Environment != nil {
 		t.Errorf("the docs job runs in the environment %v; want none", docs.Environment)
 	}
-	want := "${{ needs.resolve.outputs.deploy == 'true' || needs.resolve.outputs.mode == 'preview' }}"
+	// Each job names a status function and reads its needs' results, since a
+	// caller's skipped job turns the implicit success() false.
+	want := "${{ !cancelled() && needs.resolve.result == 'success' && (needs.resolve.outputs.deploy == 'true' || needs.resolve.outputs.mode == 'preview') }}"
 	if docs.If != want {
 		t.Errorf("the docs job's condition is %q; want %q, the render's or the preview's", docs.If, want)
 	}
@@ -142,8 +144,8 @@ func TestTheRenderAndThePreviewWaitForTheDocsPages(t *testing.T) {
 	}
 
 	for name, condition := range map[string]string{
-		"render":  "${{ needs.resolve.outputs.deploy == 'true' }}",
-		"preview": "${{ needs.resolve.outputs.mode == 'preview' }}",
+		"render":  "${{ !cancelled() && needs.resolve.result == 'success' && needs.docs.result == 'success' && needs.resolve.outputs.deploy == 'true' }}",
+		"preview": "${{ !cancelled() && needs.resolve.result == 'success' && needs.docs.result == 'success' && needs.resolve.outputs.mode == 'preview' }}",
 	} {
 		job := flow.Jobs[name]
 		if got := fmt.Sprint(job.Needs); got != "[resolve docs]" {

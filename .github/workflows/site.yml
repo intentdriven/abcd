@@ -179,7 +179,11 @@ jobs:
   # commit. Pure read: no checkout at all (so no credential is ever persisted here),
   # only the releases API. Everything that decides whether production deploys is
   # settled here, once, so the jobs below carry no mode logic.
+  # Every job here names a status function and reads its own needs: release.yml's
+  # macOS shards can stand down, and a skipped ancestor in the caller's chain turns
+  # the implicit success() false (TestASkippedShardSkipsNoJobOfTheSiteRun).
   resolve:
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -401,7 +405,7 @@ jobs:
   # environment; `render` and `preview` take its pages as an archive.
   docs:
     needs: resolve
-    if: ${{ needs.resolve.outputs.deploy == 'true' || needs.resolve.outputs.mode == 'preview' }}
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && (needs.resolve.outputs.deploy == 'true' || needs.resolve.outputs.mode == 'preview') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -478,7 +482,7 @@ jobs:
   # available the day visibility flips; it is not one the private repo already has.
   render:
     needs: [resolve, docs]
-    if: ${{ needs.resolve.outputs.deploy == 'true' }}
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.docs.result == 'success' && needs.resolve.outputs.deploy == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # No environment secret lives here. The environment is a GATE, not a
@@ -836,7 +840,7 @@ jobs:
   # published.
   publish:
     needs: [resolve, render]
-    if: ${{ needs.render.outputs.draft == 'true' }}
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.render.result == 'success' && needs.render.outputs.draft == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # The same `main`-only gate as `render`: this job writes to a Release.
@@ -1042,7 +1046,7 @@ jobs:
     # After `publish` on the release chain, so the site describes a published release;
     # `publish` is skipped when the Release was already published (the emergency
     # redeploy, or a re-run after publication), and the deploy then follows `render`.
-    if: ${{ !cancelled() && needs.resolve.outputs.deploy == 'true' && needs.render.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.resolve.outputs.deploy == 'true' && needs.render.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
     runs-on: ubuntu-latest
     # Generous for what it does — extract an archive and call wrangler, a job that
     # finishes in well under a minute. It is sized for a slow Cloudflare API rather
@@ -1213,7 +1217,7 @@ jobs:
   # `docs`, so it installs no packages, and uploads with the preview-named secrets.
   preview:
     needs: [resolve, docs]
-    if: ${{ needs.resolve.outputs.mode == 'preview' }}
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.docs.result == 'success' && needs.resolve.outputs.mode == 'preview' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # A separate environment from `site`, with separately NAMED secrets: an absent
