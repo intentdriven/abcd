@@ -82,6 +82,30 @@ func (r removalRow) names() string {
 	return strings.Join(out, ", ")
 }
 
+// listed names, for the report of a removal that was made, the paths the row
+// lists, which went with the worktree; "" when it lists none.
+func (r removalRow) listed() string {
+	if len(r.Taken) == 0 {
+		return ""
+	}
+	return laneRetired{Shown: r}.note()
+}
+
+// errAfterRemoval is err, the failure of a step that follows a worktree's
+// removal, naming what went with the worktree (listed): a later call finds no
+// worktree to draw, so this is where the names are.
+func errAfterRemoval(err error, listed string) error {
+	if listed == "" {
+		return err
+	}
+	const removed = "; the lane's worktree was removed, and "
+	if r, ok := AsRefusal(err); ok {
+		r.Reason += removed + listed
+		return err
+	}
+	return fmt.Errorf("%w%s%s", err, removed, listed)
+}
+
 // changedSince names what differs between the row the dry run drew, shown,
 // and r, drawn immediately before the removal; "" when they are the same.
 func (r removalRow) changedSince(shown removalRow) string {
@@ -213,9 +237,16 @@ func tooLarge(largest string, most int) string {
 		", with at least " + strconv.Itoa(most) + " (a dependency or build folder, say)"
 }
 
-// tooLargeRemedy is what settles a row past maxRemovalEntries.
-const tooLargeRemedy = "remove the largest of those paths by its own path in the lane's worktree, then run the step again; or, " +
-	"having looked at what the worktree holds, remove it yourself with `git worktree remove --force <worktree>` and delete its branch"
+// tooLargeRemedy is what settles a row past maxRemovalEntries where a step
+// removes the worktree.
+var tooLargeRemedy = tooLargeWayOut("run the step again")
+
+// tooLargeWayOut is the way past a row past maxRemovalEntries; then is what
+// tries the removal again once the largest paths are gone.
+func tooLargeWayOut(then string) string {
+	return "remove the largest of those paths by its own path in the lane's worktree, then " + then + "; or, " +
+		"having looked at what the worktree holds, remove it yourself with `git worktree remove --force <worktree>` and delete its branch"
+}
 
 // treeDigest is the digest of what stands at abs: its kind, size and
 // modification time, and for a directory those of every entry below it by

@@ -685,14 +685,20 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 		}
 		was, drawn := shown[path]
 		if drawn {
-			if changed := showRemoval(ctx, c.RepoRoot, path).changedSince(was); changed != "" {
+			now := showRemoval(ctx, c.RepoRoot, path)
+			if changed := now.changedSince(was); changed != "" {
 				kept = keptRemoval(changed)
+				// The hand-back is taken, so no step tries the removal
+				// again: the lane's discard does.
+				if was.TooLarge || now.TooLarge {
+					kept += "; " + tooLargeWayOut("run `abcd implement step --discard "+lane.ID+"`")
+				}
 				continue
 			}
 		}
 		err := removeLaneTree(c.RepoRoot, path)
-		if err == nil && len(was.Taken) > 0 {
-			went = laneRetired{Shown: was}.note()
+		if err == nil {
+			went = was.listed()
 		}
 		var clean *cleanRefusal
 		if errors.As(err, &clean) {
@@ -721,8 +727,8 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 	if tip != "" {
 		if _, err := gitutil.Run(c.RepoRoot, "update-ref", "-d", "refs/heads/"+lane.Branch, tip); err != nil {
 			unsaveBundle(c, root, lane, bundle, tip)
-			return "", refuse("receipt", "", lane.ID, "git could not delete the lane's branch at "+shortSHA(tip)+": "+gitSaid(err),
-				"settle what git reports, then "+again)
+			return "", errAfterRemoval(refuse("receipt", "", lane.ID, "git could not delete the lane's branch at "+shortSHA(tip)+": "+gitSaid(err),
+				"settle what git reports, then "+again), went)
 		}
 	}
 	saved := handBackSaved{bundle: bundle}

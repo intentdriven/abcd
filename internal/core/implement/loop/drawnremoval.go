@@ -18,18 +18,13 @@ func DrawRemoval(ctx context.Context, repoRoot, worktree string) DrawnRemoval {
 	return DrawnRemoval{repoRoot: repoRoot, worktree: worktree, row: showRemoval(ctx, repoRoot, worktree)}
 }
 
-// Changed draws the removal again, just before it is made, and names what
-// differs from the first draw, or why either could not be read; "" when the
-// removal may go on.
+// Changed draws the removal again, at the caller's last check before it, and
+// names what differs from the first draw, or why either could not be read; ""
+// when the removal may go on.
 func (d DrawnRemoval) Changed(ctx context.Context) string {
 	return showRemoval(ctx, d.repoRoot, d.worktree).changedSince(d.row)
 }
 
 // Listed is what the dry run listed beyond the commits, which a removal takes
 // with the worktree, for the act's report; "" when it listed nothing.
-func (d DrawnRemoval) Listed() string {
-	if len(d.row.Taken) == 0 {
-		return ""
-	}
-	return laneRetired{Shown: d.row}.note()
-}
+func (d DrawnRemoval) Listed() string { return d.row.listed() }

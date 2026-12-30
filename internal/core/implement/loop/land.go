@@ -768,9 +768,9 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 	if err := repointLeft(*lane); err != nil {
 		return Outcome{}, err
 	}
-	// The resolutions are readied once, before the first record moves: every dry
-	// run is drawn, and one that cannot be had refuses the step with no record
-	// moved (landshown.go).
+	// The resolutions are readied once, before the first record moves: the dry
+	// run of each is drawn, and one that cannot be had refuses the step with no
+	// record moved (landshown.go).
 	var resolving *shownResolves
 	ready := func() error {
 		resolving = showResolves(*lane)
@@ -4038,15 +4038,16 @@ func branchCheckedOutElsewhereContext(ctx context.Context, c Context, lane Lane,
 // forces no removal of one (removeLaneTree). git judges the changes as the person's own git does
 // (pickGit), through the filters and ignore files their global config names
 // (iss-2610111729375108). Its dry run is drawn first (showRemoval), and a
-// worktree that is not as it showed it is refused, nothing removed.
-func removeLaneWorktree(c Context, lane Lane, again string) error {
+// worktree that is not as it showed it is refused, nothing removed. The dry run
+// is returned, so the caller can name what went with the worktree.
+func removeLaneWorktree(c Context, lane Lane, again string) (removalRow, error) {
 	ctx := context.Background()
 	shown := showRemoval(ctx, c.RepoRoot, lane.Worktree)
 	afterRemovalShown(ctx, lane.Worktree)
 	kept, err := removeLaneWorktreeAt(ctx, c, lane, shown, string(StageLand), again)
 	var clean *cleanRefusal
 	if errors.As(err, &clean) {
-		return refuse(string(StageLand), "", lane.ID, clean.Error(), cleanRemedy+", then "+again)
+		return shown, refuse(string(StageLand), "", lane.ID, clean.Error(), cleanRemedy+", then "+again)
 	}
 	if err == nil && kept != "" {
 		settle := again
@@ -4055,7 +4056,7 @@ func removeLaneWorktree(c Context, lane Lane, again string) error {
 		}
 		err = refuse(string(StageLand), "", lane.ID, kept+"; nothing was removed", settle)
 	}
-	return err
+	return shown, err
 }
 
 // removeLaneTree removes the lane's worktree at path by git's plain removal, as
