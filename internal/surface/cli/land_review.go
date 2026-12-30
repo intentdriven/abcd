@@ -50,7 +50,10 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 	var wait time.Duration
 	cmd := &cobra.Command{
 		Use:   "review <provider>",
-		Short: "have a configured provider, or Codex, review the branch and write a review return",
+		Short: "have a configured provider review the branch and write a review return",
+		// The argument and its keys are this name, so the published reference
+		// has to carry it.
+		Annotations: map[string]string{referenceNamesKey: "codex"},
 		Long: "abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--role code|security]\n\n" +
 			"Send the checkout's branch to a provider block declared in this machine's configuration\n" +
 			"for review, in one call, and write its answer as a review return for\n" +
@@ -174,7 +177,7 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&model, "model", "", "the model to ask, one the provider block lists (default: its first)")
-	cmd.Flags().StringVar(&role, "role", "", "codex only: which review is asked for, code (the default) or security")
+	cmd.Flags().StringVar(&role, "role", "", "which review is asked for, code (the default) or security; a provider block takes none")
 	cmd.Flags().StringVar(&out, "out", "", "write the return here instead of under the main checkout's .abcd/.work.local/reviews/")
 	cmd.Flags().DurationVar(&wait, "first-byte-wait", landreview.DefaultFirstByteWait, "how long to wait for the answer's first byte, at most 30m")
 	cmd.Flags().StringArrayVar(&allow, "allow", nil, "an advisory id of another project, already public, that may appear (repeatable)")

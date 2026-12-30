@@ -6670,18 +6670,18 @@ Send the checkout's branch to a provider block declared in this machine's config
 for review, in one call, and write its answer as a review return for
 `abcd land --record-review`.
 
-With codex in the provider's place (abcd land review codex [--role code|security]), the same
-material, gathered, screened and refused the same way, goes to the Codex CLI you installed, on
-your own ChatGPT sign-in, in one launch. Codex is sent the change and is not given the
+With codex in the provider's place (abcd land review codex [--role code|security]), the same <!-- docs-lint: allow -->
+material, gathered, screened and refused the same way, goes to the Codex CLI you installed, on <!-- docs-lint: allow -->
+your own ChatGPT sign-in, in one launch. Codex is sent the change and is not given the <!-- docs-lint: allow -->
 repository. --role picks the code review (the default) or the security review; --model and
---first-byte-wait are not taken, since runner.codex.model names the model and
+--first-byte-wait are not taken, since runner.codex.model names the model and <!-- docs-lint: allow -->
 roles.<role>.timeout bounds the run. It runs on your own Mac only.
-It refuses, sending nothing, until you have done your part: set runner.codex (profile, model,
+It refuses, sending nothing, until you have done your part: set runner.codex (profile, model, <!-- docs-lint: allow -->
 repositories) in ~/.abcd.noindex/config.json, sign the profile in, and run the probe
-(scripts/probe-codex.sh) so that a passing log for your installed version of codex is
+(scripts/probe-codex.sh) so that a passing log for your installed version of codex is <!-- docs-lint: allow -->
 reviewed, committed and built into abcd. The configuration chapter of the design record says
-how, under the Codex reviewer's keys. Every address git would fetch from or push to must be
-in runner.codex.repositories. An answer that declines to make the review is named as
+how, under the Codex reviewer's keys. Every address git would fetch from or push to must be <!-- docs-lint: allow -->
+in runner.codex.repositories. An answer that declines to make the review is named as <!-- docs-lint: allow -->
 declined, is no return, counts for nothing and is not asked again.
 
 The material is the commit messages since the merge base with origin's default branch,
@@ -6769,7 +6769,7 @@ A branch named review is the subcommand's name: check it out and run abcd land w
       --first-byte-wait duration   how long to wait for the answer's first byte, at most 30m (default 10m0s)
       --model string               the model to ask, one the provider block lists (default: its first)
       --out string                 write the return here instead of under the main checkout's .abcd/.work.local/reviews/
-      --role string                codex only: which review is asked for, code (the default) or security
+      --role string                which review is asked for, code (the default) or security; a provider block takes none
 ```
 
 **Example:**
