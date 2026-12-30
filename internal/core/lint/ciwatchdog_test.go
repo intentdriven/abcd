@@ -164,9 +164,12 @@ const (
 	watchdogStartedVar = "ABCD_CI_JOB_STARTED"
 )
 
+// watchdogBash is the runner's own bash, started by the job clock's watchdog.
+const watchdogBash = "go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}"
+
 // watchdogShell is the shell every step of a test job that runs go test declares:
-// the runner's own bash, started by the job clock's watchdog.
-const watchdogShell = "go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}"
+// watchdogBash, under the runner's write wall (runnerwall_test.go).
+const watchdogShell = walled + watchdogBash
 
 // watchdogMarginFloor is the least margin the watchdog may leave before the
 // cap: its 30-second grace between SIGQUIT and SIGKILL, then the steps that
