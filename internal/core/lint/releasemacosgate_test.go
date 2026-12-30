@@ -14,24 +14,26 @@ import (
 	"github.com/intentdriven/abcd/internal/actionsexpr"
 )
 
-// A release cut runs its own macOS suite before anything is tagged or published,
-// whatever the nightly run said (dcn-2611042202509334, iss-2611042224527148). With
-// macOS out of the merge queue, a macOS-only regression merged after a nightly run
-// would otherwise be tagged on Linux checks alone.
+// A release cut needs a macOS suite that passed on exactly the commit it releases
+// before anything is tagged or published (iss-2611042224527148,
+// iss-2612170911516772). With macOS out of the merge queue, a macOS-only regression
+// merged after a nightly run would otherwise be tagged on Linux checks alone.
 //
 // release.yml runs the suite as one job per shard, each calling the same reusable
 // workflow ci.yml's matrix calls, so a shard's steps are one definition. Its
-// macos-gate job reads every shard's result by name and fails unless all succeeded,
-// and every job that holds a write scope needs that job. One job per shard rather
-// than a matrix because needs.<job>.result is a matrix's result as a whole: only
-// separate jobs let the gate say which shard stopped the release without asking the
-// forge for the run's jobs, so it needs no scope at all.
+// macos-gate job reads every shard's result by name and passes when each
+// succeeded, or could not run while a passed ci.yml run of the same commit stands
+// in (cmd/ci-macos-standin, which release.yml builds from the released commit and
+// whose own tests hold the decision). Every job that holds a write scope needs
+// that job.
 
 const (
 	macOSSuiteWorkflow  = ".github/workflows/macos-suite.yml"
 	macOSShardJob       = "shard"
 	releaseWorkflowFile = ".github/workflows/release.yml"
 	releaseMacOSGateJob = "macos-gate"
+	releaseStandInJob   = "macos-stand-in"
+	standInCommand      = "ci-macos-standin"
 )
 
 // releaseMacOSShardJob is the id of release.yml's job for one shard.
@@ -95,6 +97,8 @@ type releaseRun struct {
 	ref       string
 	// publishes reports whether a green run of this kind reaches the publish jobs.
 	publishes []string
+	// stoodDown are the shards the asking job stood down.
+	stoodDown []int
 }
 
 var releaseRuns = []releaseRun{
@@ -102,6 +106,22 @@ var releaseRuns = []releaseRun{
 	{name: "auto-release, heal", event: "push", refType: "branch", ref: strings.Repeat("a", 40), publishes: []string{"release", "site"}},
 	{name: "rehearsal", event: "workflow_dispatch", refType: "branch"},
 	{name: "pushed tag", event: "push", refType: "tag"},
+	// A stood-down shard is a skipped ancestor of every job after the gate.
+	{name: "auto-release, one shard stood down", event: "push", refType: "branch", createTag: true, publishes: []string{"tag", "release", "site"}, stoodDown: []int{3}},
+	{name: "auto-release, every shard stood down", event: "push", refType: "branch", createTag: true, publishes: []string{"tag", "release", "site"}, stoodDown: []int{1, 2, 3, 4, 5}},
+	{name: "auto-release heal, every shard stood down", event: "push", refType: "branch", ref: strings.Repeat("a", 40), publishes: []string{"release", "site"}, stoodDown: []int{1, 2, 3, 4, 5}},
+}
+
+// standInOutputs is what the asking job answers for a run, as the jobs that need
+// it read it.
+func standInOutputs(ctx map[string]any, stoodDown []int) {
+	for n := 1; n <= macOSShardCount; n++ {
+		say := "run"
+		if slices.Contains(stoodDown, n) {
+			say = "stand-down"
+		}
+		ctx["needs."+releaseStandInJob+".outputs.shard_"+strconv.Itoa(n)] = say
+	}
 }
 
 // simulateRelease evaluates every job's if: in the order written, the way GitHub
@@ -156,6 +176,9 @@ func simulateRelease(workflow string, run releaseRun, gateResult string) (map[st
 			}
 			for _, need := range needs {
 				ctx["needs."+need+".result"] = results[need]
+				if need == releaseStandInJob {
+					standInOutputs(ctx, run.stoodDown)
+				}
 			}
 			cond, ok := jobKey(block, "if")
 			if !ok {
@@ -319,14 +342,15 @@ func TestEveryPublishingJobNeedsTheMacOSGate(t *testing.T) {
 	const extraJob = "  extra-publish:\n    needs: verify\n    runs-on: ubuntu-latest\n" +
 		"    permissions:\n      contents: write\n    steps:\n      - run: gh release upload\n\n"
 	for name, mutate := range map[string]func(string) string{
-		"the tag job does not need the gate":     replaceInJob("tag", "needs: [verify, "+releaseMacOSGateJob+"]", "needs: verify"),
-		"the release job does not need the gate": replaceInJob("release", "needs: [verify, "+releaseMacOSGateJob+", tag]", "needs: [verify, tag]"),
-		"the release job's if ignores the gate":  replaceInJob("release", " && needs."+releaseMacOSGateJob+".result == 'success'", ""),
-		"the site job does not need the gate":    replaceInJob("site", "needs: [release, "+releaseMacOSGateJob+"]", "needs: release"),
-		"the site job's if ignores the gate":     replaceInJob("site", " && needs."+releaseMacOSGateJob+".result == 'success'", ""),
-		"the gate leaves a shard out":            replaceInJob(releaseMacOSGateJob, ", "+releaseMacOSShardJob(macOSShardCount)+"]", "]"),
-		"the gate is skipped when a shard fails": replaceInJob(releaseMacOSGateJob, "always() && ", ""),
-		"the gate's failure reads as success":    replaceInJob(releaseMacOSGateJob, "    timeout-minutes:", "    continue-on-error: true\n    timeout-minutes:"),
+		"the tag job does not need the gate":          replaceInJob("tag", "needs: [verify, "+releaseMacOSGateJob+"]", "needs: verify"),
+		"the release job does not need the gate":      replaceInJob("release", "needs: [verify, "+releaseMacOSGateJob+", tag]", "needs: [verify, tag]"),
+		"the release job's if ignores the gate":       replaceInJob("release", " && needs."+releaseMacOSGateJob+".result == 'success'", ""),
+		"the site job does not need the gate":         replaceInJob("site", "needs: [release, "+releaseMacOSGateJob+"]", "needs: release"),
+		"the site job's if ignores the gate":          replaceInJob("site", " && needs."+releaseMacOSGateJob+".result == 'success'", ""),
+		"the gate leaves a shard out":                 replaceInJob(releaseMacOSGateJob, ", "+releaseMacOSShardJob(macOSShardCount)+"]", "]"),
+		"the tag job leans on the implicit success()": replaceInJob("tag", "!cancelled() && needs.verify.result == 'success' && needs."+releaseMacOSGateJob+".result == 'success' && ", ""),
+		"the gate is skipped when a shard fails":      replaceInJob(releaseMacOSGateJob, "always() && ", ""),
+		"the gate's failure reads as success":         replaceInJob(releaseMacOSGateJob, "    timeout-minutes:", "    continue-on-error: true\n    timeout-minutes:"),
 		"a new job publishes round the gate": func(wf string) string {
 			return strings.Replace(wf, "  # The manual rehearsal (workflow_dispatch).", extraJob+"  # The manual rehearsal (workflow_dispatch).", 1)
 		},
@@ -386,7 +410,8 @@ func TestNothingOutsideReleaseYMLTagsOrPublishes(t *testing.T) {
 // access to the code, no secrets, no cache (this path publishes, and a cache a
 // branch could have written has no business in it). Each is its own job with no
 // fail-fast, so a shard that fails leaves the others running to a verdict and a
-// re-run repeats only what failed.
+// re-run repeats only what failed. A shard stands down only on the asking job's
+// word: a failed or silent asking job leaves it running.
 func TestReleaseMacOSShardsRunTheReleasedCommit(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	workflow := readRepoFile(t, root, releaseWorkflowFile)
@@ -425,9 +450,7 @@ func TestReleaseMacOSShardsRunTheReleasedCommit(t *testing.T) {
 				t.Errorf("%s passes %s: %q; want %q", id, key, got, want)
 			}
 		}
-		if got, _ := jobKey(job, "if"); got != verifyIf {
-			t.Errorf("%s runs on %q; want verify's %q, so it runs wherever verify does and on no pushed tag", id, got, verifyIf)
-		}
+		checkShardCondition(t, id, job, n, verifyIf)
 		if jobGrantsWrite(job) {
 			t.Errorf("%s holds a write scope; it reads the code and publishes nothing", id)
 		}
@@ -437,8 +460,8 @@ func TestReleaseMacOSShardsRunTheReleasedCommit(t *testing.T) {
 		if _, ok := jobKey(job, "secrets"); ok {
 			t.Errorf("%s passes secrets; the suite reads none", id)
 		}
-		if needs := jobNeeds(job); len(needs) != 0 {
-			t.Errorf("%s needs %q; a need that failed would skip the suite and hide what it would have said", id, needs)
+		if needs := jobNeeds(job); !slices.Equal(needs, []string{releaseStandInJob}) {
+			t.Errorf("%s needs %q; want %s alone", id, needs, releaseStandInJob)
 		}
 		if strings.Contains(job, "strategy:") {
 			t.Errorf("%s carries a strategy; each shard is one job, so the gate can read it by name", id)
@@ -600,47 +623,261 @@ func TestMacOSSuiteCallersPassItsDeclaredInputs(t *testing.T) {
 	}
 }
 
-// TestMacOSGateStopsTheReleaseAndSaysWhich runs the gate's own script over every
-// result each shard can read: it passes only when all of them succeeded, and otherwise
-// names each shard that did not, what became of it, and the remedy, in the log and
-// the step summary. A shard that never got a runner gets the words its job's
-// annotation carries, since that is the line the person has just read on the run.
+// checkShardCondition evaluates one shard job's if: a shard runs wherever verify
+// does unless the asking job stood it down, however that job ended, and never on a
+// cancelled run.
+func checkShardCondition(t *testing.T, id, job string, shard int, verifyIf string) {
+	t.Helper()
+	cond, _ := jobKey(job, "if")
+	output := "needs." + releaseStandInJob + ".outputs.shard_" + strconv.Itoa(shard)
+	for _, run := range releaseRuns {
+		for _, say := range []string{"run", "", "stand-down", "anything else"} {
+			for _, askFailed := range []bool{false, true} {
+				for _, cancelled := range []bool{false, true} {
+					// verify has no need, so a failed asking job is no ancestor of it.
+					ctx := map[string]any{
+						"github.event_name": run.event, "github.ref_type": run.refType,
+						"success()": !cancelled, "failure()": false, "cancelled()": cancelled,
+					}
+					verifyRuns, err := actionsexpr.EvalIf(verifyIf, ctx)
+					if err != nil {
+						t.Fatalf("verify's if %q: %v", verifyIf, err)
+					}
+					ctx["success()"], ctx["failure()"], ctx[output] = !askFailed && !cancelled, askFailed, say
+					got, err := actionsexpr.EvalIf(cond, ctx)
+					if err != nil {
+						t.Fatalf("%s: if %q: %v", id, cond, err)
+					}
+					// verify has no status function, so on these contexts its if
+					// says only which starts it runs on.
+					if want := verifyRuns && say != "stand-down" && !cancelled; got != want {
+						t.Errorf("%s: %s, asked %q, asking job failed=%v, cancelled=%v: runs=%v; want %v",
+							id, run.name, say, askFailed, cancelled, got, want)
+					}
+				}
+			}
+		}
+	}
+}
+
+// standInJobProblems holds the two jobs that read the forge and run the
+// command to actions: read and contents: read and nothing else, no secret, no
+// cache, the released commit and no action but the two the workflow already uses.
+func standInJobProblems(job, commit string) []string {
+	var found []string
+	bad := func(format string, args ...any) { found = append(found, fmt.Sprintf(format, args...)) }
+	perms := regexp.MustCompile(`(?m)^    permissions:\n((?:      .*\n)+)`).FindStringSubmatch(job)
+	var scopes []string
+	if perms != nil {
+		for _, l := range strings.Split(strings.TrimSpace(perms[1]), "\n") {
+			scope, _, _ := strings.Cut(strings.TrimSpace(l), "#")
+			scopes = append(scopes, strings.TrimSpace(scope))
+		}
+	}
+	slices.Sort(scopes)
+	if !slices.Equal(scopes, []string{"actions: read", "contents: read"}) {
+		bad("its permissions are %q; want actions: read and contents: read alone", scopes)
+	}
+	if strings.Contains(job, "secrets") {
+		bad("it reads a secret")
+	}
+	var uses []string
+	for _, s := range jobSteps(job) {
+		if s.uses != "" {
+			uses = append(uses, strings.SplitN(s.uses, "@", 2)[0])
+		}
+		switch {
+		case strings.HasPrefix(s.uses, "actions/checkout@"):
+			if !strings.Contains(s.body, "ref: "+commit) || !strings.Contains(s.body, "persist-credentials: false") {
+				bad("its checkout is not of the released commit %s without credentials", commit)
+			}
+		case strings.HasPrefix(s.uses, "actions/setup-go@"):
+			if !strings.Contains(s.body, "cache: false") {
+				bad("its setup-go may restore a cache")
+			}
+		}
+		if strings.Contains(s.script(), "${{") {
+			bad("step %q interpolates an expression inside run:", s.label)
+		}
+	}
+	if !slices.Equal(uses, []string{"actions/checkout", "actions/setup-go"}) {
+		bad("it uses %q; want checkout and setup-go alone", uses)
+	}
+	if !strings.Contains(job, `go build -trimpath -o "$RUNNER_TEMP/`+standInCommand+`" ./cmd/`+standInCommand) {
+		bad("it does not build %s from its checkout", standInCommand)
+	}
+	return found
+}
+
+// fakeForge is a gh that answers the two lists the command asks for from files.
+const fakeForge = `#!/bin/bash
+echo "$*" >>"$FAKE/asked"
+[ "$1 $2 $3" = "api --method GET" ] || { echo "not a GET: $*" >&2; exit 1; }
+case "$4" in
+  *'/actions/runs?head_sha='*) cat "$FAKE/runs.json" ;;
+  */actions/runs/*/jobs*) id="${4%/jobs*}"; cat "$FAKE/${id##*/}.json" ;;
+  *) echo "unexpected: $4" >&2; exit 1 ;;
+esac
+`
+
+// TestMacOSGateStopsTheReleaseAndSaysWhich runs the two jobs' own scripts, read
+// from the committed workflow, with the command built from this tree and a fake
+// gh: the gate passes on five successes without asking anything, passes when a
+// passed nightly run of the commit stands in, and otherwise names the shard, in
+// the log and the step summary, with the command to run next. A gate whose
+// command was not built refuses.
 func TestMacOSGateStopsTheReleaseAndSaysWhich(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	workflow := readRepoFile(t, root, releaseWorkflowFile)
-	job, ok := workflowJobBlock(workflow, releaseMacOSGateJob)
+	tag, ok := workflowJobBlock(workflow, "tag")
 	if !ok {
-		t.Fatalf("release.yml has no %s job", releaseMacOSGateJob)
+		t.Fatal("release.yml has no tag job")
 	}
-	for key, want := range map[string]string{"runs-on": "ubuntu-latest", "permissions": "{}"} {
-		if got, _ := jobKey(job, key); got != want {
-			t.Errorf("the gate's %s is %q; want %q", key, got, want)
+	commitExpr, ok := regexpFirst(tag, `(?m)^\s+COMMIT: (.+?)\s*$`)
+	if !ok {
+		t.Fatal("the tag job's step no longer reads COMMIT")
+	}
+
+	scripts := map[string]jobStep{}
+	for _, id := range []string{releaseStandInJob, releaseMacOSGateJob} {
+		job, ok := workflowJobBlock(workflow, id)
+		if !ok {
+			t.Fatalf("release.yml has no %s job", id)
+		}
+		if got, _ := jobKey(job, "runs-on"); got != "ubuntu-latest" {
+			t.Errorf("%s runs on %q", id, got)
+		}
+		for _, p := range standInJobProblems(job, commitExpr) {
+			t.Errorf("%s: %s", id, p)
+		}
+		steps := jobSteps(job)
+		if len(steps) != 4 {
+			t.Fatalf("%s has %d steps; want checkout, setup-go, build and the command", id, len(steps))
+		}
+		// A heal of a tag older than the command has no source for it: the build
+		// step builds nothing and passes, and the last step needs all five.
+		bare := t.TempDir()
+		build := exec.Command("bash", "-e", "-c", steps[2].script())
+		build.Dir = bare
+		build.Env = append(os.Environ(), "RUNNER_TEMP="+bare)
+		if out, err := build.CombinedOutput(); err != nil {
+			t.Errorf("%s: the build step fails on a commit without the command: %v\n%s", id, err, out)
+		}
+		last := steps[len(steps)-1]
+		for key, want := range map[string]string{
+			"GH_TOKEN": "${{ github.token }}", "COMMIT": commitExpr,
+			"DEFAULT_BRANCH": "${{ github.event.repository.default_branch }}",
+		} {
+			if got, _ := regexpFirst(last.body, `(?m)^\s+`+key+`: (.+?)\s*$`); got != want {
+				t.Errorf("%s: %s is %q; want %q", id, key, got, want)
+			}
+		}
+		if id == releaseMacOSGateJob {
+			// A job whose steps are all skipped concludes success.
+			for _, s := range steps {
+				if s.cond != "always()" {
+					t.Errorf("the gate's step %q reads `if: %s`; want always()", s.label, s.cond)
+				}
+			}
+			for n := 1; n <= macOSShardCount; n++ {
+				key, want := fmt.Sprintf("SHARD_%d_RESULT", n), "${{ needs."+releaseMacOSShardJob(n)+".result }}"
+				if got, _ := regexpFirst(last.body, `(?m)^\s+`+key+`: (.+?)\s*$`); got != want {
+					t.Errorf("the gate's step: %s is %q; want %q", key, got, want)
+				}
+			}
+		}
+		scripts[id] = last
+	}
+	outputs, ok := workflowJobBlock(workflow, releaseStandInJob)
+	for n := 1; ok && n <= macOSShardCount; n++ {
+		want := fmt.Sprintf("shard_%d: ${{ steps.ask.outputs.shard_%d }}", n, n)
+		if !strings.Contains(outputs, want) {
+			t.Errorf("%s does not hand on %q", releaseStandInJob, want)
 		}
 	}
-	steps := jobSteps(job)
-	if len(steps) != 1 {
-		t.Fatalf("the gate has %d steps; want the one that reads the shards' results", len(steps))
+
+	built := t.TempDir()
+	build := exec.Command("go", "build", "-o", filepath.Join(built, standInCommand), "./cmd/"+standInCommand)
+	build.Dir = root
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("building %s: %v\n%s", standInCommand, err, out)
 	}
-	step := steps[0]
-	if step.cond != "always()" {
-		t.Errorf("the gate's step reads `if: %s`; want always(): a step skipped on a cancelled run leaves a job "+
-			"that concludes success", step.cond)
-	}
-	if step.uses != "" {
-		t.Errorf("the gate's step uses %s; it reads results and takes no action", step.uses)
-	}
-	script := step.script()
-	if m := toolchainCommandRe.FindString(script); m != "" {
-		t.Errorf("the gate's step runs %q; it runs nothing but its verdict", strings.TrimSpace(m))
-	}
-	if strings.Contains(script, "${{") {
-		t.Errorf("the gate's step interpolates an expression inside run:; pass values through env")
-	}
-	for n := 1; n <= macOSShardCount; n++ {
-		key, want := fmt.Sprintf("SHARD_%d_RESULT", n), "${{ needs."+releaseMacOSShardJob(n)+".result }}"
-		if got, _ := regexpFirst(step.body, `(?m)^\s+`+key+`: (.+?)\s*$`); got != want {
-			t.Errorf("the gate's step: %s is %q; want %q", key, got, want)
+
+	const commit = "0bc12bb83981d0616c5ce25d5b1737097d485239"
+	const repo = "intentdriven/abcd"
+	shardJobs := func(name func(int) string, ids int) string {
+		var jobs []string
+		for n := 1; n <= macOSShardCount; n++ {
+			jobs = append(jobs, fmt.Sprintf(`{"id":%d,"name":%q,"run_attempt":1,"status":"completed","conclusion":"success","head_sha":%q,"runner_id":7,"labels":["macos-latest"]}`,
+				ids+n, name(n), commit))
 		}
+		return strings.Join(jobs, ",")
+	}
+	ciShard := func(n int) string { return fmt.Sprintf("%s (%d) / %s", macOSSuiteJob, n, macOSShardJob) }
+	nightly := fmt.Sprintf(`{"total_count":1,"workflow_runs":[{"id":52274261206,"path":".github/workflows/ci.yml","event":"schedule","head_branch":"main","head_sha":%q,"status":"completed",
+		"repository":{"full_name":%q},"head_repository":{"full_name":%q},
+		"referenced_workflows":[{"path":"%s/%s@%s","sha":%q,"ref":"refs/heads/main"}]}]}`,
+		commit, repo, repo, repo, macOSSuiteWorkflow, commit, commit)
+	nightlyJobs := fmt.Sprintf(`{"total_count":6,"jobs":[%s,{"id":99,"name":%q,"run_attempt":1,"status":"completed","conclusion":"success","head_sha":%q,"labels":["ubuntu-latest"]}]}`,
+		shardJobs(ciShard, 100), macOSContext, commit)
+
+	type result struct {
+		out, summary, outputs, asked string
+		err                          error
+	}
+	// runSHA is the run's own commit: the released one, but where a case says.
+	runSHA := commit
+	// ownJobs is the release's run at its first attempt: shard stoodDown, if any,
+	// is its caller job alone, skipped, and the rest ran.
+	run := func(t *testing.T, script jobStep, results [macOSShardCount]string, withNightly bool, stoodDown int, noCommand bool) result {
+		t.Helper()
+		dir := t.TempDir()
+		temp, fake := filepath.Join(dir, "temp"), filepath.Join(dir, "fake")
+		for _, d := range []string{temp, fake, filepath.Join(dir, "bin")} {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !noCommand {
+			if err := os.Symlink(filepath.Join(built, standInCommand), filepath.Join(temp, standInCommand)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		own := shardJobs(releaseShardName, 200)
+		if stoodDown > 0 {
+			own = strings.Replace(own, fmt.Sprintf(`%q,"run_attempt":1,"status":"completed","conclusion":"success"`, releaseShardName(stoodDown)),
+				fmt.Sprintf(`%q,"run_attempt":1,"status":"completed","conclusion":"skipped"`, autoReleaseCallerJob+" / "+releaseMacOSShardJob(stoodDown)), 1)
+		}
+		files := map[string]string{
+			"runs.json":        `{"total_count":0,"workflow_runs":[]}`,
+			"4242.json":        fmt.Sprintf(`{"total_count":5,"jobs":[%s]}`, own),
+			"52274261206.json": nightlyJobs,
+		}
+		if withNightly {
+			files["runs.json"] = nightly
+		}
+		for name, body := range files {
+			if err := os.WriteFile(filepath.Join(fake, name), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(dir, "bin", "gh"), []byte(fakeForge), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		summary, out := filepath.Join(dir, "summary"), filepath.Join(dir, "output")
+		// The flags the runner gives bash for a step that names no shell.
+		cmd := exec.Command("bash", "-e", "-c", script.script())
+		cmd.Env = append(os.Environ(),
+			"PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
+			"FAKE="+fake, "RUNNER_TEMP="+temp, "GITHUB_STEP_SUMMARY="+summary, "GITHUB_OUTPUT="+out,
+			"GITHUB_REPOSITORY="+repo, "GITHUB_RUN_ID=4242", "GITHUB_RUN_ATTEMPT=1", "GITHUB_SHA="+runSHA,
+			"COMMIT="+commit, "DEFAULT_BRANCH=main", "GH_TOKEN=x")
+		for i, r := range results {
+			cmd.Env = append(cmd.Env, fmt.Sprintf("SHARD_%d_RESULT=%s", i+1, r))
+		}
+		b, err := cmd.CombinedOutput()
+		read := func(p string) string { got, _ := os.ReadFile(p); return string(got) }
+		return result{out: string(b), summary: read(summary), outputs: read(out), asked: read(filepath.Join(fake, "asked")), err: err}
 	}
 
 	allGreen := func() [macOSShardCount]string {
@@ -650,74 +887,123 @@ func TestMacOSGateStopsTheReleaseAndSaysWhich(t *testing.T) {
 		}
 		return results
 	}
-	run := func(t *testing.T, results [macOSShardCount]string) (string, string, error) {
-		t.Helper()
-		summary := filepath.Join(t.TempDir(), "summary")
-		// The flags the runner gives bash for a step that names no shell.
-		cmd := exec.Command("bash", "-e", "-c", script)
-		cmd.Env = append(os.Environ(), "GITHUB_RUN_ID=4242", "GITHUB_STEP_SUMMARY="+summary)
-		for i, r := range results {
-			cmd.Env = append(cmd.Env, fmt.Sprintf("SHARD_%d_RESULT=%s", i+1, r))
-		}
-		out, err := cmd.CombinedOutput()
-		written, _ := os.ReadFile(summary)
-		return string(out), string(written), err
-	}
+	gate, ask := scripts[releaseMacOSGateJob], scripts[releaseStandInJob]
 
-	if out, _, err := run(t, allGreen()); err != nil {
-		t.Errorf("the gate failed with every shard green: %v\n%s", err, out)
-	} else if strings.Contains(out, "::error") {
-		t.Errorf("the gate raised an error with every shard green:\n%s", out)
+	if got := run(t, gate, allGreen(), false, 0, false); got.err != nil || got.asked != "" {
+		t.Errorf("five successes: %v, asked %q\n%s", got.err, got.asked, got.out)
+	}
+	stood := allGreen()
+	stood[2] = "skipped"
+	if got := run(t, gate, stood, true, 3, false); got.err != nil ||
+		!strings.Contains(got.out, "stood in for shard(s) 3 of 5") || !strings.Contains(got.summary, "stood in for shard(s) 3 of 5") {
+		t.Errorf("a passed nightly run of the commit did not stand in: %v\n%s", got.err, got.out)
+	}
+	if got := run(t, gate, stood, false, 3, false); got.err == nil {
+		t.Errorf("the gate passed a stood-down shard with no run to stand in:\n%s", got.out)
+	}
+	// A released commit that is not the run's own: nothing stands in.
+	runSHA = strings.Repeat("b", 40)
+	if got := run(t, gate, stood, true, 3, false); got.err == nil || !strings.Contains(got.out, "is not this run's own commit") {
+		t.Errorf("another run stood in for a released commit that is not the run's own: %v\n%s", got.err, got.out)
+	}
+	if got := run(t, ask, allGreen(), true, 0, false); got.err != nil || strings.Contains(got.outputs, "stand-down") {
+		t.Errorf("a shard stood down for a released commit that is not the run's own: %v, outputs %q\n%s", got.err, got.outputs, got.out)
+	}
+	runSHA = commit
+	// A released commit older than the command has none to build: the run's own
+	// five successes release it, and nothing stands in.
+	if got := run(t, gate, allGreen(), true, 0, true); got.err != nil || got.asked != "" {
+		t.Errorf("no command, five successes: %v, asked %q\n%s", got.err, got.asked, got.out)
+	}
+	for n := 1; n <= macOSShardCount; n++ {
+		results := allGreen()
+		results[n-1] = "skipped"
+		got := run(t, gate, results, true, n, true)
+		if !strings.Contains(got.out, "This attempt tags and publishes nothing") || strings.Contains(got.out, "made no tag") {
+			t.Errorf("no command, shard %d: the refusal's word on the tag is not true of a later attempt:\n%s", n, got.out)
+		}
+		if says := fmt.Sprintf("shard %d of %d", n, macOSShardCount); got.err == nil || got.asked != "" ||
+			!strings.Contains(got.out, "::error") || !strings.Contains(got.out, says) || !strings.Contains(got.summary, says) {
+			t.Errorf("no command, shard %d not passed: %v\n%s", n, got.err, got.out)
+		}
+	}
+	if got := run(t, ask, allGreen(), true, 0, true); got.err != nil || got.outputs != "" {
+		t.Errorf("asking with no command: %v, outputs %q; want every shard left to run\n%s", got.err, got.outputs, got.out)
 	}
 
 	for n := 1; n <= macOSShardCount; n++ {
-		for _, result := range nonSuccessResults {
-			t.Run(fmt.Sprintf("shard %d reads %q", n, result), func(t *testing.T) {
-				results := allGreen()
-				results[n-1] = result
-				out, summary, err := run(t, results)
-				if err == nil {
-					t.Fatalf("the gate passed with shard %d reading %q:\n%s", n, result, out)
+		for _, r := range nonSuccessResults {
+			results := allGreen()
+			results[n-1] = r
+			got := run(t, gate, results, false, 0, false)
+			if got.err == nil {
+				t.Fatalf("the gate passed with shard %d reading %q:\n%s", n, r, got.out)
+			}
+			for _, says := range []string{fmt.Sprintf("shard %d of %d", n, macOSShardCount), "gh run rerun 4242", "This attempt tags and publishes nothing"} {
+				if !strings.Contains(got.out, says) || !strings.Contains(got.summary, says) {
+					t.Errorf("shard %d reading %q: the refusal does not say %q in both the log and the summary:\n%s", n, r, says, got.out)
 				}
-				if !strings.Contains(out, "::error") {
-					t.Errorf("the refusal raises no error annotation:\n%s", out)
-				}
-				for _, says := range []string{
-					fmt.Sprintf("shard %d of %d", n, macOSShardCount),
-					"re-run the failed jobs",
-					"gh run rerun 4242 --failed",
-					"made no tag",
-				} {
-					if !strings.Contains(out, says) || !strings.Contains(summary, says) {
-						t.Errorf("the refusal does not say %q in both the log and the summary:\n%s\nsummary:\n%s", says, out, summary)
-					}
-				}
-				for other := 1; other <= macOSShardCount; other++ {
-					if other != n && strings.Contains(out, fmt.Sprintf("shard %d of %d", other, macOSShardCount)) {
-						t.Errorf("the refusal names shard %d, which succeeded:\n%s", other, out)
-					}
-				}
-				if result == "abandoned" && !strings.Contains(out, "not acquired by Runner") {
-					t.Errorf("an abandoned shard's refusal does not carry the annotation's words:\n%s", out)
-				}
-			})
+			}
 		}
 	}
 
-	t.Run("every shard that did not succeed is named", func(t *testing.T) {
-		results := allGreen()
-		results[0], results[macOSShardCount-1] = "failure", "abandoned"
-		out, _, err := run(t, results)
-		if err == nil {
-			t.Fatalf("the gate passed:\n%s", out)
+	for _, withNightly := range []bool{true, false} {
+		got := run(t, ask, allGreen(), withNightly, 0, false)
+		say := "run"
+		if withNightly {
+			say = "stand-down"
 		}
-		for _, says := range []string{
-			fmt.Sprintf("shard 1 of %d", macOSShardCount), "'failure'",
-			fmt.Sprintf("shard %d of %d", macOSShardCount, macOSShardCount), "'abandoned'",
-		} {
-			if !strings.Contains(out, says) {
-				t.Errorf("the refusal does not say %q:\n%s", says, out)
+		for n := 1; n <= macOSShardCount; n++ {
+			if want := fmt.Sprintf("shard_%d=%s\n", n, say); got.err != nil || !strings.Contains(got.outputs, want) {
+				t.Errorf("asking with a nightly run=%v: %v, outputs %q lack %q\n%s", withNightly, got.err, got.outputs, want, got.out)
 			}
 		}
-	})
+	}
+}
+
+// TestWorkflowsKeepTheForgesCacheWriteRules: a nightly run's result may stand in for a
+// release shard although it restored the Go build cache, because only a run on
+// the default branch, started by a trusted event, writes the cache such a run
+// restores. A cache-mode declaration is how a workflow lifts that (GitHub,
+// "Cache access for low-trust workflow triggers").
+func TestWorkflowsKeepTheForgesCacheWriteRules(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	paths, err := filepath.Glob(filepath.Join(root, ".github", "workflows", "*.yml"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no workflows: %v", err)
+	}
+	declares := regexp.MustCompile(`(?m)^\s*cache-mode\s*:`)
+	for _, p := range paths {
+		rel := ".github/workflows/" + filepath.Base(p)
+		if declares.MatchString(readRepoFile(t, root, rel)) {
+			t.Errorf("%s declares cache-mode, so who can write the default branch's cache is no longer "+
+				"GitHub's default, which the stand-in's acceptance of a cached nightly run rests on", rel)
+		}
+	}
+}
+
+// TestASkippedShardSkipsNoJobOfTheSiteRun: a stood-down shard is a skipped
+// ancestor of release.yml's site job, and a job that leans on the implicit
+// success() reads it. Every job of the called site.yml therefore names a status
+// function and reads its own needs.
+func TestASkippedShardSkipsNoJobOfTheSiteRun(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	site := readRepoFile(t, root, ".github/workflows/site.yml")
+	ids := workflowJobIDs(site)
+	if len(ids) < 5 {
+		t.Fatalf("site.yml has jobs %q; the parser or the workflow changed shape", ids)
+	}
+	for _, id := range ids {
+		job, _ := workflowJobBlock(site, id)
+		cond, ok := jobKey(job, "if")
+		if !ok || !strings.Contains(cond+job, "!cancelled()") {
+			t.Errorf("site.yml job %s leans on the implicit success(), which a stood-down shard turns false", id)
+			continue
+		}
+		for _, need := range jobNeeds(job) {
+			if !strings.Contains(job, "needs."+need+".result == ") {
+				t.Errorf("site.yml job %s does not read the result of its need %s", id, need)
+			}
+		}
+	}
 }

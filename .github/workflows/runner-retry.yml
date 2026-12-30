@@ -21,10 +21,12 @@ name: runner-retry
 # every job of that attempt that neither succeeded nor was skipped is a
 # cancelled macOS shard that the jobs listing shows no runner took and whose
 # annotations say so, or the run's gate that needs the shards, with one such
-# shard at least; and, for an auto-release run, no newer run of it on its
-# branch exists. Any other failure, a test that failed among them, is left for
-# a person and burns no macOS minutes again, and so is a run any of whose
-# answers from the API cannot be read.
+# shard at least; the run's gate did not pass; and, for an auto-release run, no
+# newer run of it on its branch exists. A release's gate passes beside a lost
+# shard when another run of the commit stands in for it, and re-running that
+# shard would run the tag and publish jobs a second time. Any other failure, a
+# test that failed among them, is left for a person and burns no macOS minutes
+# again, and so is a run any of whose answers from the API cannot be read.
 #
 # It is not a required check. TestRunnerRetryReRunsOnlyShardsThatNeverGotARunner
 # runs its script over each of these cases.
@@ -138,6 +140,18 @@ jobs:
                  (if .runner_id == 0 and ((.steps // []) | length) == 0 then "none" else "taken" end), .name]
               | @tsv' "$RUNNER_TEMP/jobs.json" >"$jobs"; then
             unreadable "the jobs of ${run}"
+          fi
+
+          # A gate that passed waits on no shard: another run stood in for the
+          # lost one, and a re-run would run the tag and publish jobs again.
+          if ! passed=$(jq -s -r --argjson attempt "$RUN_ATTEMPT" --arg gate "$gate" \
+            'any(.[].jobs[]; .run_attempt == $attempt and .name == $gate and .conclusion == "success")' \
+            "$RUNNER_TEMP/jobs.json"); then
+            unreadable "the jobs of ${run}"
+          fi
+          if [ "$passed" != false ]; then
+            say "no re-run: ${gate} of ${run} passed, so nothing waits on a shard it lost"
+            exit 0
           fi
 
           # A shard the listing shows no runner took is lost only when its

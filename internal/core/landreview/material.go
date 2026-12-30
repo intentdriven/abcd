@@ -58,6 +58,8 @@ type material struct {
 	names []string
 	// places is where in sent each thing begins, in line order.
 	places []placed
+	// context is the caller's own texts, as sent holds them.
+	context []Part
 }
 
 // placed is the line of sent at which what name calls begins.
@@ -251,13 +253,13 @@ func untold(tok string, changes []*change, files []*touched, sections map[*touch
 	return ""
 }
 
-// generated is which of paths the base commit's .gitattributes marks
+// generated is which of paths commit's .gitattributes marks
 // linguist-generated: not the branch's own, and not this checkout's
 // info/attributes or the account's attribute file, so two checkouts cut the
 // same files. The question is put to an empty repository that borrows this
 // one's objects. A git too old to read a commit's attributes marks none, so
 // each file is then sent by its size alone.
-func generated(ctx context.Context, root, base string, paths []string) map[string]bool {
+func generated(ctx context.Context, root, commit string, paths []string) map[string]bool {
 	marked := map[string]bool{}
 	if len(paths) == 0 {
 		return marked
@@ -270,7 +272,7 @@ func generated(ctx context.Context, root, base string, paths []string) map[strin
 		return marked
 	}
 	out, err := gitutil.RunCappedBytesAsStoredContext(ctx, bare, strings.Join(paths, "\x00")+"\x00", MaxMaterialBytes,
-		"-c", "core.attributesFile="+os.DevNull, "check-attr", "--source="+base, "-z", "--stdin", "linguist-generated")
+		"-c", "core.attributesFile="+os.DevNull, "check-attr", "--source="+commit, "-z", "--stdin", "linguist-generated")
 	if err != nil {
 		return marked
 	}
@@ -326,14 +328,32 @@ func borrowingRepository(root string) (string, error) {
 // is of history as stored, as the landing's own checks read it, so a replace
 // ref cannot send the reviewer other text than a push carries.
 func assemble(ctx context.Context, root, base, head, tok string) (material, error) {
+	return assembleWithin(ctx, root, base, head, tok, frame{})
+}
+
+// assembleWithin is assemble with the caller's context before the commit
+// messages, and held to the caller's size limit.
+func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame) (material, error) {
 	var m material
+	limit := fr.most()
 	// A read that ran past the cap is told by git's own overflow, never by the
 	// length of what was kept: a cut inside a run of blanks leaves text that
 	// looks small enough.
+	// A caller that asks for kinds reads further, so that a change too large to
+	// go is still looked through for what keeps it at home.
+	readCap := materialLimit
+	if fr.found != nil {
+		readCap = maxReadTotalBytes
+	}
 	gitRead := func(root string, args ...string) (string, error) {
-		out, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", MaxMaterialBytes, args...)
+		out, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", readCap, args...)
 		if err != nil && strings.Contains(err.Error(), "exceeded the") {
-			return "", refuse(2, "the review material is over the cap of %d bytes; nothing was sent", MaxMaterialBytes)
+			// With kinds asked for, the reading goes on without this text, so
+			// that the rules that need none of it are still judged.
+			if err := fr.pass(inChange(refuse(2, "the review material is over the cap of %d bytes; nothing was sent", materialLimit))); err != nil {
+				return "", err
+			}
+			return "", errPastRead
 		}
 		return string(out), err
 	}
@@ -350,27 +370,39 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	}
 	var b strings.Builder
 	over := func(n int) *Refusal {
-		return refuse(2, "the review material is at least %d bytes, over the cap of %d; nothing was sent", n, MaxMaterialBytes)
+		return inChange(refuse(2, "the review material is at least %d bytes, over the cap of %d; nothing was sent", n, limit))
 	}
+	var places []placed
+	for _, p := range fr.context {
+		if strings.Contains(p.Name, tok) || strings.Contains(p.Text, tok) {
+			return m, forged()
+		}
+		places = append(places, placed{line: strings.Count(b.String(), "\n") + 1, name: p.Name})
+		fmt.Fprintf(&b, "=== %s CONTEXT: %s ===\n%s\n=== %s END CONTEXT: %s ===\n\n", tok, p.Name, p.Text, tok, p.Name)
+	}
+	m.context = fr.context
 	logOut, err := gitRead(root, "log", "--reverse", "--no-color", "--format=commit %H%n%n%B%n", base+".."+head)
-	if err != nil {
+	if err != nil && err != errPastRead {
 		return m, failed(err, "the commit messages")
 	}
 	if strings.Contains(logOut, tok) {
 		return m, forged()
 	}
+	places = append(places, placed{line: strings.Count(b.String(), "\n") + 1, name: "commit messages"})
 	fmt.Fprintf(&b, "=== %s COMMIT MESSAGES (%s..%s) ===\n%s\n\n", tok, base, head, logOut)
-	if b.Len() > MaxMaterialBytes {
-		return m, over(b.Len())
+	if b.Len() > limit {
+		if err := fr.pass(over(b.Len())); err != nil {
+			return m, err
+		}
 	}
 	// Each message again by itself, to be read for secrets one at a time.
 	each, err := gitRead(root, "log", "--reverse", "--no-color", "--format=%B%x00", base+".."+head)
-	if err != nil {
+	if err != nil && err != errPastRead {
 		return m, failed(err, "the commit messages")
 	}
 	m.commits = strings.Split(strings.TrimRight(each, "\x00\n"), "\x00\n")
 	changes, diff, err := readChange(root, base, head, gitRead)
-	if err != nil {
+	if err != nil && err != errPastRead {
 		// git's words for a command that was stopped repeat its paths, which
 		// the names check has not judged.
 		if ctx.Err() != nil {
@@ -383,7 +415,7 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	}
 	// The diff's entries, in the order git gave them, begin on the line after
 	// its marker.
-	m.places = []placed{{line: 1, name: "commit messages"}}
+	m.places = places
 	line := strings.Count(b.String(), "\n") + 2
 	for _, c := range changes {
 		m.places = append(m.places, placed{line: line, name: strconv.Quote(c.path)})
@@ -391,13 +423,16 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	}
 	fmt.Fprintf(&b, "=== %s DIFF (%s..%s) ===\n%s\n\n", tok, base, head, diff)
 	m.diff = diff
-	if b.Len() > MaxMaterialBytes {
-		return m, over(b.Len())
+	if b.Len() > limit {
+		if err := fr.pass(over(b.Len())); err != nil {
+			return m, err
+		}
 	}
 	// Every path the change touches, deleted ones and both ends of a move
 	// included, is judged by its name before anything is read for sending.
 	var secret []string
-	fixtures := declaredFixtures(ctx, root, base)
+	trusted := fr.trustedAt(base)
+	fixtures := declaredFixtures(ctx, root, trusted)
 	for _, c := range changes {
 		for _, path := range []string{c.from, c.path} {
 			if !slices.Contains(m.names, path) {
@@ -407,16 +442,16 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 	}
 	slices.Sort(m.names)
 	// What is scanned for is not for the branch under review to say.
-	if folder := linkedSettingFolder(ctx, root, base); folder != "" {
-		return m, refuse(1, "%s, a folder of the scan settings, is a symbolic link in this checkout or in the branch's base commit, "+
-			"so the settings cannot be compared; nothing was sent", folder)
+	if folder := linkedSettingFolder(ctx, root, trusted); folder != "" {
+		return m, atHome(refuse(1, "%s, a folder of the scan settings, is a symbolic link in this checkout or in the branch's base commit, "+
+			"so the settings cannot be compared; nothing was sent", folder))
 	}
-	if path := changedSetting(ctx, root, base); path != "" {
+	if path := changedSetting(ctx, root, trusted); path != "" {
 		if ctx.Err() != nil {
 			return m, stopped(ctx.Err())
 		}
-		return m, refuse(1, "the scan setting %s on disk in this checkout is not what the branch's base commit holds, "+
-			"an untracked or ignored copy included; nothing was sent", path)
+		return m, atHome(refuse(1, "the scan setting %s on disk in this checkout is not what the branch's base commit holds, "+
+			"an untracked or ignored copy included; nothing was sent", path))
 	}
 	for _, path := range m.names {
 		if secretName(path, fixtures) {
@@ -424,10 +459,10 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 		}
 	}
 	if len(secret) > 0 {
-		return m, refuse(1, "the change touches %s, named like a file that holds a secret; nothing was sent; "+
+		return m, atHome(refuse(1, "the change touches %s, named like a file that holds a secret; nothing was sent; "+
 			"a scanner catches only vendor-shaped tokens, so split it out of this branch or review it by hand; "+
 			"a test key passes only where the repository's base .abcd/config.json lists it under land_review.fixture_paths",
-			strings.Join(secret, ", "))
+			strings.Join(secret, ", ")))
 	}
 	// One file, one section: where a file gave way to a folder, two readings of
 	// the diff can each list the same entry.
@@ -439,9 +474,10 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 			paths = append(paths, c.path)
 		}
 	}
-	marked := generated(ctx, root, base, paths)
+	marked := generated(ctx, root, trusted, paths)
 	var files []*touched
 	var unsent []string
+	causeInChange := false
 	read := 0
 	for _, c := range changes {
 		if c.newMode == noMode {
@@ -451,10 +487,16 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 		text, skip := fileText(ctx, root, head, path)
 		if skip != "" {
 			unsent = append(unsent, fmt.Sprintf("%s (%s)", named(root, path), skip))
+			// A submodule has no blob to read; any other blob not given is a
+			// read that failed, not the change.
+			causeInChange = causeInChange || skip != unreadable || c.newMode == gitlinkMode
 			continue
 		}
 		if read += len(text); read > maxReadTotalBytes {
-			return m, refuse(2, "the touched files are over %d bytes in all, too much to check; nothing was sent", maxReadTotalBytes)
+			if err := fr.pass(inChange(refuse(2, "the touched files are over %d bytes in all, too much to check; nothing was sent", maxReadTotalBytes))); err != nil {
+				return m, err
+			}
+			break
 		}
 		shown := markName(path)
 		if strings.Contains(text, tok) || strings.Contains(shown, tok) {
@@ -465,12 +507,16 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 			lines = lines[:len(lines)-1]
 		}
 		files = append(files, &touched{path: path, shown: shown, text: text, lines: lines,
-			reduce: marked[path] || len(text) > MaxFileBytes, change: c})
+			reduce: marked[path] || len(text) > printLimit, change: c})
 	}
 	if len(unsent) > 0 {
-		return m, refuse(1, "the review would judge less than the change: %s not sent as text; nothing was sent; "+
+		r := refuse(1, "the review would judge less than the change: %s not sent as text; nothing was sent; "+
 			"a file the model cannot be given is a file no review covers, so split it out of this branch or review it by hand",
 			strings.Join(unsent, ", "))
+		r.InChange = causeInChange
+		if err := fr.pass(r); err != nil {
+			return m, err
+		}
 	}
 	before := 0
 	for _, c := range changes {
@@ -480,14 +526,22 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 		}
 		raw, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", maxOldBytes, "cat-file", "blob", c.oldID)
 		if before += len(raw); err != nil || before > maxOldTotalBytes {
-			return m, refuse(1, "the text of %s before the change cannot be read whole to be scanned, and the diff shows lines of it; nothing was sent",
+			r := refuse(1, "the text of %s before the change cannot be read whole to be scanned, and the diff shows lines of it; nothing was sent",
 				named(root, c.from))
+			r.InChange = err == nil || strings.Contains(err.Error(), "exceeded the")
+			if err := fr.pass(r); err != nil {
+				return m, err
+			}
+			continue
 		}
 		m.old = append(m.old, fileWhole{path: c.from, text: string(raw)})
 	}
 	b.WriteString("=== " + tok + " TOUCHED FILES, TEXT AT THE HEAD ===\n")
 	head0 := b.String()
-	room := MaxMaterialBytes - len(instructions(head, tok)) - len(head0)
+	// The files are cut to fit room, which leaves spare besides; only what
+	// does not fit in most is refused.
+	most := limit - len(fr.instruct(head, tok)) - len(head0)
+	room := most - fr.spare
 
 	// The largest go first, a tie by path, so the same branch is cut the same
 	// way every time.
@@ -523,12 +577,20 @@ func assemble(ctx context.Context, root, base, head, tok string) (material, erro
 			break
 		}
 	}
-	if total > room {
-		return m, refuse(2, "the review material is %d bytes, over the cap of %d, even with every touched file that can be cut sent as its changed parts; nothing was sent",
-			MaxMaterialBytes-room+total, MaxMaterialBytes)
+	if total > most {
+		if err := fr.pass(inChange(refuse(2, "the review material is %d bytes, over the cap of %d, even with every touched file that can be cut sent as its changed parts; nothing was sent",
+			limit-most+total, limit))); err != nil {
+			return m, err
+		}
 	}
-	if path := untold(tok, changes, files, sections); path != "" {
-		return m, refuse(2, "what is sent of %s cannot be said truly; nothing was sent", named(root, path))
+	// A reading already refused leaves files out, which this would report over
+	// again as a cause of its own.
+	if !fr.passed() {
+		if path := untold(tok, changes, files, sections); path != "" {
+			if err := fr.pass(inChange(refuse(2, "what is sent of %s cannot be said truly; nothing was sent", named(root, path)))); err != nil {
+				return m, err
+			}
+		}
 	}
 	var sent strings.Builder
 	sent.WriteString(head0)

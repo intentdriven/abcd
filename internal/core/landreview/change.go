@@ -40,12 +40,17 @@ const (
 // unread is the refusal of git output in a shape this abcd does not know.
 var unread = errors.New("git listed the change in a form this abcd does not read")
 
+// errPastRead marks output of git longer than is read, where the reading goes
+// on without it.
+var errPastRead = errors.New("git's output is longer than is read")
+
 // readChange is every entry of base..head and the diff that is sent: every file
 // whose sides are all text diffed as text whatever .gitattributes says of it, so
 // a removed line is never hidden behind "Binary files differ", and a file with a
 // binary side, or a submodule, diffed as git does it. A side that cannot be read
 // to tell refuses the review. Moved files are paired, copies are not sought,
-// whatever this checkout's configuration asks for.
+// whatever this checkout's configuration asks for. Where the diff cannot be had,
+// the entries listed are returned with the error, without their lines.
 func readChange(root, base, head string, gitRead func(string, ...string) (string, error)) ([]*change, string, error) {
 	span := base + ".." + head
 	args := []string{"-c", "diff.renames=true", "diff", "--no-color", "--ignore-submodules=none", "--no-ext-diff",
@@ -90,7 +95,7 @@ func readChange(root, base, head string, gitRead func(string, ...string) (string
 	for _, run := range runs {
 		out, err := gitRead(root, slices.Concat(args, run)...)
 		if err != nil {
-			return nil, "", err
+			return listed, "", err
 		}
 		entries, patch, err := parseRaw(out)
 		if err != nil {

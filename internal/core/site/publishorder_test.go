@@ -109,7 +109,7 @@ func TestTheReleaseIsPublishedOnlyOnceEveryAssetIsAttached(t *testing.T) {
 	publish := codeOf(topJob(t, site, "publish"))
 	for _, want := range []string{
 		"needs: [resolve, render]",
-		"if: ${{ needs.render.outputs.draft == 'true' }}",
+		"if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.render.result == 'success' && needs.render.outputs.draft == 'true' }}",
 		"contents: write",
 		"RELEASE_ID: ${{ needs.resolve.outputs.release_id }}",
 		"RELEASE_COMMIT: ${{ needs.resolve.outputs.sha }}",

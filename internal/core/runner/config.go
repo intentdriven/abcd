@@ -194,7 +194,7 @@ func Load(r layered.Roots) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("runner: %w", err)
 	}
-	if err := s.Claim(rolesKey+".*", runnerKey, timeoutKey); err != nil {
+	if err := claimRoles(s); err != nil {
 		return nil, fmt.Errorf("runner: %w", err)
 	}
 	if err := s.Claim(ledgerKey, retentionDaysKey, retentionCountKey); err != nil {
@@ -631,8 +631,8 @@ func (c *Config) readRoles(s *layered.Stack) error {
 		known[a] = true
 	}
 	for _, role := range sorted {
-		if !roleRe.MatchString(role) {
-			return fmt.Errorf("runner: %s.%s: the role is not a plain lower-case name", rolesKey, layered.BoundKey(role))
+		if err := roleName(role); err != nil {
+			return fmt.Errorf("runner: %w", err)
 		}
 		if err := c.readTimeout(s, role, known[role]); err != nil {
 			return err
@@ -795,6 +795,40 @@ func displacedRunnerRoute(lower []layered.Found) (Route, bool) {
 // the flag layer only chooses among what the machine file assigned
 // (Override).
 func personal(l layered.Layer) bool { return l == layered.Machine }
+
+// TakesRole reports whether name is a value roles.<role>.runner takes: the
+// host, or a runner abcd ships.
+func TakesRole(name string) bool { return name == Host || isRunnerName(name) }
+
+// CheckRoleKeys refuses the keys under roles that Load refuses: roles spelt in
+// another case or joined to a role as one dotted name, a key no role takes, and
+// a role's name that is not a plain lower-case one.
+func CheckRoleKeys(s *layered.Stack) error {
+	if err := claimRoles(s); err != nil {
+		return err
+	}
+	for _, l := range []layered.Layer{layered.Flag, layered.Repo, layered.Machine} {
+		roles, err := s.Members(l, rolesKey)
+		if err != nil {
+			return err
+		}
+		for _, role := range roles {
+			if err := roleName(role); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func claimRoles(s *layered.Stack) error { return s.Claim(rolesKey+".*", runnerKey, timeoutKey) }
+
+func roleName(role string) error {
+	if !roleRe.MatchString(role) {
+		return fmt.Errorf("%s.%s: the role is not a plain lower-case name", rolesKey, layered.BoundKey(role))
+	}
+	return nil
+}
 
 func isRunnerName(n string) bool {
 	for _, r := range runnerNames {

@@ -434,10 +434,25 @@ const lockFileName = ".lock"
 // naming it. Releases that write version 35 refuse a version-36 file as a newer
 // abcd's before any strict decode.
 //
+// Version 37 let a reviewer's place be the connected model's
+// (itd-2612241131523235): a validator's `connected`, its provider, model,
+// status, reason, the time its request was marked as out, the public key that
+// request's reply is signed under, where its reply is kept with that file's
+// digest, and where an answer that was no review is
+// kept. Version 36 is its strict subset, read as a run
+// that gave no place to a connected model, and written back at version 37; a
+// file of version 36 or lower carrying it is not one its version wrote, and is
+// refused naming it. Releases that write version 36 refuse a version-37 file as
+// a newer abcd's before any strict decode.
+//
 // A version raises when the abcd driving the run writes it. A lane's own abcd
 // may be a version ahead of its driver, and what it saves leaves the version
 // where it was (mutateReservation, iss-2611020719494343).
-const SchemaVersion = 36
+const SchemaVersion = 37
+
+// schemaVersionUnconnected is the last version before a reviewer's place could
+// be the connected model's: read, never written.
+const schemaVersionUnconnected = 36
 
 // schemaVersionUnstuck is the last version before a landing could mark a stuck
 // merge-queue entry: read, never written.
@@ -1080,6 +1095,8 @@ type ValidatorRun struct {
 	// landing makes is held to it (recordedReturn). Absent while the
 	// validator is out, and on a verdict recorded before version 31.
 	ReturnSHA256 string `json:"return_sha256,omitempty"`
+	// Connected marks the place as the connected model's (connected_review.go).
+	Connected *ConnectedPlace `json:"connected,omitempty"`
 }
 
 // The statuses of a reviewer's model.
@@ -1391,6 +1408,39 @@ func (s State) queueStuck() string {
 		}
 	}
 	return ""
+}
+
+// connectedPlaced names the first place a state gives a connected model, ""
+// when there is none.
+func (s State) connectedPlaced() string {
+	for _, l := range s.Lanes {
+		for _, r := range l.Validation {
+			for i, v := range r.Validators {
+				if v.Connected != nil {
+					return fmt.Sprintf("`connected` on %s's round %d validator %d", l.ID, r.Round, i+1)
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// connectedPlaceRefusal is the refusal of a return handed in for a place the
+// connected model holds, in any state, or nil: only abcd's connected call
+// fills it.
+func (s State) connectedPlaceRefusal(repoRoot, receipt string) *Refusal {
+	for _, l := range s.Lanes {
+		for _, r := range l.Validation {
+			for _, v := range r.Validators {
+				if v.connectedModels() && samePath(repoRoot, receipt, v.Return) {
+					return refuse("receipt", "", l.ID, fmt.Sprintf("%s is the connected model's place (round %d's %s, %s): only abcd's connected call fills it, "+
+						"so nothing was taken from the file", v.Return, r.Round, v.Role, v.Connected.Status),
+						"run `abcd implement step`, which sends it, or says why it waits or is held")
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // returnDigestsWritten reports whether every validator's digest of its return
@@ -1885,6 +1935,7 @@ var versionChecks = []versionCheck{
 	{highest: schemaVersionUnfixed, carries: State.preflightFixed},
 	{highest: schemaVersionUnadopted, carries: State.adoptedLanding},
 	{highest: schemaVersionUnstuck, carries: State.queueStuck},
+	{highest: schemaVersionUnconnected, carries: State.connectedPlaced},
 }
 
 // unwritten names the first thing the state carries that a file stating
@@ -2097,14 +2148,15 @@ func readListedStated(root *os.Root, runID string) (State, int, error) {
 		// it, and this read writes nothing.
 		st.keepStrikes()
 		st.SchemaVersion = SchemaVersion
-	case st.SchemaVersion >= schemaVersionUnbundled && st.SchemaVersion <= schemaVersionUnstuck:
+	case st.SchemaVersion >= schemaVersionUnbundled && st.SchemaVersion <= schemaVersionUnconnected:
 		// Read as the current version, a run with no members at version 29, no
 		// digest of a validator's return before version 31, no re-arm or
 		// arming time on a landing before version 32, nothing judged
 		// unmeetable before version 33, no preflight failure noted or fixed
-		// before version 34, no pull request adopted before version 35, and no
-		// stuck queue entry marked at any of them. The next write carries it,
-		// and this read writes nothing.
+		// before version 34, no pull request adopted before version 35, no
+		// stuck queue entry marked before version 36, and no place a connected
+		// model's at any of them. The next write carries it, and this read
+		// writes nothing.
 		st.SchemaVersion = SchemaVersion
 	case st.SchemaVersion != SchemaVersion:
 		return State{}, 0, refuse("state", "", "", fmt.Sprintf("%s is schema version %d; this abcd reads versions %d to %d", rel, st.SchemaVersion, schemaVersionUnpaced, SchemaVersion),

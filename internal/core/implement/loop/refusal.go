@@ -42,6 +42,12 @@ type Refusal struct {
 	// probe a lane waits on, or, at the stage "outage", the give-up with what
 	// the run had done and what is left (iss-2610080620372731).
 	Outage *OutageInfo `json:"outage,omitempty"`
+	// connectedBeside marks a step's answer that holds only what it names, a
+	// landing's or an opening's wait or the refusal of a run with a lane handed
+	// back: the connected review's pass runs beside it (ConnectedAfterStep).
+	// An answer that stops the run, a pause, a stop, the tripwire or an outage,
+	// never carries it.
+	connectedBeside bool
 	// cutShort marks a validator's return refused because its launch reports it
 	// stopped short (runner.Sides.StoppedShort). The verifier reads only the bytes,
 	// and a later hand-in brings no report, so the return is set aside as the role
