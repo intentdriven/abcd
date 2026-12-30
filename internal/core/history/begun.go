@@ -17,7 +17,7 @@ package history
 // sitting idle, and one resumed since, both have a running host and are left
 // alone. One session id can be open under two hosts at once, so the marker
 // holds each, and the session has ended only when all of them have. A start
-// whose host cannot be noted removes the marker, since nothing could then tell
+// that writes no marker removes the one there, since nothing could then tell
 // that this run is over. Only markers are followed. The host's transcript
 // folder is never listed, so a lost or unreadable marker costs that one
 // session and can never import a backlog.
@@ -65,10 +65,11 @@ const maxBegunFailures = 5
 // the rest, so a fault that stops every save cannot spend the whole start.
 const maxBegunFailuresPerPass = 5
 
-// begunClearTimeout bounds the session-end hook's wait for a marker's lock,
-// inside the host's short budget for that hook. A marker it cannot clear is
-// found by a later start, which stages the same bytes again and stores
-// nothing twice.
+// begunClearTimeout bounds a hook's wait for a marker's lock where another can
+// do the work later: the session-end hook, inside the host's short budget for
+// it, and a recovery pass, which may meet many held locks. A marker the end
+// hook cannot clear is found by a later start, which stages the same bytes
+// again and stores nothing twice.
 const begunClearTimeout = 200 * time.Millisecond
 
 // begunMarker is one session's marker on disk.
@@ -83,6 +84,9 @@ type begunMarker struct {
 	// Failures counts the saves of this session that failed since it last
 	// started.
 	Failures int `json:"failures,omitempty"`
+	// NotedAt is when a start last noted the session. A marker written before
+	// this field existed has the zero time.
+	NotedAt time.Time `json:"noted_at,omitzero"`
 }
 
 // begunHost is a host process, field for field as sessionname.Host holds it.
@@ -117,6 +121,9 @@ type Recovery struct {
 	Saved int
 	// Failures are those it could not stage.
 	Failures []RecoveryFailure
+	// Unexamined are the markers this pass could not work on. It says nothing
+	// about their sessions.
+	Unexamined []RecoveryFailure
 	// Waiting counts ended sessions left for a later pass, because this one's
 	// deadline had passed or it had met its share of failures.
 	Waiting int
@@ -129,7 +136,16 @@ type RecoveryFailure struct {
 	Reason string
 	// GivenUp says the marker is gone, so no later pass tries the session.
 	GivenUp bool
+	// Cause is the fault behind Reason where there is one to test for:
+	// ErrTranscriptOverCap or ErrTranscriptNotRegular.
+	Cause error
 }
+
+// The two transcripts no capture accepts under the path it was noted at.
+var (
+	ErrTranscriptNotRegular = errors.New("its transcript is not a regular file, which is refused")
+	ErrTranscriptOverCap    = fmt.Errorf("its transcript is over the %d-byte cap", maxTranscriptBytes)
+)
 
 // begunDirPath is the marker directory's path, creating nothing.
 func begunDirPath() (string, error) {
@@ -191,7 +207,7 @@ func NoteBegun(sessionID, cwd, sourcePath string, host sessionname.Host, readTab
 		return storeDirFault(dir, err)
 	}
 	return withStagingLock(dir, sessionID, func() error {
-		m := begunMarker{Schema: begunSchema, SessionID: sessionID, Cwd: cwd, SourcePath: sourcePath}
+		m := begunMarker{Schema: begunSchema, SessionID: sessionID, Cwd: cwd, SourcePath: sourcePath, NotedAt: time.Now().UTC()}
 		raw, err := fsutil.ReadGuarded(filepath.Join(dir, sessionID+begunSuffix), maxBegunBytes)
 		if old, ok := readBegun(raw, sessionID); err == nil && ok {
 			m.Hosts = slices.DeleteFunc(slices.Clone(old.Hosts), func(h begunHost) bool { return sessionname.SameHost(h.host(), host) })
@@ -245,11 +261,18 @@ func EndBegun(sessionID string, from int, readTable func() (sessionname.Table, e
 
 // ForgetBegun removes sessionID's marker, whatever hosts it names: for a
 // transcript being discarded, and for a run of the session no marker can
-// speak for. A session with no marker is not an error.
-func ForgetBegun(sessionID string) error {
-	return lockedBegun(sessionID, stagingLockTimeout, func(dir, _ string) error {
-		return removeBegun(dir, sessionID)
+// speak for. removed says a marker stood and is gone; a session with none is
+// not an error.
+func ForgetBegun(sessionID string) (removed bool, err error) {
+	err = lockedBegun(sessionID, stagingLockTimeout, func(dir, path string) error {
+		_, serr := os.Lstat(path)
+		if err := removeBegun(dir, sessionID); err != nil {
+			return err
+		}
+		removed = serr == nil
+		return nil
 	})
+	return removed, err
 }
 
 // lockedBegun runs fn under sessionID's marker lock, only where a marker
@@ -278,6 +301,10 @@ func removeBegun(dir, sessionID string) error {
 	return nil
 }
 
+// endedReadBound is how long a pass waits for one ended session's transcript. A
+// var only so a test can spend it.
+var endedReadBound = 10 * time.Second
+
 // RecoverBegun stages the transcript of every marked session, other than
 // current, whose host processes have all ended. Each session is judged and
 // staged under its own lock, and a failure with one leaves the others to be
@@ -287,13 +314,18 @@ func removeBegun(dir, sessionID string) error {
 // the table was read would otherwise be judged ended by it. A marker rewritten
 // in between is left for the next pass.
 //
+// A marker naming a running host is left without waiting for its lock, and a
+// lock that cannot be taken puts its marker in Unexamined.
+//
 // Past deadline no further save is begun once one has succeeded, so a session
 // that fails does not take the one a slow start is sure of; a pass stops at
-// maxBegunFailuresPerPass failures. Sessions that have failed before are tried
+// maxBegunFailuresPerPass failures and unexamined markers, and at the first
+// transcript that does not answer within endedReadBound. Sessions that have failed before are tried
 // after those that have not. Staging redacts nothing: it is the end hook's
 // copy, and the drain does the rest under its own budget.
 //
-// A marker is removed once StagePending succeeds, and otherwise when nothing
+// A save is counted only where StagePending wrote something. A marker is
+// removed once StagePending succeeds, and otherwise when nothing
 // can ever be staged from it (the transcript was never written or is gone, the
 // marker does not parse, or the transcript is over the size cap or is not a
 // regular file) or when its save has failed maxBegunFailures times.
@@ -311,9 +343,10 @@ func RecoverBegun(current string, deadline time.Time, readTable func() (sessionn
 		return res, err
 	}
 	type listed struct {
-		id       string
-		raw      []byte
-		failures int
+		id     string
+		raw    []byte
+		m      begunMarker
+		parsed bool
 	}
 	var markers []listed
 	for _, e := range entries {
@@ -325,22 +358,33 @@ func RecoverBegun(current string, deadline time.Time, readTable func() (sessionn
 		if err != nil {
 			continue
 		}
-		m, _ := readBegun(raw, id)
-		markers = append(markers, listed{id, raw, m.Failures})
+		m, parsed := readBegun(raw, id)
+		markers = append(markers, listed{id, raw, m, parsed})
 	}
 	if len(markers) == 0 {
 		return res, nil
 	}
-	sort.SliceStable(markers, func(i, j int) bool { return markers[i].failures < markers[j].failures })
+	sort.SliceStable(markers, func(i, j int) bool { return markers[i].m.Failures < markers[j].m.Failures })
 	tab, err := readTable()
 	if err != nil {
 		return res, fmt.Errorf("history: which sessions have ended cannot be told: %w", err)
 	}
+	stalled := false
 	for _, l := range markers {
-		fail := func(reason string, givenUp bool) {
-			res.Failures = append(res.Failures, RecoveryFailure{SessionID: l.id, Reason: reason, GivenUp: givenUp})
+		// A newer schema is a newer abcd's to judge. Both are judged before the
+		// lock, so a running session is neither waited for nor named.
+		m := l.m
+		if l.parsed && (m.Schema > begunSchema || m.running(tab)) {
+			continue
 		}
-		err := withStagingLock(dir, l.id, func() error {
+		if stalled || res.Saved > 0 && time.Now().After(deadline) || len(res.Failures)+len(res.Unexamined) >= maxBegunFailuresPerPass {
+			res.Waiting++
+			continue
+		}
+		fail := func(reason string, cause error, givenUp bool) {
+			res.Failures = append(res.Failures, RecoveryFailure{SessionID: l.id, Reason: reason, Cause: cause, GivenUp: givenUp})
+		}
+		err := withStagingLockWithin(dir, l.id, begunClearTimeout, func() error {
 			raw, err := fsutil.ReadGuarded(filepath.Join(dir, l.id+begunSuffix), maxBegunBytes)
 			if errors.Is(err, os.ErrNotExist) {
 				// Another start saved it, or its end hook ran after all.
@@ -350,56 +394,76 @@ func RecoverBegun(current string, deadline time.Time, readTable func() (sessionn
 			if err != nil || !bytes.Equal(raw, l.raw) {
 				return err
 			}
-			// giveUp reports reason as the session's last word, when its
+			// giveUp reports cause as the session's last word, when its
 			// marker could be removed.
-			giveUp := func(reason string) error {
+			giveUp := func(cause error) error {
 				err := removeBegun(dir, l.id)
-				fail(reason, err == nil)
+				fail(cause.Error(), cause, err == nil)
 				return nil
 			}
-			m, ok := readBegun(raw, l.id)
-			if !ok {
-				return giveUp("its start marker does not parse, so where its transcript is cannot be told")
-			}
-			// A newer schema is a newer abcd's to judge.
-			if m.Schema > begunSchema || m.running(tab) {
-				return nil
-			}
-			if res.Saved > 0 && time.Now().After(deadline) || len(res.Failures) >= maxBegunFailuresPerPass {
-				res.Waiting++
-				return nil
+			if !l.parsed {
+				return giveUp(errors.New("its start marker does not parse, so where its transcript is cannot be told"))
 			}
 			// again counts a failure a later pass may get past.
-			again := func(reason string) error {
+			again := func(cause error) error {
 				if m.Failures++; m.Failures >= maxBegunFailures {
-					return giveUp(reason)
+					return giveUp(cause)
 				}
-				fail(reason, false)
+				fail(cause.Error(), cause, false)
 				return writeBegun(dir, m)
 			}
-			transcript, final, err := readEnded(m.SourcePath)
+			transcript, final, late, err := awaitEnded(m.SourcePath)
+			stalled = late
 			switch {
 			case err != nil && final:
-				return giveUp(err.Error())
+				return giveUp(err)
 			case err != nil:
-				return again(err.Error())
+				return again(err)
 			case transcript == nil && final:
 				return removeBegun(dir, l.id)
 			case transcript == nil:
 				return nil // still being written: the next pass looks again
 			}
-			if _, err := StagePending(PendingMeta{SessionID: l.id, Cwd: m.Cwd, SourcePath: m.SourcePath}, transcript); err != nil {
-				return again(err.Error())
+			staged, err := StagePending(PendingMeta{SessionID: l.id, Cwd: m.Cwd, SourcePath: m.SourcePath}, transcript)
+			if err != nil {
+				return again(err)
 			}
-			res.Saved++
+			// The end hook may have staged these bytes and left the marker.
+			if staged.Wrote {
+				res.Saved++
+			}
 			return removeBegun(dir, l.id)
 		})
 		// A session already reported is not reported again for its marker.
 		if err != nil && !slices.ContainsFunc(res.Failures, func(f RecoveryFailure) bool { return f.SessionID == l.id }) {
-			fail(err.Error(), false)
+			res.Unexamined = append(res.Unexamined, RecoveryFailure{SessionID: l.id, Reason: err.Error()})
 		}
 	}
 	return res, nil
+}
+
+// awaitEnded is readEnded, waited for at most endedReadBound: a volume that has
+// stopped answering must not hold the session start. late says the wait ran
+// out. The read is then left behind; it holds no lock and writes nothing, and
+// it does not keep the process from ending.
+func awaitEnded(path string) (transcript []byte, final, late bool, err error) {
+	type answer struct {
+		transcript []byte
+		final      bool
+		err        error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		var a answer
+		a.transcript, a.final, a.err = readEnded(path)
+		done <- a
+	}()
+	select {
+	case a := <-done:
+		return a.transcript, a.final, false, a.err
+	case <-time.After(endedReadBound):
+		return nil, false, true, fmt.Errorf("its transcript did not answer within %s", endedReadBound)
+	}
 }
 
 // afterEndedRead runs between readEnded's read and its second look. A test
@@ -419,16 +483,16 @@ func readEnded(path string) (transcript []byte, final bool, err error) {
 	case err != nil:
 		return nil, false, fmt.Errorf("its transcript cannot be examined (%w)", pathCause(err))
 	case !before.Mode().IsRegular():
-		return nil, true, errors.New("its transcript is not a regular file, which is refused")
+		return nil, true, ErrTranscriptNotRegular
 	case before.Size() == 0:
 		return nil, true, nil
 	case before.Size() > maxTranscriptBytes:
-		return nil, true, fmt.Errorf("its transcript is over the %d-byte cap", maxTranscriptBytes)
+		return nil, true, ErrTranscriptOverCap
 	}
 	raw, err := fsutil.ReadGuarded(path, maxTranscriptBytes)
 	if err != nil {
 		if errors.Is(err, syscall.ELOOP) || errors.Is(err, fsutil.ErrNotRegular) {
-			return nil, true, errors.New("its transcript is not a regular file, which is refused")
+			return nil, true, ErrTranscriptNotRegular
 		}
 		return nil, false, fmt.Errorf("its transcript cannot be read (%w)", pathCause(err))
 	}

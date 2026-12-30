@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -29,7 +30,7 @@ func TestHookSessionStartWaitsForEveryHostOfASession(t *testing.T) {
 	tp := r.transcript("s-two", first)
 	quiet := func(session, why string) {
 		t.Helper()
-		if stdout, stderr := r.start(session, r.repo, ""); strings.Contains(stdout, "ended without being stored") {
+		if stdout, stderr := r.start(session, r.repo, ""); strings.Contains(stdout, recoveredWords) {
 			t.Fatalf("%s: a session still open was saved:\n%s\n%s", why, stdout, stderr)
 		}
 	}
@@ -110,7 +111,7 @@ func TestHookSessionStartBoundsTheFailuresOfOneStart(t *testing.T) {
 	}
 	r.running(7002)
 	stdout, stderr := r.start("s-next", r.repo, "")
-	if want := "saved 0 session transcript(s) that ended without being stored; 5 could not be saved. 2 more wait"; !strings.Contains(stdout, want) {
+	if want := "saved 0 session transcript(s) whose end had not been recorded; 5 could not be saved. 2 more wait"; !strings.Contains(stdout, want) {
 		t.Fatalf("stdout does not hold %q:\n%s\n%s", want, stdout, stderr)
 	}
 	// Those not yet tried come first at the next start.
@@ -150,7 +151,7 @@ func TestDiscardClearsTheStartMarker(t *testing.T) {
 		}
 	}
 	r.running(7002)
-	if stdout, _ := r.start("s-next", r.repo, ""); strings.Contains(stdout, "ended without being stored") || r.stored() != "" {
+	if stdout, _ := r.start("s-next", r.repo, ""); strings.Contains(stdout, recoveredWords) || r.stored() != "" {
 		t.Errorf("a discarded transcript came back: stored %q, %s", r.stored(), stdout)
 	}
 
@@ -189,5 +190,80 @@ func TestDroppingAPendingTranscriptClearsTheStartMarker(t *testing.T) {
 	}
 	if r.marker("s-drop") != "" {
 		t.Error("a dropped transcript kept its start marker")
+	}
+}
+
+// An end hook that staged but could not clear the marker leaves nothing for the
+// next start to call saved.
+func TestHookSessionStartDoesNotCountAStagedSessionAsSaved(t *testing.T) {
+	r := newRecoverFixture(t)
+	tp := r.transcript("s-staged", `{"role":"user","text":"hello"}`+"\n")
+	r.running(7001)
+	r.start("s-staged", r.repo, tp)
+	r.f.tableErr = errors.New("no process table")
+	runHook(t, endPayload(t, "s-staged", r.repo, tp), "hook", "session-end")
+	r.f.tableErr = nil
+	r.running(7002)
+	stdout, stderr := r.start("s-next", r.repo, "")
+	if strings.Contains(stdout, "session transcript(s)") || r.marker("s-staged") != "" || r.stored() != "s-staged" {
+		t.Fatalf("stored %q, marker %q\n%s\n%s", r.stored(), r.marker("s-staged"), stdout, stderr)
+	}
+}
+
+// A start that removes a marker says the session is no longer covered.
+func TestHookSessionStartSaysWhenItDropsAMarker(t *testing.T) {
+	r := newRecoverFixture(t)
+	const uncovered = "its transcript is not saved"
+	tp := r.transcript("s-one", "x\n")
+	r.running(7001)
+	drops := map[string]func() string{
+		"outside a repository": func() string { _, e := r.start("s-one", t.TempDir(), tp); return e },
+		"with no host": func() string {
+			r.f.tableErr = errors.New("no process table")
+			defer func() { r.f.tableErr = nil }()
+			_, e := r.start("s-one", r.repo, tp)
+			return e
+		},
+	}
+	for name, start := range drops {
+		r.start("s-one", r.repo, tp)
+		if stderr := start(); r.marker("s-one") != "" || !strings.Contains(stderr, uncovered) {
+			t.Errorf("a start %s: marker %q, stderr %s", name, r.marker("s-one"), stderr)
+		}
+		if stderr := start(); strings.Contains(stderr, "marker an earlier run left") {
+			t.Errorf("a start %s with no marker spoke of one: %s", name, stderr)
+		}
+	}
+}
+
+// The advice for a session given up is one that can work.
+func TestHookSessionStartAdvisesOnlyWhatCanWork(t *testing.T) {
+	r := newRecoverFixture(t)
+	big := r.transcript("s-big", "x")
+	if err := os.Truncate(big, 64<<20+1); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(r.f.home, "s-link.jsonl")
+	if err := os.Symlink(r.transcript("elsewhere", "x\n"), link); err != nil {
+		t.Fatal(err)
+	}
+	r.running(7001)
+	r.start("s-big", r.repo, big)
+	r.start("s-link", r.repo, link)
+	r.running(7002)
+	_, stderr := r.start("s-next", r.repo, "")
+	said := map[string]string{}
+	for _, l := range strings.Split(stderr, "\n") {
+		for _, id := range []string{"s-big", "s-link"} {
+			if strings.Contains(l, "session "+id+" ") {
+				said[id] = l
+			}
+		}
+	}
+	if l := said["s-big"]; !strings.Contains(l, "abcd cannot store it") || strings.Contains(l, "by hand") {
+		t.Errorf("over the cap: %q", l)
+	}
+	if l := said["s-link"]; !strings.Contains(l, "--session s-link") || !strings.Contains(l, "regular file that holds it") {
+		t.Errorf("a link: %q", l)
 	}
 }

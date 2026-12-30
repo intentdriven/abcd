@@ -77,7 +77,10 @@ func (r *recoverFixture) stored() string {
 	return strings.Join(ids, ",")
 }
 
-const recoveredLine = "abcd history: saved 1 session transcript(s) that ended without being stored; 0 could not be saved."
+const recoveredLine = "abcd history: saved 1 session transcript(s) whose end had not been recorded; 0 could not be saved."
+
+// recoveredWords stands in every line that reports ended sessions.
+const recoveredWords = "whose end had not been recorded"
 
 // A session killed before its end hook is staged by the next start, through
 // the ordinary staging and drain, and only once (iss-2608210934566224).
@@ -97,7 +100,7 @@ func TestHookSessionStartSavesAKilledSession(t *testing.T) {
 		t.Fatalf("stored = %q, want s-killed (stderr: %s)", got, stderr)
 	}
 	r.running(7003)
-	if stdout, _ := r.start("s-later", r.repo, ""); strings.Contains(stdout, "ended without being stored") {
+	if stdout, _ := r.start("s-later", r.repo, ""); strings.Contains(stdout, recoveredWords) {
 		t.Errorf("a saved session was reported again:\n%s", stdout)
 	}
 }
@@ -110,7 +113,7 @@ func TestHookSessionStartLeavesRunningSessionsAlone(t *testing.T) {
 	quiet := func(session string) {
 		t.Helper()
 		stdout, stderr := r.start(session, r.repo, "")
-		if strings.Contains(stdout, "ended without being stored") || r.stored() != "" {
+		if strings.Contains(stdout, recoveredWords) || r.stored() != "" {
 			t.Fatalf("at %s's start a running session was saved: stored %q\n%s\n%s", session, r.stored(), stdout, stderr)
 		}
 	}
@@ -205,7 +208,7 @@ func TestHookSessionStartOutsideARepositoryMarksAndSaysNothing(t *testing.T) {
 
 	r.running(7002)
 	stdout, stderr := r.start("s-outside-2", outside, "")
-	if strings.Contains(stdout+stderr, "ended without being stored") {
+	if strings.Contains(stdout+stderr, recoveredWords) {
 		t.Errorf("a start outside any repository spoke of ended sessions:\n%s\n%s", stdout, stderr)
 	}
 	if _, err := os.Stat(filepath.Join(begun, "s-inside.json")); err != nil {
