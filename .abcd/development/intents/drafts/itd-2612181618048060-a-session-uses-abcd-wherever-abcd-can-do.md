@@ -76,7 +76,7 @@ Telling a refusal from a fault comes first, since the rest rests on it. Each cri
 
 ## Typed Links
 
-- reverses in part the decision of 18 December above and the second half of the principle workaround-records-the-defect: fewer raw acts are refused, and abcd failing is covered beside abcd lacking a function. The principle still states the older rule and is to be reworded when this intent is planned.
+- reverses in part the decision of 18 December above and the second half of the principle workaround-records-the-defect: fewer raw acts are refused, and abcd failing is covered beside abcd lacking a function. The principle points here, and its text is to be reworded when this intent is planned.
 - builds on itd-2609221656361680: the report, the inbox and promotion by hand. That record asks no yes before a report's free text is filed, and its promotion carries the text into abcd's ledger; the criteria here add the owner's yes. Its promise that no sender is named binds what abcd writes by itself (dcn-2612301541276950).
 - builds on itd-2610301428378830 (planned): refusals are to carry a registered code and exit 2 or 3. Not every refusal does yet; `.abcd/development/release/refusal-uncoded.txt` lists the files still owing one. Faults carry no code and are outside that record, so the fault code is this one's.
 - bound by [adr-2612241302351648](../../decisions/adrs/2612241302351648-a-model-that-has-read-an-outsider-s-text.md) for an outsider's text; see also [dcn-2612241303149948](../../../work/decisions/dcn-2612241303149948-a-fix-that-began-with-an-outsider-s.md) and [itd-2612241302336614](itd-2612241302336614-when-someone-outside-a-project-reports-a.md).

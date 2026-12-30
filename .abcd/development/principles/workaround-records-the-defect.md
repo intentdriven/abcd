@@ -46,6 +46,10 @@ the landing review and the record gates), since the guard has no seam into a per
 shell. Until it ships, nothing refuses the raw form, so an unrefused command says
 nothing about whether abcd offers the act.
 
+That draft now narrows this second half (only a short closed list of raw acts is to be
+refused, and a missing act is proposed in one line rather than entered by abcd); the
+wording here is revised when the intent is planned.
+
 **Live instance.** The 2026-07-12 dogfooding session moved forward on three workarounds
 and left a ledger trace for each: the always-latest binary wrapper worked around abcd
 having no dev/track-latest install mode → iss-75; memory-lint writing to the retired
