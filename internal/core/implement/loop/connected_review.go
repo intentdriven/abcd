@@ -95,9 +95,6 @@ type ConnectedPlace struct {
 	// Codex marks the place as Codex's (codex_place.go): abcd's own launch of
 	// codex fills it, not a provider call, and Provider is "codex".
 	Codex bool `json:"codex,omitempty"`
-	// RouteFlag is the --route text that gave Codex the place, "" where the
-	// person's settings did.
-	RouteFlag string `json:"route_flag,omitempty"`
 }
 
 // ConnectedResult is what a step says of a connected review.

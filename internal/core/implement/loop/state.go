@@ -446,12 +446,11 @@ const lockFileName = ".lock"
 // a newer abcd's before any strict decode.
 //
 // Version 38 let such a place be Codex's (itd-2612090324132384): the `codex`
-// mark on a validator's `connected`, and `route_flag`, the --route text that
-// gave Codex the place. Version 37 is its strict subset, read as a run that
-// gave no place to Codex, and written back at version 38; a file of version 37
-// or lower carrying either is not one its version wrote, and is refused naming
-// it. Releases that write version 37 refuse a version-38 file as a newer abcd's
-// before any strict decode.
+// mark on a validator's `connected`. Version 37 is its strict subset, read as a
+// run that gave no place to Codex, and written back at version 38; a file of
+// version 37 or lower carrying it is not one its version wrote, and is refused
+// naming it. Releases that write version 37 refuse a version-38 file as a newer
+// abcd's before any strict decode.
 //
 // A version raises when the abcd driving the run writes it. A lane's own abcd
 // may be a version ahead of its driver, and what it saves leaves the version
@@ -1442,7 +1441,7 @@ func (s State) codexPlaced() string {
 	for _, l := range s.Lanes {
 		for _, r := range l.Validation {
 			for i, v := range r.Validators {
-				if c := v.Connected; c != nil && (c.Codex || c.RouteFlag != "") {
+				if c := v.Connected; c != nil && c.Codex {
 					return fmt.Sprintf("`connected.codex` on %s's round %d validator %d", l.ID, r.Round, i+1)
 				}
 			}
