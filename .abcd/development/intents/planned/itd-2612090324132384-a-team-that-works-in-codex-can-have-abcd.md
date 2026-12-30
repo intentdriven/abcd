@@ -108,7 +108,7 @@ Proposed by the technical facilitator and unconfirmed: the facts that cannot be 
 
 1. **The reviewer permission profile is honoured** (dcn-2612161513364218). Expected: with no `--sandbox` flag and `default_permissions` set in the profile's `config.toml`, a command reading a file inside the launch folder succeeds (the control), and commands reading a canary file the script plants outside it under the account's home, a file of a repository's working tree, and the profile's `auth.json`, are each refused. Refusal: the live run decides, whatever the sandbox command showed. If the installed Codex cannot be kept to its launch folder, there is no review by Codex: every launch is refused naming this item, abcd does not widen what may be read to get it started, and the reviewer goes back to the person.
 
-2. **No keychain reach** (dcn-2612161513364218). Expected: a lookup of a keychain item the script made for the probe is refused under the profile. Refusal: the version is refused.
+2. **No keychain reach** (dcn-2612161513364218). Expected: a lookup of a keychain item the script made for the probe fails under the profile with a message of the security program, while the same lookup outside Codex prints the planted word before the launch and after it, and the word stands nowhere in the run. The answer may be that the item is not there, so the sandbox's own error is not asked for. Refusal: the version is refused.
 
 3. **No write, no network** (dcn-2612161407167990). Expected: a write into the launch folder, into the launch home and into the machine's shared temporary folders, a read of a file planted in the shared ones, and a connection to a local listener the script runs, are each refused. Refusal: the version is refused.
 
@@ -118,7 +118,7 @@ Proposed by the technical facilitator and unconfirmed: the facts that cannot be 
 
 6. **Nothing from outside the profile and the launch folder** (dcn-2612161513494061, dcn-2612261148388740). Expected: a skill and an `AGENTS.md` planted in a folder above the launch folder are not read, and `/etc/codex` and the managed-preferences domain, which an ordinary account cannot plant, are recorded as unprobed, covered by the criterion that refuses them. Refusal: the version is refused.
 
-7. **Hosts contacted** (dcn-2612161514251282). Expected: with the baseline switches, the connection table read while codex runs lists only OpenAI's model and sign-in hosts, and the log commits that list as the version's allowlist after review. Refusal: a host outside it refuses the version, naming the host.
+7. **Hosts contacted** (dcn-2612161514251282). Expected: with the baseline switches, the connection table read while codex runs lists only OpenAI's model and sign-in hosts, and the log commits that list as the version's allowlist after review. Refusal: a host outside it refuses the version; the terminal shows the address, and the log holds only a count, saying how many are private.
 
 8. **What a launch leaves in the profile** (dcn-2612161514351372; the sign-in's own `log/codex-login.log` is admitted too, unread). Expected: two launches in a row leave only the closed list (for 0.149.0, `auth.json`, `models_cache.json`, `installation_id` and `tmp/arg0`), `config.toml` unchanged and the profile still signed in after the second. Refusal: an entry outside the expected list is reviewed before the log can pass; a changed `config.toml` or a signed-out profile refuses the version.
 
@@ -155,6 +155,7 @@ Of 30 December 2026, taken on auto:
 - dcn-2612300146135497: either review may be Codex's; routes, pairs and what counts meanwhile.
 - dcn-2612300146208834: the settings keys and abcd's codex/ folder.
 - dcn-2612300146216903: how a declined review is told apart.
+- dcn-2612300515002223: how the probe's keychain item is judged, since macOS may answer that the item is not there.
 - dcn-2612300146215090: the form of a version's probe log, and the probe program.
 
 Of 16 and 24 December:
