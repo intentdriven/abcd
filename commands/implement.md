@@ -2523,6 +2523,25 @@ use first. A waiter beneath the one admitted (the preflight's own gates under
 writes no record and waits exactly as before; a record that cannot be read or
 written is named on stderr and holds nothing back.
 
+While a release is being cut, a full run of another account does not crowd it
+(iss-2612170911526854). The first gate reads the `rel-vX.Y.Z` reservations from
+origin's refs as the waiter's checkout last fetched them, so it uses no
+network, and a run waits while the reservation's holder has a run queued or
+running at the gates on this computer, its `release` condition in `--json`.
+With no such run it starts and prints that it slows the release. Both lines
+name the release, the holder and when the reservation ends, and `--json`
+carries them as `release_cuts`. It never waits for the reservation itself,
+which can stand for a day while the cut waits on the forge. The holder is the
+account, from any checkout of it: its waiters add `--release-run=vX.Y.Z` to
+their own arguments by replacing themselves, keeping pid and start time, so
+every account's gate can tell the release's runs from the rest; they are never
+held by the release, print nothing about it and do not queue behind the runs it
+holds. A run already under way is not stopped, the race gate, a waiter inside a
+turn already won and narrow runs are not held, and a lapsed, released or tagged
+reservation changes nothing. A checkout that has not fetched since the
+reservation was made does not see it, and a waiter queued before its account
+reserved the release is not marked. Relay both lines as printed.
+
 Before its race stage `make preflight` waits again, at the race gate,
 `implement load --race-gate`. It takes no command: it gates the race stage
 that follows it, so a command after `--` is refused, and a race run of your own

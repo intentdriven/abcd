@@ -495,6 +495,16 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"The load, memory, waiters held by them and a quiet holder count against the timeout.\n" +
 			"Each waiting line says whether the clock is paused or runs, and the\n" +
 			"pause stops at " + strconv.Itoa(implement.WaitRaceCeilingFactor) + " times --timeout from the start, so nothing waits for ever.\n\n" +
+			"While a release is being cut (a `rel-vX.Y.Z` reservation, read from origin's refs as\n" +
+			"this checkout last fetched them, so with no network), a whole run of another account\n" +
+			"at the first gate waits as long as the holder has a run queued or running at the gates\n" +
+			"on this computer, and otherwise starts and prints that it slows the release; either\n" +
+			"way the line names the release, the holder and when the reservation ends. The holder\n" +
+			"is the account, from any checkout of it: its waiters mark themselves in their own\n" +
+			"arguments, which every gate reads, are never held by the release and do not queue\n" +
+			"behind the runs it holds. The race gate, a waiter inside a turn already won, a run\n" +
+			"already under way and a narrow run are not held, and a lapsed, released or tagged\n" +
+			"release changes nothing.\n\n" +
 			"A wait that gives up exits 1 and ends with a line starting `LOAD GATE TIMED OUT`,\n" +
 			"naming how long it waited and that nothing ran, so a pipe that loses the exit\n" +
 			"code still shows it; with --json that line is the last on stderr.",
@@ -593,6 +603,9 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().DurationVar(&timeout, "timeout", implement.WaitDefaultTimeout, "with --wait or --race-gate, give up after this long and exit 1; at the race gate only time the race queue ahead is not progressing counts, up to "+strconv.Itoa(implement.WaitRaceCeilingFactor)+" times this in all")
 	cmd.Flags().Bool(unprotectedFlag, false, "with --wait and a command, put no write protection of this gate's around it, and say so; a preflight's stages run as the command mint no receipt, while a gate the command starts itself protects and mints by its own flags")
 	cmd.Flags().String(beforeWallFlag, "", "with --wait and a command, first run make on this `target` outside the write protection, in the same place at the gate; the command runs only if it passes")
+	// Set by the waiter itself (markReleaseRun), so not offered in the help.
+	cmd.Flags().String(releaseRunFlag, "", "the release this waiter is a run of, set by the waiter of the account cutting it")
+	_ = cmd.Flags().MarkHidden(releaseRunFlag)
 	cmd.AddCommand(newImplementLoadLimitCommand(asJSON))
 	return cmd
 }
@@ -640,6 +653,13 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 		req.Dir = cwd
 		if root, err := gitutil.CheckoutRoot(cwd, "the hold"); err == nil {
 			req.Dir = root
+			// Only a checkout has reservations to read. A whole run of the
+			// account cutting a release marks itself before it waits
+			// (implement_load_release.go).
+			req.ReadReleases = loadReleases
+			if marked, _ := cmd.Flags().GetString(releaseRunFlag); marked == "" && !narrow {
+				markReleaseRun(cmd.ErrOrStderr(), root)
+			}
 		}
 	}
 	if !asJSON {
@@ -686,6 +706,9 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 	if res.MemoryNote != "" {
 		fmt.Fprintf(errOut, "abcd implement load %s: %s\n", flag, res.MemoryNote)
 	}
+	if res.ReleaseNote != "" {
+		fmt.Fprintf(errOut, "abcd implement load %s: %s\n", flag, res.ReleaseNote)
+	}
 	// A timeout's closing line is the last the wait says, so a renewal's message
 	// on a standard error sent to the same pipe cannot land after it.
 	if res.Status == implement.WaitTimedOut || res.Status == implement.WaitGaveUp {
@@ -714,6 +737,13 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 			fmt.Fprintln(errOut, gaveUpLine(res))
 		}
 		return &exitError{Code: 1}
+	}
+	// Said on standard output beside the open line, and on standard error
+	// under --json, so that stays one document.
+	if asJSON {
+		sayReleaseSlowed(errOut, res)
+	} else {
+		sayReleaseSlowed(out, res)
 	}
 	if len(command) == 0 {
 		return nil
@@ -1260,6 +1290,8 @@ func waitConditions(res implement.WaitResult) string {
 			} else {
 				parts = append(parts, "another waiter is taking the gate")
 			}
+		case implement.WaitOnRelease:
+			parts = append(parts, releaseWaitText(res))
 		case implement.WaitOnMemory:
 			if m := res.Memory; m != nil {
 				parts = append(parts, m.WaitText())

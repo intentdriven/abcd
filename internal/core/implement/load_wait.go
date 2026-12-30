@@ -472,6 +472,10 @@ type WaitRequest struct {
 	// ReadTree reads a checkout's HEAD and its first path that differs from
 	// HEAD; nil is readPreflightTree, git through the isolated environment.
 	ReadTree func(dir string) (TreeState, error)
+	// ReadReleases reads the releases being cut, as the checkout at dir last
+	// read origin's reservations, at each look that judges them
+	// (load_release.go); nil judges none.
+	ReadReleases func(dir string, at time.Time) ([]ReleaseCut, error)
 }
 
 // TreeState is a checkout's HEAD and the first path git status lists, "" when
@@ -629,6 +633,14 @@ type WaitResult struct {
 	// release is not the command's end). It may be called more than once;
 	// nil when this wait writes no marker.
 	EndMark func() `json:"-"`
+	// ReleaseCuts is the releases being cut that the last look judged this run
+	// by, at the gate of whole runs, and ReleaseRuns the holder's runs it
+	// found queued or running there, by pid (load_release.go).
+	ReleaseCuts []ReleaseCut `json:"release_cuts,omitempty"`
+	ReleaseRuns []int        `json:"release_runs,omitempty"`
+	// ReleaseNote says why the releases being cut could not be read, when they
+	// could not; such a look holds nothing on a release.
+	ReleaseNote string `json:"release_note,omitempty"`
 }
 
 // WaitLoad waits until the gate opens or the timeout passes. Its error is a
@@ -1219,6 +1231,7 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 	res.Holder, res.RaceRuns, res.Reason, res.Progress = nil, []int{}, "", false
 	res.RaceRunsFull, res.RaceRunsElsewhere = false, false
 	res.Preflights, res.Waiters, res.RunningWaiters, res.UngatedTests, res.Overdue = nil, nil, nil, nil, nil
+	res.ReleaseCuts, res.ReleaseRuns = nil, nil
 	if readErr != nil {
 		res.Reason = termsafe.Sanitize(readErr.Error())
 	}
@@ -1258,6 +1271,20 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 				slices.Sort(racing)
 			}
 			ahead = machineload.QueueAhead(snap, req.Self, args)
+			// The releases being cut judge a whole run at its first gate
+			// (load_release.go): the holder's run passes the runs they hold,
+			// and another's is held while the holder runs anything here.
+			if !req.Race && !req.Narrow {
+				cut := lookForReleases(req, res, snap, args, t)
+				res.ReleaseCuts = cut.cuts
+				switch {
+				case cut.own:
+					ahead = ahead.OnlyQueued(cut.runs)
+				case len(cut.runs) > 0:
+					res.ReleaseRuns = cut.runs
+					shut = append(shut, WaitOnRelease)
+				}
+			}
 			// Named only while the load is what shuts the gate, the condition
 			// they add to, as the race runs are named only when they shut it.
 			if slices.Contains(shut, WaitOnLoad) {
@@ -1304,7 +1331,14 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 			slices.Sort(res.Waiters)
 			crossedShut = counted < room
 		}
-		if overdue := machineload.OverdueWhole(snap, ahead, res.Slots, WaitNarrowYieldAfter); len(overdue) == 0 {
+		overdue := machineload.OverdueWhole(snap, ahead, res.Slots, WaitNarrowYieldAfter)
+		if len(overdue) > 0 {
+			// A whole run the release holds is not waiting for a slot.
+			if cut := lookForReleases(req, res, snap, args, t); len(cut.runs) > 0 {
+				overdue = slices.DeleteFunc(overdue, func(pid int) bool { return !slices.Contains(cut.runs, pid) })
+			}
+		}
+		if len(overdue) == 0 {
 			watch.asideLast = time.Time{}
 		} else if watch.standAside(t) {
 			shut = append(shut, WaitOnWholeRun)
