@@ -132,6 +132,11 @@ async function held(command) {
   for (const line of text.split('\n')) {
     const field = line.split(',')[1] ?? '';
     if (!/^(tcp|udp)/.test(field)) continue;
+    // A program has a row of its own, its name and then its number, and the
+    // name may begin tcp or udp. A socket's row shows two ends, or begins with
+    // its protocol, its family's digits and a space: such a row is never passed
+    // over, read or not.
+    if (!/<->|^(tcp|udp)[0-9]+ /.test(field) && /\.[0-9]+$/.test(field)) continue;
     const flow = /^((tcp|udp)([46]) .+)<->(.+)$/.exec(field);
     if (!flow) throw unread('the listing has a row abcd does not know');
     const [, row, protocol, family, far] = flow;
