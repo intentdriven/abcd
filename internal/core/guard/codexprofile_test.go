@@ -168,6 +168,39 @@ func TestGuardCodexProfileLines(t *testing.T) {
 		{"echo x > ~/.abcd.noindex/$(x)/codex/profiles/reviewer/config.toml", refused},
 		{"echo x > logs/$(date +%F).log", runs},
 		{"echo x > ~/.abcd.noindex/worktrees/$(date +%F).log", runs},
+		// Folders held in variables do not add up: an operand that opens with
+		// an unknown word is not read from a folder that holds one already.
+		{`cd "$ROOT" && git fetch; cd "$ROOT/web" && npm test; cd "$ROOT" && ls; cd "$ROOT/api" && go vet ./...; cd "$ROOT" && git status`, runs},
+		{`for d in a b; do cd "$ROOT/$d" && make; cd "$ROOT"; done; cd "$OUT/x" && ls`, runs},
+		{`cd "$API" && git status; cd "$WEB" && git status; cd "$DOCS" && git status; cd "$OPS" && git status; cd "$CLI" && git status; cd "$API" && git log -1`, runs},
+		{`cd "$(git rev-parse --show-toplevel)" && make test; cd "$(git rev-parse --show-toplevel)/web" && npm ci; cd "$(git rev-parse --show-toplevel)" && git status; cd "$(git rev-parse --show-toplevel)/docs" && ls; cd "$(git rev-parse --show-toplevel)" && make lint`, runs},
+		{`cd "$SRC" && make; cd -; cd "$OUT" && ls; cd -; cd "$SRC/tools" && ./run.sh > run.log; cd -; cd "$OUT/logs" && tail -3 run.log; cd -`, runs},
+		{`(cd "$API" && go test ./... > api.log 2>&1); (cd "$WEB" && npm test > web.log 2>&1); (cd "$DOCS" && make html > docs.log 2>&1); (cd "$OPS" && ls > ops.log); (cd "$CLI" && go build ./... > cli.log)`, runs},
+		{`for d in api web docs; do cd "$d" && make > build.log 2>&1; cd ..; done`, runs},
+		{`for d in "$ROOT"/*/; do (cd "$d" && git pull >> ../pull.log); done; cd "$ROOT" && tail -5 pull.log`, runs},
+		{`cp "$W/name-1/out.txt" "$W/name-2/"; cd "$W/name-1" && ls; cd "$W/name-2" && ls; cd "$W/name-3" && ls; cd "$W/name-4" && ls; cd "$W/name-5" && ls; cd "$W/name-6" && ls`, runs},
+		{`cd "$X" && make > make.log || echo x >> errors.log; cd "$Y" && make > make.log || echo y >> errors.log; cd "$Z" && make > make.log || echo z >> errors.log; cd "$X/sub" && make > make.log || echo s >> errors.log`, runs},
+		{`while read -r repo; do cd "$repo" || continue; git fetch -q > fetch.log 2>&1; cd "$BASE/src"; done < repos.txt`, runs},
+		{`cd "$TMPDIR" && tar -xf "$ARCHIVE" > untar.log; cd "$ROOT/web" && npm run build > ../build.log; cd "$ROOT" && tail -5 build.log; cd "$ROOT/api" && ls; cd "$TMPDIR" && ls`, runs},
+		{`for r in "$A" "$B"; do cd "$r"; cd web && npm test > t.log; cd ..; done`, runs},
+		// A loop under abcd's home that goes down and back up: the readings
+		// after the second refuse nothing for the number of folders.
+		{"for p in a b; do cd ~/.abcd.noindex/worktrees/abc/lane; cd internal && go test ./$p; cd ..; done", runs},
+		// A change behind another word into a variable's folder is followed as
+		// the plain one is.
+		{`if cd "$B/worktrees"; then cat ../codex/profiles/reviewer/auth.json; fi`, refused},
+		{`command cd "$B/worktrees"; cat ../codex/profiles/reviewer/auth.json`, refused},
+		// A loop is read until no folder is added.
+		{"for d in a b; do cat profiles/reviewer/auth.json; cd codex; cd ~/.abcd.noindex; done", refused},
+		// chdir is zsh's cd.
+		{"chdir ~/.abcd.noindex && cat codex/profiles/reviewer/auth.json", refused},
+		{"command chdir ~/.abcd.noindex/codex; ls profiles", refused},
+		// `~-`, `~+` and `~1` are folders the line stood in before.
+		{"cd ~/.abcd.noindex/codex; cd /tmp; cat ~-/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex; cat ~+/codex/profiles/reviewer/auth.json", refused},
+		{"pushd ~/.abcd.noindex; pushd /tmp; cat ~1/codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex/codex; cd /tmp; cd ~-/profiles", refused},
+		{"cd /tmp/x && ls; cd ~-; ls ~+/docs ~1", runs},
 
 		{"git commit -m 'docs: the profile is in ~/.abcd.noindex/codex/profiles/<name>'", runs},
 		{"git commit -m 'docs: moved a -> ~/.abcd.noindex/codex/profiles/reviewer'", runs},
@@ -201,7 +234,58 @@ func TestGuardCodexProfileLines(t *testing.T) {
 	}
 }
 
-// TestGuardCodexProfileRefusesPastTheFoldersFollowed: a line that may stand in
+// TestGuardCodexProfileLinesFromASessionUnderAbcdsHome: where the session
+// stands under abcd's home folder, a relative path is read from there, and the
+// ordinary work of a worktree that lives there runs, however often it changes
+// folder.
+func TestGuardCodexProfileLinesFromASessionUnderAbcdsHome(t *testing.T) {
+	const refused, runs = true, false
+	const lane = "/Users/someone/.abcd.noindex/worktrees/abc/lane"
+	var many strings.Builder
+	for i := range 2 * maxCodexFolders {
+		many.WriteString("cd d" + strconv.Itoa(i) + " && ls; ")
+	}
+	for _, c := range []struct {
+		dir, line string
+		refused   bool
+	}{
+		{lane, "cat ../../../codex/profiles/reviewer/auth.json", refused},
+		{lane, "sort < ../../../codex/profiles/reviewer/auth.json", refused},
+		{lane, "ls ../../../co*/profiles", refused},
+		{lane, "cd ../../.. && cat codex/profiles/reviewer/auth.json", refused},
+		{lane, "cd ../../../codex && ls profiles", refused},
+		{lane + "/internal/core", "cd ../../../../..; cd codex; cat profiles/reviewer/auth.json", refused},
+		// The line need not spell codex where the session stands in it.
+		{"/Users/someone/.abcd.noindex/codex/launches/a", "cat ../../profiles/reviewer/auth.json", refused},
+		{"/Users/someone/.abcd.noindex/codex/profiles/reviewer", "cat auth.json", refused},
+
+		{lane, "cd internal/core && go test ./...", runs},
+		{lane, "cat ../other-lane/README.md", runs},
+		{lane, "git -C ../other-lane log --oneline -3 > ../other-lane.log", runs},
+		{lane, "cd ../other-lane && git status; cd ../lane && git diff --stat", runs},
+		{lane, "cd internal/core/guard && go test ./...; cd ../../..; cd internal/surface/cli && ls; cd -; " +
+			"cd " + lane + "/docs && ls; cd ..; cat .codex/config.toml internal/codex/profiles/x", runs},
+		{lane, "for p in core surface; do cd internal/$p && go test ./... > ../../$p.log; cd ../..; done", runs},
+		{lane, `cd "$(git rev-parse --show-toplevel)" && make; cd internal && ls *.go`, runs},
+		{lane, many.String() + `ls "$f"`, runs},
+		{lane, "for i in 1 2; do " + many.String() + "done", runs},
+		{lane, "codex --version", runs},
+		// From anywhere else a path reaches a profile only by spelling abcd's
+		// home folder.
+		{"/Users/someone/project/a/b", "cat ../../../codex/profiles/reviewer/auth.json", runs},
+		{"", "cat ../../../codex/profiles/reviewer/auth.json", runs},
+	} {
+		d, err := Defaults().ReadingFrom(NewFiles(c.dir)).Check(c.line)
+		if err != nil {
+			t.Fatalf("from %q, %q: %v", c.dir, c.line, err)
+		}
+		if got := d.EntryID == codexProfileEntryID; got != c.refused || got && d.Verdict != VerdictBlock {
+			t.Errorf("from %q, %q: %s by %q, want refused %v", c.dir, c.line, d.Verdict, d.EntryID, c.refused)
+		}
+	}
+}
+
+// TestGuardCodexProfileRefusesPastTheFoldersFollowed:a line that may stand in
 // more folders than the guard follows is refused, as at its other limits, and
 // one within the bound runs.
 func TestGuardCodexProfileRefusesPastTheFoldersFollowed(t *testing.T) {
@@ -274,9 +358,15 @@ func TestGuardCodexProfileFolderWalkStaysLinear(t *testing.T) {
 		},
 		"many operands":         func(n int) string { return "cd " + strings.Repeat("$x ", n) + "; ls $f" },
 		"many cds, one command": repeat("cd d && "),
+		"read until none is added": repeat(
+			"while :; do ls codex; cd codex; cd ~/.abcd.noindex; done; "),
 	} {
 		t.Run(name, func(t *testing.T) {
 			assertWorkGrowth(t, build, 1<<7, "the folders followed are bounded")
+		})
+		t.Run(name+", from under abcd's home", func(t *testing.T) {
+			lane := Defaults().ReadingFrom(NewFiles("/Users/someone/.abcd.noindex/worktrees/abc/lane"))
+			assertWorkGrowthOn(t, lane, build, 1<<7, "the folders followed are bounded")
 		})
 	}
 }
