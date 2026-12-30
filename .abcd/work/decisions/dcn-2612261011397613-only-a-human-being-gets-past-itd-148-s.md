@@ -1,0 +1,17 @@
+---
+id: dcn-2612261011397613
+slug: only-a-human-being-gets-past-itd-148-s
+date: 2026-12-26
+door: two-way
+risk: low
+reverse: "Record a new decision that lets a coordinating session declare itself exempt again, and put decision 3 of itd-148 and the matching parts of spc-42 back to what they say now."
+files: [".abcd/development/intents/planned/itd-148-every-change-starts-in-its-own-worktree.md", ".abcd/development/specs/open/spc-42-every-change-starts-in-its-own-worktree.md"]
+on_auto: true
+---
+2026-12-26 — Only a human being gets past itd-148's block on a repository's main copy. The product thinker ruled this on 26 December 2026, and it replaces their own ruling of 29 September 2026 (dcn-2609290000000007, carried as decision 3 of itd-148), under which a session that declared itself the coordinator was exempt. No agent's session qualifies, whether it announces itself or somebody else appoints it.
+
+Why. A coordinating session already does its planning, hands lanes their tasks and gets finished changes merged out of its own worktree, and being refused the main copy takes nothing from those jobs. And a block that the blocked party could lift, or have lifted for it, would rest on the good conduct of exactly what it is there to stop.
+
+What this does not buy. It stops slips, not a determined agent. abcd knows an agent's session by variables in the environment, so an agent that removes them, or one on a host that sets none abcd looks for, passes for a person. The block reads only the writes it can recognise, and itd-148 says itself that a shell copy or redirect gets by with nothing removed at all. The commit hook behind it can be skipped. adr-42 took the same position for the guard. Hence a limit on the build: no agent session may be able to write the thing that switches a person's exemption on, or it would need no disguise.
+
+Consequences. The following still carry the old rule, or sit badly with this one, and are rewritten when the block is built, not here. On auto, the technical facilitator added that a builder finishes that rewriting ahead of writing any code at all. In itd-148: the title, the press release, the scope bullets on the mutation block, on the coordinator and on the allow-set, two statements under Why This Matters, criteria 1 and 2, decision 3, the coordinator's lease file in the path chosen under SOTA and the open question. In spc-42: the summary, the third item under Blocked on, scope items 1 and 3, the approach to criteria 1 and 2, and delivery steps 1 and 2. Of those, some reach further than the coordinator. The mutation block's commit hook turns a person away. Calling the store the only route, and the main copy never mid-anything, leaves a person no place to work there. The allow-set opens two ways to an agent's session: its carve-out for captures, and the local tier with other untracked paths, where a person's switch would be in that session's reach. Delivery step 1 ships the hooks a stage ahead of any way past them. Also decision 3 of itd-2610161621364075 and the remedy of iss-2609100509533147. Dated accounts of what was ruled or surveyed earlier, dcn-2609290000000007 among them, stay as written. So that nobody builds the old rule meanwhile, decision 3, criterion 2 and the open question of itd-148 now carry a dated note naming this record, which answers that question, and so do the places listed in spc-42. A further note at the head of itd-148 lists every part of it named above. The switch itself, and how long it lasts, are the build's to choose within that limit.

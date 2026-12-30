@@ -22,6 +22,15 @@ calls those verbs. It **reverses** the scope of the 2026-08-26 planning
 interview in exactly that respect; the block, the allow-set, the seeding and
 the peer visibility stand.
 
+**2026-12-26, dcn-2612261011397613: only a person gets past the block.** No
+session of an agent is exempt, whatever it declares. Where this spec lets a
+declared coordinator through (this summary, the third item under Blocked on,
+scope items 1 and 3, the approach to criteria 1 and 2 and delivery step 2) it
+is out of date, and is rewritten when the block is built. So are two things the
+coordinator is no part of: the allow-set under criterion 1, whose capture
+carve-out and open local tier reach to an agent's session, and delivery step 1,
+which ships the hooks before there is any way past them for a person.
+
 ## Blocked on
 
 - **The store intent's planning interview** (itd-2609091014076309). Ruling Q4
@@ -35,6 +44,7 @@ the peer visibility stand.
   worktrees the store adds.
 - **A walk of the criteria after the store is planned**, which settles how a
   session declares itself the coordinator (itd-148's open questions).
+  *(2026-12-26, dcn-2612261011397613: no session of an agent is exempt. This text is rewritten when the block is built.)*
 
 ## Scope
 
@@ -43,6 +53,7 @@ the peer visibility stand.
    the coordinator declaration and its check, and the visibility ledger.
    Worktree creation, listing and removal are the store's, not this
    package's.
+   *(2026-12-26, dcn-2612261011397613: no session of an agent is exempt. This text is rewritten when the block is built.)*
 2. **Verb**: the hook entry point, a `check` sub-verb beside the store's
    worktree verbs (its final name follows the store's naming, one of that
    intent's open questions); the exit code carries the block verdict. It
@@ -51,6 +62,7 @@ the peer visibility stand.
    tools through the check; a git pre-commit backstop installed in the
    primary checkout via the ahoy defaults; both honour the coordinator
    exemption.
+   *(2026-12-26, dcn-2612261011397613: no session of an agent is exempt. This text is rewritten when the block is built.)*
 4. **Scaffolding**: the prepare/ahoy path installs the hooks and the
    pre-populated private banlist floor into abcd-managed repos.
 5. **Record changes**: resolution of iss-213 and iss-2608230847432285 in the
@@ -73,6 +85,7 @@ mitigation, not filesystem guarantee; the pre-commit backstop (same check,
 commit-time) catches what parsing misses. Refusal messages name the store's
 add verb. Tests: table-driven check tests per allow/refuse case; hook wiring
 exercised via the smoke harness.
+*(2026-12-26, dcn-2612261011397613: no session of an agent is exempt. This text is rewritten when the block is built.)*
 
 **AC 2 — the declared coordinator.** A session is the coordinator only by
 its own declaration, never by inference; the check allows the coordinator at
@@ -80,6 +93,7 @@ both layers and refuses every other session. The declaration's form and the
 refusal of a second declaration are settled at the walk named under Blocked
 on; the lane is security-reviewed, since the declaration lifts a write
 block.
+*(2026-12-26, dcn-2612261011397613: no session of an agent is exempt. This text is rewritten when the block is built.)*
 
 **AC 3 — guard seeding and peer visibility on entry.** Seeding runs on
 detection, not only creation: any hook fire that finds itself in a worktree
@@ -117,8 +131,14 @@ remote/branch residue mechanics (itd-118), presence leases
 
 ## Delivery
 
+**Begin by rewriting, and write no code until that is done** (technical
+facilitator, on auto, 2026-12-26): every passage that dcn-2612261011397613
+names as holding the old rule, this spec's own included. Delivery then proceeds
+as follows.
+
 Staged PRs after the store ships, each preflight-clean with tests watched
 fail first: (1) core classification + the check + hooks; (2) the coordinator
 declaration (security review); (3) seeding + visibility ledger; (4)
 scaffolding + the bundled-issue resolutions with `Resolves:` trailers in
 their fixing changes.
+*(2026-12-26, dcn-2612261011397613: no session of an agent is exempt. This text is rewritten when the block is built.)*
