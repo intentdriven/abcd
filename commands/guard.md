@@ -1,7 +1,7 @@
 ---
 name: guard
 description: "Judge a shell command, fetching origin only for merges: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb."
-argument-hint: "[check [--command <command>] | question [<file>|-] [--ask] | settings | hook | approve --dir <dir> --base <commit> [--run-dir <dir>]... | allow --once --command <line>]"
+argument-hint: "[check [--command <command>] | probe <file>|- [--shell bash|zsh|sh] | question [<file>|-] [--ask] | settings | hook | approve --dir <dir> --base <commit> [--run-dir <dir>]... | allow --once --command <line>]"
 block: agents
 user-invocable: false
 ---
@@ -53,11 +53,9 @@ you typed yourself.
 
 A line that could do harm (a delete, a write outside one scratch folder, anything
 naming the home folder) is judged here or by the repository's tests, never by
-running it. A probe in a real shell runs only inside an operating-system sandbox
-that denies every write outside one scratch folder, with an `echo` or a `touch`
-of a marker file as its only payload. Never write a driver that feeds a file of
-lines to a shell: the lines this check judges and the text a shell runs are
-never the same file.
+running it. To see what a shell does with a line, run `probe` (below) and no
+sandbox of your own, with an `echo` or a `touch` of a marker file as the line's
+only payload. Never write a driver that feeds a file of lines to a shell.
 
 Then report the JSON to the user:
 
@@ -119,6 +117,45 @@ per-call working directory when the host names an existing one, else the
 session directory. The check also judges as if a person attends: it never
 reports `host-held-shape`. In a sub-agent, or while the away mode holds, the hook
 can refuse a line the check allows.
+
+## `probe` — run lines in a sandbox to see what they do
+
+The one way to try a shell line in a real shell. Write the lines to a file with
+the editor tool, one command to a line, or pass them on stdin in a
+quoted-delimiter heredoc:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" guard probe --json - <<'ABCD_PROBE_EOF'
+echo {a,b}
+x="p q"; touch $x; ls
+ABCD_PROBE_EOF
+```
+
+Every line is judged before any starts. A line that holds a delete's name
+anywhere, quoted or echoed, or that the guard blocks or cannot read, refuses the
+whole run: nothing runs, and each refused line is named with its reason. Do not
+reword a line to get a delete past this; report the question as unconfirmed.
+
+Each line runs in its own `bash`, or `zsh` or `sh` with `--shell`, in one new
+folder's `work` directory, so a file one line makes is there for the next. The
+operating system refuses everything but reading the system's own programs and
+that folder, and writing that folder and the null device. The network is closed.
+No tool you installed is there, and no developer tool. The environment holds
+only `HOME`, `TMPDIR` and `TMPPREFIX` inside the folder, `PATH` with the
+system's own folders, `LC_ALL=C` and `SHELL`. A line has ten seconds, one that leaves a
+process behind included, and a run sixty. An input holds at most 64 lines of
+4 KiB, and 32 KiB of each output is kept. The folder stays, so what a line made
+can be read.
+
+Nothing runs where the sandbox cannot be proven first: on Linux, where abcd has
+none, from inside a sandbox, or where a trial write, read, listing or
+connection got through. A repository's `.abcd/guard.json` can make the probe
+refuse more lines and never fewer.
+
+Report each line's `exit`, `stdout`, `stderr`, `timed_out` and `not_run`, the
+`folder`, and `refused` when lines were refused. Exit codes: `0` when the lines
+ran, whatever each exited with, `1` when a line was refused, `2` when they could
+not be run.
 
 ## `question` — check a draft question before it is asked
 
@@ -2752,6 +2789,9 @@ quoted-delimiter heredoc shown above.
 - `abcd guard hook [flags]`
   - An example call is `abcd guard hook < payload.json`.
   - Nothing usually follows: the host calls it on each tool call and reads its answer; nothing follows it.
+- `abcd guard probe <file>|- [flags]`
+  - An example call is `abcd guard probe lines.txt`.
+  - Nothing usually follows: it prints what each line did; no abcd command follows it.
 - `abcd guard question [<file>|-] [flags]`
   - An example call is `abcd guard question draft.json`.
   - Nothing usually follows: a clean draft is handed to the host's question tool; no abcd command follows it.

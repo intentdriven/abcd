@@ -175,6 +175,8 @@ var sentences = map[string]string{
 		"Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb.",
 	"abcd guard check": "Judge one shell command against the hazard registry: " +
 		"Writes only a fetch from origin for a merge; refuses with exit 1 on a hazard, exit 2 when it cannot judge.",
+	"abcd guard probe": "Run shell lines in a sandbox to see what they do: " +
+		"Writes only new temporary folders; refuses a delete, a hazard, or where no sandbox is proven.",
 	"abcd guard question": "Check a draft question as the hook will judge it: " +
 		"Writes nothing; refuses an unreadable draft, a store it cannot read, and any finding.",
 	"abcd guard settings": "Say whether an agent may commit the change to .abcd/config.json: " +

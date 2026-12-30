@@ -1,0 +1,178 @@
+package cli
+
+// `abcd guard probe`: shell lines run in a sandbox to see what they do
+// (iss-2612170710530084). core/probe judges and runs; this file reads the
+// input, gives it the guard's verdict and prints what came back.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/intentdriven/abcd/internal/core/guard"
+	shellprobe "github.com/intentdriven/abcd/internal/core/probe"
+	"github.com/intentdriven/abcd/internal/core/refusal"
+	"github.com/intentdriven/abcd/internal/core/writewall"
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
+)
+
+// probeWall is this system's wall and probeHomes the homes no line reaches; a
+// test stands in its own of each.
+var (
+	probeWall  = writewall.Here
+	probeHomes = writewall.Homes
+)
+
+func newGuardProbeCommand(asJSON *bool) *cobra.Command {
+	var shell string
+	cmd := &cobra.Command{
+		Use: "probe <file>|-",
+		Long: "Runs shell lines to see what they do, and is the one way an agent tries a\n" +
+			"line in a real shell. The lines are read from the file named, or from stdin\n" +
+			"when the argument is -, one command to a line; blank lines and comment lines\n" +
+			"are passed over. Every line is judged before any starts. A line that holds a\n" +
+			"delete's name anywhere, quoted or echoed, or that the shell guard blocks or\n" +
+			"cannot read, refuses the whole run, and nothing runs. The repository's guard\n" +
+			"file can add a refusal here and take none away.\n\n" +
+			"Each line runs in its own shell, in the work folder of one new folder, under\n" +
+			"rules macOS holds: the system's own programs and that folder are read, that\n" +
+			"folder and the null device are written, and nothing else is. No home folder\n" +
+			"is read or written, the network is closed, and no tool a person installed\n" +
+			"and no developer tool is there. The environment holds HOME, TMPDIR and\n" +
+			"TMPPREFIX inside the folder, PATH with the system's own folders, LC_ALL=C\n" +
+			"and SHELL, and nothing inherited. A line has 10 seconds and a run 60; an\n" +
+			"input holds at most 64 lines of 4 KiB, and 32 KiB of each output is kept.\n" +
+			"The folder stays after the run.\n\n" +
+			"The rules are tried first: where they cannot be proven to hold, as on Linux\n" +
+			"or inside another sandbox, nothing runs. It stops mistakes and is no\n" +
+			"boundary against someone writing lines to get past it.\n\n" +
+			"Exit status: 0 when the lines ran, whatever each exited with; 1 when a line\n" +
+			"was refused; 2 when they could not be run.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			const verb = "guard probe"
+			notRead := func(err error) error {
+				return refused(2, refusal.GuardProbeNotRead, verb+": "+termsafe.Sanitize(scrubPaths(err))+"; nothing was run")
+			}
+			input, err := readProbeInput(cmd, args[0])
+			if err != nil {
+				return notRead(err)
+			}
+			lines, err := shellprobe.Lines(input)
+			if err != nil {
+				return notRead(err)
+			}
+			check, err := probeCheck(cmd.ErrOrStderr())
+			if err != nil {
+				return notRead(err)
+			}
+			homes, err := probeHomes()
+			if err != nil {
+				return refused(2, refusal.GuardProbeUnproven, verb+": the account's home folder could not be read ("+
+					termsafe.Sanitize(scrubPaths(err))+"), so nothing was run")
+			}
+			ctx := cmd.Context()
+			if ctx == nil {
+				ctx = context.Background()
+			}
+			res, err := shellprobe.Run(ctx, shellprobe.Options{Shell: shell, Check: check, Wall: probeWall(), Homes: homes}, lines)
+			switch {
+			case errors.Is(err, shellprobe.ErrUnproven):
+				return refused(2, refusal.GuardProbeUnproven, verb+": "+termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+			case err != nil:
+				return notRead(err)
+			}
+			if err := render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { writeProbeResult(w, res, len(lines)) }); err != nil {
+				return err
+			}
+			if len(res.Refused) > 0 {
+				return &exitError{Code: 1}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&shell, "shell", shellprobe.DefaultShell, "the shell each line is handed to: bash | sh | zsh")
+	return cmd
+}
+
+// readProbeInput reads the named file, or stdin for -, one byte past the limit
+// so that shellprobe.Lines refuses a longer one. Only a regular file is read.
+func readProbeInput(cmd *cobra.Command, src string) ([]byte, error) {
+	if src != "-" {
+		return fsutil.ReadGuarded(src, shellprobe.MaxInputBytes)
+	}
+	return io.ReadAll(io.LimitReader(cmd.InOrStdin(), shellprobe.MaxInputBytes+1))
+}
+
+// probeCheck is the verdict a probe asks of each line: the stricter of the
+// bundled entries' and the repository's, so a repository's guard file, its off
+// switch included, adds refusals and takes none away.
+func probeCheck(warnings io.Writer) (func(string) (guard.Decision, error), error) {
+	ld, err := loadGuardRegistry(warnings)
+	if err != nil {
+		return nil, err
+	}
+	switch ld.Posture {
+	case guard.LoadUnavailable:
+		return nil, errors.New("no hazard registry could be loaded")
+	case guard.LoadRepoDropped:
+		return nil, ld.Err
+	}
+	repo := ld.Registry.ProvingDeletes(guardDeleteProver())
+	bundled := guard.Defaults()
+	return func(line string) (guard.Decision, error) {
+		ours, err := bundled.Check(line)
+		if err != nil {
+			return guard.Decision{}, err
+		}
+		theirs, err := repo.Check(line)
+		if err != nil {
+			return guard.Decision{}, err
+		}
+		return guard.Strictest(ours, theirs), nil
+	}, nil
+}
+
+// writeProbeResult is the report. A line and what it printed are written
+// quoted, so what a shell did with blanks and unprintable runes is seen exactly
+// and none of it reaches the terminal as written.
+func writeProbeResult(w io.Writer, res shellprobe.Result, asked int) {
+	wf := summaryFrame(w, false)
+	if len(res.Refused) > 0 {
+		fmt.Fprintf(w, "abcd guard probe: nothing was run; %d of %d lines refused\n", len(res.Refused), asked)
+		for _, r := range res.Refused {
+			fmt.Fprintf(w, "  line %d: %s\n", r.Line, wholeField(wf, r.Why))
+		}
+		return
+	}
+	fmt.Fprintf(w, "abcd guard probe: %d lines run with %s, sandboxed to %s\n", len(res.Lines), res.Shell, wholeField(wf, res.Folder))
+	for _, l := range res.Lines {
+		fmt.Fprintf(w, "line %d: %s\n", l.Line, strconv.Quote(l.Command))
+		switch {
+		case l.NotRun:
+			fmt.Fprintln(w, "  not run: the run's time limit was spent")
+			continue
+		case l.TimedOut:
+			fmt.Fprintln(w, "  stopped at its time limit")
+		default:
+			fmt.Fprintf(w, "  exit %d\n", l.Exit)
+		}
+		for _, stream := range []struct{ mark, text string }{{"out", l.Stdout}, {"err", l.Stderr}} {
+			if stream.text == "" {
+				continue
+			}
+			for _, line := range strings.Split(strings.TrimSuffix(stream.text, "\n"), "\n") {
+				fmt.Fprintf(w, "  %s| %s\n", stream.mark, strconv.Quote(line))
+			}
+		}
+		if l.Truncated {
+			fmt.Fprintln(w, "  output cut at its limit")
+		}
+	}
+}

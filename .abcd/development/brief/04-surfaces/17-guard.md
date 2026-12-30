@@ -10,7 +10,9 @@ sub-agent whose write it judges, the record of a branch an agent creates, the on
 the guard's allow verb and, where the badge
 shows and the mode store reads, the waiting-on mode an admitted older-form chip sets and the marker saying a question is open, written for abcd's question it admits and, while the mode names somebody, for abcd's question it refuses and for another tool's question (all below),
 and it costs nothing to have on: an unrecognised command passes through
-untouched.
+untouched. Its probe, which runs lines in a sandbox to see what they do, writes
+only the folders it makes under the temporary folder ("Trying lines to see what
+they do").
 
 Two things use it. A person or a script asks it about one command line. A
 compatible agent harness asks it about every command the agent is about to run,
@@ -35,6 +37,7 @@ one-shot allow, which only the hook uses ("A delete it cannot prove safe").
 |---|---|---|
 | `check` | gate | shipped |
 | `question` | gate | shipped |
+| `probe` | — | shipped |
 | `settings` | gate | shipped |
 | `hook` | — | shipped |
 | `approve` | — | shipped |
@@ -148,6 +151,55 @@ by its exit code, its message on stderr, and on stdout only the host's deny
 above, the question's context object below, or the note that a person's
 one-shot allow let a delete it could not prove through ("A delete it cannot
 prove safe").
+
+## Trying lines to see what they do
+
+Judging a line says what the guard makes of it, not what a shell does with it,
+and an agent that needs the second has one route: the guard's probe
+(iss-2612170710530084). It exists because a driver an agent wrote for itself fed
+a file of lines to a real shell and one of them deleted part of the person's
+home folder.
+
+The lines are handed over in a file, or on stdin, one command to a line. Every
+line is judged before any starts, and one refused line means nothing runs. A
+line is refused when it holds a delete, read far more strictly than the registry
+reads a command: a delete's name anywhere in it, quoted or echoed, is enough.
+It is also refused when the bundled entries or the repository's block it, or
+when the guard cannot read it. A repository's guard file can add a refusal here
+and take none away, its off switch included. So the probe starts no line the
+registry blocks, whatever the guard's hook made of the probe's own command
+line.
+
+Each line then runs in its own fresh shell, `bash` unless `zsh` or `sh` is
+named, under rules the operating system holds that refuse everything but:
+
+- reading the system's own programs, libraries and settings, and one new folder
+  made for the run;
+- writing that folder, and the null device;
+- starting and signalling processes that stay under the same rules.
+
+So no home folder is read or listed, none is written, no other temporary folder
+or mounted disk is reached, and the network is closed. The names and sizes of
+files elsewhere can still be looked up, which running a program needs. No tool a
+person installed is there, and no developer tool. The environment is the run's
+own: a home and a temporary folder inside the new folder, the system's own
+program folders as the search path, the plain locale and the shell's name, with
+nothing inherited. A line has ten seconds and a run sixty; an input holds at
+most 64 lines of 4 KiB, and 32 KiB of each output of a line is kept. The folder
+stays after the run, so what a line made can be read.
+
+The rules are the wall's (`core/writewall`), a second shape beside the one the
+load gate uses: that one refuses a fixed list and lets the rest through, which
+is right for a test run and not for a line nobody has read a shell run. They are
+tried before anything else is: a write inside the folder must land and be read
+back, and a write, a read, a listing of each home and a connection outside it
+must each be refused. Where that cannot be shown nothing runs. That is every run on Linux, where abcd
+has no sandbox, and every run started inside a sandbox, since macOS starts none
+within another and what the outer one refuses is not known.
+
+The probe exits 0 when the lines ran, whatever each of them exited with, 1 when
+a line was refused, and 2 when it could not run them. It stops mistakes and is
+no boundary against someone writing lines to get past it.
 
 ## Steered first, corrected at the command
 
@@ -1966,7 +2018,7 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 ### `abcd guard`
 
-Sub-verbs: `abcd guard allow`, `abcd guard approve`, `abcd guard check`, `abcd guard hook`, `abcd guard question`, `abcd guard settings`.
+Sub-verbs: `abcd guard allow`, `abcd guard approve`, `abcd guard check`, `abcd guard hook`, `abcd guard probe`, `abcd guard question`, `abcd guard settings`.
 
 Flags: none.
 
@@ -2006,6 +2058,14 @@ Sub-verbs: none.
 Sub-verbs: none.
 
 Flags: none.
+
+### `abcd guard probe`
+
+Sub-verbs: none.
+
+| Flag | Type |
+|---|---|
+| `--shell` | string |
 
 ### `abcd guard question`
 

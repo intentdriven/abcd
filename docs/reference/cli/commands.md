@@ -3487,6 +3487,49 @@ question to `abcd decide`; no mode is set and nothing is marked open.
 abcd guard hook < payload.json
 ```
 
+#### `abcd guard probe`
+
+Run shell lines in a sandbox to see what they do: Writes only new temporary folders; refuses a delete, a hazard, or where no sandbox is proven.
+
+**Usage:** `abcd guard probe <file>|- [flags]`
+
+Runs shell lines to see what they do, and is the one way an agent tries a
+line in a real shell. The lines are read from the file named, or from stdin
+when the argument is -, one command to a line; blank lines and comment lines
+are passed over. Every line is judged before any starts. A line that holds a
+delete's name anywhere, quoted or echoed, or that the shell guard blocks or
+cannot read, refuses the whole run, and nothing runs. The repository's guard
+file can add a refusal here and take none away.
+
+Each line runs in its own shell, in the work folder of one new folder, under
+rules macOS holds: the system's own programs and that folder are read, that
+folder and the null device are written, and nothing else is. No home folder
+is read or written, the network is closed, and no tool a person installed
+and no developer tool is there. The environment holds HOME, TMPDIR and
+TMPPREFIX inside the folder, PATH with the system's own folders, LC_ALL=C
+and SHELL, and nothing inherited. A line has 10 seconds and a run 60; an
+input holds at most 64 lines of 4 KiB, and 32 KiB of each output is kept.
+The folder stays after the run.
+
+The rules are tried first: where they cannot be proven to hold, as on Linux
+or inside another sandbox, nothing runs. It stops mistakes and is no
+boundary against someone writing lines to get past it.
+
+Exit status: 0 when the lines ran, whatever each exited with; 1 when a line
+was refused; 2 when they could not be run.
+
+**Flags:**
+
+```
+      --shell string   the shell each line is handed to: bash | sh | zsh (default "bash")
+```
+
+**Example:**
+
+```
+abcd guard probe lines.txt
+```
+
 #### `abcd guard question`
 
 Check a draft question as the hook will judge it: Writes nothing; refuses an unreadable draft, a store it cannot read, and any finding.
