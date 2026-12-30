@@ -92,6 +92,9 @@ type exitError struct {
 	// own is text in Msg that abcd made itself, a path it wrote, which the
 	// argument pass at the error boundary leaves as it is (withholdAroundOwn).
 	own []string
+	// next, when set, is the next step of this refusal in place of the one its
+	// code holds.
+	next string
 }
 
 func (e *exitError) Error() string { return e.Msg }
@@ -4448,7 +4451,7 @@ func newIntentAuditCommand(asJSON *bool) *cobra.Command {
 			}
 			res, err := intent.IngestVerdictBytes(cmd.Context(), repoRoot, payload)
 			if err != nil {
-				return refused(2, ingestRefusalCode(err), "abcd intent audit ingest: "+err.Error())
+				return ingestRefusal(err)
 			}
 			return render(cmd.OutOrStdout(), *asJSON, withReceipt(res, route, payload), func(w io.Writer) {
 				fmt.Fprintf(w, "abcd intent audit ingest — %s (receipt %s, intent %s)\n", res.Status, res.ReceiptID, res.IntentID)
@@ -8294,8 +8297,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		// (usage_errors.go). The note is added after it: it names a verb only
 		// when the plugin surface on disk documents that verb.
 		var own []string
+		var next string
 		if ee := (*exitError)(nil); errors.As(err, &ee) {
-			own = ee.own
+			own, next = ee.own, ee.next
 		}
 		msg = withholdAroundOwn(root, args, msg, own)
 		if note != "" {
@@ -8320,6 +8324,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		env := newErrorEnvelope(msg, code)
 		env.withRefusal(ref, called)
+		if next != "" {
+			env.Next = next
+		}
 		env.OutsiderRule = ruleNotYetWritten(called, rule)
 		if asJSON {
 			enc := json.NewEncoder(stdout)
