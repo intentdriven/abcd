@@ -1,6 +1,6 @@
 package probe
 
-// No test here starts a shell: a line that must be refused is handed to Judge,
+// No test here starts a shell: a line that must be refused is handed to judge,
 // and a Run meets a wall that records what it was asked and confines nothing
 // it would start.
 
@@ -46,11 +46,11 @@ func TestLinesRefusesWhatItCannotTakeWhole(t *testing.T) {
 	}
 }
 
-// Judge reads lines; nothing here is run.
+// judge reads lines; nothing here is run.
 func TestJudgeRefusesADeleteWhateverTheGuardSays(t *testing.T) {
-	refused := Judge([]Line{{N: 1, Text: "echo a"}, {N: 4, Text: "rm a"}, {N: 9, Text: `find . -delete`}}, allows)
+	refused := judge([]Line{{N: 1, Text: "echo a"}, {N: 4, Text: "rm a"}, {N: 9, Text: `find . -delete`}}, allows)
 	if len(refused) != 2 || refused[0].Line != 4 || refused[1].Line != 9 {
-		t.Fatalf("Judge = %#v, want lines 4 and 9 refused", refused)
+		t.Fatalf("judge = %#v, want lines 4 and 9 refused", refused)
 	}
 	for _, r := range refused {
 		if !strings.Contains(r.Why, "delete") {
@@ -61,13 +61,13 @@ func TestJudgeRefusesADeleteWhateverTheGuardSays(t *testing.T) {
 
 func TestJudgeRefusesWhatTheGuardBlocksOrCannotRead(t *testing.T) {
 	bundled := guard.Defaults().Check
-	refused := Judge([]Line{
+	refused := judge([]Line{
 		{N: 1, Text: "git push --force origin main"},
 		{N: 2, Text: `echo "open`},
 		{N: 3, Text: "echo fine"},
 	}, bundled)
 	if len(refused) != 2 || refused[0].Line != 1 || refused[1].Line != 2 {
-		t.Fatalf("Judge = %#v, want lines 1 and 2 refused", refused)
+		t.Fatalf("judge = %#v, want lines 1 and 2 refused", refused)
 	}
 	if !strings.Contains(refused[0].Why, "git-push-force") {
 		t.Errorf("the reason does not name the guard's entry: %q", refused[0].Why)

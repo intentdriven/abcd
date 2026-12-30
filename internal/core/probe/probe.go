@@ -3,7 +3,7 @@
 // of lines to a real shell, and one of them deleted part of the person's home
 // folder.
 //
-// Every line is judged before any starts (Judge), and each then runs in its own
+// Every line is judged before any starts (judge), and each then runs in its own
 // shell under writewall's confinement, which the operating system holds: the
 // system's own programs are read, one new folder is read and written, and
 // nothing else, the network included. The confinement is proven before the
@@ -175,10 +175,10 @@ func Lines(input []byte) ([]Line, error) {
 	return out, nil
 }
 
-// Judge is the lines a run refuses: each that holds a delete
+// judge is the lines a run refuses: each that holds a delete
 // (guard.HoldsDelete), that check blocks, or that check cannot read. It reads
 // text and starts nothing.
-func Judge(lines []Line, check func(string) (guard.Decision, error)) []Refused {
+func judge(lines []Line, check func(string) (guard.Decision, error)) []Refused {
 	var out []Refused
 	for _, l := range lines {
 		if found := guard.HoldsDelete(l.Text); found != "" {
@@ -218,7 +218,7 @@ func Run(ctx context.Context, o Options, lines []Line) (Result, error) {
 	case o.Check == nil:
 		return res, errors.New("a probe runs no line the shell guard has not judged")
 	}
-	if res.Refused = Judge(lines, o.Check); len(res.Refused) > 0 {
+	if res.Refused = judge(lines, o.Check); len(res.Refused) > 0 {
 		return res, nil
 	}
 	wall, ok := o.Wall.(writewall.Confiner)
