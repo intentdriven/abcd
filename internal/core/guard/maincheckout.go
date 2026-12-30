@@ -64,28 +64,35 @@ func (r Registry) ProtectingMainCheckouts(m MainCheckouts) Registry {
 	return r
 }
 
+// MainUnjudged is what a front door says where git left the judgement of a
+// main checkout unmade, so that a change nothing refused is not read as one
+// that was checked.
+const MainUnjudged = "git did not answer in time, so whether this changes a main checkout was not judged"
+
 // FileWrite is the refusal of a host file tool's write to a file, given as each
-// reading of its absolute path; ok is false where none names a tracked file of
-// a protected checkout. It is the shell rule's own refusal, for a write no
-// command line spells.
-func (m MainCheckouts) FileWrite(readings ...string) (message string, ok bool) {
+// reading of its absolute path; refused is false where none names a tracked
+// file of a protected checkout, and unjudged where git did not answer that. It
+// is the shell rule's own refusal, for a write no command line spells.
+func (m MainCheckouts) FileWrite(readings ...string) (message string, refused, unjudged bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), mainGitBudget)
 	defer cancel()
-	j := mainJudge{m: &m, ctx: ctx}
+	j := mainJudge{m: &m, ctx: ctx, unjudged: new(bool)}
 	for _, path := range readings {
 		if root, rel, ok := j.tracked(pathUse{path: path, ok: true}); ok {
 			sig := j.mainCheckoutRefusal(root, "writes the tracked file "+quotedName(rel))
-			return Registry{}.decide(verdicts{signals: []payloadSignal{sig}}).Message, true
+			return Registry{}.decide(verdicts{signals: []payloadSignal{sig}}).Message, true, false
 		}
 	}
-	return "", false
+	return "", false, *j.unjudged
 }
 
-// mainJudge is one judgement. ctx is what its git questions share.
+// mainJudge is one judgement. ctx is what its git questions share, and
+// unjudged records that the budget left one of them unanswered.
 type mainJudge struct {
-	rc  *readCtx
-	m   *MainCheckouts
-	ctx context.Context
+	rc       *readCtx
+	m        *MainCheckouts
+	ctx      context.Context
+	unjudged *bool
 }
 
 // mainCheckoutRefusal is the block of the change what, in the checkout at root.
@@ -110,19 +117,20 @@ func (j mainJudge) born(dir string) bool {
 }
 
 // mainCheckoutSignal is the refusal of the first change v's line makes in a
-// protected checkout, read where the reading placed each command.
-func (r Registry) mainCheckoutSignal(rc *readCtx, line []placedSeg, v verdicts) (payloadSignal, bool) {
+// protected checkout, read where the reading placed each command; unjudged
+// reports that nothing was refused and git left a question unanswered.
+func (r Registry) mainCheckoutSignal(rc *readCtx, line []placedSeg, v verdicts) (sig payloadSignal, refused, unjudged bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), mainGitBudget)
 	defer cancel()
-	j := mainJudge{rc: rc, m: r.mains, ctx: ctx}
+	j := mainJudge{rc: rc, m: r.mains, ctx: ctx, unjudged: new(bool)}
 	for _, p := range placedLine(line, v.segs) {
 		for _, st := range p.states {
 			if what, root, ok := j.change(p.seg, st); ok {
-				return j.mainCheckoutRefusal(root, what), true
+				return j.mainCheckoutRefusal(root, what), true, false
 			}
 		}
 	}
-	return payloadSignal{}, false
+	return payloadSignal{}, false, *j.unjudged
 }
 
 // markElsewhere marks each command of a string that a wrapper runs from
@@ -209,10 +217,19 @@ func quotedName(name string) string {
 // tracked is the first file git tracks that u changes, in a protected checkout
 // with a commit.
 func (j mainJudge) tracked(u pathUse) (root, rel string, ok bool) {
-	root, at, ok := j.m.At(u.path)
+	// A removal takes the link a path ends in, not what the link points to,
+	// unless a slash after the name goes through it.
+	path, link := u.path, ""
+	if u.remove && u.glob == "" && !strings.HasSuffix(u.written, "/") {
+		if fi, err := os.Lstat(path); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+			path, link = filepath.Dir(path), filepath.Base(path)
+		}
+	}
+	root, at, ok := j.m.At(path)
 	if !ok {
 		return "", "", false
 	}
+	at = filepath.Join(at, link)
 	below, err := filepath.Rel(root, at)
 	if err != nil || below == ".." || strings.HasPrefix(below, ".."+string(filepath.Separator)) {
 		return "", "", false
@@ -266,16 +283,26 @@ func (j mainJudge) tracked(u pathUse) (root, rel string, ok bool) {
 	return "", "", false
 }
 
-// git asks one read-only git question in dir, ok false where git gave no
-// answer.
-func (j mainJudge) git(dir string, args ...string) (string, bool) {
+// ask asks one read-only git question in dir, ok false where git gave no
+// answer, and returns what git wrote as it wrote it.
+func (j mainJudge) ask(dir string, args ...string) (string, bool) {
 	out, err := mainGit(j.ctx, dir, mainListCap, args...)
-	return strings.TrimSpace(out), err == nil
+	if err != nil && j.ctx.Err() != nil {
+		*j.unjudged = true
+	}
+	return out, err == nil
 }
 
-// files is the tracked files the pathspecs name, as dir sees them.
+// git is ask for an answer of one line.
+func (j mainJudge) git(dir string, args ...string) (string, bool) {
+	out, ok := j.ask(dir, args...)
+	return strings.TrimSpace(out), ok
+}
+
+// files is the tracked files the pathspecs name, as dir sees them. A name may
+// begin with a space, so the list is not trimmed.
 func (j mainJudge) files(dir string, specs ...string) []string {
-	out, ok := j.git(dir, append([]string{"ls-files", "-z", "--"}, specs...)...)
+	out, ok := j.ask(dir, append([]string{"ls-files", "-z", "--"}, specs...)...)
 	if !ok || out == "" {
 		return nil
 	}
@@ -285,7 +312,8 @@ func (j mainJudge) files(dir string, specs ...string) []string {
 // ghAct is `gh pr checkout`, which switches the branch of the tree it runs in.
 func (j mainJudge) ghAct(s segment, st *shellState, idx int) (what, root string, ok bool) {
 	words := s.tokens[idx+1:]
-	if len(words) < 2 || words[0] != "pr" || words[1] != "checkout" || !st.dirOK || st.dir == "" {
+	if len(words) < 2 || words[0] != "pr" || words[1] != "checkout" || !st.dirOK || st.dir == "" ||
+		slices.Contains(words, "--help") || slices.Contains(words, "-h") {
 		return "", "", false
 	}
 	if root, ok = j.standing(st.dir); !ok {

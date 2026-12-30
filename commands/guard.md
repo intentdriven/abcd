@@ -546,7 +546,8 @@ in their own terminal.
 The changes refused are:
 
 - a write to or removal of a file git tracks, by a redirection, a writer the
-  guard lists, or `Write`, `Edit`, `MultiEdit` or `NotebookEdit`;
+  guard lists, or `Write`, `Edit`, `MultiEdit` or `NotebookEdit` (removing a
+  link is judged on the link, not on what it points to);
 - a git command that moves history or the branch or rewrites tracked files
   there: `commit`, `merge`, `rebase`, `cherry-pick`, `revert`, `am`, `reset` to
   another commit or with `--hard`, `checkout` and `switch` to anything but the
@@ -567,7 +568,14 @@ and `.abcd/.work.local/`; a command aimed at another tree with `-C`, `env -C` or
 a full path; a repository with no commit yet or without `.abcd/`; a linked
 worktree; and a lab's snapshot. A person's own terminal is never judged, since
 the hook runs only for an agent's calls. No agent's session is exempt, whatever
-it declares, and there is no switch to set.
+it declares. `disabled` in `.abcd/guard.json` switches the shell half off, which
+the hook then says on each command; the file tools stay refused. Where abcd
+cannot tell the default branch (no `origin/HEAD` recorded, and a branch of
+another name), no pull counts as a fast-forward of it; make a branch with
+`git branch <name>` and its worktree with
+`abcd ahoy worktree add <name> --branch <name>`. Where git does not answer in
+time, nothing is refused on this ground, and the hook says the check was not
+made.
 
 Work an agent already has in a main checkout moves to a worktree without loss.
 `abcd ahoy worktree add <name>` cuts a new branch from the default branch;
@@ -575,7 +583,10 @@ Work an agent already has in a main checkout moves to a worktree without loss.
 `git stash create` names the uncommitted changes to tracked files without
 touching them, and `git -C <path> stash apply <that name>` puts them in the
 worktree; untracked files are copied with `cp`. The main checkout keeps what it
-had, for the person to clear.
+had, for the person to clear. `stash create` takes every uncommitted change to
+tracked files there, a person's or another session's included. Where it prints
+nothing there is nothing to apply: `stash apply` given no name takes the newest
+entry of the list every worktree shares, so never hand it an empty one.
 
 This is a mistake filter. Where the line does not fix the folder a command runs
 in or the path it writes (a `cd` not chained with `&&`, a variable, a git

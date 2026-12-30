@@ -324,6 +324,9 @@ type Decision struct {
 	// lets it through the hook (allowonce.go). Any other blocker leaves it
 	// false, and no allow can pass it.
 	AllowableOnce bool `json:"allowable_once,omitempty"`
+	// Unjudged marks a line whose changes to a main checkout git left
+	// unjudged (MainUnjudged). It changes no verdict; the hook says it.
+	Unjudged bool `json:"-"`
 }
 
 //go:embed defaults/guard.json
@@ -704,12 +707,16 @@ func (r Registry) check(command string) (Decision, error) {
 	if sig, ok := r.labMatrixStoreSignal(command, rc, v); ok {
 		v.signals = append(v.signals, sig)
 	}
+	unjudged := false
 	if rc != nil && r.mains != nil {
-		if sig, ok := r.mainCheckoutSignal(rc, placed, v); ok {
+		sig, refused, silent := r.mainCheckoutSignal(rc, placed, v)
+		if refused {
 			v.signals = append(v.signals, sig)
 		}
+		unjudged = silent
 	}
 	d := r.decide(v)
+	d.Unjudged = unjudged
 	d.AllowableOnce = d.Verdict == VerdictBlock && onlyDeleteBlocks(v)
 	if rc != nil {
 		d.Diagnostics = rc.notes

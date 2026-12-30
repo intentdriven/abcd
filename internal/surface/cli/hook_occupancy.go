@@ -653,20 +653,31 @@ func fileWritePathGate(cmd *cobra.Command, tool, cwd, path string, budget *readi
 	}
 	// A tracked file of a main checkout is an agent's to change only in a
 	// worktree, as for a shell command (guard's main-checkout rule).
+	unjudged := false
 	if !interviewerOwnRecord(path) {
-		if msg, refused := guardMainCheckouts().FileWrite(readings...); refused {
+		msg, refused, silent := guardMainCheckouts().FileWrite(readings...)
+		if refused {
 			return denyCall(termsafe.Sanitize(msg))
 		}
+		unjudged = silent
+	}
+	// pass is the answer of a write nothing refuses: silent, unless git left
+	// the main checkout unjudged, which is said.
+	pass := func() error {
+		if unjudged {
+			return fileWriteFailOpen(cmd.ErrOrStderr(), "%s", guard.MainUnjudged)
+		}
+		return nil
 	}
 	m, ok := sessionNameMachine()
 	if !ok || m.Home == "" {
-		return nil
+		return pass()
 	}
 	err := occupancy.CheckPath(m.Home, path, m.ReadTable)
 	var shared *occupancy.SharedError
 	switch {
 	case err == nil:
-		return nil
+		return pass()
 	case errors.As(err, &shared):
 		return denyCall("Blocked by the abcd guard (" + termsafe.Sanitize(tool) + " into a shared main checkout): " + shared.Error())
 	}

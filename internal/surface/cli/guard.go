@@ -674,9 +674,11 @@ func guardHookDecide(cmd *cobra.Command) error {
 			if !wreg.Disabled && wld.Posture != guard.LoadUnavailable {
 				if wdec, cerr := wreg.Check(candidate); cerr == nil {
 					allowable = allowable && (wdec.Verdict != guard.VerdictBlock || wdec.AllowableOnce)
-					diags := dec.Diagnostics
+					// Only the session's registry judges a main checkout.
+					diags, unjudged := dec.Diagnostics, dec.Unjudged
 					dec = guard.Strictest(dec, wdec)
 					dec.Diagnostics = mergeDiagnostics(diags, wdec.Diagnostics)
+					dec.Unjudged = unjudged
 				}
 			}
 		}
@@ -711,6 +713,15 @@ func guardHookDecide(cmd *cobra.Command) error {
 	for _, n := range dec.Diagnostics {
 		diagnosticLine(cmd.ErrOrStderr(), "%s", termsafe.Sanitize(scrubPaths(errors.New(n))))
 	}
+	// A main checkout git left unjudged is said, and loudly, like any other
+	// check the hook could not make; a stage takes it as a refusal.
+	unjudged := dec.Unjudged && dec.Verdict != guard.VerdictBlock
+	if unjudged {
+		if stageActive() {
+			return stageUncheckedDeny()
+		}
+		diagnosticLine(cmd.ErrOrStderr(), "abcd guard: NOT CHECKED — %s. It runs.", guard.MainUnjudged)
+	}
 	switch dec.Verdict {
 	case guard.VerdictBlock:
 		// A delete the guard could not prove, and nothing else, runs on
@@ -744,7 +755,7 @@ func guardHookDecide(cmd *cobra.Command) error {
 		// (loud, non-blocking) is the one channel that lets the command run
 		// while keeping the notice in front of a human, exactly as a warn
 		// does.
-		if repoDropped {
+		if repoDropped || unjudged {
 			return &exitError{Code: 1}
 		}
 		return nil // allow: silent, and cheap
