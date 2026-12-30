@@ -947,7 +947,8 @@ every verb that reads a runner. The probe of a version needs none of them
   anything is written, naming the key and what to add, and so is a drain's move;
   both are asked again before each launch. The `oracle.bundles` list and cap for
   the review's kind bound the request; a provider block named `codex` makes the
-  name ambiguous, and nothing is sent.
+  name ambiguous, so a start is refused, naming the block to rename, and mid-run
+  nothing is sent.
   Both lists, the list and cap, the route, the profile, the model and the
   repository's rule to keep a review at the host are read again once the launch
   holds the profile, and any difference sends nothing; so is the time to look

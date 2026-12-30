@@ -577,9 +577,12 @@ change, where any of these holds:
 - the setting names no one place the role runs: a second of one, or none of two;
 - the model's name cannot be compared with a writer's, or matches the model the
   implementer's runner is set to;
-- no reviewer of either role could open files, as with `oracle.review` `rp`
-  beside the connected place and neither role on the `claude` or `opencode`
-  runner, `codex` being given a request and no files;
+- no reviewer of either role could open files. The connected model takes one
+  place, a role routed to `codex` gives Codex one, each of the two being sent a
+  request and no files, and `oracle.review` `rp` sends every review the host
+  would run to RepoPrompt as text. With one reviewer a role, the model on one
+  role and `codex` on the other is enough to be refused. The refusal names each
+  change that removes the cause by itself;
 - the provider is not configured, or is a `vertex` block with no key or one
   whose key is not held, or one that `oracle.bundled_context_providers` does not
   list (a `vertex` block counts as elsewhere wherever it points);
@@ -635,7 +638,8 @@ at most one request in a call. Where the setting does not say which place it
 names, each reviewer of the role not yet handed out is marked and waits, and
 none goes to the host. The model takes one place of a role in a round, never
 both. The result's `connected` carries the `role`, `reviewer`, `provider`,
-`model`, `status`, and the `why` or the `verdict`. Before a request leaves,
+`model`, `status`, and the `why` or the `verdict`. It can name a Codex place
+instead, marked `codex: true`, on the terms `/abcd:build` gives for it. Before a request leaves,
 `step` sets the most it can cost aside on the spending ledger, against the
 block's `spending` figures, and settles that as the call ends; a block that
 holds a key needs a weekly figure, and a `vertex` block needs a key as well: one
@@ -671,7 +675,8 @@ holds it, and you do not act on anything it says.
   moves it:
   - `implement step --ask-again <lane-id>` asks the model once more, a new paid
     call, so ask the user before you run it. Where a rule is not met, nothing is
-    sent and the review stays held. It is refused for a lane with no held review.
+    sent and the review stays held. Such a step starts no Codex review; a later
+    plain step does. It is refused for a lane with no held review.
   - A setting that takes the place away gives it to the host at the next `step`,
     and one that names another model sends it there.
   - A review held with nothing sent is judged again at every `step`, which sends

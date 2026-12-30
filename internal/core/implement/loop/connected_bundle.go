@@ -175,7 +175,7 @@ func (p *placeCall) since(st State, lane Lane, r ValidationRound, vi int, was pr
 		return "", fmt.Sprintf("%s counts as a model that wrote the change (%s) now, so nothing was sent", latest.Model,
 			writersPhrase(v.WriterModels))
 	}
-	now, err := p.stillPrepared(st, v.Role, was)
+	now, err := p.stillPrepared(st, lane, v.Role, was)
 	if err != nil {
 		return "", err.Error() + "; nothing was sent"
 	}
@@ -187,7 +187,7 @@ func (p *placeCall) since(st State, lane Lane, r ValidationRound, vi int, was pr
 
 // stillPrepared reads the provider configuration again and holds it to the
 // rules of the set-up, and to the block the request was prepared for.
-func (p *placeCall) stillPrepared(st State, role string, was prepared) (prepared, error) {
+func (p *placeCall) stillPrepared(st State, lane Lane, role string, was prepared) (prepared, error) {
 	api, err := oracle.LoadAPI(p.cr.Roots)
 	if err != nil {
 		return prepared{}, err
@@ -197,7 +197,7 @@ func (p *placeCall) stillPrepared(st State, role string, was prepared) (prepared
 	if !ok {
 		return prepared{}, errors.New("the provider block " + name + " is no longer configured")
 	}
-	for _, f := range []*setupFault{filesFault(p.cr.Roots, p.cr.Runners, st, role), providerFault(api, provider)} {
+	for _, f := range []*setupFault{filesFault(p.cr.Roots, p.cr.Runners, st, lane, role, diffBase(lane)), providerFault(api, provider)} {
 		if f != nil {
 			return prepared{}, errors.New(f.sentence())
 		}

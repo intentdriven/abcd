@@ -213,10 +213,10 @@ func (v ValidatorRun) connectedModels() bool {
 // connectedHasOther reports whether the model already has another place of
 // validator i's role in the round: one sent, filed or held. It takes one place
 // of a role and never both, so a setting changed to name the other gives that
-// one to the host.
+// one to the host. A place of codex's is not the model's.
 func connectedHasOther(vs []ValidatorRun, i int) bool {
 	for j, v := range vs {
-		if j != i && v.Role == vs[i].Role && v.connectedModels() && v.Connected.Status != ConnectedWaiting {
+		if j != i && v.Role == vs[i].Role && v.connectedModels() && !v.Connected.Codex && v.Connected.Status != ConnectedWaiting {
 			return true
 		}
 	}
@@ -687,7 +687,9 @@ func (p *placeCall) fill(send bool) (*ConnectedResult, error) {
 	}
 	p.sent = place.SentAt != nil
 	if place.Codex {
-		return p.fillCodex(out, st, lane, r, vi, send)
+		// A call that names a lane asks its held review again, and starts codex
+		// on nothing.
+		return p.fillCodex(out, st, lane, r, vi, send && p.cr.Again == "")
 	}
 	switch place.Status {
 	case ConnectedSent:
@@ -844,7 +846,7 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	}
 	// The set-up's rules, which refuse a run at its start, are asked again
 	// before each request (connected_start.go).
-	for _, f := range []*setupFault{modelFault(s.Model), filesFault(p.cr.Roots, p.cr.Runners, st, v.Role), providerFault(api, provider)} {
+	for _, f := range []*setupFault{modelFault(s.Model), filesFault(p.cr.Roots, p.cr.Runners, st, lane, v.Role, diffBase(lane)), providerFault(api, provider)} {
 		if f != nil {
 			return wait(p.reason(f.sentence()))
 		}

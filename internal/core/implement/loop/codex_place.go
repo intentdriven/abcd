@@ -508,7 +508,7 @@ func (st State) codexWaitsUntil(now time.Time, profile string) *time.Time {
 // codexRules asks for every rule v's codex review of lane is held to with
 // model, and returns the list and cap in force; why says which does not hold.
 // It is asked as the request is prepared and again as it is about to leave.
-func (p *placeCall) codexRules(lane Lane, v ValidatorRun, model string) (was prepared, why string) {
+func (p *placeCall) codexRules(st State, lane Lane, v ValidatorRun, model string) (was prepared, why string) {
 	home, err := reviewsKeptHome(p.cr.Roots, v.Role, diffBase(lane))
 	switch {
 	case home != "":
@@ -529,6 +529,20 @@ func (p *placeCall) codexRules(lane Lane, v ValidatorRun, model string) (was pre
 	if !slices.Contains(api.BundledContextProviders(), oracle.CodexReviewer) {
 		return was, "codex is another company receiving the change and is not listed as one it may go to: add " +
 			oracle.CodexReviewer + " to oracle.bundled_context_providers, in " + layered.Config.MachineOrigin()
+	}
+	// With a connected review in use, one of the two roles has to keep a
+	// reviewer that opens files (filesFault).
+	connected, err := p.setting()
+	if err != nil {
+		return was, "whether a connected review is in use cannot be read: " + err.Error()
+	}
+	if connected != nil {
+		role := connectedRole(connected)
+		if home, _ := reviewsKeptHome(p.cr.Roots, role, diffBase(lane)); home == "" {
+			if f := filesFault(p.cr.Roots, p.cr.Runners, st, lane, role, diffBase(lane)); f != nil {
+				return was, f.sentence()
+			}
+		}
 	}
 	// Codex is always another company's: the person's list and cap hold.
 	bundle, err := p.bundleFor(v.Role, diffBase(lane))
@@ -602,7 +616,7 @@ func (p *placeCall) codexSince(was prepared, asked, model string) error {
 		}
 		return changed(said + "; runner.codex.repositories changed")
 	}
-	now, why := p.codexRules(lane, v, model)
+	now, why := p.codexRules(st, lane, v, model)
 	switch {
 	case why != "":
 		return changed(why + "; that changed")
@@ -715,7 +729,7 @@ func (p *placeCall) sendCodex(out *ConnectedResult, st State, lane Lane, r Valid
 		return refused(runner.ReasonAbsent, err.Error())
 	}
 	out.Model = model
-	was, why := p.codexRules(lane, v, model)
+	was, why := p.codexRules(st, lane, v, model)
 	if why != "" {
 		return refused(runner.ReasonRefused, why)
 	}
@@ -1211,6 +1225,12 @@ func codexStartRefusal(repoRoot string, o Options, review ReviewSet) error {
 		return nil
 	}
 	var why, change []string
+	// Every launch would refuse over it (codexRules), so the start does.
+	if block, named := api.Provider(oracle.CodexReviewer); named {
+		why = append(why, "a provider block is named codex, so the list cannot tell it from the Codex reviewer")
+		change = append(change, "rename the block oracle.api."+oracle.CodexReviewer+" in "+fsutil.RedactHome(block.Origin)+
+			", and every setting that names it")
+	}
 	if !slices.Contains(api.BundledContextProviders(), oracle.CodexReviewer) {
 		why = append(why, "oracle.bundled_context_providers does not list codex")
 		change = append(change, `add "`+oracle.CodexReviewer+`" to oracle.bundled_context_providers`)

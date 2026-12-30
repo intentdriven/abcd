@@ -1061,7 +1061,8 @@ what to change: the setting names no one place the role runs; the model's name
 cannot be compared with a writer's, or matches the model the implementer's
 runner is set to, which is the one writer known before anything is written; no
 reviewer of either role could open files, the connected model, RepoPrompt and
-Codex each reading only what they are sent; the provider's block takes no key where it
+Codex each reading only what they are sent, counted over every reviewer of both
+roles, with only a change that removes the cause by itself named; the provider's block takes no key where it
 is a `vertex` block or elsewhere, takes one under a kind abcd holds no spending
 limit for, or is elsewhere and not listed in
 `oracle.bundled_context_providers`, a `vertex` block counting as elsewhere; or
@@ -1087,7 +1088,10 @@ A drain's move asks these before it reserves anything or asks a judgement, once
 a move, and stops there; the start asks them again.
 
 Each of these is asked again before each request: the review waits on it and
-nothing is sent, and a model found to match a writer holds it. Just before the
+nothing is sent, and a model found to match a writer holds it. The rule on files
+is asked before each Codex start too while the setting is in use, and a start
+that would break it gives Codex's place to the host with its receipt. A step
+that names a lane to ask its held review again starts no Codex review. Just before the
 request is handed to the send, the setting, the provider's block, the list of
 providers, the person's `oracle.bundles` list and cap and the rule that keeps
 reviews with the host are read once more: one changed or gone since the step

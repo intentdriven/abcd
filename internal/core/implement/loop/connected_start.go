@@ -93,7 +93,9 @@ func connectedStartRefusal(repoRoot string, o Options, review ReviewSet, plannin
 	if f := writerFault(o.Runners, s.Model); f != nil {
 		return nil, refusal(f)
 	}
-	if f := filesFault(roots, o.Runners, st, role); f != nil {
+	// A model trial asks codex nothing, so codex takes no place in one.
+	st.Trial = o.Trial
+	if f := filesFault(roots, o.Runners, st, Lane{}, role, defaultCommit(repoRoot)); f != nil {
 		return nil, refusal(f)
 	}
 	origin := layered.Config.MachineOrigin()
@@ -241,29 +243,99 @@ func writerFault(runners *runner.Config, model string) *setupFault {
 		"name another model in " + oracle.ConnectedKey + ", or set the implementer's runner another, in " + layered.Config.MachineOrigin()}
 }
 
-// filesFault is a set-up that leaves neither review role a reviewer that can
-// open files: the connected model takes one place and reads what it is sent,
-// and RepoPrompt, where oracle.review names it, does the same for every review
-// the host would run. A runner's reviewer opens files, save Codex, which is
-// given a request and no repository (dcn-2612261157562447).
-func filesFault(roots layered.Roots, runners *runner.Config, st State, role string) *setupFault {
+// filesFault is a set-up with a connected review in use, its place a review of
+// role, that leaves neither review role a reviewer that can open the
+// repository's files. The connected model and codex are each sent a request and
+// no repository (dcn-2612261157562447), and RepoPrompt, where oracle.review
+// names it, is sent every review the host would run as text. A claude or
+// opencode runner's reviewer opens files, and so does the host's otherwise.
+// lane is the lane whose latest round is judged, the zero value before any;
+// trusted is the commit a repository's own rule is also read at.
+func filesFault(roots layered.Roots, runners *runner.Config, st State, lane Lane, role, trusted string) *setupFault {
 	rv, err := oracle.LoadReview(roots)
-	if err != nil || rv.Route != oracle.ReviewRP || rv.RP == nil {
-		return nil
-	}
-	for _, r := range []string{RoleRuthless, RoleSecurity} {
-		others := len(roundReviewers(st, r))
-		if r == role {
-			others--
+	text := err == nil && rv.Route == oracle.ReviewRP && rv.RP != nil
+	routeOf := func(r string) string {
+		if runners == nil {
+			return runner.Host
 		}
-		if others > 0 && runners != nil && !leftToHost(runners.RouteFor(r).Runner) {
+		return runners.RouteFor(r).Runner
+	}
+	keptHome := func(r string) bool {
+		home, _ := reviewsKeptHome(roots, r, trusted)
+		return home != ""
+	}
+	codexAsks := func(r string) bool { return !st.Trial && routeOf(r) == runner.Codex && !keptHome(r) }
+
+	// left is how many of role r's places neither the connected model nor codex
+	// takes, and codex whether codex takes one, where codexToo lets it.
+	left := func(r string, codexToo bool) (n int, codex bool) {
+		vs := roundReviewers(st, r)
+		if rounds := lane.Validation; len(rounds) > 0 {
+			held := slices.DeleteFunc(slices.Clone(rounds[len(rounds)-1].Validators),
+				func(v ValidatorRun) bool { return v.Role != r })
+			if len(held) > 0 {
+				vs = held
+			}
+		}
+		// A place is taken once as it falls due, so only one not yet handed out
+		// can still be, and only where none of the role's was taken before.
+		free := 0
+		modelHad, codexHad := false, false
+		for _, v := range vs {
+			switch {
+			case v.Connected == nil:
+				if v.Verdict == "" && !lane.awaited(v.Return) {
+					free++
+				}
+			case v.Connected.Codex:
+				codexHad = true
+				codex = codex || v.Connected.Status != ConnectedHost
+			default:
+				modelHad = true
+			}
+			if v.Connected == nil || v.Connected.Status == ConnectedHost {
+				n++
+			}
+		}
+		if r == role && !modelHad && free > 0 {
+			n, free = n-1, free-1
+		}
+		if codexToo && !codexHad && free > 0 && codexAsks(r) {
+			n, codex = n-1, true
+		}
+		return n, codex
+	}
+	var codexRoles []string
+	for _, r := range reviewRoles {
+		n, codex := left(r, true)
+		if n > 0 && (!leftToHost(routeOf(r)) || !text) {
 			return nil
 		}
+		if codex {
+			codexRoles = append(codexRoles, r)
+		}
 	}
-	return &setupFault{fmt.Sprintf("neither review role would be left a reviewer that can open files: the connected model takes a place of the %s, "+
-		"and %s sends every review the host would run to RepoPrompt as text", role, oracle.ReviewKey),
-		"take " + oracle.ReviewKey + " rp out of your settings, or give a review role to the claude or opencode runner (roles.<role>.runner), in " +
-			layered.Config.MachineOrigin()}
+	why := "neither review role would be left a reviewer that can open files: the connected model takes a place of the " + role
+	if len(codexRoles) > 0 {
+		why += ", codex, which is given no files, takes a place of the " + strings.Join(codexRoles, " and of the ")
+	}
+	if text {
+		why += ", and " + oracle.ReviewKey + " sends every review the host would run to RepoPrompt as text"
+	}
+
+	// Only a change that removes the cause by itself is offered, so none leads
+	// to another set-up refused here.
+	var changes []string
+	if text && slices.ContainsFunc(reviewRoles, func(r string) bool { n, _ := left(r, true); return n > 0 }) {
+		changes = append(changes, "take "+oracle.ReviewKey+" rp out of your settings")
+	}
+	for _, r := range reviewRoles {
+		if n, _ := left(r, false); n > 0 && !keptHome(r) {
+			changes = append(changes, "give the "+r+" to the claude or opencode runner (roles."+r+".runner, with that runner enabled)")
+		}
+	}
+	changes = append(changes, "take "+oracle.ConnectedKey+" out")
+	return &setupFault{why, strings.Join(changes, ", or ") + ", in " + layered.Config.MachineOrigin()}
 }
 
 // providerFault is what stands against the block itself: a Vertex block with no

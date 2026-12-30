@@ -1096,7 +1096,8 @@ once in each account that is to use them.
    ```
 
    Listing the provider is what lets a change's files leave this computer; the
-   list is a list, never a bare string. `role` is `code` or `security`, the
+   list is a list, never a bare string, and a person who also routes a review to
+   Codex (below) names both in it: `["work-gemini", "codex"]`. `role` is `code` or `security`, the
    reviewer whose place the model takes. Where a role runs two reviewers, add
    `"place": "first"` or `"place": "second"`; where it runs one, leave it out.
 3. Optionally, narrow what goes and what it costs: `oracle.bundles` sets a size
@@ -1142,6 +1143,15 @@ type none of it and sign in to nothing. In `~/.abcd.noindex/config.json`:
   `codex`, and `runner.codex.repositories` every address git would fetch from or
   push to in this repository. A start that routes a review to Codex with either
   missing is refused before anything is written, naming the key and what to add.
+  A person who also has a connected review names both in the one list,
+  `["work-gemini", "codex"]`.
+- **No provider block may be named `codex`,** since the list could not tell it
+  from the Codex reviewer: such a start is refused, naming the block to rename.
+- **One reviewer has to be able to open files** where a connected review is in
+  use too. Codex and the connected model are each sent the change and no
+  repository, so with one reviewer a role the model on one role and Codex on the
+  other is refused at the start; give one of them the `claude` or `opencode`
+  runner, or take the connected review out.
 - **Make the profile and sign it in,** in this order, each by the person in
   their own terminal. It needs a source checkout of abcd: nothing in an
   installed abcd makes the profile.
@@ -1209,7 +1219,9 @@ Every other refusal or failure, a declined review and an answer that is no revie
 among them, gives the place to the host's reviewer with a `fallback`, and the next
 step hands it to you. Where no code or security reviewer of a run opens the
 repository's files, because each is sent the change, the start says so; tell the
-user.
+user. With a connected review in use such a start is refused instead, and a
+setting changed mid-run that would leave it so starts no Codex review: the place
+goes to the host's reviewer with a `fallback`.
 
 A runner that answers with a rate-limit response is the one failure not handed
 to you: every lane spends the same budget, so the run's window ends early. The

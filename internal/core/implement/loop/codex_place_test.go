@@ -40,6 +40,11 @@ type codexRun struct {
 	// the claude runner too, which a drive's configuration walls every role to.
 	profile string
 	claude  bool
+	// pair runs the package's two reviewers a role, onClaude are the roles the
+	// claude runner takes, and top further members of the person's file.
+	pair     bool
+	onClaude []string
+	top      map[string]any
 }
 
 // configure writes the person's file.
@@ -66,12 +71,18 @@ func (c *codexRun) configure() {
 	if c.claude {
 		runners["claude"] = map[string]any{}
 	}
-	cfg, err := json.Marshal(map[string]any{
-		"review": map[string]any{"reviewers": []string{"top"}},
-		"runner": runners,
-		"roles":  roles,
-		"oracle": orc,
-	})
+	for _, r := range c.onClaude {
+		roles[r] = map[string]any{"runner": "claude"}
+		runners["claude"] = map[string]any{}
+	}
+	file := map[string]any{"runner": runners, "roles": roles, "oracle": orc}
+	if !c.pair {
+		file["review"] = map[string]any{"reviewers": []string{"top"}}
+	}
+	for k, v := range c.top {
+		file[k] = v
+	}
+	cfg, err := json.Marshal(file)
 	if err != nil {
 		c.t.Fatal(err)
 	}
