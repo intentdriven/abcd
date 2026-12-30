@@ -153,7 +153,7 @@ queue the step. With the mode not on auto, you
 push and open, and the person arms it.
 
 Auto does not grant a release. The sign-off on a cut stays the person's, unless
-they gave that repository a standing permission to release while the technical
+they gave the repository a standing permission to release while the technical
 facilitator is on auto. Step 2a of the release day
 ([`/abcd:launch`](launch.md)) says where the permission is recorded, how it is
 read and what the agent then tells you. abcd writes none and reads none, and
