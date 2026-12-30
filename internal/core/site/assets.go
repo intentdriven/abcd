@@ -820,7 +820,21 @@ func (a *assetPipe) render(pageDir, src, alt string, at Source) (string, error) 
 		return `<span class="svgasset svgasset-` + escapeAttr(stem) + `" data-asset="` + escapeAttr(rel) + `"` + a11y + `>` + svg + `</span>`, nil
 	}
 
-	dst := assetOutDir + "/" + name
+	href, err := a.publish(rel, at)
+	if err != nil {
+		return "", err
+	}
+	size := ""
+	if w, h, ok := pngSize(data); ok {
+		size = fmt.Sprintf(` width="%d" height="%d"`, w, h)
+	}
+	return `<img src="` + escapeAttr(href) + `" alt="` + escapeAttr(alt) + `"` + size + ` loading="lazy">`, nil
+}
+
+// publish registers one raster, already read through the guard, to be copied
+// into the output tree, and returns the URL a page references it by.
+func (a *assetPipe) publish(rel string, at Source) (string, error) {
+	dst := assetOutDir + "/" + path.Base(rel)
 	if prev, ok := a.copies[rel]; ok {
 		dst = prev
 	} else {
@@ -839,16 +853,31 @@ func (a *assetPipe) render(pageDir, src, alt string, at Source) (string, error) 
 		}
 		a.copies[rel] = dst
 	}
-	size := ""
-	if w, h, ok := pngSize(data); ok {
-		size = fmt.Sprintf(` width="%d" height="%d"`, w, h)
-	}
 	// The href is root-absolute, because the same asset is referenced from every
 	// depth the site serves: the landing page at `/`, and a record's page at
 	// `/record/adr/adr-1/`. An output-relative src resolves only at the root and
 	// 404s everywhere else — a picture missing on hundreds of pages and present
 	// on the one page anybody previews.
-	return `<img src="` + escapeAttr(sitePath(a.base, "/"+dst)) + `" alt="` + escapeAttr(alt) + `"` + size + ` loading="lazy">`, nil
+	return sitePath(a.base, "/"+dst), nil
+}
+
+// onDark offers the raster at rel in place of mark, the <img> render returned,
+// to a reader whose system asks for a dark page: the signal the stylesheet's
+// dark tokens follow. A <picture> needs no rule from the stylesheet, so a
+// repository that keeps an older one still shows one picture. Where there is no
+// mark, or rel cannot be read, mark is returned as it is.
+func (a *assetPipe) onDark(mark, rel string, at Source) string {
+	if mark == "" {
+		return ""
+	}
+	if _, err := fsutil.ReadGuardedInRoot(a.root, rel, maxAssetBytes); err != nil {
+		return mark
+	}
+	href, err := a.publish(rel, at)
+	if err != nil {
+		return mark
+	}
+	return `<picture><source srcset="` + escapeAttr(href) + `" media="(prefers-color-scheme: dark)">` + mark + `</picture>`
 }
 
 // pngSize reads a PNG's pixel dimensions out of its IHDR chunk, so the page can
