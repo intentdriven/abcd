@@ -510,9 +510,21 @@ one: a profile holds the person's sign-in and the settings abcd starts Codex
 with ([`02-adapters.md`](../05-internals/02-adapters.md#reviewer-routes--the-command-line-runner-and-repoprompt-over-mcp)).
 Each word is read cleaned, a relative one also from each folder the line may
 stand in, and a glob that can spell a profile's folder counts. Those folders are
-the one the line starts in and each one a `cd` may lead to: a later change drops
-none of them, since a change can fail, stand in a shell or an arm of its own, or
-be undone.
+the one the line starts in and each one a `cd`, a `pushd` or zsh's `chdir` may
+lead to: a later change drops none of them, since a change can fail, stand in a
+shell or an arm of its own, or be undone. A path that opens with `~-`, `~+` or
+`~1` is read from them. An operand that opens with a wholly unknown word is read
+from a folder that already holds an unknown part only where that folder spells
+abcd's home folder or is wholly unknown itself, so two such changes in a row are
+followed. A line with a loop, a function or a trap is read again until no folder
+is added, since a command of it may run after one written below. Where the
+session stands under abcd's home folder, relative paths are also read from the
+session's directory and from each folder the line may lead to from there; that
+reading follows folders within the same limits and refuses a line only for a
+profile it reaches. From a folder the line reaches only by climbing out of the
+session's directory, or of the folder its first change of directory names, a word
+counts only where it spells `codex/profiles`, or `profiles` and what is below
+it.
 Where the line does not fix part of a path, it counts only where the line spells
 enough of the rest to point at a profile. A
 line that only mentions the path runs: a commit message, a search's pattern, a
@@ -522,9 +534,13 @@ the option takes a value. An option that names the pattern or a file of
 patterns, or that lists files or file types, leaves no other word a pattern, and
 the file of patterns is judged as opened. With an option that is not on the
 list, every word of the search is judged. The rule catches a mistake and is no
-full barrier. A line that may run its commands in more folders than the guard
-follows, or in deeper ones, is refused, whether by the changes of directory it spells or by commands
-whose program it does not name.
+full barrier. A line may run its commands in more folders than the guard
+follows, or in deeper ones, by the changes of directory it spells or by commands
+whose program it does not name. Their number alone refuses nothing: the line is
+judged from the folders followed, and is refused too where a word of it could
+name a profile from one left out, which is a path to `codex/profiles` or to
+`profiles` and what is below it, with a glob or an unknown word counted in one of
+those two places.
 Starting a model comparison is refused through the binary as
 `abcd-experiment-start`, whatever follows the verb but its report
 ([`45-experiment.md`](45-experiment.md)). A help flag is refused with it, since a
