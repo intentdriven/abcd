@@ -572,6 +572,8 @@ Where the setting is in use, a run's start (`/abcd:build`, or a drain opening a
 lane) is refused before anything of the run is written, saying why and what to
 change, where any of these holds:
 
+- the setting is there and cannot be read, as with a `role` that is neither
+  `code` nor `security`;
 - the setting names no one place the role runs: a second of one, or none of two;
 - the model's name cannot be compared with a writer's, or matches the model the
   implementer's runner is set to;
@@ -581,12 +583,19 @@ change, where any of these holds:
   whose key is not held, or one that `oracle.bundled_context_providers` does not
   list (a `vertex` block counts as elsewhere wherever it points);
 - the model is not on the block's `models` list, matches `oracle.denylist` or has
-  no current price in abcd's rate table;
-- the block has no weekly spending figure, or a figure below what the request's
-  output limit alone would cost.
+  no current price in abcd's rate table, or a newer table has priced on this
+  computer;
+- for a provider elsewhere, `oracle.bundles` cannot be read, or its `projects`
+  names another first commit of this history and not this project's own;
+- the block has no weekly spending figure, a figure below what the request's
+  output limit alone would cost, or a spending ledger that cannot be judged by.
 
-A weekly figure, or a day's or month's, already used up refuses nothing: the run
-starts, saying on stderr that each review waits and from when there is room.
+A weekly figure, or a day's or month's, with less left than one request costs
+refuses nothing: the run starts, saying on stderr that each review waits and from
+when there is room, and a drain's lane says the same, its `--json` under
+`start.connected_warnings`. The check asks whether the key is held, not whether
+it can be used: a stored key can still ask for access the first time, and the
+review waits until it is granted.
 
 A provider elsewhere (a `vertex` block wherever it points) takes only what your
 own `oracle.bundles` allows: a `cap_bytes` for every project, and under

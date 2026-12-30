@@ -1052,10 +1052,19 @@ limit for, or is elsewhere and not listed in
 the block has no weekly figure, or a figure below what the request's output
 limit alone would cost. A start refuses as well every other cause that would keep
 each review waiting for a person and can be known without calling the provider: a
-block that is not configured, a model with no current price, not on the block's
-list or on the denylist, and a key that is not held, asked for without its value.
-A figure already used up refuses nothing, since its period's turn clears it: the
-start warns with that day. A writer not yet known stops nothing. The unattended drive, a planning run and a repository whose
+setting of the person's that is there and cannot be read; a block that is not
+configured; a model with no current price, not on the block's list or on the
+denylist; a newer price table that has priced on this computer; a key that is
+not held, or cannot be asked for; a spending ledger that cannot be judged by;
+and, for a provider elsewhere, a list of parts that cannot be read, or that names
+another first commit of this history and not this project's own. The start asks
+whether the key is held and keeps no value: the keychain is asked for the item
+without its secret, and a key in the owner-only file or behind a pointer is read
+and dropped at once. What only the key's value or the change itself would show is
+left to the step. A figure with less left than one request costs refuses nothing,
+since the turn of its period or the end of the calls still open clears it: the
+start warns with when there is room, and a drain's move that opens the lane says
+the same. A writer not yet known stops nothing. The unattended drive, a planning run and a repository whose
 own file keeps the role's review with the host start as they do with no setting.
 A drain's move asks these before it reserves anything or asks a judgement, once
 a move, and stops there; the start asks them again.

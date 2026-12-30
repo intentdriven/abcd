@@ -821,7 +821,9 @@ rather than skipped:
   refused, as a repository's provider block is; a name this machine has not
   configured is a diagnostic that admits nothing. A named provider takes a
   file-reading agent only once abcd builds that agent's bundle, and none is
-  built, so every file-reading agent stays refused with a reason saying so.
+  built, so every file-reading agent is refused with a reason saying so; a
+  build's connected review, below, is the one request with a change's files that
+  the list admits.
   Like every machine-layer key, the list is read only from a home outside
   every git working tree but the account's own (`layered.MachineRoots`,
   iss-2609300012273350); under any other the machine layer reads as absent
