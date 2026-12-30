@@ -994,13 +994,18 @@ func loadGuardRegistry(w io.Writer) (guard.Loaded, error) {
 // read, origin unreachable included, counts as human, and the refusal says
 // why, its text masked as every other facilitator.mode refusal is.
 func loadRepoGuard(root string) guard.Loaded {
+	return loadRepoGuardAs(root, guardMergeMode(root))
+}
+
+// loadRepoGuardAs is loadRepoGuard with the merge commands judged by mode.
+func loadRepoGuardAs(root string, mode guard.MergeMode) guard.Loaded {
 	var ld guard.Loaded
 	if base := os.Getenv(runner.StageBaseEnv); base != "" {
 		ld = guard.LoadRepoAt(root, base)
 	} else {
 		ld = guard.LoadRepo(root)
 	}
-	ld.Registry = ld.Registry.WithMergeMode(guardMergeMode(root))
+	ld.Registry = ld.Registry.WithMergeMode(mode)
 	return ld
 }
 

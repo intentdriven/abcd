@@ -3499,24 +3499,35 @@ when the argument is -, one command to a line; blank lines and comment lines
 are passed over. Every line is judged before any starts. A line that holds a
 delete's name anywhere, quoted or echoed, or that the shell guard blocks or
 cannot read, refuses the whole run, and nothing runs. The repository's guard
-file can add a refusal here and take none away.
+file can add a refusal here and take none away, and a merge command is judged
+as the person's to approve, so judging reads no remote.
 
 Each line runs in its own shell, in the work folder of one new folder, under
-rules macOS holds: the system's own programs and that folder are read, that
-folder and the null device are written, and nothing else is. No home folder
-is read or written, the network is closed, and no tool a person installed
-and no developer tool is there. The environment holds HOME, TMPDIR and
-TMPPREFIX inside the folder, PATH with the system's own folders, LC_ALL=C
-and SHELL, and nothing inherited. A line has 10 seconds and a run 60; an
-input holds at most 64 lines of 4 KiB, and 32 KiB of each output is kept.
-The folder stays after the run.
+rules macOS holds. Read are the system's own programs, libraries and settings,
+that folder, the null, zero and random devices and the line's own open files;
+whether another file exists, its name and its size can be looked up, its
+contents not. Written are that folder and the null device. No terminal is
+opened, the network is closed, and only the system's shells and its named
+tools for files and text start: no interpreter such as perl or ruby, no
+process list, nothing a person installed, no developer tool and no program a
+line made or copied (run a script with sh). The environment holds HOME, TMPDIR
+and TMPPREFIX inside the folder, PATH with the system's own folders, LC_ALL=C,
+SHELL and what the shell sets itself, and nothing inherited.
+
+A line has 10 seconds and a run 60; an input holds at most 64 lines of 4 KiB,
+and 32 KiB of each output is kept. No file a line writes grows past 64 MiB;
+the number of files and of processes is not limited. What stays in a line's
+process group ends with the line, and with abcd where abcd is stopped or
+killed. A process a line moves to a group of its own, with the shell's job
+control, is not reached: it stays confined and runs on. The folder stays after
+the run.
 
 The rules are tried first: where they cannot be proven to hold, as on Linux
 or inside another sandbox, nothing runs. It stops mistakes and is no
 boundary against someone writing lines to get past it.
 
 Exit status: 0 when the lines ran, whatever each exited with; 1 when a line
-was refused; 2 when they could not be run.
+was refused or the run was stopped; 2 when they could not be run.
 
 **Flags:**
 

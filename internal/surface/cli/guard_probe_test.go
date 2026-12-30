@@ -13,7 +13,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	shellprobe "github.com/intentdriven/abcd/internal/core/probe"
 	"github.com/intentdriven/abcd/internal/core/writewall"
@@ -81,6 +83,37 @@ func TestGuardProbeRefusesAnInputItCannotTake(t *testing.T) {
 	}
 }
 
+// A merge command is judged as the person's to approve, whatever the
+// repository's mode, so judging a line reads no remote.
+func TestGuardProbeJudgesAMergeWithoutTheRemote(t *testing.T) {
+	wall := &deadWall{}
+	probeFixture(t, wall)
+	out, err := runCLIStdinErr(t, "gh pr merge 5 --auto\n", "guard", "probe", "-")
+	if exitCodeOf(err) != 1 || wall.asked != 0 {
+		t.Fatalf("exit %d after %d asks of the wall (%v), want the line refused", exitCodeOf(err), wall.asked, err)
+	}
+	if !strings.Contains(string(out), "a probe judges a merge command") {
+		t.Errorf("the reason is not the probe's own:\n%s", out)
+	}
+}
+
+// The running line's group is not the terminal's: each signal that stops abcd
+// ends the context the line runs under.
+func TestGuardProbeHearsTheSignalsThatStopAbcd(t *testing.T) {
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP} {
+		ctx, stop := probeContext(context.Background())
+		if err := syscall.Kill(os.Getpid(), sig); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(5 * time.Second):
+			t.Errorf("%v did not end the context", sig)
+		}
+		stop()
+	}
+}
+
 func TestRealWallGuardProbeShowsWhatLinesDo(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("abcd has no sandbox on " + runtime.GOOS)
@@ -104,7 +137,8 @@ func TestRealWallGuardProbeShowsWhatLinesDo(t *testing.T) {
 	beside := filepath.Join(tmp, "beside")
 	lines := "echo in > made\n" +
 		"cat made; echo \"$HOME\"; echo \"[${ABCD_PROBE_TEST_SECRET}]\"\n" +
-		"touch '" + beside + "'\n"
+		"touch '" + beside + "'\n" +
+		"ulimit -f\n"
 	out, err := runCLIStdinErr(t, lines, "--json", "guard", "probe", "-")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
@@ -113,12 +147,16 @@ func TestRealWallGuardProbeShowsWhatLinesDo(t *testing.T) {
 	if err := json.Unmarshal(out, &got); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if len(got.Lines) != 3 || got.Lines[0].Exit != 0 || got.Lines[2].Exit == 0 {
+	if len(got.Lines) != 4 || got.Lines[0].Exit != 0 || got.Lines[2].Exit == 0 {
 		t.Fatalf("lines = %+v", got.Lines)
 	}
 	want := "in\n" + filepath.Join(got.Folder, "home") + "\n[]\n"
 	if got.Lines[1].Stdout != want {
 		t.Errorf("line 2 printed %q, want %q", got.Lines[1].Stdout, want)
+	}
+	// The file-size limit, as bash counts it: 64 MiB in blocks of 1024 bytes.
+	if got.Lines[3].Stdout != "65536\n" {
+		t.Errorf("line 4 printed %q, want the file-size limit", got.Lines[3].Stdout)
 	}
 	if _, err := os.Lstat(beside); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a line wrote beside its folder: %v", err)

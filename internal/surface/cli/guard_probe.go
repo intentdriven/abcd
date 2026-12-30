@@ -9,8 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -39,21 +42,35 @@ func newGuardProbeCommand(asJSON *bool) *cobra.Command {
 			"are passed over. Every line is judged before any starts. A line that holds a\n" +
 			"delete's name anywhere, quoted or echoed, or that the shell guard blocks or\n" +
 			"cannot read, refuses the whole run, and nothing runs. The repository's guard\n" +
-			"file can add a refusal here and take none away.\n\n" +
+			"file can add a refusal here and take none away, and a merge command is judged\n" +
+			"as the person's to approve, so judging reads no remote.\n" +
+			"\n" +
 			"Each line runs in its own shell, in the work folder of one new folder, under\n" +
-			"rules macOS holds: the system's own programs and that folder are read, that\n" +
-			"folder and the null device are written, and nothing else is. No home folder\n" +
-			"is read or written, the network is closed, and no tool a person installed\n" +
-			"and no developer tool is there. The environment holds HOME, TMPDIR and\n" +
-			"TMPPREFIX inside the folder, PATH with the system's own folders, LC_ALL=C\n" +
-			"and SHELL, and nothing inherited. A line has 10 seconds and a run 60; an\n" +
-			"input holds at most 64 lines of 4 KiB, and 32 KiB of each output is kept.\n" +
-			"The folder stays after the run.\n\n" +
+			"rules macOS holds. Read are the system's own programs, libraries and settings,\n" +
+			"that folder, the null, zero and random devices and the line's own open files;\n" +
+			"whether another file exists, its name and its size can be looked up, its\n" +
+			"contents not. Written are that folder and the null device. No terminal is\n" +
+			"opened, the network is closed, and only the system's shells and its named\n" +
+			"tools for files and text start: no interpreter such as perl or ruby, no\n" +
+			"process list, nothing a person installed, no developer tool and no program a\n" +
+			"line made or copied (run a script with sh). The environment holds HOME, TMPDIR\n" +
+			"and TMPPREFIX inside the folder, PATH with the system's own folders, LC_ALL=C,\n" +
+			"SHELL and what the shell sets itself, and nothing inherited.\n" +
+			"\n" +
+			"A line has 10 seconds and a run 60; an input holds at most 64 lines of 4 KiB,\n" +
+			"and 32 KiB of each output is kept. No file a line writes grows past 64 MiB;\n" +
+			"the number of files and of processes is not limited. What stays in a line's\n" +
+			"process group ends with the line, and with abcd where abcd is stopped or\n" +
+			"killed. A process a line moves to a group of its own, with the shell's job\n" +
+			"control, is not reached: it stays confined and runs on. The folder stays after\n" +
+			"the run.\n" +
+			"\n" +
 			"The rules are tried first: where they cannot be proven to hold, as on Linux\n" +
 			"or inside another sandbox, nothing runs. It stops mistakes and is no\n" +
-			"boundary against someone writing lines to get past it.\n\n" +
+			"boundary against someone writing lines to get past it.\n" +
+			"\n" +
 			"Exit status: 0 when the lines ran, whatever each exited with; 1 when a line\n" +
-			"was refused; 2 when they could not be run.",
+			"was refused or the run was stopped; 2 when they could not be run.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "guard probe"
@@ -77,10 +94,8 @@ func newGuardProbeCommand(asJSON *bool) *cobra.Command {
 				return refused(2, refusal.GuardProbeUnproven, verb+": the account's home folder could not be read ("+
 					termsafe.Sanitize(scrubPaths(err))+"), so nothing was run")
 			}
-			ctx := cmd.Context()
-			if ctx == nil {
-				ctx = context.Background()
-			}
+			ctx, stop := probeContext(cmd.Context())
+			defer stop()
 			res, err := shellprobe.Run(ctx, shellprobe.Options{Shell: shell, Check: check, Wall: probeWall(), Homes: homes}, lines)
 			switch {
 			case errors.Is(err, shellprobe.ErrUnproven):
@@ -91,14 +106,23 @@ func newGuardProbeCommand(asJSON *bool) *cobra.Command {
 			if err := render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { writeProbeResult(w, res, len(lines)) }); err != nil {
 				return err
 			}
-			if len(res.Refused) > 0 {
-				return &exitError{Code: 1}
+			if len(res.Refused) > 0 || ctx.Err() != nil {
+				return exitWith(1, refusal.None, "")
 			}
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&shell, "shell", shellprobe.DefaultShell, "the shell each line is handed to: bash | sh | zsh")
 	return cmd
+}
+
+// probeContext ends on a signal that stops abcd, so the running line's group
+// ends with it: that group is not the terminal's, and hears none of them.
+func probeContext(parent context.Context) (context.Context, context.CancelFunc) {
+	if parent == nil {
+		parent = context.Background()
+	}
+	return signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 }
 
 // readProbeInput reads the named file, or stdin for -, one byte past the limit
@@ -112,12 +136,16 @@ func readProbeInput(cmd *cobra.Command, src string) ([]byte, error) {
 
 // probeCheck is the verdict a probe asks of each line: the stricter of the
 // bundled entries' and the repository's, so a repository's guard file, its off
-// switch included, adds refusals and takes none away.
+// switch included, adds refusals and takes none away. A merge command is judged
+// as one the person's answer is needed for, so judging asks no remote.
 func probeCheck(warnings io.Writer) (func(string) (guard.Decision, error), error) {
-	ld, err := loadGuardRegistry(warnings)
+	cwd, err := os.Getwd()
 	if err != nil {
 		return nil, err
 	}
+	ld := loadRepoGuardAs(rulesRoot(cwd, warnings), func() (bool, string) {
+		return true, "a probe judges a merge command as the person's to approve"
+	})
 	switch ld.Posture {
 	case guard.LoadUnavailable:
 		return nil, errors.New("no hazard registry could be loaded")
@@ -156,8 +184,10 @@ func writeProbeResult(w io.Writer, res shellprobe.Result, asked int) {
 		fmt.Fprintf(w, "line %d: %s\n", l.Line, strconv.Quote(l.Command))
 		switch {
 		case l.NotRun:
-			fmt.Fprintln(w, "  not run: the run's time limit was spent")
+			fmt.Fprintln(w, "  not run: the run was stopped, or its time was spent")
 			continue
+		case l.Stopped:
+			fmt.Fprintln(w, "  stopped with the run")
 		case l.TimedOut:
 			fmt.Fprintln(w, "  stopped at its time limit")
 		default:

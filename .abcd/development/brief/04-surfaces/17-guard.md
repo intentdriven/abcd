@@ -166,40 +166,58 @@ line is refused when it holds a delete, read far more strictly than the registry
 reads a command: a delete's name anywhere in it, quoted or echoed, is enough.
 It is also refused when the bundled entries or the repository's block it, or
 when the guard cannot read it. A repository's guard file can add a refusal here
-and take none away, its off switch included. So the probe starts no line the
-registry blocks, whatever the guard's hook made of the probe's own command
-line.
+and take none away, its off switch included. A merge command is judged as the
+person's to approve, whatever the repository's mode, so judging a line asks no
+remote. So the probe starts no line the registry blocks, whatever the guard's
+hook made of the probe's own command line.
 
 Each line then runs in its own fresh shell, `bash` unless `zsh` or `sh` is
 named, under rules the operating system holds that refuse everything but:
 
-- reading the system's own programs, libraries and settings, and one new folder
-  made for the run;
+- reading the system's own programs, libraries and settings, one new folder made
+  for the run, the null, zero and random devices and the line's own open files;
 - writing that folder, and the null device;
-- starting and signalling processes that stay under the same rules.
+- starting the system's shells and its tools for files and text, each named in
+  the rules, and signalling processes that stay under the same rules;
+- reading the few values about the machine that a shell and those tools ask for.
 
 So no home folder is read or listed, none is written, no other temporary folder
-or mounted disk is reached, and the network is closed. The names and sizes of
-files elsewhere can still be looked up, which running a program needs. No tool a
-person installed is there, and no developer tool. The environment is the run's
-own: a home and a temporary folder inside the new folder, the system's own
-program folders as the search path, the plain locale and the shell's name, with
-nothing inherited. A line has ten seconds and a run sixty; an input holds at
-most 64 lines of 4 KiB, and 32 KiB of each output of a line is kept. The folder
-stays after the run, so what a line made can be read.
+or mounted disk is reached, no terminal is opened, and the network is closed.
+The names and sizes of files elsewhere can still be looked up, which running a
+program needs. Programs are named one by one because what a program may ask the
+system is not all the rules' to refuse: none that runs a language of its own or
+lists processes is named, nothing a person installed or a developer uses, and
+nothing a line made or copied into the folder, so a script is run by naming the
+shell that reads it.
+
+The environment is the run's own: a home and a temporary folder inside the new
+folder, the system's own program folders as the search path, the plain locale
+and the shell's name, with nothing inherited. A line has ten seconds and a run
+sixty; an input holds at most 64 lines of 4 KiB, 32 KiB of each output of a
+line is kept, and no file a line writes grows past 64 MiB. The number of files
+and of processes is not limited. The folder stays after the run, so what a line
+made can be read.
+
+A line's processes run in a group that abcd's supervisor leads. What stays in it
+ends with the line, and with abcd: a signal that stops abcd ends the group, and
+the supervisor ends it where abcd is killed. A process a line moves to a group
+of its own, with a shell's job control, is beyond that. The rules offer no way
+to forbid the move, so such a process runs on, confined as it was.
 
 The rules are the wall's (`core/writewall`), a second shape beside the one the
 load gate uses: that one refuses a fixed list and lets the rest through, which
 is right for a test run and not for a line nobody has read a shell run. They are
-tried before anything else is: a write inside the folder must land and be read
-back, and a write, a read, a listing of each home and a connection outside it
-must each be refused. Where that cannot be shown nothing runs. That is every run on Linux, where abcd
-has no sandbox, and every run started inside a sandbox, since macOS starts none
-within another and what the outer one refuses is not known.
+tried before anything else is, each act in two forms. A write inside the folder,
+a read of it, its listing and a connection the trial lets through must succeed.
+A write, a read, a listing of each home and a connection outside must each be
+refused by the system as not permitted, since a tool that only fails shows
+nothing. Where that cannot be shown nothing runs. That is every run on Linux,
+where abcd has no sandbox, and every run started inside a sandbox, since macOS
+starts none within another and what the outer one refuses is not known.
 
 The probe exits 0 when the lines ran, whatever each of them exited with, 1 when
-a line was refused, and 2 when it could not run them. It stops mistakes and is
-no boundary against someone writing lines to get past it.
+a line was refused or the run was stopped, and 2 when it could not run them. It
+stops mistakes and is no boundary against someone writing lines to get past it.
 
 ## Steered first, corrected at the command
 

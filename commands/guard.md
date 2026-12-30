@@ -127,35 +127,52 @@ quoted-delimiter heredoc:
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" guard probe --json - <<'ABCD_PROBE_EOF'
 echo {a,b}
-x="p q"; touch $x; ls
+x="p q"; set -- $x; echo $#
 ABCD_PROBE_EOF
 ```
 
 Every line is judged before any starts. A line that holds a delete's name
 anywhere, quoted or echoed, or that the guard blocks or cannot read, refuses the
-whole run: nothing runs, and each refused line is named with its reason. Do not
+whole run: nothing runs, and each refused line is named with its reason. A merge
+command is judged as the person's to approve, so judging reads no remote. Do not
 reword a line to get a delete past this; report the question as unconfirmed.
 
 Each line runs in its own `bash`, or `zsh` or `sh` with `--shell`, in one new
 folder's `work` directory, so a file one line makes is there for the next. The
-operating system refuses everything but reading the system's own programs and
-that folder, and writing that folder and the null device. The network is closed.
-No tool you installed is there, and no developer tool. The environment holds
-only `HOME`, `TMPDIR` and `TMPPREFIX` inside the folder, `PATH` with the
-system's own folders, `LC_ALL=C` and `SHELL`. A line has ten seconds, one that leaves a
-process behind included, and a run sixty. An input holds at most 64 lines of
-4 KiB, and 32 KiB of each output is kept. The folder stays, so what a line made
-can be read.
+operating system holds these rules:
+
+- **Read:** the system's own programs, libraries and settings, that folder, the
+  null, zero and random devices and the line's own open files. Whether any other
+  file exists, its name and its size can be looked up; its contents cannot.
+- **Written:** that folder and the null device.
+- **Started:** the system's shells and its named tools for files and text, such
+  as `cat`, `ls`, `echo`, `touch`, `sed`, `awk`, `grep` and `find`. No
+  interpreter such as `perl` or `ruby`, no process list, nothing you installed,
+  no developer tool, and no program a line made or copied: run a script with
+  `sh`.
+- **Closed:** the network and every terminal.
+
+The environment holds `HOME`, `TMPDIR` and `TMPPREFIX` inside the folder,
+`PATH` with the system's own folders, `LC_ALL=C`, `SHELL` and what the shell
+sets itself, and nothing inherited. A line has ten seconds and a run sixty. An
+input holds at most 64 lines of 4 KiB, and 32 KiB of each output is kept. No
+file a line writes grows past 64 MiB; the number of files and of processes is
+not limited.
+
+What stays in a line's process group ends with the line, and with abcd where
+abcd is stopped or killed. A process a line moves to a group of its own, with
+the shell's job control, is not reached: it stays confined and runs on. The
+folder stays, so what a line made can be read.
 
 Nothing runs where the sandbox cannot be proven first: on Linux, where abcd has
-none, from inside a sandbox, or where a trial write, read, listing or
-connection got through. A repository's `.abcd/guard.json` can make the probe
+none, from inside a sandbox, or where an act it must refuse got through or
+failed for another reason. A repository's `.abcd/guard.json` can make the probe
 refuse more lines and never fewer.
 
-Report each line's `exit`, `stdout`, `stderr`, `timed_out` and `not_run`, the
-`folder`, and `refused` when lines were refused. Exit codes: `0` when the lines
-ran, whatever each exited with, `1` when a line was refused, `2` when they could
-not be run.
+Report each line's `exit`, `stdout`, `stderr`, `timed_out`, `stopped` and
+`not_run`, the `folder`, and `refused` when lines were refused. Exit codes: `0`
+when the lines ran, whatever each exited with, `1` when a line was refused or
+the run was stopped, `2` when they could not be run.
 
 ## `question` — check a draft question before it is asked
 

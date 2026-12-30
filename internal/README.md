@@ -142,8 +142,8 @@ plugin surface, and a future MCP server share one engine.
   person's settings files and folders: the fixed list, the macOS Seatbelt
   adapter behind the `Wall` seam (none on Linux), and the proof the preflight
   runs from inside its stages (`cmd/write-proof`). Beside it, the confinement a
-  probe runs a line under, which refuses all but the system's own programs and
-  one folder, and its proof.
+  probe runs a line under, which refuses all but reading the system's own places,
+  starting named programs and writing one folder, and its proof.
 - **`core/probe/`** — the run of shell lines `abcd guard probe` makes: the
   input's limits, the judging of every line before any starts (the guard's
   verdict and its delete reading), and each line in its own shell under
