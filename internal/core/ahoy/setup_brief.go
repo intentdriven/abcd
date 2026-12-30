@@ -36,7 +36,7 @@ var briefValueAsks = map[string]string{
 // own, which says whose hooks a yes runs and names them.
 func BriefQuestion(q question.Question) question.Question {
 	b := q
-	if q.ID != PlanQuestionID && q.ID != HooksArmGapID {
+	if q.ID != PlanQuestionID && q.ID != HooksArmGapID && q.ID != IgnoreLineGapID {
 		b.Material = nil
 	}
 	b.Ask = briefAsk(q) + " " + ExplainHint

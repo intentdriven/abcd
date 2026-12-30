@@ -5153,12 +5153,8 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 					fmt.Fprintf(w, "\n  - %s\n    %s\n    %s\n", it.What, it.Why, it.Action)
 				}
 				fmt.Fprint(w, "\ndetail:\n")
-				for _, c := range res.Changes {
-					fmt.Fprintf(w, "  changed: %s\n", c)
-				}
-				for _, p := range res.Writes {
-					fmt.Fprintf(w, "  wrote: %s\n", p)
-				}
+				writeDetail(w, "changed", res.Changes)
+				writeDetail(w, "wrote", res.Writes)
 				// A refusal is louder than an unexplained missing write: it says
 				// what abcd did not do and why (a dangling PATH entry it declined
 				// to create, a directory it could not write).
@@ -5189,6 +5185,9 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 					}
 					if yes {
 						fmt.Fprint(w, "    run `abcd ahoy install` (no --yes) and answer y at each prompt — non-interactively, `yes | abcd ahoy install`\n")
+					}
+					if slices.Contains(res.OptionalSkipped, ahoy.IgnoreLineGapID) {
+						fmt.Fprint(w, "    replacing the line /.abcd/ is asked only of a person at a terminal: run `abcd ahoy install` there, without --yes, and answer it\n")
 					}
 					if slices.Contains(res.OptionalSkipped, ahoy.DrainRuleOfferGapID) {
 						fmt.Fprint(w, "    the drain rule is asked only of a person at a terminal: run `abcd ahoy install` there, without --yes, and answer it\n")
@@ -5240,7 +5239,7 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 	installCmd.Flags().BoolVar(&outbound, "outbound", false, "opt this repo into both outbound checks, which refuse a live agent-session URL or a tool attribution footer: the committed commit-msg hook over every commit message, and the shell guard's check of the title, body and body file a posting gh pr or gh issue command hands the forge, which also refuses a pull request body (gh pr create, new or edit) with no Assisted-by line in an accepted form, or one carrying a Co-authored-by line; it also sets this clone's git config --local abcd.binary to the abcd copy whose build provenance it verified and, where no core.hooksPath is set and no commit-msg hook is there, writes abcd's copy of that hook into the clone's git hooks directory, and says so when it cannot do either; the choice is recorded in .abcd/config.json as outbound.hook and outbound.forge, so a later install without the flag keeps both")
 	installCmd.Flags().BoolVar(&allowStale, "allow-stale-binary", false, "proceed even when the running binary is stale against its source tip or its vintage cannot be determined; the default is to refuse before any write and name the rebuild fix")
 	installCmd.Flags().StringVar(&binDir, "bin-dir", "", "directory for the PATH entry (default ~/.local/bin, or an existing abcd install adopted in place); fails when it is not writable — abcd never escalates privileges")
-	enumFlag(installCmd.Flags(), &visibility, "visibility", "", "repo visibility: ", ahoy.VisibilityChoices(), "")
+	enumFlag(installCmd.Flags(), &visibility, "visibility", "", "repo visibility: ", ahoy.VisibilityChoices(), "; the .gitignore line /.abcd/ is replaced only on a yes at a terminal")
 	enumFlag(installCmd.Flags(), &docsTarget, "docs-target", "", "whether AGENTS.md carries the managed block, which names abcd: ", ahoy.DocsTargetWritable(),
 		" (default skip); claude_md and both are refused, with the one setting to change")
 	enumFlag(installCmd.Flags(), &oracleBackend, "oracle-backend", "", "oracle backend: ", ahoy.OracleBackendChoices(), "")
@@ -5485,6 +5484,15 @@ func renderSetupReport(w io.Writer, rep ahoy.SetupReport) {
 	}
 	if rep.Next != "" {
 		fmt.Fprintf(w, "\nNext: %s\n", termsafe.Sanitize(rep.Next))
+	}
+}
+
+// writeDetail writes one line of the full record for each of lines, safe for
+// the terminal: a path or a name in them is the repository's own text.
+func writeDetail(w io.Writer, label string, lines []string) {
+	f := summaryFrame(w, false)
+	for _, l := range lines {
+		fmt.Fprintf(w, "  %s: %s\n", label, wholeField(f, l))
 	}
 }
 
@@ -5829,6 +5837,8 @@ func optionalSkipReason(id string) string {
 		return "whether the team edits its brief live, and where sessions may run, is the owner's choice, so abcd records nothing until --live-sessions or the question answers it"
 	case ahoy.HooksArmGapID:
 		return "core.hooksPath chooses every hook git runs in this clone, so it is only set against a prompt answered at a terminal; or run " + ahoy.ArmHooksCommand
+	case ahoy.IgnoreLineGapID:
+		return "replacing the line /.abcd/ lets git commit what it keeps out, so it is only done against a prompt answered at a terminal"
 	}
 	return ""
 }
@@ -6026,10 +6036,13 @@ func (p *stdinPrompter) Plan(plan ahoy.SetupPlan) (ahoy.PlanChoice, bool) {
 }
 
 // Confirm asks question on a line. It offers no ?, so what the drawn question
-// lists behind one, the commit-checks question's hooks, is written above it.
+// lists behind one, the commit-checks question's hooks or the files a yes to
+// the /.abcd/ line uncovers, is written above it. The question can carry the
+// repository's own names, so it is made safe for the terminal.
 func (p *stdinPrompter) Confirm(question string) bool {
-	writeInFull(p.w, hooksInFullHeading, ahoy.ArmHooksInFull(ahoy.SetupConfirmQuestion(0, question).ID, p.cwd))
-	line, _ := p.r.Ask(p.w, question+" [y/N] ")
+	heading, full := confirmInFull(ahoy.SetupConfirmQuestion(0, question).ID, p.cwd)
+	writeInFull(p.w, heading, full)
+	line, _ := p.r.Ask(p.w, wholeLines(summaryFrame(p.w, false), question)+" [y/N] ")
 	p.echo(strings.ToLower(line))
 	return ask.Yes(line)
 }
