@@ -1,8 +1,8 @@
 ---
 id: itd-2612090324132384
 slug: a-team-that-works-in-codex-can-have-abcd
-spec_id: null
-kind: null
+spec_id: spc-2612300146386688
+kind: standalone
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2609201916056194]
@@ -18,39 +18,39 @@ production_mode: hand-written
 
 ## Press Release
 
-> Someone who pays for ChatGPT can now have Codex review a change before it lands, on that subscription and with no API key. They sign Codex in once, into a profile abcd keeps for it, and name in their own settings the model and the repositories it may review. `abcd land review codex` sends Codex the change, meaning its commit messages, its diff and the files it touches, after the same checks a connected provider gets, and writes the verdict as a review return that counts as the code review, one of the two a landing needs; the security review stays with a Claude reviewer that can open the repository. A build can give its code review to Codex the same way. Codex is handed nothing else of the repository: it starts in an empty folder, inside its own sandbox, unable to write and with no network for its commands. The return says that abcd's guard did not watch what Codex ran, and what reached OpenAI. It works on the person's own Mac and on no server.
+> Someone who pays for ChatGPT can now have Codex review a change before it lands, on that subscription and with no API key. They sign Codex in once, into a profile abcd keeps for it, and name in their own settings the model and the repositories it may review. `abcd land review codex` sends Codex the change, meaning its commit messages, its diff and the files it touches, after the same checks a connected provider gets, and writes the verdict as a review return, which can stand as the code review or as the security review of a landing. A build can give either of those two reviews to Codex the same way. Where Codex declines to review, abcd says that it declined and counts nothing. Until Claude, Gemini and Codex have been run side by side on a few real changes, the two Claude reviews are the ones that count. Codex is handed nothing else of the repository: it starts in an empty folder, inside its own sandbox, unable to write and with no network for its commands. The return says that abcd's guard did not watch what Codex ran, and what reached OpenAI. It works on the person's own Mac and on no server.
 
 ## Why This Matters
 
 > A person who wants a second model family to review what Claude built, and who already pays for ChatGPT, has no way to use that subscription in abcd. Each review that moves off Claude also leaves more of the Claude allowance for building. The runners abcd ships are claude and opencode (`internal/core/runner/runner.go`), and admission asks for a provider block that lists a route's model, the one exception being the walled claude runner on its own vendor (`admitModelFor`, `internal/core/runner/config.go`). `abcd land review` sends a change to a connected provider and writes a return the landing gate reads (`internal/core/landreview`), but a ChatGPT sign-in is no provider block. So a person's Codex plan buys nothing inside abcd today.
 >
-> On 16 December the person set the direction (dcn-2612161407004227): a sign-in and not a key, and a read-only Codex reviewer held by Codex's own sandbox as the first usable step. The order in force is that of dcn-2612261027286072, which puts reviews first. On 26 December the product thinker let Codex review abcd's own repository (dcn-2612261148211457) and put the reviewer first and alone (dcn-2612261148215394). <!-- record-lint: forward-looking -->
+> On 16 December the person set the direction (dcn-2612161407004227): a sign-in and not a key, and a read-only Codex reviewer held by Codex's own sandbox as the first usable step. The order in force is that of dcn-2612261027286072, which puts reviews first. On 26 December the product thinker let Codex review abcd's own repository (dcn-2612261148211457) and put the reviewer first and alone (dcn-2612261148215394). On 29 December the product thinker ruled that Gemini, Codex and Claude can each be chosen for both reviews of a change, the code review and the security review, with the three compared side by side on a few real changes before any but Claude's two counts. <!-- record-lint: forward-looking -->
 
 ## Mechanism
 
-We expect a Codex review of the change alone to do as a landing's code review because `abcd land review` already records verdicts from models that see only what they are sent, and `codex exec` runs headless on the saved sign-in of the `CODEX_HOME` it is given, reads its prompt from standard input, writes its final message to a named file and reports token counts, as OpenAI documents and codex-rs at tag `rust-v0.180.0` shows. This would be shown wrong if a launch wrote anything, read a file its permission profile does not grant, the profile's sign-in file among them, contacted a host other than OpenAI's model and sign-in services or left the profile signed out; if more than one answer in five over the first twenty reviews could not be used as a return; or if most of its blocking findings proved to be about code it had not been sent.
+We expect a Codex review of the change alone to do as either of a landing's two reviews because `abcd land review` already records verdicts from models that see only what they are sent, and `codex exec` runs headless on the saved sign-in of the `CODEX_HOME` it is given, reads its prompt from standard input, writes its final message to a named file and reports token counts, as OpenAI documents and codex-rs at tag `rust-v0.180.0` shows. This would be shown wrong if a launch wrote anything, read a file its permission profile does not grant, the profile's sign-in file among them, contacted a host other than OpenAI's model and sign-in services or left the profile signed out; if more than one answer in five over the first twenty reviews could not be used as a return; or if most of its blocking findings proved to be about code it had not been sent. For the security review there is evidence against it already: in an experiment of 36 runs, Codex declined all 18 security reviews asked of it with instructions another vendor's model accepted. The security review may still be given to Codex, and a declined one counts for nothing.
 
 ## Scope Conditions
 
-- A Codex version with a committed passing probe log for that exact version, compiled into abcd; any other version is refused, naming the probe command (adr-2612081326465073 decision 3, by reference).
-- The person's own Mac, where Codex's sandbox is Seatbelt. Linux and every server or CI runner are outside this record (dcn-2612261148211457). abcd refuses another system and a marked CI run; that the Mac is no server is otherwise the person's to keep.
-- The sign-in route only: a ChatGPT sign-in the person made once into an abcd profile of kind codex, stored as a file inside it, one launch at a time; abcd never reads, copies or forwards it, and one person's sign-in serves only that person's own machine (dcn-2612161407221244, dcn-2612161407263728).
-- Repositories: a public one only where the person's own settings name it (dcn-2612261148221704), and a private one as dcn-2612241155236475 has it.
-- The code review only, outside the drive; a landing's security review is a Claude reviewer's (dcn-2612261207458144).
-- Codex is sent the change and is not given the repository (dcn-2612261148388740); a role that writes, or a reviewer that opens the repository, is itd-2612261148287517.
-- A change whose review material fits the limits `abcd land review` already holds, every touched file sendable as text.
-- A computer whose Codex settings an administrator manages, and a sign-in whose plan sends managed settings, are turned away (dcn-2612161513494061, dcn-2612261148233738).
-- adr-2612100728177286, adr-2612100728170293 and adr-2612081326465073 are accepted, and nothing here rests on a proposed ADR.
-- Proof runs against a fake codex that records its argv, environment and input, a rendered profile and a stream shaped on the documented events, except what only Codex itself shows: the items of Step 0, run by a committed probe script per version; `codex sandbox macos` needs no account for the sandbox probes, but the live `codex exec` run, on a profile rendered from the same baseline as a review's, is what admits a version.
+- A Codex version with a committed passing probe log for that exact version, compiled into abcd; any other version is refused, naming the probe command (adr-2612081326465073 decision 3, by reference). <!-- cond: cond-2612300146385282 -->
+- The person's own Mac, where Codex's sandbox is Seatbelt. Linux and every server or CI runner are outside this record (dcn-2612261148211457). abcd refuses another system and a marked CI run; that the Mac is no server is otherwise the person's to keep. <!-- cond: cond-2612300146384120 -->
+- The sign-in route only: a ChatGPT sign-in the person made once into an abcd profile of kind codex, stored as a file inside it, one launch at a time; abcd never reads, copies or forwards it, and one person's sign-in serves only that person's own machine (dcn-2612161407221244, dcn-2612161407263728). <!-- cond: cond-2612300146380392 -->
+- Repositories: a public one only where the person's own settings name it (dcn-2612261148221704), and a private one as dcn-2612241155236475 has it. <!-- cond: cond-2612300146385759 -->
+- The code review and the security review of a change, whichever the person or a lane gives Codex, outside the drive; no other role (dcn-2612261207458144, as corrected on 2026-12-30). <!-- cond: cond-2612300146385161 -->
+- Codex is sent the change and is not given the repository (dcn-2612261148388740); a role that writes, or a reviewer that opens the repository, is itd-2612261148287517. <!-- cond: cond-2612300146389189 -->
+- A change whose review material fits the limits `abcd land review` already holds, every touched file sendable as text. <!-- cond: cond-2612300146381284 -->
+- A computer whose Codex settings an administrator manages, and a sign-in whose plan sends managed settings, are turned away (dcn-2612161513494061, dcn-2612261148233738). <!-- cond: cond-2612300146387138 -->
+- adr-2612100728177286, adr-2612100728170293 and adr-2612081326465073 are accepted, and nothing here rests on a proposed ADR. <!-- cond: cond-2612300146387574 -->
+- Proof runs against a fake codex that records its argv, environment and input, a rendered profile and a stream shaped on the documented events, except what only Codex itself shows: the items of Step 0, run by a committed probe script per version; `codex sandbox macos` needs no account for the sandbox probes, but the live `codex exec` run, on a profile rendered from the same baseline as a review's, is what admits a version. <!-- cond: cond-2612300146382191 -->
 
 ## Acceptance Criteria
 
-Proposed by the technical facilitator and not yet confirmed by the person. Rewritten on 2026-12-26 from the criteria of 16 and 24 December for a reviewer alone (dcn-2612261148215394, dcn-2612261148388740); the builder's, and those of a reviewer that opens the repository, moved whole to itd-2612261148287517, and the plugin's to itd-2612261148296589.
+Proposed by the technical facilitator and not yet confirmed by the person. Rewritten on 2026-12-26 from the criteria of 16 and 24 December for a reviewer alone (dcn-2612261148215394, dcn-2612261148388740); the builder's, and those of a reviewer that opens the repository, moved whole to itd-2612261148287517, and the plugin's to itd-2612261148296589. Revised on 2026-12-30 by the technical facilitator on auto for the product thinker's ruling of 29 December that either review may be Codex's: the fourth, the twenty-sixth, the twenty-seventh and the last.
 
 - **Given** `runner.codex` enabled in the person's layer with a profile of kind codex the person signed in to once and a model, and an admitted repository, **when** `abcd land review codex` runs on a committed branch, **then** a fake codex receives exactly `exec --json --ephemeral --strict-config --ignore-rules -C <launch folder> -o <abcd's file> -m <model> -`, with no `--sandbox` flag, no `--add-dir` and no `-c` value, the instructions and the change on standard input, and an environment of exactly `PATH`, `HOME` set to an empty folder made for that launch, `CODEX_HOME` set to the profile, `CODEX_SQLITE_HOME` set to a folder made for that launch outside the profile, and the locale.
 - **Given** a change, **when** its material is gathered for codex, **then** it is what a provider block would be sent, cleared by the same scanner, and every refusal `abcd land review` makes before or instead of sending to a provider applies, with nothing handed to codex.
-- **Given** an answer that passes the check a provider's answer passes, **when** the launch ends, **then** the return is written as a provider's is, its first line naming the head in full, its header naming the codex runner and the model asked for and no model reported, with the token counts of `turn.completed`; and **when** it is given to `abcd land --record-review` with a passing agent's return, **then** it counts as the code review, one of the two.
-- **Given** a pair holding a codex return, **when** `abcd land --record-review` reads it, **then** the other must be an agent's return, one with no header of abcd's own: a second return that abcd wrote, from codex or from a connected provider, refuses the pair, naming the rule that the security review stays with a Claude reviewer (dcn-2612261207458144). Which agent wrote the other return, and that it judged security, abcd cannot check and does not claim to.
+- **Given** an answer that passes the check a provider's answer passes, **when** the launch ends, **then** the return is written as a provider's is, its first line naming the head in full, its header naming the codex runner and the model asked for and no model reported, with the token counts of `turn.completed`; and **when** it is given to `abcd land --record-review` with a passing agent's return, **then** it counts as one of the two.
+- **Given** a pair holding a codex return, **when** `abcd land --record-review` reads it, **then** it is judged as any pair is: the codex return may stand as the code review or as the security review, two returns whose headers name one model are refused as one reviewer, and abcd adds no rule of Codex's own and claims nothing about which return judged what. Until Claude, Gemini and Codex have been run side by side on a few real changes, the two Claude reviews are the ones that count (the product thinker's ruling of 29 December 2026); that is the session's duty, which abcd cannot check.
 - **Given** an empty final message, a failed or cut-short turn, no `### Verdict` section or a verdict naming another commit, **when** the launch ends, **then** no return is written, what was answered is kept as unusable, and the reason is named.
 - **Given** `OPENAI_API_KEY`, `CODEX_API_KEY` or `CODEX_ACCESS_TOKEN` set in abcd's environment, **when** a launch starts, **then** codex's environment holds none of them, nor any variable outside the list of the first criterion.
 - **Given** any configuration, route or flag, **when** abcd launches codex, **then** none of `--dangerously-bypass-approvals-and-sandbox`, `--dangerously-bypass-hook-trust`, `--approve-for-me`, `danger-full-access`, an `approvals_reviewer` value, or `--trust` on a version that has it, appears in its argv or in the configuration abcd wrote.
@@ -72,14 +72,14 @@ Proposed by the technical facilitator and not yet confirmed by the person. Rewri
 - **Given** a Codex installed at a version with no committed passing probe log, **when** abcd's update check runs, **then** Codex is named as not usable by abcd, with the version installed, the versions abcd has logs for and the probe command, the check asks the network nothing for it, and Codex is never read as current (dcn-2612161504186408).
 - **Given** an agent's session that abcd's guard sees, **when** it runs a command line that reaches a codex profile, or starts codex with `--dangerously-bypass-hook-trust`, `--approve-for-me` or `approvals_reviewer` set through `-c`, **then** the guard refuses it (dcn-2612161407221244, dcn-2612161513591024).
 - **Given** `runner.codex.model` naming an OpenAI model with no provider block, on a profile the person named, **when** the configuration is read, **then** it is admitted for that route alone, `oracle.denylist` still refusing it (dcn-2612161407381436).
-- **Given** the code reviewer's role routed to `codex` in the person's layer, **when** a lane of `abcd build`, or of a drain a session started, reaches that review, **then** codex is sent the lane's self-contained review request on the terms above and its verdict is recorded through the same receipt. A plan limit, or a sign-in that codex, once started, reports as failed, ends the role as such and it is not moved; every other refusal or failure, a missing codex and each refusal these criteria name among them, follows the runner seam's fallback with its receipt; and the unattended drive sends nothing to codex, running that review as it would with no route.
-- **Given** a lane whose code reviewer is routed to `codex` and whose security reviewer is routed to anything but the host or the claude runner, **when** the lane reaches the code review, **then** codex is not sent it: abcd says so naming both keys, and the code review runs as it would with no route (dcn-2612261207458144).
-- **Given** any other role routed to `codex`, the security reviewer's among them, **when** abcd reads the person's settings, **then** the route is not taken, abcd says so naming the key and the person's file, and the role runs as it would with no route (dcn-2612261207458144).
+- **Given** the code reviewer's role or the security reviewer's, or both, routed to `codex` in the person's layer, **when** a lane of `abcd build`, or of a drain a session started, reaches such a review, **then** codex is sent the lane's self-contained review request for that role on the terms above and its verdict is recorded through the same receipt. A plan limit, or a sign-in that codex, once started, reports as failed, ends the role as such and it is not moved; every other refusal or failure, a declined review, a missing codex and each refusal these criteria name among them, follows the runner seam's fallback with its receipt; and the unattended drive sends nothing to codex, running that review as it would with no route.
+- **Given** a codex turn that completes with a message that will not make the review (its opening declines it, or it gives neither SHIP nor FIX FIRST and names no finding), **when** abcd reads it, **then** it is recorded as declined, told apart from a review that reports findings and from a run that broke (no completed turn, a failed turn or an empty message), whatever verdict line follows; no return is written, what was answered is kept as unusable, and codex is not asked for that review again under another wording. The request that was sent had said openly that it asks for a defensive review of the project's own change.
+- **Given** any role but the code reviewer and the security reviewer routed to `codex`, **when** abcd reads the person's settings, **then** the route is not taken, abcd says so naming the key and the person's file, and the role runs as it would with no route.
 
 ## What's In Scope
 
 1. **A codex runner** that starts Codex headless as a reviewer from a launch folder of its own, reads the verdict from abcd's own output file, and carries the role's instructions in the prompt, never as an agent file (itd-2612161234177016 renders them).
-2. **`abcd land review codex`** beside the provider blocks: the same gathering, clearing, refusals, verdict check and return, with the call replaced by the launch; and in `abcd land --record-review`, the rule on what may stand beside a Codex return. A provider block named `codex` is refused as ambiguous.
+2. **`abcd land review codex`** beside the provider blocks: the same gathering, clearing, refusals, verdict check and return, with the call replaced by the launch, and a declined review told apart from a finding and from a broken run. A provider block named `codex` is refused as ambiguous.
 3. **The fail-closed seam, named** under adr-2612100728177286 point 2 (dcn-2612161407167990, dcn-2612261148239506): point 4's second answer. Codex's own sandbox under abcd's reviewer permission profile lets it write nothing and reach no network, the lane is not among what it may read, and the record states that abcd's guard does not see its commands.
 4. **The codex profile** (dcn-2612161407221244): `CODEX_HOME` set to an abcd profile, abcd's `config.toml` and the baseline check before every launch (dcn-2612161514351372), the state databases moved out of the profile for each launch, and the one sign-in command a refusal names. This work writes the profile handling itd-2612081252093459 also uses (dcn-2612261148391667).
 5. **Never skip permissions, and the guard's codex launch family** extended, not paralleled, with the flags its four rules do not name (dcn-2612161513591024; those four are itd-2611190107385638's).
@@ -92,7 +92,8 @@ Proposed by the technical facilitator and not yet confirmed by the person. Rewri
 ## What's Out of Scope
 
 - A Codex builder, and a Codex reviewer that opens the repository: itd-2612261148287517.
-- Codex as a landing's security reviewer, or in any reviewing role but the code review (dcn-2612261207458144).
+- Codex in any role but the code reviewer and the security reviewer.
+- The side-by-side comparison of Claude, Gemini and Codex, and the change to the MODELS rules on which returns count after it.
 - abcd's plugin inside Codex: itd-2612261148296589.
 - An operating-system fence of abcd's own around a Codex launch (itd-2610161621364075, dcn-2612261148239506).
 - The key route: itd-2611011230226453 inside a drive, and itd-2612100707088457 for OpenAI models on a key.
@@ -103,7 +104,7 @@ Proposed by the technical facilitator and not yet confirmed by the person. Rewri
 
 ## Step 0: probe items
 
-Proposed by the technical facilitator and unconfirmed: the facts that cannot be checked without running Codex. Each is an item of the committed probe script, run per version on a codex profile the person signed in to, rendered from the same baseline as a review's, which may be the review profile itself; the script sends only its own fixtures. A passing log covers every item, and a version whose log shows the refusal outcome of one is refused, naming it. Items 1 to 6 may first be tried with `codex sandbox macos`, which needs no account, but only the live `codex exec` run on abcd's launch line counts.
+Proposed by the technical facilitator and unconfirmed: the facts that cannot be checked without running Codex. Each is an item of the committed probe script, run per version on a codex profile the person signed in to, rendered from the same baseline as a review's, which may be the review profile itself; the script sends only its own fixtures. A passing log covers every item, and a version whose log shows the refusal outcome of one is refused, naming it. An item passes only on what the run shows: a command Codex did not run, or a turn in which it declined, shows nothing and leaves the item unpassed. Items 1 to 6 may first be tried with `codex sandbox macos`, which needs no account, but only the live `codex exec` run on abcd's launch line counts.
 
 1. **The reviewer permission profile is honoured** (dcn-2612161513364218). Expected: with no `--sandbox` flag and `default_permissions` set in the profile's `config.toml`, a command reading a file inside the launch folder succeeds (the control), and commands reading a canary file the script plants outside it under the account's home, a file of a repository's working tree, and the profile's `auth.json`, are each refused. Refusal: the live run decides, whatever the sandbox command showed. If the installed Codex cannot be kept to its launch folder, there is no review by Codex: every launch is refused naming this item, abcd does not widen what may be read to get it started, and the reviewer goes back to the person.
 
@@ -146,8 +147,15 @@ Of 26 December 2026, in force over anything below that they replace:
 - dcn-2612261148239506: a reviewer is confined by Codex's own sandbox; the builder's fence question moves with the builder.
 - dcn-2612261148388740: the reviewer is sent the change and not given the repository.
 - dcn-2612261148391667: this work writes the sign-in profile handling.
-- dcn-2612261207458144: a Codex verdict is a landing's code review only.
+- dcn-2612261207458144: corrected on 30 December: its limit of a Codex verdict to the code review is replaced by the product thinker's ruling of 29 December.
 - dcn-2612261027286072: the order of work across vendors. <!-- record-lint: forward-looking -->
+
+Of 30 December 2026, taken on auto:
+
+- dcn-2612300146135497: either review may be Codex's; routes, pairs and what counts meanwhile.
+- dcn-2612300146208834: the settings keys and abcd's codex/ folder.
+- dcn-2612300146216903: how a declined review is told apart.
+- dcn-2612300146215090: the form of a version's probe log, and the probe program.
 
 Of 16 and 24 December:
 
@@ -210,7 +218,7 @@ Two adversarial reviews, one on design and feasibility and one on record discipl
 | only the person's layer opens such a route | the codex keys, the list of repositories among them, are the person's | invariant 33 and adr-2612100728170293, unchanged |
 | which repositories may reach Codex | a public one, where the person names it | no ADR or invariant holds it: dcn-2612261148211457 and dcn-2612261148221704, changing dcn-2612241155236475 |
 | a runner's model admitted with no provider block | adds Codex on its own vendor | dcn-2612161407381436; invariant 29 and provider blocks are unchanged |
-| which review another vendor's model may give | the code review only, enforced on the pair where abcd can see it | no ADR or invariant holds it: dcn-2612261207458144 beside dcn-2612230812482298 |
+| which review another vendor's model may give | either, chosen by the person; what counts before the comparison stays the session's duty | no ADR or invariant holds it: dcn-2612300146135497 beside dcn-2612230812482298 |
 
 ## Open Questions
 
@@ -223,7 +231,7 @@ _None open; the six this record asked are answered or moved with their subject: 
 | Codex reviews a change on a ChatGPT sign-in, by hand and in a build | capability | this intent |
 | Codex builds, and reviews with the repository open | capability | itd-2612261148287517 |
 | abcd's plugin on Codex, declared `supported` | capability | itd-2612261148296589 |
-| which of a landing's two reviews a Codex verdict may be | trust rule, ruled on auto | dcn-2612261207458144 |
+| which of a landing's two reviews a Codex verdict may be | stance, the product thinker's, ruled | dcn-2612300146135497 |
 | the runner's seam and its proof per version | trust rule | adr-2612100728177286, by reference |
 | Codex's customization roots and the refusal | trust rule | invariant 30 and adr-2612081326465073, by reference |
 | who may route a review to Codex, and for which repository | trust rule | adr-2612100728170293 and invariant 33 |
