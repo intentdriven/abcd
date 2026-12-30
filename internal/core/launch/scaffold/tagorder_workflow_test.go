@@ -67,11 +67,14 @@ func TestTheTagWaitsOnTheVerifyGate(t *testing.T) {
 			}
 		}
 		// abcd's own tag job also waits on its macOS gate (iss-2611042224527148).
-		tagNeeds := "needs: verify\n"
+		// Its macOS shards can be skipped, which turns success() off, so abcd's
+		// reads each need in its condition.
+		tagNeeds, tagIf := "needs: verify\n", "if: inputs.create_tag\n"
 		if subs.Abcd {
 			tagNeeds = "needs: [verify, macos-gate]\n"
+			tagIf = "if: ${{ !cancelled() && needs.verify.result == 'success' && needs.macos-gate.result == 'success' && inputs.create_tag }}\n"
 		}
-		if !strings.Contains(tag, tagNeeds) || !strings.Contains(tag, "if: inputs.create_tag\n") {
+		if !strings.Contains(tag, tagNeeds) || !strings.Contains(tag, tagIf) {
 			t.Errorf("the tag job must need verify and run only when create_tag is set (Abcd=%v):\n%s", subs.Abcd, tag)
 		}
 		if !strings.Contains(tag, "COMMIT: ${{ inputs.ref || github.sha }}") ||
