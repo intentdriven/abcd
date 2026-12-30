@@ -189,6 +189,8 @@ type landFixture struct {
 	model string
 	// world is where the fixture stands.
 	world *fixtureWorld
+	// also is issues the lane's receipt declares fixed beside its own.
+	also []string
 }
 
 func newLandFixture(t *testing.T, ruleset string) *landFixture {
@@ -204,8 +206,16 @@ func newLandFixture(t *testing.T, ruleset string) *landFixture {
 // mirror, a CODEOWNERS file) committed at the lane's base.
 func newLandFixtureWith(t *testing.T, files map[string]string) *landFixture {
 	t.Helper()
+	return newLandFixtureThen(t, files, "", nil)
+}
+
+// newLandFixtureThen is newLandFixtureWith with then run on the repository
+// once the lane's issue is captured, given the issue record's file name, and
+// before the base commit; key names what then does.
+func newLandFixtureThen(t *testing.T, files map[string]string, key string, then func(*gittest.Repo, string)) *landFixture {
+	t.Helper()
 	type built struct{ issue, runID string }
-	v, w := builtOnce(t, worldKey("newLandFixtureWith", sortedFiles(files)), func(w *fixtureWorld) built {
+	v, w := builtOnce(t, worldKey("newLandFixtureWith", sortedFiles(files), key), func(w *fixtureWorld) built {
 		repo := loopRepo(t, readyIntent("impact: additive\n", settledQuestions), specWithSteps(""))
 		asPatInEnv(t)
 		repo.Write("AGENTS.md", agentsMarked)
@@ -217,6 +227,9 @@ func newLandFixtureWith(t *testing.T, files map[string]string) *landFixture {
 			Remedy: "accept a blank name as absent"})
 		if err != nil {
 			t.Fatalf("capturing the issue the lane fixes: %v", err)
+		}
+		if then != nil {
+			then(repo, filepath.Base(c.Path))
 		}
 		repo.Commit("the record")
 
@@ -290,11 +303,15 @@ func (f *landFixture) validated(t *testing.T) Lane {
 	dir := filepath.Join(repo.Root(), filepath.FromSlash(RunRelDir), id, l.ID)
 	sha := laneCommit(t, repo, l, "one.txt")
 	rc := goodReceipt(t, id, l, dir, sha)
+	var resolves []map[string]string
+	for _, issue := range append([]string{f.issue}, f.also...) {
+		resolves = append(resolves, map[string]string{"issue": issue, "commit": sha, "note": "a blank name reads as absent",
+			"impact": "fix", "grounds": "pursued: a blank name is accepted; shown wrong if the widget still refuses one"})
+	}
 	path := writeReceipt(t, dir, map[string]any{
 		"schema_version": rc.SchemaVersion, "run_id": rc.RunID, "lane": rc.Lane, "branch": rc.Branch,
 		"commits": rc.Commits, "definition_of_done": rc.DefinitionOfDone, "report": rc.Report, "model": f.model,
-		"resolves": []map[string]string{{"issue": f.issue, "commit": sha, "note": "a blank name reads as absent",
-			"impact": "fix", "grounds": "pursued: a blank name is accepted; shown wrong if the widget still refuses one"}},
+		"resolves": resolves,
 	})
 	if _, err := Receipt(repo.Root(), id, path, f.stages, Options{}); err != nil {
 		t.Fatalf("a receipt declaring a fixed capture verifies: %v", err)

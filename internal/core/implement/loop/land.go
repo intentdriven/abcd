@@ -759,6 +759,24 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 		}
 		done = append(done, fmt.Sprintf("marked step %d landed at %s", ld.MarkStep, mark))
 	}
+	// The resolutions are readied once, before the first record moves: the
+	// worktree's place is judged first, since `capture resolve` asks whether HEAD
+	// reaches the fix, then every dry run is drawn, and one that cannot be had
+	// refuses the step with nothing moved (landshown.go).
+	var resolving *shownResolves
+	ready := func() error {
+		if err := landingHeadOff(*lane); err != nil {
+			return err
+		}
+		var err error
+		if resolving, err = showResolves(*lane); err != nil {
+			return err
+		}
+		if issue, err := resolving.undrawn(*lane); err != nil {
+			return resolveRefusal(*lane, issue, err)
+		}
+		return nil
+	}
 	if ld.Closes {
 		// The close's audit emit parks its receipt under the worktree's local
 		// tier; the lane's worktree is the loop's own, so the tier is made there.
@@ -793,6 +811,13 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 					"settle the link in the lane's worktree and leave it uncommitted, then run `abcd implement step` again; the landing commits it with its records")
 			}
 		}
+		// A close whose own dry run could not be had is refused by run, before it
+		// moves anything.
+		if closing.shown.Undrawn() == nil {
+			if err := ready(); err != nil {
+				return Outcome{}, err
+			}
+		}
 		res, err := closing.run()
 		var fact *intent.CloseFactError
 		if errors.As(err, &fact) {
@@ -813,11 +838,13 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 			return Outcome{}, refuse(string(StageLand), "", lane.ID, "the close parked no fidelity receipt for the audit to answer: "+fsutil.RedactHome(res.AuditEmitError),
 				"settle what the emit names, then run `abcd implement step` again")
 		}
+		ingesting := drawIngest(wt, verdict)
 		ing, err := intent.IngestVerdictBytes(context.Background(), wt, verdict)
 		if err != nil {
 			return Outcome{}, refuse(string(StageLand), "", lane.ID, "the audit's verdict did not ingest at the close: "+fsutil.RedactHome(err.Error()),
-				"the verdict is the one the closing lane's audit returned; restore it, then run `abcd implement step` again")
+				ingestRemedy(err))
 		}
+		resolving.made = append(resolving.made, closing.shown, ingesting)
 		if ing.Status != "ingested" && ing.Status != "noop" {
 			return Outcome{}, refuse(string(StageLand), "", lane.ID, "the audit's verdict was "+ing.Status+" at the close, not ingested: "+fsutil.RedactHome(ing.Reason),
 				"the landing ships only an intent whose audit is on its record; settle the verdict, then run `abcd implement step` again")
@@ -827,30 +854,21 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 			trailers = append(trailers, "Delivers: "+st.Intent)
 		}
 	}
-	// The resolutions' dry runs, all drawn before the first of them is made.
-	resolving := showResolves(wt, lane.Resolves)
-	if err := incidentalHeldAtLanding(c, *lane); err != nil {
-		return Outcome{}, err
+	if resolving == nil {
+		if err := ready(); err != nil {
+			return Outcome{}, err
+		}
 	}
-	// The worktree's place is judged before the resolutions as well as before the
-	// commit: `capture resolve` asks whether HEAD reaches the fix, so a worktree off
-	// the judged head would be refused there with the wrong reason.
-	if err := landingHeadOff(*lane); err != nil {
+	if err := incidentalHeldAtLanding(c, *lane); err != nil {
 		return Outcome{}, err
 	}
 	for _, r := range lane.Resolves {
 		if resolvedIn(wt, r.Issue) {
-			// A call killed or refused after the move may have left links naming the
-			// record where it stood.
-			if err := capture.RepointResolved(wt, r.Issue); err != nil {
-				return Outcome{}, relinkRefusal(*lane, r.Issue, err.Error())
-			}
 			done = append(done, "found "+r.Issue+" resolved")
 		} else {
 			moved, err := resolving.run(r.Issue)
 			if err != nil {
-				return Outcome{}, refuse(string(StageLand), "", lane.ID, "`capture resolve "+r.Issue+"` refused in the lane's worktree: "+fsutil.RedactHome(err.Error()),
-					"the resolution is the lane receipt's; settle what the capture store names in the lane's worktree and leave it uncommitted, then run `abcd implement step` again")
+				return Outcome{}, resolveRefusal(*lane, r.Issue, err)
 			}
 			if moved.RelinkError != "" {
 				return Outcome{}, relinkRefusal(*lane, r.Issue, moved.RelinkError)
@@ -1233,6 +1251,13 @@ func describeCommit(sha string) string {
 func relinkRefusal(lane Lane, records, why string) error {
 	return refuse(string(StageLand), "", lane.ID, "the links to "+records+" could not be repointed in the lane's worktree: "+fsutil.RedactHome(why),
 		"settle what it names in the lane's worktree and leave it uncommitted, then run `abcd implement step` again")
+}
+
+// resolveRefusal refuses a step whose resolution of issue, or its dry run, was
+// refused.
+func resolveRefusal(lane Lane, issue string, err error) error {
+	return refuse(string(StageLand), "", lane.ID, "`capture resolve "+issue+"` refused in the lane's worktree: "+fsutil.RedactHome(err.Error()),
+		"the resolution is the lane receipt's; settle what the capture store names in the lane's worktree and leave it uncommitted, then run `abcd implement step` again")
 }
 
 // stagedOnlyTheMark reports whether what is staged is the lane's own spec record with

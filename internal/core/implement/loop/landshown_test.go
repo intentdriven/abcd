@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/core/capture"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // The landing's spec close and issue resolves stand on dry runs the drive
@@ -54,6 +57,92 @@ func assertStandsOnce(t *testing.T, root, pattern string) {
 	t.Helper()
 	if m, _ := filepath.Glob(filepath.Join(root, filepath.FromSlash(pattern))); len(m) != 1 {
 		t.Fatalf("want one record at %s, got %v", pattern, m)
+	}
+}
+
+// TestALandingWhoseDryRunCannotBeReadWholeMovesNothing: a folder the link walk
+// cannot read leaves the close's dry run unable to say what it would rewrite,
+// so the step is refused before the first record moves.
+func TestALandingWhoseDryRunCannotBeReadWholeMovesNothing(t *testing.T) {
+	f := newLandFixture(t, queueRuleset("MERGE"))
+	l := f.validatedOnce(t)
+	exclude := filepath.Join(f.repo.Root(), ".git", "info", "exclude")
+	was, _ := os.ReadFile(exclude)
+	if err := os.WriteFile(exclude, append(was, "\nlocked/\n"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	locked := filepath.Join(l.Worktree, "locked")
+	if err := os.Mkdir(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+
+	var err error
+	for range 2 {
+		if _, err = advance(f.repo.Root(), f.runID, f.stages, Options{}); err != nil {
+			break
+		}
+	}
+	r := mustRefusal(t, err)
+	if r.Stage != string(StageLand) || !strings.Contains(r.Reason, "dry run") {
+		t.Fatalf("the landing refuses over the dry run it could not read whole: %+v", r)
+	}
+	for _, pattern := range []string{".abcd/development/specs/open/spc-1-*.md",
+		".abcd/development/intents/planned/itd-10-*.md", ".abcd/work/issues/open/iss-*.md"} {
+		assertStandsOnce(t, l.Worktree, pattern)
+	}
+}
+
+// TestALandingWhoseMovesRewriteEachOthersFilesLands: the intent and the spec
+// link the lane's issue, and a second issue the lane resolves links it too, so
+// the close, the ingest and the first resolve each rewrite a file a later dry
+// run read. None of that is a change. A landing cut off after the first
+// resolve, before its links were repointed, lands as well: the repair is made
+// before the dry runs are drawn.
+func TestALandingWhoseMovesRewriteEachOthersFilesLands(t *testing.T) {
+	for _, cutOff := range []bool{false, true} {
+		t.Run(map[bool]string{false: "whole", true: "cut off"}[cutOff], func(t *testing.T) {
+			f := newLandFixtureThen(t, map[string]string{".abcd/work/rulesets/main-protection.json": queueRuleset("MERGE")},
+				"linked", func(repo *gittest.Repo, issue string) {
+					link := "See [the issue](../../../work/issues/open/" + issue + ").\n\n"
+					repo.Write(plannedRel, readyIntent("impact: additive\n", settledQuestions+link))
+					repo.Write(specRel, specWithSteps("")+"\n"+link)
+					if _, err := capture.Capture(capture.CaptureRequest{RepoRoot: repo.Root(), ForceID: secondIssue,
+						Text:     "The widget page does not say what a blank name does\n\nSee [the other](" + issue + ").\n",
+						Severity: "minor", Category: "ux", Source: "agent-observation", FoundDuring: "a landing test",
+						Remedy: "say it"}); err != nil {
+						t.Fatal(err)
+					}
+				})
+			f.also = []string{secondIssue}
+			l := f.validatedOnce(t)
+			if cutOff {
+				r := l.Resolves[0]
+				linking, err := filepath.Glob(filepath.Join(l.Worktree, ".abcd/work/issues/open", secondIssue+"-*.md"))
+				if err != nil || len(linking) != 1 {
+					t.Fatalf("want the linking record, got %v %v", linking, err)
+				}
+				was, err := os.ReadFile(linking[0])
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := capture.Resolve(capture.ResolveRequest{RepoRoot: l.Worktree, ID: r.Issue, Resolution: r.Note,
+					Impact: r.Impact, ByCommit: r.Commit, Grounds: r.Grounds}); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(linking[0], was, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.step(t)
+			if got := currentLane(t, f.repo, f.runID).HeadSHA; got == l.HeadSHA {
+				t.Fatal("the landing's records are committed")
+			}
+			assertStandsOnce(t, l.Worktree, ".abcd/development/specs/closed/spc-1-*.md")
+			for _, id := range []string{f.issue, secondIssue} {
+				assertStandsOnce(t, l.Worktree, ".abcd/work/issues/resolved/"+id+"-*.md")
+			}
+		})
 	}
 }
 
