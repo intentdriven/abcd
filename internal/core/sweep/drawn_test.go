@@ -45,7 +45,7 @@ func TestTheAutomaticSweepKeepsAWorktreeChangedAfterItsDryRun(t *testing.T) {
 	o.Options.Probe.Processes = func(context.Context) ([]Process, error) {
 		// The judgement's probe reads first; the removal's own reads after
 		// the dry run is drawn.
-		if listings++; listings > 1 {
+		if listings++; listings == 2 {
 			write(t, arrived, "written after the dry run\n")
 		}
 		return nil, nil
