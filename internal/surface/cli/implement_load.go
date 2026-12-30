@@ -504,10 +504,11 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"it: each of its full runs, related to the release or not, marks itself in its own\n" +
 			"arguments, which every gate reads, is never held by the release and does not queue\n" +
 			"behind any waiter that carries no mark. A marked waiter whose account no longer holds\n" +
-			"the release takes its mark off. The mark is a word any local account can write, and it\n" +
-			"is believed. The race gate, a waiter inside a turn already won, a run already under way\n" +
-			"and a narrow run are not held, and a lapsed, released or tagged release changes\n" +
-			"nothing.\n\n" +
+			"the release takes its mark off. A run queued before the reservation carries no mark,\n" +
+			"and one already running its command keeps its mark until it ends. The mark is a word\n" +
+			"any local account can write, and it is believed. The race gate, a waiter inside a turn\n" +
+			"already won, a run already under way and a narrow run are not held, and a lapsed,\n" +
+			"released or tagged release changes nothing.\n\n" +
 			"A wait that gives up exits 1 and ends with a line starting `LOAD GATE TIMED OUT`,\n" +
 			"naming how long it waited and that nothing ran, so a pipe that loses the exit\n" +
 			"code still shows it; with --json that line is the last on stderr.",
@@ -690,11 +691,19 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 	// error goes through errOut too, so none is written beside a renewal's.
 	errOut := sharedStderr(cmd.ErrOrStderr())
 	stopRenewal := startHoldRenewal(errOut)
-	defer stopRenewal()
+	defer func() { stopRenewal() }()
 	// The marker's note is said at the look that could not write it, not when
 	// the wait returns: a preflight can stay queued for hours.
 	req.OnMarkNote = func(note string) { fmt.Fprintf(errOut, "abcd implement load %s: %s\n", flag, note) }
-	req.DropMark = dropReleaseMark(errOut, req.ReleaseMark)
+	drop := dropReleaseMark(errOut, req.ReleaseMark)
+	req.DropMark = func(left time.Duration) {
+		// A replaced process drops the renewal wherever it stands, and a push
+		// not yet noted would read as not this copy's, so it is stopped first.
+		// Only a failed replacement comes back, and the wait goes on.
+		stopRenewal()
+		drop(left)
+		stopRenewal = startHoldRenewal(errOut)
+	}
 	req.OnReleaseBound = func(r implement.WaitResult) {
 		// On standard error under --json, so that stays one document.
 		w := out

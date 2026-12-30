@@ -4602,10 +4602,11 @@ holder and when the reservation ends. The holder is the account, from any checko
 it: each of its full runs, related to the release or not, marks itself in its own
 arguments, which every gate reads, is never held by the release and does not queue
 behind any waiter that carries no mark. A marked waiter whose account no longer holds
-the release takes its mark off. The mark is a word any local account can write, and it
-is believed. The race gate, a waiter inside a turn already won, a run already under way
-and a narrow run are not held, and a lapsed, released or tagged release changes
-nothing.
+the release takes its mark off. A run queued before the reservation carries no mark,
+and one already running its command keeps its mark until it ends. The mark is a word
+any local account can write, and it is believed. The race gate, a waiter inside a turn
+already won, a run already under way and a narrow run are not held, and a lapsed,
+released or tagged release changes nothing.
 
 A wait that gives up exits 1 and ends with a line starting `LOAD GATE TIMED OUT`,
 naming how long it waited and that nothing ran, so a pipe that loses the exit

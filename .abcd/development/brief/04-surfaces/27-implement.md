@@ -615,7 +615,9 @@ does not queue behind any queued waiter that carries no release mark, a run of a
 repository or of a checkout that has not fetched included, though the release holds
 only those that can see the reservation. And every full run of the holder's account is
 marked, one that has nothing to do with the release included, so each holds the full
-runs of other accounts that see the reservation.
+runs of other accounts that see the reservation. The mark is put on as a run starts to
+wait and looked at only while it waits, so a run queued before the reservation carries
+none, and one that already runs its command keeps its mark until it ends.
 
 Two runs do not wait for each other on a release. The mark lives in a waiter's
 arguments and the holding can change under it, so a marked waiter takes the mark off,

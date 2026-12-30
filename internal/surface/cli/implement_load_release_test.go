@@ -7,9 +7,11 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/machineload"
 )
@@ -166,6 +168,37 @@ func TestImplementLoadWaitTakesOffAMarkThatIsNotItsOwn(t *testing.T) {
 	}
 	if !strings.Contains(errOut, "takes its mark off") || !strings.Contains(errOut, "could not take release v0.16.0's mark off") {
 		t.Fatalf("stderr:\n%s", errOut)
+	}
+}
+
+// A replaced process drops the goroutine renewing beside the wait, perhaps
+// between a push and the note of it, so the renewal is stopped first; where the
+// replacement fails the wait goes on, and so does the renewal.
+func TestImplementLoadWaitStopsTheRenewalBeforeItReplacesItself(t *testing.T) {
+	_, q, _ := releaseGateWorld(t, false)
+	var rounds atomic.Int64
+	renewFixture(t, func(string) ([]claim.Renewal, error) {
+		rounds.Add(1)
+		return nil, nil
+	})
+	reexecFixture(t) // restores loadReexec, replaced here
+	var before, during int64
+	loadReexec = func([]string) error {
+		before = rounds.Load()
+		time.Sleep(50 * time.Millisecond)
+		during = rounds.Load()
+		return errors.New("recorded")
+	}
+	ownWords(t, "--release-run=v0.16.0")
+	code, out, errOut := reserveRun(t, q, append(slices.Clone(waitForTheRelease), "--release-run=v0.16.0")...)
+	if code != 0 {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	if during != before {
+		t.Fatalf("%d renewal rounds began while the process was being replaced, want none", during-before)
+	}
+	if got := rounds.Load(); got == during {
+		t.Fatalf("no renewal round came after the replacement failed (%d in all)", got)
 	}
 }
 
