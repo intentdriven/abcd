@@ -341,7 +341,7 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	// looks small enough.
 	// A caller that asks for kinds reads further, so that a change too large to
 	// go is still looked through for what keeps it at home.
-	readCap := MaxMaterialBytes
+	readCap := materialLimit
 	if fr.found != nil {
 		readCap = maxReadTotalBytes
 	}
@@ -350,7 +350,7 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 		if err != nil && strings.Contains(err.Error(), "exceeded the") {
 			// With kinds asked for, the reading goes on without this text, so
 			// that the rules that need none of it are still judged.
-			if err := fr.pass(inChange(refuse(2, "the review material is over the cap of %d bytes; nothing was sent", MaxMaterialBytes))); err != nil {
+			if err := fr.pass(inChange(refuse(2, "the review material is over the cap of %d bytes; nothing was sent", materialLimit))); err != nil {
 				return "", err
 			}
 			return "", errPastRead
@@ -507,7 +507,7 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 			lines = lines[:len(lines)-1]
 		}
 		files = append(files, &touched{path: path, shown: shown, text: text, lines: lines,
-			reduce: marked[path] || len(text) > MaxFileBytes, change: c})
+			reduce: marked[path] || len(text) > printLimit, change: c})
 	}
 	if len(unsent) > 0 {
 		r := refuse(1, "the review would judge less than the change: %s not sent as text; nothing was sent; "+

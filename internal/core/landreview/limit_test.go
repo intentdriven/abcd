@@ -202,14 +202,18 @@ var (
 
 const binary = "\x00\x01\x02 not text"
 
-// bigFile is a file over MaxFileBytes, which travels as its changed parts.
-func bigFile() []string { return numberedLines(12000) }
+// bigFile is a file over the size printed in full, at the sizes shrunk sets,
+// which travels as its changed parts.
+func bigFile() []string { return numberedLines(12000 / shrink) }
 
 // Every refusal says which kind it is, names its rule and repeats nothing it
 // matched; where one change gives several kinds, home comes before the change
 // and the change before what lies outside it.
 func TestEveryRefusalSaysWhichKindItIs(t *testing.T) {
 	big := bigFile()
+	// Three files of third are over the whole-request limit, at the sizes
+	// shrunk sets.
+	third := text(numberedLines(20000 / shrink))
 	standing := "pw-" + testsecret.Synthetic(2612281303, 20)
 	for name, tc := range map[string]struct {
 		before, after map[string]string
@@ -218,6 +222,9 @@ func TestEveryRefusalSaysWhichKindItIs(t *testing.T) {
 		kind          string
 		says          string
 		never         string
+		// small says the case crosses a size: it runs at the sizes shrunk
+		// sets, its text smaller by the same factor.
+		small bool
 	}{
 		"a private name": {after: map[string]string{"b.txt": "for Zorbelfex\n"}, setup: privateNames,
 			kind: kindHome, says: "codename", never: "zorbelfex"},
@@ -234,19 +241,19 @@ func TestEveryRefusalSaysWhichKindItIs(t *testing.T) {
 				t.Cleanup(scanner.SetDefaultAugmenter(func(string) scanner.Augmenter { return firstPlaceAugmenter{standing} }))
 			}, kind: kindHome, says: "could not be cleared of secrets", never: standing},
 		"a secret in a part not sent": {before: map[string]string{"big.txt": text(withLine(big, 10, routerKey))},
-			after: map[string]string{"big.txt": text(withLine(withLine(big, 10, routerKey), 6000, "changed"))},
-			kind:  kindHome, says: "in a part that is not sent", never: routerKey},
+			after: map[string]string{"big.txt": text(withLine(withLine(big, 10, routerKey), 6000/shrink, "changed"))},
+			kind:  kindHome, says: "in a part that is not sent", never: routerKey, small: true},
 		"changed scan settings": {after: map[string]string{".abcd/config/pii.json": "{}\n"}, kind: kindHome, says: "pii.json"},
 
 		"a file that cannot travel as text": {after: map[string]string{"blob.bin": binary}, kind: kindChange, says: "not sent as text"},
-		"a file too large to check": {before: map[string]string{"huge.txt": text(numberedLines(60000))},
-			after: map[string]string{"huge.txt": text(withLine(numberedLines(60000), 30000, "changed"))},
-			kind:  kindChange, says: "huge.txt"},
+		"a file too large to check": {before: map[string]string{"huge.txt": text(numberedLines(60000 / shrink))},
+			after: map[string]string{"huge.txt": text(withLine(numberedLines(60000/shrink), 30000/shrink, "changed"))},
+			kind:  kindChange, says: "huge.txt", small: true},
 		"a submodule": {after: map[string]string{"b.txt": "plain\n"}, setup: nil, kind: kindChange, says: "not sent as text"},
 		"too large even in parts": {after: map[string]string{"b.txt": text(numberedLines(100))}, limit: 1000,
 			kind: kindChange, says: "cap of 1000"},
-		"a diff over the whole-request limit": {after: map[string]string{"b.txt": text(numberedLines(20000)),
-			"c.txt": text(numberedLines(20000)), "d.txt": text(numberedLines(20000))}, kind: kindChange, says: "cap of 900000"},
+		"a diff over the whole-request limit": {after: map[string]string{"b.txt": third, "c.txt": third, "d.txt": third},
+			kind: kindChange, says: fmt.Sprintf("cap of %d", MaxMaterialBytes/shrink), small: true},
 
 		"a check that cannot run": {after: map[string]string{"b.txt": "plain\n"}, setup: brokenNames,
 			kind: kindOutside, says: "private names list cannot be read"},
@@ -260,15 +267,17 @@ func TestEveryRefusalSaysWhichKindItIs(t *testing.T) {
 			limit: 1000, kind: kindHome, says: "private key"},
 		"a private name in a change too large": {after: map[string]string{"b.txt": text(numberedLines(100)) + "Zorbelfex\n"},
 			setup: privateNames, limit: 1000, kind: kindHome, says: "codename", never: "zorbelfex"},
-		"a private key in a diff over the whole-request limit": {after: map[string]string{"b.txt": text(numberedLines(20000)),
-			"c.txt": text(numberedLines(20000)), "d.txt": text(numberedLines(20000)) + keyOpening + "\n"},
-			kind: kindHome, says: "private key"},
+		"a private key in a diff over the whole-request limit": {after: map[string]string{"b.txt": third, "c.txt": third,
+			"d.txt": third + keyOpening + "\n"}, kind: kindHome, says: "private key", small: true},
 		"a binary file beside a check that cannot run": {after: map[string]string{"blob.bin": binary}, setup: brokenNames,
 			kind: kindChange, says: "not sent as text"},
 		"a binary file in a change too large": {after: map[string]string{"blob.bin": binary, "b.txt": text(numberedLines(100))},
 			limit: 1000, kind: kindChange, says: "cap of 1000"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if tc.small {
+				shrunk(t)
+			}
 			root, base, head := changeRepo(t, tc.before, tc.after)
 			if name == "a submodule" {
 				gitAt(t, root, "update-index", "--add", "--cacheinfo", "160000,"+base+",sub")
@@ -317,8 +326,9 @@ func embargoed(t *testing.T, root string) (id, home string) {
 
 // Text under embargo keeps the change at home, in a change too large too.
 func TestTextUnderEmbargoKeepsTheChangeAtHome(t *testing.T) {
+	shrunk(t)
 	id := "GHSA-" + strings.Join([]string{"xxxx", "xxxx", "xxxx"}, "-")
-	filler := text(numberedLines(20000))
+	filler := text(numberedLines(20000 / shrink))
 	for name, after := range map[string]map[string]string{
 		"in a small change": {"b.txt": "see " + id + "\n"},
 		"in a change over the whole-request limit": {"b.txt": filler, "c.txt": filler, "d.txt": filler,
