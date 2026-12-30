@@ -2,6 +2,7 @@ package landreview
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -84,7 +85,7 @@ func TestAnAddedFileIsMaskedAndFitsTheLimitOrIsLeftOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	clean := sc.res.clean
-	if strings.Contains(clean, hex) || !strings.Contains(clean, "UNCHANGED FILE docs/a.md") || sc.Redacted() < 1 {
+	if strings.Contains(clean, hex) || !strings.Contains(clean, "FILE NOT TOUCHED IN THIS RANGE: docs/a.md") || sc.Redacted() < 1 {
 		t.Errorf("the added file is not sent masked (%d masked):\n%s", sc.Redacted(), clean)
 	}
 	if strings.Contains(clean, "a long line of the standing text") || !strings.Contains(clean, "docs/b.md (") ||
@@ -93,5 +94,98 @@ func TestAnAddedFileIsMaskedAndFitsTheLimitOrIsLeftOut(t *testing.T) {
 	}
 	if n := sc.Bytes(); n > g.Limit {
 		t.Errorf("the request is %s bytes, over its limit", strconv.Itoa(n))
+	}
+}
+
+// screened is the material of g's screening, which must not be refused.
+func screened(t *testing.T, g Given) *Screened {
+	t.Helper()
+	sc, err := Screen(context.Background(), g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sc
+}
+
+// Names of added files left out that do not fit beside the change give way to a
+// count, and the change still goes whole.
+func TestNamesOfAddedFilesGiveWayToACount(t *testing.T) {
+	standing := map[string]string{}
+	for i := range maxNamed {
+		standing[fmt.Sprintf("docs/%s-%02d.md", strings.Repeat("long-name", 12), i)] = strings.Repeat("standing text\n", 300)
+	}
+	root, base, head := changeRepo(t, standing, map[string]string{"c.txt": "three\n"})
+	g := givenOf(t, root, base, head)
+	g.Allowed = everything()
+	g.Limit = screened(t, g).Bytes() + 600
+	g.Allowed.Added = allButB().Added
+	sc := screened(t, g)
+	clean := sc.res.clean
+	if !strings.Contains(clean, "20 files the list of parts names are left out") || strings.Contains(clean, "long-name") ||
+		!strings.Contains(clean, "+three") || sc.Bytes() > g.Limit {
+		t.Errorf("%d bytes of %d:\n%s", sc.Bytes(), g.Limit, clean)
+	}
+}
+
+// A list's files are read up to a number, and the rest are named by count.
+func TestOnlySoManyAddedFilesAreRead(t *testing.T) {
+	standing := map[string]string{}
+	for i := range maxAddedReads + 3 {
+		standing[fmt.Sprintf("docs/%04d.md", i)] = "x\n"
+	}
+	root, base, head := changeRepo(t, standing, map[string]string{"c.txt": "three\n"})
+	g := givenOf(t, root, base, head)
+	g.Allowed = everything()
+	g.Allowed.Added = allButB().Added
+	clean := screened(t, g).res.clean
+	last := fmt.Sprintf("docs/%04d.md", maxAddedReads-1)
+	for _, want := range []string{"3 further files the list of parts names, not read", "RANGE: " + last} {
+		if !strings.Contains(clean, want) {
+			t.Errorf("the material lacks %q", want)
+		}
+	}
+	if past := fmt.Sprintf("docs/%04d.md", maxAddedReads); strings.Contains(clean, past) {
+		t.Errorf("%s was read", past)
+	}
+}
+
+// A listing too large to read adds no file and says so.
+func TestAListingTooLargeAddsNoFile(t *testing.T) {
+	old := maxAddedListing
+	t.Cleanup(func() { maxAddedListing = old })
+	maxAddedListing = 10
+	root, base, head := changeRepo(t, map[string]string{"docs/a.md": "standing words\n"}, map[string]string{"c.txt": "three\n"})
+	g := givenOf(t, root, base, head)
+	g.Allowed = everything()
+	g.Allowed.Added = allButB().Added
+	clean := screened(t, g).res.clean
+	if !strings.Contains(clean, "listing of files is too large to read") || strings.Contains(clean, "standing words") ||
+		!strings.Contains(clean, "+three") {
+		t.Errorf("material:\n%s", clean)
+	}
+}
+
+// An added file that keeps the change at home is named as one the list adds,
+// not as one the change holds.
+func TestAnAddedFileThatKeepsAChangeHomeIsNamedAsSuch(t *testing.T) {
+	for name, tc := range map[string]struct{ file, text, want string }{
+		"a private name": {"docs/names.md", "for zorbelfex\n", "line 1 of docs/names.md, a file the list of parts adds"},
+		"a private name in its name": {"docs/zorbelfex.md", "plain\n",
+			"the name of a file the list of parts adds"},
+		"a private key": {"docs/key.txt", keyWhole + "\n",
+			`private key at line 1 of "docs/key.txt", a file the list of parts adds`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root, base, head := changeRepo(t, map[string]string{tc.file: tc.text}, map[string]string{"c.txt": "three\n"})
+			privateNames(t, root)
+			g := givenOf(t, root, base, head)
+			g.Allowed = everything()
+			g.Allowed.Added = allButB().Added
+			r := refusalOf(t, g)
+			if kindOf(r) != kindHome || !strings.Contains(r.Msg, tc.want) || strings.Contains(r.Msg, "the change holds") ||
+				strings.Contains(r.Msg, "zorbelfex") && tc.file == "docs/zorbelfex.md" {
+				t.Fatalf("refusal (%s) = %s", kindOf(r), r.Msg)
+			}
+		})
 	}
 }

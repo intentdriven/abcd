@@ -54,8 +54,9 @@ type material struct {
 	// text before the change of each file whose lines the diff shows: the
 	// checks and the scanner judge these whatever is sent of them.
 	files, old []fileWhole
-	// names is every path the change touches, a moved file's two included.
-	names []string
+	// names is every path the change touches, a moved file's two included;
+	// addedNames is every file a list of parts adds whose name is sent.
+	names, addedNames []string
 	// places is where in sent each thing begins, in line order.
 	places []placed
 	// context is the caller's own texts, as sent holds them.
@@ -68,8 +69,12 @@ type placed struct {
 	name string
 }
 
-// fileWhole is one touched file's whole text.
-type fileWhole struct{ path, shown, text string }
+// fileWhole is one file's whole text: a touched one's, or with added one a
+// list of parts adds, which the range does not touch.
+type fileWhole struct {
+	path, shown, text string
+	added             bool
+}
 
 // filePart is a touched file sent in part: its path and the lines of it that
 // are sent.
@@ -619,8 +624,10 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 			m.parts = append(m.parts, *s.part)
 		}
 	}
-	// What the list adds takes only the room the change's own files left.
-	more, err := fr.allowed.addedFiles(ctx, root, head, tok, m.names, fixtures, room-total)
+	// What the list adds takes only the room the change's own files left, less
+	// that of the count its names give way to.
+	countRoom := len(leftOutSection(tok, append(slices.Clone(leftOut), namesAsCount(1<<30)))) - len(leftOutSection(tok, leftOut))
+	more, err := fr.allowed.addedFiles(ctx, root, head, tok, m.names, fixtures, room-total-countRoom)
 	if err != nil {
 		if ctx.Err() != nil {
 			return m, stopped(ctx.Err())
@@ -634,9 +641,17 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 		line += strings.Count(more.sections[i], "\n")
 		sent.WriteString(more.sections[i])
 		m.files = append(m.files, f)
-		m.names = append(m.names, f.path)
+		m.addedNames = append(m.addedNames, f.path)
 	}
-	left := leftOutSection(tok, append(leftOut, more.left...))
+	// The names of the added files left out are part of the request: where they
+	// do not fit, a count stands in their place, before anything is judged too
+	// large for them.
+	left := leftOutSection(tok, append(slices.Clone(leftOut), more.left...))
+	if more.count > 0 && total+more.bytes()+len(left)-len(leftOutSection(tok, leftOut)) > room {
+		left = leftOutSection(tok, append(slices.Clone(leftOut), namesAsCount(more.count)))
+	} else {
+		m.addedNames = append(m.addedNames, more.paths...)
+	}
 	if left != "" {
 		m.places = append(m.places, placed{line: line, name: "what was left out"})
 		sent.WriteString(left)

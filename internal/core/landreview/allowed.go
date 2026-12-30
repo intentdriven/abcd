@@ -31,6 +31,23 @@ type Allowed struct {
 // maxNamed bounds how many files one list names by their names.
 const maxNamed = 20
 
+// maxAddedReads bounds how many files a path: entry has read for one request.
+// Each is one git process, and a binary file uses no room, so a broad pattern
+// would otherwise start one for every file of the repository; a whole request
+// holds about this many files of a page each.
+const maxAddedReads = 500
+
+// maxAddedListing is the most of a commit's file listing read for a path:
+// entry. It is a variable so a test can see a listing pass it.
+var maxAddedListing = maxReadTotalBytes
+
+// untouchedMark opens the section of a file a list adds: one the reviewed range
+// does not touch, which in a records round an earlier commit of the lane may.
+const untouchedMark = "FILE NOT TOUCHED IN THIS RANGE: "
+
+// addedNote says of a file, where a refusal names it, that the list added it.
+const addedNote = ", a file the list of parts adds"
+
 func (a *Allowed) commitMessages() bool { return a == nil || a.CommitMessages }
 
 // withholds is the refusal of a change that touches a file the list does not
@@ -64,8 +81,24 @@ func (a *Allowed) withholds(root string, touched []string) *Refusal {
 type added struct {
 	files    []fileWhole
 	sections []string
-	// left names each file the list names that is not sent, and why.
-	left []string
+	// left names each file the list names that is not sent, and why; paths
+	// are those of them named by their names, and count how many there are.
+	left, paths []string
+	count       int
+}
+
+// bytes is what the added files' sections hold.
+func (a added) bytes() int {
+	n := 0
+	for _, s := range a.sections {
+		n += len(s)
+	}
+	return n
+}
+
+// namesAsCount stands for the names of the files left out where they do not fit.
+func namesAsCount(n int) string {
+	return strconv.Itoa(n) + " files the list of parts names are left out, and their names do not fit"
 }
 
 // regular are the tree modes of a file that holds its own text.
@@ -80,11 +113,15 @@ func (a *Allowed) addedFiles(ctx context.Context, root, head, tok string, touche
 	if a == nil || a.Added == nil {
 		return out, nil
 	}
-	listed, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", maxReadTotalBytes, "ls-tree", "-r", "-l", "-z", "--full-tree", head)
-	if err != nil {
+	listed, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", maxAddedListing, "ls-tree", "-r", "-l", "-z", "--full-tree", head)
+	switch {
+	case err != nil && strings.Contains(err.Error(), "exceeded the"):
+		out.left = []string{"every file the list of parts would add: the commit's listing of files is too large to read"}
+		return out, nil
+	case err != nil:
 		return out, refuse(2, "the files the list of parts may add cannot be listed: %s; nothing was sent", termsafe.Sanitize(err.Error()))
 	}
-	more := 0
+	more, unread, reads := 0, 0, 0
 	for _, entry := range strings.Split(string(listed), "\x00") {
 		meta, path, ok := strings.Cut(entry, "\t")
 		if !ok || !a.Added(path) {
@@ -95,8 +132,9 @@ func (a *Allowed) addedFiles(ctx context.Context, root, head, tok string, touche
 		}
 		shown := markName(path)
 		leave := func(why string) {
+			out.count++
 			if len(out.left) < maxNamed {
-				out.left = append(out.left, shown+" ("+why+")")
+				out.left, out.paths = append(out.left, shown+" ("+why+")"), append(out.paths, path)
 				return
 			}
 			more++
@@ -121,6 +159,12 @@ func (a *Allowed) addedFiles(ctx context.Context, root, head, tok string, touche
 			leave(tooMuch)
 			continue
 		}
+		if reads == maxAddedReads {
+			out.count++
+			unread++
+			continue
+		}
+		reads++
 		text, skip := fileText(ctx, root, head, path)
 		if skip != "" {
 			leave(skip)
@@ -129,17 +173,21 @@ func (a *Allowed) addedFiles(ctx context.Context, root, head, tok string, touche
 		if strings.Contains(text, tok) || strings.Contains(shown, tok) {
 			return out, forged()
 		}
-		section := fmt.Sprintf("=== %s UNCHANGED FILE %s ===\n%s\n=== %s END FILE %s ===\n", tok, shown, text, tok, shown)
+		section := fmt.Sprintf("=== %s %s%s ===\n%s\n=== %s END FILE %s ===\n", tok, untouchedMark, shown, text, tok, shown)
 		if len(section) > room {
 			leave(tooMuch)
 			continue
 		}
 		room -= len(section)
-		out.files = append(out.files, fileWhole{path: path, shown: shown, text: text})
+		out.files = append(out.files, fileWhole{path: path, shown: shown, text: text, added: true})
 		out.sections = append(out.sections, section)
 	}
 	if more > 0 {
 		out.left = append(out.left, strconv.Itoa(more)+" more files")
+	}
+	if unread > 0 {
+		out.left = append(out.left, fmt.Sprintf("%d further files the list of parts names, not read: at most %d are read for one review",
+			unread, maxAddedReads))
 	}
 	return out, nil
 }

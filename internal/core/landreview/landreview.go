@@ -352,7 +352,7 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 		inPart[p.path] = p
 	}
 	for _, f := range mat.files {
-		here, err := scan(f.text, func() string { return named(root, f.path) })
+		here, err := scan(f.text, func() string { return namedFile(root, f) })
 		if err != nil {
 			return res, err
 		}
@@ -412,9 +412,12 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 	}
 	// The private names and the embargo check read what is sent, the names
 	// the change touches and each touched file whole, each a text of its own.
-	names := make([]string, len(mat.names))
-	for i, name := range mat.names {
-		names[i] = markName(name)
+	marked := func(paths []string) string {
+		names := make([]string, len(paths))
+		for i, name := range paths {
+			names[i] = markName(name)
+		}
+		return strings.Join(names, "\n")
 	}
 	texts := []judged{{text: clean}}
 	// A request longer than the embargo check reads at once, as it stands or
@@ -423,7 +426,10 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 	if f.found != nil {
 		texts = slices.Collect(pieces(clean))
 	}
-	texts = append(texts, judged{text: strings.Join(names, "\n"), names: true})
+	texts = append(texts, judged{text: marked(mat.names), names: true})
+	if len(mat.addedNames) > 0 {
+		texts = append(texts, judged{text: marked(mat.addedNames), names: true, added: true})
+	}
 	if f.instructions != nil {
 		texts = append(texts, judged{text: instr, as: "the instructions"})
 	}
@@ -435,16 +441,16 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 		}
 		if len(whole) > embargo.MaxTextBytes {
 			if err := pass(inChange(refuse(2, "%s is over %d KB, too large to check; nothing was sent",
-				named(root, f.path), embargo.MaxTextBytes/1024))); err != nil {
+				namedFile(root, f), embargo.MaxTextBytes/1024))); err != nil {
 				return res, err
 			}
 			for piece := range pieces(whole) {
-				piece.file = f.shown
+				piece.file, piece.added = f.shown, f.added
 				texts = append(texts, piece)
 			}
 			continue
 		}
-		texts = append(texts, judged{text: whole, file: f.shown})
+		texts = append(texts, judged{text: whole, file: f.shown, added: f.added})
 	}
 	if err := withheld(ctx, root, tok, texts, allow, f.found != nil); err != nil {
 		return res, err
@@ -543,9 +549,10 @@ func cutAt(s string, n int) string {
 // material that is sent, the list of touched names, or one file whole.
 type judged struct {
 	text string
-	// file is the file's name as a marker shows it; names marks the list.
-	file  string
-	names bool
+	// file is the file's name as a marker shows it; names marks a list of
+	// names; added says the text is of what a list of parts adds.
+	file         string
+	names, added bool
 	// as names a text that is no part of the material, its instructions.
 	as string
 	// of is the whole material where text is a piece of it, and skip the lines
@@ -623,14 +630,19 @@ func withheld(ctx context.Context, root, tok string, texts []judged, allow []str
 	// A file is named only where its name matched nothing.
 	inSent, badName := map[int]bool{}, map[string]bool{}
 	// A text is read through once, however many matches stand in it.
-	var names []string
+	lists := map[int][]string{}
+	// inAdded says a match stands in what a list of parts adds, which the
+	// change does not hold.
+	inAdded := false
 	for _, m := range matches {
-		switch t := texts[m.text]; {
+		t := texts[m.text]
+		inAdded = inAdded || t.added
+		switch {
 		case t.names:
-			if names == nil {
-				names = strings.Split(t.text, "\n")
+			if lists[m.text] == nil {
+				lists[m.text] = strings.Split(t.text, "\n")
 			}
-			badName[names[m.line-1]] = true
+			badName[lists[m.text][m.line-1]] = true
 		case t.file == "" && t.as == "":
 			inSent[t.skip+m.line] = true
 		}
@@ -647,6 +659,8 @@ func withheld(ctx context.Context, root, tok string, texts []judged, allow []str
 		}
 		var at string
 		switch t := texts[m.text]; {
+		case t.names && t.added:
+			at = "the name of" + addedName
 		case t.names:
 			at = "the name of a touched file"
 		case t.as != "":
@@ -656,8 +670,12 @@ func withheld(ctx context.Context, root, tok string, texts []judged, allow []str
 				marks = headings(cmp.Or(t.of, t.text), tok, inSent)
 			}
 			at = placeOf(marks, t.skip+m.line)
+		case badName[t.file] && t.added:
+			at = fmt.Sprintf("line %d of%s, whose name matches too", t.skip+m.line, addedName)
 		case badName[t.file]:
 			at = fmt.Sprintf("line %d of a touched file whose name matches too", t.skip+m.line)
+		case t.added:
+			at = fmt.Sprintf("line %d of %s%s", t.skip+m.line, t.file, addedNote)
 		default:
 			at = fmt.Sprintf("line %d of %s", t.skip+m.line, t.file)
 		}
@@ -672,7 +690,11 @@ func withheld(ctx context.Context, root, tok string, texts []judged, allow []str
 	case len(found) > maxPlaces:
 		found = append(found[:maxPlaces], fmt.Sprintf("%d more", len(found)-maxPlaces))
 	}
-	msg := "the change holds " + strings.Join(found, "; ") + "; nothing was sent; the matched text is not shown"
+	holds := "the change holds "
+	if inAdded {
+		holds = "what would be sent holds "
+	}
+	msg := holds + strings.Join(found, "; ") + "; nothing was sent; the matched text is not shown"
 	if slices.ContainsFunc(held.Findings, func(f embargo.CheckFinding) bool { return f.Kind == embargo.KindUnlistedAdvisoryID }) {
 		msg += "; --allow <GHSA-id> lets an advisory id of another project, already public, through"
 	}
@@ -689,17 +711,22 @@ const maxPlaces = 10
 
 // heading is what tells the lines of the material after line at (0-based): the
 // section they stand in, and the line of the material its line 0 would be.
+// added marks the section of a file a list of parts adds.
 type heading struct {
 	at, start int
 	section   string
+	added     bool
 }
+
+// addedName is a file a list of parts adds, where its name is not to be shown.
+const addedName = " a file the list of parts adds"
 
 // headings reads the material's markers, in line order. A file is named only
 // where its name matched nothing. The first stands for what no marker heads,
 // so none is returned nil.
 func headings(material, tok string, matched map[int]bool) []heading {
 	marker, run := "=== "+tok+" ", "--- "+tok+" lines "
-	section, start := "the material", 0
+	section, start, added := "the material", 0, false
 	out := []heading{{at: -1, section: section}}
 	for i, line := range strings.Split(material, "\n") {
 		if rest, ok := strings.CutPrefix(line, run); ok {
@@ -707,7 +734,7 @@ func headings(material, tok string, matched map[int]bool) []heading {
 			if first, _, ok := strings.Cut(rest, "-"); ok {
 				if from, err := strconv.Atoi(first); err == nil {
 					start = i + 2 - from
-					out = append(out, heading{i, start, section})
+					out = append(out, heading{i, start, section, added})
 				}
 			}
 			continue
@@ -717,15 +744,24 @@ func headings(material, tok string, matched map[int]bool) []heading {
 			continue
 		}
 		start = i + 1
+		added = false
 		switch {
+		case strings.HasPrefix(rest, untouchedMark):
+			added = true
+			section = strings.TrimSuffix(strings.TrimPrefix(rest, untouchedMark), " ===") + addedNote
+			if matched[i+1] {
+				section = strings.TrimSpace(addedName) + ", whose name matches too"
+			}
+		case strings.HasPrefix(rest, "LEFT OUT BY ABCD"):
+			section = "the list of what was left out"
 		case strings.HasPrefix(rest, "CONTEXT: "):
 			section = strings.TrimSuffix(strings.TrimPrefix(rest, "CONTEXT: "), " ===")
 		case strings.HasPrefix(rest, "COMMIT MESSAGES"):
 			section = "the commit messages"
 		case strings.HasPrefix(rest, "DIFF"):
 			section = "the diff"
-		case strings.HasPrefix(rest, "FILE "), strings.HasPrefix(rest, "UNCHANGED FILE "), strings.HasPrefix(rest, "PART OF FILE "):
-			if name, ok := strings.CutPrefix(strings.TrimPrefix(rest, "UNCHANGED "), "FILE "); ok {
+		case strings.HasPrefix(rest, "FILE "), strings.HasPrefix(rest, "PART OF FILE "):
+			if name, ok := strings.CutPrefix(rest, "FILE "); ok {
 				section = strings.TrimSuffix(name, " ===")
 			} else {
 				section = strings.TrimPrefix(rest, "PART OF FILE ")
@@ -737,7 +773,7 @@ func headings(material, tok string, matched map[int]bool) []heading {
 		default:
 			section = "the material"
 		}
-		out = append(out, heading{i, start, section})
+		out = append(out, heading{i, start, section, added})
 	}
 	return out
 }
@@ -747,6 +783,9 @@ func headings(material, tok string, matched map[int]bool) []heading {
 func placeOf(marks []heading, n int) string {
 	h := marks[sort.Search(len(marks), func(i int) bool { return marks[i].at >= n })-1]
 	if n == h.start {
+		if h.added {
+			return "the name of" + addedName
+		}
 		return "the name of a touched file"
 	}
 	return fmt.Sprintf("line %d of %s", n-h.start, h.section)
@@ -1007,6 +1046,19 @@ func maskedPlaces(places []placed, found []int) string {
 		order[i] = fmt.Sprintf("%s %d", p, count[p])
 	}
 	return termsafe.SanitizeLine(strings.Join(order, ", "))
+}
+
+// namedFile is named, saying where a list of parts added the file, which the
+// change does not touch.
+func namedFile(root string, f fileWhole) string {
+	at := named(root, f.path)
+	switch {
+	case !f.added:
+		return at
+	case strings.HasPrefix(at, "a touched file"):
+		return strings.TrimSpace(addedName)
+	}
+	return at + addedNote
 }
 
 // named is a touched path as a refusal may say it: not at all where the private

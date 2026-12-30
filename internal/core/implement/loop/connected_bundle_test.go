@@ -394,7 +394,7 @@ func TestAPathEntryAddsAFileTheChangeLeavesAlone(t *testing.T) {
 	c.allows(personsFile{bundles: c.listFor("diff", "changed_files", "path:docs/**")})
 	res := c.step()
 	in := c.material()
-	for _, want := range []string{"UNCHANGED FILE docs/rules.md", "the standing rule", "LEFT OUT BY ABCD",
+	for _, want := range []string{"FILE NOT TOUCHED IN THIS RANGE: docs/rules.md", "the standing rule", "LEFT OUT BY ABCD",
 		"docs/.env (", "docs/large.txt (", "docs/store.bin ("} {
 		if !strings.Contains(in, want) {
 			t.Errorf("the request lacks %q:\n%s", want, in)
