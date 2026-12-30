@@ -1202,7 +1202,11 @@ A lane's stages run in order:
    `Assisted-by:` naming the model the lane's receipts reported, the
    repository's hooks running: a lane whose receipt reports no model is
    refused, and a hook that refuses the commit stops the landing until what it
-   names is settled. What a close ships and what holds it stay as the judged head has them, so an
+   names is settled. The loop draws the dry run of the close and of each
+   resolve itself and draws it again immediately before the move: where a record
+   or a linking file changed in between, the step is refused (exit 2), naming
+   the paths, with that move not made, and the next step draws afresh.
+   What a close ships and what holds it stay as the judged head has them, so an
    uncommitted change to them is refused, and what that head itself holds against
    the close (a hold, a drifted `spec_id`, a bundle member another open spec keeps)
    hands the lane back as `stuck`, naming it and the way out: save the lane's

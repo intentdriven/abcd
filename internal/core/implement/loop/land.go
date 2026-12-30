@@ -765,6 +765,9 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 		if err := fsutil.EnsureRealDirAll(wt, TierRelDir, dirPerm); err != nil {
 			return Outcome{}, fmt.Errorf("making the local tier in the lane's worktree: %w", err)
 		}
+		// The close's dry run is drawn before what it is judged by is read, and it
+		// is made only if it draws the same again (landshown.go).
+		closing := showClose(wt, st.Spec)
 		// The close ships, so it meets what `spec close` meets: an issue the
 		// intent names and leaves unresolved. This lane's own resolutions land in
 		// this commit, just below, so they are not refused here. The remedy keeps
@@ -790,7 +793,7 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 					"settle the link in the lane's worktree and leave it uncommitted, then run `abcd implement step` again; the landing commits it with its records")
 			}
 		}
-		res, err := intent.Reconcile(wt, st.Spec, "", intent.RemainderRequest{})
+		res, err := closing.run()
 		var fact *intent.CloseFactError
 		if errors.As(err, &fact) {
 			// The worktree says what the judged head says of these, so only a new head
@@ -824,6 +827,8 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 			trailers = append(trailers, "Delivers: "+st.Intent)
 		}
 	}
+	// The resolutions' dry runs, all drawn before the first of them is made.
+	resolving := showResolves(wt, lane.Resolves)
 	if err := incidentalHeldAtLanding(c, *lane); err != nil {
 		return Outcome{}, err
 	}
@@ -842,8 +847,7 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 			}
 			done = append(done, "found "+r.Issue+" resolved")
 		} else {
-			moved, err := capture.Resolve(capture.ResolveRequest{RepoRoot: wt, ID: r.Issue, Resolution: r.Note, Impact: r.Impact,
-				ByCommit: r.Commit, Grounds: r.Grounds})
+			moved, err := resolving.run(r.Issue)
 			if err != nil {
 				return Outcome{}, refuse(string(StageLand), "", lane.ID, "`capture resolve "+r.Issue+"` refused in the lane's worktree: "+fsutil.RedactHome(err.Error()),
 					"the resolution is the lane receipt's; settle what the capture store names in the lane's worktree and leave it uncommitted, then run `abcd implement step` again")

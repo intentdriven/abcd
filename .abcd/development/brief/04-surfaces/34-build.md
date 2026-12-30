@@ -1363,7 +1363,13 @@ mode is `auto`, back at `validate`, and a sync.
    as the bytes the validate stage recorded it from, so a verdict whose digest
    is not the one recorded with it is refused before anything moves; and
    for every capture the lane's receipts declared fixed it runs the capture
-   store's resolve with the lane's commit that fixed it. What a close ships and what holds it stay as the judged head has them, so an
+   store's resolve with the lane's commit that fixed it. The close and each
+   resolve stand on a dry run the loop draws itself (iss-2611281623098395): the
+   close's before the landing reads what it judges the close by, the resolves'
+   all together once the close and its audit are done. Each is drawn again
+   immediately before the move, which is made only when every path it touches
+   holds what it held, the earlier resolves' own writes aside; otherwise the
+   step is refused, naming the paths, and the next step draws afresh. What a close ships and what holds it stay as the judged head has them, so an
    uncommitted change to them is refused, and what that head itself holds against
    the close (a hold, a drifted `spec_id`, a bundle member another open spec keeps)
    hands the lane back as `stuck`, naming it and the way out: save the lane's
