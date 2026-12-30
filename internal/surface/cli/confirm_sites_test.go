@@ -38,6 +38,7 @@ var confirmFuncs = []string{
 var terminalReads = map[string]string{
 	"cmd/ci-watchdog/main.go: run":                               "hands its input to the command it runs",
 	"cmd/precheck-audits/main.go: lead":                          "waits for its parent to end; reads no answer",
+	"internal/core/fence/srt/settings.go: alwaysRefused":         "names the terminal as a path no launch may write; reads nothing",
 	"internal/surface/cli/ahoy_connect.go: connectReadHidden":    "the key's hidden paste, which term reads",
 	"internal/surface/cli/ask/confirm.go: Ask":                   "the shared line reader",
 	"internal/surface/cli/ask/confirm.go: ConfirmKey":            "the shared one-key confirm",
