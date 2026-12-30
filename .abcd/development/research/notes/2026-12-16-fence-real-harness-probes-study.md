@@ -131,7 +131,7 @@ transcript; `session-end` the staged transcript and its lock;
 
 ## The limits, each filed
 
-- Local ports for tests, the product thinker's to decide: iss-2612160833346777.
+- Local ports for tests, ruled on 2026-12-26 (dcn-2612261317439293): iss-2612160833346777.
 - `/bin/ps`, in abcd's sweep and its tests: iss-2612160833365197.
 - A model server on this computer: iss-2612160833539606.
 - What stops opencode, and an organisation's settings: iss-2612160833545347.
@@ -146,7 +146,7 @@ that fetches from or sends to an address its caller names leads off the list.
 
 ## Owed to the person
 
-**A decision, the product thinker's, before step 10** (iss-2612160833346777). May
+**A decision, the product thinker's, before step 10** (iss-2612160833346777; made on 2026-12-26, dcn-2612261317439293). May
 a fenced launch that runs tests open ports on this computer? It could then reach
 every server on it, be reached through this computer's own network address, and
 through a server that passes traffic on reach addresses that are not on its list.
@@ -157,6 +157,16 @@ cannot pass on a Mac.
 
 **Acts.** `<policy>` is a settings file with the step 3 policy, `<profile>` the profile's
 directory.
+
+The person places any login file an act needs. Whoever carries out the act keeps
+its contents unseen: no opening, copying, printing or searching of the file by any
+means, and no command on a folder that would bring its text up. What the harness
+under trial reads for itself is the point of the act. About the file, note just
+where the harness looked for it, who owns it, its mode, and if signing in
+succeeded. Notes of these acts are committed, so each path in them, that file's
+and every refused one among them, is written as act 3 writes the keychain item's
+name: a placeholder for each part that varies by person or profile, never an
+account's name, and an owner only as the account running the act or another.
 
 1. **Linux.** Name a Linux machine, hosted or owned, with bubblewrap. Not a
    container.
@@ -172,12 +182,13 @@ directory.
    with no file, a current one and an expired one. Keep `loggedIn` and the exit
    status only.
 5. **A walled session** on that login, as a drive starts it, with the hosts it
-   asks for and what it writes in the profile.
+   asks for and the names of what it writes in the profile.
 6. **opencode's sign-in for one provider**:
    `XDG_DATA_HOME=<a folder for that provider> opencode auth login`, then a
    fenced session on it.
 7. **A private module that needs a credential**:
-   `srt --settings <policy> -- go get <module>`.
+   `srt --settings <policy> -- go get <module>`. What it prints can carry the
+   module's address, which is written down only as step 10 of the spec says.
 8. **A planning interview's turn** as a real fenced session, which uses a paid
    model.
 
@@ -185,6 +196,7 @@ Still an agent's to do: the whole test run once ports and `ps` are settled; the
 approver as a harness starts it, with the claude session above; opencode with an
 organisation's file alone readable and with its managed preferences; why a fenced
 opencode gave the `plan` path from `/` in the lane, and whether a path rule
-matches the same file inside and outside; and the open
-reports against srt that iss-2612070916395438 lists, which were not
-read here.
+matches the same file inside and outside.
+
+The open reports against srt that iss-2612070916395438 lists were not read
+here. Since 2026-12-26 that reading is step 7's of the spec.
