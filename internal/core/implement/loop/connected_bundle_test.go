@@ -235,14 +235,23 @@ func TestASecurityReviewTakesItsOwnList(t *testing.T) {
 	c := newConnectedRun(t, `["top"]`, "security", "")
 	c.allows(personsFile{bundles: `{"projects":{"` + c.project() + `":{"kinds":{` +
 		`"code_review":["diff","changed_files","brief"],"security_review":["diff","changed_files","report"]}}}}}`})
+	c.in.verdict = "APPROVE"
 	aw := c.wantHandOut(RoleRuthless, 0)
 	returnAt(t, c.repo, c.id, DefaultStages(), aw, reviewerReturn("SHIP"))
-	res := c.step()
+	var res StepResult
+	for range 3 {
+		if res = c.step(); len(c.in.requests()) > 0 {
+			break
+		}
+	}
+	if len(c.in.requests()) == 0 {
+		t.Fatalf("nothing sent: %s; %+v", res.Next, c.place(RoleSecurity, 0).Connected)
+	}
 	in := c.material()
 	if strings.Contains(in, "Lane brief") || !strings.Contains(in, "built it") {
 		t.Errorf("not the security review's list:\n%s", in)
 	}
-	if v := c.place(RoleSecurity, 0); v.Verdict != "SHIP" {
+	if v := c.place(RoleSecurity, 0); v.Verdict != "APPROVE" {
 		t.Fatalf("not filed: %+v (%s)", v.Connected, res.Next)
 	}
 	wantSays(t, "the record", c.record(), ".kinds.security_review")
