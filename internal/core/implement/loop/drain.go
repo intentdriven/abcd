@@ -212,7 +212,8 @@ type DrainState struct {
 	Judging    *DrainJudging    `json:"judging,omitempty"`
 	Judgements []DrainJudgement `json:"judgements,omitempty"`
 	// JudgeFallbacks are the receipts of every routed judgement a runner did
-	// not answer, each left to the host's request (drain_judge.go).
+	// not answer, each left to the host's request (drain_judge.go). None names
+	// a `place`, which a lane's review's receipt alone does (judgePlaced).
 	JudgeFallbacks []runner.FallbackReceipt `json:"judge_fallbacks,omitempty"`
 	// Lapsed are the judgement requests dropped unanswered once the hold the
 	// drain took for them lapsed, the latest last; their issues are asked
@@ -2946,6 +2947,10 @@ func readDrain(repoRoot string) (DrainState, bool, error) {
 		return DrainState{}, false, refuse(StageDrain, "", "", DrainStateRel+" names a bundle or a bundle cap the drain never writes",
 			"the drain is the file's only writer; restore it or remove it")
 	}
+	if p := st.judgePlaced(); p != "" {
+		return DrainState{}, false, refuse(StageDrain, "", "", DrainStateRel+" carries "+p+", which the drain never writes",
+			"the drain is the file's only writer; restore it or remove it")
+	}
 	// The stored pace names the layers and origins the resolver writes, so no
 	// other text reaches the drain's --json payload or the refusal of a move
 	// typed with another pace (iss-2610121206163414).
@@ -3004,6 +3009,19 @@ func (s DrainState) judgeSpent() string {
 	for i, f := range s.JudgeFallbacks {
 		if f.Spent != nil {
 			return fmt.Sprintf("`spent` on judge fallback receipt %d", i)
+		}
+	}
+	return ""
+}
+
+// judgePlaced reports the first judge fallback receipt, in a drain state, that
+// names a `place`, or "". No drain writes one: the key is a lane's review's
+// (codex_place.go), and the installed release refuses the whole drain state
+// over it.
+func (s DrainState) judgePlaced() string {
+	for i, f := range s.JudgeFallbacks {
+		if f.Place != "" {
+			return fmt.Sprintf("`place` on judge fallback receipt %d", i+1)
 		}
 	}
 	return ""
@@ -3134,8 +3152,12 @@ func (s DrainState) writtenVersion() int {
 }
 
 // encodeDrain is st as a drain state is stored, at writtenVersion's version
-// whatever version it was read at.
+// whatever version it was read at. A state naming a receipt's `place` is not
+// encoded, so the key reaches neither drain.json nor the copy kept of it.
 func encodeDrain(st DrainState) ([]byte, error) {
+	if p := st.judgePlaced(); p != "" {
+		return nil, fmt.Errorf("the state carries %s, which a drain never writes", p)
+	}
 	st.SchemaVersion = st.writtenVersion()
 	data, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
