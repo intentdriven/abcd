@@ -545,6 +545,52 @@ tell the user the reason. The route is read on every
 `step`; a fault is refused at the `review` stage before anything runs. Unset,
 nothing changes.
 
+`oracle.connected_review`, read from `~/.abcd.noindex/config.json` and from no
+repository file, gives one reviewer's place to a connected model: `role` (`code`
+for the ruthless review or `security`), `place` (`first` or `second`, where the
+role has two reviewers), `provider` (a block under `oracle.api`), `model` and
+`wait` (how long the answer may take to begin: over 0 and at most 30m, 10m when
+left out). Only a plain `step` reads it, and no flag or environment variable
+sets it. A repository's value is skipped with a notice on stderr. A value in
+your own file that cannot be read (another key, role or place, a wait out of
+range) refuses the step, naming the file and the key. It is not yet in use: this
+abcd admits no provider for it, a Vertex block's included, so `step` says so on
+stderr, the host's reviewer takes the place and reviews run as they do with no
+setting.
+
+A place marked as the connected model's takes its verdict from the call `step`
+makes and from nothing else, so start no agent for it; a return handed in for it
+is refused, and a file standing at its path is set aside unread. Where the
+setting is in use, `step` marks the place as that reviewer falls due, refusing a
+place the role does not run or none named of two, and sends at most one request
+in a call. The result's `connected` carries the `role`, `reviewer`, `provider`,
+`model`, `status`, and the `why` or the `verdict`:
+
+- `filed`: the verdict is recorded.
+- `waiting`: nothing was sent, and `why` says what is in the way, such as a check
+  that cannot run, a provider that is not configured or does not list the model,
+  a key that cannot be read or a server that was not reached. A later `step`
+  sends it once that is gone.
+- `sent`: the request is out with no answer recorded. One still so after 35
+  minutes is held.
+- `held`: a request went out and brought back no usable review, or the cause
+  lies in the change itself (a file that cannot travel as text, a change too
+  large even with files sent in part, a model that counts as having written it).
+  No ordinary step sends it again, and changing the setting does not move it. An
+  answer that was no review is kept beside the return's path.
+  `implement step --discard <lane>` ends the lane.
+- `host`: nothing is sent, and the next `step` hands the place to the host's
+  reviewer. Either the setting does not name the place, or a rule keeps the
+  change from being sent: a private key or part of one, changed scan settings, a
+  private name, embargoed text, a file named like one that holds a secret, a
+  secret that cannot be masked or stands in a part not sent, or the repository's
+  own `oracle.review` or `roles.<role>.runner` set to `host`, in the checkout or
+  at the default branch's commit.
+
+Where the step's answer is instead a wait for a landing or an opening, or the
+refusal of a run with a lane handed back, the review is still sent or filed and
+the refusal's `wrote` says what came of it; a pause or a stop sends nothing.
+
 `step` keeps the run's window clock, on the pace the run started with
 (`/abcd:build`). Once the window's working minutes have elapsed, `step` starts
 nothing, writes `next_eligible_at` (now plus the run's pause), records the

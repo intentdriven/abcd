@@ -924,6 +924,43 @@ every verb that reads a runner. The probe of a version needs none of them
   `launches/<id>`, made for one launch and removed after it; and
   `locks/<name>.lock` with a file beside it naming the launch that holds it.
 
+### The connected review's key
+
+`oracle.connected_review` (itd-2612241131523235, spc-2612281014127771) gives
+one reviewer's place of a build to a model the person connected, which abcd asks
+itself. It is read from the person's own file alone, since it says where their
+work is sent:
+
+```json
+{
+  "oracle": {
+    "connected_review": {            // MACHINE LAYER ONLY: ~/.abcd.noindex/config.json
+      "role": "code",                // "code" (the ruthless review) or "security"
+      "place": "first",              // "first" or "second"; left out where the role runs one
+      "provider": "gemini",          // the name of a block under oracle.api
+      "model": "gemini-2.5-flash",   // the model asked, as the provider spells it
+      "wait": "10m"                  // optional: how long the answer may take to begin,
+                                     //   over 0 and at most 30m
+    }
+  }
+}
+```
+
+A repository's value is skipped with a notice naming the person's file, and no
+flag or environment variable sets the key. A value in the person's file that
+cannot be read, another key among them, refuses the step, naming the file and
+the key. Only the plain step of a host-driven run reads it.
+
+No provider is admitted for a connected review, a Vertex block's included: the
+step says the setting is not yet in use and the host's reviewer takes the place.
+What the place's statuses mean and how each moves on is the build surface's
+([`34-build.md`](../04-surfaces/34-build.md)).
+
+A repository can keep its reviews with the host: its own `.abcd/config.json`
+setting `oracle.review`, or the role's `roles.<role>.runner`, to `host`, read in
+the checkout and at the default branch's commit, gives a connected place back to
+the host's reviewer with nothing sent.
+
 ### The model classes and their effort
 
 The build loop's review set (itd-2610240922461281, itd-2611101419006280) names
@@ -2040,7 +2077,8 @@ repository's standing only where it is longer, `sweep.automatic`, where `false`
 from either layer holds, and the `statusline` table, the machine's file and
 then the repository's working-tree file, `visible: false` from either layer
 hiding an element; the
-provider blocks, `oracle.rp`, `oracle.bundled_context_providers`, the whole
+provider blocks, `oracle.rp`, `oracle.connected_review` (a repository's skipped
+with a notice), `oracle.bundled_context_providers`, the whole
 `runner` namespace (`runner.fallback_host`, every `runner.<name>` and
 `runner.local_servers`),
 `interview.list`, `matrix.spend_cap` (a repository's figure refused),

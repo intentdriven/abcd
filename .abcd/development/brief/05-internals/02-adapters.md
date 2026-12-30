@@ -682,6 +682,29 @@ route and per role. The route is reached outside the run's lock, as a runner
 is. No test reaches a real RepoPrompt: every one runs against an MCP server the
 test owns on the loopback address.
 
+### The connected review — one reviewer's place, sent by abcd
+
+A third route gives one reviewer's place of one review role to a model the
+person connected (itd-2612241131523235, spc-2612281014127771), set by
+`oracle.connected_review` in the person's own file
+([`03-configuration.md`](03-configuration.md)). Unlike the two above, a review
+it cannot give or does not get back never passes to the host, a runner or
+another model for that reason: it waits with nothing sent, or it is held. The
+host's reviewer takes the place only where a rule keeps the change from being
+sent or the person's own settings do not name the place
+([`34-build.md`](../04-surfaces/34-build.md)). No provider kind is admitted for
+it, so the setting is answered as not yet in use.
+
+It runs the hand-run provider review's one assembly, one screening and one send
+(`internal/core/landreview`), handed the commits to read, the role's definition,
+the lane's context and the size limit by its caller. The reader is the role the
+place belongs to, with no tools: the request carries all it reads. What may be
+sent is judged at the default branch's commit in every round. Screening sorts
+each refusal into one of three kinds, and where one change gives several the
+first decides: a rule that keeps the change at home, a cause in the change
+itself, and something outside the change, a check that cannot run among them. No test
+calls a real provider: a stand-in on this computer takes its place.
+
 ### RepoPrompt oracle adapter — `dev-sync reviews` harvesting
 
 This harvesting is a design target, separate from the reviewer route above:

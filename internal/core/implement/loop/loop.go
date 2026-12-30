@@ -47,6 +47,9 @@ type Options struct {
 	// run starts; the drive adds them to the routes its walled launch takes
 	// by name (runner.Config.AddClassRoutes). nil does nothing.
 	ClassMapRead func(routes []string)
+	// Connected is the person's connected review where it is in use
+	// (oracle.LoadConnected), nil otherwise.
+	Connected *oracle.Connected
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 	// AcceptConfig is `implement step --accept-config-change` given with
@@ -339,6 +342,9 @@ type Context struct {
 	// router decides the tier each role a round hands out runs at
 	// (escalate.go); nil records no route.
 	router *roundRouter
+	// connectedReturn is the return a connected review's filing wrote, the
+	// bytes its verifier judges.
+	connectedReturn []byte
 	// planGuard is Options.PlanGuard, for the plan stage; nil guards nothing.
 	planGuard func() error
 	// remote is Options.remote, for the worktree stage; nil checks nothing.
@@ -599,6 +605,9 @@ type StepResult struct {
 	// accepted (`implement step --accept-config-change`) before its step:
 	// names alone, a URL subsection hidden, never a value (configwatch.go).
 	AcceptedConfigChange []string `json:"accepted_config_change,omitempty"`
+	// Connected is what came of the connected review this call sent, held or
+	// gave back (connected_review.go).
+	Connected *ConnectedResult `json:"connected,omitempty"`
 	// Bundle is where a discard, a lane's own hand-back included, saved the
 	// lane's commits not on origin's default branch before it removed the
 	// lane's branch, relative to the checkout root; "" when the branch held none
@@ -1914,6 +1923,9 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 					release = releaseAfterWrite(repoRoot, st, st.Lanes[at].ID, now)
 				}
 				return changed, err
+			}
+			if rf := st.connectedPlaceRefusal(repoRoot, receipt); rf != nil {
+				return false, rf
 			}
 			return false, unknownReceipt(*st)
 		}
