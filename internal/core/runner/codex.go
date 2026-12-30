@@ -20,9 +20,9 @@ import (
 
 // codex.go is the Codex reviewer's adapter (itd-2612090324132384): every check
 // a launch passes, made under the profile's one slot on one reading of the
-// person's settings. A review asked by hand is sent (codex_review.go); a
-// lane's is not yet, and once every check passes it says so and the role falls
-// back.
+// person's settings. A review is sent by Review (codex_review.go), asked by
+// hand or by a build's own pass; Run, the dispatch every runner takes, starts
+// none.
 
 // codexComputer is what a launch learns of the computer it is on; a test
 // stands another in.
@@ -67,7 +67,7 @@ func codexLauncher() launcher {
 func (x *CodexCLI) Name() string { return Codex }
 
 // Run implements Runner. It makes every check of a launch and then starts no
-// review: abcd does not send a build's review to codex yet.
+// review.
 func (x *CodexCLI) Run(ctx context.Context, req Request) (ans Answer, raw []byte, err error) {
 	defer func() { unstarted(err) }()
 	if err := req.check(); err != nil {
@@ -77,8 +77,8 @@ func (x *CodexCLI) Run(ctx context.Context, req Request) (ans Answer, raw []byte
 		return Answer{}, nil, fail(Codex, ReasonAbsent, "%s", codexRoleRefusal())
 	}
 	err = x.ready(ctx, req, func(codexReady) error {
-		return fail(Codex, ReasonAbsent, "every check of the launch passed, and abcd does not send a build's review to codex yet, "+
-			"so nothing is sent; `abcd land review codex` asks for one by hand")
+		return fail(Codex, ReasonAbsent, "every check of the launch passed, and no review is started this way, so nothing is sent; "+
+			"a build's step and `abcd land review codex` send one")
 	})
 	return Answer{}, nil, err
 }

@@ -753,6 +753,11 @@ and takes no lock for a run it holds no claim on. A change a rule or your
 settings give to the host is reviewed by the drive, and so are the lanes a drive
 opened.
 
+**A lane whose review is Codex's.** A drive asks Codex nothing: in a lane it
+drives, a role routed to `codex` is reviewed as it would be with no route. A
+Codex place a session left waiting is given to the host and reviewed by the
+drive, and a lane with a Codex launch still out is passed over to a session.
+
 **A lane it sets aside.** A lane that waits as long as `pace.stuck_minutes` on what the drive
 cannot end (a live driver it may not take, a take-up refused, the landing's issue record gone)
 is set aside and the drive goes on with its other lanes. It is tried again once no other lane is
@@ -1255,7 +1260,8 @@ or asks a judgement: the move stops at the `review` stage with the reason and
 the remedy, nothing reserved and nothing asked. A reservation an earlier move
 took for a judgement still awaited is released with it.
 
-A lane whose connected review waits or is held (`/abcd:implement`) is not in
+A lane whose connected review waits or is held (`/abcd:implement`), or whose
+Codex review waits on a plan allowance or a sign-in (`/abcd:build`), is not in
 work: it keeps its reservation, the drain goes on to other issues beside it, and
 no refused step is counted against it, by number or by time, so it is not handed
 back as stuck. Every move names each such lane with why it stands and what moves

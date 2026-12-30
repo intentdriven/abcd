@@ -1066,6 +1066,24 @@ setting says so on stderr and hands you the review as usual; tell the user.
 Start no agent for a place a result's `connected` names as waiting, sent or
 held: only abcd's own call fills it.
 
+A code or security reviewer role the person routes to Codex
+(`roles.<role>.runner` set to `codex` in their own `~/.abcd.noindex/config.json`)
+takes one place of a round the same way: `implement step` marks the place and
+then starts Codex on it itself, once, after the step's move. Codex is sent the
+lane's self-contained review request and not the repository, and only where
+their `oracle.bundled_context_providers` lists `codex`, within their
+`oracle.bundles` list and size cap. `/abcd:land` says what else it needs. The
+result's `connected` names the place with `codex: true`; the verdict is recorded
+as any reviewer's. A used-up plan allowance, or a sign-in Codex reports as
+failed, leaves the place waiting: every ordinary step starts Codex again, no
+other reviewer is asked, and you tell the user the reason and, for a sign-in,
+the command it names. Every other refusal or failure, a declined review and an
+answer that is no review among them, gives the place to the host's reviewer with
+a fallback receipt, and the next step hands it to you. Where every code and
+security review of a run goes to Codex or a connected model, the start says that
+no code or security reviewer of its lanes opens the repository's files; tell the
+user. A drive and a model trial ask Codex nothing.
+
 A runner that answers with a rate-limit response is the one failure not handed
 to you: every lane spends the same budget, so the run's window ends early. The
 step exits 0 with `next_eligible_at` (now plus the run's pause) and

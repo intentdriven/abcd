@@ -19,7 +19,7 @@ Each dropped hard dependency maps to exactly one seam under `internal/adapter/`:
 
 | Seam (`internal/adapter/<seam>`) | Interface (what the core consumes) | Native default | Optional external plug-in(s) |
 |---|---|---|---|
-| **oracle** | hand a prompt to a model, receive a structured verdict/result | host-delegated LLM — abcd emits the prompt, the host's subagent dispatch runs it (adr-25) | `api` (an OpenAI-compatible provider, a local one at a loopback address included: `internal/adapter/openaiapi`, which speaks the protocol-neutral request, result and usage types of `internal/adapter/modelapi` that the oracle's single calls are made through), `vertex` (Gemini on Vertex AI with a Vertex API key: `internal/adapter/vertexai`), a runner (`claude` or `opencode`, and `codex`, which sends a review asked by hand and none of a build's yet: `internal/core/runner`), `mcp` (RepoPrompt, for a build lane's reviews: `internal/adapter/repoprompt`) |
+| **oracle** | hand a prompt to a model, receive a structured verdict/result | host-delegated LLM — abcd emits the prompt, the host's subagent dispatch runs it (adr-25) | `api` (an OpenAI-compatible provider, a local one at a loopback address included: `internal/adapter/openaiapi`, which speaks the protocol-neutral request, result and usage types of `internal/adapter/modelapi` that the oracle's single calls are made through), `vertex` (Gemini on Vertex AI with a Vertex API key: `internal/adapter/vertexai`), a runner (`claude` or `opencode`, and `codex`, which is sent a review by hand or by a build and is never dispatched as an agent: `internal/core/runner`), `mcp` (RepoPrompt, for a build lane's reviews: `internal/adapter/repoprompt`) |
 | **history** | capture and read session transcripts | native local redacted transcript store — root-SHA-keyed, gitignored, redacted on capture (adr-29) | specstory capture source (imported over the same store) |
 | **spec** | store and query specs/tasks + their dependency graph | native minimal store — directory-as-truth (adr-3) + dependency graph (adr-26) | the companion harness `ccpm`, read/written at the convention level (adr-24) |
 | **run** | iterate ready work, gate each step on a receipt, enforce a safety guard | thin native Go loop (adr-27) | Claude Workflows, the companion harness's agent loop |
@@ -555,11 +555,12 @@ review is skipped.
   never the fallback host, and a route given for one step names no model for
   it. It is turned on by `runner.codex` in the person's own settings
   ([`03-configuration.md`](03-configuration.md#the-codex-reviewers-keys)). A
-  review is sent to it only when the person asks by hand, with
+  review is sent to it when the person asks by hand, with
   `abcd land review codex` ([`38-land.md`](../04-surfaces/38-land.md)). A build
-  sends it none yet: a role routed to it runs every check a launch passes, then
-  falls back with a receipt saying which check failed, or that this build sends
-  a lane's review to none.
+  sends it a lane's review by the connected review's way: the loop marks one
+  place of the round, sends the request after the step's move and files the
+  answer itself
+  ([`03-configuration.md`](03-configuration.md#the-codex-reviewers-keys)).
 
   The review asked by hand is one launch. The request is the one a provider
   block would be sent, gathered and screened by the same code, under

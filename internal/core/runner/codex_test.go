@@ -257,7 +257,7 @@ func TestCodexRunsOnlyOnTheOwnMac(t *testing.T) {
 func TestCodexPassingEveryCheckStillSendsNothing(t *testing.T) {
 	rig := newCodexRig(t, codexMachine)
 	signedInProfile(t, rig.home)
-	wantAll(t, rig.refused(t).Detail, "does not send a build's review to codex yet", "abcd land review codex")
+	wantAll(t, rig.refused(t).Detail, "no review is started this way", "abcd land review codex")
 	if got := calls(rig.record); !slices.Equal(got, []string{"--version"}) {
 		t.Errorf("calls = %q", got)
 	}

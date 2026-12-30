@@ -816,8 +816,9 @@ rather than skipped:
   self-contained agents, the four cold-reading positions (ruling DR5 of
   2026-09-29, adapters chapter). `oracle.bundled_context_providers` in
   `~/.abcd.noindex/config.json` is the person's override: a list of provider names that
-  may take bundled-context requests for file-reading agents. It is read from the
-  machine layer alone, and a repository's `.abcd/config.json` declaring it is
+  may take bundled-context requests for file-reading agents. It takes one name
+  that is no provider block, `codex`, which lets a build send the Codex
+  reviewer a change (below). It is read from the machine layer alone, and a repository's `.abcd/config.json` declaring it is
   refused, as a repository's provider block is; a name this machine has not
   configured is a diagnostic that admits nothing. A named provider takes a
   file-reading agent only once abcd builds that agent's bundle, and none is
@@ -917,7 +918,7 @@ every verb that reads a runner. The probe of a version needs none of them
   machine configures an `openai` block, that block's list decides. Unset,
   nothing starts.
 - **`runner.codex.repositories`** names the repositories whose changes Codex may
-  be asked to review by hand, with `abcd land review codex`. Every address git
+  be asked to review, by hand with `abcd land review codex` or by a build. Every address git
   would fetch from or push to has to be in it. A password, and the user name of
   an http or https address, are taken off both sides; the login name of an ssh
   address is part of the address and is listed as git shows it. An address
@@ -925,9 +926,22 @@ every verb that reads a runner. The probe of a version needs none of them
   would use it, rewrites included, and refused where a push rewrite applies to
   it. A repository with no remote cannot be reviewed yet, since the review is
   measured against origin's default branch. A forge's word that a repository is
-  private admits nothing yet. It is a list of its own:
-  `oracle.bundled_context_providers` and `oracle.bundles` say what a build's
-  connected review sends a provider, and `land review` reads neither.
+  private admits nothing yet. It is a list of its own, beside
+  `oracle.bundled_context_providers` and `oracle.bundles`, which say what a
+  build sends a provider or Codex; `land review` reads neither of those two.
+- **A build's review** (spc-2612300146386688 step 2). A code or security
+  reviewer role routed to `codex` takes one place of a round, and `abcd
+  implement step` in a session starts Codex on it after the step's move, sending
+  it the lane's self-contained request. Codex is another company receiving the
+  change, so `oracle.bundled_context_providers` has to list `codex`, and the
+  `oracle.bundles` list and cap for that review's kind bound the request; a
+  provider block named `codex` makes the name ambiguous, and nothing is sent.
+  It runs on the person's subscription, so nothing is booked in the spending
+  ledger. A used-up allowance or a sign-in reported as failed leaves the place
+  waiting; every other refusal or failure, a declined review among them, gives
+  it to the host's reviewer with a fallback receipt, and an answer that was no
+  review is kept beside the run as unusable. A drive and a trial ask Codex
+  nothing.
 - **What a hand run's answer is worth** (dcn-2612300709597724). The request's
   material carries the section to fill in: the heading `### Files read` and one
   line for each path the change touches, each once, as `What was read in file
@@ -956,8 +970,8 @@ every verb that reads a runner. The probe of a version needs none of them
   The return's header says how many of the paths the change touches the section
   speaks of (`Files spoken of: 7 of 9`), so that a thin review is seen. abcd
   does not judge what the words in a line say (iss-2612300811395043).
-- **A hand run's bounds.** The wait for the profile and the run are each
-  bounded by the review's `roles.<role>.timeout`, or 45 minutes where the
+- **A run's bounds.** The wait for the profile and the run, a build's or one
+  asked by hand, are each bounded by the review's `roles.<role>.timeout`, or 45 minutes where the
   person set none.
 - **The route** is `roles.ruthless-reviewer.runner` and
   `roles.security-reviewer.runner`; a route of any other role to `codex` is
@@ -1008,8 +1022,9 @@ the host's reviewer with nothing sent.
 
 ### What a provider elsewhere takes of a connected review
 
-`oracle.bundles` holds a connected review sent to a provider elsewhere to a list
-of parts and a size cap (spc-2612281014127771 step 6). A `vertex` block counts
+`oracle.bundles` holds a connected review sent to a provider elsewhere, and a
+build's Codex review, to a list of parts and a size cap
+(spc-2612281014127771 step 6). A `vertex` block counts
 as elsewhere wherever it points; a provider on this computer takes every part.
 It is read from the person's own file alone, beside the list of providers that
 may be sent files, `oracle.bundled_context_providers`:
