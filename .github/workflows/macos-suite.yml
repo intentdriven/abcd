@@ -139,6 +139,14 @@ jobs:
         if: inputs.shard == 1
         run: go vet ./...
 
+      # Each step that runs tests, but the one below that tests the sandbox
+      # itself, is started through cmd/write-proof
+      # (iss-2612241040255608), which puts it under the sandbox the preflight
+      # uses, with the person's list of settings, proves it from inside and only
+      # then becomes the step's shell; where it cannot, the step fails and no
+      # test starts. The release accepts this suite, its own run's or an earlier
+      # pass of the same commit, so the proof comes with whichever it accepts.
+      #
       # One race-enabled pass over this shard's packages (iss-2610110938293273).
       # Two passes cost a median 13.6 minutes plain plus 23.1 race of a 39.9-minute
       # job (8 queue runs, 2026-10-11), and the race pass already runs every test
@@ -162,7 +170,7 @@ jobs:
       # gate's (see the job's header), and a package that starts late meets the job
       # clock's watchdog first.
       - name: Test (race, this shard)
-        shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
+        shell: go run ./cmd/write-proof -around -try-missing -- go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
           ABCD_TEST_SHARDS: "3"
@@ -180,10 +188,20 @@ jobs:
       # steps to the list it derives from the test files.
       - name: Test (plain-only guards, macOS)
         if: inputs.shard == 1
-        shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
+        shell: go run ./cmd/write-proof -around -try-missing -- go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
         run: go test -count=1 -run '^(TestAHereDocBodyFeedStaysLinear|TestAPatternPastTheStepBudgetIsNotGenerated|TestAScriptThatCopiesAGrowingFile|TestAVeryDeepPathIsJudgedQuickly|TestAdjacencyProbeStaysLinearOnLongLines|TestAdjacencyProbeWindowIsBounded|TestBacktickPrePassStaysLinear|TestBraceScanStaysLinear|TestCarriedValuesCostWhatTheLineHolds|TestClosedOverDocumentsStayLinear|TestClosingScansAreLinear|TestDoubleQuotedBraceExpansionStaysLinear|TestExpandedHeredocBodyStaysLinear|TestForgeTextWorkIsLinear|TestFunctionCallReadingStaysWithinItsBudget|TestFunctionFormStaysLinear|TestGallopingProbeCostIsLinearInLineLength|TestGallopingProbeStaysBoundedOnLongLines|TestGluedFixedOutputStaysLinear|TestGluedSweepWorkIsLinear|TestHeadingTextStaysLinear|TestHereDocumentPayloadStaysLinear|TestHistoryCaptureAcceptsWhatTheHooksAccept|TestHomeSpellingsStayLinear|TestHookGitCallsMatchBaseline|TestIFSSplitCheckStaysLinear|TestJunctionBacktrackIsBounded|TestKillFeedGroupsAndStringsStayLinear|TestKillFeedReadingStaysLinear|TestLongScriptsOfFetchesStayLinear|TestMakerNoteWorkIsLinear|TestMetadataViewsWorkIsLinear|TestNestedHereDocumentPayloadStaysLinear|TestParameterExpansionReadingStaysLinear|TestPatternShapesStayLinear|TestQuotedSubstitutionStaysLinear|TestRawHeadingScanStaysLinearInTheOpenerCount|TestRedirectionTargetSubstitutionStaysLinear|TestScanLineWorkIsLinear|TestScriptReadingStaysLinearOnAdversarialLines|TestSpeculationIsBoundedAtTheStdinCap|TestSpellingSetsStayLinear|TestSurfaceChapterProseStatesNoShape|TestSweepCallerHomeWorkIsLinear|TestSynopsisScanIsLinearInThePage|TestTheBudgetBoundsWallTimeOverLongLiterals|TestTheBudgetBoundsWallTimeOverManyLines|TestTheHiddenHTMLReadersStayLinear|TestTheScrubIsLinearOnAdversarialText|TestTheTagWalksStayLinear|TestUTF16ViewWorkIsLinear|TestUnknownWordWalksStayLinear)$' ./internal/adapter/scanner ./internal/core/ahoy ./internal/core/claim ./internal/core/guard ./internal/core/matrix ./internal/core/reading ./internal/surface/cli
+
+      # The tests of the true sandbox start one of their own, which macOS
+      # refuses inside another, so under the wall they skip. This step runs them
+      # outside it, as the preflight does, and each must start its sandbox.
+      - name: Test (real wall, macOS)
+        if: inputs.shard == 1
+        shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
+        env:
+          ABCD_TEST_SKIP_FLUSH: "1"
+        run: make real-wall-tests
 
       # ci.yml's ubuntu-suite job's warning, against this job's ceiling.
       - name: Warn when the check nears its job's cap

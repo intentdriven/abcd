@@ -152,6 +152,19 @@ down. The gate's notice names the run it accepted, the commit and the shards it
 stood in for. A released commit older than the command (a heal of an earlier tag)
 has none to build, so every shard runs and the gate needs all five.
 
+**The write proof.** Every step that runs Go tests, in each shard and in the
+merge queue's Linux jobs that Gate 1 reads, but the one that tests the sandbox
+itself, which runs outside it, is started through `cmd/write-proof`. That puts
+the step under a write refusal (for the listed settings on macOS; on Linux for
+the home folder, but the folders a step writes), proves it from inside and only
+then runs the step
+([`27-implement.md`](../brief/04-surfaces/27-implement.md)).
+A step that cannot be protected, or whose proof does not pass, fails, so a
+shard or a check that passed carries the proof, a stood-in shard's run
+included. A heal of a tag whose commit is older than this cannot pass its
+shards: the workflow starts each step through a program that commit does not
+have in that form, so nothing is tagged or published.
+
 **The build cache.** The release's own shards restore no Go cache; the nightly
 run's do. Only a run on the default branch, started by a trusted event, writes the
 cache that such a run restores
