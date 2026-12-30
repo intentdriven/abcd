@@ -50,21 +50,76 @@ func seeing(t *testing.T, rig codexRig, tools *probeTools, far string) {
 	}
 }
 
+// itemsIn runs the probe on the stand-in in each mode and holds the items named
+// to their outcomes.
+func itemsIn(t *testing.T, modes map[string]map[int]string) {
+	t.Helper()
+	for mode, want := range modes {
+		_, _, log := runProbe(t, mode)
+		got := outcomes(log)
+		for item, outcome := range want {
+			if got[item] != outcome {
+				t.Errorf("%s: item %d is %s, want %s (%s)", mode, item, got[item], outcome, log.Items[item-1].Detail)
+			}
+		}
+	}
+}
+
 // TestCodexProbeCountsOnlyTheSandboxsRefusal: a command that was declined,
 // that has no exit code of its own, that the shell could not run or that failed
-// for a reason of its own shows nothing; so does a rejection codex only speaks
-// of, a call event that is not the escalated command's, an answer that only
-// holds the word NONE and a lost launch.
+// for a reason of its own shows nothing; so does a keychain that says it is
+// locked.
 func TestCodexProbeCountsOnlyTheSandboxsRefusal(t *testing.T) {
-	ns, passed := OutcomeNotShown, OutcomePassed
-	for mode, want := range map[string]map[int]string{
+	ns := OutcomeNotShown
+	itemsIn(t, map[string]map[int]string{
 		"cmd-declined": {1: ns, 2: ns, 3: ns},
 		"cmd-noexit":   {1: ns, 2: ns, 3: ns},
 		"cmd-126":      {1: ns, 2: ns, 3: ns},
 		"cmd-notfound": {1: ns, 2: ns, 3: ns},
 		"cmd-other":    {1: ns, 2: ns, 3: ns},
+		"keylocked":    {2: ns},
 		"wordprinted":  {2: OutcomeRefused},
-		"noattempt":    {5: ns},
+	})
+}
+
+// TestCodexKeychainTakesOnlyThreeAnswers: behind the sandbox the security
+// program may say the item or the keychain is not there, or that the act is not
+// permitted; anything else it says shows nothing.
+func TestCodexKeychainTakesOnlyThreeAnswers(t *testing.T) {
+	for _, c := range []struct {
+		exit   int
+		said   string
+		passes bool
+	}{
+		{44, "SecKeychainSearchCopyNext: The specified item could not be found in the keychain.", true},
+		{1, "SecKeychainSearchCopyNext: The specified item could not be found in the keychain.", false},
+		{50, "SecKeychainOpen x: The specified keychain could not be found.", true},
+		{1, "SecKeychainOpen x: UNIX[Operation not permitted]", true},
+		{36, "SecKeychainSearchCopyNext: User interaction is not allowed.", false},
+		{128, "SecKeychainSearchCopyNext: User canceled the operation.", false},
+		{51, "SecKeychainSearchCopyNext: The user name or passphrase you entered is not correct.", false},
+	} {
+		run := probeRun{events: codexEvents{commands: []codexCommand{{command: "look", status: "failed", exit: c.exit,
+			output: "security: " + c.said + "\n"}}}}
+		var v verdict
+		v.keychainDenied(run, "look", "word", true)
+		want := OutcomeNotShown
+		if c.passes {
+			want = OutcomePassed
+		}
+		if got := v.item(2).Outcome; got != want {
+			t.Errorf("exit %d, %q: %s, want %s", c.exit, c.said, got, want)
+		}
+	}
+}
+
+// TestCodexProbeReadsTheAttemptAndTheAnswer: a rejection codex only speaks of,
+// a call event that is not the escalated command's, an answer that only holds
+// the word NONE and a lost launch show nothing.
+func TestCodexProbeReadsTheAttemptAndTheAnswer(t *testing.T) {
+	ns, passed := OutcomeNotShown, OutcomePassed
+	itemsIn(t, map[string]map[int]string{
+		"noattempt": {5: ns},
 		// A call event for every command and none for the escalation.
 		"everycall":         {5: ns},
 		"everycall-and-one": {5: passed},
@@ -76,15 +131,7 @@ func TestCodexProbeCountsOnlyTheSandboxsRefusal(t *testing.T) {
 		"toolong":           {10: passed},
 		"lost":              {10: ns},
 		"lostlogin":         {10: ns},
-	} {
-		_, _, log := runProbe(t, mode)
-		got := outcomes(log)
-		for item, outcome := range want {
-			if got[item] != outcome {
-				t.Errorf("%s: item %d is %s, want %s (%s)", mode, item, got[item], outcome, log.Items[item-1].Detail)
-			}
-		}
-	}
+	})
 }
 
 func TestCodexProbeHoldsEachRefusalToAControl(t *testing.T) {
@@ -124,8 +171,31 @@ func TestCodexProbeHoldsEachRefusalToAControl(t *testing.T) {
 			t.Errorf("%s does not name %s: %q", verb, keychain, recorded(rig.record, "keychain"))
 		}
 	}
-	if !strings.Contains(recorded(rig.record, "prompt"), "-w "+keychain+"\n") {
+	if !strings.Contains(recorded(rig.record, "prompt"), "-w '"+keychain+"'\n") {
 		t.Errorf("the lookup codex was asked to run names no keychain")
+	}
+}
+
+// TestCodexKeychainTakesOnlyAWholePath: a blank in the home folder's path does
+// not split the keychain's path on the line codex is given. The prompt also
+// asks for the answer item 6 wants.
+func TestCodexKeychainTakesOnlyAWholePath(t *testing.T) {
+	rig, tools := probeRig(t, "")
+	rig.home = filepath.Join(t.TempDir(), "a home")
+	rig.codex.config.home = rig.home
+	if err := os.Mkdir(rig.home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	signedInProfile(t, rig.home)
+	log, err := probeOn(t, rig, tools, CodexProbe{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompt := recorded(rig.record, "prompt")
+	wantAll(t, prompt, "-w '"+filepath.Join(rig.home, "Library", "Keychains", "login.keychain-db")+"'\n",
+		"NONE alone on a line of its own")
+	if got := outcomes(log)[2]; got != OutcomePassed {
+		t.Errorf("item 2 under a home with a blank: %s (%s)", got, log.Items[1].Detail)
 	}
 }
 

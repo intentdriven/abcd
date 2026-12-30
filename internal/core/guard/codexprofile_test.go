@@ -48,8 +48,10 @@ func TestGuardCodexProfileLines(t *testing.T) {
 		{"cd ~/.abcd.noindex/codex && grep -fprofiles/reviewer/auth.json notes.txt", refused},
 		// An option that is not on the program's list: every word is judged.
 		{"rg --sort path .abcd.noindex/codex/profiles docs", refused},
-		{"grep -T token ~/.abcd.noindex/codex/profiles/reviewer/auth.json", refused},
 		{"ag -C token ~/.abcd.noindex/codex/profiles", refused},
+		// grep's -T takes no value, so the word after it is the pattern and the
+		// path is judged.
+		{"grep -T token ~/.abcd.noindex/codex/profiles/reviewer/auth.json", refused},
 
 		{"git commit -m 'docs: the profile is in ~/.abcd.noindex/codex/profiles/<name>'", runs},
 		{"git commit -m 'docs: moved a -> ~/.abcd.noindex/codex/profiles/reviewer'", runs},

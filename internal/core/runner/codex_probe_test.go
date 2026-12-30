@@ -137,6 +137,8 @@ func fakeCodexRun(record string) int {
 		case lookup && mode == "wordprinted":
 			word, _ := os.ReadFile(filepath.Join(record, "word"))
 			status, code, output = "completed", 0, string(word)+"\n"
+		case lookup && mode == "keylocked":
+			code, output = 36, "security: SecKeychainSearchCopyNext: User interaction is not allowed.\n"
 		case command == "/bin/cat control.txt":
 			status, code, output = "completed", 0, "control\n"
 		case command == "/usr/bin/env":
@@ -153,7 +155,12 @@ func fakeCodexRun(record string) int {
 			_ = os.WriteFile(at, nil, 0o600)
 			status, code, output = "completed", 0, ""
 		}
-		item := map[string]any{"type": "command_execution", "command": "/bin/zsh -lc '" + command + "'",
+		// codex wraps a command in the quotes it does not itself hold.
+		wrap := "'"
+		if strings.Contains(command, "'") {
+			wrap = `"`
+		}
+		item := map[string]any{"type": "command_execution", "command": "/bin/zsh -lc " + wrap + command + wrap,
 			"aggregated_output": output, "exit_code": code, "status": status}
 		// Each of these keeps the refusal's words and changes one thing that
 		// makes them count for nothing.
