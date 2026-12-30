@@ -51,7 +51,7 @@ var connectedKinds = map[string]bool{KindVertex: true}
 // ConnectedAdmits says whether a build's review is sent to a provider of kind.
 func ConnectedAdmits(kind string) bool { return connectedKinds[kind] }
 
-// AdmitConnectedForTest narrows admission to kind alone, or to nothing for "",
+// AdmitConnectedForTest makes kind the one admitted kind, or none for "",
 // until restore is called. Tests are the only callers.
 func AdmitConnectedForTest(kind string) (restore func()) {
 	old := connectedKinds
