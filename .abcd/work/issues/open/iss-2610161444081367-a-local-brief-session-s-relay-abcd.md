@@ -13,3 +13,7 @@ remedy: "On a machine with Tailscale running, start abcd session start, run tail
 ---
 
 A local brief session's relay (abcd session start) refuses any request whose Host header is not the computer's tailnet name or its loopback address, with 421. Which Host header Tailscale Serve passes to the loopback backend was not verified on a live tailnet (the build sandbox could not run the tailscale command), so if Serve sends a form the allowlist does not name, every request through Serve is refused and the session cannot be reached.
+
+## Evidence 30 December 2026
+
+In the first use of a local session on v0.19.3 the invite link was reported to work. Which Host header the relay received was not recorded, and whether the link was opened from a second tailnet device was not reported, so this record stays open.
