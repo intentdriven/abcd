@@ -1,0 +1,240 @@
+package runner
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/cienv"
+	"github.com/intentdriven/abcd/internal/core/layered"
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
+)
+
+// codex.go is the Codex reviewer's adapter (itd-2612090324132384): every check
+// a launch passes, made under the profile's one slot on one reading of the
+// person's settings. It sends no review yet: once every check passes it says so
+// and the role falls back.
+
+// codexComputer is what a launch learns of the computer it is on; a test
+// stands another in.
+type codexComputer struct {
+	goos    string
+	getenv  func(string) string
+	environ func() []string
+	managed codexManaged
+	shared  []string
+	logs    fs.FS
+}
+
+func thisComputer() codexComputer {
+	return codexComputer{goos: runtime.GOOS, getenv: os.Getenv, environ: os.Environ,
+		managed: defaultCodexManaged(), shared: sharedTemp, logs: codexProbeLogs}
+}
+
+// CodexCLI is the Codex reviewer.
+type CodexCLI struct {
+	config   *Config
+	launch   launcher
+	computer codexComputer
+}
+
+func buildCodex(c *Config, _ RunnerConfig) Runner {
+	return &CodexCLI{config: c, launch: defaultLauncher(), computer: thisComputer()}
+}
+
+// Name implements Runner.
+func (x *CodexCLI) Name() string { return Codex }
+
+// Run implements Runner. It makes every check of a launch and then starts no
+// review: abcd does not send one to codex yet.
+func (x *CodexCLI) Run(ctx context.Context, req Request) (ans Answer, raw []byte, err error) {
+	defer func() { unstarted(err) }()
+	if err := req.check(); err != nil {
+		return Answer{}, nil, err
+	}
+	if !codexTakes(Codex, req.Role) {
+		return Answer{}, nil, fail(Codex, ReasonAbsent, "%s", codexRoleRefusal())
+	}
+	err = x.ready(ctx, req, func(codexReady) error {
+		return fail(Codex, ReasonAbsent, "every check of the launch passed, and abcd does not send a review to codex yet, so nothing is sent")
+	})
+	return Answer{}, nil, err
+}
+
+// codexReady is a launch every check passed.
+type codexReady struct {
+	bin, version, model, profile string
+	dirs                         codexDirs
+	env                          []string
+}
+
+// codexRefusal is a check's error as the runner's failure.
+func codexRefusal(err error) error {
+	var fl *Failure
+	if errors.As(err, &fl) {
+		return err
+	}
+	return fail(Codex, ReasonAbsent, "%s", termsafe.Sanitize(err.Error()))
+}
+
+// settings are runner.codex as c holds them, or why nothing can start: the
+// unset key and the person's file (the key's presence turns the reviewer on).
+func (x *CodexCLI) settings(c *Config) (profile, model string, err error) {
+	rc, ok := c.runners[Codex]
+	unset := func(key string) error {
+		return fmt.Errorf("%s is not set; set it in %s", key, layered.Config.MachineOrigin())
+	}
+	switch {
+	case !ok:
+		return "", "", unset(runnerKey + "." + Codex)
+	case rc.codex == nil || rc.codex.profile == "":
+		return "", "", unset(runnerKey + "." + Codex + "." + codexProfileKey)
+	case rc.Model == "":
+		return "", "", unset(runnerKey + "." + Codex + "." + modelKey)
+	}
+	_, model, _ = strings.Cut(rc.Model, "/")
+	return rc.codex.profile, model, nil
+}
+
+// onThisComputer refuses anything but the person's own Mac: another system, or
+// an environment that marks a CI run.
+func (x *CodexCLI) onThisComputer() error {
+	const only = "the codex route runs on your own computer only"
+	if x.computer.goos != "darwin" {
+		return fmt.Errorf("%s, and it is built for macOS; this system is %s", only, x.computer.goos)
+	}
+	if mark, ci := cienv.Runner(x.computer.getenv); ci {
+		return fmt.Errorf("%s, and this environment marks a CI run (%s)", only, mark)
+	}
+	return nil
+}
+
+// codexHolder is what the profile's slot records of the launch that holds it.
+type codexHolder struct {
+	Role     string    `json:"role"`
+	Dir      string    `json:"dir"`
+	Started  time.Time `json:"started"`
+	Deadline time.Time `json:"deadline"`
+}
+
+// onProfile runs fn holding profile's one slot (dcn-2612161504056801). A live
+// launch is waited for as long as the role's run may take, then the refusal
+// names it, how long was waited and its deadline.
+func (x *CodexCLI) onProfile(profile string, req Request, timeout time.Duration, fn func() error) error {
+	home := x.config.home
+	scope, err := fsutil.EnsureHomeScope(home, abcdhome.Rel(codexLeaf, codexLocksLeaf), 0o700)
+	if err != nil {
+		return fmt.Errorf("the slot of the codex profile could not be made under %s", abcdhome.Display(codexLeaf, codexLocksLeaf))
+	}
+	scope.Close()
+	lock := abcdhome.Path(home, codexLeaf, codexLocksLeaf, profile+".lock")
+	note := abcdhome.Path(home, codexLeaf, codexLocksLeaf, profile+".launch.json")
+	waited := time.Now()
+	err = fsutil.WithFileLock(lock, timeout, func() error {
+		now := time.Now().UTC().Truncate(time.Second)
+		data, err := json.Marshal(codexHolder{Role: req.Role, Dir: req.Dir, Started: now, Deadline: now.Add(timeout)})
+		if err != nil {
+			return err
+		}
+		if err := fsutil.WriteFileAtomic(note, data, 0o600); err != nil {
+			return errors.New("the launch could not be recorded beside the profile's slot")
+		}
+		defer func() { _ = os.Remove(note) }()
+		return fn()
+	})
+	if !errors.Is(err, fsutil.ErrLockContention) {
+		return err
+	}
+	who := "another launch, whose record could not be read"
+	if data, rerr := os.ReadFile(note); rerr == nil && len(data) < 1<<14 {
+		var h codexHolder
+		if json.Unmarshal(data, &h) == nil {
+			who = fmt.Sprintf("the %s's launch in %s, started %s, whose deadline is %s", termsafe.SanitizeLine(h.Role),
+				termsafe.SanitizeLine(h.Dir), h.Started.Format(time.RFC3339), h.Deadline.Format(time.RFC3339))
+		}
+	}
+	return fmt.Errorf("the codex profile %s is in use by %s; one launch runs on a profile at a time, and abcd waited %s for it",
+		profile, who, time.Since(waited).Round(time.Second))
+}
+
+// ready makes every check a launch passes and hands then what passed, holding
+// the profile's slot until then returns. The settings are read again once the
+// slot is held, and that one reading governs the launch.
+func (x *CodexCLI) ready(ctx context.Context, req Request, then func(codexReady) error) error {
+	profile, _, err := x.settings(x.config)
+	if err != nil {
+		return codexRefusal(err)
+	}
+	if err := x.onThisComputer(); err != nil {
+		return codexRefusal(err)
+	}
+	timeout := req.Timeout
+	if timeout <= 0 {
+		timeout = DefaultTimeout
+	}
+	err = x.onProfile(profile, req, timeout, func() error {
+		home := x.config.home
+		now, err := Load(layered.Roots{Repo: req.Dir, Home: home})
+		if err != nil {
+			return err
+		}
+		held, model, err := x.settings(now)
+		if err != nil {
+			return err
+		}
+		if held != profile {
+			return errors.New("runner.codex.profile changed while this launch waited; start it again")
+		}
+		if x.config.RouteFor(req.Role).Runner == Codex && now.RouteFor(req.Role).Runner != Codex {
+			return fmt.Errorf("the %s is no longer routed to codex in %s; start it again", req.Role, layered.Config.MachineOrigin())
+		}
+		repos := []string{req.Dir}
+		if req.Checkout != "" {
+			repos = append(repos, req.Checkout)
+		}
+		bin, err := x.launch.admit(Codex, codexBinary, repos...)
+		if err != nil {
+			return err
+		}
+		dirs, done, err := makeCodexDirs(home)
+		if err != nil {
+			return err
+		}
+		defer done()
+		parent := x.computer.environ()
+		version, err := codexVersion(ctx, x.launch, bin, parent, req.SearchPath, dirs)
+		if err != nil {
+			return err
+		}
+		log, err := admittedCodex(x.computer.logs, version)
+		if err != nil {
+			return err
+		}
+		if err := checkCodexProfile(home, profile, version, log.ProfileEntries); err != nil {
+			return err
+		}
+		if err := x.computer.managed.check(); err != nil {
+			return err
+		}
+		if err := dirs.check(x.computer.shared); err != nil {
+			return err
+		}
+		env := codexEnv(parent, req.SearchPath, dirs.home, codexProfileDir(home, profile), dirs.state)
+		if err := checkCodexGit(ctx, x.launch, dirs.work, env, repos); err != nil {
+			return err
+		}
+		return then(codexReady{bin: bin, version: version, model: model, profile: profile, dirs: dirs, env: env})
+	})
+	if err != nil {
+		return codexRefusal(err)
+	}
+	return nil
+}

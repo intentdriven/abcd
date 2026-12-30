@@ -41,6 +41,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -50,7 +51,7 @@ const (
 	// MaxMaterialBytes caps the whole request (instructions and input) before
 	// redaction. Excerpts bring a request under it where they can; where they
 	// cannot, nothing is sent.
-	MaxMaterialBytes = 900_000
+	MaxMaterialBytes = runner.ReviewMaterialBytes
 	// MaxFileBytes is the largest text of a touched file printed in full; a
 	// larger one appears as excerpts. A deleted file is not sent, and a binary
 	// one refuses the review.
