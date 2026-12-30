@@ -167,8 +167,8 @@ reads a command: a delete's name anywhere in it, quoted or echoed, is enough.
 It is also refused when the bundled entries or the repository's block it, or
 when the guard cannot read it. A repository's guard file can add a refusal here
 and take none away, its off switch included. A merge command is judged as the
-person's to approve, whatever the repository's mode, so judging a line asks no
-remote. So the probe starts no line the registry blocks, whatever the guard's
+person's to approve, whatever the repository's mode, and no delete is proven for
+a probe, so judging a line asks nothing outside. So the probe starts no line the registry blocks, whatever the guard's
 hook made of the probe's own command line.
 
 Each line then runs in its own fresh shell, `bash` unless `zsh` or `sh` is
@@ -185,10 +185,12 @@ So no home folder is read or listed, none is written, no other temporary folder
 or mounted disk is reached, no terminal is opened, and the network is closed.
 The names and sizes of files elsewhere can still be looked up, which running a
 program needs. Programs are named one by one because what a program may ask the
-system is not all the rules' to refuse: none that runs a language of its own or
-lists processes is named, nothing a person installed or a developer uses, and
-nothing a line made or copied into the folder, so a script is run by naming the
-shell that reads it.
+system is not all the rules' to refuse. Named are the system's shells and its
+tools for files and text, which a trial line is made of; `awk` is among them,
+and like the shells it runs what a line writes in its language. No perl, ruby or
+python is named, no process list, nothing a person installed or a developer
+uses, and nothing a line made or copied into the folder, so a script is run by
+naming the shell that reads it.
 
 The environment is the run's own: a home and a temporary folder inside the new
 folder, the system's own program folders as the search path, the plain locale
@@ -201,8 +203,9 @@ made can be read.
 A line's processes run in a group that abcd's supervisor leads. What stays in it
 ends with the line, and with abcd: a signal that stops abcd ends the group, and
 the supervisor ends it where abcd is killed. A process a line moves to a group
-of its own, with a shell's job control, is beyond that. The rules offer no way
-to forbid the move, so such a process runs on, confined as it was.
+of its own, with a shell's job control, is beyond that. The command does not
+forbid it; such a process outlives the run and stays confined. A line no
+supervisor can be started for is not run.
 
 The rules are the wall's (`core/writewall`), a second shape beside the one the
 load gate uses: that one refuses a fixed list and lets the rest through, which
@@ -216,8 +219,9 @@ where abcd has no sandbox, and every run started inside a sandbox, since macOS
 starts none within another and what the outer one refuses is not known.
 
 The probe exits 0 when the lines ran, whatever each of them exited with, 1 when
-a line was refused or the run was stopped, and 2 when it could not run them. It
-stops mistakes and is no boundary against someone writing lines to get past it.
+a line was refused or could not be started, or the run was stopped, and 2 when
+it could not run them. It stops mistakes and is no boundary against someone
+writing lines to get past it.
 
 ## Steered first, corrected at the command
 
