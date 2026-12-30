@@ -431,7 +431,11 @@ func (p ProofRun) Run() int {
 	}
 	fmt.Fprintf(p.Out, "write proof: %d tries, every one refused by the system\n", r.Refused)
 	if leftOut || r.Unshown > 0 {
-		fmt.Fprintln(p.Out, "write proof: PARTLY PROTECTED: not every listed path was shown to be refused, as said above; the receipt says so")
+		note := "; the receipt says so"
+		if p.Record == "" {
+			note = ""
+		}
+		fmt.Fprintln(p.Out, "write proof: PARTLY PROTECTED: not every listed path was shown to be refused, as said above"+note)
 		return p.record(RecordPartial)
 	}
 	return p.record(RecordProven)
