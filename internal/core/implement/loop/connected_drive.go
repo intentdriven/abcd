@@ -210,6 +210,11 @@ func (t *terminal) takeClaimOff(runID string) error {
 	if err != nil || ctl.Driver == nil {
 		return err
 	}
+	// A claim the drive made names its own process, so one naming another is
+	// not the drive's and is never owed, whatever the process list says.
+	if t.o.Options.driverIsSelf && ctl.Driver.PID != hereSelf() {
+		return nil
+	}
 	tab, err := readProcs()
 	if err != nil {
 		return errClaimUntold

@@ -50,3 +50,28 @@ func TestAClaimIsStillOwedWhenTheProcessListCannotBeRead(t *testing.T) {
 	}
 	wantSays(t, "the drive's lines", strings.Join(c.lines, "\n"), "claim on it is kept")
 }
+
+// TestAnotherProcesssClaimIsNotTheDrivesToOwe: a drive's claim names its own
+// process, so a claim naming another is not the drive's, process list or none.
+func TestAnotherProcesssClaimIsNotTheDrivesToOwe(t *testing.T) {
+	c := newConnectedTerminal(t, Options{})
+	c.step(c.runID)
+	root := c.terminalWorld.repo.Root()
+	term := &terminal{repoRoot: root, o: c.options(t)}
+	term.o.Options.driverIsSelf = true
+	if err := ClaimDriver(root, c.runID, term.o.Options); err != nil {
+		t.Fatal(err)
+	}
+	oldSelf, oldProcs := hereSelf, readProcs
+	t.Cleanup(func() { hereSelf, readProcs = oldSelf, oldProcs })
+	// The claim made above is now another process's.
+	other := oldSelf() + 1
+	hereSelf = func() int { return other }
+	readProcs = func() (sessionname.Table, error) { return sessionname.Table{}, errors.New("no process list") }
+	if err := term.passConnected(stateOnDisk(t, root, c.runID), "its connected review waits"); err != nil {
+		t.Fatal(err)
+	}
+	if len(term.owedClaims) != 0 || strings.Contains(strings.Join(c.lines, "\n"), "claim on it is kept") {
+		t.Fatalf("the drive owes a claim that is not its own: %v\n%s", term.owedClaims, strings.Join(c.lines, "\n"))
+	}
+}
