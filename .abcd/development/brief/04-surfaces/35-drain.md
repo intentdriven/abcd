@@ -358,7 +358,10 @@ Version 5 adds the drain's `in_work_max`: a version-4 state or lower is read
 as a drain that started with the bundled limit of one lane in work and is
 written back at 5, one of version 4 or lower carrying it is refused naming
 it, and releases that write version 4 refuse a version-5 file as a newer
-abcd's.
+abcd's. Version 6 adds the wait on a connected review: a version-5 state or
+lower is read and written back at 6, one of version 5 or lower whose `waiting`
+says `review` is refused naming it, and releases that write version 5 refuse a
+version-6 file as a newer abcd's.
 
 ## The dry run's summary
 

@@ -103,7 +103,17 @@ const drainLockRel = RunRelDir + "/drain.lock"
 // at version 5; a file of version 4 or lower carrying it is refused naming
 // it. Releases that write version 4 refuse a version-5 file as a newer abcd's
 // before any strict decode.
-const DrainSchemaVersion = 5
+//
+// Version 6 is a drain that can wait on a connected review
+// (spc-2612281014127771): `waiting` may say `review`. Version 5 and lower are
+// its strict subsets and are written back at 6; a file of version 5 or lower
+// saying `review` is refused naming it. Releases that write version 5 refuse a
+// version-6 file as a newer abcd's before any strict decode.
+const DrainSchemaVersion = 6
+
+// drainSchemaVersionUnreviewed is the drain state's version before the wait on
+// a connected review: read, never written.
+const drainSchemaVersionUnreviewed = 5
 
 // drainSchemaVersionUnworked is the drain state's version before the limit on
 // lanes in work: read, never written.
@@ -2896,6 +2906,11 @@ func readDrain(repoRoot string) (DrainState, bool, error) {
 			DrainStateRel, version, version),
 			"the drain is the file's only writer; restore it or remove it")
 	}
+	if version <= drainSchemaVersionUnreviewed && st.Waiting == DrainWaitReview {
+		return DrainState{}, false, refuse(StageDrain, "", "", fmt.Sprintf("%s is schema version %d but carries `waiting: %s`, which version %d never wrote",
+			DrainStateRel, version, DrainWaitReview, version),
+			"the drain is the file's only writer; restore it or remove it")
+	}
 	if st.SchemaVersion <= drainSchemaVersionUnbundled {
 		if p := st.bundled(); p != "" {
 			return DrainState{}, false, refuse(StageDrain, "", "", fmt.Sprintf("%s is schema version %d but carries %s, which version %d never wrote",
@@ -2912,6 +2927,8 @@ func readDrain(repoRoot string) (DrainState, bool, error) {
 		// A drain before the limit held one lane in work at a time.
 		limit := bundledInWorkMax()
 		st.InWorkMax = &limit
+	}
+	if version <= drainSchemaVersionUnreviewed {
 		st.SchemaVersion = DrainSchemaVersion
 	}
 	if !inWorkMaxWritten(st.InWorkMax) {
