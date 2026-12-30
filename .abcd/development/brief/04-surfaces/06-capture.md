@@ -521,10 +521,20 @@ those files changed since it ran; a move consumes its receipt. The gate is the
 front door's: the core's transition stays one primitive. An embargo verdict
 moves its private record the same way, and the embargo's triage takes its own
 dry run under the same gate, its receipt kept in abcd's home since the store is
-no checkout ([`37-embargo.md`](37-embargo.md)). Two callers inside abcd's own
-flow still move records with no dry run, and are left to a later step of the
-issue: the drive's landing, which resolves the lane's issues, and the audit
-ledger, which resolves or marks wontfix the issues a verdict ingest settles.
+no checkout ([`37-embargo.md`](37-embargo.md)).
+
+**Two moves inside abcd's own flow draw their dry run themselves**
+(iss-2611281623098395): the drive's landing, which closes the spec and resolves
+the lane's issues, and a verdict's ingest, which resolves the issues carrying an
+owed check or declines the duplicates among them. No person reads a preview of
+either, the drive being unattended and a verdict's moves unknown until it is
+ingested, so abcd makes the act's own dry run, keeps every path it touches with
+a digest of what stands there, and draws it again immediately before the act.
+On any difference, or a dry run that cannot be drawn, the act is refused under
+`dry-run/required`, naming the paths. Several moves of one kind are all drawn
+before the first, and the paths the earlier moves touched are not counted
+against the later ones. No receipt is written, since both draws happen inside
+one step.
 
 ### The outside report a record came from
 
