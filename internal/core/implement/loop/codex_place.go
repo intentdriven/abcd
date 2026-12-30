@@ -33,11 +33,19 @@ import (
 // A used-up allowance or a failed sign-in, which codex reports once started,
 // leaves the place waiting and is never answered by another reviewer: the place
 // keeps the time codex is started on it again, and until then nothing of the run
-// starts codex. Every other refusal, a declined review and a broken or unusable
-// answer among them, gives the place to the host's reviewer with a fallback
-// receipt. A drive and a trial ask codex nothing: they mark no place, and a
-// drive gives one a session left to the host. Every review that goes to the host
-// although its role is routed to codex has a fallback receipt, so it is counted.
+// starts codex on that profile. The wait holds back that start and nothing
+// else, and it ends at once where a list, the route, the profile or the
+// repository's rule no longer gives the place to codex on the profile it waits
+// for (codexGiven). Every other refusal, a declined review and a broken or
+// unusable answer among them, gives the place to the host's reviewer with a
+// fallback receipt. A drive, a trial and an auto-plan run ask codex nothing:
+// they mark no place, and a drive gives one a session left to its own reviewer.
+//
+// Every review of a role the person routes to codex that another reviewer makes
+// has exactly one fallback receipt, which names the review by its return path,
+// why codex did not make it, and who did. It is written in the same locked
+// write that hands the place out or takes it from codex, and names who made
+// the review from the write that records its verdict.
 //
 // What a request was prepared under is asked again once codex's profile is held,
 // ahead of the one start (codexSince), as a connected review asks as its request
@@ -53,18 +61,45 @@ const codexRetry = drainWaitMinutes * time.Minute
 // again; a test stops a step there.
 var codexUnderSlot = func() {}
 
-// codexAsk is a role the step's settings route to codex.
+// codexResetBound is how far ahead a reset time codex names is taken: its
+// longest allowance period is a week.
+const codexResetBound = 8 * 24 * time.Hour
+
+// Why a review of a role routed to codex is made elsewhere although nothing
+// refused codex.
+const (
+	unaskedDrive    = "a drive asks codex nothing"
+	unaskedTrial    = "a model trial asks codex nothing"
+	unaskedAutoPlan = "an auto-plan run's reviews stay with the host"
+	unaskedOther    = "codex takes one place of a role in a round, and this is another"
+	unaskedModel    = "the connected model was given this place and did not make the review"
+)
+
+// codexAsk is a role the person routes to codex, as a step reads it.
 type codexAsk struct {
 	// model is the model the person set for codex, "" where it cannot be read:
 	// the send then says why.
 	model string
+	// unasked says why this step asks codex nothing for the role, "" where it
+	// asks; ran is who is handed a place codex is not asked for.
+	unasked, ran string
 }
 
-// codexRouted says which review roles cfg routes to codex, nil where it routes
-// none.
-func codexRouted(cfg *runner.Config) func(role string) *codexAsk {
+// handedTo is who is handed a place of role that codex does not take: the
+// drive's own runner for it on a drive's walled configuration, else the host.
+func handedTo(cfg *runner.Config, role string) string {
+	if cfg != nil && cfg.OnWalledLogin() {
+		return cfg.RouteFor(role).Runner
+	}
+	return runner.Host
+}
+
+// codexRouted says which review roles the person routes to codex, nil where
+// they route none. unasked says why the step asks codex nothing, "" where it
+// asks.
+func codexRouted(cfg *runner.Config, unasked string) func(role string) *codexAsk {
 	routed := func(role string) bool {
-		return slices.Contains(reviewRoles, role) && cfg.RouteFor(role).Runner == runner.Codex
+		return slices.Contains(reviewRoles, role) && cfg.PersonRoute(role).Runner == runner.Codex
 	}
 	if cfg == nil || !slices.ContainsFunc(reviewRoles, routed) {
 		return nil
@@ -77,8 +112,87 @@ func codexRouted(cfg *runner.Config) func(role string) *codexAsk {
 		if !routed(role) {
 			return nil
 		}
-		return &codexAsk{model: model}
+		return &codexAsk{model: model, unasked: unasked, ran: handedTo(cfg, role)}
 	}
+}
+
+// unaskedFor is why codex is not asked for place i of the round's vs as that
+// place is handed out, "" where codex takes it.
+func (a codexAsk) unaskedFor(vs []ValidatorRun, i int, trial bool) string {
+	switch {
+	case a.unasked != "":
+		return a.unasked
+	case trial:
+		return unaskedTrial
+	case vs[i].Connected != nil:
+		return unaskedModel
+	case codexHasOther(vs, i):
+		return unaskedOther
+	}
+	return ""
+}
+
+// unmadeReview is the receipt of one review codex does not make, with the
+// record's line of it: what a step's locked write keeps.
+type unmadeReview struct {
+	receipt runner.FallbackReceipt
+	note    string
+}
+
+// unmade is the receipt of the review at ret, of round's place of role, that
+// codex is not asked for because of why, and that by is handed.
+func unmade(now time.Time, round int, role, ret, why, by string) *unmadeReview {
+	return &unmadeReview{
+		receipt: runner.FallbackReceipt{At: now, Role: role, Asked: runner.Codex, Reason: runner.ReasonRefused, Detail: why, Ran: by, Place: ret},
+		note: fmt.Sprintf("round %d: the %s was routed to codex, which was not asked (%s); %s runs it, its return at %s",
+			round, role, why, by, ret),
+	}
+}
+
+// nameUnmade writes u on lane: the one receipt of its review, in the place of
+// an earlier one for the same return, and its line, once.
+func (st *State) nameUnmade(lane string, u unmadeReview) {
+	fbs := slices.DeleteFunc(slices.Clone(st.Fallbacks), func(f runner.FallbackReceipt) bool {
+		return f.Asked == runner.Codex && f.Place == u.receipt.Place
+	})
+	st.Fallbacks = append(fbs, u.receipt)
+	if !slices.ContainsFunc(st.Record, func(e Entry) bool { return e.Lane == lane && e.Note == u.note }) {
+		st.Record = append(st.Record, Entry{At: u.receipt.At, Lane: lane, Stage: StageFallback, Note: u.note})
+	}
+}
+
+// madeBy brings the receipt of the review at ret, where codex did not make it,
+// to who did, as its verdict is recorded: by is the route that answered, the
+// host where it is "". A review codex did make after all keeps no receipt.
+func (st *State) madeBy(now time.Time, lane, ret, by string) {
+	k := slices.IndexFunc(st.Fallbacks, func(f runner.FallbackReceipt) bool { return f.Asked == runner.Codex && f.Place == ret })
+	if k < 0 {
+		return
+	}
+	if by == "" {
+		by = runner.Host
+	}
+	switch {
+	case by == runner.Codex:
+		st.Fallbacks = slices.Delete(slices.Clone(st.Fallbacks), k, k+1)
+	case st.Fallbacks[k].Ran != by:
+		st.Fallbacks = slices.Clone(st.Fallbacks)
+		st.Fallbacks[k].Ran = by
+		st.Record = append(st.Record, Entry{At: now, Lane: lane, Stage: StageFallback,
+			Note: fmt.Sprintf("the %s codex did not make was made by %s, its return at %s", st.Fallbacks[k].Role, by, ret)})
+	}
+}
+
+// sayUnmade has a step's answer say that the review it handed out is one codex
+// did not make. It is asked after the reviewer route's turn, whose own fallback
+// the answer then carries instead.
+func (res *StepResult) sayUnmade() {
+	fb := res.unmade
+	if fb == nil || res.Fallback != nil {
+		return
+	}
+	res.Fallback = fb
+	res.Next = joinNext(res.Next, fmt.Sprintf("the %s is routed to codex, which was not asked: %s", fb.Role, fb.Detail))
 }
 
 // codexHasOther reports whether another place of validator i's role in the
@@ -141,6 +255,7 @@ func codexStale(cfg *runner.Config, role string) time.Duration {
 // connected one.
 func (p *placeCall) fillCodex(out *ConnectedResult, st State, lane Lane, r ValidationRound, vi int, send bool) (*ConnectedResult, error) {
 	v := r.Validators[vi]
+	p.waitSince = v.Connected.WaitingSince
 	switch out.Status {
 	case ConnectedSent:
 		// An outcome a step kept and could not record is settled, whatever
@@ -151,21 +266,21 @@ func (p *placeCall) fillCodex(out *ConnectedResult, st State, lane Lane, r Valid
 		}
 		at := v.Connected.SentAt
 		if at != nil && p.o.now().Sub(*at) < codexStale(p.cr.Runners, v.Role) {
-			out.Why = "codex was started on it at " + at.Format(time.RFC3339) + " and may still answer"
+			then := at.Add(codexStale(p.cr.Runners, v.Role)).UTC().Truncate(time.Second)
+			out.Why = fmt.Sprintf("codex was started on it at %s and may still answer; run `abcd implement step --run %s` again at or after %s: "+
+				"with no answer by then, the host's reviewer takes the place", at.UTC().Format(time.RFC3339), p.runID, then.Format(time.RFC3339))
+			out.WaitingUntil = &then
 			return out, nil
 		}
 		return p.codexToHost(out, v.Role, ConnectedSent, reasonInterrupted,
 			"the step that started codex stopped before it kept an answer", "", "")
 	case ConnectedWaiting:
 		if p.hostOnly {
-			return p.codexReturned(out, v.Role, ConnectedWaiting, "a drive asks codex nothing, so the host's reviewer takes the place")
+			return p.codexReturned(out, v.Role, ConnectedWaiting, unaskedDrive+", so the drive's own reviewer takes the place")
 		}
-		cfg := p.cr.Runners
-		routed := cfg != nil && cfg.RouteFor(v.Role).Runner == runner.Codex
-		// The allowance and the sign-in are the profile's, so one place's wait
-		// is every codex place's of the run, and until it ends nothing is
-		// started and nothing written.
-		if until := st.codexWaitsUntil(p.o.now()); until != nil && routed {
+		// Until the wait ends nothing is started and nothing written.
+		out.WaitingUntil = nil
+		if until := (codexView{p.cr.Roots, p.cr.Runners, st, p.o.now()}).held(lane, v); until != nil {
 			out.WaitingUntil = until
 			if out.Why == "" {
 				out.Why = "another Codex review of this run waits on the plan's allowance or the sign-in"
@@ -181,9 +296,56 @@ func (p *placeCall) fillCodex(out *ConnectedResult, st State, lane Lane, r Valid
 	return p.sendCodex(out, st, lane, r, vi)
 }
 
+// codexGiven is the profile codex would be started on for lane's review of
+// role, and whether the settings as they stand give the place to codex at all:
+// the role's route, both of the person's lists and the repository's own rule.
+func codexGiven(roots layered.Roots, cfg *runner.Config, lane Lane, role string) (profile string, given bool) {
+	if cfg == nil || cfg.RouteFor(role).Runner != runner.Codex {
+		return "", false
+	}
+	reviewer := runner.NewCodexReviewer(cfg)
+	profile, _, err := reviewer.Settings()
+	if err != nil {
+		return "", false
+	}
+	if home, err := reviewsKeptHome(roots, role, diffBase(lane)); home != "" || err != nil {
+		return "", false
+	}
+	api, err := oracle.LoadAPI(roots)
+	if err != nil || !slices.Contains(api.BundledContextProviders(), oracle.CodexReviewer) {
+		return "", false
+	}
+	if _, err := landreview.AdmitCodexRepository(lane.Worktree, reviewer.Repositories()); err != nil {
+		return "", false
+	}
+	return profile, true
+}
+
+// codexView is what a run's codex places are read against: the settings as
+// they stand, the run and the time.
+type codexView struct {
+	roots layered.Roots
+	cfg   *runner.Config
+	st    State
+	now   time.Time
+}
+
+// held is until when codex is not started on lane's waiting place v, nil where
+// a step can act on it now: the wait has ended, or the settings no longer give
+// the place to codex on the profile the wait is for. The allowance and the
+// sign-in are the profile's, so one place's wait is every codex place's of the
+// run on that profile.
+func (c codexView) held(lane Lane, v ValidatorRun) *time.Time {
+	profile, given := codexGiven(c.roots, c.cfg, lane, v.Role)
+	if !given {
+		return nil
+	}
+	return c.st.codexWaitsUntil(c.now, profile)
+}
+
 // codexWaitsUntil is the latest time ahead of now that an open codex place of
-// st waits for, nil for none.
-func (st State) codexWaitsUntil(now time.Time) *time.Time {
+// st waiting on profile keeps, nil for none.
+func (st State) codexWaitsUntil(now time.Time, profile string) *time.Time {
 	var until *time.Time
 	for _, at := range openConnectedPlaces(st) {
 		li, vi, ok := at.find(&st)
@@ -192,7 +354,7 @@ func (st State) codexWaitsUntil(now time.Time) *time.Time {
 		}
 		rounds := st.Lanes[li].Validation
 		c := rounds[len(rounds)-1].Validators[vi].Connected
-		if c.Codex && c.Status == ConnectedWaiting && c.NotBefore != nil && now.Before(*c.NotBefore) &&
+		if c.Codex && c.Status == ConnectedWaiting && c.Profile == profile && c.NotBefore != nil && now.Before(*c.NotBefore) &&
 			(until == nil || until.Before(*c.NotBefore)) {
 			until = c.NotBefore
 		}
@@ -239,6 +401,8 @@ func (p *placeCall) codexRules(lane Lane, v ValidatorRun, model string) (was pre
 type codexStop struct {
 	why        string
 	home, gone bool
+	// until is the run's wait on the profile, where that is what stopped it.
+	until *time.Time
 }
 
 func (s *codexStop) Error() string { return s.why }
@@ -252,7 +416,7 @@ func (p *placeCall) codexSince(was prepared, asked, model string) error {
 	changed := func(why string) error {
 		return &codexStop{why: why + " while this launch waited, so nothing was sent"}
 	}
-	_, lane, r, vi, ours, err := p.stillOurs()
+	st, lane, r, vi, ours, err := p.stillOurs()
 	switch {
 	case err != nil:
 		return changed("the run could not be read again (" + err.Error() + ")")
@@ -297,6 +461,10 @@ func (p *placeCall) codexSince(was prepared, asked, model string) error {
 		return changed(why + "; that changed")
 	case !reflect.DeepEqual(now.bundle, was.bundle):
 		return changed(bundleMoved)
+	}
+	// A launch that held the profile ahead of this one may have met the limit.
+	if until := st.codexWaitsUntil(p.o.now(), profile); until != nil {
+		return &codexStop{until: until, why: "another Codex review of this run met the plan's allowance or the sign-in while this launch waited, so nothing was sent"}
 	}
 	return nil
 }
@@ -371,7 +539,7 @@ func (p *placeCall) sendCodex(out *ConnectedResult, st State, lane Lane, r Valid
 		return p.codexToHost(out, v.Role, ConnectedWaiting, reason, p.reason(why), "", "")
 	}
 	reviewer := codexOf(p.cr.Codex, cfg)
-	_, model, err := reviewer.Settings()
+	profile, model, err := reviewer.Settings()
 	if err != nil {
 		return refused(runner.ReasonAbsent, err.Error())
 	}
@@ -412,7 +580,7 @@ func (p *placeCall) sendCodex(out *ConnectedResult, st State, lane Lane, r Valid
 	marked, err := p.mark(ConnectedWaiting, func(c *ConnectedPlace) {
 		sentAt := p.o.now()
 		c.Model, c.Status, c.Why, c.SentAt, c.Kept = model, ConnectedSent, "", &sentAt, ""
-		c.ReplyKey, c.NotBefore = replyKey, nil
+		c.ReplyKey, c.NotBefore, c.Profile = replyKey, nil, profile
 	}, note)
 	if err != nil || !marked {
 		return nil, err
@@ -477,7 +645,7 @@ func (p *placeCall) sendCodex(out *ConnectedResult, st State, lane Lane, r Valid
 		if stop.home {
 			return p.codexSettle(out, v.Role, keep(codexKept{Reason: runner.ReasonRefused, Why: p.reason(stop.why)}))
 		}
-		return p.codexSettle(out, v.Role, keep(codexKept{Waits: true, Why: p.reason(stop.why)}))
+		return p.codexSettle(out, v.Role, keep(codexKept{Waits: true, Until: stop.until, Why: p.reason(stop.why)}))
 	case errors.Is(err, runner.ErrCodexStopped):
 		why := "the step was stopped while codex ran: codex was ended and nothing it answered is kept"
 		if reply.LeftRunning {
@@ -506,9 +674,13 @@ func (p *placeCall) sendCodex(out *ConnectedResult, st State, lane Lane, r Valid
 func (p *placeCall) codexJudged(reply runner.CodexReply, worth landreview.CodexWorth, body string, fault error, theirs, filed string) codexKept {
 	if reply.Waits != "" {
 		now := p.o.now()
-		until := now.Add(codexRetry)
-		if reply.ResetsAt.After(now) {
-			until = reply.ResetsAt.UTC().Truncate(time.Second)
+		until := now.Add(codexRetry).UTC().Truncate(time.Second)
+		// Codex's words move the time only within a bound. It names a whole
+		// minute, rounded down, so that minute has to end first.
+		if at := reply.ResetsAt; !at.IsZero() && !at.After(now.Add(codexResetBound)) {
+			if ended := at.UTC().Truncate(time.Minute).Add(time.Minute); ended.After(now) {
+				until = ended
+			}
 		}
 		why := p.reason(reply.Waits)
 		if reply.Said != "" {
@@ -584,13 +756,21 @@ func codexFiled(model string, reply runner.CodexReply) string {
 	return fmt.Sprintf("model %s, codex %s; on the person's subscription, so nothing is booked", model, reply.Version)
 }
 
-// codexWays is what a waiting codex place's line says moves it.
-func codexWays(runID string, until *time.Time) string {
+// codexWaitEnds is said beside every time a wait for codex names.
+const codexWaitEnds = "a change to codex's lists, route or profile, or to the repository's rule, ends the wait at once"
+
+// codexWays is what a waiting codex place's line says moves it. busy says the
+// run has other work a step does now, and then no time is given: the wait holds
+// back the start of codex and nothing else.
+func codexWays(runID string, until *time.Time, busy bool) string {
 	step := "`abcd implement step --run " + runID + "`"
-	if until == nil {
+	switch {
+	case until == nil:
 		return "the next " + step + " asks again"
+	case busy:
+		return "the run has other work now, and a later " + step + " starts codex again"
 	}
-	return "run " + step + " again at or after " + until.UTC().Format(time.RFC3339) + ", which starts codex again"
+	return "run " + step + " again at or after " + until.UTC().Format(time.RFC3339) + ", which starts codex again; " + codexWaitEnds
 }
 
 // codexWaits leaves the place waiting with why, until until where codex is not
@@ -598,14 +778,20 @@ func codexWays(runID string, until *time.Time) string {
 // in the record.
 func (p *placeCall) codexWaits(out *ConnectedResult, from, why string, until *time.Time) (*ConnectedResult, error) {
 	own, theirs := splitWords(why)
-	// The time moves from try to try, so it stays out of abcd's own words,
-	// which tell two tries apart.
-	note := fmt.Sprintf("round %d: the %s waits: %s; `abcd implement step --run %s` asks again, at the time the run's state holds",
-		p.at.round, reviewCalled(out.Provider, out.Model, true), own, p.runID) + theirs
+	// The newest time moves from try to try, so it stays out of abcd's own
+	// words, which tell two tries apart: the entry carries it, beside when the
+	// wait began.
+	since := p.waitSince
+	if since == nil {
+		t := p.o.now().UTC().Truncate(time.Second)
+		since = &t
+	}
+	note := fmt.Sprintf("round %d: the %s's %s has waited since %s: %s; `abcd implement step --run %s` asks again, at the time the run's state holds",
+		p.at.round, out.Role, reviewCalled(out.Provider, out.Model, true), since.UTC().Format(time.RFC3339), own, p.runID) + theirs
 	p.once = true
 	marked, err := p.mark(from, func(c *ConnectedPlace) {
 		c.Model, c.Status, c.Why, c.SentAt = out.Model, ConnectedWaiting, why, nil
-		c.ReplyKey, c.NotBefore = "", until
+		c.ReplyKey, c.NotBefore, c.WaitingSince = "", until, since
 	}, note)
 	if err != nil || !marked {
 		return nil, err
@@ -641,7 +827,8 @@ func (p *placeCall) codexReturned(out *ConnectedResult, role, from, why string) 
 // in one write. kept is where the answer is kept, "" for none, and said the
 // marked part of what codex reported.
 func (p *placeCall) codexToHost(out *ConnectedResult, role, from string, reason runner.Reason, why, kept, said string) (*ConnectedResult, error) {
-	fb := runner.FallbackReceipt{Role: role, Asked: runner.Codex, Reason: reason, Detail: why, Ran: runner.Host}
+	by := handedTo(p.cr.Runners, role)
+	fb := runner.FallbackReceipt{Role: role, Asked: runner.Codex, Reason: reason, Detail: why, Ran: by, Place: p.at.ret}
 	if kept != "" {
 		why += "; the answer is kept at " + kept
 	}
@@ -661,12 +848,12 @@ func (p *placeCall) codexToHost(out *ConnectedResult, role, from string, reason 
 		place := *v.Connected
 		place.Status, place.Why, place.Kept = ConnectedHost, why, kept
 		place.SentAt, place.ReplyKey, place.NotBefore = nil, "", nil
+		place.Profile, place.WaitingSince = "", nil
 		v.Connected = &place
 		now := p.o.now()
 		fb.At = now
-		st.Fallbacks = append(st.Fallbacks, fb)
-		st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: StageFallback,
-			Note: fmt.Sprintf("round %d: the %s was routed to codex, which was %s (%s); %s runs it", p.at.round, role, reason, why, runner.Host)})
+		st.nameUnmade(lane.ID, unmadeReview{receipt: fb,
+			note: fmt.Sprintf("round %d: the %s was routed to codex, which was %s (%s); %s runs it", p.at.round, role, reason, why, by)})
 		st.Lanes[li] = lane
 		st.UpdatedAt = now
 		done = true
@@ -680,73 +867,11 @@ func (p *placeCall) codexToHost(out *ConnectedResult, role, from string, reason 
 	return out, nil
 }
 
-// nameUnasked records a review res hands to the host although its role is
-// routed to codex and codex was never asked for the place, so that a count of
-// the reviews made elsewhere misses none. A place codex was given and lost has
-// its receipt already.
-func nameUnasked(repoRoot, runID string, res *StepResult, o Options, cfg *runner.Config) error {
-	if cfg == nil || !res.handed || res.Awaiting == nil {
-		return nil
-	}
-	aw := *res.Awaiting
-	if !slices.Contains(reviewRoles, aw.Role) || cfg.RouteFor(aw.Role).Runner != runner.Codex {
-		return nil
-	}
-	var named *runner.FallbackReceipt
-	err := saveRun(repoRoot, runID, o, func(_ *os.Root, st *State) (bool, error) {
-		named = nil
-		round, another := 0, false
-		for _, l := range st.Lanes {
-			if l.ID != res.Lane || len(l.Validation) == 0 {
-				continue
-			}
-			r := l.Validation[len(l.Validation)-1]
-			for i, v := range r.Validators {
-				if v.Return != aw.Receipt {
-					continue
-				}
-				if v.Connected != nil {
-					return false, nil
-				}
-				round, another = r.Round, codexHasOther(r.Validators, i)
-			}
-		}
-		why := "codex was not asked for this place"
-		switch {
-		case st.autoPlanning():
-			why = "an auto-plan run's reviews stay with the host"
-		case o.driverIsSelf || drivenBy(o):
-			why = "a drive asks codex nothing"
-		case st.Trial:
-			why = "a model trial asks codex nothing"
-		case another:
-			why = "codex takes one place of a role in a round, and this is another"
-		}
-		note := fmt.Sprintf("round %d: the %s was routed to codex, which was not asked (%s); %s runs it, its return at %s",
-			round, aw.Role, why, runner.Host, aw.Receipt)
-		if slices.ContainsFunc(st.Record, func(e Entry) bool { return e.Lane == res.Lane && e.Note == note }) {
-			return false, nil
-		}
-		now := o.now()
-		fb := runner.FallbackReceipt{At: now, Role: aw.Role, Asked: runner.Codex, Reason: runner.ReasonRefused, Detail: why, Ran: runner.Host}
-		st.Fallbacks = append(st.Fallbacks, fb)
-		st.Record = append(st.Record, Entry{At: now, Lane: res.Lane, Stage: StageFallback, Note: note})
-		st.UpdatedAt = now
-		named = &fb
-		return true, nil
-	})
-	if err == nil && named != nil && res.Fallback == nil {
-		res.Fallback = named
-		res.Next = joinNext(res.Next, fmt.Sprintf("the %s is routed to codex, which was not asked: %s", named.Role, named.Detail))
-	}
-	return err
-}
-
 // codexStarts are the roles codex is asked for in a run starting with o on
 // review: those routed to it with a place the connected model does not take.
 // nil where such a start asks codex nothing.
 func codexStarts(repoRoot string, o Options, review ReviewSet) []string {
-	routed := codexRouted(o.Runners)
+	routed := codexRouted(o.Runners, "")
 	if routed == nil || o.driverIsSelf || drivenBy(o) || o.Trial {
 		return nil
 	}
@@ -804,7 +929,7 @@ func codexCannot(repoRoot string, o Options, asked []string) error {
 // as things stand and why, that a drive or a trial asks it nothing, and that no
 // reviewer opens the repository's files where that is so.
 func codexStartNotes(repoRoot string, o Options, review ReviewSet) []string {
-	routed := codexRouted(o.Runners)
+	routed := codexRouted(o.Runners, "")
 	if routed == nil {
 		return nil
 	}
@@ -859,7 +984,7 @@ func codexReviewsAll(repoRoot string, o Options, review ReviewSet, usable bool) 
 	if err != nil || connected != nil && !connected.Admitted {
 		connected = nil
 	}
-	routed := codexRouted(o.Runners)
+	routed := codexRouted(o.Runners, "")
 	rv, err := oracle.LoadReview(roots)
 	text := err == nil && rv.Route == oracle.ReviewRP && rv.RP != nil
 	st := State{Review: &review}

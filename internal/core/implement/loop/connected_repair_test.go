@@ -423,7 +423,7 @@ func TestWhatAProviderWroteIsNotInANextStep(t *testing.T) {
 					t.Errorf("%s repeats the provider: %s", where, next)
 				}
 			}
-			line := ConnectedLine(c.id, currentLane(t, c.repo, c.id))
+			line := ConnectedLine(stateOnDisk(t, c.repo.Root(), c.id), currentLane(t, c.repo, c.id))
 			for where, text := range map[string]string{"the reason": p.Why, "the status line": line} {
 				if strings.Contains(providersOwn(text), opening) || strings.Contains(text, "\n") {
 					t.Errorf("%s holds the provider's words unmarked: %s", where, text)

@@ -13,9 +13,7 @@ func TestAConnectedRequestAsksTheRunAgainAsItLeaves(t *testing.T) {
 	t.Run("the model has written the change", func(t *testing.T) {
 		c := newConnectedRun(t, `["top"]`, "code", "")
 		c.allows(personsFile{})
-		asLeaving(t, func() {
-			c.onPlace(RoleRuthless, func(v *ValidatorRun) { v.WriterModels = append(v.WriterModels, "gemini-2.5-flash") })
-		})
+		asLeaving(t, func() { c.writes("gemini-2.5-flash") })
 		res := c.step()
 		c.wantNothingSent(res, ConnectedWaiting, "wrote the change")
 	})

@@ -98,6 +98,11 @@ type ConnectedPlace struct {
 	// NotBefore is when codex is started on a waiting place again, after a
 	// used-up allowance or a failed sign-in.
 	NotBefore *time.Time `json:"not_before,omitempty"`
+	// Profile is the codex profile the place was last started on: the one a
+	// wait is for. WaitingSince is when the place's wait began, kept across the
+	// tries that end it the same way.
+	Profile      string     `json:"profile,omitempty"`
+	WaitingSince *time.Time `json:"waiting_since,omitempty"`
 }
 
 // ConnectedResult is what a step says of a connected review.
@@ -365,7 +370,11 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 			waits, ways := " waits, nothing sent: ", connectedWays(runID, at.lane, got.Status, false)
 			if got.Codex {
 				// Codex's allowance and sign-in are learnt by asking it.
-				waits, ways = " waits: ", codexWays(runID, got.WaitingUntil)
+				now, err := ReadState(repoRoot, runID)
+				if err != nil {
+					return res, err
+				}
+				waits, ways = " waits: ", codexWays(runID, got.WaitingUntil, now.stepWork())
 			}
 			res.Next = joinNext(res.Next, who+waits+ownWords(got.Why)+"; "+ways)
 		case ConnectedHost:
@@ -388,47 +397,126 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 	if err != nil {
 		return res, err
 	}
-	if until := after.reviewsWaitUntil(o.now()); until != nil {
+	until := after.reviewsWaitUntil(codexView{cr.Roots, cr.Runners, after, o.now()})
+	// The time to look again is given only where nothing else can be done: a
+	// codex place alone carries none while the run has other work.
+	if res.Connected != nil && res.Connected.Codex && until == nil {
+		res.Connected.WaitingUntil = nil
+	}
+	if until != nil {
 		res.WaitingUntil = until
 		if res.Connected != nil && res.Connected.Status == ConnectedWaiting && res.Connected.WaitingUntil == nil {
 			res.Connected.WaitingUntil = until
 		}
-		res.Next = joinNext(res.Next, fmt.Sprintf("look again at or after %s: run `abcd implement step --run %s` then",
-			until.UTC().Format(time.RFC3339), runID))
+		said := fmt.Sprintf("look again at or after %s: run `abcd implement step --run %s` then",
+			until.UTC().Format(time.RFC3339), runID)
+		if after.codexPlaceWaits() {
+			said += "; " + codexWaitEnds
+		}
+		res.Next = joinNext(res.Next, said)
 	}
 	return res, nil
 }
 
+// stepWork reports whether a step could hand out or do anything in st beside
+// asking a review that waits: an agent out whose return is to be taken, a lane
+// with a move of its own, or a lane to open.
+func (st State) stepWork() bool {
+	if len(st.allAwaits()) > 0 {
+		return true
+	}
+	for i := range st.Lanes {
+		if laneWant(st, i).kind != wantNone {
+			return true
+		}
+	}
+	return len(st.readyPending()) > 0 && st.helperFree()
+}
+
+// codexUntil is the earliest time a codex place of the run is moved by waiting,
+// nil where none keeps one, and busy where a step has something else to do: other
+// work in the run, or a codex place it can act on now.
+func (c codexView) codexUntil() (until *time.Time, busy bool) {
+	busy = c.st.stepWork()
+	for _, at := range openConnectedPlaces(c.st) {
+		li, vi, ok := at.find(&c.st)
+		if !ok {
+			continue
+		}
+		lane := c.st.Lanes[li]
+		v := lane.Validation[len(lane.Validation)-1].Validators[vi]
+		if !v.Connected.Codex {
+			continue
+		}
+		var next *time.Time
+		switch v.Connected.Status {
+		case ConnectedWaiting:
+			if next = c.held(lane, v); next == nil {
+				busy = true
+			}
+		case ConnectedSent:
+			// Past the longest a launch lasts, a step gives the place to the host.
+			if at := v.Connected.SentAt; at != nil {
+				if then := at.Add(codexStale(c.cfg, v.Role)).UTC().Truncate(time.Second); c.now.Before(then) {
+					next = &then
+					break
+				}
+			}
+			busy = true
+		}
+		until = earlier(until, next)
+	}
+	return until, busy
+}
+
 // reviewsWaitUntil is when to look again at st's reviews that wait, a connected
-// one or Codex's, nil where none does. A Codex place that keeps a time gives
-// it; a connected one that waits for a cause is looked at after the drain's own
-// wait. A place not yet tried is work in hand, and a held one moves by no
-// passing of time, so neither has one.
-func (st State) reviewsWaitUntil(now time.Time) *time.Time {
-	var until *time.Time
+// one or Codex's, nil where none does. A connected place that waits for a cause
+// is looked at after the drain's own wait, and a held one moves by no passing
+// of time, so it has none. A wait for codex gives its time only where nothing
+// else in the run can be done: it holds back the start of codex and nothing
+// else.
+func (st State) reviewsWaitUntil(c codexView) *time.Time {
+	codex, busy := c.codexUntil()
+	if busy {
+		codex = nil
+	}
+	until := codex
 	for _, at := range openConnectedPlaces(st) {
 		li, vi, ok := at.find(&st)
 		if !ok {
 			continue
 		}
 		rounds := st.Lanes[li].Validation
-		c := rounds[len(rounds)-1].Validators[vi].Connected
-		var next *time.Time
-		switch {
-		case c.Status != ConnectedWaiting:
-		case c.Codex:
-			if c.NotBefore != nil && now.Before(*c.NotBefore) {
-				next = c.NotBefore
-			}
-		case c.Why != "":
-			t := now.Add(codexRetry)
-			next = &t
-		}
-		if next != nil && (until == nil || next.Before(*until)) {
-			until = next
+		p := rounds[len(rounds)-1].Validators[vi].Connected
+		if !p.Codex && p.Status == ConnectedWaiting && p.Why != "" {
+			t := c.now.Add(codexRetry)
+			until = earlier(until, &t)
 		}
 	}
 	return until
+}
+
+// earlier is the earlier of two times, either nil for none.
+func earlier(a, b *time.Time) *time.Time {
+	if a == nil || b != nil && b.Before(*a) {
+		return b
+	}
+	return a
+}
+
+// codexPlaceWaits reports whether an open codex place of st waits or is out.
+func (st State) codexPlaceWaits() bool {
+	for _, at := range openConnectedPlaces(st) {
+		li, vi, ok := at.find(&st)
+		if !ok {
+			continue
+		}
+		rounds := st.Lanes[li].Validation
+		if rounds[len(rounds)-1].Validators[vi].Connected.Codex {
+			return true
+		}
+	}
+	return false
 }
 
 // ConnectedAfterStep is what follows `implement step`'s move, which came to
@@ -440,10 +528,7 @@ func (st State) reviewsWaitUntil(now time.Time) *time.Time {
 // nothing is sent.
 func ConnectedAfterStep(ctx context.Context, repoRoot, runID string, res StepResult, answer error, steps Stages, o Options, cr ConnectedRoute) (StepResult, error) {
 	if answer == nil {
-		// Named after the reviewer route's turn, which a fallback would end.
-		if err := nameUnasked(repoRoot, runID, &res, o, cr.Runners); err != nil {
-			return res, err
-		}
+		res.sayUnmade()
 		return connectedPass(ctx, repoRoot, runID, res, steps, o, cr)
 	}
 	rf, ok := AsRefusal(answer)
@@ -544,6 +629,8 @@ type placeCall struct {
 	// out with, "" before it marks one: from then on only that request's place
 	// is written.
 	sentKey string
+	// waitSince is when a codex place's wait began, as the call found the place.
+	waitSince *time.Time
 	// once has the next note kept as one entry (noteOnce), and fell is the
 	// fallback receipt this call wrote.
 	once bool
@@ -1634,7 +1721,17 @@ func (p *placeCall) file(out *ConnectedResult, reported, facts string, body []by
 		v.Route = route
 		place := *v.Connected
 		place.Status, place.Why = ConnectedFiled, ""
+		place.Profile, place.WaitingSince = "", nil
 		v.Connected = &place
+		switch cfg := p.cr.Runners; {
+		case out.Codex:
+			st.madeBy(now, lane.ID, p.at.ret, runner.Codex)
+		case cfg != nil && cfg.PersonRoute(v.Role).Runner == runner.Codex:
+			why := "the connected model takes this place of the role: provider " + out.Provider + ", " + out.Model
+			u := unmade(now, p.at.round, v.Role, p.at.ret, why, connectedRouteName)
+			u.note = fmt.Sprintf("round %d: the %s was routed to codex, which was not asked (%s); its return at %s", p.at.round, v.Role, why, p.at.ret)
+			st.nameUnmade(lane.ID, *u)
+		}
 		verdict, filed = v.Verdict, true
 		note := fmt.Sprintf("round %d: the connected review by provider %s (%s) is filed at %s; the reviewer saw only what it was sent", p.at.round, out.Provider, facts, p.at.ret)
 		if out.Codex {

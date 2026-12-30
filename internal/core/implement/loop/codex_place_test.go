@@ -35,6 +35,10 @@ type codexRun struct {
 	// members of the person's oracle block.
 	model  string
 	oracle map[string]any
+	// profile is runner.codex.profile, "reviewer" when "", and claude enables
+	// the claude runner too, which a drive's configuration walls every role to.
+	profile string
+	claude  bool
 }
 
 // configure writes the person's file.
@@ -52,10 +56,18 @@ func (c *codexRun) configure() {
 	for k, v := range c.oracle {
 		orc[k] = v
 	}
+	profile := c.profile
+	if profile == "" {
+		profile = "reviewer"
+	}
+	runners := map[string]any{"codex": map[string]any{"profile": profile, "model": model,
+		"repositories": c.repositories}}
+	if c.claude {
+		runners["claude"] = map[string]any{}
+	}
 	cfg, err := json.Marshal(map[string]any{
 		"review": map[string]any{"reviewers": []string{"top"}},
-		"runner": map[string]any{"codex": map[string]any{"profile": "reviewer", "model": model,
-			"repositories": c.repositories}},
+		"runner": runners,
 		"roles":  roles,
 		"oracle": orc,
 	})
@@ -337,7 +349,8 @@ func TestADeclinedCodexReviewFallsBackForItsRoleAlone(t *testing.T) {
 }
 
 // TestACodexLimitOrLapsedSignInNeverChangesRoute: the review waits, is never
-// handed to another reviewer, and the next step asks codex again.
+// handed to another reviewer, and codex is asked again at the time the wait
+// names and not before.
 func TestACodexLimitOrLapsedSignInNeverChangesRoute(t *testing.T) {
 	for name, said := range map[string]string{
 		"limit":   "You've hit your usage limit. Try again in 3 hours.",
@@ -345,24 +358,28 @@ func TestACodexLimitOrLapsedSignInNeverChangesRoute(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := newCodexRun(t, RoleRuthless)
+			now := c.clock()
 			codextest.Failed(t, c.fake, said)
-			for i := 1; i <= 2; i++ {
+			for i, starts := range []int{1, 1, 2} {
+				if i == 2 {
+					*now = now.Add(codexRetry)
+				}
 				res := c.step()
 				v := c.place(RoleRuthless, 0)
 				if v.Connected == nil || v.Connected.Status != ConnectedWaiting || v.Verdict != "" {
-					t.Fatalf("step %d: %+v (%s)", i, v.Connected, res.Next)
+					t.Fatalf("step %d: %+v (%s)", i+1, v.Connected, res.Next)
 				}
 				if res.Awaiting != nil && res.Awaiting.Role == RoleRuthless {
-					t.Fatalf("step %d: the host was handed the review", i)
+					t.Fatalf("step %d: the host was handed the review", i+1)
 				}
-				if n := c.launches(); n != i {
-					t.Fatalf("step %d: codex was started %d times", i, n)
+				if n := c.launches(); n != starts {
+					t.Fatalf("step %d: codex was started %d times, want %d", i+1, n, starts)
 				}
 			}
 			if fbs := c.fallbacks(); len(fbs) != 0 {
 				t.Fatalf("fallbacks = %+v", fbs)
 			}
-			if got := ConnectedLine(c.id, currentLane(t, c.repo, c.id)); !strings.HasPrefix(got, "Codex review") {
+			if got := ConnectedLine(stateOnDisk(t, c.repo.Root(), c.id), currentLane(t, c.repo, c.id)); !strings.HasPrefix(got, "Codex review") {
 				t.Fatalf("status line = %q", got)
 			}
 		})
@@ -411,31 +428,84 @@ func TestACodexReviewThatCannotBeHadFallsBack(t *testing.T) {
 	}
 }
 
-// TestADriveSendsCodexNothing: a drive marks no place as codex's, and gives an
-// open one a session left to the host.
+// walled is the configuration a drive really runs on: the person's own, walled
+// to the claude harness with the class map's routes, the roles the person
+// routes to codex among those it replaced.
+func (c *codexRun) walled() *runner.Config {
+	c.t.Helper()
+	routes, err := ClassRoutes(layered.Roots{Repo: c.repo.Root(), Home: c.home})
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	p, err := runner.DriveProfile(c.home, "")
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	p = p.ForCheckout(c.repo.Root())
+	if err := os.MkdirAll(abcdhome.Path(c.home, "profiles", "walled"), 0o700); err != nil {
+		c.t.Fatal(err)
+	}
+	if _, err := runner.WriteWallSettings(p, runner.SelfBinary()); err != nil {
+		c.t.Fatal(err)
+	}
+	return c.config().Walled(p).WithClassRoutes(routes)
+}
+
+// TestADriveSendsCodexNothing: a drive, on the configuration it really uses,
+// marks no place as codex's, hands the review to its own reviewer with a
+// receipt saying who made it, and gives an open place a session left to that
+// reviewer too.
 func TestADriveSendsCodexNothing(t *testing.T) {
 	t.Run("a place that falls due", func(t *testing.T) {
-		c := newCodexRun(t, RoleRuthless)
-		c.o.driverIsSelf = true
-		c.wantHandOut(RoleRuthless, 0)
-		if v := c.place(RoleRuthless, 0); v.Connected != nil {
-			t.Fatalf("%+v", v.Connected)
+		c := codexSetUp(t, RoleRuthless)
+		c.claude = true
+		c.configure()
+		start, err := c.begin()
+		if err != nil {
+			t.Fatal(err)
 		}
-		if n := c.launches(); n != 0 {
-			t.Fatalf("codex was started %d times", n)
+		c.start, c.id = start, start.RunID
+		implemented(t, c.repo, start.RunID, DefaultStages(), "built.txt")
+		newDriveEnv(t, "ok", "claude")
+		walled := c.walled()
+		c.o.driverIsSelf = true
+		res, err := Drive(context.Background(), c.repo.Root(), c.id, DefaultStages(), c.o,
+			Runners{Config: walled, Transcripts: &memTranscripts{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.sayUnmade()
+		v := c.place(RoleRuthless, 0)
+		if v.Connected != nil || v.Verdict == "" {
+			t.Fatalf("%+v %+v (%s)\n%s", v, v.Connected, res.Next, c.record())
+		}
+		fbs := c.fallbacks()
+		if len(fbs) != 1 || fbs[0].Asked != runner.Codex || fbs[0].Ran != runner.Claude || fbs[0].Place != v.Return ||
+			!strings.Contains(fbs[0].Detail, "a drive asks codex nothing") {
+			t.Fatalf("fallbacks = %+v\n%s", fbs, c.record())
+		}
+		if res.Fallback == nil {
+			t.Fatalf("the step names no review codex did not make: %s", res.Next)
 		}
 	})
 	t.Run("a place a session left waiting", func(t *testing.T) {
 		c := newCodexRun(t, RoleRuthless)
 		codextest.Failed(t, c.fake, "You've hit your usage limit.")
 		c.step()
-		term := &terminal{repoRoot: c.repo.Root(), o: TerminalOptions{Stages: DefaultStages()}}
+		c.claude = true
+		c.configure()
+		walled := c.walled()
+		term := &terminal{repoRoot: c.repo.Root(), o: TerminalOptions{Options: Options{Runners: walled},
+			Runners: Runners{Config: walled}, Stages: DefaultStages()}}
 		_, why, err := term.leftToSession(context.Background(), c.id)
 		if err != nil || why != "" {
 			t.Fatalf("why = %q, %v", why, err)
 		}
 		if v := c.place(RoleRuthless, 0); v.Connected == nil || v.Connected.Status != ConnectedHost {
 			t.Fatalf("%+v", v.Connected)
+		}
+		if fbs := c.fallbacks(); len(fbs) != 1 || fbs[0].Ran != runner.Claude {
+			t.Fatalf("fallbacks = %+v", fbs)
 		}
 		if n := c.launches(); n != 1 {
 			t.Fatalf("codex was started %d times", n)

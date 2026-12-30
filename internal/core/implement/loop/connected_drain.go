@@ -6,6 +6,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/runner"
 )
 
 // connected_drain.go is a session's drain over lanes whose connected review
@@ -42,9 +43,33 @@ type DrainConnected struct {
 	notBefore *time.Time
 }
 
-// connectedStanding is the first of run's connected places that stands waiting
-// or held. A place not yet tried, or with its request out, is work in hand.
-func connectedStanding(run State) (DrainConnected, ValidationRound, int, bool) {
+// standingPlace is one of a run's connected places that stands, with where it
+// is in the run.
+type standingPlace struct {
+	review DrainConnected
+	round  ValidationRound
+	li, vi int
+}
+
+// standingPlaces are run's connected places that stand waiting or held, and its
+// codex places that nothing but time or a setting moves: one waiting on the
+// plan's allowance or the sign-in, its own or another's of the run, and one out
+// with codex. A connected place not yet tried, or with its request out, is work
+// in hand.
+func standingPlaces(run State) []standingPlace {
+	var waits *time.Time
+	for _, at := range openConnectedPlaces(run) {
+		li, vi, ok := at.find(&run)
+		if !ok {
+			continue
+		}
+		rounds := run.Lanes[li].Validation
+		if c := rounds[len(rounds)-1].Validators[vi].Connected; c.Codex && c.Status == ConnectedWaiting && c.NotBefore != nil &&
+			(waits == nil || waits.Before(*c.NotBefore)) {
+			waits = c.NotBefore
+		}
+	}
+	var out []standingPlace
 	for _, at := range openConnectedPlaces(run) {
 		li, vi, ok := at.find(&run)
 		if !ok {
@@ -53,11 +78,35 @@ func connectedStanding(run State) (DrainConnected, ValidationRound, int, bool) {
 		rounds := run.Lanes[li].Validation
 		r := rounds[len(rounds)-1]
 		c := r.Validators[vi].Connected
-		if c.Status != ConnectedHeld && (c.Status != ConnectedWaiting || c.Why == "") {
+		s := DrainConnected{RunID: run.RunID, Lane: at.lane, Status: c.Status, Provider: c.Provider, Model: c.Model, Why: c.Why,
+			Codex: c.Codex, sent: c.SentAt != nil, notBefore: c.NotBefore}
+		switch {
+		case c.Status == ConnectedHeld, c.Status == ConnectedWaiting && c.Why != "":
+		case c.Codex && c.Status == ConnectedWaiting && waits != nil:
+			s.Why = "another Codex review of this run waits on the plan's allowance or the sign-in"
+		case c.Codex && c.Status == ConnectedSent && c.SentAt != nil:
+			then := c.SentAt.Add(codexStale(nil, r.Validators[vi].Role))
+			s.Why, s.notBefore = "codex was started on it and may still answer", &then
+		default:
 			continue
 		}
-		return DrainConnected{RunID: run.RunID, Lane: at.lane, Status: c.Status, Provider: c.Provider, Model: c.Model, Why: c.Why,
-			Codex: c.Codex, sent: c.SentAt != nil, notBefore: c.NotBefore}, r, vi, true
+		if s.Codex && s.Status == ConnectedWaiting && s.notBefore == nil {
+			s.notBefore = waits
+		}
+		out = append(out, standingPlace{review: s, round: r, li: li, vi: vi})
+	}
+	return out
+}
+
+// connectedStanding is the first of run's places that stands and holds its
+// lane: a wait for codex holds back the start of codex and nothing else, so a
+// codex place holds no lane while a step has other work in the run.
+func connectedStanding(run State) (DrainConnected, ValidationRound, int, bool) {
+	busy := run.stepWork()
+	for _, p := range standingPlaces(run) {
+		if !(p.review.Codex && busy) {
+			return p.review, p.round, p.vi, true
+		}
 	}
 	return DrainConnected{}, ValidationRound{}, 0, false
 }
@@ -72,6 +121,7 @@ func (st DrainState) drainConnected(repoRoot string, d DrainOptions, roots layer
 	var out []DrainConnected
 	var setting *oracle.Connected
 	var read, readable bool
+	var cfg *runner.Config
 	for _, l := range st.Lanes {
 		if l.Outcome != DrainLaneInProgress || d.passedLane(l.RunID) {
 			continue
@@ -85,6 +135,12 @@ func (st DrainState) drainConnected(repoRoot string, d DrainOptions, roots layer
 			continue
 		}
 		s.Issue = l.Issue
+		if s.Codex {
+			if cfg == nil {
+				cfg, _ = runner.Load(roots)
+			}
+			s.readCodex(roots, cfg, run, r.Validators[vi])
+		}
 		if s.Status == ConnectedHeld {
 			if !read {
 				c, _, err := oracle.LoadConnected(roots)
@@ -100,19 +156,41 @@ func (st DrainState) drainConnected(repoRoot string, d DrainOptions, roots layer
 	return out
 }
 
-// steppable reports whether an ordinary step can move the lane's review.
-func (s DrainConnected) steppable() bool { return s.Status == ConnectedWaiting || s.moved }
+// readCodex reads a standing codex review against the settings as they stand:
+// whether they still give its place to codex on the profile it waits for, and,
+// for one out with codex, when a step gives it up.
+func (s *DrainConnected) readCodex(roots layered.Roots, cfg *runner.Config, run State, v ValidatorRun) {
+	for _, l := range run.Lanes {
+		if l.ID != s.Lane {
+			continue
+		}
+		switch s.Status {
+		case ConnectedWaiting:
+			profile, given := codexGiven(roots, cfg, l, v.Role)
+			s.moved = !given || v.Connected.Profile != "" && profile != v.Connected.Profile
+		case ConnectedSent:
+			if cfg != nil && v.Connected.SentAt != nil {
+				then := v.Connected.SentAt.Add(codexStale(cfg, v.Role))
+				s.notBefore = &then
+			}
+		}
+	}
+}
+
+// steppable reports whether an ordinary step can move the lane's review, now or
+// with time.
+func (s DrainConnected) steppable() bool { return s.Status != ConnectedHeld || s.moved }
 
 // due reports whether an ordinary step taken now can: a Codex place that keeps
 // a time is not started again before it.
 func (s DrainConnected) due(now time.Time) bool {
-	return s.steppable() && (s.notBefore == nil || !now.Before(*s.notBefore))
+	return s.steppable() && (s.moved || s.notBefore == nil || !now.Before(*s.notBefore))
 }
 
 // ways is what moves the review.
 func (s DrainConnected) ways(runID, lane string) string {
-	if s.Codex && s.Status == ConnectedWaiting {
-		return codexWays(runID, s.notBefore)
+	if s.Codex {
+		return codexWays(runID, s.notBefore, false)
 	}
 	return connectedWays(runID, lane, s.Status, s.sent)
 }
@@ -128,15 +206,22 @@ func (s DrainConnected) stands(why string) string {
 }
 
 // ConnectedLine is a status's line for lane's connected review that waits or is
-// held: why, and what moves it. "" for a lane with none.
-func ConnectedLine(runID string, lane Lane) string {
-	s, _, _, ok := connectedStanding(State{RunID: runID, Lanes: []Lane{lane}})
-	if !ok {
-		return ""
+// held, in run: why, and what moves it. "" for a lane with none.
+func ConnectedLine(run State, lane Lane) string {
+	for _, p := range standingPlaces(run) {
+		s := p.review
+		if s.Lane != lane.ID {
+			continue
+		}
+		ways := s.ways(run.RunID, lane.ID)
+		if s.Codex && run.stepWork() {
+			ways = codexWays(run.RunID, s.notBefore, true)
+		}
+		// What the provider wrote stays last, after what moves the review.
+		own, theirs := splitWords(s.Why)
+		return s.stands(own) + "; " + ways + theirs
 	}
-	// What the provider wrote stays last, after what moves the review.
-	own, theirs := splitWords(s.Why)
-	return s.stands(own) + "; " + s.ways(runID, lane.ID) + theirs
+	return ""
 }
 
 // said names the lane with why it stands and what moves it.

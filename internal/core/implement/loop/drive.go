@@ -114,6 +114,7 @@ func Drive(ctx context.Context, repoRoot, runID string, steps Stages, o Options,
 			return StepResult{}, refuse(StageRoute, "", "", "--route routes a role to a runner, and an auto-plan run's plan reviews run on the host's agents",
 				"step again without --route; nothing was written")
 		}
+		o.codexRoute = codexRouted(rs.Config, unaskedAutoPlan)
 		rs.Config = nil
 	}
 	var routed func(string) bool
@@ -123,10 +124,16 @@ func Drive(ctx context.Context, repoRoot, runID string, steps Stages, o Options,
 	if rs.Config != nil {
 		// Codex is asked by abcd's own pass after the step (codex_place.go)
 		// and is never dispatched: to everything below, its roles are the
-		// host's. A drive and a trial ask it nothing.
-		if !o.driverIsSelf && !drivenBy(o) && !o.Trial {
-			o.codexRoute = codexRouted(rs.Config)
+		// host's. A drive and a trial ask it nothing, and say so of each review
+		// they hand out that the person routes to it.
+		unasked := ""
+		switch {
+		case o.driverIsSelf || drivenBy(o):
+			unasked = unaskedDrive
+		case o.Trial:
+			unasked = unaskedTrial
 		}
+		o.codexRoute = codexRouted(rs.Config, unasked)
 		rs.Config = rs.Config.Unrouted(runner.Codex)
 		routed = func(role string) bool { return rs.Config.RouteFor(role).Runner != runner.Host }
 		overrides = asked.FlagRoutes()
@@ -186,6 +193,7 @@ func Drive(ctx context.Context, repoRoot, runID string, steps Stages, o Options,
 		res.Next = fmt.Sprintf("another `abcd implement step` started the runner for %s's %s; run `abcd implement step` once it has finished", res.Lane, aw.Role)
 		return res, nil
 	}
+	r.unmade = res.unmade
 	return carryStanding(r, res), err
 }
 

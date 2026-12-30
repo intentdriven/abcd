@@ -1020,6 +1020,27 @@ func TestAnAutoPlanReviewIsNeverHandedToARunner(t *testing.T) {
 	}
 }
 
+// TestAnAutoPlanReviewOfARoleRoutedToCodexIsNamed: the host makes a plan
+// review whose role is routed to codex, and its one receipt says so.
+func TestAnAutoPlanReviewOfARoleRoutedToCodexIsNamed(t *testing.T) {
+	repo := draftRepo(t, draftIntent())
+	root := repo.Root()
+	start, err := Start(root, "itd-10", Options{AutoPlan: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := runnerConfig(t, `{"roles":{"ruthless-reviewer":{"runner":"codex"}}}`, "")
+	res, err := Drive(context.Background(), root, start.RunID, DefaultStages(), Options{}, Runners{Config: cfg})
+	if err != nil || res.Awaiting == nil {
+		t.Fatalf("%+v %v", res, err)
+	}
+	st := stateOnDisk(t, root, start.RunID)
+	if fbs := st.Fallbacks; len(fbs) != 1 || fbs[0].Asked != runner.Codex || fbs[0].Ran != runner.Host ||
+		fbs[0].Place != res.Awaiting.Receipt || !strings.Contains(fbs[0].Detail, "auto-plan") {
+		t.Fatalf("fallbacks = %+v", fbs)
+	}
+}
+
 // TestAStartThatCannotCopyTheIndexHandsBackBeforeAnyReview: a start whose
 // checkout digest could not copy the index (a symbolic link at the index
 // path, or an index past the copy's bound) has a result already decided,

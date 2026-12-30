@@ -573,7 +573,12 @@ func planReviewStage(c Context, lane *Lane) (Outcome, error) {
 		if err := writePlanReviewBrief(c, *lane, r); err != nil {
 			return Outcome{}, err
 		}
-		return Outcome{Await: &Await{Role: r.Role, Brief: r.Brief, Receipt: r.Return},
+		var missed *unmadeReview
+		if a := c.router.codexAsked(r.Role); a != nil {
+			// A plan review belongs to no round of a lane's change.
+			missed = unmade(c.Now, 1, r.Role, r.Return, unaskedAutoPlan, a.ran)
+		}
+		return Outcome{Await: &Await{Role: r.Role, Brief: r.Brief, Receipt: r.Return}, unmade: missed,
 			Note: fmt.Sprintf("%s handed to a fresh %s for the %s review; awaiting its return at %s", ap.Draft, r.Role, lensName(r.Lens), r.Return)}, nil
 	}
 	var failing []string

@@ -388,6 +388,9 @@ type Outcome struct {
 	Reservation string
 	// Note is the run record's line for the stage.
 	Note string
+	// unmade, set only with Await, is the receipt of the review handed out that
+	// a role's route to codex asked codex for and codex does not make.
+	unmade *unmadeReview
 	// withdraw, set only with Stay, is the landing's withdrawal of the lane's
 	// arming, made once the step's save has written (withdrawAfterWrite),
 	// whose own line the record then gets in place of Note.
@@ -651,6 +654,9 @@ type StepResult struct {
 	// it re-told an await an earlier call began: only the call that hands the
 	// work out may start a runner for it.
 	handed bool
+	// unmade is the receipt this call wrote of a review it handed out that
+	// codex does not make (sayUnmade).
+	unmade *runner.FallbackReceipt
 	// release is what the release of the reservation of a lane this call
 	// handed back came to, made once the save wrote it (releaseAfterWrite).
 	release *handBackRelease
@@ -2054,6 +2060,16 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 				note += "; " + modelNote
 			}
 			st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: StageRunner, Note: note})
+		}
+		// The verdict is recorded: the receipt of a review codex did not make
+		// names who did. One a step found standing names none, so what the
+		// hand-out said stands.
+		if _, reviewer := reviewerVerdicts[await.Role]; reviewer && !(route == nil && stood) {
+			by := ""
+			if route != nil {
+				by = route.Ran
+			}
+			st.madeBy(now, lane.ID, await.Receipt, by)
 		}
 		if lane.HandBack != nil {
 			// The lane's own receipt handed the work back: the verifier has

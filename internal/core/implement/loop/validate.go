@@ -215,9 +215,16 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 			}
 		}
 		// A role the person routes to codex takes one place of the round in
-		// the same way (codex_place.go).
-		if a := c.router.codexAsked(v.Role); a != nil && v.Connected == nil && !c.State.Trial && !codexHasOther(cur.Validators, i) {
-			return takeCodexPlace(*a, *lane, *cur, v), nil
+		// the same way (codex_place.go). Where codex does not take this one,
+		// the hand-out names the review as one codex did not make; a place
+		// codex gave back carries its receipt already.
+		var missed *unmadeReview
+		if a := c.router.codexAsked(v.Role); a != nil && !(v.Connected != nil && v.Connected.Codex) {
+			why := a.unaskedFor(cur.Validators, i, c.State.Trial)
+			if why == "" {
+				return takeCodexPlace(*a, *lane, *cur, v), nil
+			}
+			missed = unmade(c.Now, cur.Round, v.Role, v.Return, why, a.ran)
 		}
 		route, moved, err := routeRound(c, *lane, cur, v.Role, failedBefore(*lane, cur.Round))
 		if err != nil {
@@ -231,7 +238,7 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 		if p := v.phrase(); p != "" {
 			who += " (" + p + ")"
 		}
-		return Outcome{Await: &aw,
+		return Outcome{Await: &aw, unmade: missed,
 			Note: fmt.Sprintf("round %d: %s's head %s handed to a fresh %s; awaiting its return at %s%s", cur.Round, lane.ID, shortSHA(cur.HeadSHA), who, v.Return, moved)}, nil
 	}
 	for _, v := range cur.Validators {

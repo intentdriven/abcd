@@ -991,7 +991,7 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 					}
 					for _, l := range st.Lanes {
 						renderLaneLine(w, l)
-						if line := loop.ConnectedLine(st.RunID, l); line != "" {
+						if line := loop.ConnectedLine(st, l); line != "" {
 							fmt.Fprintf(w, "    %s\n", wholeField(f, line))
 						}
 					}
