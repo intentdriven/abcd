@@ -247,6 +247,11 @@ func storeWriteRefusal(tool string, readings ...string) error {
 			return denyCall("Blocked by the abcd guard (" + termsafe.Sanitize(tool) + " into the checklist): " + guard.ChecklistStoreRefusal())
 		}
 	}
+	for _, p := range readings {
+		if guard.CodexProfileStorePath(p) {
+			return denyCall("Blocked by the abcd guard (" + termsafe.Sanitize(tool) + " into a codex profile): " + guard.CodexProfileStoreRefusal())
+		}
+	}
 	return nil
 }
 

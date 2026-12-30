@@ -200,7 +200,10 @@ var (
 		"away", "away-sentinels", "guard-allow", "dogfood", "session-bin", "session-conventions",
 		// The copies of abcd a drive runs from with the record of running drives,
 		// the runs a drive stopped on, and the ledger of what was spent.
-		"run", "drive-stops", "spend"}
+		"run", "drive-stops", "spend",
+		// The Codex reviewer's profiles, holding the person's sign-in, and its
+		// launch folders.
+		"codex"}
 )
 
 // embargoStores are the embargo stores under home that are there now, one

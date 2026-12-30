@@ -99,6 +99,8 @@ type launcher struct {
 	// stdoutTap, when set, is handed stdout as it is read, beside the bounded
 	// buffer; it must never fail or wait (activityTap).
 	stdoutTap io.Writer
+	// stdin is what the program reads; nil is the null device.
+	stdin io.Reader
 }
 
 // defaultLauncher is a harness's launcher: its clock stops while the role
@@ -210,7 +212,9 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 		env = l.carry(env)
 	}
 	cmd.Env = sealedEnv(env, seal)
-	cmd.Stdin = nil
+	// Nil, the null device, for every harness but codex, whose launch line
+	// takes its request there.
+	cmd.Stdin = l.stdin
 	var out, errb bytes.Buffer
 	ow := &bounded{w: &out, remaining: l.maxStdout}
 	ew := &bounded{w: &errb, remaining: l.maxStderr}
