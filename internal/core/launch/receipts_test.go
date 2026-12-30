@@ -34,19 +34,33 @@ func gateNames(gates []GateSummary) []string {
 // which is the one thing it is not: the gate is fully implemented and armed at
 // release time. The row must therefore be present in every state, including the
 // state where nothing was measured at all.
+//
+// Each state also answers whether the sign-off of the cut may be asked
+// (iss-2612281624101979), and only one that the check passed says it may.
 func TestReceiptGateRowIsAlwaysPresent(t *testing.T) {
+	const commit = "abcdef1234567890"
+	both := []string{"docs-currency-reviewer", "iss35-brief-surface-crosscheck"}
 	cases := []struct {
 		name string
 		pre  *ReceiptPreflight
-		want string // a substring the detail must carry
+		want []string // substrings the detail must carry
+		may  bool     // whether it says the sign-off may be asked
 	}{
-		{"not measured", nil, "not measured"},
-		{"unreadable", &ReceiptPreflight{Unreadable: "receipts directory unreadable"}, "cannot read"},
-		{"none recorded", &ReceiptPreflight{Commit: "abcdef1234567890"}, "no receipts recorded"},
-		{"some recorded", &ReceiptPreflight{
-			Commit:   "abcdef1234567890",
-			Recorded: []string{"docs-currency-reviewer", "iss35-brief-surface-crosscheck"},
-		}, "2 receipt(s) recorded"},
+		{"not measured", nil, []string{"not measured", "sign-off waits"}, false},
+		{"unreadable", &ReceiptPreflight{Unreadable: "receipts directory unreadable"},
+			[]string{"cannot read", "sign-off waits"}, false},
+		{"owed", &ReceiptPreflight{Commit: commit, Required: both, Owed: both[:1]},
+			[]string{"sign-off waits", "owed for abcdef1", both[0]}, false},
+		{"refused with no review named", &ReceiptPreflight{Commit: commit, Required: both},
+			[]string{"sign-off waits", "`abcd launch receipts` refuses"}, false},
+		{"an armed workflow listing no review fails closed", &ReceiptPreflight{Commit: commit},
+			[]string{"sign-off waits", "`abcd launch receipts` refuses"}, false},
+		{"already tagged", &ReceiptPreflight{Commit: commit, Required: both, Pass: true, Tagged: "1.0.0"},
+			[]string{"sign-off waits", "v1.0.0 is already tagged", both[0], both[1]}, false},
+		{"passing", &ReceiptPreflight{Commit: commit, Required: both, Pass: true},
+			[]string{"sign-off may be asked", "abcdef1", both[0], both[1]}, true},
+		{"none required", &ReceiptPreflight{Pass: true},
+			[]string{"requires no semantic receipt"}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -55,35 +69,19 @@ func TestReceiptGateRowIsAlwaysPresent(t *testing.T) {
 				t.Errorf("Name = %q, want semantic-receipts", g.Name)
 			}
 			if g.Status != "host-run" {
-				t.Errorf("Status = %q, want host-run — the preview must never report this gate as run or passed", g.Status)
+				t.Errorf("Status = %q, want host-run — the preview runs no review", g.Status)
 			}
-			if !strings.Contains(g.Detail, tc.want) {
-				t.Errorf("Detail = %q, want it to contain %q", g.Detail, tc.want)
+			for _, want := range tc.want {
+				if !strings.Contains(g.Detail, want) {
+					t.Errorf("Detail = %q, want it to contain %q", g.Detail, want)
+				}
+			}
+			if got := strings.Contains(g.Detail, "may be asked"); got != tc.may {
+				t.Errorf("Detail = %q, says the sign-off may be asked = %v, want %v", g.Detail, got, tc.may)
 			}
 			if !strings.Contains(g.Detail, "release-gate/README.md") {
 				t.Errorf("Detail = %q must point at the runbook in every state", g.Detail)
 			}
 		})
-	}
-}
-
-// TestReceiptGateNeverClaimsAPass pins the trust boundary. release.yml owns the
-// required-gates list and judges receipt validity; a preview that claimed the
-// gate satisfied would be a second, drifting copy of a security decision — and
-// would restore exactly the false confidence that let a one-commit release
-// branch reach a tag.
-func TestReceiptGateNeverClaimsAPass(t *testing.T) {
-	g := receiptGate(&ReceiptPreflight{
-		Commit:   "abcdef1234567890",
-		Recorded: []string{"docs-currency-reviewer", "iss35-brief-surface-crosscheck"},
-	})
-	lower := strings.ToLower(g.Detail)
-	for _, banned := range []string{"satisfied", "all required", "passes", "ready to publish"} {
-		if strings.Contains(lower, banned) {
-			t.Errorf("Detail claims a verdict it cannot make (%q): %q", banned, g.Detail)
-		}
-	}
-	if !strings.Contains(lower, "release.yml judges") {
-		t.Errorf("Detail must defer the verdict to release.yml, got %q", g.Detail)
 	}
 }

@@ -191,3 +191,37 @@ func TestReceiptsProtocolWritesTheReceiptsWithAbcd(t *testing.T) {
 		}
 	}
 }
+
+// TestReceiptsProtocolAsksTheSignOffAfterTheReceipts is iss-2612281624101979:
+// a review that runs after the cut was approved costs a round of corrections
+// each time, so the checklist names the sign-off after the local receipt check.
+func TestReceiptsProtocolAsksTheSignOffAfterTheReceipts(t *testing.T) {
+	root := t.TempDir()
+	writeWorkflow(t, root, "jobs:\n  verify:\n    steps:\n      - run: |\n"+
+		"          go run ./cmd/record-lint --release-gate \"$content\" \\\n"+
+		"            --require-gate docs-currency-reviewer\n")
+	p, err := release.ReceiptsProtocolFor(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write, check, sign := -1, -1, -1
+	for i, s := range p.Steps {
+		switch {
+		case strings.HasPrefix(s, "Write the receipts"):
+			write = i
+		case strings.HasPrefix(s, "Run `abcd launch receipts`"):
+			check = i
+		case strings.Contains(s, "sign-off"):
+			sign = i
+		}
+	}
+	if write < 0 || check <= write || sign <= check {
+		t.Fatalf("want the receipts, their check, then the sign-off; got %d, %d, %d in:\n%s",
+			write, check, sign, strings.Join(p.Steps, "\n"))
+	}
+	for _, want := range []string{"exits 0", "standing permission", "on auto"} {
+		if !strings.Contains(p.Steps[sign], want) {
+			t.Errorf("the sign-off step must carry %q:\n%s", want, p.Steps[sign])
+		}
+	}
+}

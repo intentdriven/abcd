@@ -97,6 +97,13 @@ func ReceiptsProtocolFor(root string) (ReceiptsProtocol, error) {
 			"Run `abcd launch receipts` on the release branch. It runs the release job's receipt gate locally " +
 				"and names each missing or non-PROMOTE receipt, and each gate whose reads changed between the " +
 				"commit its receipt names and HEAD; merge only when it exits 0.",
+			// The sign-off comes last (iss-2612281624101979): a review that
+			// runs after it costs a round of corrections each time.
+			"Only then ask the person who approves the cut for their sign-off: once `abcd launch receipts` " +
+				"exits 0 on the head to be merged, and not before, so that no review runs after their yes. A " +
+				"commit after that makes the receipts owed again. Where the repository's record holds their " +
+				"standing permission to release while the technical facilitator is on auto, and the mode is " +
+				"auto, take the step yourself on the same exit 0 and tell them once the release is out.",
 		}
 		// Where auto-release.yml tags the merge with nothing to do first, the
 		// merge needs no further word.

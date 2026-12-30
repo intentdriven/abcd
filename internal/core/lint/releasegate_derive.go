@@ -200,6 +200,27 @@ func ReleasedVersion(root, rev string) (string, error) {
 	return releasedVersionAt(root, rev)
 }
 
+// VersionTagged is ReleasedVersion at rev, and whether a release tag already
+// names that version: a tree whose version is tagged is no roll of a cut still
+// to be made. The receipt writer refuses to write on one, and the release
+// preview says no sign-off is waiting to be asked there.
+func VersionTagged(root, rev string) (version string, tagged bool, err error) {
+	version, err = releasedVersionAt(root, rev)
+	if err != nil {
+		return "", false, err
+	}
+	tags, err := listReleaseTags(root)
+	if err != nil {
+		return "", false, fmt.Errorf("listing the release tags: %w", err)
+	}
+	for _, t := range tags {
+		if t.version.String() == version {
+			return version, true, nil
+		}
+	}
+	return version, false, nil
+}
+
 // releasedVersionAt reads the version the released tree names, strictly:
 // the tree must carry a CHANGELOG.md whose newest release heading is a dated
 // vX.Y.Z heading (changelog.ReleasedVersionIn). A missing file, no release
