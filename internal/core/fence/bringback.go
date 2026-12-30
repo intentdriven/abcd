@@ -80,6 +80,24 @@ func (e *notBroughtBack) Error() string {
 
 func (e *notBroughtBack) Unwrap() error { return e.err }
 
+// madeSafe is err with no byte in its text that a terminal obeys: an error of
+// removing a folder, or of git, may name a file the launch chose.
+type madeSafe struct{ err error }
+
+func (e madeSafe) Error() string { return termsafe.Sanitize(e.err.Error()) }
+
+func (e madeSafe) Unwrap() error { return e.err }
+
+// locked adds to the refusal of a git that writes under lock what to do where
+// the lock is there. A git that was ended leaves it, and a lock says nothing of
+// who holds it, so abcd leaves it too.
+func locked(err error, lock string) error {
+	if _, serr := os.Lstat(lock); serr != nil {
+		return err
+	}
+	return fmt.Errorf("%w; %s is there, which a git that was ended may have left: where no git is still at work in this repository, remove that file and call again", err, lock)
+}
+
 // broughtBack is what bringing back did. Tip is the commit the branch was moved
 // to, and "" where the launch made none.
 type broughtBack struct{ Branch, Tip string }
@@ -140,14 +158,17 @@ func (b bringer) bringBack(ctx context.Context, folder string) (broughtBack, err
 	case errors.Is(err, fs.ErrNotExist):
 		// The state is written before the worktree names the folder and removed
 		// after everything else, so nothing depends on a folder without one.
-		return broughtBack{}, removeAll(folder)
+		if err := removeAll(folder); err != nil {
+			return broughtBack{}, madeSafe{fmt.Errorf("fence: %w", err)}
+		}
+		return broughtBack{}, nil
 	case err != nil:
 		return broughtBack{}, &notBroughtBack{"", folder, err}
 	}
 	if err := b.take(ctx, folder, &s); err != nil {
 		if s.Stage == stageMoved || s.Stage == stageRemoving {
-			return broughtBack{Branch: s.Branch, Tip: s.Tip}, fmt.Errorf("fence: %q is as the launch left it, and %s is not yet finished with: %w",
-				s.Branch, folder, err)
+			return broughtBack{Branch: s.Branch, Tip: s.Tip}, madeSafe{fmt.Errorf("fence: %q is as the launch left it, and %s is not yet finished with: %w",
+				s.Branch, folder, err)}
 		}
 		return broughtBack{Branch: s.Branch}, &notBroughtBack{s.Branch, folder, err}
 	}
@@ -210,7 +231,7 @@ func (b bringer) take(ctx context.Context, folder string, s *laneState) error {
 				return fmt.Errorf("%w; the launch's objects are in the main checkout's store, where no ref names them, until `git gc` clears them",
 					movedBranch(s.Recorded, at))
 			}
-			return err
+			return locked(err, filepath.Join(common, filepath.FromSlash(ref)+".lock"))
 		}
 		if err := reached(b.at, "ref moved"); err != nil {
 			return err
@@ -261,8 +282,9 @@ func (b bringer) readIndex(ctx context.Context, s laneState) error {
 	git := func(stdin string, args ...string) (string, error) {
 		return hostGit(ctx, s.Main, stdin, append([]string{"-c", "sparse.expectFilesOutsideOfPatterns=true", "--git-dir=" + admin}, args...)...)
 	}
+	lock := filepath.Join(admin, "index.lock")
 	if _, err := git("", "read-tree", "-i", "--reset", s.Tip); err != nil {
-		return err
+		return locked(err, lock)
 	}
 	sparse, err := laneIsSparse(ctx, s.Main, s.Name)
 	if err != nil || !sparse {
@@ -302,8 +324,10 @@ func (b bringer) readIndex(ctx context.Context, s laneState) error {
 	if out.Len() == 0 {
 		return nil
 	}
-	_, err = git(out.String(), "update-index", "--skip-worktree", "-z", "--stdin")
-	return err
+	if _, err := git(out.String(), "update-index", "--skip-worktree", "-z", "--stdin"); err != nil {
+		return locked(err, lock)
+	}
+	return nil
 }
 
 // finish records that nothing is left but to remove folder, and removes it.
@@ -318,7 +342,7 @@ func (b bringer) finish(folder string, s *laneState) error {
 	return b.remove(folder)
 }
 
-// remove removes folder, the state file last. No link in it is followed.
+// remove removes folder, the state file last (remove.go).
 func (b bringer) remove(folder string) error {
 	if err := removeAll(filepath.Join(folder, gitName)); err != nil {
 		return err
@@ -339,27 +363,6 @@ func (b bringer) remove(folder string) error {
 		}
 	}
 	return removeAll(folder)
-}
-
-// removeAll removes p and what is in it, following no link. A launch may have
-// taken a folder's permissions away, or marked a file as one nobody may change:
-// both are given back first. A file with a second name keeps its mark, which is
-// that other name's too.
-func removeAll(p string) error {
-	_ = filepath.WalkDir(p, func(path string, d fs.DirEntry, err error) error {
-		switch {
-		case err != nil:
-		case d.IsDir():
-			clearMarks(path)
-			_ = os.Chmod(path, 0o700)
-		case d.Type().IsRegular():
-			if fi, err := d.Info(); err == nil && oneName(fi) {
-				clearMarks(path)
-			}
-		}
-		return nil
-	})
-	return os.RemoveAll(p)
 }
 
 // putBack writes the worktree's .git file as it was before the launch. One that
