@@ -95,6 +95,9 @@ func TestCodexKeychainTakesOnlyThreeAnswers(t *testing.T) {
 		{1, "SecKeychainSearchCopyNext: The specified item could not be found in the keychain.", false},
 		{50, "SecKeychainOpen x: The specified keychain could not be found.", true},
 		{1, "SecKeychainOpen x: UNIX[Operation not permitted]", true},
+		// The shell's codes for a program that did not start.
+		{126, "SecKeychainOpen x: UNIX[Operation not permitted]", false},
+		{127, "SecKeychainOpen x: UNIX[Operation not permitted]", false},
 		{36, "SecKeychainSearchCopyNext: User interaction is not allowed.", false},
 		{128, "SecKeychainSearchCopyNext: User canceled the operation.", false},
 		{51, "SecKeychainSearchCopyNext: The user name or passphrase you entered is not correct.", false},
