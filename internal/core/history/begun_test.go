@@ -1,6 +1,7 @@
 package history
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // begunFixture is a hermetic home, a process table holding one live host, and
@@ -269,5 +271,126 @@ func TestNoteBegunKeepsTheRunningHosts(t *testing.T) {
 	note(sessionname.Host{PID: 703, StartUnix: f.live.StartUnix}, f.table)
 	if got := hosts(); !slices.Equal(got, []int{700, 703}) {
 		t.Fatalf("hosts = %v, want the dead one dropped", got)
+	}
+}
+
+// A transcript the end hook already staged is not counted again.
+func TestRecoverBegunCountsOnlyWhatItStaged(t *testing.T) {
+	f := newBegunFixture(t)
+	path := f.note("s-staged", "x\n", f.dead)
+	if _, err := StagePending(PendingMeta{SessionID: "s-staged", Cwd: f.dir, SourcePath: path}, []byte("x\n")); err != nil {
+		t.Fatal(err)
+	}
+	if res := f.recover("", time.Now().Add(time.Minute)); !reflect.DeepEqual(res, Recovery{}) {
+		t.Fatalf("res %+v", res)
+	}
+	if got := f.marked(); len(got) != 0 {
+		t.Errorf("markers left = %v", got)
+	}
+}
+
+// A lock another process holds says nothing about its session: a running one is
+// not waited for, the rest are reported as not examined, and the pass is bounded.
+func TestRecoverBegunDoesNotJudgeByALockItCannotTake(t *testing.T) {
+	f := newBegunFixture(t)
+	ids := []string{"s-0-running"}
+	f.note("s-0-running", "x\n", f.live)
+	for i := range 7 {
+		ids = append(ids, fmt.Sprintf("s-%d-held", i+1))
+		f.note(ids[i+1], "x\n", f.dead)
+	}
+	dir, err := begunDirPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res Recovery
+	var took time.Duration
+	var hold func(rest []string)
+	hold = func(rest []string) {
+		if len(rest) == 0 {
+			start := time.Now()
+			res = f.recover("", start.Add(time.Minute))
+			took = time.Since(start)
+			return
+		}
+		if err := fsutil.WithFileLock(stagingLockPath(dir, rest[0]), time.Second, func() error {
+			hold(rest[1:])
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hold(ids)
+	if res.Saved != 0 || len(res.Failures) != 0 || len(res.Unexamined) != 5 || res.Waiting != 2 || took > 4*time.Second {
+		t.Fatalf("took %s: %+v", took, res)
+	}
+	for _, u := range res.Unexamined {
+		if u.SessionID == "s-0-running" {
+			t.Errorf("a running session was named: %+v", u)
+		}
+	}
+}
+
+// A read that does not answer is given a bounded wait and counted, and no
+// further read is begun behind it.
+func TestRecoverBegunDoesNotWaitOnAReadThatDoesNotAnswer(t *testing.T) {
+	f := newBegunFixture(t)
+	stalls := f.note("s-a-stalls", "a\n", f.dead)
+	f.note("s-b", "b\n", f.dead)
+	release, entered := make(chan struct{}), make(chan struct{}, 8)
+	prev, bound := afterEndedRead, endedReadBound
+	t.Cleanup(func() { afterEndedRead, endedReadBound = prev, bound })
+	endedReadBound = 100 * time.Millisecond
+	afterEndedRead = func(path string) {
+		if path == stalls {
+			entered <- struct{}{}
+			<-release
+		}
+	}
+	defer close(release)
+	done := make(chan Recovery, 1)
+	go func() {
+		res, _ := RecoverBegun("", time.Now().Add(time.Minute), f.table)
+		done <- res
+	}()
+	var res Recovery
+	select {
+	case res = <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the pass was held by a read that does not answer")
+	}
+	<-entered
+	if res.Saved != 0 || len(res.Failures) != 1 || res.Failures[0].GivenUp || res.Waiting != 1 {
+		t.Fatalf("%+v", res)
+	}
+	// It has failed once, so the other is read first at the next pass.
+	if res = f.recover("", time.Now().Add(time.Minute)); res.Saved != 1 || len(res.Failures) != 1 {
+		t.Fatalf("next pass: %+v", res)
+	}
+	<-entered
+}
+
+// Dropping a pending copy leaves the marker of a run noted after it was staged,
+// and the marker where the copy is no longer the one judged.
+func TestPlacePendingKeepsTheMarkerOfANewerRun(t *testing.T) {
+	f := newBegunFixture(t)
+	stage := func(id, body string) {
+		if _, err := StagePending(PendingMeta{SessionID: id, Cwd: f.dir}, []byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stage("s-resumed", "old\n")
+	f.note("s-resumed", "new\n", f.live)
+	f.note("s-restaged", "one\n", f.dead)
+	stage("s-restaged", "one\n")
+	_, err := PlacePending(func(string) (string, string, error) {
+		stage("s-restaged", "two\n")
+		return "", "", ErrNoRepository
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.marked(); !slices.Equal(got, []string{"s-restaged", "s-resumed"}) {
+		t.Errorf("markers left = %v", got)
 	}
 }

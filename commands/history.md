@@ -80,22 +80,36 @@ repository takes each marker whose hosts have all ended and stages that
 transcript as the end hook would have, so it is filed, redacted and stored like
 any other. A session open under any running host is left alone, whether it is
 idle, resumed or another one beside this one; so is a transcript that changes
-while it is read. A start that cannot note its host removes the session's
-marker, since nothing could then tell that the run is over.
+while it is read. A start that cannot note its host, or one outside a
+repository with a commit, removes the session's marker, since nothing could then
+tell that the run is over, and says on stderr that the transcript is not saved
+if its end hook does not run.
 
-One line says how many sessions were saved and how many could not be. stderr
-names each one that could not, with the reason. A save that fails is tried
-again at later starts and given up after the fifth failure; one that cannot
-ever succeed (the marker does not parse, the transcript is over the size cap or
-is not a regular file) is given up at once. A session given up is named once,
-and `history capture` takes its transcript by hand. A marker also goes when
-its transcript is gone or empty, and when the person discards a staged or
-pending transcript of that session; a discard that cannot remove the marker
-deletes nothing and says so. Once one save has succeeded, the start begins no
-further one after five seconds from abcd's start, and it stops after five
-failures; the rest wait. Only markers are followed: the host's transcript
-folder is never searched, so a session that left no marker is stored with
-`history capture`.
+One line says how many sessions whose end had not been recorded were saved and
+how many could not be. stderr names each one that could not, with the reason. A
+session-end that staged the transcript but could not clear the marker leaves
+nothing to count while the staged copy still waits; once that copy has been
+filed, a later start counts the session as saved again, and nothing is stored
+twice. A save that fails is tried again at later starts and given up after the
+fifth failure; one that cannot ever succeed (the marker does not parse, the
+transcript is over the size cap or is not a regular file) is given up at once.
+A session given up is named once. `history capture` takes its transcript by
+hand, with two exceptions: it has the same size cap, so abcd cannot store a
+transcript over it, and it refuses a link, so it needs the regular file that
+holds the transcript and `--session <id>`. A marker also goes when its
+transcript is gone or empty, and when the person discards a staged or pending
+transcript of that session; a discard that cannot remove the marker deletes
+nothing and says so.
+
+A start waits ten seconds for one transcript. One that does not answer (a volume
+that has stopped responding) counts as a failed save, and that start begins no
+further one. A marker that names a running session is left without waiting for
+its lock; one whose lock another process holds, or that cannot be worked on for
+any other reason, is named on stderr as such. Once one save has succeeded, the
+start begins no further one after five seconds from abcd's start, and it stops
+after five failures and unexamined markers; the rest wait. Only markers are
+followed: the host's transcript folder is never searched, so a session that left
+no marker is stored with `history capture`.
 
 How long a staged file lives is bounded on four fronts, because for a while it
 was not bounded at all: the drain ran only from a hook of the repository the
