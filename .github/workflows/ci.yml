@@ -466,19 +466,30 @@ jobs:
       # The steps below start go test without the load gate, which is what gives
       # a gated go test a stand-in HOME, so each sets it itself. Go's own
       # folders follow HOME, so they are pinned here, where HOME is still the
-      # runner's.
+      # runner's. The cache folder is one of the steps' own: the wall below
+      # leaves it writable and the rest of the home's caches refused.
       - name: Pin Go's folders for the test steps
         shell: bash
         run: |
           for name in GOCACHE GOMODCACHE GOPATH GOENV; do
             echo "${name}=$(go env "$name")" >>"$GITHUB_ENV"
           done
-          echo "XDG_CACHE_HOME=${XDG_CACHE_HOME:-$HOME/.cache}" >>"$GITHUB_ENV"
+          echo "XDG_CACHE_HOME=$HOME/.cache/abcd-ci" >>"$GITHUB_ENV"
+          mkdir -p "$HOME/.cache/abcd-ci"
 
       # ABCD_TEST_SKIP_FLUSH lets the test binaries skip the flush to stable
       # storage (internal/fsutil/flush.go), an F_FULLFSYNC of about 8.8 ms per
       # synced write on macOS that no test asserts anything about. It needs a
       # test binary as well, so nothing built here stops flushing.
+      #
+      # Every step of this workflow that runs tests, here and in the jobs below,
+      # is started through cmd/write-proof (iss-2612241040255608): it puts the
+      # step under Landlock, which refuses each home folder but the checkout,
+      # the runner's temporary folder, the step's cache and Go's own folders,
+      # proves it from inside, and only then becomes the step's shell. Where it
+      # cannot, the step fails and no test starts. The release requires this
+      # job's and smoke's success on the commit it tags, so it rests on that
+      # proof (TestEveryStepThatRunsTestsIsUnderTheWall).
       #
       # The three test steps below stand down on a pull request, by the event
       # name and nothing else. This job's plain passes run what its race lane does
@@ -497,7 +508,7 @@ jobs:
       - name: Test (outside internal)
         id: outside
         if: github.event_name != 'pull_request'
-        shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
+        shell: go run ./cmd/write-proof -around -try-missing -- go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
           HOME: /a-test-must-set-its-own-HOME
@@ -517,7 +528,7 @@ jobs:
       - name: Test (plain-only guards)
         id: guards
         if: github.event_name != 'pull_request'
-        shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
+        shell: go run ./cmd/write-proof -around -try-missing -- go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
           HOME: /a-test-must-set-its-own-HOME
@@ -578,7 +589,7 @@ jobs:
       - name: Test (race, internal)
         id: race
         if: github.event_name != 'pull_request'
-        shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
+        shell: go run ./cmd/write-proof -around -try-missing -- go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
           ABCD_TEST_SHARDS: "3"
@@ -734,21 +745,23 @@ jobs:
       # The steps below start go test without the load gate, which is what gives
       # a gated go test a stand-in HOME, so each sets it itself. Go's own
       # folders follow HOME, so they are pinned here, where HOME is still the
-      # runner's.
+      # runner's. The cache folder is one of the steps' own: the wall below
+      # leaves it writable and the rest of the home's caches refused.
       - name: Pin Go's folders for the test steps
         shell: bash
         run: |
           for name in GOCACHE GOMODCACHE GOPATH GOENV; do
             echo "${name}=$(go env "$name")" >>"$GITHUB_ENV"
           done
-          echo "XDG_CACHE_HOME=${XDG_CACHE_HOME:-$HOME/.cache}" >>"$GITHUB_ENV"
+          echo "XDG_CACHE_HOME=$HOME/.cache/abcd-ci" >>"$GITHUB_ENV"
+          mkdir -p "$HOME/.cache/abcd-ci"
 
       # ABCD_TEST_SHARDS runs the package as three test processes through
       # internal/testshard, as preflight and ubuntu-suite's race step do;
       # TestCIRacePassesShardLikePreflight holds the count.
       - name: Test (race, internal/core/implement/loop)
         id: race
-        shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
+        shell: go run ./cmd/write-proof -around -try-missing -- go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
           ABCD_TEST_SHARDS: "3"
@@ -1215,6 +1228,7 @@ jobs:
       - name: Load check (skipped on CI, says why)
         run: go run ./cmd/abcd implement load --site eval-harness
       - name: Smoke every command
+        shell: go run ./cmd/write-proof -around -try-missing -- bash --noprofile --norc -eo pipefail {0}
         env:
           EVAL_TIMEOUT: "6m"
         run: make smoke
@@ -1263,6 +1277,7 @@ jobs:
       - name: Load check (skipped on CI, says why)
         run: go run ./cmd/abcd implement load --site eval-harness
       - name: Falsify the cold-reading read-block
+        shell: go run ./cmd/write-proof -around -try-missing -- bash --noprofile --norc -eo pipefail {0}
         env:
           EVAL_TIMEOUT: "6m"
         run: make evals-cold-reading
