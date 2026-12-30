@@ -35,6 +35,8 @@ import (
 	"github.com/intentdriven/abcd/internal/procgroup"
 )
 
+func init() { whyNot, inFence = notHere, helper }
+
 // notHere is why the lane cannot run here, "" where it can.
 func notHere() string {
 	if os.Getenv("SANDBOX_RUNTIME") != "" {
