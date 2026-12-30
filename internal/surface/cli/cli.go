@@ -4448,7 +4448,7 @@ func newIntentAuditCommand(asJSON *bool) *cobra.Command {
 			}
 			res, err := intent.IngestVerdictBytes(cmd.Context(), repoRoot, payload)
 			if err != nil {
-				return refused(2, refusal.IntentInvalidVerdict, "abcd intent audit ingest: "+err.Error())
+				return refused(2, ingestRefusalCode(err), "abcd intent audit ingest: "+err.Error())
 			}
 			return render(cmd.OutOrStdout(), *asJSON, withReceipt(res, route, payload), func(w io.Writer) {
 				fmt.Fprintf(w, "abcd intent audit ingest — %s (receipt %s, intent %s)\n", res.Status, res.ReceiptID, res.IntentID)
