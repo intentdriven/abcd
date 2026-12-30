@@ -1542,6 +1542,7 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--accept-config-change` | bool |
+| `--ask-again` | string |
 | `--discard` | string |
 | `--full` | bool |
 | `--preflight-failed` | string |

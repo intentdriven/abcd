@@ -99,7 +99,8 @@ var notNames = strings.Fields(`
 	load.memory_floor_linux load.memory_floor_macos load.narrow_runs
 	load.preflights load.race_runs match matrix.cost_per_copy matrix.spend_cap
 	models.classes models.effort oracle oracle.bundled_context_providers
-	oracle.review oracle.rp pace protect protect.off question
+	oracle.bundles
+	oracle.connected_review oracle.review oracle.rp pace protect protect.off question
 	reservation.fork_origin reservation.github_username reservation.max_live
 	review.judge review.max_reviewers review.reviewers roles runner
 	runner.<name> runner.fallback_host runner.local_servers statusline

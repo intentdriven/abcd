@@ -194,7 +194,7 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 	}
 	for i := range cur.Validators {
 		v := &cur.Validators[i]
-		if v.Verdict != "" || lane.awaited(v.Return) {
+		if v.Verdict != "" || lane.awaited(v.Return) || v.connectedModels() {
 			continue
 		}
 		// The model the reviewer is handed out on, to the host or to a
@@ -202,6 +202,17 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 		// writer's (reviewers.go).
 		if hb := chooseReviewerModel(c.State, *lane, *cur, v); hb != nil {
 			return Outcome{HandBack: hb}, nil
+		}
+		// The person's connected review takes the place it names, once, as
+		// that reviewer falls due (connected_review.go). Where the setting does
+		// not say which place it names, each of the role's not yet handed out
+		// is kept as the model's, and waits on the setting there: none goes to
+		// the host over it.
+		if s := c.router.connectedSetting(); s != nil && v.Connected == nil {
+			named, unclear := connectedNames(s, cur.Validators, i)
+			if unclear != "" || named && !connectedHasOther(cur.Validators, i) {
+				return takeConnectedPlace(s, *lane, *cur, v), nil
+			}
 		}
 		route, moved, err := routeRound(c, *lane, cur, v.Role, failedBefore(*lane, cur.Round))
 		if err != nil {
@@ -219,6 +230,10 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 			Note: fmt.Sprintf("round %d: %s's head %s handed to a fresh %s; awaiting its return at %s%s", cur.Round, lane.ID, shortSHA(cur.HeadSHA), who, v.Return, moved)}, nil
 	}
 	for _, v := range cur.Validators {
+		if v.Verdict == "" && v.connectedModels() {
+			return Outcome{}, contend(string(StageValidate), "", lane.ID, fmt.Sprintf("round %d waits on its connected review, %s", cur.Round, v.Connected.Status),
+				"`abcd implement step` sends a waiting one and says why a held one is held")
+		}
 		if v.Verdict == "" {
 			return Outcome{}, contend(string(StageValidate), "", lane.ID, fmt.Sprintf("round %d's validators are all out", cur.Round),
 				"hand back their returns with `abcd implement receipt <path>`")
@@ -1053,9 +1068,14 @@ func verifyValidationReceipt(c Context, lane *Lane, receiptRel string) error {
 		if v.Return != receiptRel || v.Verdict != "" {
 			continue
 		}
-		raw, err := readReturn(c.RepoRoot, receiptRel, lane.ID)
-		if err != nil {
-			return err
+		// The connected review's filing judges the bytes it wrote; every
+		// other return is read where it was handed in.
+		raw := c.connectedReturn
+		if raw == nil {
+			var err error
+			if raw, err = readReturn(c.RepoRoot, receiptRel, lane.ID); err != nil {
+				return err
+			}
 		}
 		if v.Role == RoleAuditor {
 			return recordAudit(c, lane, v, raw)

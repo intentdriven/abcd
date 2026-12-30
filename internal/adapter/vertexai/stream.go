@@ -205,9 +205,15 @@ func (c *Client) admit(a *assembled, asked string, contract func([]byte) error) 
 	// them all thinking: a cap reached with no text still proves the key and
 	// the model. Any other call with no text has no answer. The verification
 	// call is the one with no contract (dcn-2612100802417067).
+	// From here the answer arrived whole and names a model, so a refusal of it
+	// carries what it is charged by.
+	rejected := func(err error) (modelapi.Result, error) {
+		return modelapi.Result{}, &modelapi.RejectedAnswer{Model: modelapi.CleanModel(c.errs.Scrub(a.model)), Usage: a.usage,
+			Text: strings.TrimSpace(text) != "", Err: err}
+	}
 	if strings.TrimSpace(text) == "" && (a.finish != "MAX_TOKENS" || contract != nil) {
-		return modelapi.Result{}, c.fail(fmt.Sprintf("%s answered with no text (finishReason %s), so there is no answer to use",
-			c.host, modelapi.CleanModel(c.errs.Scrub(a.finish))))
+		return rejected(c.fail(fmt.Sprintf("%s answered with no text (finishReason %s), so there is no answer to use",
+			c.host, modelapi.CleanModel(c.errs.Scrub(a.finish)))))
 	}
 	// The model version, the finish reason and the response id are Vertex's
 	// own text, recorded, and the model quoted in a denylist refusal, so they
@@ -219,8 +225,8 @@ func (c *Client) admit(a *assembled, asked string, contract func([]byte) error) 
 	res.Content = []byte(c.scrubber.Answer(modelapi.Unfence(text)))
 	if contract != nil {
 		if err := contract(res.Content); err != nil {
-			return modelapi.Result{}, c.fail("the answer does not satisfy the output contract, so it is refused rather than used: " +
-				termsafe.Sanitize(modelapi.Bound(c.errs.Scrub(err.Error()))))
+			return rejected(c.fail("the answer does not satisfy the output contract, so it is refused rather than used: " +
+				termsafe.Sanitize(modelapi.Bound(c.errs.Scrub(err.Error())))))
 		}
 	}
 	return res, nil

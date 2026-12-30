@@ -3464,6 +3464,13 @@
           "hidden": false
         },
         {
+          "name": "ask-again",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "discard",
           "shorthand": "",
           "type": "string",

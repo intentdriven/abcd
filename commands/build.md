@@ -1055,6 +1055,17 @@ return first, that return stands and the route's answer is kept aside as
 you. Unset, or set to `host`, nothing changes, and abcd never starts, installs
 or configures RepoPrompt.
 
+`oracle.connected_review`, in the person's `~/.abcd.noindex/config.json` alone,
+gives one reviewer's place to a connected model, which `implement step` sends
+the review to itself; `/abcd:implement` says what it holds, what waits or is
+held and when the place goes back to the host. Where it is in use, a start the
+setting could not be kept under is refused before anything is written, saying
+why and what to change; tell the user, who changes their own settings. It is not
+yet in use: this abcd admits no provider for it, a Vertex block's included, so a `step` that reads the
+setting says so on stderr and hands you the review as usual; tell the user.
+Start no agent for a place a result's `connected` names as waiting, sent or
+held: only abcd's own call fills it.
+
 A runner that answers with a rate-limit response is the one failure not handed
 to you: every lane spends the same budget, so the run's window ends early. The
 step exits 0 with `next_eligible_at` (now plus the run's pause) and
