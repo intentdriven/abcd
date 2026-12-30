@@ -853,6 +853,10 @@ earlier version wrote wider is narrowed when abcd next writes it
                                  abcd start makes the first directory, and the
                                  person logs in; abcd never reads, stores or
                                  forwards the login
+  codex/                         the Codex reviewer's own: profiles/, the folders
+                                 the person signs Codex in to; launches/, one
+                                 made for a launch and removed after it; locks/,
+                                 each profile's one slot (itd-2612090324132384)
   profile-moved/                 the harness's synced copy of the account's skills,
                                  moved out of a walled profile whole so no launch
                                  loads it

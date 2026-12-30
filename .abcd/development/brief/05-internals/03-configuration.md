@@ -881,6 +881,46 @@ passed over for the default:
 Unconfigured, nothing changes: every review runs on the host, and abcd never
 starts, installs or configures RepoPrompt, and never writes either key.
 
+### The Codex reviewer's keys
+
+The Codex reviewer (itd-2612090324132384,
+[`02-adapters.md`](02-adapters.md#reviewer-routes--the-command-line-runner-and-repoprompt-over-mcp))
+is a runner, so its keys are under `runner` and are the machine's alone: a
+repository that declares any of them is refused, as for every runner. The
+person types them in `~/.abcd.noindex/config.json`:
+
+```json
+{
+  "runner": {
+    "codex": {                        // its presence turns the reviewer on
+      "profile": "reviewer",          // a plain folder name, under ~/.abcd.noindex/codex/profiles/
+      "model": "openai/gpt-5.1-codex", // openai/<model>; no provider block needed
+      "repositories": []              // repository addresses admitted by name
+    }
+  },
+  "roles": {
+    "ruthless-reviewer": { "runner": "codex" } // or security-reviewer, or both
+  }
+}
+```
+
+- **`runner.codex.profile`** names the folder Codex is given as its home for its
+  own files; abcd writes its `config.toml` there and the person signs in to it
+  once. Unset, nothing starts, and the refusal names the key.
+- **`runner.codex.model`** is admitted with no provider block, where the machine
+  configures none for `openai`; `oracle.denylist` still refuses it. Where the
+  machine configures an `openai` block, that block's list decides. Unset,
+  nothing starts.
+- **`runner.codex.repositories`** is checked as a list of addresses, and no
+  build sends a repository anything yet, so none is admitted by it.
+- **The route** is `roles.ruthless-reviewer.runner` and
+  `roles.security-reviewer.runner`; a route of any other role to `codex` is
+  skipped with a diagnostic naming the key and this file, and `codex` is refused
+  as `runner.fallback_host`.
+- **The folders** are under `~/.abcd.noindex/codex/`: `profiles/<name>`;
+  `launches/<id>`, made for one launch and removed after it; and
+  `locks/<name>.lock` with a file beside it naming the launch that holds it.
+
 ### The model classes and their effort
 
 The build loop's review set (itd-2610240922461281, itd-2611101419006280) names
@@ -2125,7 +2165,9 @@ person's commit identity in `identity/<root-sha>.json` for one repository and
 `run/drive-bin/` and one record a running drive in `run/drives/`, the ledger of
 what each provider account has spent in `spend/`, a release a gate downloads
 where the computer lacks the pinned one in `gate-tools/<tool>/<version>/`, the
-folders of fenced launches in `fence/` (no command makes such a launch yet), and
+folders of fenced launches in `fence/` (no command makes such a launch yet),
+the Codex reviewer's profiles, launch folders and slots in `codex/` ([the Codex
+reviewer's keys](#the-codex-reviewers-keys)), and
 the receipts of dry runs of verbs that act on no checkout in `dry-runs/`. It
 also holds the owned PATH entry (`path-entry`) and the
 caller-controlled declarations: the trusted configuration roots
