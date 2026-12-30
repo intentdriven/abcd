@@ -202,8 +202,9 @@ func notRun(l Line) Ran { return Ran{Line: l.N, Command: l.Text, Exit: -1, NotRu
 // Run judges lines and, where none is refused, runs each in the confinement.
 // The new folder stays after the run for what the lines made to be read. An
 // error that is ErrUnproven, or any other, means no line ran. A run stopped
-// before its first line is no error: each line is reported as not run, and no
-// folder is left.
+// before its first line is no error, and each line is reported as not run: one
+// stopped during the proof leaves no folder, and one stopped after it keeps its
+// folder, with nothing a line made in it.
 func Run(ctx context.Context, o Options, lines []Line) (Result, error) {
 	name := o.Shell
 	if name == "" {

@@ -149,7 +149,9 @@ operating system holds these rules:
   as `cat`, `ls`, `echo`, `touch`, `sed`, `awk`, `grep` and `find`. No
   interpreter such as `perl` or `ruby`, no process list, nothing you installed,
   no developer tool, and no program a line made or copied: run a script with
-  `sh`.
+  `sh`. A line that asks whether a program that may not start is executable, a
+  file an earlier line made executable included, is answered with no, unlike in
+  a plain shell.
 - **Closed:** the network and every terminal.
 
 The environment holds `HOME`, `TMPDIR` and `TMPPREFIX` inside the folder,
