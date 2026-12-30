@@ -7,6 +7,7 @@ package fence
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 const laneBranch = "build/run-1-lane-1"
@@ -363,12 +365,76 @@ func TestAnExtensionAbcdDoesNotKnowRefusesTheLaunch(t *testing.T) {
 	}
 }
 
-// TestALaneStillInAnEarlierLaunchGetsNoSecondDirectory: its commits come back
-// first.
+// TestALaneStillInAnEarlierLaunchGetsNoSecondDirectory: not while the worktree
+// names that launch's folder, and not after it was put back while the commits
+// or the index are still to come, in this run or another.
 func TestALaneStillInAnEarlierLaunchGetsNoSecondDirectory(t *testing.T) {
-	w := newWorld(t)
-	w.make()
-	if _, err := makeGitDir(context.Background(), w.forLane()); err == nil || !strings.Contains(err.Error(), "brought back first") {
-		t.Fatalf("a second directory was met with %v", err)
+	died := errors.New("died")
+	for _, point := range []string{"", "back", "fetched", "moving", "ref moved", "moved", "indexed"} {
+		t.Run("died at "+point, func(t *testing.T) {
+			w := newWorld(t)
+			folder := w.make()
+			w.commit("new.txt", "by the agent\n")
+			if point != "" {
+				b := w.bringer()
+				b.at = func(at string) error {
+					if at == point {
+						return died
+					}
+					return nil
+				}
+				if _, err := w.bring(b, folder); !errors.Is(err, died) {
+					t.Fatalf("no death at %q: %v", point, err)
+				}
+			}
+			for _, run := range []string{w.run, filepath.Join(filepath.Dir(w.run), "run-2")} {
+				l := w.forLane()
+				l.RunFolder = run
+				_, err := makeGitDir(context.Background(), l)
+				if err == nil || !strings.Contains(err.Error(), "brought back first") || !strings.Contains(err.Error(), folder) {
+					t.Fatalf("a second directory in %s was met with %v", filepath.Base(run), err)
+				}
+			}
+			if found, err := unfinished(w.forLane()); err != nil || !slices.Equal(found, []string{folder}) {
+				t.Errorf("the lane's unfinished folders: %q, %v", found, err)
+			}
+			if _, err := w.bring(w.bringer(), folder); err != nil {
+				t.Fatal(err)
+			}
+			if found, err := unfinished(w.forLane()); err != nil || len(found) != 0 {
+				t.Errorf("after it: %q, %v", found, err)
+			}
+			w.make()
+		})
 	}
+}
+
+// TestAFolderOnlyWaitingToBeRemovedHoldsNoLane.
+func TestAFolderOnlyWaitingToBeRemovedHoldsNoLane(t *testing.T) {
+	w := newWorld(t)
+	folder := w.make()
+	w.commit("new.txt", "by the agent\n")
+	b := w.bringer()
+	b.at = func(at string) error {
+		if at == "removing" {
+			return errors.New("died")
+		}
+		return nil
+	}
+	if _, err := w.bring(b, folder); err == nil {
+		t.Fatal("no death")
+	}
+	w.make()
+}
+
+// TestASparseLaneWantsAGitThatReadsItsPatterns, before anything is made.
+func TestASparseLaneWantsAGitThatReadsItsPatterns(t *testing.T) {
+	w, sparse := newWorld(t), newWorld(t)
+	sparse.launch.Git("sparse-checkout", "set", "dir")
+	t.Cleanup(gitutil.SwapGitVersionForTest(func() (string, error) { return "git version 2.40.1", nil }))
+	w.make()
+	if _, err := makeGitDir(context.Background(), sparse.forLane()); err == nil || !strings.Contains(err.Error(), "2.41") {
+		t.Fatalf("met with %v", err)
+	}
+	gone(t, filepath.Join(sparse.run, "git"))
 }

@@ -4,11 +4,16 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/gittest"
 )
@@ -699,10 +704,13 @@ func TestABranchMovedMeanwhileRefuses(t *testing.T) {
 	w.commit("new.txt", "by the agent\n")
 	moved := w.main.Git("commit-tree", w.head()+"^{tree}", "-p", w.head(), "-m", "meanwhile")
 	w.main.Git("update-ref", "refs/heads/"+laneBranch, moved)
+	before := w.files()
 	_, err := w.bring(w.bringer(), folder)
 	if err == nil || !strings.Contains(err.Error(), "moved from") {
 		t.Fatalf("met with %v", err)
 	}
+	// The look comes before the fetch into the main store.
+	w.unchanged(before)
 	if got := w.head(); got != moved {
 		t.Errorf("the branch is at %s, want %s", got, moved)
 	}
@@ -888,4 +896,390 @@ func TestTheBundleIsWrittenUnderTheBringBackPolicy(t *testing.T) {
 		}
 	}
 	gone(t, filepath.Dir(p.Temp))
+}
+
+// TestABranchMovedAfterTheFetchSaysWhatStaysBehind: between the last look and
+// the move there is no refusing without the objects in the main store.
+func TestABranchMovedAfterTheFetchSaysWhatStaysBehind(t *testing.T) {
+	w := newWorld(t)
+	folder := w.make()
+	w.commit("new.txt", "by the agent\n")
+	moved := w.main.Git("commit-tree", w.head()+"^{tree}", "-p", w.head(), "-m", "meanwhile")
+	b := w.bringer()
+	b.at = func(point string) error {
+		if point == "fetched" {
+			w.main.Git("update-ref", "refs/heads/"+laneBranch, moved)
+		}
+		return nil
+	}
+	_, err := w.bring(b, folder)
+	if err == nil || !strings.Contains(err.Error(), "moved from") || !strings.Contains(err.Error(), "git gc") {
+		t.Fatalf("met with %v", err)
+	}
+	if got := w.head(); got != moved {
+		t.Errorf("the branch is at %s, want %s", got, moved)
+	}
+}
+
+// TestABranchThatWentOnAfterTheMoveIsTakenUp: a death after the move, then a
+// commit in the lane. The commits are on the branch, and the index is the one
+// that commit left.
+func TestABranchThatWentOnAfterTheMoveIsTakenUp(t *testing.T) {
+	died := errors.New("died")
+	for _, point := range []string{"ref moved", "moved"} {
+		t.Run(point, func(t *testing.T) {
+			w := newWorld(t)
+			folder := w.make()
+			tip := w.commit("new.txt", "by the agent\n")
+			b := w.bringer()
+			b.at = func(at string) error {
+				if at == point {
+					return died
+				}
+				return nil
+			}
+			if _, err := w.bring(b, folder); !errors.Is(err, died) {
+				t.Fatalf("no death at %q: %v", point, err)
+			}
+			w.launch.Git("reset", "-q")
+			next := w.commit("after.txt", "after the launch\n")
+			w.launch.Write("staged.txt", "staged\n")
+			w.launch.Git("add", "staged.txt")
+
+			back, err := w.bring(w.bringer(), folder)
+			if err != nil || back.Tip != tip {
+				t.Fatalf("met with %+v, %v", back, err)
+			}
+			gone(t, folder)
+			if got := w.head(); got != next {
+				t.Errorf("the branch is at %s, want %s", got, next)
+			}
+			if got := w.launch.Git("diff", "--cached", "--name-only"); got != "staged.txt" {
+				t.Errorf("staged: %q", got)
+			}
+		})
+	}
+}
+
+// TestASparseLaneComesBackWithItsMarks: what the sparse set leaves out stays
+// out, a file the commits brought there too, and a file nothing changed is not
+// read again.
+func TestASparseLaneComesBackWithItsMarks(t *testing.T) {
+	for name, set := range map[string][]string{
+		"cone":         {"--cone", "dir"},
+		"sparse index": {"--cone", "--sparse-index", "dir"},
+		"patterns":     {"--no-cone", "/a.txt", "/dir/"},
+	} {
+		t.Run(name, func(t *testing.T) { sparseLaneComesBack(t, set...) })
+	}
+}
+
+func sparseLaneComesBack(t *testing.T, set ...string) {
+	t.Helper()
+	seed := newSeed(t, "")
+	seed.Write("other/c.txt", "outside the set\n")
+	seed.Commit("third")
+	w := newWorldFrom(t, seed)
+	w.launch.Git(append([]string{"sparse-checkout", "set"}, set...)...)
+	w.main.Write("other/c.txt", "changed on main\n")
+	w.main.Write("other/new.txt", "added on main\n")
+	w.main.Commit("on main")
+	folder := w.make()
+	w.launch.Git("merge", "-q", "--no-edit", "main")
+	w.commit("dir/new.txt", "by the agent\n")
+	tip := w.commit("dir/gone.txt", "committed, then deleted\n")
+	if err := os.Remove(filepath.Join(w.tree, "dir", "gone.txt")); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := w.bring(w.bringer(), folder); err != nil {
+		t.Fatal(err)
+	}
+	// Plumbing that reads no content: it names what git would have to read.
+	for _, name := range strings.Fields(w.launch.Git("diff-files", "--name-only")) {
+		if name == "a.txt" || name == "dir/b.txt" {
+			t.Errorf("%s, which nothing changed, is no longer known to be unchanged", name)
+		}
+	}
+	marks := w.launch.Git("ls-files", "-t")
+	for _, want := range []string{"S other/c.txt", "S other/new.txt", "H dir/new.txt"} {
+		if !strings.Contains(marks, want) {
+			t.Errorf("no %q in %q", want, marks)
+		}
+	}
+	w.clean(tip, "dir/gone.txt")
+}
+
+// TestTheCommitsComeBackWithTheWorktreeGone: the branch, the main store and the
+// launch's commits are whole without it.
+func TestTheCommitsComeBackWithTheWorktreeGone(t *testing.T) {
+	for _, pruned := range []bool{false, true} {
+		t.Run(fmt.Sprintf("pruned %v", pruned), func(t *testing.T) {
+			w := newWorld(t)
+			folder := w.make()
+			tip := w.commit("new.txt", "by the agent\n")
+			if err := os.RemoveAll(w.tree); err != nil {
+				t.Fatal(err)
+			}
+			if pruned {
+				w.main.Git("worktree", "prune", "--expire=now")
+			}
+			if _, err := w.bring(w.bringer(), folder); err != nil {
+				t.Fatal(err)
+			}
+			if got := w.head(); got != tip {
+				t.Errorf("the branch is at %s, want %s", got, tip)
+			}
+			gone(t, folder)
+			gone(t, w.tree)
+		})
+	}
+}
+
+// TestAFolderTheLaunchLockedIsStillRemoved: a folder it took every permission
+// from, and, where the system has such a mark, a file nobody may change.
+func TestAFolderTheLaunchLockedIsStillRemoved(t *testing.T) {
+	for _, form := range []string{"a folder with no permission", "a mark that forbids change"} {
+		t.Run(form, func(t *testing.T) {
+			w := newWorld(t)
+			folder := w.make()
+			tip := w.commit("new.txt", "by the agent\n")
+			objects := filepath.Join(folder, ".git", "objects")
+			locked := filepath.Join(objects, "zz", "deep", "kept")
+			w.write(locked, "x\n")
+			if form == "a mark that forbids change" {
+				if runtime.GOOS != "darwin" {
+					t.Skip("only root marks a file so here")
+				}
+				for _, p := range []string{locked, filepath.Dir(locked)} {
+					if out, err := exec.Command("chflags", "uchg", p).CombinedOutput(); err != nil {
+						t.Fatalf("%v: %s", err, out)
+					}
+				}
+				t.Cleanup(func() { _ = exec.Command("chflags", "-R", "nouchg", objects).Run() })
+			} else {
+				w.refuse(filepath.Join(objects, "zz"))
+			}
+
+			if _, err := w.bring(w.bringer(), folder); err != nil {
+				t.Fatal(err)
+			}
+			gone(t, folder)
+			w.clean(tip)
+		})
+	}
+}
+
+// TestAFolderWithoutAStateIsRemoved: a death before the state was written.
+func TestAFolderWithoutAStateIsRemoved(t *testing.T) {
+	w := newWorld(t)
+	folder := filepath.Join(w.run, "git", "0badc0de")
+	w.write(filepath.Join(folder, ".git", "HEAD"), "ref: refs/heads/main\n")
+	pointer := w.read(filepath.Join(w.tree, ".git"))
+	if back, err := w.bring(w.bringer(), folder); err != nil || back != (broughtBack{}) {
+		t.Fatalf("met with %+v, %v", back, err)
+	}
+	gone(t, folder)
+	if got := w.read(filepath.Join(w.tree, ".git")); got != pointer {
+		t.Errorf("the worktree's .git file reads %q", got)
+	}
+}
+
+// TestADeathWithNoCommitIsTakenUp, at the points such a launch reaches by its
+// own way there.
+func TestADeathWithNoCommitIsTakenUp(t *testing.T) {
+	died := errors.New("died")
+	for _, point := range []string{"removing", "removed git"} {
+		t.Run(point, func(t *testing.T) {
+			w := newWorld(t)
+			folder := w.make()
+			start := w.head()
+			b := w.bringer()
+			b.at = func(at string) error {
+				if at == point {
+					return died
+				}
+				return nil
+			}
+			if _, err := w.bring(b, folder); !errors.Is(err, died) {
+				t.Fatalf("no death at %q: %v", point, err)
+			}
+			if _, err := w.bring(w.bringer(), folder); err != nil {
+				t.Fatal(err)
+			}
+			gone(t, folder)
+			w.clean(start)
+		})
+	}
+}
+
+// TestAWorktreeAnotherLaunchHoldsIsLeftAlone, of the same run or another one.
+// A .git file that names a launch's folder that is gone holds nothing.
+func TestAWorktreeAnotherLaunchHoldsIsLeftAlone(t *testing.T) {
+	for _, c := range []struct {
+		name, run string
+		live      bool
+	}{
+		{"of the same run", "run-1", true},
+		{"of another run", "run-2", true},
+		{"one that is gone", "run-2", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := newWorld(t)
+			folder := w.make()
+			tip := w.commit("new.txt", "by the agent\n")
+			other := filepath.Join(filepath.Dir(w.run), c.run, "git", "0badc0de")
+			if c.live {
+				w.write(filepath.Join(other, stateName), w.read(filepath.Join(folder, stateName)))
+			}
+			file := filepath.Join(w.tree, ".git")
+			theirs := launchPointer(other, "run-1-lane-1")
+			w.write(file, theirs)
+
+			_, err := w.bring(w.bringer(), folder)
+			if !c.live {
+				if err != nil {
+					t.Fatal(err)
+				}
+				w.clean(tip)
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "another launch") {
+				t.Errorf("met with %v", err)
+			}
+			if got := w.read(file); got != theirs {
+				t.Errorf("the worktree's .git file reads %q", got)
+			}
+		})
+	}
+}
+
+// TestACheckoutOfAnOlderCommitRunsWhatLiesAtItsSubmoduleEntry: why every commit
+// brought is asked, and not the tip alone.
+func TestACheckoutOfAnOlderCommitRunsWhatLiesAtItsSubmoduleEntry(t *testing.T) {
+	w := newWorld(t)
+	folder := w.make()
+	start := w.head()
+	ran := filepath.Join(w.top, "ran")
+	program := filepath.Join(w.top, "program")
+	w.write(program, "#!/bin/sh\n: >'"+ran+"'\nexec cat\n")
+	if err := os.Chmod(program, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	w.launch.Git("init", "-q", "sub")
+	inner := gittest.OpenRepo(t, filepath.Join(w.tree, "sub"))
+	inner.Write("f.txt", "f\n")
+	inner.Commit("inner")
+	at := inner.Git("rev-parse", "HEAD")
+	inner.Git("config", "filter.planted.clean", program)
+	w.write(filepath.Join(w.tree, "sub", ".git", "info", "attributes"), "* filter=planted\n")
+	inner.Write("f.txt", "g\n")
+	w.launch.Git("update-index", "--add", "--cacheinfo", "160000,"+at+",sub")
+	w.launch.Git("commit", "-q", "-m", "an entry")
+	w.launch.Git("update-index", "--force-remove", "sub")
+	w.launch.Git("commit", "-q", "-m", "no entry")
+
+	_ = os.Remove(ran)
+	w.launch.Git("checkout", "--detach", "HEAD~1")
+	if _, err := os.Stat(ran); err != nil {
+		t.Fatalf("the checkout ran nothing there, so the rule may ask the tip alone: %v", err)
+	}
+	w.launch.Git("checkout", "-q", laneBranch)
+	_, err := w.bring(w.bringer(), folder)
+	if err == nil || !strings.Contains(err.Error(), `"sub"`) || w.head() != start {
+		t.Errorf("met with %v, the branch at %s", err, w.head())
+	}
+}
+
+// TestABundleThatUnpacksPastTheBoundIsRefused before git unpacks it: by what
+// its objects hold, and by what a delta of it makes.
+func TestABundleThatUnpacksPastTheBoundIsRefused(t *testing.T) {
+	noise := make([]byte, 700<<10)
+	if _, err := rand.Read(noise); err != nil {
+		t.Fatal(err)
+	}
+	seed := newSeed(t, "")
+	seed.Write("big.bin", string(noise))
+	seed.Commit("big")
+	for name, c := range map[string]struct {
+		file, body string
+		bound      int64
+	}{
+		"an object that packs small":     {"zeros.bin", strings.Repeat("\x00", 4<<20), 1 << 20},
+		"a delta that makes a large one": {"big.bin", string(noise) + "one more line\n", 512 << 10},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorldFrom(t, seed)
+			folder := w.make()
+			tip := w.commit(c.file, c.body)
+			before := w.files()
+			b := w.bringer()
+			b.unpack = c.bound
+			held := false
+			b.at = func(point string) error {
+				held = held || point == "held"
+				return nil
+			}
+			_, err := w.bring(b, folder)
+			if err == nil || !strings.Contains(err.Error(), "unpacks to more than") {
+				t.Fatalf("met with %v", err)
+			}
+			if held {
+				t.Error("git was given the bundle")
+			}
+			w.unchanged(before)
+			if _, err := w.bring(w.bringer(), folder); err != nil {
+				t.Fatal(err)
+			}
+			w.clean(tip)
+		})
+	}
+}
+
+// TestAGitThatDoesNotEndIsEndedWithWhatItStarted: every git outside the fence
+// has a deadline, and its passing keeps the folder.
+func TestAGitThatDoesNotEndIsEndedWithWhatItStarted(t *testing.T) {
+	w := newWorld(t)
+	folder := w.make()
+	tip := w.commit("new.txt", "by the agent\n")
+	start := w.head()
+
+	shim := w.dir(w.top, "shim")
+	on, pidFile := filepath.Join(shim, "on"), filepath.Join(shim, "pid")
+	w.write(on, "")
+	w.write(filepath.Join(shim, "git"), "#!/bin/sh\ncase \"$*\" in *' fetch '*) [ -e "+on+" ] && { sleep 60 & echo $! >"+pidFile+"; wait; };; esac\nexec "+w.gitPath+" \"$@\"\n")
+	if err := os.Chmod(filepath.Join(shim, "git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", shim+string(os.PathListSeparator)+os.Getenv("PATH"))
+	was := hostGitLimit
+	hostGitLimit = 10 * time.Second
+	t.Cleanup(func() { hostGitLimit = was })
+
+	began := time.Now()
+	_, err := w.bring(w.bringer(), folder)
+	if !errors.Is(err, context.DeadlineExceeded) || time.Since(began) > 45*time.Second {
+		t.Fatalf("met with %v after %v", err, time.Since(began))
+	}
+	pid, perr := strconv.Atoi(strings.TrimSpace(w.read(pidFile)))
+	if perr != nil {
+		t.Fatal(perr)
+	}
+	for i := 0; syscall.Kill(pid, 0) == nil; i++ {
+		if i == 100 {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatal("what git had started is still running")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if got := w.head(); got != start {
+		t.Errorf("the branch is at %s", got)
+	}
+	if err := os.Remove(on); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.bring(w.bringer(), folder); err != nil {
+		t.Fatal(err)
+	}
+	w.clean(tip)
 }

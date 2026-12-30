@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -32,6 +33,12 @@ const (
 	bundleName = "lane.bundle"
 	// bundleBound is the largest bundle abcd copies.
 	bundleBound = 1 << 30
+	// unpackBound is the most a bundle's objects may unpack to. A lane's bundle
+	// holds its own commits and what a merge of the default branch brought it,
+	// which this is far past in a large ordinary repository. A pack of one
+	// repeated byte was measured to be taken in at a third of a GiB a second,
+	// so a fetch of this much ends well inside hostGitLimit.
+	unpackBound = 16 << 30
 	// bundleLimit is how long the fenced command may run.
 	bundleLimit = 10 * time.Minute
 
@@ -80,7 +87,7 @@ type broughtBack struct{ Branch, Tip string }
 // newBringer is a bringer for this machine, with git at its admitted path.
 func newBringer(home, git string, f Fence) bringer {
 	return bringer{Home: home, Git: git, Fence: f, machine: machine{os: runtime.GOOS, arch: runtime.GOARCH},
-		bound: bundleBound, limit: bundleLimit}
+		bound: bundleBound, unpack: unpackBound, limit: bundleLimit}
 }
 
 // bringer brings one launch's commits back. No launch uses it yet; step 11 of
@@ -93,9 +100,11 @@ type bringer struct {
 	Fence Fence
 
 	// machine is the system the policy is derived for, bound the largest
-	// bundle and limit the fenced command's deadline.
+	// bundle, unpack the most its objects may come to and limit the fenced
+	// command's deadline.
 	machine machine
 	bound   int64
+	unpack  int64
 	limit   time.Duration
 
 	// Only a test sets these. at is called at each point of the way, and an
@@ -108,8 +117,9 @@ type bringer struct {
 
 // bringBack brings back the commits of the launch whose folder is folder, moves
 // the lane's branch to them and removes the folder. It takes up wherever an
-// earlier call died, and does nothing where the folder is gone. An error keeps
-// the folder for a later call. A refusal leaves the branch where it was.
+// earlier call died, and does nothing where the folder is gone. A worktree
+// whose folder is gone does not keep the commits from coming back. An error
+// keeps the folder for a later call. A refusal leaves the branch where it was.
 func (b bringer) bringBack(ctx context.Context, folder string) (broughtBack, error) {
 	rel := under(abcdhome.Path(b.Home), folder)
 	if len(rel) != 5 || rel[0] != fences || !rootCommit(rel[1]) || rel[3] != "git" {
@@ -130,7 +140,7 @@ func (b bringer) bringBack(ctx context.Context, folder string) (broughtBack, err
 	case errors.Is(err, fs.ErrNotExist):
 		// The state is written before the worktree names the folder and removed
 		// after everything else, so nothing depends on a folder without one.
-		return broughtBack{}, os.RemoveAll(folder)
+		return broughtBack{}, removeAll(folder)
 	case err != nil:
 		return broughtBack{}, &notBroughtBack{"", folder, err}
 	}
@@ -166,7 +176,9 @@ func (b bringer) take(ctx context.Context, folder string, s *laneState) error {
 		if err != nil {
 			return err
 		}
-		if at == s.Tip {
+		// The branch has the commit where it is at it, or has gone on from it.
+		beyond, err := hostGit(ctx, s.Main, "", "--git-dir="+common, "rev-list", "--count", s.Tip, "^"+at)
+		if at == s.Tip || err == nil && beyond == "0" {
 			s.Stage = stageMoved
 		} else {
 			s.Stage, s.Tip = stageMade, ""
@@ -195,7 +207,8 @@ func (b bringer) take(ctx context.Context, folder string, s *laneState) error {
 		if _, err := hostGit(ctx, s.Main, "", "--git-dir="+common, "update-ref", "--no-deref",
 			"-m", "abcd: bring back the lane's commits", ref, tip, s.Recorded); err != nil {
 			if at, rerr := branch(); rerr == nil && at != s.Recorded {
-				return fmt.Errorf("the branch moved from %s to %s while the launch ran", s.Recorded, at)
+				return fmt.Errorf("%w; the launch's objects are in the main checkout's store, where no ref names them, until `git gc` clears them",
+					movedBranch(s.Recorded, at))
 			}
 			return err
 		}
@@ -211,15 +224,86 @@ func (b bringer) take(ctx context.Context, folder string, s *laneState) error {
 		}
 	}
 
-	// The lane's index is still the one from before the launch. The working
-	// tree holds what the agent left, so only the index is read anew.
-	if _, err := hostGit(ctx, s.Main, "", "--git-dir="+filepath.Join(common, "worktrees", s.Name), "read-tree", ref); err != nil {
+	// The lane's index is still the one from before the launch. A branch that
+	// has gone on since was worked on in the lane, and the index is that work's.
+	at, err := hostGit(ctx, s.Main, "", "--git-dir="+common, "for-each-ref", "--format=%(objectname)", ref)
+	if err != nil {
 		return err
+	}
+	if at == s.Tip {
+		if err := b.readIndex(ctx, *s); err != nil {
+			return err
+		}
 	}
 	if err := reached(b.at, "indexed"); err != nil {
 		return err
 	}
 	return b.finish(folder, s)
+}
+
+func movedBranch(recorded, at string) error {
+	return fmt.Errorf("the branch moved from %s to %s while the launch ran", recorded, at)
+}
+
+// readIndex reads the lane's index anew from the commit brought back. The
+// working tree holds what the agent left, so no file there is written, and -i
+// asks nothing of it. What git knew of a file the commits did not change is
+// kept, its sparse mark included, and a path they added outside the sparse set
+// is marked as left out.
+func (b bringer) readIndex(ctx context.Context, s laneState) error {
+	admin := filepath.Join(s.Main, gitName, "worktrees", s.Name)
+	if _, err := os.Lstat(admin); errors.Is(err, fs.ErrNotExist) {
+		// The worktree was pruned, its index with it.
+		return nil
+	}
+	// git otherwise drops the mark of a file it finds in the folder it runs
+	// in, which here is the main checkout.
+	git := func(stdin string, args ...string) (string, error) {
+		return hostGit(ctx, s.Main, stdin, append([]string{"-c", "sparse.expectFilesOutsideOfPatterns=true", "--git-dir=" + admin}, args...)...)
+	}
+	if _, err := git("", "read-tree", "-i", "--reset", s.Tip); err != nil {
+		return err
+	}
+	sparse, err := laneIsSparse(ctx, s.Main, s.Name)
+	if err != nil || !sparse {
+		return err
+	}
+	added, err := git("", "diff-tree", "-r", "-z", "--name-only", "--no-renames", "--diff-filter=A", "--ignore-submodules=none", s.Recorded, s.Tip)
+	if err != nil {
+		return err
+	}
+	var absent []string
+	for _, p := range strings.Split(added, "\x00") {
+		if p == "" {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(s.Worktree, p)); errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+			absent = append(absent, p)
+		}
+	}
+	if len(absent) == 0 {
+		return nil
+	}
+	held, err := git(strings.Join(absent, "\x00")+"\x00", "sparse-checkout", "check-rules", "-z")
+	if err != nil {
+		return err
+	}
+	inside := map[string]bool{}
+	for _, p := range strings.Split(held, "\x00") {
+		inside[p] = true
+	}
+	var out strings.Builder
+	for _, p := range absent {
+		// One inside the set was deleted by the agent, and reads as deleted.
+		if !inside[p] {
+			out.WriteString(p + "\x00")
+		}
+	}
+	if out.Len() == 0 {
+		return nil
+	}
+	_, err = git(out.String(), "update-index", "--skip-worktree", "-z", "--stdin")
+	return err
 }
 
 // finish records that nothing is left but to remove folder, and removes it.
@@ -236,7 +320,7 @@ func (b bringer) finish(folder string, s *laneState) error {
 
 // remove removes folder, the state file last. No link in it is followed.
 func (b bringer) remove(folder string) error {
-	if err := os.RemoveAll(filepath.Join(folder, gitName)); err != nil {
+	if err := removeAll(filepath.Join(folder, gitName)); err != nil {
 		return err
 	}
 	if err := reached(b.at, "removed git"); err != nil {
@@ -250,16 +334,42 @@ func (b bringer) remove(folder string) error {
 		if e.Name() == stateName {
 			continue
 		}
-		if err := os.RemoveAll(filepath.Join(folder, e.Name())); err != nil {
+		if err := removeAll(filepath.Join(folder, e.Name())); err != nil {
 			return err
 		}
 	}
-	return os.RemoveAll(folder)
+	return removeAll(folder)
+}
+
+// removeAll removes p and what is in it, following no link. A launch may have
+// taken a folder's permissions away, or marked a file as one nobody may change:
+// both are given back first. A file with a second name keeps its mark, which is
+// that other name's too.
+func removeAll(p string) error {
+	_ = filepath.WalkDir(p, func(path string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+		case d.IsDir():
+			clearMarks(path)
+			_ = os.Chmod(path, 0o700)
+		case d.Type().IsRegular():
+			if fi, err := d.Info(); err == nil && oneName(fi) {
+				clearMarks(path)
+			}
+		}
+		return nil
+	})
+	return os.RemoveAll(p)
 }
 
 // putBack writes the worktree's .git file as it was before the launch. One that
-// names another launch's folder is that launch's, and is left.
+// names another launch's folder, of this run or any other, is that launch's
+// while its folder has a state, and is left.
 func (b bringer) putBack(folder string, s laneState) error {
+	// With no worktree there is no .git file for a git to go through.
+	if _, err := os.Lstat(s.Worktree); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
 	file := filepath.Join(s.Worktree, gitName)
 	now, err := fsutil.ReadGuarded(file, 1<<20)
 	if err == nil {
@@ -267,8 +377,13 @@ func (b bringer) putBack(folder string, s laneState) error {
 			return nil
 		}
 		at, _ := strings.CutPrefix(strings.TrimRight(string(now), "\r\n"), "gitdir: ")
-		if under(filepath.Dir(folder), at) != nil && string(now) != launchPointer(folder, s.Name) {
-			return errors.New("the worktree now belongs to another launch")
+		// <root>/<run>/git/<name>/...
+		all := abcdhome.Path(b.Home, fences)
+		if rel := under(all, at); len(rel) > 4 && rel[2] == "git" && string(now) != launchPointer(folder, s.Name) {
+			other := filepath.Join(all, rel[0], rel[1], rel[2], rel[3])
+			if _, err := os.Lstat(filepath.Join(other, stateName)); !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("the worktree now belongs to another launch, in %s", other)
+			}
 		}
 	}
 	return writePointer(s.Worktree, s.Pointer)
@@ -427,6 +542,11 @@ func (b bringer) takeIn(ctx context.Context, folder string, s laneState) (string
 		if name != ref {
 			return "", fmt.Errorf("the bundle does not hold the lane's branch and no other ref: %q", heads)
 		}
+		bounded, cancel := context.WithTimeout(ctx, hostGitLimit)
+		defer cancel()
+		if err := boundUnpacked(bounded, bundle, s.Format, b.unpack); err != nil {
+			return "", err
+		}
 	}
 
 	common := filepath.Join(s.Main, gitName)
@@ -480,6 +600,15 @@ func (b bringer) takeIn(ctx context.Context, folder string, s laneState) (string
 	if err := newSubmodules(ctx, holdGit, s, tip); err != nil {
 		return "", err
 	}
+	// Looked at before the main store is written, so that a branch moved
+	// meanwhile leaves nothing there.
+	at, err := hostGit(ctx, s.Main, "", "--git-dir="+common, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
+	if err != nil {
+		return "", err
+	}
+	if at != s.Recorded {
+		return "", movedBranch(s.Recorded, at)
+	}
 	if err := fetch(s.Main, true, []string{"--git-dir=" + common}, hold, "refs/heads/lane"); err != nil {
 		return "", fmt.Errorf("the commit was not taken into the main store: %w", err)
 	}
@@ -489,7 +618,8 @@ func (b bringer) takeIn(ctx context.Context, folder string, s laneState) (string
 // newSubmodules refuses a commit on which a path is a submodule entry that the
 // recorded commit does not hold as one: git reads the repository at such a path
 // in the working tree, which the agent could plant. It asks the tip and every
-// commit the launch brought that the main store does not hold.
+// commit the launch brought that the main store does not hold, since a checkout
+// of an older commit reads that repository as one of the tip does.
 func newSubmodules(ctx context.Context, holdGit func(string, ...string) (string, error), s laneState, tip string) error {
 	brought, err := holdGit("", "rev-list", tip, "^"+s.Recorded)
 	if err != nil {

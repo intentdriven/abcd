@@ -23,6 +23,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -87,10 +89,18 @@ const (
 	gitAnswerCap = 64 << 20
 )
 
+// hostGitLimit is how long one git of abcd's outside the fence may run: the
+// fenced command's own limit, long enough for a large repository on a slow
+// disk. Only a test changes it.
+var hostGitLimit = 10 * time.Minute
+
 // hostGit runs one git of abcd's outside the fence, in dir: with no setting of
-// the machine or the person, no hook, and every object read as stored.
+// the machine or the person, no hook, and every object read as stored. It and
+// what it starts are ended at hostGitLimit.
 func hostGit(ctx context.Context, dir, stdin string, args ...string) (string, error) {
-	out, err := gitutil.RunCappedBytesAsStoredContext(ctx, dir, stdin, gitAnswerCap, args...)
+	bounded, cancel := context.WithTimeout(ctx, hostGitLimit)
+	defer cancel()
+	out, err := gitutil.RunCappedBytesAsStoredGroupContext(bounded, dir, stdin, gitAnswerCap, args...)
 	return strings.TrimRight(string(out), "\n"), err
 }
 
@@ -117,9 +127,33 @@ func makeGitDir(ctx context.Context, l forLane) (string, error) {
 	if _, err := hostGit(ctx, l.MainCheckout, "", "check-ref-format", ref); err != nil {
 		return fail(errors.New("the branch's name is not one git takes"))
 	}
+	// A second directory would leave an earlier launch's commits with no way
+	// back once the branch had moved on.
+	earlier, err := unfinished(l)
+	if err != nil {
+		return fail(err)
+	}
+	if len(earlier) > 0 {
+		return fail(fmt.Errorf("an earlier launch in this lane is not finished with %s, whose commits are brought back first",
+			strings.Join(earlier, ", ")))
+	}
 	pointer, name, err := lanePointer(l.Worktree, common)
 	if err != nil {
 		return fail(err)
+	}
+	sparse, err := laneIsSparse(ctx, l.MainCheckout, name)
+	if err != nil {
+		return fail(err)
+	}
+	if sparse {
+		// Bringing the commits back asks git which paths the patterns hold.
+		ok, version, err := gitutil.GitAtLeastContext(ctx, 2, 41)
+		if err != nil {
+			return fail(err)
+		}
+		if !ok {
+			return fail(fmt.Errorf("the lane is a sparse checkout, which wants git 2.41 or later, and this git is %q", version))
+		}
 	}
 	recorded, err := hostGit(ctx, l.MainCheckout, "", "--git-dir="+common, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
 	if err != nil {
@@ -159,6 +193,49 @@ func makeGitDir(ctx context.Context, l forLane) (string, error) {
 		return "", err
 	}
 	return folder, nil
+}
+
+// unfinished lists the folders of l's lane, in any run of the repository,
+// whose commits or index are still to be brought back. One that is only waiting
+// to be removed is not among them. A state file that cannot be read may be the
+// lane's, so it is an error that names its folder.
+func unfinished(l forLane) ([]string, error) {
+	root := filepath.Dir(l.RunFolder)
+	none := func(err error) bool { return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) }
+	runs, err := os.ReadDir(root)
+	if err != nil && !none(err) {
+		return nil, err
+	}
+	var found []string
+	for _, run := range runs {
+		all := filepath.Join(root, run.Name(), "git")
+		entries, err := os.ReadDir(all)
+		if err != nil && !none(err) {
+			return nil, err
+		}
+		for _, e := range entries {
+			folder := filepath.Join(all, e.Name())
+			s, err := readState(folder)
+			switch {
+			case none(err):
+				continue
+			case err != nil:
+				return nil, fmt.Errorf("%s: %w", folder, err)
+			}
+			if s.Stage != stageRemoving && (s.Worktree == l.Worktree || s.Main == l.MainCheckout && s.Branch == l.Branch) {
+				found = append(found, folder)
+			}
+		}
+	}
+	return found, nil
+}
+
+// laneIsSparse asks the settings of the lane's own folder in the main git
+// directory.
+func laneIsSparse(ctx context.Context, main, name string) (bool, error) {
+	out, err := hostGit(ctx, main, "", "--git-dir="+filepath.Join(main, gitName, "worktrees", name),
+		"config", "--type=bool", "--default=false", "--get", "core.sparseCheckout")
+	return out == "true", err
 }
 
 func reached(at func(string) error, point string) error {
