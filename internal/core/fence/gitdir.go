@@ -26,6 +26,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
@@ -160,7 +161,7 @@ func makeGitDir(ctx context.Context, l forLane) (string, error) {
 		return fail(err)
 	}
 
-	if err := fsutil.EnsureRealDirAll(l.RunFolder, "git", 0o700); err != nil {
+	if err := fsutil.EnsureRealDirAll(l.RunFolder, "git", abcdhome.DirMode); err != nil {
 		return fail(err)
 	}
 	id, err := randomName()
@@ -168,7 +169,7 @@ func makeGitDir(ctx context.Context, l forLane) (string, error) {
 		return fail(err)
 	}
 	folder := filepath.Join(l.RunFolder, "git", id)
-	if err := os.Mkdir(folder, 0o700); err != nil {
+	if err := os.Mkdir(folder, abcdhome.DirMode); err != nil {
 		return fail(err)
 	}
 	s := laneState{Version: 1, Checkout: l.Checkout, Main: l.MainCheckout, Worktree: l.Worktree, Branch: l.Branch,
@@ -345,7 +346,7 @@ func repositorySettings(ctx context.Context, main string) (format string, settin
 func fillGitDir(ctx context.Context, folder string, s laneState, settings [][2]string) error {
 	common, dir := filepath.Join(s.Main, gitName), filepath.Join(folder, gitName)
 	for _, d := range []string{"", "info", "objects/info", "objects/pack", "refs/heads/build", "refs/tags", "logs/refs/heads/build", "worktrees"} {
-		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
+		if err := os.MkdirAll(filepath.Join(dir, d), abcdhome.DirMode); err != nil {
 			return err
 		}
 	}
@@ -435,7 +436,7 @@ func copyTree(from, to string) error {
 		}
 		switch {
 		case d.IsDir():
-			return os.MkdirAll(filepath.Join(to, rel), 0o700)
+			return os.MkdirAll(filepath.Join(to, rel), abcdhome.DirMode)
 		case d.Type().IsRegular():
 			return copyIfFile(p, filepath.Join(to, rel))
 		}

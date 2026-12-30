@@ -407,11 +407,11 @@ func (b bringer) writeBundle(ctx context.Context, folder string, s laneState) (b
 	if err := os.RemoveAll(out); err != nil {
 		return false, err
 	}
-	if err := os.Mkdir(out, 0o700); err != nil {
+	if err := os.Mkdir(out, abcdhome.DirMode); err != nil {
 		return false, err
 	}
 	all := abcdhome.Path(b.Home, fences, temps)
-	if err := os.MkdirAll(all, 0o700); err != nil {
+	if err := os.MkdirAll(all, abcdhome.DirMode); err != nil {
 		return false, err
 	}
 	id, err := randomName()
@@ -420,11 +420,11 @@ func (b bringer) writeBundle(ctx context.Context, folder string, s laneState) (b
 	}
 	around := filepath.Join(all, id)
 	temp := filepath.Join(around, "t")
-	if err := os.Mkdir(around, 0o700); err != nil {
+	if err := os.Mkdir(around, abcdhome.DirMode); err != nil {
 		return false, err
 	}
 	defer os.RemoveAll(around)
-	if err := os.Mkdir(temp, 0o700); err != nil {
+	if err := os.Mkdir(temp, abcdhome.DirMode); err != nil {
 		return false, err
 	}
 
@@ -491,7 +491,7 @@ func (b bringer) copyBundle(folder string) (string, error) {
 	if err := os.RemoveAll(in); err != nil {
 		return "", err
 	}
-	if err := os.Mkdir(in, 0o700); err != nil {
+	if err := os.Mkdir(in, abcdhome.DirMode); err != nil {
 		return "", err
 	}
 	path := filepath.Join(in, bundleName)
@@ -561,7 +561,7 @@ func (b bringer) takeIn(ctx context.Context, folder string, s laneState) (string
 	if _, err := hostGit(ctx, s.Main, "", "init", "--bare", "--quiet", "--template=", "--object-format="+s.Format, hold); err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(filepath.Join(hold, "objects", "info"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(hold, "objects", "info"), abcdhome.DirMode); err != nil {
 		return "", err
 	}
 	if err := os.WriteFile(filepath.Join(hold, "objects", "info", "alternates"), []byte(filepath.Join(common, "objects")+"\n"), 0o600); err != nil {
