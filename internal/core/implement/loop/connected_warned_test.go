@@ -4,38 +4,28 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
-	"github.com/intentdriven/abcd/internal/core/machineload"
-	"github.com/intentdriven/abcd/internal/core/spendlimit"
 )
 
 // TestAnEarlierLedgersWarningIsSaidOnABusyLock: what the ledger could not
 // count is said by a step that ends on an error too.
 func TestAnEarlierLedgersWarningIsSaidOnABusyLock(t *testing.T) {
 	c := newConnectedRun(t, `["top"]`, "code", "")
-	held, err := c.spendLedger().ReserveCall(spendlimit.Call{Block: "work-gemini",
-		Key: machineload.NewSecret("an-earlier-key"), CeilingMicro: 1})
-	if err != nil {
+	// The ledger of an earlier key, written as one holds its entries: a charged
+	// call on this block, then a line no abcd can read. The stand-in is not at
+	// Google's address, so this run's own entries go to the block's file.
+	spend := filepath.Join(abcdhome.Path(c.home), "spend")
+	if err := os.MkdirAll(spend, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	// Settled at a cost, so the entry stays and the ledger counts for the block.
-	if err := held.Settle(1e-6, true); err != nil {
-		t.Fatal(err)
-	}
-	names, err := filepath.Glob(filepath.Join(abcdhome.Path(c.home), "spend", "key-*.jsonl"))
-	if err != nil || len(names) != 1 {
-		t.Fatalf("premise: one ledger of the earlier key: %v %v", names, err)
-	}
-	f, err := os.OpenFile(names[0], os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.WriteString("not an entry\n"); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.Close(); err != nil {
+	at := c.o.now().UTC().Format(time.RFC3339)
+	earlier := `{"at":"` + at + `","micro_usd":1,"settled":"` + at + `","block":"work-gemini","key_sha256":"` +
+		strings.Repeat("ab", 32) + `"}` + "\nnot an entry\n"
+	if err := os.WriteFile(filepath.Join(spend, "key-"+strings.Repeat("0", 64)+".jsonl"), []byte(earlier), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	res, err := advance(c.repo.Root(), c.id, DefaultStages(), c.o)
