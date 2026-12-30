@@ -325,7 +325,9 @@ that review owed again, and the sign-off waits for the check to exit 0 once
 more. The preview's `semantic-receipts` row says which of the two states holds.
 Only the sign-off waits: an owed review never refuses the reservation, or its
 renewal, take-over, admission or release. abcd cannot stop the question being
-asked early, so hold it yourself.
+asked early, so hold it yourself. While the technical facilitator is on auto,
+the question gives the line
+`Only you: release-signoff, commands/launch.md leaves this to you`.
 
 The yes is the person's. One thing lifts it: their standing permission to
 release while the technical facilitator is on auto, recorded in the
@@ -341,7 +343,9 @@ holds it, at the time of the step:
    `git show FETCH_HEAD:.abcd/config.json`, never from the checkout's copy. A
    rule or a decision on another branch, or in an old checkout, gives nothing.
 3. If the fetch or a read fails, or the default branch commits no
-   `facilitator.mode`, there is no permission: ask the technical facilitator.
+   `facilitator.mode`, there is no permission: ask the technical facilitator,
+   with the line
+   `Only you: release-signoff, commands/launch.md leaves this to you`.
 
 Where the permission holds and the mode reads `auto`, take the step yourself on
 the same condition, and tell the person when the release is out, or that it
