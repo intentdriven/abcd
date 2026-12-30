@@ -281,7 +281,9 @@ func Reland(o Options) (Result, error) {
 		return res, refuse("the branch %s already exists here (%v): land or delete it, then run this again", branch, err)
 	}
 	res.Branch, res.Commit = branch, commit
-	res.Next = "git switch " + branch + ", then abcd land; once it merges, the bot closes #" + strconv.Itoa(o.PR) + " itself"
+	// A worktree, since an agent may not switch a main checkout's branch.
+	res.Next = "abcd ahoy worktree add reland-pr-" + strconv.Itoa(o.PR) + " --branch " + branch +
+		", then abcd land from the path it prints; once it merges, the bot closes #" + strconv.Itoa(o.PR) + " itself"
 	return res, nil
 }
 
