@@ -149,7 +149,6 @@ var driveGitCommands = []driveGitCommand{
 	// The project a connected review's list of parts is keyed on
 	// (oracle.bundles), which a drive reaches by way of that send.
 	{"gitutil.RequireFullHistory", isolatedEnv, false},
-	{"gitutil.RootCommitAsStored", isolatedEnv, false},
 	{"gitutil.CheckoutRoot", isolatedEnv, false},
 	{"gitutil.CommonDir", isolatedEnv, false},
 	{"gitutil.CommonDirContext", isolatedEnv, false},

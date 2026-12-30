@@ -608,15 +608,18 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 			return give("this abcd sends a build's review to no provider of this kind")
 		}
 	}
-	// A provider elsewhere takes only what the person's list and cap allow. One
-	// whose list cannot be read is screened as though all of it went, and
-	// nothing so screened is sent.
+	// A provider elsewhere takes only what the person's list and cap allow.
+	// Where they cannot be read the change is screened all the same, and the
+	// review waits.
 	var was prepared
 	var wasErr error
 	if configured {
-		was, wasErr = p.preparedFor(api, provider, v.Role)
-		if wasErr == nil {
-			p.applied = p.reason(was.applied())
+		was, wasErr = p.preparedFor(api, provider, v.Role, diffBase(lane))
+		if wasErr != nil {
+			was = was.unlisted()
+		} else {
+			// Whole: the setting bounds the list, and the cap stands last.
+			p.applied = p.clean(was.applied())
 		}
 	}
 	// Where a text of the request cannot be had, the change is screened all the
@@ -772,9 +775,11 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		}
 		return back(p.reason(why))
 	}
-	// What the request was prepared under is read once more, with nothing
-	// between it and the request: anything changed or gone since sends nothing,
-	// and the place goes the way it goes where it changed before the step.
+	// What the request was prepared under is read once more, last before the
+	// request is handed to the send: anything changed or gone since sends
+	// nothing, and the place goes the way it goes where it changed before the
+	// step. The send still opens its record of the call and reads the key, so
+	// a change in that moment goes unseen.
 	if home, changed := p.since(st, lane, r, vi, was); home != "" || changed != "" {
 		p.unsent = true
 		kept := sum.release()
@@ -1011,12 +1016,17 @@ func outputWithin(rates *spendlimit.RateTable, model string) int64 {
 	return connectedOutputLimit
 }
 
-// reason is why as it is kept and shown: without the key, a secret or the
-// home's path, on one line and bounded.
+// clean is s as it is kept and shown: without the key, a secret or the home's
+// path, and on one line.
+func (p *placeCall) clean(s string) string {
+	s = p.unkeyed(s)
+	s = fsutil.RedactHome(scanner.RedactRefusal(p.root, s))
+	return strings.Join(strings.Fields(termsafe.Sanitize(s)), " ")
+}
+
+// reason is why as clean keeps it, bounded.
 func (p *placeCall) reason(why string) string {
-	why = p.unkeyed(why)
-	why = fsutil.RedactHome(scanner.RedactRefusal(p.root, why))
-	why = strings.Join(strings.Fields(termsafe.Sanitize(why)), " ")
+	why = p.clean(why)
 	if len(why) > connectedWhyBytes {
 		cut := connectedWhyBytes
 		for cut > 0 && !utf8.RuneStart(why[cut]) {

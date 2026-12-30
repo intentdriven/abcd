@@ -3,12 +3,15 @@ package loop
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
@@ -64,11 +67,173 @@ func (c *connectedRun) project() string {
 // listFor is oracle.bundles holding entries for this project's code review.
 func (c *connectedRun) listFor(entries ...string) string {
 	c.t.Helper()
+	return `{"projects":{` + c.entry(c.project(), entries...) + `}}`
+}
+
+// entry is one project's member of oracle.bundles.projects.
+func (c *connectedRun) entry(project string, entries ...string) string {
+	c.t.Helper()
 	list, err := json.Marshal(append([]string{}, entries...))
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	return `{"projects":{"` + c.project() + `":{"kinds":{"code_review":` + string(list) + `}}}}`
+	return `"` + project + `":{"kinds":{"code_review":` + string(list) + `}}`
+}
+
+// unrelatedRoot makes a commit with no parent, dated far ahead so that
+// rev-list names it before the project's own first commit.
+func unrelatedRoot(t *testing.T, repo *gittest.Repo) string {
+	t.Helper()
+	cmd := exec.Command("git", "-C", repo.Root(), "-c", "user.email=fixture@example.invalid", "-c", "user.name=Fixture",
+		"commit-tree", repo.Git("hash-object", "-t", "tree", "/dev/null"), "-m", "an unrelated history")
+	cmd.Env = append(repo.Env(), "GIT_COMMITTER_DATE=2090-01-01T00:00:00Z", "GIT_AUTHOR_DATE=2090-01-01T00:00:00Z")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("commit-tree: %v\n%s", err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// wantListApplied fails unless one request went, under project's list of the
+// diff and the changed files.
+func (c *connectedRun) wantListApplied(res StepResult, project string) {
+	c.t.Helper()
+	if in := c.material(); strings.Contains(in, "CONTEXT: the lane") || !strings.Contains(in, "LEFT OUT BY ABCD") {
+		c.t.Errorf("the project's list was not applied:\n%s", in)
+	}
+	if v := c.place(RoleRuthless, 0); v.Verdict != "SHIP" {
+		c.t.Fatalf("not filed: %+v (%s)", v.Connected, res.Next)
+	}
+	wantSays(c.t, "the record", c.record(), "under the list oracle.bundles.projects."+project+".kinds.code_review")
+}
+
+// The project is told from the default branch's commit the lane stands on: a
+// second first commit in that history, a checkout standing on another history
+// and a change that brings one in do not lose the project's list.
+func TestTheProjectsListHoldsBesideAnotherFirstCommit(t *testing.T) {
+	for name, tc := range map[string]struct {
+		before, after func(c *connectedRun)
+	}{
+		"a later unrelated history merged into the base": {before: func(c *connectedRun) {
+			c.repo.Git("merge", "-q", "-s", "ours", "--allow-unrelated-histories", "--no-edit", unrelatedRoot(c.t, c.repo))
+		}},
+		"the checkout on a branch with its own first commit": {after: func(c *connectedRun) {
+			c.repo.Git("checkout", "-q", "--orphan", "pages")
+			c.repo.Git("commit", "-q", "-m", "pages")
+		}},
+		"the checkout on a branch with no commit": {after: func(c *connectedRun) {
+			c.repo.Git("checkout", "-q", "--orphan", "empty")
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := briefRepo(t, agentsMarked)
+			first := (&connectedRun{t: t, repo: repo}).project()
+			if tc.before != nil {
+				tc.before(&connectedRun{t: t, repo: repo})
+			}
+			c := newConnectedRunOn(t, repo, `["top"]`, "code", "")
+			c.allows(personsFile{bundles: `{"projects":{` + c.entry(first, "diff", "changed_files") + `}}`})
+			if tc.after != nil {
+				tc.after(c)
+			}
+			c.wantListApplied(c.step(), first)
+		})
+	}
+}
+
+// A first commit the change under review brings in moves nothing, named under
+// projects or not.
+func TestAChangeCannotMoveWhichProjectsListHolds(t *testing.T) {
+	var brought string
+	c := newChangedRunOver(t, nil, nil, map[string]string{"b.txt": "plain\n"}, func(repo *gittest.Repo, l Lane) {
+		brought = unrelatedRoot(t, repo)
+		repo.Git("-C", l.Worktree, "merge", "-q", "-s", "ours", "--allow-unrelated-histories", "--no-edit", brought)
+	})
+	first := c.project()
+	c.allows(personsFile{bundles: `{"projects":{` + c.entry(first, "diff", "changed_files") + `,` +
+		c.entry(brought, "diff", "changed_files", "lane", "brief") + `}}`})
+	c.wantListApplied(c.step(), first)
+}
+
+// Two of the history's first commits named under projects leave the review
+// waiting until one entry is kept.
+func TestTwoNamedFirstCommitsLeaveTheReviewWaiting(t *testing.T) {
+	repo := briefRepo(t, agentsMarked)
+	first := (&connectedRun{t: t, repo: repo}).project()
+	other := unrelatedRoot(t, repo)
+	repo.Git("merge", "-q", "-s", "ours", "--allow-unrelated-histories", "--no-edit", other)
+	c := newConnectedRunOn(t, repo, `["top"]`, "code", "")
+	c.allows(personsFile{bundles: `{"projects":{` + c.entry(first, "diff", "changed_files") + `,` + c.entry(other) + `}}`})
+	res := c.step()
+	c.wantNothingSent(res, ConnectedWaiting, "projects names 2 first commits", first, other)
+	c.allows(personsFile{bundles: `{"projects":{` + c.entry(first, "diff", "changed_files") + `}}`})
+	c.wantListApplied(c.step(), first)
+}
+
+// The record keeps a long list whole, and the cap after it.
+func TestTheRecordKeepsALongListAndItsCap(t *testing.T) {
+	c := newConnectedRun(t, `["top"]`, "code", "")
+	entries := []string{"diff", "changed_files", "brief"}
+	for i := range 40 {
+		entries = append(entries, fmt.Sprintf("path:some/rather/long/folder/name-%02d", i))
+	}
+	c.allows(personsFile{bundles: `{"cap_bytes":500000,"projects":{` + c.entry(c.project(), entries...) + `}}`})
+	res := c.step()
+	if v := c.place(RoleRuthless, 0); v.Verdict != "SHIP" {
+		t.Fatalf("not filed: %+v (%s)", v.Connected, res.Next)
+	}
+	wantSays(t, "the record", c.record(), "name-39), and a cap of 500000 bytes (oracle.bundles.cap_bytes)")
+}
+
+// A list that cannot be read never gives the place to the host over a text it
+// might have kept out; what keeps the change itself at home still does.
+func TestAListThatCannotBeReadGivesNothingToTheHostByAText(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change map[string]string
+		status string
+	}{
+		"a private name in a text the list leaves out": {map[string]string{"b.txt": "plain\n"}, ConnectedWaiting},
+		"a private name in the change":                 {map[string]string{"b.txt": "for zorbelfex\n"}, ConnectedHost},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newChangedRun(t, nil, tc.change)
+			privateNamesList(t, c, "client zorbelfex\n")
+			writeUnder(t, c.repo.Root(), map[string]string{currentLane(t, c.repo, c.id).Brief: "Build it for zorbelfex.\n"})
+			c.allows(personsFile{bundles: c.listFor("diff", "changed_files", "bryef")})
+			res := c.step()
+			says := "bryef"
+			if tc.status == ConnectedHost {
+				says = "private names list entry client"
+			}
+			c.wantNothingSent(res, tc.status, says)
+			if tc.status == ConnectedHost {
+				return
+			}
+			c.allows(personsFile{bundles: c.listFor("diff", "changed_files")})
+			res = c.step()
+			if v := c.place(RoleRuthless, 0); v.Verdict != "SHIP" || len(c.in.requests()) != 1 {
+				t.Fatalf("not sent once readable: %+v (%s)", v.Connected, res.Next)
+			}
+		})
+	}
+}
+
+// A security review takes the security review's list.
+func TestASecurityReviewTakesItsOwnList(t *testing.T) {
+	c := newConnectedRun(t, `["top"]`, "security", "")
+	c.allows(personsFile{bundles: `{"projects":{"` + c.project() + `":{"kinds":{` +
+		`"code_review":["diff","changed_files","brief"],"security_review":["diff","changed_files","report"]}}}}}`})
+	aw := c.wantHandOut(RoleRuthless, 0)
+	returnAt(t, c.repo, c.id, DefaultStages(), aw, reviewerReturn("APPROVE"))
+	res := c.step()
+	in := c.material()
+	if strings.Contains(in, "Lane brief") || !strings.Contains(in, "built it") {
+		t.Errorf("not the security review's list:\n%s", in)
+	}
+	if v := c.place(RoleSecurity, 0); v.Verdict != "SHIP" {
+		t.Fatalf("not filed: %+v (%s)", v.Connected, res.Next)
+	}
+	wantSays(t, "the record", c.record(), ".kinds.security_review")
 }
 
 // material is the input of the one request the stand-in was sent.
@@ -210,7 +375,7 @@ func TestWhatAListLetsAProviderTake(t *testing.T) {
 	}
 	provider, _ := api.Provider("here")
 	p := &placeCall{cr: ConnectedRoute{Roots: roots}}
-	w, err := p.preparedFor(api, provider, RoleRuthless)
+	w, err := p.preparedFor(api, provider, RoleRuthless, "")
 	if err != nil || w.bundle != nil || w.allowed() != nil || w.limit() != connectedMaterialLimit || w.applied() != "" {
 		t.Fatalf("a provider on this computer is held to a list: %+v, %v", w, err)
 	}
@@ -370,7 +535,7 @@ func TestAChangeSinceTheRequestWasPreparedIsFound(t *testing.T) {
 	if !ok {
 		t.Fatal("premise: the block is configured")
 	}
-	was, err := p.preparedFor(api, provider, RoleRuthless)
+	was, err := p.preparedFor(api, provider, RoleRuthless, diffBase(lane))
 	if err != nil {
 		t.Fatal(err)
 	}

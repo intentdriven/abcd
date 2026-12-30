@@ -3,6 +3,7 @@ package loop
 import (
 	"errors"
 	"reflect"
+	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/landreview"
 	"github.com/intentdriven/abcd/internal/core/oracle"
@@ -22,15 +23,23 @@ func elsewhere(api *oracle.APIConfig, p oracle.Provider) bool {
 
 // prepared is the provider block a request is prepared for and, for one
 // elsewhere, the person's list and cap; bundle is nil for one on this
-// computer, which takes every part.
+// computer, which takes every part. base is the default branch's commit the
+// project is told from.
 type prepared struct {
 	provider oracle.Provider
 	bundle   *oracle.Bundle
+	base     string
 }
 
+// maxFirstCommits bounds the listing of a history's first commits, some twenty
+// thousand of them; a longer one is not read, and the review waits.
+const maxFirstCommits = 1 << 20
+
 // preparedFor reads the list and cap that hold for role's review on provider.
-func (p *placeCall) preparedFor(api *oracle.APIConfig, provider oracle.Provider, role string) (prepared, error) {
-	out := prepared{provider: provider}
+// base is the commit the reviewed range is judged against, the default
+// branch's.
+func (p *placeCall) preparedFor(api *oracle.APIConfig, provider oracle.Provider, role, base string) (prepared, error) {
+	out := prepared{provider: provider, base: base}
 	if !elsewhere(api, provider) {
 		return out, nil
 	}
@@ -38,20 +47,34 @@ func (p *placeCall) preparedFor(api *oracle.APIConfig, provider oracle.Provider,
 	if role == RoleSecurity {
 		kind = oracle.BundleSecurityReview
 	}
-	b, err := oracle.LoadBundle(p.cr.Roots, kind, func() (string, error) {
-		// A shallow clone's oldest commit is not the project's first, and a
-		// replace ref or graft could name another, so either would lose the
-		// project's own list.
+	b, err := oracle.LoadBundle(p.cr.Roots, kind, func() ([]string, error) {
+		// Every first commit of base's history, never one of the checkout's
+		// HEAD or of the change under review: a merged unrelated history adds
+		// one, and neither may move which entry holds. A shallow clone lacks
+		// the oldest ones, and a replace ref or graft could name others.
 		if err := gitutil.RequireFullHistory(p.root); err != nil {
-			return "", err
+			return nil, err
 		}
-		return gitutil.RootCommitAsStored(p.root)
+		list, err := gitutil.RunCappedAsStored(p.root, maxFirstCommits, "rev-list", "--max-parents=0", base, "--")
+		if err != nil {
+			return nil, err
+		}
+		return strings.Fields(list), nil
 	})
 	if err != nil {
 		return out, err
 	}
 	out.bundle = &b
 	return out, nil
+}
+
+// unlisted is what a request is screened with where the person's list cannot
+// be read: the diff and the changed files alone. A rule that keeps the change
+// with the host still finds it there, and no text a list could keep out can
+// give the place to the host. Nothing so screened is sent.
+func (w prepared) unlisted() prepared {
+	w.bundle = &oracle.Bundle{Entries: []string{oracle.PartDiff, oracle.PartChangedFiles}}
+	return w
 }
 
 // keeps reports whether part is on the list in force.
@@ -150,5 +173,5 @@ func (p *placeCall) stillPrepared(st State, role string, was prepared) (prepared
 	if err := api.Admit(name, p.o.Connected.Model); err != nil {
 		return prepared{}, err
 	}
-	return p.preparedFor(api, provider, role)
+	return p.preparedFor(api, provider, role, was.base)
 }

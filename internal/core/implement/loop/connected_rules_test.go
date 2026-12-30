@@ -43,7 +43,7 @@ func newChangedRun(t *testing.T, before, change map[string]string) *connectedRun
 
 // newChangedRunOver is newChangedRun with the checkout holding over, not
 // committed, before the run starts.
-func newChangedRunOver(t *testing.T, before, over, change map[string]string) *connectedRun {
+func newChangedRunOver(t *testing.T, before, over, change map[string]string, hooks ...func(*gittest.Repo, Lane)) *connectedRun {
 	t.Helper()
 	repo := briefRepo(t, agentsMarked)
 	if len(before) > 0 {
@@ -60,7 +60,7 @@ func newChangedRunOver(t *testing.T, before, over, change map[string]string) *co
 	if err != nil {
 		t.Fatal(err)
 	}
-	implementedFiles(t, repo, start.RunID, change)
+	implementedFiles(t, repo, start.RunID, change, hooks...)
 	return (&connectedRun{t: t, repo: repo, id: start.RunID, home: home, in: in,
 		route: ConnectedRoute{Roots: layered.Roots{Repo: repo.Root(), Home: home},
 			AgentPrompt: func(role string) (string, error) { return "name: " + role + "\nRead the diff and judge it.\n", nil }},
@@ -69,7 +69,7 @@ func newChangedRunOver(t *testing.T, before, over, change map[string]string) *co
 }
 
 // implementedFiles is implemented with a commit of files.
-func implementedFiles(t *testing.T, repo *gittest.Repo, runID string, files map[string]string) {
+func implementedFiles(t *testing.T, repo *gittest.Repo, runID string, files map[string]string, hooks ...func(*gittest.Repo, Lane)) {
 	t.Helper()
 	stepTo(t, repo, runID, DefaultStages(), StageImplement)
 	if _, err := advance(repo.Root(), runID, DefaultStages(), Options{}); err != nil {
@@ -79,6 +79,9 @@ func implementedFiles(t *testing.T, repo *gittest.Repo, runID string, files map[
 	writeUnder(t, l.Worktree, files)
 	repo.Git("-C", l.Worktree, "add", "-A", "-f")
 	repo.Git("-C", l.Worktree, "commit", "-q", "-m", "lane: the change")
+	for _, hook := range hooks {
+		hook(repo, l)
+	}
 	sha := strings.TrimSpace(repo.Git("-C", l.Worktree, "rev-parse", "HEAD"))
 	dir := filepath.Join(repo.Root(), filepath.FromSlash(RunRelDir), runID, l.ID)
 	if _, err := Receipt(repo.Root(), runID, writeReceipt(t, dir, goodReceipt(t, runID, l, dir, sha)), DefaultStages(), Options{}); err != nil {

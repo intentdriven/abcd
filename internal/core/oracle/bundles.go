@@ -1,6 +1,8 @@
 package oracle
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"path"
 	"slices"
@@ -63,14 +65,27 @@ const (
 	maxBundleProject = 1024
 )
 
+// The members are kept raw and each decoded by itself (member), so that one set
+// to null is told from one left out.
 type bundlesSetting struct {
-	Cap      *int64                   `json:"cap_bytes"`
-	Projects map[string]bundleProject `json:"projects"`
+	Cap      json.RawMessage `json:"cap_bytes"`
+	Projects json.RawMessage `json:"projects"`
 }
 
 type bundleProject struct {
-	Cap   *int64              `json:"cap_bytes"`
-	Kinds map[string][]string `json:"kinds"`
+	Cap   json.RawMessage `json:"cap_bytes"`
+	Kinds json.RawMessage `json:"kinds"`
+}
+
+// member is the value of a member the file holds, T's zero for one left out.
+// null is refused, as a list's is: read as left out it would send more than the
+// person set.
+func member[T any](raw json.RawMessage) (T, error) {
+	var v T
+	if len(raw) == 0 {
+		return v, nil
+	}
+	return layered.Decode[T](raw)
 }
 
 // Bundle is what one kind of review may be sent from one project.
@@ -123,11 +138,13 @@ func (b Bundle) Applied() string {
 }
 
 // LoadBundle is the list and cap the person's own file holds for kind in one
-// project. project gives that project's root commit, and is asked only where
-// the file names any project; "" is a repository with no commit, which has no
-// entry. The list is the project's, else abcd's own. The cap is the project's,
-// else the person's default; one of zero or less is no cap.
-func LoadBundle(r layered.Roots, kind string, project func() (string, error)) (Bundle, error) {
+// project. firsts gives the first commits of the project's history, and is
+// asked only where the file names any project. The one of them the file names
+// keys the project's entry; several named is a fault to correct, and no first
+// commit at all leaves the project untold. The list is the project's, else
+// abcd's own. The cap is the project's, else the person's default; one of zero
+// or less is no cap.
+func LoadBundle(r layered.Roots, kind string, firsts func() ([]string, error)) (Bundle, error) {
 	b := Bundle{Entries: slices.Clone(reviewParts)}
 	// The person's file alone: no repository value widens or narrows this.
 	r.Repo, r.RepoAt = "", ""
@@ -155,16 +172,40 @@ func LoadBundle(r layered.Roots, kind string, project func() (string, error)) (B
 	if err != nil {
 		return fail("%w", err)
 	}
-	if len(f.Projects) > maxBundleProject {
+	standing, err := member[*int64](f.Cap)
+	if err != nil {
+		return fail("cap_bytes: %w", err)
+	}
+	raws, err := member[map[string]json.RawMessage](f.Projects)
+	if err != nil {
+		return fail("projects: %w", err)
+	}
+	if len(raws) > maxBundleProject {
 		return fail("projects names over %d projects", maxBundleProject)
 	}
 	// Every project's entry is checked, so a fault is told whichever checkout
 	// reads the file.
-	for name, p := range f.Projects {
+	type entry struct {
+		cap   *int64
+		kinds map[string][]string
+	}
+	projects := map[string]entry{}
+	for name, raw := range raws {
 		if !fullCommit(name) {
 			return fail("projects.%s is not a root commit's full object name, in lower case", layered.BoundKey(name))
 		}
-		for k, entries := range p.Kinds {
+		p, err := layered.Decode[bundleProject](raw)
+		if err != nil {
+			return fail("projects.%s: %w", name, err)
+		}
+		var e entry
+		if e.cap, err = member[*int64](p.Cap); err != nil {
+			return fail("projects.%s.cap_bytes: %w", name, err)
+		}
+		if e.kinds, err = member[map[string][]string](p.Kinds); err != nil {
+			return fail("projects.%s.kinds: %w", name, err)
+		}
+		for k, entries := range e.kinds {
 			if slices.Contains(otherBundleKinds, k) {
 				continue
 			}
@@ -176,27 +217,45 @@ func LoadBundle(r layered.Roots, kind string, project func() (string, error)) (B
 				return fail("projects.%s.kinds.%s: %w", name, k, err)
 			}
 		}
+		projects[name] = e
 	}
 	setCap := func(v *int64, key string) {
 		if v != nil {
 			b.Cap, b.CapKey = int(max(0, min(*v, 1<<30))), key
 		}
 	}
-	setCap(f.Cap, BundlesKey+".cap_bytes")
-	if len(f.Projects) == 0 {
+	setCap(standing, BundlesKey+".cap_bytes")
+	if len(projects) == 0 {
 		return b, nil
 	}
-	id, err := project()
-	if err != nil {
+	untold := func(err error) (Bundle, error) {
 		return b, fmt.Errorf("oracle adapter: which project's entry of %s applies cannot be told: %w", BundlesKey, err)
 	}
-	p, ok := f.Projects[id]
-	if !ok {
-		return b, nil
+	ids, err := firsts()
+	if err != nil {
+		return untold(err)
 	}
-	key := BundlesKey + ".projects." + id
-	setCap(p.Cap, key+".cap_bytes")
-	if entries, ok := p.Kinds[kind]; ok {
+	if len(ids) == 0 {
+		return untold(errors.New("no first commit was found"))
+	}
+	var named []string
+	for _, id := range ids {
+		if _, ok := projects[id]; ok {
+			named = append(named, id)
+		}
+	}
+	switch {
+	case len(named) == 0:
+		return b, nil
+	case len(named) > 1:
+		slices.Sort(named)
+		return fail("projects names %d first commits of this project's history (%s), and one entry has to hold: "+
+			"keep one of them", len(named), strings.Join(named, ", "))
+	}
+	p := projects[named[0]]
+	key := BundlesKey + ".projects." + named[0]
+	setCap(p.cap, key+".cap_bytes")
+	if entries, ok := p.kinds[kind]; ok {
 		b.Entries, b.ListKey = entries, key+".kinds."+kind
 	}
 	return b, nil

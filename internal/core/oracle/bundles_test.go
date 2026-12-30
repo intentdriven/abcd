@@ -1,6 +1,7 @@
 package oracle
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -12,7 +13,7 @@ import (
 
 var bundleProjectID = strings.Repeat("0a", 20)
 
-func thisProject() (string, error) { return bundleProjectID, nil }
+func thisProject() ([]string, error) { return []string{bundleProjectID}, nil }
 
 func (f *fx) bundle(kind string) Bundle {
 	f.t.Helper()
@@ -56,6 +57,38 @@ func TestLoadBundleTakesThePersonsDefaultCapForAnotherProject(t *testing.T) {
 	}
 }
 
+// Of several first commits the one the file names keys the entry; several
+// named, and none found, are told and not guessed.
+func TestLoadBundleKeysOnTheNamedFirstCommit(t *testing.T) {
+	other, third := strings.Repeat("b", 40), strings.Repeat("c", 40)
+	f := newFx(t)
+	entry := `{"cap_bytes":7}`
+	f.machineConfig(`{"oracle":{"bundles":{"cap_bytes":9,"projects":{"` + bundleProjectID + `":` + entry +
+		`,"` + other + `":` + entry + `}}}}`)
+	of := func(ids ...string) (Bundle, error) {
+		return LoadBundle(f.roots, BundleCodeReview, func() ([]string, error) { return ids, nil })
+	}
+	for name, ids := range map[string][]string{"named last": {third, bundleProjectID}, "named first": {bundleProjectID, third}} {
+		if b, err := of(ids...); err != nil || b.Cap != 7 || b.CapKey != BundlesKey+".projects."+bundleProjectID+".cap_bytes" {
+			t.Errorf("%s: %+v, %v", name, b, err)
+		}
+	}
+	if b, err := of(third); err != nil || b.Cap != 9 {
+		t.Errorf("none named: %+v, %v", b, err)
+	}
+	if _, err := of(bundleProjectID, third, other); err == nil || !strings.Contains(err.Error(), "projects names 2") ||
+		!strings.Contains(err.Error(), other) || !strings.Contains(err.Error(), "config.json") {
+		t.Errorf("two named: %v", err)
+	}
+	if _, err := of(); err == nil || !strings.Contains(err.Error(), "no first commit") {
+		t.Errorf("none found: %v", err)
+	}
+	unread := func() ([]string, error) { return nil, errors.New("shallow") }
+	if _, err := LoadBundle(f.roots, BundleCodeReview, unread); err == nil || !strings.Contains(err.Error(), "shallow") {
+		t.Errorf("a failed read: %v", err)
+	}
+}
+
 // A repository's list or cap is never read, and LoadConnected says so.
 func TestARepositorysBundlesAreSkippedWithANotice(t *testing.T) {
 	f := newFx(t)
@@ -80,6 +113,11 @@ func TestLoadBundleRefusesWhatItCannotRead(t *testing.T) {
 		"a misspelt part":     {project(`{"kinds":{"code_review":["brief","chnaged_files"]}}`), "chnaged_files"},
 		"a misspelt kind":     {project(`{"kinds":{"code_reveiw":[]}}`), "code_reveiw"},
 		"a null list":         {project(`{"kinds":{"code_review":null}}`), "null"},
+		"a null kinds":        {project(`{"kinds":null}`), "kinds: null"},
+		"a null project":      {project(`null`), bundleProjectID + ": null"},
+		"a null project cap":  {project(`{"cap_bytes":null}`), "cap_bytes: null"},
+		"a null cap":          {`{"oracle":{"bundles":{"cap_bytes":null}}}`, "cap_bytes: null"},
+		"null projects":       {`{"oracle":{"bundles":{"projects":null}}}`, "projects: null"},
 		"no pattern":          {project(`{"kinds":{"code_review":["path:"]}}`), "path:"},
 		"a pattern above":     {project(`{"kinds":{"code_review":["path:../x"]}}`), "../x"},
 		"a broken pattern":    {project(`{"kinds":{"code_review":["path:a/[b"]}}`), "a/[b"},
