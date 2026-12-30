@@ -1171,10 +1171,11 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		if inWorkNote != "" {
 			res.Next = joinNext(res.Next, inWorkNote)
 		}
-		res.Connected = st.drainConnected(repoRoot, d, o.roots(repoRoot))
+		res.Connected = st.drainConnected(repoRoot, d, o.roots(repoRoot), o.now())
 		for _, s := range res.Connected {
 			res.Next = joinNext(res.Next, s.said())
 		}
+		res.Next = joinNext(res.Next, st.outSaid(repoRoot, d, o.roots(repoRoot), o.now()))
 		// The state is written before any hold is released over the network
 		// (iss-2611260523161723): no push sits between a new lane's run
 		// write and the drain state's, and a move killed in a release's push
@@ -1863,7 +1864,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			return finish(passedOnlyMove(&res, passed, d, "the cap is reached"))
 		}
 		if standingLanes > 0 {
-			waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot)), prevWait,
+			waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot), now), prevWait,
 				capWhy+"; "+connectedStaysOpen, now, time.Time{})
 			return finish(true)
 		}
@@ -1878,7 +1879,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		if ok, r, err := inHand(why); ok {
 			return r, err
 		}
-		waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot)), prevWait,
+		waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot), now), prevWait,
 			"it opens no lane: "+why+"; "+connectedStaysOpen, now, time.Time{})
 		return finish(true)
 	}
@@ -2422,7 +2423,7 @@ walk:
 	}
 	var standing []DrainConnected
 	if standingLanes > 0 {
-		standing = st.drainConnected(repoRoot, d, o.roots(repoRoot))
+		standing = st.drainConnected(repoRoot, d, o.roots(repoRoot), now)
 	}
 	if !cooling.IsZero() {
 		// A review a step may move is looked at again no later than the

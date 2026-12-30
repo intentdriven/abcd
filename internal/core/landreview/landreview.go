@@ -96,6 +96,9 @@ type Refusal struct {
 	// the same commits can pass it. With neither set, the cause lies outside
 	// the change, a check that cannot run among them.
 	InChange bool
+	// Unread says a check could not read what it judges, so the refusal says
+	// nothing of what is set.
+	Unread bool
 	// Declined says the reviewer was asked and would not make the review,
 	// which is told apart from a broken run and from a review with findings.
 	Declined bool

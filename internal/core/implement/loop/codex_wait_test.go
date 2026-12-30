@@ -190,8 +190,33 @@ func limitUntil(at time.Time) string {
 	return "You've hit your usage limit. Try again at " + at.Format("Jan 2") + "th, " + at.Format("2006 3:04 PM") + "."
 }
 
+// handInAwaited hands in every review and audit the run has out.
+func (c *codexRun) handInAwaited() {
+	c.t.Helper()
+	for _, l := range stateOnDisk(c.t, c.repo.Root(), c.id).Lanes {
+		for _, a := range l.Awaits {
+			path := filepath.Join(c.repo.Root(), filepath.FromSlash(a.Receipt))
+			var body string
+			switch a.Role {
+			case RoleAuditor:
+				body = auditorVerdict(c.t, filepath.Join(filepath.Dir(path), AuditRequestFileName), "MET")
+			case RoleSecurity:
+				body = briefReturnIn("`Reviewed head: "+c.head()+"`", testReviewerModelLine+"# Review\n\nNothing to fix.\n\n### Verdict\n\nAPPROVE\n")
+			default:
+				continue
+			}
+			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+				c.t.Fatal(err)
+			}
+			if _, err := Receipt(c.repo.Root(), c.id, a.Receipt, DefaultStages(), c.o); err != nil {
+				c.t.Fatal(err)
+			}
+		}
+	}
+}
+
 // otherWork takes steps while the run has work beside the reviews that wait,
-// handing in the audit when a step hands it out. No such step gives a time to
+// handing in what a step hands out to the host. No such step gives a time to
 // look again, or starts codex.
 func (c *codexRun) otherWork() {
 	c.t.Helper()
@@ -213,16 +238,7 @@ func (c *codexRun) otherWork() {
 		if strings.Contains(res.Next, "look again at or after") || strings.Contains(res.Next, "again at or after") {
 			c.t.Fatalf("a time is given while the run has other work: %s", res.Next)
 		}
-		if a := res.Awaiting; a != nil && a.Role == RoleAuditor {
-			path := filepath.Join(c.repo.Root(), filepath.FromSlash(a.Receipt))
-			body := auditorVerdict(c.t, filepath.Join(filepath.Dir(path), AuditRequestFileName), "MET")
-			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-				c.t.Fatal(err)
-			}
-			if _, err := Receipt(c.repo.Root(), c.id, a.Receipt, DefaultStages(), c.o); err != nil {
-				c.t.Fatal(err)
-			}
-		}
+		c.handInAwaited()
 	}
 	c.t.Fatalf("no step came to where nothing else can be done\n%s", c.record())
 }
@@ -562,7 +578,7 @@ func TestAChangedSettingEndsTheWait(t *testing.T) {
 			c.otherWork()
 			st := DrainState{Lanes: []DrainLane{{Issue: "iss-1", RunID: c.id, Outcome: DrainLaneInProgress}}}
 			roots := layered.Roots{Repo: c.repo.Root(), Home: c.home}
-			standing := st.drainConnected(c.repo.Root(), DrainOptions{}, roots)
+			standing := st.drainConnected(c.repo.Root(), DrainOptions{}, roots, c.o.now())
 			if len(standing) != 1 || standing[0].due(c.o.now()) {
 				t.Fatalf("premise: the drain waits on it: %+v", standing)
 			}
@@ -570,7 +586,7 @@ func TestAChangedSettingEndsTheWait(t *testing.T) {
 				t.Fatalf("the message naming the time does not say a change ends it: %s", said)
 			}
 			tc.change(c)
-			standing = st.drainConnected(c.repo.Root(), DrainOptions{}, roots)
+			standing = st.drainConnected(c.repo.Root(), DrainOptions{}, roots, c.o.now())
 			if len(standing) != 1 || !standing[0].due(c.o.now()) {
 				t.Fatalf("the drain's next move does not act on the change: %+v", standing)
 			}
@@ -591,10 +607,10 @@ func TestADrainHoldsNoLaneOnACodexWaitWithOtherWork(t *testing.T) {
 	c.step()
 	st := DrainState{Lanes: []DrainLane{{Issue: "iss-1", RunID: c.id, Outcome: DrainLaneInProgress}}}
 	roots := layered.Roots{Repo: c.repo.Root(), Home: c.home}
-	if standing := st.drainConnected(c.repo.Root(), DrainOptions{}, roots); len(standing) != 0 {
+	if standing := st.drainConnected(c.repo.Root(), DrainOptions{}, roots, c.o.now()); len(standing) != 0 {
 		t.Fatalf("the security review is still to be handed out: %+v", standing)
 	}
-	if line := ConnectedLine(stateOnDisk(t, c.repo.Root(), c.id), currentLane(t, c.repo, c.id)); !strings.Contains(line, "other work now") || strings.Contains(line, "at or after") {
+	if line := ConnectedLine(stateOnDisk(t, c.repo.Root(), c.id), currentLane(t, c.repo, c.id), nil); !strings.Contains(line, "other work now") || strings.Contains(line, "at or after") {
 		t.Fatalf("status line = %q", line)
 	}
 }

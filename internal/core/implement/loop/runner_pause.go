@@ -267,15 +267,38 @@ func releaseToHost(repoRoot, runID string, o Options, rs Runners, res StepResult
 		lane.Awaits = slices.Clone(lane.Awaits)
 		lane.Awaits[bk] = a
 		st.Lanes[bi] = lane
+		// A review routed to codex that goes to the host here has its one
+		// receipt in this write (codex_place.go): codex is given only a place
+		// not yet handed out.
+		routed := "is routed to the host now: the person's route, not a fallback"
+		to := "is routed to the host now"
+		var made *runner.FallbackReceipt
+		if _, reviewer := reviewerVerdicts[a.Role]; reviewer {
+			if rs.Config.RouteFor(a.Role).Runner == runner.Codex {
+				routed = "is routed to codex now, which is not asked for a place already handed out"
+				to = routed
+				round := 0
+				if n := len(lane.Validation); n > 0 {
+					round = lane.Validation[n-1].Round
+				}
+				u := unmade(now, round, a.Role, a.Receipt, unaskedPaused, runner.Host)
+				st.nameUnmade(lane.ID, *u)
+				made = &u.receipt
+			} else if k := st.unmadeAt(a.Receipt); k >= 0 {
+				st.Fallbacks = slices.Clone(st.Fallbacks)
+				st.Fallbacks[k].Ran = runner.Host
+			}
+		}
 		st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: StageUnpaused,
-			Note: fmt.Sprintf("the %s, paused since %s for the %s runner (%s), is routed to the host now: the person's route, not a fallback, so the pause is cleared and the host's agent takes it",
-				a.Role, p.Since.UTC().Format(time.RFC3339), p.Runner, p.Why())})
+			Note: fmt.Sprintf("the %s, paused since %s for the %s runner (%s), %s, so the pause is cleared and the host's agent takes it",
+				a.Role, p.Since.UTC().Format(time.RFC3339), p.Runner, p.Why(), routed)})
 		st.UpdatedAt = now
 		out = laneResult(*st, lane, "", nil)
 		out.Paused, out.Awaiting = nil, &a
 		out.Tier = roundTier(lane, a)
-		out.Next = fmt.Sprintf("%s's %s, paused for the %s runner, is routed to the host now, so it is yours: %s",
-			lane.ID, a.Role, p.Runner, handedMove(a, out.Tier))
+		out.Fallback = made
+		out.Next = fmt.Sprintf("%s's %s, paused for the %s runner, %s, so it is yours: %s",
+			lane.ID, a.Role, p.Runner, to, handedMove(a, out.Tier))
 		released = true
 		return true, nil
 	})
@@ -290,6 +313,9 @@ func releaseToHost(repoRoot, runID string, o Options, rs Runners, res StepResult
 		return out, true, nil
 	}
 	res.Next += "; and " + out.Next
+	if res.Fallback == nil {
+		res.Fallback = out.Fallback
+	}
 	return res, true, nil
 }
 

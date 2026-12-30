@@ -1741,6 +1741,13 @@ func DriveReview(ctx context.Context, repoRoot, runID string, res StepResult, st
 		return fallBack(repoRoot, runID, res, aw, rr, &reviewFailure{runner.ReasonInvalid, err.Error()}, o)
 	}
 	r.Route = &route
+	// The route made a review codex was not asked for: the step still says so
+	// (sayUnmade), naming who made it.
+	if res.unmade != nil {
+		fb := *res.unmade
+		fb.Ran = rr.Name
+		r.unmade = &fb
+	}
 	return r, nil
 }
 

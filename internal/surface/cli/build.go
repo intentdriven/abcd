@@ -950,6 +950,10 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 			// nothing about it; a file there that shows no line is said on stderr.
 			drive := driveShownIn(root, cmd.ErrOrStderr())
 			yours := driveYoursIn(root, cmd.ErrOrStderr())
+			// How long a launch may last, for the line of a review out with
+			// codex; none read leaves the bundled times.
+			statusRoots, _ := layered.RootsFor(root)
+			statusRunners, _ := loop.LoadRunners(statusRoots)
 			for i := range runs {
 				for j := range runs[i].Lanes {
 					if runs[i].Lanes[j].Awaits != nil {
@@ -991,7 +995,7 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 					}
 					for _, l := range st.Lanes {
 						renderLaneLine(w, l)
-						if line := loop.ConnectedLine(st, l); line != "" {
+						if line := loop.ConnectedLine(st, l, statusRunners); line != "" {
 							fmt.Fprintf(w, "    %s\n", wholeField(f, line))
 						}
 					}

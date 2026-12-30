@@ -12,6 +12,7 @@ import (
 	"github.com/intentdriven/abcd/internal/codextest"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // A build's review given to Codex (itd-2612090324132384, spc-2612300146386688
@@ -113,6 +114,17 @@ func codexSetUp(t *testing.T, routed ...string) *codexRun {
 	t.Helper()
 	repo := briefRepo(t, agentsMarked)
 	home := testHome(t)
+	// A remote on this computer, so nothing a start reads of it leaves it.
+	origin := filepath.Join(t.TempDir(), "origin.git")
+	repo.Git("clone", "--quiet", "--bare", ".", origin)
+	repo.Git("remote", "add", "origin", origin)
+	return codexOn(t, repo, home, origin, routed...)
+}
+
+// codexOn is the person's set-up for codex over repo, whose one remote is
+// origin.
+func codexOn(t *testing.T, repo *gittest.Repo, home, origin string, routed ...string) *codexRun {
+	t.Helper()
 	bin, record := codextest.Fake(t)
 	t.Setenv("PATH", filepath.Dir(bin)+string(os.PathListSeparator)+os.Getenv("PATH"))
 	profile := abcdhome.Path(home, "codex", "profiles", "reviewer")
@@ -128,10 +140,6 @@ func codexSetUp(t *testing.T, routed ...string) *codexRun {
 			t.Fatal(err)
 		}
 	}
-	// A remote on this computer, so nothing a start reads of it leaves it.
-	origin := filepath.Join(t.TempDir(), "origin.git")
-	repo.Git("clone", "--quiet", "--bare", ".", origin)
-	repo.Git("remote", "add", "origin", origin)
 	c := &codexRun{connectedRun: &connectedRun{t: t, repo: repo, home: home}, fake: record, routed: routed,
 		listed: []string{"codex"}, repositories: []string{origin}, origin: origin}
 	c.configure()
@@ -379,7 +387,7 @@ func TestACodexLimitOrLapsedSignInNeverChangesRoute(t *testing.T) {
 			if fbs := c.fallbacks(); len(fbs) != 0 {
 				t.Fatalf("fallbacks = %+v", fbs)
 			}
-			if got := ConnectedLine(stateOnDisk(t, c.repo.Root(), c.id), currentLane(t, c.repo, c.id)); !strings.HasPrefix(got, "Codex review") {
+			if got := ConnectedLine(stateOnDisk(t, c.repo.Root(), c.id), currentLane(t, c.repo, c.id), nil); !strings.HasPrefix(got, "Codex review") {
 				t.Fatalf("status line = %q", got)
 			}
 		})

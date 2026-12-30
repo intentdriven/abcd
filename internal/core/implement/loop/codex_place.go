@@ -36,7 +36,8 @@ import (
 // starts codex on that profile. The wait holds back that start and nothing
 // else, and it ends at once where a list, the route, the profile or the
 // repository's rule no longer gives the place to codex on the profile it waits
-// for (codexGiven). Every other refusal, a declined review and a broken or
+// for (codexGiven); a setting that cannot be read ends nothing. A place out with
+// codex is work in hand and no wait. Every other refusal, a declined review and a broken or
 // unusable answer among them, gives the place to the host's reviewer with a
 // fallback receipt. A drive, a trial and an auto-plan run ask codex nothing:
 // they mark no place, and a drive gives one a session left to its own reviewer.
@@ -73,6 +74,7 @@ const (
 	unaskedAutoPlan = "an auto-plan run's reviews stay with the host"
 	unaskedOther    = "codex takes one place of a role in a round, and this is another"
 	unaskedModel    = "the connected model was given this place and did not make the review"
+	unaskedPaused   = "the place was already handed to a runner, which paused, and codex is given only a place not yet handed out"
 )
 
 // codexAsk is a role the person routes to codex, as a step reads it.
@@ -161,16 +163,20 @@ func (st *State) nameUnmade(lane string, u unmadeReview) {
 	}
 }
 
+// unmadeAt is the index of the receipt of the review at ret that codex did not
+// make, -1 for none.
+func (st State) unmadeAt(ret string) int {
+	return slices.IndexFunc(st.Fallbacks, func(f runner.FallbackReceipt) bool { return f.Asked == runner.Codex && f.Place == ret })
+}
+
 // madeBy brings the receipt of the review at ret, where codex did not make it,
-// to who did, as its verdict is recorded: by is the route that answered, the
-// host where it is "". A review codex did make after all keeps no receipt.
+// to who did, as its verdict is recorded. by "" says nothing tells who
+// answered, so what the hand-out said stands. A review codex did make after
+// all keeps no receipt.
 func (st *State) madeBy(now time.Time, lane, ret, by string) {
-	k := slices.IndexFunc(st.Fallbacks, func(f runner.FallbackReceipt) bool { return f.Asked == runner.Codex && f.Place == ret })
-	if k < 0 {
+	k := st.unmadeAt(ret)
+	if k < 0 || by == "" {
 		return
-	}
-	if by == "" {
-		by = runner.Host
 	}
 	switch {
 	case by == runner.Codex:
@@ -280,10 +286,14 @@ func (p *placeCall) fillCodex(out *ConnectedResult, st State, lane Lane, r Valid
 		}
 		// Until the wait ends nothing is started and nothing written.
 		out.WaitingUntil = nil
-		if until := (codexView{p.cr.Roots, p.cr.Runners, st, p.o.now()}).held(lane, v); until != nil {
+		if until, unread := (codexView{p.root, p.cr.Roots, p.cr.Runners, st, p.o.now()}).held(lane, v); until != nil {
 			out.WaitingUntil = until
 			if out.Why == "" {
 				out.Why = "another Codex review of this run waits on the plan's allowance or the sign-in"
+			}
+			if unread != "" {
+				own, theirs := splitWords(out.Why)
+				out.Why = own + "; " + p.reason(unread) + " could not be read, so the wait stands and nothing was sent" + theirs
 			}
 			return out, nil
 		}
@@ -299,31 +309,49 @@ func (p *placeCall) fillCodex(out *ConnectedResult, st State, lane Lane, r Valid
 // codexGiven is the profile codex would be started on for lane's review of
 // role, and whether the settings as they stand give the place to codex at all:
 // the role's route, both of the person's lists and the repository's own rule.
-func codexGiven(roots layered.Roots, cfg *runner.Config, lane Lane, role string) (profile string, given bool) {
-	if cfg == nil || cfg.RouteFor(role).Runner != runner.Codex {
-		return "", false
+// unread names what could not be read; it answers nothing, so only an answer
+// that was read says the place is no longer codex's.
+func codexGiven(roots layered.Roots, cfg *runner.Config, lane Lane, role string) (profile string, given bool, unread string) {
+	if cfg == nil {
+		return "", false, "the runner configuration"
+	}
+	if cfg.RouteFor(role).Runner != runner.Codex {
+		return "", false, ""
 	}
 	reviewer := runner.NewCodexReviewer(cfg)
 	profile, _, err := reviewer.Settings()
 	if err != nil {
-		return "", false
+		return "", false, ""
 	}
-	if home, err := reviewsKeptHome(roots, role, diffBase(lane)); home != "" || err != nil {
-		return "", false
+	home, err := reviewsKeptHome(roots, role, diffBase(lane))
+	switch {
+	case home != "":
+		return "", false, ""
+	case err != nil:
+		unread = "the repository's rule on its reviews (" + err.Error() + ")"
 	}
 	api, err := oracle.LoadAPI(roots)
-	if err != nil || !slices.Contains(api.BundledContextProviders(), oracle.CodexReviewer) {
-		return "", false
+	switch {
+	case err != nil:
+		unread = "the list of companies the change may go to (" + err.Error() + ")"
+	case !slices.Contains(api.BundledContextProviders(), oracle.CodexReviewer):
+		return "", false, ""
 	}
 	if _, err := landreview.AdmitCodexRepository(lane.Worktree, reviewer.Repositories()); err != nil {
-		return "", false
+		var r *landreview.Refusal
+		if errors.As(err, &r) && !r.Unread {
+			return "", false, ""
+		}
+		unread = "the repository's addresses (" + err.Error() + ")"
 	}
-	return profile, true
+	return profile, unread == "", unread
 }
 
-// codexView is what a run's codex places are read against: the settings as
-// they stand, the run and the time.
+// codexView is what a run's reviewer places are judged against, by a build's
+// step, its status and a drain alike: the checkout, the settings as they stand,
+// the run and the time.
 type codexView struct {
+	root  string
 	roots layered.Roots
 	cfg   *runner.Config
 	st    State
@@ -334,17 +362,68 @@ type codexView struct {
 // a step can act on it now: the wait has ended, or the settings no longer give
 // the place to codex on the profile the wait is for. The allowance and the
 // sign-in are the profile's, so one place's wait is every codex place's of the
-// run on that profile.
-func (c codexView) held(lane Lane, v ValidatorRun) *time.Time {
-	profile, given := codexGiven(c.roots, c.cfg, lane, v.Role)
-	if !given {
-		return nil
+// run on that profile. Where something cannot be read the wait stands, and
+// unread names it.
+func (c codexView) held(lane Lane, v ValidatorRun) (until *time.Time, unread string) {
+	profile, given, unread := codexGiven(c.roots, c.cfg, lane, v.Role)
+	switch {
+	case unread != "":
+		return c.st.codexWaitsUntil(c.now, v.Connected.Profile), unread
+	case !given:
+		return nil, ""
 	}
-	return c.st.codexWaitsUntil(c.now, profile)
+	return c.st.codexWaitsUntil(c.now, profile), ""
+}
+
+// placeTurn is what one of a run's open reviewer places needs of a step: it can
+// act on it now, or from a time, or only once somebody has acted.
+type placeTurn struct {
+	// now says a step can act on it now; from is when time lets a later one.
+	now  bool
+	from *time.Time
+	// retry says it waits for a cause that only asking again learns, and moved
+	// that the settings changed under a wait.
+	retry, moved bool
+	// out says its request is out, which is work in hand and no wait.
+	out bool
+	// unread names what could not be read, "" for nothing.
+	unread string
+}
+
+// turn judges place vi of lane's round r.
+func (c codexView) turn(lane Lane, r ValidationRound, vi int) placeTurn {
+	v := r.Validators[vi]
+	p := v.Connected
+	switch {
+	case p.Codex && p.Status == ConnectedSent:
+		// A kept answer is recorded by the next step; with none, a step gives
+		// the place to the host once no launch could still answer.
+		if !c.answerKept(v, r.HeadSHA) && p.SentAt != nil {
+			if then := p.SentAt.Add(codexStale(c.cfg, v.Role)).UTC().Truncate(time.Second); c.now.Before(then) {
+				return placeTurn{from: &then, out: true}
+			}
+		}
+		return placeTurn{now: true, out: true}
+	case p.Codex && p.Status == ConnectedWaiting:
+		until, unread := c.held(lane, v)
+		return placeTurn{now: until == nil, from: until, unread: unread,
+			moved: until == nil && c.st.codexWaitsUntil(c.now, "") != nil}
+	case p.Status == ConnectedWaiting:
+		return placeTurn{now: true, retry: p.Why != ""}
+	case p.Status == ConnectedSent:
+		return placeTurn{out: true}
+	}
+	return placeTurn{}
+}
+
+// answerKept reports whether the launch on v's place kept what it came to.
+func (c codexView) answerKept(v ValidatorRun, head string) bool {
+	_, ok := (&placeCall{root: c.root, at: connectedAt{ret: v.Return}}).keptCodex(*v.Connected, head)
+	return ok
 }
 
 // codexWaitsUntil is the latest time ahead of now that an open codex place of
-// st waiting on profile keeps, nil for none.
+// st waiting on profile keeps, on any profile where it is "", nil for none.
 func (st State) codexWaitsUntil(now time.Time, profile string) *time.Time {
 	var until *time.Time
 	for _, at := range openConnectedPlaces(st) {
@@ -354,7 +433,7 @@ func (st State) codexWaitsUntil(now time.Time, profile string) *time.Time {
 		}
 		rounds := st.Lanes[li].Validation
 		c := rounds[len(rounds)-1].Validators[vi].Connected
-		if c.Codex && c.Status == ConnectedWaiting && c.Profile == profile && c.NotBefore != nil && now.Before(*c.NotBefore) &&
+		if c.Codex && c.Status == ConnectedWaiting && (profile == "" || c.Profile == profile) && c.NotBefore != nil && now.Before(*c.NotBefore) &&
 			(until == nil || until.Before(*c.NotBefore)) {
 			until = c.NotBefore
 		}
@@ -463,10 +542,34 @@ func (p *placeCall) codexSince(was prepared, asked, model string) error {
 		return changed(bundleMoved)
 	}
 	// A launch that held the profile ahead of this one may have met the limit.
-	if until := st.codexWaitsUntil(p.o.now(), profile); until != nil {
+	if until := p.codexLimitMet(st, profile); until != nil {
 		return &codexStop{until: until, why: "another Codex review of this run met the plan's allowance or the sign-in while this launch waited, so nothing was sent"}
 	}
 	return nil
+}
+
+// codexLimitMet is the time codex is next started on profile, as st holds it or
+// as another place's launch kept it and has not yet recorded: that launch keeps
+// its outcome before it gives up the profile, and records it only afterwards.
+func (p *placeCall) codexLimitMet(st State, profile string) *time.Time {
+	until := st.codexWaitsUntil(p.o.now(), profile)
+	for _, at := range openConnectedPlaces(st) {
+		li, vi, ok := at.find(&st)
+		if !ok || at == p.at {
+			continue
+		}
+		rounds := st.Lanes[li].Validation
+		r := rounds[len(rounds)-1]
+		c := r.Validators[vi].Connected
+		if !c.Codex || c.Status != ConnectedSent || c.Profile != profile {
+			continue
+		}
+		k, ok := (&placeCall{root: p.root, at: at}).keptCodex(*c, r.HeadSHA)
+		if ok && k.Waits && k.Until != nil && p.o.now().Before(*k.Until) && (until == nil || until.Before(*k.Until)) {
+			until = k.Until
+		}
+	}
+	return until
 }
 
 // stillOurs reads the run again: this call's place, still open and still marked
@@ -577,13 +680,26 @@ func (p *placeCall) sendCodex(out *ConnectedResult, st State, lane Lane, r Valid
 		note += ", " + p.applied
 	}
 	p.once = true
+	read := v.Connected.NotBefore
+	var since *time.Time
+	var sinceWhy string
 	marked, err := p.mark(ConnectedWaiting, func(c *ConnectedPlace) {
 		sentAt := p.o.now()
+		since = nil
+		if t := c.NotBefore; t != nil && sentAt.Before(*t) && (read == nil || !t.Equal(*read)) {
+			since, sinceWhy = t, c.Why
+			return
+		}
 		c.Model, c.Status, c.Why, c.SentAt, c.Kept = model, ConnectedSent, "", &sentAt, ""
 		c.ReplyKey, c.NotBefore, c.Profile = replyKey, nil, profile
 	}, note)
 	if err != nil || !marked {
 		return nil, err
+	}
+	if since != nil {
+		// Another step met the limit on this place as this one prepared.
+		out.Model, out.Why, out.WaitingUntil = "", sinceWhy, since
+		return out, nil
 	}
 	p.sentKey = replyKey
 
@@ -790,8 +906,13 @@ func (p *placeCall) codexWaits(out *ConnectedResult, from, why string, until *ti
 		p.at.round, out.Role, reviewCalled(out.Provider, out.Model, true), since.UTC().Format(time.RFC3339), own, p.runID) + theirs
 	p.once = true
 	marked, err := p.mark(from, func(c *ConnectedPlace) {
+		next := until
+		// A try that names no time clears none that is still ahead.
+		if next == nil && c.NotBefore != nil && p.o.now().Before(*c.NotBefore) {
+			next = c.NotBefore
+		}
 		c.Model, c.Status, c.Why, c.SentAt = out.Model, ConnectedWaiting, why, nil
-		c.ReplyKey, c.NotBefore, c.WaitingSince = "", until, since
+		c.ReplyKey, c.NotBefore, c.WaitingSince = "", next, since
 	}, note)
 	if err != nil || !marked {
 		return nil, err

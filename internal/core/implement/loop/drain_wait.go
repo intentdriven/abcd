@@ -100,12 +100,17 @@ func waitOnStanding(st *DrainState, res *DrainResult, standing []DrainConnected,
 				first = s.notBefore
 			}
 		}
-		// A time first written stands only while nothing ends sooner: a setting
-		// changed during a long wait for codex brings it forward.
-		if timed && (first.After(now.Add(drainWaitMinutes*time.Minute)) || prev.until != nil && first.Before(*prev.until)) {
+		// A time first written stands only while nothing ends sooner: a wait
+		// for codex that ends earlier, or that a changed setting ended, drops
+		// a longer time stored for it.
+		poll := now.Add(drainWaitMinutes * time.Minute)
+		switch {
+		case timed && (first.After(poll) || prev.until != nil && first.Before(*prev.until)):
 			prev = drainWait{until: first, kind: DrainWaitReview}
+		case !timed && prev.until != nil && prev.until.After(poll):
+			prev = drainWait{}
 		}
-		if slices.ContainsFunc(standing, func(s DrainConnected) bool { return s.Codex }) {
+		if slices.ContainsFunc(standing, func(s DrainConnected) bool { return s.Codex && s.notBefore != nil && !s.moved }) {
 			why += "; " + codexWaitEnds
 		}
 		waitMove(st, res, prev, DrainWaitReview, why, now, cooling)

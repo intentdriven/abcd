@@ -323,7 +323,9 @@ func AdmitCodexRepository(root string, listed []string) (string, error) {
 		return "", r
 	}
 	if err != nil {
-		return "", refuse(2, "the addresses git would fetch from and push to cannot be read, so nothing was sent")
+		unread := refuse(2, "the addresses git would fetch from and push to cannot be read, so nothing was sent")
+		unread.Unread = true
+		return "", unread
 	}
 	origin := layered.Config.MachineOrigin()
 	if len(addresses) == 0 {
