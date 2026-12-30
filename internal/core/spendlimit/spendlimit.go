@@ -47,8 +47,9 @@
 // The ledger's size follows time, not the number of calls: settled spend is
 // folded by the hours it was opened and settled in.
 //
-// Nothing here is wired into a route yet: no call is held to a limit, and the
-// screens say so.
+// One caller reserves here: a build's connected review
+// (internal/core/implement/loop), which is sent to no provider outside tests. So
+// no call a person makes is held to a limit, and the screens say so.
 package spendlimit
 
 import (
@@ -103,6 +104,36 @@ func (l *Ledger) warn(s string) {
 	if l.Warn != nil {
 		l.Warn(s)
 	}
+}
+
+// Holds reports whether a call on block is held to a figure: every block that
+// can cost money, and one with no key that the person gave a figure. A figure
+// that cannot be read, and a held block with no weekly figure, are refused as
+// ReserveCall refuses them.
+func (l *Ledger) Holds(block string) (bool, error) {
+	_, p, err := l.capsToHold(block)
+	return p != nil, err
+}
+
+// UseTable makes l price from t in place of the table built into this abcd; nil
+// keeps the built-in one.
+func (l *Ledger) UseTable(t *RateTable) { l.rates = t }
+
+// TooLow is a *LimitTooLow for the first of block's figures that is smaller than
+// ceiling itself, which no turn of its period lets a call of that ceiling
+// through, and nil where every figure holds one such call. A figure that cannot
+// be read is an error.
+func (l *Ledger) TooLow(block string, ceilingMicro int64) error {
+	caps, _, err := l.caps(block)
+	if err != nil {
+		return err
+	}
+	for _, c := range caps {
+		if ceilingMicro > c.Micro {
+			return &LimitTooLow{Block: block, Period: c.Period, LimitMicro: c.Micro, CeilingMicro: ceilingMicro, Setting: c.Setting}
+		}
+	}
+	return nil
 }
 
 // SettingKey is where the person changes the block's weekly limit.

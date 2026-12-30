@@ -44,7 +44,7 @@ func reviewsKeptHome(r layered.Roots, role, trusted string) (string, error) {
 // rules is not known, unless the other key keeps the review with the host.
 func hostSetting(r layered.Roots, role string) (string, error) {
 	unreadable := func(err error) error {
-		return fmt.Errorf("whether the repository keeps its reviews with the host cannot be read: %w", err)
+		return fmt.Errorf("whether a setting keeps this review with the host cannot be read: %w", err)
 	}
 	s, err := layered.Load(layered.Config, r)
 	if err != nil {

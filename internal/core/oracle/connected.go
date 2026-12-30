@@ -95,6 +95,16 @@ func LoadConnected(r layered.Roots) (*Connected, []string, error) {
 	if c == nil {
 		return nil, notes, nil
 	}
+	bundles, err := s.Lookup(BundlesKey)
+	if err != nil {
+		return nil, nil, fmt.Errorf("oracle adapter: %w", err)
+	}
+	for _, fd := range bundles {
+		if fd.Layer != layered.Machine {
+			notes = append(notes, fmt.Sprintf("%s (%s layer): %s is skipped: only your own %s says what of your work is sent",
+				fd.Origin, fd.Layer, BundlesKey, layered.Config.MachineOrigin()))
+		}
+	}
 	// A provider configuration that cannot be read is the send's to report,
 	// where any kind is admitted at all.
 	c.Admitted = len(connectedKinds) > 0

@@ -66,6 +66,10 @@ type CallRecord struct {
 	// Usage is the token counts the response reported, nil when it reported
 	// none; a count it did not report is listed in Unpinned.
 	Usage *Usage `json:"usage"`
+	// Counts is the counts as the adapter read them, a count not reported nil
+	// and the total among them, for a caller that prices the call. It is not
+	// part of the record as written.
+	Counts *modelapi.Usage `json:"-"`
 	// Cost is the usage member's cost, in credits; nil when not reported.
 	Cost *Cost `json:"cost"`
 	// Unpinned lists every field of the fixed lists the call could not pin.
@@ -123,12 +127,13 @@ type CallRequest struct {
 func (c *APIConfig) Call(ctx context.Context, creds credential.Source, req CallRequest, opts ...modelapi.Option) ([]byte, CallRecord, error) {
 	t := req.Target
 	if err := c.Admit(t.Provider, t.Model); err != nil {
-		return nil, CallRecord{}, fmt.Errorf("oracle adapter: %s/%s is refused before any call: %w", t.Provider, t.Model, err)
+		return nil, CallRecord{}, modelapi.RefusedBeforeCall(modelapi.OwnWords(
+			fmt.Errorf("oracle adapter: %s/%s is refused before any call: %w", t.Provider, t.Model, err)))
 	}
 	p := c.providers[t.Provider]
 	key, err := resolveKey(creds, p)
 	if err != nil {
-		return nil, CallRecord{}, err
+		return nil, CallRecord{}, modelapi.RefusedBeforeCall(modelapi.OwnWords(err))
 	}
 	payload, rec, err := complete(ctx, p, key, t.Model, req.Brief, req.Settings, req.Contract, c.denylist, opts...)
 	if err != nil {
@@ -208,18 +213,18 @@ func complete(ctx context.Context, p Provider, key, model string, brief modelapi
 	provider := p.Name
 	k, err := kindOf(p)
 	if err != nil {
-		return nil, CallRecord{}, fmt.Errorf("oracle adapter: provider %s: %w", provider, err)
+		return nil, CallRecord{}, modelapi.RefusedBeforeCall(modelapi.OwnWords(fmt.Errorf("oracle adapter: provider %s: %w", provider, err)))
 	}
 	client, err := k.Open(p, key, opts...)
 	if err != nil {
-		return nil, CallRecord{}, fmt.Errorf("oracle adapter: provider %s: %w", provider, err)
+		return nil, CallRecord{}, modelapi.RefusedBeforeCall(modelapi.OwnWords(fmt.Errorf("oracle adapter: provider %s: %w", provider, err)))
 	}
 	var served *LocalServed
 	if pin, ok := p.LocalPins[model]; ok {
 		lp, ok := client.(localProber)
 		if !ok {
-			return nil, CallRecord{}, fmt.Errorf("oracle adapter: provider %s pins %s on this machine, and its api kind %s has no local probe, "+
-				"so nothing is sent", provider, model, k.Name)
+			return nil, CallRecord{}, modelapi.OwnWords(fmt.Errorf("oracle adapter: provider %s pins %s on this machine, and its api kind %s has no local probe, "+
+				"so nothing is sent", provider, model, k.Name))
 		}
 		if served, err = checkLocal(ctx, lp.prober(), p, pin, model, false, true); err != nil {
 			return nil, CallRecord{}, err
@@ -263,7 +268,7 @@ func callRecord(p Provider, brief modelapi.Brief, settings Settings, res modelap
 	rec := CallRecord{Provider: p.Name, API: p.API, ModelAsked: res.ModelAsked, ModelReported: res.ModelReported,
 		PromptSHA256: modelapi.PromptSHA256(brief), AdapterAdded: []string{},
 		ServedProvider: res.Provider, GenerationID: res.GenerationID, FinishReason: res.FinishReason,
-		GenerationReadback: ReadbackNotAsked}
+		Counts: res.Usage, GenerationReadback: ReadbackNotAsked}
 	local := false
 	if k, err := kindOf(p); err == nil {
 		rec.AdapterAdded = append(rec.AdapterAdded, k.AdapterAdded(p)...)

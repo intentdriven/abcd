@@ -475,7 +475,9 @@ rather than skipped:
   fails nothing else; such an entry is written to by nothing, and what the person
   takes out by hand is named. `abcd ahoy connect` writes the figures, and sets a
   new provider up over an entry of its name only once the person has seen it and
-  agreed. They are kept and no call is held to one yet.
+  agreed. They are kept. The one call the code holds to them is a build's
+  connected review ([`34-build.md`](../04-surfaces/34-build.md)), and no provider
+  is admitted for one yet, so no call made today is held to one.
 
 - **A provider block sits on the machine alone.** It names the address a key is
   sent to, so a repository's `.abcd/config.json` declaring `oracle.api` is
@@ -926,7 +928,8 @@ work is sent:
 A repository's value is skipped with a notice naming the person's file, and no
 flag or environment variable sets the key. A value in the person's file that
 cannot be read, another key among them, refuses the step, naming the file and
-the key. Only the plain step of a host-driven run reads it.
+the key. A run's start and the plain step of a host-driven run read it, as do
+the unattended drive and a drain for a lane that waits on the review.
 
 No provider is admitted for a connected review, a Vertex block's included: the
 step says the setting is not yet in use and the host's reviewer takes the place.
@@ -937,6 +940,82 @@ A repository can keep its reviews with the host: its own `.abcd/config.json`
 setting `oracle.review`, or the role's `roles.<role>.runner`, to `host`, read in
 the checkout and at the default branch's commit, gives a connected place back to
 the host's reviewer with nothing sent.
+
+### What a provider elsewhere takes of a connected review
+
+`oracle.bundles` holds a connected review sent to a provider elsewhere to a list
+of parts and a size cap (spc-2612281014127771 step 6). A `vertex` block counts
+as elsewhere wherever it points; a provider on this computer takes every part.
+It is read from the person's own file alone, beside the list of providers that
+may be sent files, `oracle.bundled_context_providers`:
+
+```json
+{
+  "oracle": {
+    "bundles": {                        // MACHINE LAYER ONLY: ~/.abcd.noindex/config.json
+      "cap_bytes": 400000,              // the person's default cap, for every project
+      "projects": {
+        "<first commit, in full>": {    // one project, by its own first commit
+          "cap_bytes": 100000,          // its own cap, over the default
+          "kinds": {
+            "code_review": ["brief", "diff", "changed_files", "path:docs/**"]
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+The two kinds are `code_review` and `security_review`, and the parts `lane`,
+`brief`, `report`, `fix_reports`, `resolutions`, `commit_messages`, `diff`,
+`changed_files` and `path:<pattern>`. With no list, every part goes. The changed
+files travel in the diff and in their own sections, so a list without `diff`, or
+without both `changed_files` and a `path:` entry naming a touched file, leaves a
+changed file out and holds the review. Any other part left out is named to the
+model. A pattern with no shell character names that file or everything below that
+folder; in any other, `**` stands for any run of folders and `*`, `?` and
+`[...]` never cross a `/`.
+
+A `path:` entry also sends the files of the reviewed commit it names that the
+reviewed range does not touch, each screened like the rest, and each headed as
+not touched in that range. One that holds a private name or a key keeps the
+review with the host, and the reason names it as a file the list adds. One that
+cannot go, a file named like one that holds a secret or one that does not fit
+among them, is left out and named. At most 500 such files are read for one
+review and the rest are counted; where the names left out do not fit beside the
+change and the added files that are sent, a count stands in their place; and a
+listing of the commit's files too large to read adds none, which the request
+says. Room for that count, or for that line, is kept when the changed files are
+cut, so a change that leaves none for it is held, and the reason says so.
+
+The project an entry holds for is told from the history of the default branch's
+commit the reviewed range stands on, read as stored, never from what the
+checkout has out and never from the change under review. The project's own first
+commit is the one that commit's first-parent line ends at: where `projects` names
+it, that entry holds, whatever else has been merged into the history. Where it
+does not, and names another first commit of that history, as a merge of another
+project's history brings one in, the review waits with nothing sent, and the
+reason names this project's own first commit in full, for an entry of its own.
+Where `projects` names none of them, the project is one the file does not list.
+
+The cap in force is the project's, else the person's default, and one of zero or
+less is none. Neither raises the limit on one whole request. Files are sent in
+part to fit it, and a change that still does not fit holds the review. A value
+abcd cannot read (a misspelt part, kind or member, or a member set to `null`),
+or first commits that cannot be told where the file names projects, a shallow
+checkout's among them, leaves the review waiting with nothing sent. So does a
+provider whose block is not found, or a provider configuration that cannot be
+read: the list is not read then either. In each of these the diff, the changed
+files and the request's instructions are still screened for what keeps the change
+with the host. The commit messages are scanned for keys and secrets alone: a
+private key in one gives the place to the host under any list, and a private name
+or an embargoed advisory in one is not looked for. The lane, its brief, the
+reports and the resolutions are not read, so none of them can give the place to
+the host. A repository's value is skipped with a notice. The kinds of the
+file-reading agents' bundles (`intent_audit`, `intent_consistency`,
+`release_changelog`, `reading`) are accepted and not read: abcd builds none of
+those bundles. The run's record names the list and cap applied.
 
 ### The model classes and their effort
 
@@ -2054,8 +2133,8 @@ repository's standing only where it is longer, `sweep.automatic`, where `false`
 from either layer holds, and the `statusline` table, the machine's file and
 then the repository's working-tree file, `visible: false` from either layer
 hiding an element; the
-provider blocks, `oracle.rp`, `oracle.connected_review` (a repository's skipped
-with a notice), `oracle.bundled_context_providers`, the whole
+provider blocks, `oracle.rp`, `oracle.connected_review` and `oracle.bundles` (a
+repository's skipped with a notice), `oracle.bundled_context_providers`, the whole
 `runner` namespace (`runner.fallback_host`, every `runner.<name>`,
 `runner.local_servers` and `runner.sandbox`),
 `interview.list`, `matrix.spend_cap` (a repository's figure refused),
