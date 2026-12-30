@@ -594,8 +594,8 @@ jobs:
   # its tag, and the rehearsal makes none. This is the ONLY push the release
   # chain makes, and it targets a NEW tag ref only — never a branch. A
   # GITHUB_TOKEN-pushed tag raises no tag-push event, so nothing re-triggers.
-  # A later attempt that runs this job again finds its own tag and pushes
-  # nothing (TestTheTagStepAcceptsOnlyItsOwnTag).
+  # A later attempt that runs this job again pushes nothing where origin holds
+  # the tag annotated at the released commit (TestTheTagStepAcceptsOnlyItsOwnTag).
   tag:
     needs: [verify, macos-gate]
     # A shard that stood down is a skipped ancestor, which turns the implicit
@@ -631,9 +631,10 @@ jobs:
           }
           # A later attempt of this run meets the tag an earlier attempt pushed.
           # What origin holds under the name is nothing, or the ref and, for an
-          # annotated tag, the commit it peels to. Its own annotated tag of this
-          # commit is success with nothing to push. Anything else is left as it
-          # is and refused: no tag is moved, deleted or forced.
+          # annotated tag, the commit it peels to. A tag that is annotated and at
+          # this commit is success with nothing to push, and the step checks no
+          # more than those two. Anything else is left as it is and refused: no
+          # tag is moved, deleted or forced.
           if ! held="$(git ls-remote origin "$ref" "$ref^{}")"; then
             refuse "whether origin already holds ${TAG} cannot be read"
           fi

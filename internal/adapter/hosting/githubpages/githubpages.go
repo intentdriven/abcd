@@ -46,7 +46,8 @@ import (
 )
 
 // The deploy step's pins: full commits of the two actions' releases, each at
-// least two weeks old when it was pinned.
+// least seven days old when it was pinned, the repository's wait before a new
+// release is taken.
 const (
 	uploadAction = "actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1"
 	deployAction = "actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1"
