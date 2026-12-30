@@ -1063,7 +1063,25 @@ where it names a block of another kind, a `step` says on stderr that the setting
 is not yet in use and hands you the review as usual; tell the user. Where it is
 in use, a start the setting could not be kept under is refused before anything is
 written, saying why and what to change; tell the user, who changes their own
-settings. A connected review can take many minutes: any `implement step` of such
+settings. A provider that is not configured, a model with no current price, not
+on the block's `models` list or on `oracle.denylist`, and a key that is not held
+refuse the start too. A weekly figure already used up does not: the start says on
+stderr that each review waits and from which day there is room; relay it.
+
+To set it up, in this order, each the user's own act (never run or edit one for
+them):
+
+1. `abcd ahoy connect work-gemini --api vertex --project <project> --model
+   gemini-3.5-flash --home abcd` at a terminal, which takes the key, asks what the
+   account may spend in a week and writes the block;
+2. in `~/.abcd.noindex/config.json`, the block's name in
+   `oracle.bundled_context_providers`;
+3. in the same file, `oracle.connected_review`, naming the `role`, that
+   `provider` and that `model`;
+4. a first run: `abcd build <id>`, then its steps.
+
+It works where a step's `connected.status` is `filed` and the run record names the
+provider and the model the provider reported. A connected review can take many minutes: any `implement step` of such
 a run may be the one that sends it, and one call lasts up to thirty minutes, so
 run each in the background, or with a time limit above thirty minutes, so that
 your host's command time limit does not end it. A step ended while its request is

@@ -499,7 +499,7 @@ rather than skipped:
     "api": "vertex",
     "base_url": "https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global",
     "key": "work-gemini",
-    "models": ["gemini-2.5-flash"]
+    "models": ["gemini-3.5-flash"]
   }
   ```
 
@@ -900,8 +900,8 @@ work is sent:
     "connected_review": {            // MACHINE LAYER ONLY: ~/.abcd.noindex/config.json
       "role": "code",                // "code" (the ruthless review) or "security"
       "place": "first",              // "first" or "second"; left out where the role runs one
-      "provider": "gemini",          // the name of a block under oracle.api
-      "model": "gemini-2.5-flash",   // the model asked, as the provider spells it
+      "provider": "work-gemini",     // the name of a block under oracle.api
+      "model": "gemini-3.5-flash",   // the model asked, as the provider spells it
       "wait": "10m"                  // optional: how long the answer may take to begin,
                                      //   over 0 and at most 30m
     }
@@ -918,7 +918,13 @@ the unattended drive and a drain for a lane that waits on the review.
 abcd sends a connected review to a `vertex` block alone. Beside this key the
 person's file then holds what lets it go: the block under `oracle.api`, naming a
 `key`; the block's name in `oracle.bundled_context_providers`; and a
-`weekly_limit_usd` for it under `spending`. Where the block is of another kind,
+`weekly_limit_usd` for it under `spending`. The model is one the block's `models`
+lists, `oracle.denylist` does not match and abcd's rate table has a current price
+for: a model without one is never sent a review, and a start under it is refused.
+The weekly figure counts connected reviews alone, in the ledger of one account's
+home: other calls on the same key are neither held to it nor counted in it, and
+two accounts, or two computers, on one key can each spend up to it. Where the
+block is of another kind,
 the step says the setting is not yet in use and the host's reviewer takes the
 place. What the place's statuses mean and how each moves on is the build
 surface's ([`34-build.md`](../04-surfaces/34-build.md)).

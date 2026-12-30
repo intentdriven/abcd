@@ -2078,7 +2078,8 @@ that takes no key spends nothing and takes no limit: a figure given with
 which goes to a Vertex account with a key. Beside each day, week and month figure
 of such an account the screens say that it holds a build's connected review and
 no other call yet; beside any other account's, that it is kept and not yet
-enforced. Beside the figure for one run they say that it is read and no call is
+enforced. The figure counts those reviews alone, in this account's own ledger, so
+two accounts, or two computers, on one key can each spend up to it. Beside the figure for one run they say that it is read and no call is
 held by it yet. A Vertex
 account's screens have the line for one run whether or not a figure is set, and
 also give, for each of the account's models, whether it is a fixed version or a

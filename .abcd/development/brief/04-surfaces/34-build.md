@@ -1050,8 +1050,12 @@ is a `vertex` block or elsewhere, takes one under a kind abcd holds no spending
 limit for, or is elsewhere and not listed in
 `oracle.bundled_context_providers`, a `vertex` block counting as elsewhere; or
 the block has no weekly figure, or a figure below what the request's output
-limit alone would cost, where a price for the model is to hand. A writer not yet
-known stops nothing. The unattended drive, a planning run and a repository whose
+limit alone would cost. A start refuses as well every other cause that would keep
+each review waiting for a person and can be known without calling the provider: a
+block that is not configured, a model with no current price, not on the block's
+list or on the denylist, and a key that is not held, asked for without its value.
+A figure already used up refuses nothing, since its period's turn clears it: the
+start warns with that day. A writer not yet known stops nothing. The unattended drive, a planning run and a repository whose
 own file keeps the role's review with the host start as they do with no setting.
 A drain's move asks these before it reserves anything or asks a judgement, once
 a move, and stops there; the start asks them again.

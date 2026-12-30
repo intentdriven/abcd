@@ -577,11 +577,16 @@ change, where any of these holds:
   implementer's runner is set to;
 - no reviewer of either role could open files, as with `oracle.review` `rp`
   beside the connected place and neither role on a runner;
-- the provider is a `vertex` block with no key, or one that
-  `oracle.bundled_context_providers` does not list (a `vertex` block counts as
-  elsewhere wherever it points);
+- the provider is not configured, or is a `vertex` block with no key or one
+  whose key is not held, or one that `oracle.bundled_context_providers` does not
+  list (a `vertex` block counts as elsewhere wherever it points);
+- the model is not on the block's `models` list, matches `oracle.denylist` or has
+  no current price in abcd's rate table;
 - the block has no weekly spending figure, or a figure below what the request's
-  output limit alone would cost, where a price for the model is to hand.
+  output limit alone would cost.
+
+A weekly figure, or a day's or month's, already used up refuses nothing: the run
+starts, saying on stderr that each review waits and from when there is room.
 
 A provider elsewhere (a `vertex` block wherever it points) takes only what your
 own `oracle.bundles` allows: a `cap_bytes` for every project, and under
@@ -626,6 +631,13 @@ block's `spending` figures, and settles that as the call ends; a block that
 holds a key needs a weekly figure, and a `vertex` block needs a key as well: one
 with no key refuses a run's start, and mid-run its review waits until the block
 names one, whatever its figures. The run record says what was charged.
+
+The figures count these calls alone, in this account's ledger: other calls on the
+same key are neither held to them nor counted, and two accounts, or two
+computers, on one key can each spend up to them. A figure has to hold the most one
+request can cost: every byte sent counted as a token, plus an answer of 65,536
+tokens, at the model's price. For a change near the size limit that is about a
+million tokens, so a figure sized for small changes waits on large ones.
 
 What a provider wrote in `why` (a refusal's message, how it ended an answer,
 what a verdict line says, what a server lists or says it serves) comes last,
