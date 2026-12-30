@@ -984,15 +984,18 @@ less is none. Neither raises the limit on one whole request. Files are sent in
 part to fit it, and a change that still does not fit holds the review. A value
 abcd cannot read (a misspelt part, kind or member, or a member set to `null`),
 or first commits that cannot be told where the file names projects, a shallow
-checkout's among them, leaves the review waiting with nothing sent. The diff, the
-changed files and the commit messages are still screened then for what keeps the
-change with the host, and so are the request's instructions: a private key in a
-commit message gives the place to the host under any list. The lane, its brief,
-the reports and the resolutions are not read then, so none of them can. A
-repository's value is skipped with a notice. The kinds of the file-reading
-agents' bundles (`intent_audit`, `intent_consistency`, `release_changelog`,
-`reading`) are accepted and not read: abcd builds none of those bundles. The
-run's record names the list and cap applied.
+checkout's among them, leaves the review waiting with nothing sent. So does a
+provider whose block is not found, or a provider configuration that cannot be
+read: the list is not read then either. In each of these the diff, the changed
+files and the request's instructions are still screened for what keeps the change
+with the host. The commit messages are scanned for keys and secrets alone: a
+private key in one gives the place to the host under any list, and a private name
+or an embargoed advisory in one is not looked for. The lane, its brief, the
+reports and the resolutions are not read, so none of them can give the place to
+the host. A repository's value is skipped with a notice. The kinds of the
+file-reading agents' bundles (`intent_audit`, `intent_consistency`,
+`release_changelog`, `reading`) are accepted and not read: abcd builds none of
+those bundles. The run's record names the list and cap applied.
 
 ### The model classes and their effort
 

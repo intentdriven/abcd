@@ -73,12 +73,14 @@ func (p *placeCall) preparedFor(api *oracle.APIConfig, provider oracle.Provider,
 	return out, nil
 }
 
-// unlisted is what a request is screened with where the person's list cannot
-// be read: the diff, the changed files and, as under any list, the commit
-// messages and the instructions. A rule that keeps the change with the host
-// still finds it there. The lane, the brief, the reports and the resolutions
-// are not read, so none of them can give the place to the host. Nothing so
-// screened is sent.
+// unlisted is what a request is screened with where the person's list is not
+// read: it cannot be, or the provider's block is not found or does not read.
+// The diff, the changed files and, as under any list, the instructions are
+// screened, and a rule that keeps the change with the host still finds it
+// there. The commit messages are scanned for keys and secrets alone: a private
+// name or an embargoed advisory in one is not looked for. The lane, the brief,
+// the reports and the resolutions are not read, so none of them can give the
+// place to the host. Nothing so screened is sent.
 func (w prepared) unlisted() prepared {
 	w.bundle = &oracle.Bundle{Entries: []string{oracle.PartDiff, oracle.PartChangedFiles}}
 	return w

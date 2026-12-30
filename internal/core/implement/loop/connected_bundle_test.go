@@ -32,6 +32,8 @@ type personsFile struct {
 	unlisted bool
 	// bundles is oracle.bundles, none when "".
 	bundles string
+	// blocks are further members of oracle.api, each with its leading comma.
+	blocks string
 }
 
 func (c *connectedRun) allows(f personsFile) {
@@ -51,7 +53,7 @@ func (c *connectedRun) allows(f personsFile) {
 	}
 	machineConfig(c.t, `{"review":{"reviewers":["top"]},"oracle":{"api":{"work-gemini":{"api":"vertex","base_url":"`+
 		c.in.srv.URL+`/v1/projects/`+or(f.project, "my-proj")+`/locations/global","key":"`+or(f.key, "work-gemini")+
-		`","models":["gemini-2.5-flash"]}}`+more+`},"spending":{"work-gemini":`+connectedSpending+`}}`)
+		`","models":["gemini-2.5-flash"]}`+f.blocks+`}`+more+`},"spending":{"work-gemini":`+connectedSpending+`}}`)
 }
 
 // project is the run's repository as oracle.bundles keys it.
@@ -268,6 +270,41 @@ func TestAListThatCannotBeReadGivesNothingToTheHostByAText(t *testing.T) {
 			res = c.step()
 			if v := c.place(RoleRuthless, 0); v.Verdict != "SHIP" || len(c.in.requests()) != 1 {
 				t.Fatalf("not sent once readable: %+v (%s)", v.Connected, res.Next)
+			}
+		})
+	}
+}
+
+// Where the provider's block is not found, or the provider configuration cannot
+// be read, the person's list is not read either: a text it keeps out does not
+// give the place to the host, and the review goes once that is corrected.
+func TestAProviderThatCannotBeReadGivesNothingToTheHostByAText(t *testing.T) {
+	for name, tc := range map[string]struct {
+		cause func(c *connectedRun, f personsFile) (fix func())
+		says  string
+	}{
+		"a provider name that is not configured": {func(c *connectedRun, f personsFile) func() {
+			c.allows(f)
+			c.o.Connected.Provider = "work-gemni"
+			return func() { c.o.Connected.Provider = "work-gemini" }
+		}, "provider work-gemni is not configured"},
+		"another block that does not read": {func(c *connectedRun, f personsFile) func() {
+			broken := f
+			broken.blocks = `,"broken":{"api":"no-such-kind"}`
+			c.allows(broken)
+			return func() { c.allows(f) }
+		}, "no-such-kind"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newChangedRun(t, nil, map[string]string{"b.txt": "plain\n"})
+			privateNamesList(t, c, "client zorbelfex\n")
+			writeUnder(t, c.repo.Root(), map[string]string{currentLane(t, c.repo, c.id).Brief: "Build it for zorbelfex.\n"})
+			fix := tc.cause(c, personsFile{bundles: c.listFor("diff", "changed_files")})
+			c.wantNothingSent(c.step(), ConnectedWaiting, tc.says)
+			fix()
+			res := c.step()
+			if v := c.place(RoleRuthless, 0); v.Verdict != "SHIP" || len(c.in.requests()) != 1 {
+				t.Fatalf("not sent once corrected: %+v (%s)", v.Connected, res.Next)
 			}
 		})
 	}

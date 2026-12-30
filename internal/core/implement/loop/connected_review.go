@@ -633,8 +633,10 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	}
 	// A provider elsewhere takes only what the person's list and cap allow.
 	// Where they cannot be read the change is screened all the same, and the
-	// review waits.
-	var was prepared
+	// review waits. So it is where no block says which kind of provider this
+	// is: the list is not read, and every text of the request might be one it
+	// keeps out.
+	was := prepared{}.unlisted()
 	var wasErr error
 	if configured {
 		was, wasErr = p.preparedFor(api, provider, v.Role, diffBase(lane))
