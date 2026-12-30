@@ -126,6 +126,9 @@ func TestADiscardRefusesALaneWorktreeThatChangedAfterItsRemovalsDryRun(t *testin
 	if !ok || !strings.Contains(r.Reason, "dry run") || !strings.Contains(r.Reason, ".abcd/.work.local/") {
 		t.Fatalf("the discard is refused, naming what changed since the removal's dry run: %v", err)
 	}
+	if named, lane := printedDiscard(t, r.Remedy); named != runID || lane != l.ID {
+		t.Fatalf("the way out names this run's lane: %q %q", named, lane)
+	}
 	if _, err := os.Stat(late); err != nil {
 		t.Fatalf("the lane's worktree and the file written after the dry run stay: %v", err)
 	}
