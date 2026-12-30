@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
-	"github.com/intentdriven/abcd/internal/core/runner/codextest"
+	"github.com/intentdriven/abcd/internal/codextest"
 )
 
 // codex_repair_test.go is what is kept and said of a launch that did not end as

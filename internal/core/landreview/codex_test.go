@@ -15,10 +15,10 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/codextest"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/runner"
-	"github.com/intentdriven/abcd/internal/core/runner/codextest"
 	"github.com/intentdriven/abcd/internal/testsecret"
 )
 
@@ -83,7 +83,7 @@ func (s *codexSetup) options(o Options) Options {
 		o.FirstByteWait = DefaultFirstByteWait
 	}
 	o.Codex = func(c *runner.Config) *runner.CodexCLI {
-		return runner.StandInCodex(c, s.admitted, filepath.Join(s.home, "nowhere"),
+		return runner.StandInCodexForTest(c, s.admitted, filepath.Join(s.home, "nowhere"),
 			[]string{"PATH=" + os.Getenv("PATH"), "LANG=en_GB.UTF-8"})
 	}
 	return o

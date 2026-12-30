@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/codextest"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/runner"
-	"github.com/intentdriven/abcd/internal/core/runner/codextest"
 )
 
 // `abcd land review codex` (itd-2612090324132384) from the command line, on
@@ -52,7 +52,7 @@ func codexLandWorld(t *testing.T) (dir, record string) {
 	prev := codexReviewer
 	t.Cleanup(func() { codexReviewer = prev })
 	codexReviewer = func(c *runner.Config) *runner.CodexCLI {
-		return runner.StandInCodex(c, codextest.Version, filepath.Join(home, "nowhere"), []string{"PATH=" + os.Getenv("PATH")})
+		return runner.StandInCodexForTest(c, codextest.Version, filepath.Join(home, "nowhere"), []string{"PATH=" + os.Getenv("PATH")})
 	}
 	return dir, record
 }

@@ -23,12 +23,12 @@ func standInProbeLog(version string) CodexProbeLog {
 	return log
 }
 
-// StandInCodex is the Codex reviewer on a stand-in computer: a Mac with no CI
+// StandInCodexForTest is the Codex reviewer on a stand-in computer: a Mac with no CI
 // mark, no managed settings (none is a folder that does not exist), the parent
 // environment environ, and a probe log that admits admitted, or none where it
 // is "". The program started is still the one PATH finds. It panics outside a
 // test binary.
-func StandInCodex(c *Config, admitted, none string, environ []string) *CodexCLI {
+func StandInCodexForTest(c *Config, admitted, none string, environ []string) *CodexCLI {
 	if !testing.Testing() {
 		panic("runner: the stand-in codex computer is for tests only")
 	}
