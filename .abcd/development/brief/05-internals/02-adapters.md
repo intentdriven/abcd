@@ -642,7 +642,8 @@ review is skipped.
   with the launch folder, a file for the final message and the model, the
   request on standard input, and an environment built from nothing: the search
   path, an empty `HOME`, the profile as `CODEX_HOME`, a folder for the state
-  databases outside it, and the locale. No sandbox flag and no configuration
+  databases outside it, a fixed time zone (`TZ` as `UTC`, so that a reset time
+  Codex prints with no zone named is read right) and the locale. No sandbox flag and no configuration
   value is given on the line, since either would replace what the profile's
   `config.toml` says. abcd's guard does not see the commands Codex runs; what
   holds them is Codex's own sandbox under that file.

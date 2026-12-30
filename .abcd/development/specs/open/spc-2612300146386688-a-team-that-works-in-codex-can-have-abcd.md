@@ -38,8 +38,8 @@ profile's one slot, with a file beside it naming the holder and its deadline.
 
 **The launch.** `codex exec --json --ephemeral --strict-config --ignore-rules
 -C <work> -o <file> -m <model> -`, the request on standard input, and an
-environment of `PATH`, `HOME`, `CODEX_HOME`, `CODEX_SQLITE_HOME` and the locale,
-built from nothing. Before it, under the profile's lock and on one reading of
+environment of `PATH`, `HOME`, `CODEX_HOME`, `CODEX_SQLITE_HOME`, `TZ` set to
+`UTC` and the locale, built from nothing. Before it, under the profile's lock and on one reading of
 the settings, first all that needs no version: the system, a CI mark, the
 settings, the profile's baseline, sign-in, links and loadable names,
 `/etc/codex` and the managed preferences, the launch folder, and the git
