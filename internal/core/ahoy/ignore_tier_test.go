@@ -4,11 +4,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // abcd's local folder, .abcd/.work.local/, stays on this machine: every run
@@ -210,18 +213,44 @@ func TestTheLineStandsWhereGitObeysIt(t *testing.T) {
 
 // TestASilentGitIsSaid: where git does not answer within the time limit,
 // detection says that it cannot tell whether abcd's local folder is ignored,
-// and does not wait for git.
+// and does not wait for git. The stand-in git takes a minute to end on its own,
+// and detection is judged against that (testtiming.CutShort), so one that
+// waited it out fails while a slow runner does not. No stand-in outlives the
+// test.
 func TestASilentGitIsSaid(t *testing.T) {
+	const gitHang = time.Minute
 	repo := recordsShownRepo(t)
 	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\nexec sleep 60\n"), 0o700); err != nil {
+	pids := filepath.Join(t.TempDir(), "pids")
+	// exec, so the process the deadline kills is the one that sleeps.
+	script := "#!/bin/sh\necho $$ >> '" + pids + "'\nexec sleep 60\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Cleanup(func() {
+		// A stand-in killed before it wrote its pid is gone already.
+		raw, err := os.ReadFile(pids)
+		if err != nil && !os.IsNotExist(err) {
+			t.Error(err)
+		}
+		for _, field := range strings.Fields(string(raw)) {
+			pid, err := strconv.Atoi(field)
+			if err != nil {
+				t.Error(err)
+				continue
+			}
+			p, err := os.FindProcess(pid)
+			if err == nil && p.Signal(syscall.Signal(0)) == nil {
+				_ = p.Kill()
+				t.Errorf("git (pid %d) was still running when the test ended", pid)
+			}
+		}
+	})
 	start := time.Now()
 	gaps := detectLocalTierShown(repo.Root())
-	if took := time.Since(start); took > 30*time.Second {
-		t.Errorf("detection waited %s for git", took)
+	if err := testtiming.CutShort.Check("detection over a git that does not answer", time.Since(start), gitHang); err != nil {
+		t.Error(err)
 	}
 	if !hasGapID(gaps, LocalTierShownGapID) {
 		t.Errorf("detection reports %+v", gaps)
