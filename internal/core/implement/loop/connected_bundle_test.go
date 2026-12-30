@@ -108,35 +108,47 @@ func (c *connectedRun) wantListApplied(res StepResult, project string) {
 }
 
 // The project is told from the default branch's commit the lane stands on: a
-// second first commit in that history, a checkout standing on another history
-// and a change that brings one in do not lose the project's list.
+// second first commit in that history does not lose the project's list.
 func TestTheProjectsListHoldsBesideAnotherFirstCommit(t *testing.T) {
-	for name, tc := range map[string]struct {
-		before, after func(c *connectedRun)
-	}{
-		"a later unrelated history merged into the base": {before: func(c *connectedRun) {
-			c.repo.Git("merge", "-q", "-s", "ours", "--allow-unrelated-histories", "--no-edit", unrelatedRoot(c.t, c.repo))
-		}},
-		"the checkout on a branch with its own first commit": {after: func(c *connectedRun) {
-			c.repo.Git("checkout", "-q", "--orphan", "pages")
-			c.repo.Git("commit", "-q", "-m", "pages")
-		}},
-		"the checkout on a branch with no commit": {after: func(c *connectedRun) {
-			c.repo.Git("checkout", "-q", "--orphan", "empty")
-		}},
+	repo := briefRepo(t, agentsMarked)
+	first := (&connectedRun{t: t, repo: repo}).project()
+	repo.Git("merge", "-q", "-s", "ours", "--allow-unrelated-histories", "--no-edit", unrelatedRoot(t, repo))
+	c := newConnectedRunOn(t, repo, `["top"]`, "code", "")
+	c.allows(personsFile{bundles: `{"projects":{` + c.entry(first, "diff", "changed_files") + `}}`})
+	c.wantListApplied(c.step(), first)
+}
+
+// Nor is it told from what the checkout has out. A whole step refuses earlier on
+// such a checkout, so the read is asked by itself.
+func TestTheProjectIsNotToldFromTheCheckoutsHead(t *testing.T) {
+	for name, out := range map[string]func(repo *gittest.Repo){
+		"a branch with its own first commit": func(repo *gittest.Repo) {
+			repo.Git("checkout", "-q", "--orphan", "pages")
+			repo.Git("commit", "-q", "-m", "pages")
+		},
+		"a branch with no commit": func(repo *gittest.Repo) {
+			repo.Git("checkout", "-q", "--orphan", "empty")
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			repo := briefRepo(t, agentsMarked)
-			first := (&connectedRun{t: t, repo: repo}).project()
-			if tc.before != nil {
-				tc.before(&connectedRun{t: t, repo: repo})
+			c := newConnectedRun(t, `["top"]`, "code", "")
+			first := c.project()
+			c.allows(personsFile{bundles: `{"projects":{` + c.entry(first, "diff") + `}}`})
+			lane := currentLane(t, c.repo, c.id)
+			out(c.repo)
+			api, err := oracle.LoadAPI(c.route.Roots)
+			if err != nil {
+				t.Fatal(err)
 			}
-			c := newConnectedRunOn(t, repo, `["top"]`, "code", "")
-			c.allows(personsFile{bundles: `{"projects":{` + c.entry(first, "diff", "changed_files") + `}}`})
-			if tc.after != nil {
-				tc.after(c)
+			provider, ok := api.Provider("work-gemini")
+			if !ok {
+				t.Fatal("premise: the block is configured")
 			}
-			c.wantListApplied(c.step(), first)
+			p := &placeCall{root: c.repo.Root(), cr: c.route}
+			w, err := p.preparedFor(api, provider, RoleRuthless, diffBase(lane))
+			if err != nil || w.bundle == nil || !strings.Contains(w.bundle.ListKey, first) {
+				t.Fatalf("the project's list: %+v, %v", w.bundle, err)
+			}
 		})
 	}
 }
@@ -224,7 +236,7 @@ func TestASecurityReviewTakesItsOwnList(t *testing.T) {
 	c.allows(personsFile{bundles: `{"projects":{"` + c.project() + `":{"kinds":{` +
 		`"code_review":["diff","changed_files","brief"],"security_review":["diff","changed_files","report"]}}}}}`})
 	aw := c.wantHandOut(RoleRuthless, 0)
-	returnAt(t, c.repo, c.id, DefaultStages(), aw, reviewerReturn("APPROVE"))
+	returnAt(t, c.repo, c.id, DefaultStages(), aw, reviewerReturn("SHIP"))
 	res := c.step()
 	in := c.material()
 	if strings.Contains(in, "Lane brief") || !strings.Contains(in, "built it") {
