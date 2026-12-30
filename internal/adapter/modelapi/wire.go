@@ -292,14 +292,27 @@ type noAnswerError struct {
 
 func (e *noAnswerError) Error() string { return e.msg }
 func (e *noAnswerError) Unwrap() []error {
+	// The message is ReachFailure's.
+	wraps := []error{ErrNoAnswer, ErrTransportWords}
 	switch e.before {
 	case ReachedNothing:
-		return []error{ErrNoAnswer, ErrUnreachable}
+		return append(wraps, ErrUnreachable)
 	case ReachedBrief:
-		return []error{ErrNoAnswer, ErrBriefCounted}
+		return append(wraps, ErrBriefCounted)
 	}
-	return []error{ErrNoAnswer}
+	return wraps
 }
+
+// ErrTransportWords is what a call's error wraps when its message holds a
+// transport fault in the transport's own words, which the other end or the way
+// there may have chosen: a certificate's names, a proxy's status. A caller that
+// repeats it marks it as not abcd's.
+var ErrTransportWords = errors.New("modelapi: the fault is said in the transport's own words")
+
+// transportError is such a fault, its wording kept.
+type transportError struct{ error }
+
+func (transportError) Is(target error) bool { return target == ErrTransportWords }
 
 // ErrFirstByteLimit is what a call's error wraps when a time limit ended it
 // before its answer began, whichever limit that was, for a caller that says
@@ -393,7 +406,7 @@ func (w Wire) ReachFailure(err error) error {
 	if errors.As(err, &ue) {
 		err = ue.Err
 	}
-	return w.Fail("could not reach " + w.Host + ": " + termsafe.Sanitize(Bound(w.Scrubber.Scrub(err.Error()))))
+	return transportError{w.Fail("could not reach " + w.Host + ": " + termsafe.Sanitize(Bound(w.Scrubber.Scrub(err.Error()))))}
 }
 
 // NeverConnected reports whether err is a failure to connect at all: a name

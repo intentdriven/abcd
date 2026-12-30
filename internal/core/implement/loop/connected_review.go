@@ -485,6 +485,8 @@ func (p *placeCall) callWords(err error, sent bool) (own, theirs string) {
 			return own, p.words("", status.Said)
 		}
 		return fmt.Sprintf("the provider answered HTTP %d", status.Code), p.words(reported, msg)
+	case errors.Is(err, modelapi.ErrTransportWords) && (!sent || errors.Is(err, modelapi.ErrNoAnswer)):
+		return "abcd could not reach the provider", p.words(", as the connection reports them", msg)
 	case !sent || errors.Is(err, modelapi.ErrUnreachable) || errors.Is(err, modelapi.ErrNoAnswer) ||
 		errors.Is(err, modelapi.ErrRefusedBeforeCall) || errors.Is(err, modelapi.ErrFirstByteLimit):
 		return msg, ""
