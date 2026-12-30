@@ -53,6 +53,8 @@ func TestAMoveOverALaneInWorkNamesItsStepAndNoLeftWait(t *testing.T) {
 		t.Fatalf("premise: the drain opens a lane: %v\n%s", err, out)
 	}
 	edit(loop.DrainStateRel, func(doc map[string]any) {
+		// A wait on a review is stored only at the newest version.
+		doc["schema_version"] = loop.DrainSchemaVersion
 		doc["waiting"], doc["waiting_until"] = loop.DrainWaitReview, time.Now().UTC().Add(10*time.Minute).Format(time.RFC3339)
 	})
 	text := mustImplement(t, "drain")
