@@ -11,6 +11,11 @@
 //
 // The sandbox, not the reading of a line, is what keeps a line from reaching
 // anything. The reading is a second refusal in front of it.
+//
+// A line's processes end with the line, or with abcd, through the group abcd's
+// supervisor leads (procgroup.Supervise). A process the line moves to a group of
+// its own (a shell's job control) is beyond that: it stays confined, and runs
+// on.
 package probe
 
 import (
@@ -38,19 +43,37 @@ const (
 	MaxLines      = 64
 	MaxLineBytes  = 4 << 10
 	MaxInputBytes = 64 << 10
-	// LineLimit bounds one line, a process it leaves behind included, and
+	// LineLimit bounds one line and what stays in its process group, and
 	// RunLimit all of a run's lines together.
 	LineLimit = 10 * time.Second
 	RunLimit  = 60 * time.Second
 	// OutputBytes is what is kept of each output of a line.
 	OutputBytes = 32 << 10
+	// FileBytes is the largest file a line may write. The number of files and
+	// of processes is not limited.
+	FileBytes = 64 << 20
 )
+
+// backstopPast is how long past a line's limit the supervisor waits before it
+// ends the group itself: abcd ends it at the limit while abcd is there to.
+const backstopPast = 5 * time.Second
+
+// limitScript sets the file-size limit, which nothing under it can raise, and
+// becomes the line's shell. The line stays an argument, never read here. The
+// system's bash counts the limit in blocks of 1024 bytes.
+var limitScript = fmt.Sprintf(`ulimit -f %d && exec "$@"`, FileBytes/1024)
+
+// limited is argv started under the file-size limit.
+func limited(argv []string) []string {
+	return append([]string{"/bin/bash", "--noprofile", "--norc", "-c", limitScript, "sh"}, argv...)
+}
 
 // searchPath holds the system's own program folders and no other.
 const searchPath = "/usr/bin:/bin:/usr/sbin:/sbin"
 
 // shells are the shells a line can be handed to, with the arguments that keep
-// each from reading a start-up file of anyone's.
+// each from reading the account's start-up files. zsh reads the machine's
+// /etc/zshenv, where there is one, whatever its arguments; it runs confined.
 var shells = map[string][]string{
 	"bash": {"/bin/bash", "--noprofile", "--norc", "-c"},
 	"sh":   {"/bin/sh", "-c"},
@@ -75,8 +98,8 @@ type Refused struct {
 	Why  string `json:"why"`
 }
 
-// Ran is what one line did. Exit is -1 for a line that a signal ended or that
-// never ran.
+// Ran is what one line did. Exit is -1 for a line that a signal ended, that was
+// stopped with the run, or that never ran.
 type Ran struct {
 	Line      int    `json:"line"`
 	Command   string `json:"command"`
@@ -85,7 +108,10 @@ type Ran struct {
 	Stderr    string `json:"stderr"`
 	TimedOut  bool   `json:"timed_out,omitempty"`
 	Truncated bool   `json:"truncated,omitempty"`
-	// NotRun is a line the run's limit left no time for.
+	// Stopped is a line that was running when the run was stopped.
+	Stopped bool `json:"stopped,omitempty"`
+	// NotRun is a line that was not started: the run's limit left no time for
+	// it, or the run was stopped.
 	NotRun bool `json:"not_run,omitempty"`
 }
 
@@ -193,7 +219,8 @@ func Run(ctx context.Context, o Options, lines []Line) (Result, error) {
 	if err != nil {
 		return res, fmt.Errorf("%w: %w", ErrUnproven, err)
 	}
-	c := writewall.Confinement{Folder: folder, Reads: writewall.SystemReads(), Homes: o.Homes}
+	c := writewall.Confinement{Folder: folder, Reads: writewall.SystemReads(),
+		Programs: writewall.SystemPrograms(), Homes: o.Homes}
 	var prefix []string
 	if err = writewall.ProveConfined(ctx, wall, c); err == nil {
 		prefix, err = wall.Confine(ctx, c, nil)
@@ -215,7 +242,7 @@ func Run(ctx context.Context, o Options, lines []Line) (Result, error) {
 			res.Lines = append(res.Lines, Ran{Line: l.N, Command: l.Text, Exit: -1, NotRun: true})
 			continue
 		}
-		argv := slices.Concat(prefix, shell, []string{l.Text})
+		argv := slices.Concat(prefix, limited(append(slices.Clone(shell), l.Text)))
 		ran := runOne(ctx, argv, filepath.Join(folder, "work"), env, LineLimit)
 		ran.Line, ran.Command = l.N, l.Text
 		res.Lines = append(res.Lines, ran)
@@ -255,24 +282,38 @@ func environment(folder, shell string) []string {
 	}
 }
 
-// runOne runs one line's command in a process group of its own, which ends with
-// the line: at limit, or once the command has exited and closed its outputs.
+// runOne runs one line's command in a group abcd's supervisor leads, which is
+// ended at limit, once the command has exited and closed its outputs, when ctx
+// ends, and by the supervisor itself once abcd is gone.
 func runOne(ctx context.Context, argv []string, dir string, env []string, limit time.Duration) Ran {
+	run := ctx
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
+	group, err := procgroup.Supervise(ctx, limit+backstopPast)
+	if err != nil {
+		return Ran{Exit: -1, Stderr: err.Error()}
+	}
+	defer group.End()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = dir
 	// A nil environment would be the caller's own.
 	cmd.Env = append([]string{}, env...)
-	procgroup.Bound(cmd, time.Second)
+	group.Take(cmd)
+	// The command does not lead its group, so it is killed by its own handle too.
+	cmd.Cancel = func() error {
+		group.End()
+		return cmd.Process.Kill()
+	}
+	cmd.WaitDelay = time.Second
 	stdout, stderr := &capped{limit: OutputBytes}, &capped{limit: OutputBytes}
-	err := procgroup.RunToEOF(ctx, cmd, stdout, stderr)
-	procgroup.KillLeft(cmd)
+	err = procgroup.RunToEOF(ctx, cmd, stdout, stderr)
+	group.End()
 	ran := Ran{Exit: -1, Stdout: stdout.String(), Stderr: stderr.String(), Truncated: stdout.cut || stderr.cut,
-		TimedOut: errors.Is(ctx.Err(), context.DeadlineExceeded)}
+		TimedOut: errors.Is(ctx.Err(), context.DeadlineExceeded),
+		Stopped:  errors.Is(run.Err(), context.Canceled)}
 	var exit *exec.ExitError
 	switch {
-	case ran.TimedOut:
+	case ran.TimedOut || ran.Stopped:
 	case err == nil:
 		ran.Exit = 0
 	case errors.As(err, &exit):
