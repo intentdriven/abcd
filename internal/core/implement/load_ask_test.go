@@ -114,6 +114,30 @@ func serveOnce(t *testing.T, o runner.GateOrder, outer WaitRequest) (WaitResult,
 	return res, string(raw)
 }
 
+// startServed serves o on outer and returns once it has answered, with the
+// waiter still there; release ends it.
+func startServed(t *testing.T, o runner.GateOrder, outer WaitRequest) (dir string, release func()) {
+	t.Helper()
+	dir = writeOrder(t, o)
+	released := make(chan struct{})
+	served := make(chan error, 1)
+	go func() { served <- ServeGate(dir, outer, released) }()
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(dir, "answer.json")); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the outer waiter wrote no answer")
+		}
+	}
+	return dir, func() {
+		close(released)
+		if err := <-served; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // holds are the hold records under home, by file.
 func holds(t *testing.T, home string) map[string]string {
 	t.Helper()
@@ -468,19 +492,7 @@ func TestANestedServedRunTakesNoPlace(t *testing.T) {
 	home := t.TempDir()
 	const holder = 80
 	clock := &fakeClock{now: waitT0}
-	first := waitReq(home, holder, clock, poll{load: 1})
-	released := make(chan struct{})
-	served := make(chan error, 1)
-	dir := writeOrder(t, order(GateTests))
-	go func() { served <- ServeGate(dir, first, released) }()
-	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		if _, err := os.Stat(filepath.Join(dir, "answer.json")); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the holder did not open")
-		}
-	}
+	dir, release := startServed(t, order(GateTests), waitReq(home, holder, clock, poll{load: 1}))
 	held := holds(t, home)
 	if len(held) == 0 {
 		t.Fatal("the holder took no hold")
@@ -506,17 +518,15 @@ func TestANestedServedRunTakesNoPlace(t *testing.T) {
 	if res := next(0); res.Status == WaitOpen {
 		t.Error("a request of its own passed the queue and the hold")
 	}
-	close(released)
-	if err := <-served; err != nil {
-		t.Fatal(err)
-	}
-	// With the place gone, a nested waiter still takes none.
-	if res := next(holder); res.Status != WaitOpen {
-		t.Errorf("nested after the hold: %q (waited on %q)", res.Status, res.Still)
-	}
+	release()
+	// With the place gone, a nested waiter still takes none while it is open.
+	o := order(GateTests)
+	o.Under = holder
+	_, done := startServed(t, o, servedTable(home, &fakeClock{now: clock.Now()}, args, procs...))
 	if got := holds(t, home); len(got) != 0 {
 		t.Errorf("a nested run took a hold: %v", got)
 	}
+	done()
 }
 
 // The answer names no other checkout and no path under the home.
