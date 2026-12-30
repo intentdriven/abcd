@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/ahoy"
+	"github.com/intentdriven/abcd/internal/core/autonomy"
 	"github.com/intentdriven/abcd/internal/core/guard"
 	"github.com/intentdriven/abcd/internal/core/landing"
+	"github.com/intentdriven/abcd/internal/core/occupancy"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -637,7 +639,9 @@ func guardHookDecide(cmd *cobra.Command) error {
 	// delete the line makes is refused unless it is proven safe
 	// (iss-2610241239492159).
 	prover := guardDeleteProver()
-	reg = reg.ReadingFrom(files).ProvingDeletes(prover)
+	// What the line changes in a main checkout of a repository abcd manages is
+	// refused: the hook judges only an agent's commands (dcn-2612261011397613).
+	reg = reg.ReadingFrom(files).ProvingDeletes(prover).ProtectingMainCheckouts(guardMainCheckouts())
 	dec, err := reg.Check(candidate)
 	switch {
 	case errors.Is(err, guard.ErrUnparsableCommand):
@@ -744,6 +748,22 @@ func guardHookDecide(cmd *cobra.Command) error {
 			return &exitError{Code: 1}
 		}
 		return nil // allow: silent, and cheap
+	}
+}
+
+// guardMainCheckouts is the checkouts the hook protects from an agent's shell
+// commands and file tools: a person's main working tree (not a linked
+// worktree, not a lab's snapshot) of a repository abcd manages.
+func guardMainCheckouts() guard.MainCheckouts {
+	return guard.MainCheckouts{
+		At: func(path string) (string, string, bool) {
+			root, at, ok := occupancy.PersonsMainTreeAt(path)
+			if !ok || !autonomy.Managed(root) {
+				return "", "", false
+			}
+			return root, at, true
+		},
+		Route: occupancy.WorktreeCommand,
 	}
 }
 

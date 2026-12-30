@@ -20,6 +20,11 @@ import (
 // writesOf is every file s writes: its redirections that open a file for
 // writing, and the targets of a listed writer.
 func writesOf(rc *readCtx, s segment, st *shellState) []writeTarget {
+	return append(redirectWrites(rc, s, st), writerTargets(rc, s, st)...)
+}
+
+// redirectWrites is every file s's redirections open for writing.
+func redirectWrites(rc *readCtx, s segment, st *shellState) []writeTarget {
 	var out []writeTarget
 	for _, r := range s.redirects {
 		switch r.op {
@@ -42,7 +47,7 @@ func writesOf(rc *readCtx, s segment, st *shellState) []writeTarget {
 		}
 		out = append(out, writeAt(rc, st, r.target.text, r.target.tilde))
 	}
-	return append(out, writerTargets(rc, s, st)...)
+	return out
 }
 
 // unplacedWrite is a write the guard does not place: base is its path's last

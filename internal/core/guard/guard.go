@@ -258,6 +258,10 @@ type Registry struct {
 	Disabled      bool             `json:"disabled"`
 	Entries       map[string]Entry `json:"entries"`
 
+	// mains is the main checkouts a front door protects (maincheckout.go,
+	// ProtectingMainCheckouts); nil judges no checkout.
+	mains *MainCheckouts
+
 	// marks is the reading of the case-pattern mark one check is made under
 	// (casemark.go). A check sets it on its own copy of the registry; nil
 	// judges by the tokenizer's marks.
@@ -640,7 +644,7 @@ func (r Registry) Check(command string) (Decision, error) {
 // property of the reading, whatever the cap in front of it.
 func (r Registry) check(command string) (Decision, error) {
 	var rc *readCtx
-	allowNamed := false
+	allowNamed, recorded := false, false
 	if r.files != nil {
 		rc = newReadCtx(r.files)
 		// A line that names the allow store, abcd's lab store or a lab's
@@ -648,7 +652,10 @@ func (r Registry) check(command string) (Decision, error) {
 		// line's (allowonce.go, labmatrixstore.go).
 		folded := fsutil.FoldPath(command, true)
 		allowNamed = strings.Contains(folded, allowStoreLeaf)
-		rc.record = allowNamed || labMatrixRecorded(folded, rc)
+		recorded = allowNamed || labMatrixRecorded(folded, rc)
+		// A protected checkout is judged on every line's commands where they
+		// run; the rules below still read the line only where they asked.
+		rc.record = recorded || r.mains != nil
 	}
 	v, err := r.judge(command, rc, nil)
 	if err != nil {
@@ -666,9 +673,15 @@ func (r Registry) check(command string) (Decision, error) {
 	// The allow store, the stop and the settings file read the line as they
 	// read it before the lab store's rule asked for it to be recorded: placed
 	// only where the line names the allow store.
-	var line []placedSeg
-	if rc != nil && !allowNamed {
-		line, rc.line = rc.line, nil
+	var line, placed []placedSeg
+	if rc != nil {
+		placed = rc.line
+		if !recorded {
+			rc.line = nil
+		}
+		if !allowNamed {
+			line, rc.line = rc.line, nil
+		}
 	}
 	if sig, ok := r.allowStoreSignal(command, rc, v); ok {
 		v.signals = append(v.signals, sig)
@@ -690,6 +703,11 @@ func (r Registry) check(command string) (Decision, error) {
 	}
 	if sig, ok := r.labMatrixStoreSignal(command, rc, v); ok {
 		v.signals = append(v.signals, sig)
+	}
+	if rc != nil && r.mains != nil {
+		if sig, ok := r.mainCheckoutSignal(rc, placed, v); ok {
+			v.signals = append(v.signals, sig)
+		}
 	}
 	d := r.decide(v)
 	d.AllowableOnce = d.Verdict == VerdictBlock && onlyDeleteBlocks(v)
@@ -756,6 +774,9 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 	own := append([]segment(nil), segs...)
 	segs, signals := expandPayloads(segs, depth)
 	walkSegments(segs)
+	if r.mains != nil {
+		markElsewhere(segs)
+	}
 	// A string a guessed reading did not follow is asked once what it spells.
 	if run != nil {
 		asked := map[string]bool{}
@@ -1405,7 +1426,7 @@ func message(v Verdict, e Entry) string {
 }
 
 func cloneRegistry(r Registry) Registry {
-	out := Registry{SchemaVersion: r.SchemaVersion, Disabled: r.Disabled, worktrees: r.worktrees, files: r.files, forge: r.forge, merge: r.merge, deletes: r.deletes}
+	out := Registry{SchemaVersion: r.SchemaVersion, Disabled: r.Disabled, worktrees: r.worktrees, files: r.files, forge: r.forge, merge: r.merge, deletes: r.deletes, mains: r.mains}
 	if r.Entries != nil {
 		out.Entries = make(map[string]Entry, len(r.Entries))
 		for id, e := range r.Entries {
