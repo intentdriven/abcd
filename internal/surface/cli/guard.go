@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/ahoy"
+	"github.com/intentdriven/abcd/internal/core/autonomy"
 	"github.com/intentdriven/abcd/internal/core/guard"
 	"github.com/intentdriven/abcd/internal/core/landing"
+	"github.com/intentdriven/abcd/internal/core/occupancy"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -291,12 +293,17 @@ func newGuardHookCommand() *cobra.Command {
 			"record (under a record family's folder) in a main checkout, whatever the\n" +
 			"count of live sessions there, since only an agent writes through these\n" +
 			"tools and an agent writes records only in a linked worktree, naming the\n" +
-			"worktree command, and when it lands in a main checkout two or more live\n" +
+			"worktree command, when it is a file git tracks in the main checkout of a\n" +
+			"repository abcd manages (main-checkout, which a shell command that writes\n" +
+			"such a file or moves history or the branch there is denied with too), and\n" +
+			"when it lands in a main checkout two or more live\n" +
 			"sessions started in, with the refusal the record verbs give, naming the\n" +
 			"worktree store. The file's working tree is found by walking up to its .git,\n" +
-			"so a linked worktree, another file in a checkout one session or none works in, a path in no\n" +
-			"checkout, and a file in a checkout's own local tier (.abcd/.work.local/,\n" +
-			"which git ignores) are written silently. A file call naming no path, a\n" +
+			"so a linked worktree, an untracked file in a checkout one session or none\n" +
+			"works in, a path in no checkout, and a file in a checkout's own local tier\n" +
+			"(.abcd/.work.local/, which git ignores) are written silently. Where git\n" +
+			"cannot say whether a call changes a main checkout, nothing is refused on\n" +
+			"that ground and the hook says it was not checked. A file call naming no path, a\n" +
 			"relative path with no absolute session directory, or a count that cannot\n" +
 			"be made, lets the write run and warns loudly.\n\n" +
 			"A sub-agent's write is held until the sub-agent has read the conventions\n" +
@@ -637,7 +644,9 @@ func guardHookDecide(cmd *cobra.Command) error {
 	// delete the line makes is refused unless it is proven safe
 	// (iss-2610241239492159).
 	prover := guardDeleteProver()
-	reg = reg.ReadingFrom(files).ProvingDeletes(prover)
+	// What the line changes in a main checkout of a repository abcd manages is
+	// refused: the hook judges only an agent's commands (dcn-2612261011397613).
+	reg = reg.ReadingFrom(files).ProvingDeletes(prover).ProtectingMainCheckouts(guardMainCheckouts())
 	dec, err := reg.Check(candidate)
 	switch {
 	case errors.Is(err, guard.ErrUnparsableCommand):
@@ -670,9 +679,11 @@ func guardHookDecide(cmd *cobra.Command) error {
 			if !wreg.Disabled && wld.Posture != guard.LoadUnavailable {
 				if wdec, cerr := wreg.Check(candidate); cerr == nil {
 					allowable = allowable && (wdec.Verdict != guard.VerdictBlock || wdec.AllowableOnce)
-					diags := dec.Diagnostics
+					// Only the session's registry judges a main checkout.
+					diags, unjudged := dec.Diagnostics, dec.Unjudged
 					dec = guard.Strictest(dec, wdec)
 					dec.Diagnostics = mergeDiagnostics(diags, wdec.Diagnostics)
+					dec.Unjudged = unjudged
 				}
 			}
 		}
@@ -707,6 +718,15 @@ func guardHookDecide(cmd *cobra.Command) error {
 	for _, n := range dec.Diagnostics {
 		diagnosticLine(cmd.ErrOrStderr(), "%s", termsafe.Sanitize(scrubPaths(errors.New(n))))
 	}
+	// A main checkout git left unjudged is said, and loudly, like any other
+	// check the hook could not make; a stage takes it as a refusal.
+	unjudged := dec.Unjudged && dec.Verdict != guard.VerdictBlock
+	if unjudged {
+		if stageActive() {
+			return stageUncheckedDeny()
+		}
+		diagnosticLine(cmd.ErrOrStderr(), "abcd guard: NOT CHECKED — %s. It runs.", guard.MainUnjudged)
+	}
 	switch dec.Verdict {
 	case guard.VerdictBlock:
 		// A delete the guard could not prove, and nothing else, runs on
@@ -716,9 +736,13 @@ func guardHookDecide(cmd *cobra.Command) error {
 		// second judge, which would find the allow used and deny the line.
 		if allowable {
 			if a, ok := takeGuardAllow(runDir, candidate); ok {
-				return writeHookNote(cmd.OutOrStdout(), fmt.Sprintf("abcd guard: the person allowed this exact command once, at %s, "+
+				note := fmt.Sprintf("abcd guard: the person allowed this exact command once, at %s, "+
 					"though the guard could not prove its delete safe; it runs, and the allow is used.",
-					a.AllowedAt.Format(time.RFC3339)))
+					a.AllowedAt.Format(time.RFC3339))
+				if dec.Unjudged {
+					note += " NOT CHECKED — " + guard.MainUnjudged + "."
+				}
+				return writeHookNote(cmd.OutOrStdout(), note)
 			}
 		}
 		// The host's deny: its reason is what the person sees and the
@@ -740,10 +764,26 @@ func guardHookDecide(cmd *cobra.Command) error {
 		// (loud, non-blocking) is the one channel that lets the command run
 		// while keeping the notice in front of a human, exactly as a warn
 		// does.
-		if repoDropped {
+		if repoDropped || unjudged {
 			return &exitError{Code: 1}
 		}
 		return nil // allow: silent, and cheap
+	}
+}
+
+// guardMainCheckouts is the checkouts the hook protects from an agent's shell
+// commands and file tools: a person's main working tree (not a linked
+// worktree, not a lab's snapshot) of a repository abcd manages.
+func guardMainCheckouts() guard.MainCheckouts {
+	return guard.MainCheckouts{
+		At: func(path string) (string, string, bool) {
+			root, at, ok := occupancy.PersonsMainTreeAt(path)
+			if !ok || !autonomy.Managed(root) {
+				return "", "", false
+			}
+			return root, at, true
+		},
+		Route: occupancy.WorktreeCommand,
 	}
 }
 

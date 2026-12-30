@@ -11,6 +11,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/autonomy"
+	"github.com/intentdriven/abcd/internal/core/mode"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -23,6 +24,18 @@ func awayCheckout(t *testing.T) string {
 	gitCommitAt(t, root, "seed")
 	gitAt(t, root, "config", "--local", "user.name", "Alice")
 	return root
+}
+
+// laneOf is a new linked worktree of the repository at root, with its own
+// local tier.
+func laneOf(t *testing.T, root string) string {
+	t.Helper()
+	lane := filepath.Join(realPath(t, t.TempDir()), "lane")
+	gitAt(t, root, "worktree", "add", "-q", "-b", "test-lane", lane)
+	if err := os.MkdirAll(filepath.Join(lane, filepath.FromSlash(mode.TierRelPath)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return lane
 }
 
 func gitAt(t *testing.T, dir string, args ...string) string {

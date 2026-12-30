@@ -348,6 +348,43 @@ func wrapperDir(rc *readCtx, s segment, end int, st *shellState) (*shellState, A
 	return &at, Approval{}, false
 }
 
+// wrappedState is st as the wrappers before the command at index end of s
+// leave it: `env -C` and `--chdir`, and the other changes of folder wrapperDir
+// reads. Where the line does not fix the folder an env -C names, the folder is
+// not fixed either. A wrapper wrapperDir does not list (xargs) leaves st.
+func wrappedState(rc *readCtx, s segment, st *shellState, end int) *shellState {
+	at, _, refused := wrapperDir(rc, s, end, st)
+	if !refused {
+		return at
+	}
+	if envMoves(s, end) {
+		return st.unresolved()
+	}
+	return st
+}
+
+// changesFolder reports whether a wrapper before the command at index end of s
+// runs it from another folder, one the line may or may not fix.
+func changesFolder(s segment, end int) bool {
+	if changes, stop := wrapperChdirs(s, end); stop == "" {
+		return len(changes) > 0
+	}
+	return envMoves(s, end)
+}
+
+// envMoves reports an env before index end of s that is given a folder.
+func envMoves(s segment, end int) bool {
+	for _, a := range arrivalsOf(s) {
+		if !a.wrapper || a.idx >= end {
+			continue
+		}
+		if _, moves := envChdir(s, a.idx); moves {
+			return true
+		}
+	}
+	return false
+}
+
 // wrapperChdirs reads the words of s before index end as the walk to command
 // position reads known words (commandArrivals): assignments and reserved
 // words stepped, and each wrapper with its options, the value of each of its
