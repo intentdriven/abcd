@@ -3,8 +3,9 @@ package loop
 // landshown.go holds the landing's spec close and issue resolves to dry runs
 // the loop draws itself (iss-2611281623098395), as receipt.Shown draws and
 // compares them: a drive runs unattended, so nobody can run a preview for it.
-// Every dry run of the step is drawn before its first record moves, and a move
-// is made only where its own, drawn again immediately before it, is the same.
+// A move is made only where its own dry run, drawn again immediately before it,
+// is the same. When each is drawn, and so what a refusal can leave made, is
+// stated in the brief's build chapter (04-surfaces/34-build.md).
 
 import (
 	"context"

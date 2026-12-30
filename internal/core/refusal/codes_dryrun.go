@@ -22,9 +22,10 @@ func init() {
 			"changed since. Run the dry run, read it, then run the command again. Nothing was\n" +
 			"changed.\n" +
 			"An audit ingest draws its own dry run of each issue it is about to resolve or\n" +
-			"decline, and raises this code where one differs when drawn again: the refusal\n" +
-			"names the paths, the ledger is put back, and ingesting the verdict again draws\n" +
-			"afresh.",
+			"decline, and raises this code where one differs when drawn again or cannot be\n" +
+			"read whole (a linking file or a path it cannot read): the refusal names the\n" +
+			"paths that differ or what could not be read, the ledger is put back, and\n" +
+			"ingesting the verdict again draws afresh.",
 		Next: "abcd {command} <same-arguments-with-dry-run-or-without-apply>",
 		RaisedBy: []string{"abcd ahoy worktree prune", "abcd capture migrate", "abcd capture resolve", "abcd capture wontfix", "abcd embargo triage",
 			"abcd history discard", "abcd intent audit ingest", "abcd reserve", "abcd spec close", "abcd sweep"},

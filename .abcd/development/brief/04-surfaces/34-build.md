@@ -1365,10 +1365,13 @@ mode is `auto`, back at `validate`, and a sync.
    for every capture the lane's receipts declared fixed it runs the capture
    store's resolve with the lane's commit that fixed it. The close and each
    resolve stand on a dry run the loop draws itself (iss-2611281623098395, as
-   [`06-capture.md`](06-capture.md) states it): every one of them is drawn
-   before the close is made, and each again immediately before its own move. A
-   move already made when a later one is refused stays, and the next step takes
-   it from there. What a close ships and what holds it stay as the judged head has them, so an
+   [`06-capture.md`](06-capture.md) states it): the close and each resolve are
+   drawn before the close is made, the ingest draws its own moves once the close
+   is made, all of them before the first of those, and every move is drawn again
+   immediately before it is made. So a close or a resolve whose first draw cannot
+   be read whole leaves no record moved, while a refusal at the ingest, or at a
+   second draw after the close, can leave the close made. A move already made
+   stays, and the next step takes it from there. What a close ships and what holds it stay as the judged head has them, so an
    uncommitted change to them is refused, and what that head itself holds against
    the close (a hold, a drifted `spec_id`, a bundle member another open spec keeps)
    hands the lane back as `stuck`, naming it and the way out: save the lane's

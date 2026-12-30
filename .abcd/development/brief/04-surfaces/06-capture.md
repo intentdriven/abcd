@@ -531,10 +531,11 @@ before either, so abcd makes the act's own dry run, keeps every path it touches
 with a digest of what stands there, and draws it again immediately before the
 move, which is made only when the two agree. Two rules hold the comparison. A
 dry run that could not be read whole, a linking file, a review request or a
-path it cannot read, admits nothing: several moves of one step are all drawn
-before the first, so such a refusal leaves no record moved. And only what an
-earlier move of the same step wrote is set aside: that path must hold exactly
-the bytes the move was to leave.
+path it cannot read, admits nothing, and the move it was drawn for is not made.
+And only what an earlier move of the same step wrote is set aside: that path
+must hold exactly the bytes the move was to leave. When the landing draws each
+of its dry runs, and what a refusal there can leave made, is stated in
+[`34-build.md`](34-build.md).
 
 A refused ingest puts the issue ledger back and carries `dry-run/required`,
 naming the paths that differ or what could not be read. A person can preview an
