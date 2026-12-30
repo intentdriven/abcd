@@ -80,12 +80,21 @@ func (r Registry) codexProfileSignal(command string, v verdicts) (payloadSignal,
 		return payloadSignal{}, false
 	}
 	cmds, rerun := codexCommands(v.segs), runsOutOfOrder(v.segs)
+	// The directory or worktree the line works in: the folder its first change
+	// of folder names, and in the second walk the session's own too.
+	var bases []string
+	if opening, ok := openingFolder(cmds); ok {
+		bases = append(bases, opening)
+	}
 	// "" is the folder the line starts in, wherever that is.
-	reaches, all := walkCodexFolders(cmds, "", rerun)
+	reaches, all := walkCodexFolders(cmds, "", bases, rerun)
 	if !reaches && under {
+		if !strings.Contains(session, codexHomeDir) {
+			bases = append(bases, session)
+		}
 		// Ordinary work under abcd's home is deep already, so what is past the
 		// bounds refuses nothing here.
-		reaches, _ = walkCodexFolders(cmds, session, rerun)
+		reaches, _ = walkCodexFolders(cmds, session, bases, rerun)
 	}
 	signal := payloadSignal{
 		id:        codexProfileEntryID,
@@ -161,6 +170,49 @@ func (r Registry) codexSessionFolder() (string, bool) {
 	return followedFolder(dir), true
 }
 
+// openingFolder is the folder the line's first change of folder names, where
+// that is one folder under abcd's home, outside codex: the directory or worktree
+// the line goes to work in.
+func openingFolder(cmds []codexCommand) (string, bool) {
+	for _, c := range cmds {
+		if len(c.to) == 0 {
+			continue
+		}
+		if len(c.to) != 1 || c.spelled != 1 {
+			return "", false
+		}
+		folder := followedFolder(path.Clean(c.to[0]))
+		if strings.Contains(folder, codexHomeDir) || !slices.Contains(strings.Split(folder, "/"), foldedHomeName) {
+			return "", false
+		}
+		return folder, true
+	}
+	return "", false
+}
+
+// A codexFolder is a folder a walk follows. climbed says the line reaches it
+// only by climbing out of the directory or worktree it works in (climbsOut).
+// From such a folder a word counts only where it spells the path to a profile
+// (pointsAtProfiles): a lone `codex`, or a bare `*/*`, meant for the folder the
+// line works in, names nothing there.
+type codexFolder struct {
+	path    string
+	climbed bool
+}
+
+// climbsOut reports whether the change of folder to, made from, only climbs out
+// of one of bases to arrive at n: n lies above that base, and the change is a
+// relative one that climbs, or starts where the line had climbed already.
+func climbsOut(from codexFolder, to, n string, bases []string) bool {
+	if strings.HasPrefix(to, "/") || strings.HasPrefix(to, "~") || strings.HasPrefix(to, "$") || opensUnknown(to) {
+		return false
+	}
+	if !from.climbed && !slices.Contains(strings.Split(to, "/"), "..") {
+		return false
+	}
+	return slices.ContainsFunc(bases, func(base string) bool { return strings.HasPrefix(base, n+"/") })
+}
+
 // A codexCommand is one command of a line as the walk reads it: the words it
 // opens, and the folders its change of folder names, the first spelled of them
 // after a program whose name the line spells (changesTo), all folded. change
@@ -168,7 +220,6 @@ func (r Registry) codexSessionFolder() (string, bool) {
 type codexCommand struct {
 	words, to []string
 	spelled   int
-	plain     bool
 	change    string
 }
 
@@ -187,7 +238,7 @@ func codexCommands(segs []segment) []codexCommand {
 		for j, w := range words {
 			words[j] = fsutil.FoldPath(w, true)
 		}
-		to, unnamed, plain := changesTo(s)
+		to, unnamed := changesTo(s)
 		to, unnamed = slices.Compact(to), slices.Compact(unnamed)
 		spelled := len(to)
 		to = append(to, unnamed...)
@@ -196,21 +247,21 @@ func codexCommands(segs []segment) []codexCommand {
 		}
 		change := ""
 		if len(to) > 0 {
-			change = strconv.Itoa(spelled) + strconv.FormatBool(plain) + "\n" + strings.Join(to, "\n")
+			change = strconv.Itoa(spelled) + "\n" + strings.Join(to, "\n")
 		}
-		cmds[i] = codexCommand{words: words, to: to, spelled: spelled, plain: plain, change: change}
+		cmds[i] = codexCommand{words: words, to: to, spelled: spelled, change: change}
 	}
 	return cmds
 }
 
 // walkCodexFolders judges each command's words from every folder it may run in,
-// the first of them start, and reports all false where a folder past the bounds
+// the first of them start, working in bases, and reports all false where a folder past the bounds
 // was left out. A line run out of order (rerun) is read again until a reading
 // adds no folder. A word is read once from each folder, and a change of folder
 // followed once from each, however often the line writes them and however many
 // readings there are.
-func walkCodexFolders(cmds []codexCommand, start string, rerun bool) (reaches, all bool) {
-	folders := []string{start}
+func walkCodexFolders(cmds []codexCommand, start string, bases []string, rerun bool) (reaches, all bool) {
+	folders := []codexFolder{{path: start}}
 	// read and followed are how many of the folders each word has been read
 	// from, and each change of folder followed from.
 	read, followed := map[string]int{}, map[string]int{}
@@ -230,7 +281,7 @@ func walkCodexFolders(cmds []codexCommand, start string, rerun bool) (reaches, a
 			if n := followed[c.change]; c.change != "" && n < len(folders) {
 				followed[c.change] = len(folders)
 				var fit bool
-				folders, fit = foldersAfter(folders, folders[n:], c)
+				folders, fit = foldersAfter(folders, folders[n:], c, bases)
 				all = all && fit
 			}
 		}
@@ -322,18 +373,22 @@ func runsOutOfOrder(segs []segment) bool {
 // it, or where a part is unknown. Any other is followed only where a later word
 // could reach a profile from it (leadsToProfile). A folder with no part that can
 // be the home adds nothing: a path read from it reaches a profile only where the
-// words spell the home themselves, and they are read without it. An operand that
-// opens with an unknown word is not read from a folder that holds one already:
-// folders held in variables would otherwise add up, one below the other.
-func foldersAfter(folders, from []string, c codexCommand) ([]string, bool) {
+// words spell the home themselves, and they are read without it. Each is
+// followed with its other names written alike (followedFolder). An operand that
+// opens with an unknown word is read from a folder that holds one already only
+// where the folder spells abcd's home, or is itself wholly unknown, so that
+// `cd "$B" && cd "$D"` is followed two levels: folders held in variables would
+// otherwise add up, one below the other.
+func foldersAfter(folders, from []codexFolder, c codexCommand, bases []string) ([]codexFolder, bool) {
 	all := true
 	for _, cwd := range from {
-		held := isUnknown(cwd)
+		held := isUnknown(cwd.path) && !vanishable(cwd.path) &&
+			!slices.ContainsFunc(strings.Split(cwd.path, "/"), canBeHomeComponent)
 		for i, t := range c.to {
 			if held && opensUnknown(t) {
 				continue
 			}
-			n := joinedFolder(cwd, t)
+			n := joinedFolder(cwd.path, t)
 			tally(len(n))
 			parts := strings.Split(n, "/")
 			spelled := i < c.spelled
@@ -344,17 +399,16 @@ func foldersAfter(folders, from []string, c codexCommand) ([]string, bool) {
 					continue
 				}
 			}
-			if c.plain || unfixed {
-				n = followedFolder(n)
-			}
-			if slices.Contains(folders, n) {
+			n = followedFolder(n)
+			next := codexFolder{path: n, climbed: climbsOut(cwd, t, n, bases)}
+			if slices.Contains(folders, next) {
 				continue
 			}
 			if len(folders) == maxCodexFolders || len(n) > maxCodexFolderBytes || walkDepth(n) > maxWalkDepth {
 				all = false
 				continue
 			}
-			folders = append(folders, n)
+			folders = append(folders, next)
 		}
 	}
 	return folders, all
@@ -419,7 +473,7 @@ func leadsToProfile(folder string) (string, bool) {
 
 // reachesCodexProfile reports whether a folded word, as written or read from
 // one of the folders, is a codex profile or the folder of them.
-func reachesCodexProfile(word string, folders []string) bool {
+func reachesCodexProfile(word string, folders []codexFolder) bool {
 	if strings.ContainsAny(word, " \t\n") {
 		return false
 	}
@@ -434,11 +488,11 @@ func reachesCodexProfile(word string, folders []string) bool {
 		named := mayNameCodex(part)
 		for _, cwd := range folders {
 			tally(1)
-			if cwd == "" || !named && !mayNameCodex(cwd) {
+			if cwd.path == "" || !named && !mayNameCodex(cwd.path) {
 				continue
 			}
-			tally(len(cwd))
-			if isCodexProfilePath(joinedFolder(cwd, part)) {
+			tally(len(cwd.path))
+			if isCodexProfilePath(joinedFolder(cwd.path, part)) && (!cwd.climbed || pointsAtProfiles(part)) {
 				return true
 			}
 		}
@@ -459,7 +513,7 @@ func mayNameCodex(p string) bool {
 	return strings.Contains(p, codexHomeDir) || strings.ContainsAny(p, "*?["+unknownText)
 }
 
-// joinedFolder is the path to,read from cwd where it is relative, cleaned.
+// joinedFolder is the path to, read from cwd where it is relative, cleaned.
 func joinedFolder(cwd, to string) string {
 	if cwd != "" && !strings.HasPrefix(to, "/") && !strings.HasPrefix(to, "~") && !strings.HasPrefix(to, "$") {
 		to = cwd + "/" + to
@@ -524,10 +578,9 @@ func componentCanBe(c, name string) bool {
 
 // changesTo is the folders a cd, pushd or zsh's chdir of s may name: to after a
 // program whose name the line spells, wholly or in part, and unnamed after one
-// whose name is wholly unknown, which may be a cd. plain says s is one of them as
-// written, its own first word, naming one folder; even then it may fail. An
-// operand that may print nothing is read with the one after it.
-func changesTo(s segment) (to, unnamed []string, plain bool) {
+// whose name is wholly unknown, which may be a cd. An operand that may print
+// nothing is read with the one after it.
+func changesTo(s segment) (to, unnamed []string) {
 	operands := func(args []string) (read []string) {
 		for _, w := range args {
 			if strings.HasPrefix(w, "-") {
@@ -544,8 +597,7 @@ func changesTo(s segment) (to, unnamed []string, plain bool) {
 		return read
 	}
 	if name, args := programOf(s.tokens); name == "cd" || name == "pushd" || name == "chdir" {
-		to = operands(args)
-		return to, nil, len(to) == 1
+		return operands(args), nil
 	}
 	for _, a := range commandSites(s) {
 		if !commandNamed(s, a, "cd") && !commandNamed(s, a, "pushd") && !commandNamed(s, a, "chdir") {
@@ -557,7 +609,7 @@ func changesTo(s segment) (to, unnamed []string, plain bool) {
 			to = append(to, operands(s.tokens[a.idx+1:])...)
 		}
 	}
-	return to, unnamed, false
+	return to, unnamed
 }
 
 // programOf splits a command's words into its program's name, past leading

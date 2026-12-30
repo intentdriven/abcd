@@ -513,13 +513,18 @@ stand in, and a glob that can spell a profile's folder counts. Those folders are
 the one the line starts in and each one a `cd`, a `pushd` or zsh's `chdir` may
 lead to: a later change drops none of them, since a change can fail, stand in a
 shell or an arm of its own, or be undone. A path that opens with `~-`, `~+` or
-`~1` is read from them. An operand that opens with a wholly unknown word is not
-read from a folder that already holds an unknown part. A line with a loop, a
-function or a trap is read again until no folder is added, since a command of it
-may run after one written below. Where the session stands under abcd's home
-folder, relative paths are also read from the session's directory and from each
-folder the line may lead to from there; that reading follows folders within the
-same limits and refuses a line only for a profile it reaches.
+`~1` is read from them. An operand that opens with a wholly unknown word is read
+from a folder that already holds an unknown part only where that folder spells
+abcd's home folder or is wholly unknown itself, so two such changes in a row are
+followed. A line with a loop, a function or a trap is read again until no folder
+is added, since a command of it may run after one written below. Where the
+session stands under abcd's home folder, relative paths are also read from the
+session's directory and from each folder the line may lead to from there; that
+reading follows folders within the same limits and refuses a line only for a
+profile it reaches. From a folder the line reaches only by climbing out of the
+session's directory, or of the folder its first change of directory names, a word
+counts only where it spells `codex/profiles`, or `profiles` and what is below
+it.
 Where the line does not fix part of a path, it counts only where the line spells
 enough of the rest to point at a profile. A
 line that only mentions the path runs: a commit message, a search's pattern, a

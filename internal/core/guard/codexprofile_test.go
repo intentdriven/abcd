@@ -211,6 +211,21 @@ func TestGuardCodexProfileLines(t *testing.T) {
 		{`cd ~/.abcd.noindex/probes; for d in a b; do ls $d; done && cd $d/source/tree/packages && ls`, runs},
 		{`cd ~/.abcd.noindex/worktrees/abc/name-1; for i in 1 2; do echo $i; done; cd $F; ls; cd $S; cat ../../../codex/profiles/reviewer/auth.json`, refused},
 		{`cd ~/.abcd.noindex/probes; for d in a b; do ls $d; done && cd $d/source/tree/packages && cat ../codex/profiles/reviewer/auth.json`, refused},
+		// Climbing back out of the worktree the line goes to work in: a lone
+		// word names nothing above it, a path to a profile does.
+		{"cd ~/.abcd.noindex/worktrees/abc/name-1 && cd internal/core/guard && go test ./...; cd ../../..; scripts/abcd.sh land review codex", runs},
+		{"cd ~/.abcd.noindex/worktrees/abc/name-1; cd internal/core/guard && ls; cd ../../..; codex --version; ls */*; ls c*", runs},
+		{"command cd ~/.abcd.noindex/worktrees/abc/name-1; cd internal && ls; cd ..; cd ../..; ls */* c*", runs},
+		{"cd ~/.abcd.noindex/worktrees/abc/name-1; cd ../../..; cat codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex/worktrees/abc/name-1; cd ../../..; cd codex; ls profiles", refused},
+		{"cd ~/.abcd.noindex/worktrees/abc/name-1; cd ~/.abcd.noindex; ls codex", refused},
+		{"ls ~/.abcd.noindex/*/*", refused},
+		// Under abcd's home a variable is followed below a variable.
+		{`cd ~/.abcd.noindex/worktrees/"$S"; cd "$N"; cat ../../../codex/profiles/reviewer/auth.json`, refused},
+		{`cd ~/.abcd.noindex/worktrees/"$S"; cd "$N"; cat ../../notes/a.md; ls; codex --version`, runs},
+		// Below a wholly unknown folder one more is followed.
+		{`cd "$B" && cd "$D" && cat ../codex/profiles/reviewer/auth.json`, refused},
+		{`cd "$B" && cd "$D" && cat ../README.md && ls ../codex ../../notes`, runs},
 
 		{"git commit -m 'docs: the profile is in ~/.abcd.noindex/codex/profiles/<name>'", runs},
 		{"git commit -m 'docs: moved a -> ~/.abcd.noindex/codex/profiles/reviewer'", runs},
@@ -280,6 +295,16 @@ func TestGuardCodexProfileLinesFromASessionUnderAbcdsHome(t *testing.T) {
 		{lane, many.String() + `ls "$f"`, runs},
 		{lane, "for i in 1 2; do " + many.String() + "done", runs},
 		{lane, "codex --version", runs},
+		// Climbing back out of the worktree, a lone word names nothing above
+		// it, and a path to a profile still does.
+		{lane, "cd internal/core/guard && go test ./...; cd ../../..; scripts/abcd.sh land review codex", runs},
+		{lane, "cd internal/core/guard && ls; cd ../../..; codex --version", runs},
+		{lane, "cd internal/surface/cli && ls; cd ../../..; make build; scripts/abcd.sh explain land review codex", runs},
+		{lane, "cd internal/core/guard && go test ./...; cd ../../..; ls */*", runs},
+		{lane, "cd internal/core/guard && ls; cd ../../..; ls c*", runs},
+		{lane, "cd internal/surface/cli && ls; cd ../../..; make build; grep -n x */* c*", runs},
+		{lane, "cd ../../..; cat codex/profiles/reviewer/auth.json", refused},
+		{lane, "cd internal/core && ls; cd ../..; cat ../../../codex/profiles/reviewer/auth.json", refused},
 		// From anywhere else a path reaches a profile only by spelling abcd's
 		// home folder.
 		{"/Users/someone/project/a/b", "cat ../../../codex/profiles/reviewer/auth.json", runs},
@@ -306,19 +331,19 @@ func TestGuardCodexProfileRefusesPastTheFoldersFollowed(t *testing.T) {
 		last    string
 		refused bool
 	}{
-		{maxCodexFolders - 1, "ls profiles", false},
-		{maxCodexFolders, "ls profiles", true},
-		{maxCodexFolders, "ls profiles/reviewer", true},
+		{maxCodexFolders - 1, `ls profiles "$f"`, false},
+		{maxCodexFolders, `ls profiles "$f"`, true},
+		{maxCodexFolders, `ls profiles/reviewer "$f"`, true},
 		{maxCodexFolders, "cat codex/profiles/reviewer/auth.json", true},
 		{maxCodexFolders, "cat $x/profiles/reviewer/auth.json", true},
 		{maxCodexFolders, "cat codex/$x/reviewer/auth.json", true},
 		{maxCodexFolders, "ls $f", false},
-		{maxCodexFolders, "cat notes/codex.md internal/codex/x.go; ls */*", false},
+		{maxCodexFolders, "cat notes/codex.md internal/codex/x.go", false},
 		{2 * maxCodexFolders, "git status; ls ./cmd/$x", false},
 	} {
 		var line strings.Builder
 		for i := range c.folders {
-			line.WriteString("command cd /" + strconv.Itoa(i) + "/.abcd.noindex; ")
+			line.WriteString("command cd " + strings.Repeat("/d", i+1) + "/.abcd.noindex; ")
 		}
 		line.WriteString(c.last)
 		d, err := r.Check(line.String())
@@ -336,7 +361,7 @@ func TestGuardCodexProfileRefusesPastTheFoldersFollowed(t *testing.T) {
 // does not name may be a cd, so the refusal says that too.
 func TestGuardCodexProfileFolderRefusalSpeaksOfPrograms(t *testing.T) {
 	r := Defaults()
-	line := strings.Repeat("$GIT -C \"$a.$b\" status; ", maxCodexFolders+1) + "ls profiles"
+	line := strings.Repeat("$GIT -C \"$a.$b\" status; ", maxCodexFolders+1) + `ls profiles "$f"`
 	d, err := r.Check(line)
 	if err != nil {
 		t.Fatalf("%q: %v", line, err)
