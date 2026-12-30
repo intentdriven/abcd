@@ -9,9 +9,9 @@ import (
 )
 
 // codex_standin.go stands a computer in for a test of the Codex reviewer, in
-// this package or another: no test reads the real computer's managed settings
-// and no probe log is compiled in until a person has run the probe. Nothing
-// here runs outside a test binary.
+// this package or another: a stand-in reads no managed settings of the real
+// computer, and admits by a probe log of its own, not by those compiled into
+// abcd. Nothing here runs outside a test binary.
 
 // standInProbeLog is a probe log for version, every item passed on the
 // config.toml abcd writes.
