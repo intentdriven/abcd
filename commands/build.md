@@ -1192,20 +1192,28 @@ place waiting.** No other reviewer is asked; tell the user the reason and, for a
 sign-in, the command it names. The wait holds back the start of Codex and
 nothing else: while a step can hand out or do any other work in the run, take
 that step, and no time is given. Once nothing else can be done, the result's
-`waiting_until` is the time to look again: the end of the minute Codex names as
-its reset, when that is ahead and at most eight days on, otherwise fifteen
-minutes on. An `implement step` before it starts no Codex; take the next one at
-or after it. A change to your lists for Codex, the role's route, the profile or
-the repository's rule ends the wait at once: step straight away, and the step
+`waiting_until` is the time to look again, never more than 30 minutes on. Codex
+is started again from the end of the minute it names as its reset, when that is
+ahead and at most eight days on, otherwise from fifteen minutes on; where that
+is later than `waiting_until`, `next` names it. Take the next `implement step`
+at or after `waiting_until` each time, however far off the reset is: a step
+before Codex's time starts no Codex and counts nothing against the change, and
+it keeps the lane's reservation, which only a move renews and which lapses two
+hours after its last renewal, leaving another copy of the repository free to
+take the work. A change to your lists for Codex, the role's route, the profile
+or the repository's rule ends the wait at once: step straight away, and the step
 acts on the change. A setting or a repository address that cannot be read just
 then is no change: the wait stands, nothing is sent and the step says what it
 could not read. A connected review that waits gives the same field. A review
 that is held has no time: it waits for the act named for it.
 
-**A step that starts Codex is long.** For each open Codex place it can wait for
-the profile (another build on it) up to the review's bound and then run up to the
-same: `roles.<role>.timeout`, 45 minutes where unset, so about 90 minutes a
-place and three hours where a step fills both. A host's own command limit is
+**A step that starts Codex is long.** A step starts Codex once at most. It can
+wait for the profile (another build on it) up to the review's bound and then run
+up to the same: `roles.<role>.timeout`, 45 minutes where unset, so about 90
+minutes. A place whose wait for the profile ends with nothing started goes to
+the host's reviewer, and the step goes on to the run's next open Codex place,
+which can wait and run as long again: two and a quarter hours in all where both
+bounds are 45 minutes. A host's own command limit is
 often ten minutes, so run `implement step` in the background, with no shorter
 timeout, and read its result when it ends. If it is cut off:
 
@@ -1217,7 +1225,8 @@ timeout, and read its result when it ends. If it is cut off:
   step records the answer if one was kept; otherwise it says Codex may still
   answer and from when to ask again: once no launch of it could (125 minutes
   after it was started, with no timeout set), a step gives the place to the host
-  with a `fallback`.
+  with a `fallback`. Until then take a step at least every 30 minutes, which
+  keeps the lane's reservation.
 
 Every other refusal or failure, a declined review and an answer that is no review
 among them, gives the place to the host's reviewer with a `fallback`, and the next

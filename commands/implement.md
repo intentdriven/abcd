@@ -1602,9 +1602,10 @@ lane back.
 
 A run that holds a reservation on the shared remote (its state's
 `reserved_at`; `abcd peers --list` lists it) keeps it for the copy the run lives in.
-Before a step performs a stage, it reads the reservation as last fetched and,
-once half its lease has passed since its `Abcd-Claimed-At`, fetches and pushes
-a renewal that keeps the reservation's own term (at least the default two
+Before a step performs a stage, or only closes the run's pace window, it reads
+the reservation as last fetched and, once half its lease has passed since its
+`Abcd-Claimed-At`, fetches and pushes a renewal that keeps the reservation's
+own term (at least the default two
 hours, at most a day, so a day-long fence is never cut short), logged in the
 run record as
 `reservation_renewed`; under half, it pushes nothing. In an issue run whose

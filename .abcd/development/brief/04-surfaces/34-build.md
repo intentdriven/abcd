@@ -434,7 +434,10 @@ the place to the host), `filed` (the verdict is recorded on the place) or `host`
 `kept`); `held` is the connected model's alone. A step's result carries
 `waiting_until`, the time to look again, while a connected review of the run
 waits, or a Codex review waits and nothing else in the run can be done; a held
-review gives none. Version 37
+review gives none. That time is never further off than a quarter of the
+reservation's lease, so a session that follows it keeps the lane's hold; a
+Codex place keeps its own time in `not_before`, and the step's text names it
+where it is later. Version 37
 let a reviewer's place be the connected model's (itd-2612241131523235): a
 validator's `connected`, its provider, model, status and reason, when its
 request was marked as out, the public key that request's reply is signed under,

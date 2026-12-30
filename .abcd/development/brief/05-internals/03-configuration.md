@@ -959,7 +959,10 @@ every verb that reads a runner. The probe of a version needs none of them
   leaves the place waiting. Codex prints a reset time in whole minutes, rounded
   down, in the zone of its own process, so abcd starts it in UTC and reads the
   time there, and takes it only when it is at most eight days ahead, waiting for
-  the named minute to end; otherwise the wait is fifteen minutes. The wait holds
+  the named minute to end; otherwise the wait is fifteen minutes. A session is
+  told no time further off than a quarter of the reservation's lease, and
+  Codex's own beside it: only a move renews the lane's reservation, and the
+  place keeps Codex's time, so a move before it starts no Codex. The wait holds
   for the run that met the limit, on the profile it met it with, and holds back
   the start of Codex and nothing else: a step, the status line and a drain go on
   with any other work in the run, and give the time only where nothing else can
