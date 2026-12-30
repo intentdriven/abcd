@@ -44,7 +44,7 @@ the **whole payload**, not just the offending entry. Use exactly these keys:
 {
   "schema_version": 2,
   "mode": "delegated",
-  "prompt_version": "0.2.5",
+  "prompt_version": "0.2.6",
   "principles": [
     {
       "id": "prn-oracle-cascade-fixed",
