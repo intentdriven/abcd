@@ -117,6 +117,7 @@ var reservedEntryIDs = []string{
 	guardAllowAnyEntryID, ledgerFlipAnyEntryID, ledgerFlipRetiredAnyEntryID, updateTagAnyEntryID, labMatrixApproveAnyEntryID, runnerXDGAnyEntryID, functionFormEntryID,
 	needsAddAnyEntryID, needsRegisterAnyEntryID, needsWaiveAnyEntryID, experimentStartAnyEntryID,
 	facilitatorAutoAnyEntryID, facilitatorHumanAnyEntryID, facilitatorStoreEntryID, needsStoreEntryID, spendStoreEntryID, labMatrixStoreEntryID, hostUnreadableEntryID,
+	codexProfileEntryID,
 	braceSubstitutionEntryID, ansiCNulEntryID, ansiCControlEntryID, pidQuoteEntryID, localeEntryID, hostHeldEntryID,
 }
 

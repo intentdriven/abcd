@@ -691,6 +691,10 @@ func (r Registry) check(command string) (Decision, error) {
 	if sig, ok := r.labMatrixStoreSignal(command, rc, v); ok {
 		v.signals = append(v.signals, sig)
 	}
+	// Read on the line's words alone, so it holds with no files to read.
+	if sig, ok := r.codexProfileSignal(command, v); ok {
+		v.signals = append(v.signals, sig)
+	}
 	d := r.decide(v)
 	d.AllowableOnce = d.Verdict == VerdictBlock && onlyDeleteBlocks(v)
 	if rc != nil {

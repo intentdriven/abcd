@@ -308,7 +308,7 @@ func TestTheListHoldsWhatThePersonChoseAndWhatAbcdRuns(t *testing.T) {
 		wantAll(t, "files", files, own(name))
 	}
 	for _, name := range []string{"memory", "backups", "away", "away-sentinels", "guard-allow", "dogfood",
-		"session-bin", "session-conventions", "run", "drive-stops", "spend"} {
+		"session-bin", "session-conventions", "run", "drive-stops", "spend", "codex"} {
 		wantAll(t, "folders", folders, own(name))
 	}
 }
