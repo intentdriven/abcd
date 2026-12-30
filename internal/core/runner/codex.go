@@ -147,7 +147,7 @@ const codexSlotLook = 200 * time.Millisecond
 // deadline. The wait ends with ctx.
 func (x *CodexCLI) onProfile(ctx context.Context, profile string, req Request, wait, holds time.Duration, fn func() error) error {
 	home := x.config.home
-	scope, err := fsutil.EnsureHomeScope(home, abcdhome.Rel(codexLeaf, codexLocksLeaf), 0o700)
+	scope, err := fsutil.EnsureHomeScope(home, abcdhome.Rel(codexLeaf, codexLocksLeaf), abcdhome.DirMode)
 	if err != nil {
 		return fmt.Errorf("the slot of the codex profile could not be made under %s", abcdhome.Display(codexLeaf, codexLocksLeaf))
 	}

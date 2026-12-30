@@ -92,7 +92,7 @@ type codexDirs struct {
 func makeCodexDirs(home string) (codexDirs, func(), error) {
 	none := func() {}
 	fault := errors.New("the folder of this codex launch could not be made under " + abcdhome.Display(codexLeaf, codexLaunchesLeaf))
-	scope, err := fsutil.EnsureHomeScope(home, abcdhome.Rel(codexLeaf, codexLaunchesLeaf), 0o700)
+	scope, err := fsutil.EnsureHomeScope(home, abcdhome.Rel(codexLeaf, codexLaunchesLeaf), abcdhome.DirMode)
 	if err != nil {
 		return codexDirs{}, none, fault
 	}
@@ -102,14 +102,14 @@ func makeCodexDirs(home string) (codexDirs, func(), error) {
 		return codexDirs{}, none, fault
 	}
 	root := abcdhome.Path(home, codexLeaf, codexLaunchesLeaf, hex.EncodeToString(id[:]))
-	if err := os.Mkdir(root, 0o700); err != nil {
+	if err := os.Mkdir(root, abcdhome.DirMode); err != nil {
 		return codexDirs{}, none, fault
 	}
 	done := func() { _ = os.RemoveAll(root) }
 	d := codexDirs{root: root, work: filepath.Join(root, "work"), home: filepath.Join(root, "home"),
 		state: filepath.Join(root, "state"), scratch: filepath.Join(root, "scratch"), answer: filepath.Join(root, "answer.md")}
 	for _, dir := range []string{d.work, d.home, d.state, d.scratch} {
-		if err := os.Mkdir(dir, 0o700); err != nil {
+		if err := os.Mkdir(dir, abcdhome.DirMode); err != nil {
 			done()
 			return codexDirs{}, none, fault
 		}
