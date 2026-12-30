@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // TestBringingBackMovesTheOneBranch from each shape the two stores can be in,
@@ -1237,8 +1238,12 @@ func TestABundleThatUnpacksPastTheBoundIsRefused(t *testing.T) {
 }
 
 // TestAGitThatDoesNotEndIsEndedWithWhatItStarted: every git outside the fence
-// has a deadline, and its passing keeps the folder.
+// has a deadline, and its passing keeps the folder. What the stand-in git starts
+// takes two minutes to end on its own, and the call is judged against that
+// (testtiming.CutShort), so one that waited it out fails while a slow runner
+// does not.
 func TestAGitThatDoesNotEndIsEndedWithWhatItStarted(t *testing.T) {
+	const hang = 2 * time.Minute
 	w := newWorld(t)
 	folder := w.make()
 	tip := w.commit("new.txt", "by the agent\n")
@@ -1247,7 +1252,7 @@ func TestAGitThatDoesNotEndIsEndedWithWhatItStarted(t *testing.T) {
 	shim := w.dir(w.top, "shim")
 	on, pidFile := filepath.Join(shim, "on"), filepath.Join(shim, "pid")
 	w.write(on, "")
-	w.write(filepath.Join(shim, "git"), "#!/bin/sh\ncase \"$*\" in *' fetch '*) [ -e "+on+" ] && { sleep 60 & echo $! >"+pidFile+"; wait; };; esac\nexec "+w.gitPath+" \"$@\"\n")
+	w.write(filepath.Join(shim, "git"), "#!/bin/sh\ncase \"$*\" in *' fetch '*) [ -e "+on+" ] && { sleep "+strconv.Itoa(int(hang/time.Second))+" & echo $! >"+pidFile+"; wait; };; esac\nexec "+w.gitPath+" \"$@\"\n")
 	if err := os.Chmod(filepath.Join(shim, "git"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -1258,8 +1263,12 @@ func TestAGitThatDoesNotEndIsEndedWithWhatItStarted(t *testing.T) {
 
 	began := time.Now()
 	_, err := w.bring(w.bringer(), folder)
-	if !errors.Is(err, context.DeadlineExceeded) || time.Since(began) > 45*time.Second {
-		t.Fatalf("met with %v after %v", err, time.Since(began))
+	if judged := testtiming.CutShort.Check("bringing back over a git that does not end", time.Since(began), hang); judged != nil {
+		t.Error(judged)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		// Not fatal: what git started is still looked for, and ended.
+		t.Errorf("met with %v", err)
 	}
 	pid, perr := strconv.Atoi(strings.TrimSpace(w.read(pidFile)))
 	if perr != nil {
