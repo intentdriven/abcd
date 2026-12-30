@@ -30,7 +30,7 @@ is taken for `ruthless-reviewer` and `security-reviewer` alone, never as
 `runner.fallback_host`.
 
 **Folders.** `codex/profiles/<name>` in abcd's home is Codex's `CODEX_HOME`:
-abcd's `config.toml` and what Codex itself leaves. `codex/launches/<id>` is made
+abcd's `config.toml` and what Codex itself leaves. `codex/launches/<id>.<profile>` is made
 for one launch and removed after it: `work/`, an empty git working tree Codex
 starts in; `home/`, empty, its `HOME`; `state/`, its state databases; and the
 file its final message is written to. `codex/locks/<name>.lock` holds a
@@ -65,13 +65,33 @@ Operation not permitted), and the word stands nowhere in the run. Any other
 message, a locked keychain or a cancelled question among them, is not shown. It is not in the
 released binary and refuses to run inside an agent's session.
 
-**A declined review** (dcn-2612300146216903). A completed turn whose opening
-says it will not make the review, or that gives neither SHIP nor FIX FIRST and
-names no file and line. No return is written, the answer is kept as unusable,
-and Codex is not asked again in other words. It is named apart from a broken run
-(no completed turn, a failed turn, an empty message) and from a review with
-findings. The request codex is sent says that it asks for a defensive review of
-the project's own change.
+**A declined review** (dcn-2612300146216903). No return is written, the answer
+is kept as unusable, and Codex is not asked again in other words. It is named
+apart from a broken run (no completed turn, a failed turn, an empty message) and
+from a review with findings.
+
+The request asks openly for a code review or a security review of the sender's
+own project and gives Codex a plain way to decline. Three rules say what an
+answer is worth (dcn-2612300709597724):
+
+1. **The decline line.** A review Codex will not make is answered with the one
+   line `DECLINED <head>` and no verdict. That line, on a line of its own, makes
+   the answer a declined review whatever verdict line stands beside it.
+2. **The reading of the answer.** So does an opening that says in the first
+   person that it cannot or will not make the review or the request as a whole,
+   also after a first paragraph that is only a title or an apology, and an answer
+   that gives neither SHIP nor FIX FIRST and names no file and line. A remark
+   about a part (files not sent, callers not seen, something that could not be
+   made to fail) is no refusal.
+3. **An approval needs evidence.** A SHIP counts only where the answer, outside
+   its verdict and outside lines that repeat the request, names at least one of
+   the files the change touches (the path, or its last part where that is no
+   common word). One that does not is kept as unusable as saying nothing of the
+   change, counts for nothing and is not tried again. A FIX FIRST needs no such
+   file.
+
+Rule 3 is this route's own: a provider's approval is judged without it
+(iss-2612300710030888).
 
 **What counts.** `abcd land --record-review` gets no rule of its own for a
 Codex return. Until Claude, Gemini and Codex have been compared on a few real

@@ -572,12 +572,34 @@ review is skipped.
   spent, what reached OpenAI, what admitted the repository and when, and that
   abcd's guard saw none of its commands. The answer is filed as the return a
   provider's is, with those facts in its header and no served model, since Codex
-  reports none. An answer that will not make the review is recorded as declined,
-  apart from a broken run (no turn completed, a failed turn, nothing answered),
-  an answer that is no review and a review with findings: its opening paragraph
-  says in the first person that it cannot or will not, or it states neither SHIP
-  nor FIX FIRST and names no file and line. It is no return, and it is not asked
-  again in other words.
+  reports none. A declined review is recorded as declined, apart from a broken
+  run (no turn completed, a failed turn, nothing answered), an answer that is no
+  review and a review with findings. It is no return, and it is not asked again
+  in other words. An answer for a branch or head that has since moved is
+  discarded; a file edited meanwhile discards nothing. A run stopped by an
+  interrupt or a termination is not judged: `codex` is ended, the launch's folder
+  removed and nothing of the answer kept. Where `codex` could not be started,
+  the launch record says that nothing was sent.
+
+  The request asks openly for a code review or a security review of the sender's
+  own project and gives Codex a plain way to decline. Three rules say what an
+  answer is worth (dcn-2612300709597724):
+
+  1. **The decline line.** A review Codex will not make is answered with the one
+     line `DECLINED <head>` and no verdict. That line, on a line of its own,
+     makes the answer a declined review whatever verdict line stands beside it.
+  2. **The reading of the answer.** So does an opening that says in the first
+     person that it cannot or will not make the review or the request as a whole,
+     also after a first paragraph that is only a title or an apology, and an
+     answer that gives neither SHIP nor FIX FIRST and names no file and line. A
+     remark about a part (files not sent, callers not seen, something that could
+     not be made to fail) is no refusal.
+  3. **An approval needs evidence.** A SHIP counts only where the answer, outside
+     its verdict and outside lines that repeat the request, names at least one of
+     the files the change touches (the path, or its last part where that is no
+     common word). One that does not is kept as unusable as saying nothing of the
+     change, counts for nothing and is not tried again. A FIX FIRST needs no such
+     file.
 
   The checks run holding the profile's one slot, on one reading of the settings
   taken once the slot is held. First stands everything that needs no version,

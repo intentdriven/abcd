@@ -769,9 +769,18 @@ session.
    `.abcd/development/brief/05-internals/02-adapters.md`, says what it shows.
 
 Every address git would fetch from or push to must be in
-`runner.codex.repositories`; a repository with no remote is admitted by the path
-of its main checkout. A provider block named `codex` makes the command ambiguous,
-and it refuses.
+`runner.codex.repositories`. A password, and the user name of an http or https
+address, are left out of the comparison; the login name of an ssh address is part
+of the address, so list it as git shows it. An address written directly in a
+branch's or the push default's setting is read as git would use it, rewrites
+included, and refused where a push rewrite applies to it. A repository with no
+remote cannot be reviewed yet, since the review is measured against origin's
+default branch. A provider block named `codex` makes the command ambiguous, and
+it refuses.
+
+An interrupt or a termination ends Codex, removes the launch's folder and keeps
+nothing of the answer. A folder a killed abcd left is removed by the next launch
+on the same profile.
 
 The return's header names `codex runner`, the role and the model asked for, and no
 model served, since Codex reports none. It states the version, that Codex could ask
@@ -780,13 +789,32 @@ OpenAI, and what admitted the repository and when. Record it beside the other
 reviewer's return with `--record-review`, which refuses two returns naming one
 model.
 
-Codex can decline to review. That is named as declined and exits 1: its opening
-paragraph says it cannot or will not, or it gives neither SHIP nor FIX FIRST and
-names no file and line. It is no return, counts for nothing, is never asked again
-in other words, and what it answered is kept as `.unusable.md`. A broken run (no
-turn completed, a used-up allowance, a lapsed sign-in, nothing answered), an
-answer with no usable verdict and an answer for a head that has since moved are
-named as what they are, and are no return either.
+The request asks openly for a code review or a security review of the sender's
+own project and gives Codex a plain way to decline. Three rules say what an
+answer is worth:
+
+1. **The decline line.** A review Codex will not make is answered with the one
+   line `DECLINED <head>` and no verdict. That line, on a line of its own, makes
+   the answer a declined review whatever verdict line stands beside it.
+2. **The reading of the answer.** So does an opening that says in the first
+   person that it cannot or will not make the review or the request as a whole,
+   also after a first paragraph that is only a title or an apology, and an answer
+   that gives neither SHIP nor FIX FIRST and names no file and line. A remark
+   about a part (files not sent, callers not seen, something that could not be
+   made to fail) is no refusal.
+3. **An approval needs evidence.** A SHIP counts only where the answer, outside
+   its verdict and outside lines that repeat the request, names at least one of
+   the files the change touches (the path, or its last part where that is no
+   common word). One that does not is kept as unusable as saying nothing of the
+   change, counts for nothing and is not tried again. A FIX FIRST needs no such
+   file.
+
+A declined review is named as declined and exits 1. It is no return, counts for
+nothing, is never asked again in other words, and what it answered is kept as
+`.unusable.md`. A broken run (no turn completed, a used-up allowance, a lapsed
+sign-in, nothing answered), an answer with no usable verdict and an answer for a
+branch or head that has since moved are named as what they are, and are no return
+either. Editing a file while the review runs discards nothing.
 
 ## Report a pull request's state
 

@@ -396,9 +396,30 @@ the [Codex reviewer's
 keys](../05-internals/03-configuration.md#the-codex-reviewers-keys), and the
 probe with the
 [adapters](../05-internals/02-adapters.md#reviewer-routes--the-command-line-runner-and-repoprompt-over-mcp).
-The repository has to be one they named: every address git would fetch from or
-push to, or the main checkout's path where there is no remote. A provider block
-of the same name makes the command ambiguous, and it refuses.
+The repository has to be one they named, by every address git would fetch from
+or push to. A repository with no remote cannot be reviewed yet, since the review
+is measured against origin's default branch. A provider block of the same name
+makes the command ambiguous, and it refuses.
+
+The request asks openly for a code review or a security review of the sender's
+own project and gives Codex a plain way to decline. Three rules say what an
+answer is worth (dcn-2612300709597724):
+
+1. **The decline line.** A review Codex will not make is answered with the one
+   line `DECLINED <head>` and no verdict. That line, on a line of its own, makes
+   the answer a declined review whatever verdict line stands beside it.
+2. **The reading of the answer.** So does an opening that says in the first
+   person that it cannot or will not make the review or the request as a whole,
+   also after a first paragraph that is only a title or an apology, and an answer
+   that gives neither SHIP nor FIX FIRST and names no file and line. A remark
+   about a part (files not sent, callers not seen, something that could not be
+   made to fail) is no refusal.
+3. **An approval needs evidence.** A SHIP counts only where the answer, outside
+   its verdict and outside lines that repeat the request, names at least one of
+   the files the change touches (the path, or its last part where that is no
+   common word). One that does not is kept as unusable as saying nothing of the
+   change, counts for nothing and is not tried again. A FIX FIRST needs no such
+   file.
 
 The return is a provider's in form. Its header names codex, the role and the
 model asked for, and no model served, since Codex reports none; it states the
@@ -408,8 +429,9 @@ the repository and when. The review act takes it beside an agent's return and
 refuses two returns that name one model. A review Codex will not make is named
 as declined, apart from a broken run, an answer that is no review and a review
 with findings: it is no return, counts for nothing and is not asked again in
-other words. An answer is discarded where the branch's head moved while it was
-being made.
+other words. An answer is discarded where the branch or its head moved while it
+was being made; a file edited meanwhile discards nothing. An interrupt or a
+termination ends Codex and keeps nothing of the answer.
 
 ## The merge gate
 

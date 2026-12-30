@@ -918,9 +918,13 @@ every verb that reads a runner. The probe of a version needs none of them
   nothing starts.
 - **`runner.codex.repositories`** names the repositories whose changes Codex may
   be asked to review by hand, with `abcd land review codex`. Every address git
-  would fetch from or push to has to be in it, with any user name or password
-  taken off both sides, and a repository with no remote is admitted by the
-  absolute path of its main checkout. A forge's word that a repository is
+  would fetch from or push to has to be in it. A password, and the user name of
+  an http or https address, are taken off both sides; the login name of an ssh
+  address is part of the address and is listed as git shows it. An address
+  written directly in a branch's or the push default's setting is read as git
+  would use it, rewrites included, and refused where a push rewrite applies to
+  it. A repository with no remote cannot be reviewed yet, since the review is
+  measured against origin's default branch. A forge's word that a repository is
   private admits nothing yet. It is a list of its own:
   `oracle.bundled_context_providers` and `oracle.bundles` say what a build's
   connected review sends a provider, and `land review` reads neither.
@@ -932,7 +936,8 @@ every verb that reads a runner. The probe of a version needs none of them
   skipped with a diagnostic naming the key and this file, and `codex` is refused
   as `runner.fallback_host`.
 - **The folders** are under `~/.abcd.noindex/codex/`: `profiles/<name>`;
-  `launches/<id>`, made for one launch and removed after it; and
+  `launches/<id>.<profile>`, made for one launch and removed after it, one a
+  killed abcd left being removed by the next launch on that profile; and
   `locks/<name>.lock` with a file beside it naming the launch that holds it.
 
 ### The connected review's key
