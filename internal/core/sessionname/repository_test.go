@@ -27,14 +27,14 @@ func TestLabelMakesAFolderNameSafeAndShort(t *testing.T) {
 		"/":                                "",
 		"":                                 "",
 	} {
-		got := Label(in)
+		got := label(in)
 		if got != want {
-			t.Errorf("Label(%q) = %q, want %q", in, got, want)
+			t.Errorf("label(%q) = %q, want %q", in, got, want)
 		}
 		if got == "" {
 			continue
 		}
-		// What Label writes is what a title is read back by.
+		// What label writes is what a title is read back by.
 		if repository, name, ok := Split(Titled(got, "Alice", " (dev)")); !ok || repository != got || name != "Alice" {
 			t.Errorf("the title of %q reads back as %q, %q, %v", in, repository, name, ok)
 		}

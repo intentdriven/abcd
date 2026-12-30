@@ -38,7 +38,7 @@ func TestTitledPutsTheRepositoryInFront(t *testing.T) {
 }
 
 // TestBareTitleReadsOffTheRepository: the repository in front is abcd's only on
-// a title that has the shape Label writes, then a name abcd could hand out, then
+// a title that has the shape label writes, then a name abcd could hand out, then
 // a version.
 func TestBareTitleReadsOffTheRepository(t *testing.T) {
 	for in, want := range map[string]string{

@@ -17,10 +17,10 @@ import (
 // the same length.
 const labelMax = 24
 
-// Label is a folder's name as a title carries it: made safe, since other
+// label is a folder's name as a title carries it: made safe, since other
 // sessions' models read titles in the session list (termsafe.PlainName), and
 // cut short. "" when nothing of the name is left.
-func Label(folder string) string {
+func label(folder string) string {
 	return strings.TrimRight(termsafe.PlainName(folder, labelMax), "._-")
 }
 
@@ -43,5 +43,5 @@ func Repository(ctx context.Context, dir string) string {
 		}
 		top = main
 	}
-	return Label(filepath.Base(top))
+	return label(filepath.Base(top))
 }

@@ -12,12 +12,12 @@ import (
 //
 // The version (dcn-2612041812481804) is " (v0.18.1)", " (v0.17.1, outdated)",
 // " (dev <commit>)" or " (dev)". The repository is the label of the main
-// checkout's folder (Label) and ": ". It is read off a title only where a
+// checkout's folder (label) and ": ". It is read off a title only where a
 // version ends it too and a name abcd could have handed out stands between, so a
 // title the person gave that merely opens with a word and a colon stays whole.
 var (
 	titleSuffix = regexp.MustCompile(` \((v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?(, outdated)?|dev( [0-9a-f]{4,40})?)\)$`)
-	// titleRepository is the shape Label writes, followed by the separator. A
+	// titleRepository is the shape label writes, followed by the separator. A
 	// persona name holds no colon, so a title splits one way only.
 	titleRepository = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]{0,23}): `)
 )
