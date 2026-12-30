@@ -521,17 +521,68 @@ whatever the count of live sessions there: only an agent writes through these
 tools, and an agent writes records only in a linked worktree, so the deny names
 `abcd ahoy worktree add <name>` (iss-2612111035265445); and when it lands in a
 main checkout two or more live sessions started in, with the refusal the record
-verbs give, naming the worktree store (iss-2610280051498465). A working copy's
+verbs give, naming the worktree store (iss-2610280051498465). A file git tracks
+in a main checkout of a repository abcd manages is denied too (below). A working copy's
 drop tips, `.abcd/.work.local/checklist.dropped-heads.json`, are denied
 wherever they stand too, and of abcd's verbs only `abcd checklist add` and
 `abcd checklist set` write that file.
-The file's working tree is found by walking up to its `.git`, with no git
-subprocess, so otherwise a linked worktree, another file in a checkout one
-session or none works in, a path in no checkout, and the rest of a checkout's own local tier
-(`.abcd/.work.local/`, which git ignores) are written silently. A file call
+The file's working tree is found by walking up to its `.git`, and git is asked
+only whether a main checkout tracks the file, so otherwise a linked worktree, an
+untracked or ignored file in a checkout one session or none works in, a path in
+no checkout, and the rest of a checkout's own local tier (`.abcd/.work.local/`,
+which git ignores) are written silently. A file call
 naming no path, a relative path with no absolute session directory, or a count
 that cannot be made, lets the write run and warns loudly, except on a drive's
 stage, where it is denied.
+
+An agent's **change to a main checkout is refused** (`main-checkout`, a blocker
+no allow passes). It covers the main checkout of a repository abcd manages (its
+root holds `.abcd/`), a clone of one included, for every agent session and every
+sub-agent, whoever else is or is not working there. Agents work in a worktree of
+their own, so the refusal names `abcd ahoy worktree add <name>` (in a source
+checkout of abcd, its own script) and says that the person can make the change
+in their own terminal.
+
+The changes refused are:
+
+- a write to or removal of a file git tracks, by a redirection, a writer the
+  guard lists, or `Write`, `Edit`, `MultiEdit` or `NotebookEdit`;
+- a git command that moves history or the branch or rewrites tracked files
+  there: `commit`, `merge`, `rebase`, `cherry-pick`, `revert`, `am`, `reset` to
+  another commit or with `--hard`, `checkout` and `switch` to anything but the
+  branch already out, `restore` (but `--staged` alone), `rm`, `mv`, `apply` (but
+  `--cached`, which writes the index alone, and `--check`, `--stat`, `--numstat`
+  and `--summary` without `--apply`, which apply nothing), `stash` (but the
+  forms that change no file, `list`, `show` and `create` among them), `bisect`,
+  a rename of the branch, and `update-ref` and `symbolic-ref` of `HEAD` or that
+  branch;
+- `gh pr checkout`.
+
+Left alone: reading; `fetch`; a fast-forward of the default branch from its own
+upstream (`pull`, and `merge` or `rebase` onto it); `git worktree` and abcd's
+worktree verbs; abcd's other verbs, `ahoy install` among them, whose writes the
+command line does not name (the record verbs keep their own refusal); staging,
+`push`, tags and new branches; untracked and ignored paths, a new file included,
+and `.abcd/.work.local/`; a command aimed at another tree with `-C`, `env -C` or
+a full path; a repository with no commit yet or without `.abcd/`; a linked
+worktree; and a lab's snapshot. A person's own terminal is never judged, since
+the hook runs only for an agent's calls. No agent's session is exempt, whatever
+it declares, and there is no switch to set.
+
+Work an agent already has in a main checkout moves to a worktree without loss.
+`abcd ahoy worktree add <name>` cuts a new branch from the default branch;
+`git -C <path> merge <branch>` brings over the commits the main checkout holds;
+`git stash create` names the uncommitted changes to tracked files without
+touching them, and `git -C <path> stash apply <that name>` puts them in the
+worktree; untracked files are copied with `cp`. The main checkout keeps what it
+had, for the person to clear.
+
+This is a mistake filter. Where the line does not fix the folder a command runs
+in or the path it writes (a `cd` not chained with `&&`, a variable, a git
+directory named by `--git-dir` or `GIT_DIR`), the guard does not refuse on this
+ground, and a program that writes files the line does not name (a formatter, a
+generator, a build, an interpreter) passes, as does a commit such a program
+makes.
 
 A **sub-agent's write is held** until that sub-agent has read the conventions
 file at its checkout root, `AGENTS.md` or else `CLAUDE.md`, in a repository abcd
