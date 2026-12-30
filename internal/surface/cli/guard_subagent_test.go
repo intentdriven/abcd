@@ -53,7 +53,9 @@ type holdFixture struct {
 func newHoldFixture(t *testing.T) holdFixture {
 	t.Helper()
 	repo, _ := subagentRepo(t)
-	return holdFixture{repo: repo, transcript: filepath.Join(t.TempDir(), "sess.jsonl")}
+	// A linked worktree, where an agent's commits are its own to make: in a
+	// main checkout the guard refuses them whatever was read (itd-148).
+	return holdFixture{repo: gittest.OpenRepo(t, laneOf(t, repo.Root())), transcript: filepath.Join(t.TempDir(), "sess.jsonl")}
 }
 
 // says sets what the sub-agent's transcript holds.
@@ -487,8 +489,10 @@ func TestGuardDoesNotHoldWhenGitDoesNotAnswer(t *testing.T) {
 	repo, pipe := pipeIncludedRepo(t)
 	writeUnder(t, repo, "AGENTS.md", "x\n")
 	setBound(t, &guardGitBudget, 500*time.Millisecond)
+	// The file is outside the checkout: whether a main checkout tracks a file
+	// is a second question of git, with its own bound, and this is the hold's.
 	c := heldCall{session: "s1", agent: "a1", kind: "t", cwd: repo, transcript: filepath.Join(t.TempDir(), "s.jsonl"),
-		tool: "Write", input: map[string]any{"file_path": filepath.Join(repo, "x.txt")}}
+		tool: "Write", input: map[string]any{"file_path": filepath.Join(t.TempDir(), "x.txt")}}
 	if a := runGuardHookWithin(t, c.payload(t), pipe, 10*time.Second); isDeny(a.stdout) {
 		t.Errorf("a stalled git held the call: %s", a.stdout)
 	}
