@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/landreview"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/core/runner"
@@ -28,14 +29,14 @@ const landReviewTimeout = 45 * time.Minute
 var codexReviewer func(*runner.Config) *runner.CodexCLI
 
 // landReviewCodexHelp is what the help says of Codex in a provider's place.
-const landReviewCodexHelp = "With codex in the provider's place (abcd land review codex [--role code|security]), the same\n" +
+var landReviewCodexHelp = "With codex in the provider's place (abcd land review codex [--role code|security]), the same\n" +
 	"material, gathered, screened and refused the same way, goes to the Codex CLI you installed, on\n" +
 	"your own ChatGPT sign-in, in one launch. Codex is sent the change and is not given the\n" +
 	"repository. --role picks the code review (the default) or the security review; --model and\n" +
 	"--first-byte-wait are not taken, since runner.codex.model names the model and\n" +
 	"roles.<role>.timeout bounds the run. It runs on your own Mac only.\n" +
 	"It refuses, sending nothing, until you have done your part: set runner.codex (profile, model,\n" +
-	"repositories) in ~/.abcd.noindex/config.json, sign the profile in, and run the probe\n" +
+	"repositories) in " + abcdhome.Display("config.json") + ", sign the profile in, and run the probe\n" +
 	"(scripts/probe-codex.sh) so that a passing log for your installed version of codex is\n" +
 	"reviewed, committed and built into abcd. The configuration chapter of the design record says\n" +
 	"how, under the Codex reviewer's keys. Every address git would fetch from or push to must be\n" +

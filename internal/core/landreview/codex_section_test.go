@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/codextest"
 	"github.com/intentdriven/abcd/internal/core/landing"
-	"github.com/intentdriven/abcd/internal/core/runner/codextest"
 )
 
 // codex_section_test.go is what a completed Codex answer is worth
