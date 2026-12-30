@@ -33,8 +33,8 @@ const (
 	codexProfileReason    = "This reaches a Codex profile in abcd's home folder, which holds the person's ChatGPT sign-in and the settings abcd starts Codex with."
 	codexProfileSuccessor = "Leave the profile alone: signing in, and anything else in it, is the person's to do in their own terminal. Say what you need from it and why."
 
-	codexFoldersReason    = "This line may change folder in more ways than the guard follows, so it cannot tell whether a later word reaches a Codex profile in abcd's home folder."
-	codexFoldersSuccessor = "Split the line, or change folder by a `cd` that stands as its command's first word."
+	codexFoldersReason    = "This line may run its commands in more folders than the guard follows, so it cannot tell whether a later word reaches a Codex profile in abcd's home folder. A cd that may not happen adds folders, and so may a command whose program the line does not name."
+	codexFoldersSuccessor = "Split the line into shorter ones. Where you can, name each program, and change folder by a `cd` that stands as its command's first word."
 )
 
 // CodexProfileStorePath reports whether p is the folder of codex profiles or inside
@@ -109,16 +109,19 @@ func (r Registry) codexProfileSignal(command string, v verdicts) (payloadSignal,
 // redirectWords is the words a redirection's target may be: its text where the
 // line fixes it. Where it does not, both the word with its quotes dropped and
 // the word as the tokenizer reads an operand, with the unknown mark where an
-// expansion or a substitution stands.
+// expansion or a substitution stands, save that no brace group is expanded. A
+// variable's value in a string a shell runs is unknown here as in an operand.
 //
 // The tokenizer ends a target at the parenthesis of an unquoted `$(`, leaving
 // its `$` last. The rest is not in the word, so it is read as an unknown word
 // there and, after text of its own, as going on into the profiles.
 func redirectWords(target pathWord) []string {
+	// A string a shell runs holds varMark where a variable's value goes.
 	if target.ok {
-		return []string{target.text}
+		return []string{strings.ReplaceAll(target.text, varText, unknownText)}
 	}
-	words := []string{strings.NewReplacer(`"`, "", `'`, "").Replace(target.raw)}
+	raw := strings.ReplaceAll(target.raw, varText, unknownText)
+	words := []string{strings.NewReplacer(`"`, "", `'`, "").Replace(raw)}
 	if before, cut := strings.CutSuffix(words[0], "$"); cut {
 		words = append(words, before+unknownText)
 		if before != "" {
@@ -126,16 +129,33 @@ func redirectWords(target pathWord) []string {
 		}
 	}
 	// The line was tokenized already, so its own word tokenizes too.
-	segs, err := tokenize("w " + target.raw)
+	segs, err := tokenize("w " + withoutBraceGroups(raw))
 	if err != nil {
 		return words
 	}
 	for _, s := range segs {
 		if len(s.tokens) > 1 && s.tokens[0] == "w" {
+			for _, w := range s.tokens[1:] {
+				tally(len(w))
+			}
 			words = append(words, s.tokens[1:]...)
 		}
 	}
 	return words
+}
+
+// withoutBraceGroups is a raw word with every brace that could open a group
+// written as a plain byte, so that reading it expands none: a long line's
+// targets would otherwise each be expanded to the bound of a whole line. The
+// brace of a `${` stays, which opens a parameter and never a group.
+func withoutBraceGroups(raw string) string {
+	b := []byte(raw)
+	for i := range b {
+		if b[i] == '{' && !(i > 0 && raw[i-1] == '$' && !escapedAt(raw, i-1)) {
+			b[i] = '_'
+		}
+	}
+	return string(b)
 }
 
 // maxCodexFolders bounds the folders followed, which each directory change the
@@ -144,11 +164,15 @@ const maxCodexFolders = 16
 
 // foldersAfter is the folders a command after s may run in, and false where
 // there are more than are followed. Where the line does not fix whether or
-// where s changes directory, the folders before it are kept, and a new one is
-// added only where a later word could reach a profile from it (leadsToProfile).
+// where s changes directory, the folders before it are kept. A new one that a
+// cd or pushd the line spells leads to is added whole where any part of it can
+// be abcd's home, since a later `../` can climb from it. Any other new one is
+// added only where a later word could reach a profile from it
+// (leadsToProfile), so that commands of unknown name do not each add folders.
 func foldersAfter(folders []string, s segment) ([]string, bool) {
-	to, sure := changesTo(s)
-	if len(to) == 0 {
+	to, unnamed, sure := changesTo(s)
+	spelled := len(to)
+	if to = append(to, unnamed...); len(to) == 0 {
 		return folders, true
 	}
 	var next []string
@@ -156,9 +180,10 @@ func foldersAfter(folders []string, s segment) ([]string, bool) {
 		next = slices.Clone(folders)
 	}
 	for _, from := range folders {
-		for _, t := range to {
+		for i, t := range to {
 			n := joinedFolder(from, fsutil.FoldPath(t, true))
-			if !sure {
+			whole := sure || i < spelled && slices.ContainsFunc(strings.Split(n, "/"), canBeHomeComponent)
+			if !whole {
 				var leads bool
 				if n, leads = leadsToProfile(n); !leads {
 					continue
@@ -231,8 +256,10 @@ func joinedFolder(cwd, to string) string {
 // namesCodexProfile reports whether a path spells abcd's home folder followed
 // by codex and profiles, each by name, by a glob that can spell it or by a
 // word the line does not fix, or ends at a codex folder it spells. Of codex and
-// profiles, one at least is not a word wholly unknown. Where the home folder is
-// one, the line spells both of them, in whole or in part.
+// profiles, the line spells one at least, in whole or in part: a bare star and
+// a word wholly unknown spell neither. After abcd's home spelled by name or
+// glob, a name or a glob where codex stands is enough too. Where the home
+// folder is a word wholly unknown, the line spells both.
 func namesCodexProfile(p string) bool {
 	c := strings.Split(path.Clean(p), "/")
 	for i := 0; i+1 < len(c); i++ {
@@ -251,11 +278,12 @@ func namesCodexProfile(p string) bool {
 		if !componentCanBe(c[i+2], codexProfilesDir) {
 			continue
 		}
+		codex, profiles := spelledAs(c[i+1], codexHomeDir), spelledAs(c[i+2], codexProfilesDir)
 		if unsaidHome {
-			if spelledAs(c[i+1], codexHomeDir) && spelledAs(c[i+2], codexProfilesDir) {
+			if codex && profiles {
 				return true
 			}
-		} else if !vanishable(c[i+1]) || !vanishable(c[i+2]) {
+		} else if codex || profiles || spellsHomeComponent(c[i]) && !isUnknown(c[i+1]) {
 			return true
 		}
 	}
@@ -280,13 +308,14 @@ func componentCanBe(c, name string) bool {
 	return c == name || globCanBe(c, name) || isUnknown(c) && unknownCouldBe(c, name)
 }
 
-// changesTo is the folders a cd or pushd of s may name, and whether the line
-// fixes that it changes to the one returned. It does only where cd or pushd is
-// the segment's own first word: behind a reserved word, a wrapper or a
-// negation, in another letter case or as a name the line does not fix, the
-// change may not happen. An operand that may print nothing is read with the one
-// after it.
-func changesTo(s segment) (to []string, sure bool) {
+// changesTo is the folders a cd or pushd of s may name: to after a program
+// whose name the line spells, wholly or in part, and unnamed after one whose
+// name is wholly unknown, which may be a cd. sure says the line fixes that s
+// changes to the one folder returned. It does only where cd or pushd is the
+// segment's own first word: behind a reserved word, a wrapper or a negation, in
+// another letter case or as a name the line does not fix, the change may not
+// happen. An operand that may print nothing is read with the one after it.
+func changesTo(s segment) (to, unnamed []string, sure bool) {
 	operands := func(args []string) (read []string) {
 		for _, w := range args {
 			if strings.HasPrefix(w, "-") {
@@ -304,14 +333,19 @@ func changesTo(s segment) (to []string, sure bool) {
 	}
 	if name, args := programOf(s.tokens); name == "cd" || name == "pushd" {
 		to = operands(args)
-		return to, len(to) == 1
+		return to, nil, len(to) == 1
 	}
 	for _, a := range commandSites(s) {
-		if commandNamed(s, a, "cd") || commandNamed(s, a, "pushd") {
+		if !commandNamed(s, a, "cd") && !commandNamed(s, a, "pushd") {
+			continue
+		}
+		if vanishable(path.Base(s.tokens[a.idx])) {
+			unnamed = append(unnamed, operands(s.tokens[a.idx+1:])...)
+		} else {
 			to = append(to, operands(s.tokens[a.idx+1:])...)
 		}
 	}
-	return to, false
+	return to, unnamed, false
 }
 
 // programOf splits a command's words into its program's name, past leading

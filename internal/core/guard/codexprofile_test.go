@@ -93,8 +93,29 @@ func TestGuardCodexProfileLines(t *testing.T) {
 		{"cd \"$B\" && cat codex/profiles/reviewer/auth.json", refused},
 		{"$CD \"$B\" && cat codex/profiles/reviewer/auth.json", refused},
 		{"cat \"$B/codex/$f\"", runs},
+		// After a change that is not sure, a folder a spelled cd or pushd may
+		// reach under abcd's home is followed whole: ../ can climb from it.
+		{"cd ~/.abcd.noindex/worktrees && cd $X sub && cat ../../codex/profiles/reviewer/auth.json", refused},
+		{"cd ~/.abcd.noindex/worktrees; cd $X sub; cat ../../codex/profiles/reviewer/auth.json", refused},
+		{"if cd ~/.abcd.noindex/worktrees; then cat ../codex/profiles/reviewer/auth.json; fi", refused},
+		{"command cd ~/.abcd.noindex/worktrees; cat ../codex/profiles/reviewer/auth.json", refused},
+		{"if pushd ~/.abcd.noindex/worktrees/a; then cat ../../codex/profiles/reviewer/auth.json; fi", refused},
+		// A variable in a target inside a string a shell runs.
+		{"sh -c \"echo x > ~/.abcd.noindex/codex/$P/reviewer/config.toml\"", refused},
+		{"sh -c \"sort < $B/codex/profiles/reviewer/auth.json\"", refused},
+		{"sh -c \"echo x > $OUT/$NAME\"", runs},
+		{"echo x > $dir/{a,b}", runs},
 		// Neither codex nor profiles is spelled by the line.
 		{"ls ~/.abcd.noindex/$sha/$name", runs},
+		// A bare star spells neither, save where abcd's home is spelled and the
+		// line has a star or codex itself where codex stands.
+		{"ls ~/.abcd.noindex/$sha/*", runs},
+		{"ls dist/$MAJOR.$MINOR/*/*", runs},
+		{"ls ~/.abcd.noindex/*/*", refused},
+		{"ls ~/.abcd.noindex/*/$name", refused},
+		{"ls ~/.abcd.noindex/$sha/pro*", refused},
+		// After abcd's home held in a variable, both spelled in part count.
+		{"mkdir -p \"$out/c$i/p$j\"", refused},
 		{"cd ~/.abcd.noindex && cp needs.json \"$OUT/$NAME\"", runs},
 		{"ls dist/$MAJOR.$MINOR/$GOOS/$GOARCH", runs},
 		{"curl -LO https://example.com/dl/$MAJOR.$MINOR/$GOOS/$GOARCH", runs},
@@ -159,6 +180,39 @@ func TestGuardCodexProfileRefusesPastTheFoldersFollowed(t *testing.T) {
 			t.Errorf("%d folders: %s by %q, want refused %v", folders, d.Verdict, d.EntryID, refused)
 		}
 	}
+}
+
+// TestGuardCodexProfileFolderRefusalSpeaksOfPrograms: a line that changes no
+// folder can pass the folders followed, since a command whose program the line
+// does not name may be a cd, so the refusal says that too.
+func TestGuardCodexProfileFolderRefusalSpeaksOfPrograms(t *testing.T) {
+	r := Defaults()
+	for _, line := range []string{
+		"cd ~/.abcd.noindex/codex/launches/$id && $GO test a; $GO vet b; $GO build c; $GO run d; $GO env e",
+		strings.Repeat("$GIT -C \"$a.$b\" status; ", maxCodexFolders+1),
+	} {
+		d, err := r.Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.EntryID != codexProfileEntryID || d.Verdict != VerdictBlock {
+			t.Errorf("%q: %s by %q, want refused at the folders followed", line, d.Verdict, d.EntryID)
+			continue
+		}
+		if d.Reason != codexFoldersReason || !strings.Contains(d.Reason, "program") {
+			t.Errorf("%q: the refusal does not speak of an unnamed program: %q", line, d.Reason)
+		}
+	}
+}
+
+// TestGuardCodexProfileTargetBracesStayLinear: the second reading of
+// redirection targets expands no brace, so many targets holding a range cost
+// no more than the line's own reading.
+func TestGuardCodexProfileTargetBracesStayLinear(t *testing.T) {
+	build := func(n int) string {
+		return strings.Repeat("echo x >$a{1..400}; ", n)
+	}
+	assertWorkGrowth(t, build, 1<<4, "a target's braces are not expanded")
 }
 
 // TestCodexProfileStorePathNamesTheProfilesAlone holds the file tools' half.
