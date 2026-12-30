@@ -33,6 +33,39 @@ func TestTheHeaderShowsTheDarkLogoWhereTheSystemAsksForDark(t *testing.T) {
 	}
 }
 
+// A repository with no logo-dark.png keeps the header of one picture: the mark
+// stands in the brand link unwrapped.
+func TestAHeaderWithNoDarkLogoIsTheOnePicture(t *testing.T) {
+	f := newFixture(t)
+
+	_, files := buildFixtureAt(t, f, "/")
+	want := `<a class="brand" href="/"><img src="/assets/img/logo.png" alt="" width="1" height="1" loading="lazy">fixture</a>`
+	if page := string(files["index.html"]); !strings.Contains(page, want) {
+		t.Errorf("a repository with no dark logo has another header; want %s", want)
+	}
+}
+
+// A project site renders no picture, so it offers no dark logo and publishes
+// none, even where the repository commits one.
+func TestAProjectSitePublishesNoDarkLogo(t *testing.T) {
+	f := newProjectFixture(t)
+	f.writeBytes("docs/assets/img/logo-dark.png", onePixelPNG)
+
+	_, files := buildProject(t, f)
+	want := `<a class="brand" href="/">fixture</a>`
+	if page := string(files["index.html"]); !strings.Contains(page, want) {
+		t.Errorf("the project site's header is not the wordmark alone; want %s", want)
+	}
+	for rel, data := range files {
+		if strings.HasPrefix(rel, "assets/img/logo") {
+			t.Errorf("the project build published %s", rel)
+		}
+		if strings.HasSuffix(rel, ".html") && bytes.Contains(data, []byte("logo-dark")) {
+			t.Errorf("%s names the dark logo", rel)
+		}
+	}
+}
+
 // The dark logo is a second rendering of the mark, never a mark of its own: a
 // repository without logo.png keeps its wordmark and publishes neither file.
 func TestADarkLogoAloneIsNotTheMark(t *testing.T) {
