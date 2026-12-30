@@ -13,6 +13,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // begunFixture is a hermetic home, a process table holding one live host, and
@@ -321,8 +322,13 @@ func TestRecoverBegunDoesNotJudgeByALockItCannotTake(t *testing.T) {
 		}
 	}
 	hold(ids)
-	if res.Saved != 0 || len(res.Failures) != 0 || len(res.Unexamined) != 5 || res.Waiting != 2 || took > 4*time.Second {
+	if res.Saved != 0 || len(res.Failures) != 0 || len(res.Unexamined) != 5 || res.Waiting != 2 {
 		t.Fatalf("took %s: %+v", took, res)
+	}
+	// The alternative the pass must cut short is a writer's patience with each
+	// of the locks it gets to.
+	if err := testtiming.CutShort.Check("the pass over held locks", took, maxBegunFailuresPerPass*stagingLockTimeout); err != nil {
+		t.Error(err)
 	}
 	for _, u := range res.Unexamined {
 		if u.SessionID == "s-0-running" {
