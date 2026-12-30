@@ -370,7 +370,9 @@ version stays without one. The repository and the suffix are display only: the
 register holds the bare name, and every comparison of names reads the session's
 title without them, so a title already carrying them is never read as a name the
 person gave. A repository in front is read off only a title that also ends in
-such a version. The status line can show the name directly after the badge,
+such a version and holds, between the two, a name abcd could have handed out, so
+a typed title that opens with a word and a colon stays whole. The status line
+can show the name directly after the badge,
 without the repository, which the row names in an element of its own; the
 bundled table
 hides it (spc-2611281205023617 decision 40), so it shows only where a
