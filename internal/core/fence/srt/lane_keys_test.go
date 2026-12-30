@@ -28,12 +28,12 @@ func (y *yard) edit(path string, change func(map[string]any)) {
 	y.put(string(raw), path)
 }
 
-// TestEveryKeyTheAdapterWritesHasAnEffect, shown by a launch with the key
+// TestRealWallEveryKeyTheAdapterWritesHasAnEffect, shown by a launch with the key
 // emptied.
 //
 // strictAllowlist is not here: abcd's launches give the runtime nothing that
 // would add to the list, so no launch of abcd's tells it apart.
-func TestEveryKeyTheAdapterWritesHasAnEffect(t *testing.T) {
+func TestRealWallEveryKeyTheAdapterWritesHasAnEffect(t *testing.T) {
 	y := newYard(t)
 	listed := listening(t, "tcp4", "127.0.0.1:0")
 	secret := y.put("secret-word\n", y.hidden, "secret")
@@ -101,9 +101,9 @@ func TestEveryKeyTheAdapterWritesHasAnEffect(t *testing.T) {
 	}
 }
 
-// TestAReadingOfThePortsWithoutAbcdsOwnListenerStartsNothing: a reader that
+// TestRealWallAReadingOfThePortsWithoutAbcdsOwnListenerStartsNothing: a reader that
 // shows nothing would otherwise read as a computer with no listener.
-func TestAReadingOfThePortsWithoutAbcdsOwnListenerStartsNothing(t *testing.T) {
+func TestRealWallAReadingOfThePortsWithoutAbcdsOwnListenerStartsNothing(t *testing.T) {
 	y := newYard(t)
 	p := y.policy()
 	p.RunsTests = true

@@ -23,7 +23,7 @@ const walled = "go run ./cmd/write-proof -around -try-missing -- "
 // abcd's own test runners, or a make target whose recipe or prerequisites test.
 var runsTestsRe = regexp.MustCompile(`(?m)\bgo( -C \S+)? test\b|\bcmd/(check-tests|precheck-audits)\b|` +
 	`\bmake\b[^\n;&|]*[ \t](test|smoke|evals-cold-reading|preflight|preflight-stages|preflight-wall-tests|` +
-	`real-wall-tests|preflight-records|precheck)([ \t;&|)]|$)`)
+	`real-wall-tests|preflight-records|precheck|fence)([ \t;&|)]|$)`)
 
 // realWallStep is the one step that runs tests outside the wall: inside one,
 // the tests of the true sandbox can only skip.
@@ -105,6 +105,7 @@ func TestAPlantedStepThatTestsWithNoWallIsSeen(t *testing.T) {
 		"the records preflight":             "        run: make preflight-records\n",
 		"the precheck":                      "        run: make precheck\n",
 		"the sandbox tests":                 "        run: make preflight-wall-tests\n",
+		"the fenced lane":                   "        run: make fence\n",
 		"check-tests":                       "        run: go run ./cmd/check-tests race ./run.sh\n",
 		"precheck-audits":                   "        run: go run ./cmd/precheck-audits -gated\n",
 		"the wall only named in the script": "        run: |\n          echo 'shell: " + walled + "'\n          go test ./...\n",

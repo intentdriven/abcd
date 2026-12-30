@@ -365,10 +365,10 @@ func shut(t *testing.T, got map[string]string, op string) {
 	}
 }
 
-// TestTheCheckForALaunchThatRunsTestsPasses: apart from the check that decides
+// TestRealWallTheCheckForALaunchThatRunsTestsPasses: apart from the check that decides
 // whether the lane runs, so a fault in the reading of the ports or in their
 // rules is a failure.
-func TestTheCheckForALaunchThatRunsTestsPasses(t *testing.T) {
+func TestRealWallTheCheckForALaunchThatRunsTestsPasses(t *testing.T) {
 	home, err := os.MkdirTemp("/private/tmp", "abcdf-")
 	if err != nil {
 		t.Fatal(err)
@@ -379,7 +379,7 @@ func TestTheCheckForALaunchThatRunsTestsPasses(t *testing.T) {
 	}
 }
 
-func TestTheCheckSaysWhatItFound(t *testing.T) {
+func TestRealWallTheCheckSaysWhatItFound(t *testing.T) {
 	home, err := os.MkdirTemp("/private/tmp", "abcdf-")
 	if err != nil {
 		t.Fatal(err)
@@ -407,9 +407,9 @@ func TestTheCheckSaysWhatItFound(t *testing.T) {
 	}
 }
 
-// TestTheCommandArrivesAsItWasGiven: its arguments, its environment and its
+// TestRealWallTheCommandArrivesAsItWasGiven: its arguments, its environment and its
 // output, and a command that a signal ended is never one that succeeded.
-func TestTheCommandArrivesAsItWasGiven(t *testing.T) {
+func TestRealWallTheCommandArrivesAsItWasGiven(t *testing.T) {
 	y := newYard(t)
 	odd := "a 'quoted' \"word\" $HOME `id` !x\nand a second line \\ ;&|<>*?[1]"
 	first := y.policy()
@@ -449,7 +449,7 @@ func exitCode(err error) int {
 	return -1
 }
 
-func TestFilesOutsideItsListsAreRefused(t *testing.T) {
+func TestRealWallFilesOutsideItsListsAreRefused(t *testing.T) {
 	y := newYard(t)
 	secret := y.put("secret-word\n", y.hidden, "secret")
 	// A folder whose name reads as a pattern, and a denial inside it.
@@ -505,9 +505,9 @@ func TestFilesOutsideItsListsAreRefused(t *testing.T) {
 	}
 }
 
-// TestNoSharedFolderAndNoTerminal: the temporary folder every program shares
+// TestRealWallNoSharedFolderAndNoTerminal: the temporary folder every program shares
 // and the terminal are refused to a launch.
-func TestNoSharedFolderAndNoTerminal(t *testing.T) {
+func TestRealWallNoSharedFolderAndNoTerminal(t *testing.T) {
 	y := newYard(t)
 	const shared = "/tmp/claude"
 	name := shared + "/abcd-lane-" + filepath.Base(y.home)
@@ -565,9 +565,9 @@ func TestNoSharedFolderAndNoTerminal(t *testing.T) {
 	}
 }
 
-// TestNoProcessOutsideIsLookedInto: another process, one in the launch's own
+// TestRealWallNoProcessOutsideIsLookedInto: another process, one in the launch's own
 // group and another launch under the same policy.
-func TestNoProcessOutsideIsLookedInto(t *testing.T) {
+func TestRealWallNoProcessOutsideIsLookedInto(t *testing.T) {
 	y := newYard(t)
 	sibling := y.start(y.policy(), []string{y.self, "mark|" + y.work + "/up", "wait|" + y.work + "/done", "look|0"}, "SIBLING=sibling-word")
 	ready := y.work + "/go"
@@ -626,7 +626,7 @@ for p in $(cat "$2"); do "$0" "look|$p"; /usr/sbin/lsof -a -p "$p" -d cwd -Fn; d
 	}
 }
 
-func TestOnlyAProgramItMayReadStarts(t *testing.T) {
+func TestRealWallOnlyAProgramItMayReadStarts(t *testing.T) {
 	y := newYard(t)
 	unlisted := y.put("#!/bin/sh\necho ran\n", y.hidden, "unlisted")
 	app := filepath.Join(y.work, "marker.app", "Contents")
@@ -679,7 +679,7 @@ func port(address string) string {
 	return p
 }
 
-func TestALaunchThatRunsTestsReachesItsOwnPortsAlone(t *testing.T) {
+func TestRealWallALaunchThatRunsTestsReachesItsOwnPortsAlone(t *testing.T) {
 	y := newYard(t)
 	before4 := listening(t, "tcp4", "127.0.0.1:0")
 	before6 := listening(t, "tcp6", "[::1]:0")
@@ -804,13 +804,13 @@ func numbers(t *testing.T) func() int {
 	}
 }
 
-// TestALaunchThatRunsTestsIsRefusedOnlyWhatListens: every one of many
+// TestRealWallALaunchThatRunsTestsIsRefusedOnlyWhatListens: every one of many
 // listeners and bound sockets held before the launch is refused it, each in the
 // protocol it is held in, and so is the port of a connected UDP socket. The near
 // end of a TCP connection is left to it, and so is a port in the other protocol:
 // the system hands those to a server that asks for any port. The test picks each
 // number itself and holds it once, so no port is in both lists.
-func TestALaunchThatRunsTestsIsRefusedOnlyWhatListens(t *testing.T) {
+func TestRealWallALaunchThatRunsTestsIsRefusedOnlyWhatListens(t *testing.T) {
 	y := newYard(t)
 	next := numbers(t)
 	var refused, open []string
@@ -891,11 +891,11 @@ var listedLoopback = regexp.MustCompile(`tcp4 127\.0\.0\.1:([0-9]+)<->\*:\*`)
 // The command the adapter reads the ports with, for a listing a test changes.
 const listing = "/usr/bin/nettop -L 1 -x -n"
 
-// TestAbcdsMarkerIsLeftOutOnlyWhereItListens: the listing here shows each
+// TestRealWallAbcdsMarkerIsLeftOutOnlyWhereItListens: the listing here shows each
 // number of 127.0.0.1 at ::1 too, abcd's own marker with the rest, so every one
 // of them stays refused. The numbers of the ways out are not shown twice, since
 // a way out's number held elsewhere starts no launch.
-func TestAbcdsMarkerIsLeftOutOnlyWhereItListens(t *testing.T) {
+func TestRealWallAbcdsMarkerIsLeftOutOnlyWhereItListens(t *testing.T) {
 	y := newYard(t)
 	seen := y.work + "/listing"
 	srt.SetListenersForTest(y.adapter, "/bin/sh", "-c", listing+` | /usr/bin/tee "$0" | /usr/bin/sed -E -e '/127\.0\.0\.1:281[0-9][0-9]</b' -e 's/^([^,]*,)tcp4 127\.0\.0\.1:([0-9]+)<->\*:\*(.*)$/&\
@@ -909,10 +909,10 @@ func TestAbcdsMarkerIsLeftOutOnlyWhereItListens(t *testing.T) {
 	}
 }
 
-// TestAListingThatIsNoReadingStartsNothing: one that fails, one that spells the
+// TestRealWallAListingThatIsNoReadingStartsNothing: one that fails, one that spells the
 // far end of IPv6 another way, and one with a row of no known form. The check
 // says which it is and offers no install.
-func TestAListingThatIsNoReadingStartsNothing(t *testing.T) {
+func TestRealWallAListingThatIsNoReadingStartsNothing(t *testing.T) {
 	for name, command := range map[string]string{
 		"a listing that fails":          "exit 1",
 		"another far end of IPv6":       listing + ` | /usr/bin/sed 's/<->\*\.\*/<->any/'`,
@@ -939,9 +939,9 @@ func TestAListingThatIsNoReadingStartsNothing(t *testing.T) {
 	}
 }
 
-// TestAUDPServiceOnTheWayOutsNumberIsRefused: the launch's way out is TCP, so
+// TestRealWallAUDPServiceOnTheWayOutsNumberIsRefused: the launch's way out is TCP, so
 // it is left out of the refusals for TCP alone.
-func TestAUDPServiceOnTheWayOutsNumberIsRefused(t *testing.T) {
+func TestRealWallAUDPServiceOnTheWayOutsNumberIsRefused(t *testing.T) {
 	y := newYard(t)
 	for n := srt.ProxyPortsForTest[0]; n <= srt.ProxyPortsForTest[1]; n++ {
 		// One that cannot be had is held by another, and refused all the same.
@@ -958,9 +958,9 @@ func TestAUDPServiceOnTheWayOutsNumberIsRefused(t *testing.T) {
 	}
 }
 
-// TestALaunchThatRunsTestsIsRefusedTheWayOutOfALaterOne: the proxy of a launch
+// TestRealWallALaunchThatRunsTestsIsRefusedTheWayOutOfALaterOne: the proxy of a launch
 // started after its fence went up.
-func TestALaunchThatRunsTestsIsRefusedTheWayOutOfALaterOne(t *testing.T) {
+func TestRealWallALaunchThatRunsTestsIsRefusedTheWayOutOfALaterOne(t *testing.T) {
 	y := newYard(t)
 	p := y.policy()
 	p.RunsTests = true
@@ -986,9 +986,9 @@ func TestALaunchThatRunsTestsIsRefusedTheWayOutOfALaterOne(t *testing.T) {
 	}
 }
 
-// TestTheLaunchsEnvironmentReachesNoProgramOutsideTheFence: the command gets
+// TestRealWallTheLaunchsEnvironmentReachesNoProgramOutsideTheFence: the command gets
 // it, and the programs that put the fence up do not.
-func TestTheLaunchsEnvironmentReachesNoProgramOutsideTheFence(t *testing.T) {
+func TestRealWallTheLaunchsEnvironmentReachesNoProgramOutsideTheFence(t *testing.T) {
 	y := newYard(t)
 	// A program of the system's that is given this variable says so on its error
 	// output, under its own name.
@@ -1001,8 +1001,8 @@ func TestTheLaunchsEnvironmentReachesNoProgramOutsideTheFence(t *testing.T) {
 	}
 }
 
-// TestAListedPortOfThisComputerOpensNoOther, through the launch's proxy.
-func TestAListedPortOfThisComputerOpensNoOther(t *testing.T) {
+// TestRealWallAListedPortOfThisComputerOpensNoOther, through the launch's proxy.
+func TestRealWallAListedPortOfThisComputerOpensNoOther(t *testing.T) {
 	y := newYard(t)
 	listed, unlisted := listening(t, "tcp4", "127.0.0.1:0"), listening(t, "tcp4", "127.0.0.1:0")
 	p := y.policy()
@@ -1018,9 +1018,9 @@ func TestAListedPortOfThisComputerOpensNoOther(t *testing.T) {
 	}
 }
 
-// TestASocketOfTheTemporaryFolderAloneAnswers: one outside can neither be
+// TestRealWallASocketOfTheTemporaryFolderAloneAnswers: one outside can neither be
 // reached nor brought in.
-func TestASocketOfTheTemporaryFolderAloneAnswers(t *testing.T) {
+func TestRealWallASocketOfTheTemporaryFolderAloneAnswers(t *testing.T) {
 	y := newYard(t)
 	outside := y.hidden + "/s"
 	listening(t, "unix", outside)
@@ -1041,8 +1041,8 @@ func TestASocketOfTheTemporaryFolderAloneAnswers(t *testing.T) {
 	}
 }
 
-// TestAnotherFenceDoesNotGoUpInside.
-func TestAnotherFenceDoesNotGoUpInside(t *testing.T) {
+// TestRealWallAnotherFenceDoesNotGoUpInside.
+func TestRealWallAnotherFenceDoesNotGoUpInside(t *testing.T) {
 	y := newYard(t)
 	out, errb, _ := y.sh(y.policy(), `/usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true && echo nested; echo end`)
 	if out != "end\n" {
@@ -1050,9 +1050,9 @@ func TestAnotherFenceDoesNotGoUpInside(t *testing.T) {
 	}
 }
 
-// TestABrokenFileStartsNothing: the script runs no command it could not fence
+// TestRealWallABrokenFileStartsNothing: the script runs no command it could not fence
 // as written.
-func TestABrokenFileStartsNothing(t *testing.T) {
+func TestRealWallABrokenFileStartsNothing(t *testing.T) {
 	y := newYard(t)
 	for i := range 2 {
 		c, err := y.adapter.Wrap(y.policy(), []string{"/usr/bin/touch", y.work + "/started"}, nil)

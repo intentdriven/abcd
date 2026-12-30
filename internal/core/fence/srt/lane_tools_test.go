@@ -48,11 +48,11 @@ func readable(path string, list []string) bool {
 	return err == nil && slices.ContainsFunc(list, func(dir string) bool { return strings.HasPrefix(real, dir+"/") })
 }
 
-// TestTheNamedSystemFilesAreEnough: a module with cgo is built, vetted and
+// TestRealWallTheNamedSystemFilesAreEnough: a module with cgo is built, vetted and
 // tested, also under the race detector, git commits, and Node and a login shell
 // run in the machine's own time zone, while a file beside a named one and a
 // listing of the folders that hold them are refused.
-func TestTheNamedSystemFilesAreEnough(t *testing.T) {
+func TestRealWallTheNamedSystemFilesAreEnough(t *testing.T) {
 	if _, err := os.Stat(commandLineTools + "/usr/bin/clang"); err != nil {
 		why := "the system's C compiler is not where the list reads it: " + err.Error()
 		elsewhere(t, why)
@@ -133,9 +133,9 @@ func TestTheNamedSystemFilesAreEnough(t *testing.T) {
 	}
 }
 
-// TestAFenceGoesUpAtTheLongestPathASocketAllows: its folder for the runtime at
+// TestRealWallAFenceGoesUpAtTheLongestPathASocketAllows: its folder for the runtime at
 // exactly the bound.
-func TestAFenceGoesUpAtTheLongestPathASocketAllows(t *testing.T) {
+func TestRealWallAFenceGoesUpAtTheLongestPathASocketAllows(t *testing.T) {
 	const bound = 81
 	y := newYard(t)
 	tail := len(abcdhome.Path("/h", "fence", "t", "xxxxxxxx", "s")) - len("/h")
