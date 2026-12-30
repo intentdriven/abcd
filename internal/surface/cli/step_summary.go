@@ -34,6 +34,7 @@ func stepSummary(mode string, res loop.StepResult, now time.Time) summary.Model 
 	again := summary.Run{Command: "abcd implement step --run " + res.RunID}
 	m.Run = again
 	lane := termsafe.SanitizeLine(res.Lane)
+	connected := false
 	switch {
 	case res.Stage == loop.StageDiscarded:
 		m.Facts = []summary.Fact{{Value: lane, Noun: "discarded", Sub: "its worktree and branch removed"}}
@@ -66,8 +67,21 @@ func stepSummary(mode string, res loop.StepResult, now time.Time) summary.Model 
 	case res.Complete:
 		m.Facts = []summary.Fact{{Value: "Run", Noun: "complete"}}
 		m.Run = summary.Run{}
+	case res.Connected != nil:
+		m.Facts = []summary.Fact{{Value: "Connected review", Noun: termsafe.SanitizeLine(res.Connected.Status), Sub: connectedPlaceOf(res.Connected.Role)}}
+		m.Run = summary.Run{Command: "abcd implement status"}
+		connected = true
 	default:
 		m.Facts = []summary.Fact{{Value: "Nothing", Noun: "moved"}}
+	}
+	// Beside another fact, the connected review's status alone: a body line
+	// is cut to the table, and its reason is under --full.
+	if c := res.Connected; c != nil && !connected {
+		text := c.Status
+		if c.Verdict != "" {
+			text += ", " + c.Verdict
+		}
+		m.Body = append(m.Body, summary.Line{Lead: "Connected", Text: termsafe.SanitizeLine(text)})
 	}
 	if n := len(res.Blocked); n > 0 {
 		m.Facts = append(m.Facts, summary.Fact{Count: n, Noun: nounFor(n, "lane blocked", "lanes blocked"), Sub: "abcd implement status"})
@@ -81,6 +95,26 @@ func stepSummary(mode string, res loop.StepResult, now time.Time) summary.Model 
 		m.Body = append(m.Body, summary.Line{Lead: "Reservation", Text: res.Released})
 	}
 	return m
+}
+
+// connectedSaid is what came of a connected review, in one line: its status,
+// then the verdict it filed or why it has none.
+func connectedSaid(c *loop.ConnectedResult) string {
+	switch {
+	case c.Verdict != "":
+		return c.Status + ", " + c.Verdict
+	case c.Why != "":
+		return c.Status + ": " + c.Why
+	}
+	return c.Status
+}
+
+// connectedPlaceOf names whose place a connected review takes.
+func connectedPlaceOf(role string) string {
+	if role == loop.RoleSecurity {
+		return "the security reviewer's place"
+	}
+	return "the code reviewer's place"
 }
 
 // stepMode is the title's grey mode for the decision a step was given.
