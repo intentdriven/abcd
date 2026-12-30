@@ -459,3 +459,24 @@ func TestADeadOutersHoldsAreGivenUp(t *testing.T) {
 		t.Errorf("release order %s, %v; want pid %d", raw, err, pid)
 	}
 }
+
+// An asker that is gone, having written no done marker, has its waiter released.
+func TestTheGateServerReleasesAGoneAsker(t *testing.T) {
+	bin, out := standInGate(t)
+	gateTable(t, func() []machineload.Proc {
+		return []machineload.Proc{gateProc(gateRoot, 1, time.Hour), gateProc(7001, gateRoot, time.Minute)}
+	}, map[int][]string{7001: {"implement", "load", "--asking=wait"}})
+	gone := false
+	gateAlive = func(pid int) bool { return !gone || pid != 7001 }
+	s := served(t, bin)
+	id := putRequest(t, s, waitRequest)
+	openAt(t, s, id)
+	if _, err := os.Stat(filepath.Join(out, "released-"+id)); err == nil {
+		t.Fatal("released while the asker waited")
+	}
+	gone = true
+	s.look()
+	if _, err := os.Stat(filepath.Join(out, "released-"+id)); err != nil {
+		t.Error("the waiter of a gone asker was not released")
+	}
+}

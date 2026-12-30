@@ -134,7 +134,7 @@ func askGate(req WaitRequest, dir string, res WaitResult, now func() time.Time, 
 // processes, writes the answer beside the order, and holds until released is
 // closed. base carries the readers; the order sets what is waited for. A
 // waiter released while still queued returns at once, holding nothing.
-func ServeGate(orderDir string, base WaitRequest, released <-chan struct{}) error {
+func ServeGate(orderDir string, base WaitRequest, released <-chan struct{}) (err error) {
 	order, err := runner.ReadGateOrder(orderDir)
 	if err != nil {
 		return fmt.Errorf("no order to serve: %w", err)
@@ -204,6 +204,9 @@ func ServeGate(orderDir string, base WaitRequest, released <-chan struct{}) erro
 		case <-slept:
 		}
 	}
+	// A hold here is this waiter's own, of whatever form, and it gives it up
+	// on every way out.
+	defer func() { err = errors.Join(err, releaseHoldsOf(home, req.Self.PID)) }()
 	res, err := WaitLoad(req)
 	// The mark shows this process as running the launch's command, for as long
 	// as it holds.
@@ -214,7 +217,7 @@ func ServeGate(orderDir string, base WaitRequest, released <-chan struct{}) erro
 	}
 	defer unmark()
 	if stopped(released) {
-		return releaseHoldsOf(home, req.Self.PID)
+		return nil
 	}
 	if err != nil {
 		return runner.WriteGateAnswer(orderDir, runner.GateAnswer{Refused: fsutil.RedactHome(err.Error())})
@@ -230,13 +233,10 @@ func ServeGate(orderDir string, base WaitRequest, released <-chan struct{}) erro
 		err = runner.WriteGateAnswer(orderDir, runner.GateAnswer{Result: raw})
 	}
 	if err != nil {
-		return errors.Join(err, releaseHoldsOf(home, req.Self.PID))
+		return err
 	}
 	if res.Status == WaitOpen {
 		<-released
-	}
-	if res.Hold != nil && res.Hold.Form == HoldCommand {
-		return ReleaseWaitHold(home, *res.Hold)
 	}
 	return nil
 }

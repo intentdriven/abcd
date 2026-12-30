@@ -2897,8 +2897,9 @@ fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
   itself, with its own start, and holds in its own name. From its view it
   leaves out the processes of the launch it serves (the process abcd started,
   its descendants and its group) and no others, so the answer it writes names
-  no other checkout. It releases when the asker says its command has ended,
-  when the asker is gone, or when the fenced command ends.
+  no other checkout. It is released when the asker says its command has ended,
+  when the asker is gone, or when the fenced command ends, and gives up every
+  hold it took, on every way out.
 - A request from a command that the launch's own open gate is running, at a
   gate that hold covers, takes no place of its own: the waiter abcd starts for
   it stands in no queue and takes no hold, and it is over when the hold is.
