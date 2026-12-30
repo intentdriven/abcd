@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -152,13 +153,25 @@ func (t *terminal) sessionsAfterClaim(ctx context.Context, runID string) (done b
 	return false, "", nil
 }
 
+// errClaimUntold says the process list could not be read, so the drive cannot
+// tell a run's claim from another process's.
+var errClaimUntold = errors.New("the process list cannot be read, so the drive cannot tell whose the claim on it is")
+
+// owedClaimPause is the wait between a drive's end's tries at a claim it owes.
+const owedClaimPause = 200 * time.Millisecond
+
 // letDriverGo takes this process's claim off the run's control record, where it
 // holds one, judged under the run's lock; a run it holds no claim on has no
-// lock taken for it. A busy lock ends nothing: the claim is owed, said once,
-// and tried again at every move and as the drive ends (letGoOwed).
+// lock taken for it. A busy lock ends nothing, and neither does a process list
+// that cannot be read: the claim is owed, said once, and tried again at every
+// move and as the drive ends (letGoOwed).
 func (t *terminal) letDriverGo(runID string) error {
 	err := t.takeClaimOff(runID)
-	if !busyRun(err) {
+	why := "another invocation holds the run's lock"
+	switch {
+	case errors.Is(err, errClaimUntold):
+		why = errClaimUntold.Error()
+	case !busyRun(err):
 		if err == nil {
 			t.owedClaims = slices.DeleteFunc(t.owedClaims, func(id string) bool { return id == runID })
 		}
@@ -166,8 +179,8 @@ func (t *terminal) letDriverGo(runID string) error {
 	}
 	if !slices.Contains(t.owedClaims, runID) {
 		t.owedClaims = append(t.owedClaims, runID)
-		t.say("%s: another invocation holds the run's lock, so the drive's claim on it is kept for now; it is let go at a later move, or as the drive ends",
-			termsafe.Sanitize(runID))
+		t.say("%s: %s, so the drive's claim on it is kept for now; it is let go at a later move, or as the drive ends",
+			termsafe.Sanitize(runID), why)
 	}
 	return nil
 }
@@ -187,21 +200,26 @@ func (t *terminal) letGoOwed(ending bool) {
 		if !ending || len(t.owedClaims) == 0 || t.stopped() || time.Since(began) >= connectedLockPatience {
 			return
 		}
+		time.Sleep(owedClaimPause)
 	}
 }
 
 // takeClaimOff is letDriverGo's one try.
 func (t *terminal) takeClaimOff(runID string) error {
+	ctl, err := runControl(t.repoRoot, runID)
+	if err != nil || ctl.Driver == nil {
+		return err
+	}
 	tab, err := readProcs()
 	if err != nil {
-		return nil
+		return errClaimUntold
 	}
-	here, _, herr := t.o.Options.driverHere(tab)
-	if herr != nil {
-		return nil
+	here, _, err := t.o.Options.driverHere(tab)
+	if err != nil {
+		return errClaimUntold
 	}
-	if c, err := runControl(t.repoRoot, runID); err != nil || c.Driver == nil || c.Driver.PID != here.PID {
-		return err
+	if ctl.Driver.PID != here.PID {
+		return nil
 	}
 	return saveRecord(t.repoRoot, runID, func(root *os.Root, st *State) (bool, error) {
 		c, err := readControl(root, runID)
