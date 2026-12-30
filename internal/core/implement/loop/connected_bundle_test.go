@@ -234,6 +234,15 @@ func TestTheRecordKeepsALongListAndItsCap(t *testing.T) {
 // a report it might have kept out; what keeps the change itself at home still
 // does.
 func TestAListThatCannotBeReadGivesNothingToTheHostByAText(t *testing.T) {
+	// A commit message is part of the change, which is screened all the same.
+	t.Run("a private key in a commit message", func(t *testing.T) {
+		message := "lane: the change\n\n-----BEGIN " + "OPENSSH PRIVATE KEY-----"
+		c := newChangedRunOver(t, nil, nil, map[string]string{"b.txt": "plain\n"}, func(repo *gittest.Repo, l Lane) {
+			repo.Git("-C", l.Worktree, "commit", "--amend", "-q", "-m", message)
+		})
+		c.allows(personsFile{bundles: c.listFor("diff", "changed_files", "bryef")})
+		c.wantNothingSent(c.step(), ConnectedHost, "private key")
+	})
 	for name, tc := range map[string]struct {
 		change map[string]string
 		status string
