@@ -554,10 +554,30 @@ review is skipped.
   other role: a route of another role to it is skipped with a diagnostic, it is
   never the fallback host, and a route given for one step names no model for
   it. It is turned on by `runner.codex` in the person's own settings
-  ([`03-configuration.md`](03-configuration.md#the-codex-reviewers-keys)). It
-  sends no review yet. A role routed to it runs every check a launch passes,
-  then falls back with a receipt saying which check failed, or that this build
-  sends none.
+  ([`03-configuration.md`](03-configuration.md#the-codex-reviewers-keys)). A
+  review is sent to it only when the person asks by hand, with
+  `abcd land review codex` ([`38-land.md`](../04-surfaces/38-land.md)). A build
+  sends it none yet: a role routed to it runs every check a launch passes, then
+  falls back with a receipt saying which check failed, or that this build sends
+  a lane's review to none.
+
+  The review asked by hand is one launch. The request is the one a provider
+  block would be sent, gathered and screened by the same code, under
+  instructions that say it is a review of the sender's own project, for the code
+  review or the security review; Codex is given that request and not the
+  repository. Every address git would fetch from or push to has to be in
+  `runner.codex.repositories`, asked once the profile's slot is held, and the
+  checkout has to stand where it stood when the change was gathered. The launch
+  stands in the launch record before `codex` starts and is finished with what it
+  spent, what reached OpenAI, what admitted the repository and when, and that
+  abcd's guard saw none of its commands. The answer is filed as the return a
+  provider's is, with those facts in its header and no served model, since Codex
+  reports none. An answer that will not make the review is recorded as declined,
+  apart from a broken run (no turn completed, a failed turn, nothing answered),
+  an answer that is no review and a review with findings: its opening paragraph
+  says in the first person that it cannot or will not, or it states neither SHIP
+  nor FIX FIRST and names no file and line. It is no return, and it is not asked
+  again in other words.
 
   The checks run holding the profile's one slot, on one reading of the settings
   taken once the slot is held. First stands everything that needs no version,

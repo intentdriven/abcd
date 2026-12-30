@@ -378,6 +378,39 @@ a provider failure, an answer with no usable verdict and a return that cannot
 be written after the call. An unusable answer is kept beside the return's path
 and is never counted as one.
 
+### Codex in a provider's place
+
+Naming codex where a provider block is named asks the Codex CLI the person
+installed, on their own ChatGPT sign-in, in one launch (itd-2612090324132384).
+It is asked for the code review, which asks what a provider is asked, or for the
+security review; either request opens by saying that this is a review of the
+sender's own project. The material is what a provider would be sent, gathered,
+screened and refused by the same code. Codex is given that and not the
+repository.
+
+The command refuses, with nothing sent, until the person has done their part:
+the runner is turned on in their own settings, the profile is signed in, and a
+probe log for the installed version of codex, every item passed, has been
+reviewed, committed and built into abcd. What they set and sign is written with
+the [Codex reviewer's
+keys](../05-internals/03-configuration.md#the-codex-reviewers-keys), and the
+probe with the
+[adapters](../05-internals/02-adapters.md#reviewer-routes--the-command-line-runner-and-repoprompt-over-mcp).
+The repository has to be one they named: every address git would fetch from or
+push to, or the main checkout's path where there is no remote. A provider block
+of the same name makes the command ambiguous, and it refuses.
+
+The return is a provider's in form. Its header names codex, the role and the
+model asked for, and no model served, since Codex reports none; it states the
+version, that Codex was given no permission to ask for approval, that abcd's
+guard did not see the commands Codex ran, what reached OpenAI, and what admitted
+the repository and when. The review act takes it beside an agent's return and
+refuses two returns that name one model. A review Codex will not make is named
+as declined, apart from a broken run, an answer that is no review and a review
+with findings: it is no return, counts for nothing and is not asked again in
+other words. An answer is discarded where the branch's head moved while it was
+being made.
+
 ## The merge gate
 
 Whether the verb arms a merge is decided in one function, `mergeGate`
@@ -868,5 +901,6 @@ Sub-verbs: none.
 | `--first-byte-wait` | duration |
 | `--model` | string |
 | `--out` | string |
+| `--role` | string |
 
 <!-- surface-appendix:end -->

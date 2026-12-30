@@ -916,8 +916,17 @@ every verb that reads a runner. The probe of a version needs none of them
   configures none for `openai`; `oracle.denylist` still refuses it. Where the
   machine configures an `openai` block, that block's list decides. Unset,
   nothing starts.
-- **`runner.codex.repositories`** is checked as a list of addresses, and no
-  build sends a repository anything yet, so none is admitted by it.
+- **`runner.codex.repositories`** names the repositories whose changes Codex may
+  be asked to review by hand, with `abcd land review codex`. Every address git
+  would fetch from or push to has to be in it, with any user name or password
+  taken off both sides, and a repository with no remote is admitted by the
+  absolute path of its main checkout. A forge's word that a repository is
+  private admits nothing yet. It is a list of its own:
+  `oracle.bundled_context_providers` and `oracle.bundles` say what a build's
+  connected review sends a provider, and `land review` reads neither.
+- **A hand run's bounds.** The wait for the profile and the run are each
+  bounded by the review's `roles.<role>.timeout`, or 45 minutes where the
+  person set none.
 - **The route** is `roles.ruthless-reviewer.runner` and
   `roles.security-reviewer.runner`; a route of any other role to `codex` is
   skipped with a diagnostic naming the key and this file, and `codex` is refused
