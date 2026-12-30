@@ -2837,9 +2837,12 @@ before the end of abcd's fence, where the fence holds `/.abcd/` or that line and
 git obeys it there, or else after the file's last line; it moves no block, changes
 no line and asks nothing, since the line only hides. Beside a `!` line outside the
 fence, a local-tier line the rules do not ask of the fence is not drift. Where git
-obeys the line in neither place, or does not answer, the gap
+obeys the line in neither place, does not answer detection's reads within their
+one limit of five seconds (the hooks detect), or fails on the ignore question in a
+repository, or where `.gitignore` cannot be read, the gap
 `visibility.local_tier_shown` stands and the report lists it as needing the
-person.
+person. A folder where git answers that it is no work tree, or refuses that
+question, has nothing to keep.
 
 An entry the repo's `.gitignore` already lists outside abcd's fence, with the same
 meaning, is not written again inside it (iss-2610020704152047): the repo's own line

@@ -17,6 +17,7 @@ package ahoy
 //   - A block that is already narrow is left narrow, unasked.
 
 import (
+	"context"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -172,12 +173,12 @@ const localTier = ".abcd/.work.local"
 // untrackedFiles is git ls-files' answer for the untracked files, under the
 // options args and the person's own ignore file. ok is false where git did not
 // answer whole.
-func untrackedFiles(cwd string, args ...string) (files []string, ok bool) {
-	own, err := gitutil.OwnExcludesArgs(cwd)
+func untrackedFiles(ctx context.Context, cwd string, args ...string) (files []string, ok bool) {
+	own, err := gitutil.OwnExcludesArgs(ctx, cwd)
 	if err != nil {
 		return nil, false
 	}
-	out, err := gitutil.RunCappedBytes(cwd, ignoreListMax,
+	out, err := gitutil.RunCappedBytesContext(ctx, cwd, ignoreListMax,
 		slices.Concat(own, []string{"ls-files", "-z", "--others"}, args)...)
 	if err != nil {
 		return nil, false
@@ -203,7 +204,7 @@ func untrackedBelow(cwd string, patterns []string, how ...string) (files []strin
 	if len(paths) == 0 {
 		return nil, true
 	}
-	return untrackedFiles(cwd, slices.Concat(how, []string{"--"}, paths, []string{":(exclude)" + localTier})...)
+	return untrackedFiles(context.Background(), cwd, slices.Concat(how, []string{"--"}, paths, []string{":(exclude)" + localTier})...)
 }
 
 // ignoredBelow is the untracked files git ignores now below the folders
@@ -246,7 +247,7 @@ func wouldUncover(cwd string, plan ignorePlan) (files []string, doubt string) {
 	if err != nil {
 		return nil, unlisted
 	}
-	ignored, err := ignoredWith(cwd, rewrittenIgnore(raw, plan.replace), append(slices.Clone(hidden), localTier))
+	ignored, err := ignoredWith(context.Background(), cwd, rewrittenIgnore(raw, plan.replace), append(slices.Clone(hidden), localTier))
 	if err != nil {
 		return nil, unlisted
 	}

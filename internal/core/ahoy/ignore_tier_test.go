@@ -1,10 +1,12 @@
 package ahoy
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/gittest"
 )
@@ -206,15 +208,37 @@ func TestTheLineStandsWhereGitObeysIt(t *testing.T) {
 	}
 }
 
-// TestASilentGitIsSaid: in a repository whose git does not answer, setup says
-// that it cannot tell whether abcd's local folder is ignored.
+// TestASilentGitIsSaid: where git does not answer within the time limit,
+// detection says that it cannot tell whether abcd's local folder is ignored,
+// and does not wait for git.
 func TestASilentGitIsSaid(t *testing.T) {
 	repo := recordsShownRepo(t)
-	repo.Write(".git/config", "[")
-	if _, kept, err := judgeLocalTier(repo.Root()); kept || err == nil {
-		t.Errorf("judgeLocalTier = kept %v, %v, want an error", kept, err)
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\nexec sleep 60\n"), 0o700); err != nil {
+		t.Fatal(err)
 	}
-	if gaps := detectLocalTierShown(repo.Root()); !hasGapID(gaps, LocalTierShownGapID) {
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	start := time.Now()
+	gaps := detectLocalTierShown(repo.Root())
+	if took := time.Since(start); took > 30*time.Second {
+		t.Errorf("detection waited %s for git", took)
+	}
+	if !hasGapID(gaps, LocalTierShownGapID) {
+		t.Errorf("detection reports %+v", gaps)
+	}
+}
+
+// TestAGitFolderThatIsNoRepositoryHasNothingToKeep: a .git that git does not
+// take for a repository holds nothing git could list.
+func TestAGitFolderThatIsNoRepositoryHasNothingToKeep(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte(fencedBlock("/memory/\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if gaps := detectLocalTierShown(dir); len(gaps) != 0 {
 		t.Errorf("detection reports %+v", gaps)
 	}
 }

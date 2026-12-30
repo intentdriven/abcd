@@ -10,11 +10,14 @@ package ahoy
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -23,20 +26,31 @@ import (
 // LocalTierShownGapID is git not keeping abcd's local folder out.
 const LocalTierShownGapID = "visibility.local_tier_shown"
 
+// tierReadTimeout bounds the detection's git reads of the local folder
+// together: the hooks detect, so none of them may wait on a git that hangs.
+const tierReadTimeout = 5 * time.Second
+
 // tierIgnored reports whether git would keep abcd's local folder out were text
 // the repository's .gitignore.
-func tierIgnored(cwd string, text []byte) (bool, error) {
-	ignored, err := ignoredWith(cwd, text, []string{localTier})
+func tierIgnored(ctx context.Context, cwd string, text []byte) (bool, error) {
+	ignored, err := ignoredWith(ctx, cwd, text, []string{localTier})
 	return ignored[localTier], err
 }
 
 // judgeLocalTier reports whether git keeps abcd's local folder out as the
 // repository stands, and gives the .gitignore it judged. kept is true too where
-// there is nothing to keep: no repository, a .abcd abcd refuses to use, or
-// neither abcd's block nor the folder. An error says it cannot be told, a git
-// that does not answer in a repository among them.
-func judgeLocalTier(cwd string) (raw []byte, kept bool, err error) {
+// there is nothing to keep: a folder git does not take for a repository, a
+// .abcd abcd refuses to use, or neither abcd's block nor the folder. An error
+// says it cannot be told: git did not answer before ctx ended, or it failed on
+// the ignore question in a repository, or the .gitignore cannot be read.
+func judgeLocalTier(ctx context.Context, cwd string) (raw []byte, kept bool, err error) {
 	if gitutil.RepoShapedRoot(cwd) == "" || abcdDirHazard(cwd) != "" {
+		return nil, true, nil
+	}
+	// A .git that git refuses is no repository; a git that ctx ended has not
+	// said, and the ignore question below then returns ctx's error.
+	in, gitErr := gitutil.RunCappedContext(ctx, cwd, 64, "rev-parse", "--is-inside-work-tree")
+	if ctx.Err() == nil && (gitErr != nil || strings.TrimSpace(in) != "true") {
 		return nil, true, nil
 	}
 	raw, err = fsutil.ReadGuarded(filepath.Join(cwd, ".gitignore"), gitignoreMaxBytes)
@@ -51,10 +65,7 @@ func judgeLocalTier(cwd string) (raw []byte, kept bool, err error) {
 			return raw, true, nil
 		}
 	}
-	if !gitutil.InRepo(cwd) {
-		return raw, false, errors.New("git did not answer")
-	}
-	kept, err = tierIgnored(cwd, raw)
+	kept, err = tierIgnored(ctx, cwd, raw)
 	return raw, kept, err
 }
 
@@ -85,17 +96,18 @@ func withTierLine(raw []byte) [][]byte {
 // git cannot be asked or obeys the line in neither place; detection then reports
 // the folder.
 func keepLocalTier(cwd string) (wrote bool, err error) {
-	if _, kept, err := judgeLocalTier(cwd); kept || err != nil {
+	ctx := context.Background()
+	if _, kept, err := judgeLocalTier(ctx, cwd); kept || err != nil {
 		return false, nil
 	}
 	path := filepath.Join(cwd, ".gitignore")
 	err = withRewriteLock(path, func() error {
-		raw, kept, err := judgeLocalTier(cwd)
+		raw, kept, err := judgeLocalTier(ctx, cwd)
 		if kept || err != nil {
 			return nil
 		}
 		for _, next := range withTierLine(raw) {
-			if ok, err := tierIgnored(cwd, next); err == nil && ok {
+			if ok, err := tierIgnored(ctx, cwd, next); err == nil && ok {
 				wrote = true
 				return fsutil.WriteFileAtomicPreserveMode(path, next)
 			}
@@ -108,7 +120,9 @@ func keepLocalTier(cwd string) (wrote bool, err error) {
 // detectLocalTierShown reports abcd's local folder where git does not keep it
 // out, or cannot say.
 func detectLocalTierShown(cwd string) []Gap {
-	_, kept, err := judgeLocalTier(cwd)
+	ctx, cancel := context.WithTimeout(context.Background(), tierReadTimeout)
+	defer cancel()
+	_, kept, err := judgeLocalTier(ctx, cwd)
 	if kept && err == nil {
 		return nil
 	}
@@ -119,7 +133,7 @@ func detectLocalTierShown(cwd string) []Gap {
 			"git check-ignore -v --no-index " + localTier + " names the line that decides.",
 		Required: true, Resolvable: true,
 	}
-	listed, ok := untrackedFiles(cwd, "--exclude-standard", "--", localTier)
+	listed, ok := untrackedFiles(ctx, cwd, "--exclude-standard", "--", localTier)
 	switch {
 	case err != nil || !ok:
 		gap.Title = "git did not say whether it keeps abcd's local folder " + localTier + "/ out"

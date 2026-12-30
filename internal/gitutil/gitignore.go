@@ -232,27 +232,28 @@ func IgnoredUnder(root, rel string) ([]string, error) {
 
 // OwnExcludesArgs is the command-line setting that gives an isolated git the
 // person's core.excludesFile (ownExcludesFile), for a listing that must answer
-// what their own git does. It is nil where the setting is unset.
-func OwnExcludesArgs(root string) ([]string, error) {
-	return ownExcludesFile(context.Background(), root)
+// what their own git does. It is nil where the setting is unset. The git it
+// starts is killed when ctx ends.
+func OwnExcludesArgs(ctx context.Context, root string) ([]string, error) {
+	return ownExcludesFile(ctx, root)
 }
 
 // IgnoredInTree answers which of paths git, run in the repository at root,
 // would ignore were workTree its work tree: the ignore files are read there,
 // while the repository's settings, its info/exclude and the person's own ignore
 // file stay root's. The index is not consulted. A git that cannot answer is an
-// error.
-func IgnoredInTree(root, workTree string, paths []string) (map[string]bool, error) {
+// error. Every git it starts is killed when ctx ends.
+func IgnoredInTree(ctx context.Context, root, workTree string, paths []string) (map[string]bool, error) {
 	out := map[string]bool{}
 	if len(paths) == 0 {
 		return out, nil
 	}
-	args, err := OwnExcludesArgs(root)
+	args, err := OwnExcludesArgs(ctx, root)
 	if err != nil {
 		return nil, err
 	}
 	args = append(args, "--work-tree="+workTree, "check-ignore", "-z", "--no-index", "--stdin")
-	cmd := isolatedGit(root, args...)
+	cmd := isolatedGitContext(ctx, root, args...)
 	cmd.Stdin = strings.NewReader(strings.Join(paths, "\x00") + "\x00")
 	data, err := cmd.Output()
 	var ee *exec.ExitError

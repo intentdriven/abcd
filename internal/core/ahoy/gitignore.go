@@ -2,6 +2,7 @@ package ahoy
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"maps"
 	"os"
@@ -314,7 +315,7 @@ func addMissing(cwd, path string, plan ignorePlan) (wrote bool, lacks []string, 
 	if !ok {
 		return false, missing, nil
 	}
-	ignored, err := ignoredWith(cwd, next, listed)
+	ignored, err := ignoredWith(context.Background(), cwd, next, listed)
 	if err != nil || len(ignored) > 0 {
 		return false, missing, nil
 	}

@@ -919,10 +919,13 @@ line `.abcd/.work.local/` where git obeys it, in abcd's block where the block
 holds `/.abcd/` or that line and else after the file's last line, without
 moving the block or changing a line, needs no yes for it, since the line only
 hides, and says so in its done lines; beside a `!` line that line is not
-drift. Where git ignores the folder with the line in neither place, or does
-not answer, the report lists it as needing the user, and
-`visibility.local_tier_shown` stays in the gaps with the files git lists:
-relay it before the user's next `git add`.
+drift. Where git ignores the folder with the line in neither place, does not
+answer detection's reads within five seconds, or fails on the ignore question
+in a repository, or where `.gitignore` cannot be read, the report lists it as
+needing the user, and `visibility.local_tier_shown` stays in the gaps, naming
+the files git lists where git lists them: relay it before the user's next
+`git add`. A folder where git answers that it is no work tree, or refuses that
+question, has nothing to keep.
 
 **Stdin must end, or the prompt waits.** With stdin at end-of-input every
 question declines, so a run that was told nothing writes nothing but the line

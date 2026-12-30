@@ -6,6 +6,7 @@ package ahoy
 // paths asked about, empty, the ignore files above them and the new text.
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -21,7 +22,7 @@ import (
 // .gitignore. A path ending in / names a folder, and so does the local tier
 // where nothing stands there yet. It writes nothing in the repository, and
 // errors where it cannot tell.
-func ignoredWith(cwd string, text []byte, paths []string) (map[string]bool, error) {
+func ignoredWith(ctx context.Context, cwd string, text []byte, paths []string) (map[string]bool, error) {
 	if len(paths) == 0 {
 		return nil, nil
 	}
@@ -43,7 +44,7 @@ func ignoredWith(cwd string, text []byte, paths []string) (map[string]bool, erro
 			return nil, err
 		}
 	}
-	return gitutil.IgnoredInTree(cwd, tree, paths)
+	return gitutil.IgnoredInTree(ctx, cwd, tree, paths)
 }
 
 // shadowTree is the throwaway tree and what of the repository it already holds.
