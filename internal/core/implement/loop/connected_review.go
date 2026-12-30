@@ -314,7 +314,7 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 		p.again = cr.Again == at.lane
 		got, err := p.fill((cr.Again == "" || p.again) && !called && !resting)
 		if err != nil {
-			return res, p.sayBooked(err)
+			return res, p.sayUnsaid(err)
 		}
 		res.Next = joinNext(append([]string{res.Next}, p.warned...)...)
 		// A request made is the step's one, though its place may be gone.
@@ -861,10 +861,10 @@ func (p *placeCall) booked() string {
 	return p.reason(p.sum.stays)
 }
 
-// sayBooked adds to err, which ends the step with no answer of its own, what
-// became of such a sum.
-func (p *placeCall) sayBooked(err error) error {
-	said := p.booked()
+// sayUnsaid adds to err, which ends the step with no answer of its own, what
+// the spending ledger could not say and what became of such a sum.
+func (p *placeCall) sayUnsaid(err error) error {
+	said := joinNext(append(slices.Clone(p.warned), p.booked())...)
 	if said == "" {
 		return err
 	}
