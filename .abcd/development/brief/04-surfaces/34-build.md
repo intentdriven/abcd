@@ -1504,8 +1504,11 @@ mode is `auto`, back at `validate`, and a sync.
    or unreadable one keeps the worktree and branch, the lane done all the same,
    and the record says why. The discard of a handed-back or a held lane is held
    to the same row: where it differs, a hand-back is still taken, its worktree
-   and branch kept, unless the worktree now holds something uncommitted, which
-   refuses the hand-back, and a person's discard is refused. The wait names the forge's verdict, and `UNKNOWN`, a
+   and branch kept and the lane's discard named, unless the worktree now holds
+   something uncommitted, or git cannot say whether it does, which refuses the
+   hand-back, and a person's discard is refused. A removal git may have stopped
+   partway refuses, saying that files may be gone and naming what the dry run
+   listed. The wait names the forge's verdict, and `UNKNOWN`, a
    verdict the forge computes lazily and has not computed yet, keeps it
    waiting. A pull request closed without merging, or merged in a way that
    rewrote the head, is refused and nothing is cleaned up, and so is an open

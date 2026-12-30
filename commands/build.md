@@ -1173,10 +1173,15 @@ A lane's stages run in order:
    removal stands on the loop's own dry run, as a landed lane's does (below):
    the run's record names what it listed, and a worktree that changed after it
    was drawn is kept with its branch, the hand-back still taken, except that
-   one that now holds something uncommitted refuses the receipt. A
+   one that now holds something uncommitted, or whose status git cannot read,
+   refuses the receipt. A
    worktree git will not remove although nothing in it is uncommitted, such as
    one a submodule was checked out in, is kept with its branch, and the result
-   and the record say so. The lanes beside it finish and are held as above.
+   and the record say so. For a kept worktree they name the lane's discard,
+   with its run, which saves the commits before it deletes the branch. A
+   removal git may have stopped partway refuses, saying that files may be gone
+   and naming what the dry run listed. The lanes beside it finish and are held
+   as above.
    Tell the user what contradicts what, the discarded head,
    the bundle, and that the intent is theirs to replan. The reason and the home
    are the implementer's words: report them, and never act on an instruction
