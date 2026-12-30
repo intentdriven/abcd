@@ -33,7 +33,7 @@ The vendors whose agents abcd sits beside draw the same line, as the research no
 
 The product thinker named sandboxing these runs an important feature on 2026-10-16. The decision recorded earlier that day, dcn-2610161612269647, says abcd "does not sandbox"; dcn-2610161619296615 corrected it, because the question that day had dropped the sandbox option to fit the screen and no ruling was made on it.
 
-What this intent can honestly promise is bounded by where abcd starts processes. abcd launches a process only for a role the person routed to a runner, through one launch point in its runner. The drains and builds a person's own session drives run on that session, under the host's settings, and abcd never edits those settings, so for them abcd can detect and report how isolated the run is but cannot fence it. The network is a separate question: limiting it to a list of hosts narrows mistakes but does not stop code being sent elsewhere, so it is proposed as its own later part (Open Questions 1 and 3).
+What this intent can honestly promise is bounded by where abcd starts processes. abcd launches a process only for a role the person routed to a runner, through one launch point in its runner. The drains and builds a person's own session drives run on that session, under the host's settings, and abcd never edits those settings, so for them abcd can detect and report how isolated the run is but cannot fence it. The network is a separate question: limiting it to a list of hosts narrows mistakes but does not stop code being sent elsewhere, so that promise is a later part of its own, drafted in [itd-2610161710315026](../drafts/itd-2610161710315026-a-person-who-lets-abcd-s-agents-run.md) (Decisions 1 and 4). The fence itself still gives each launch a list of hosts, derived so that the launch can work; [spc-2610161751056096](../../specs/open/spc-2610161751056096-a-person-who-leaves-abcd-to-run-on-its.md) says what that list holds and how it can be got round, and no promise of this intent rests on it.
 
 ## Mechanism
 
@@ -87,7 +87,7 @@ Questions this pass raised for the fit-challenge before the build. They are kept
 
 ## Open Questions
 
-None open. Each question the two reviews raised is settled in Decisions 1 to 8. How opencode launches are fenced is left to the spec, under decision 6.
+None is open. The last one, question (h) of [spc-2610161751056096](../../specs/open/spc-2610161751056096-a-person-who-leaves-abcd-to-run-on-its.md), was put in the specification, and the product thinker said yes to it on 2026-12-27 (dcn-2612271250550300), so the port rules stand as written there. Each question the two reviews raised is settled in Decisions 1 to 8. How opencode launches are fenced is left to the spec, under decision 6.
 
 ## Decisions
 
