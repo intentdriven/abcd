@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -198,5 +199,102 @@ func TestALookLeavesARequestBeingWritten(t *testing.T) {
 	s.look()
 	if _, err := os.Stat(part); !os.IsNotExist(err) {
 		t.Errorf("an abandoned request stayed: %v", err)
+	}
+}
+
+// The walk leaves the owner lock to its turn, whatever folder the lock is
+// listed in by the time the folder is read.
+func TestTheWalkLeavesTheOwnerLockToItsTurn(t *testing.T) {
+	dir := gateLeft(t, t.TempDir(), "1")
+	// A folder whose name is listed after the lock's.
+	after := ""
+	for _, name := range strings.Split("abcdefghijklmnopqrstuvwxyz", "") {
+		if err := os.Mkdir(filepath.Join(dir, name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		names, err := f.Readdirnames(-1)
+		_ = f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.Index(names, gateOwnerLock) < slices.Index(names, name) {
+			after = name
+			break
+		}
+		if err := os.Remove(filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if after == "" {
+		t.Skip("this filesystem lists no name after the lock's")
+	}
+	lock, err := os.Lstat(filepath.Join(dir, gateOwnerLock))
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := dir + ".moved"
+	vetted := gateVetted
+	t.Cleanup(func() { gateVetted = vetted })
+	swapped := false
+	gateVetted = func(_ *os.Root, name string) {
+		if name != after || swapped {
+			return
+		}
+		swapped = true
+		// The folder is now a link to the one holding the lock, and the
+		// directory has left its place, so the removal fails at its end.
+		at := filepath.Join(dir, after)
+		for _, step := range []func() error{
+			func() error { return os.Remove(at) },
+			func() error { return os.Symlink(".", at) },
+			func() error { return os.Rename(dir, moved) },
+		} {
+			if err := step(); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := removeGateDir(root, dir); err == nil || !swapped {
+		t.Fatalf("removal = %v, swapped %v", err, swapped)
+	}
+	left, err := os.Lstat(filepath.Join(moved, gateLeftLock))
+	if err != nil || !os.SameFile(lock, left) {
+		t.Errorf("the mark is not the owner lock: %v", err)
+	}
+}
+
+// A removal that fails marks the directory as left though the lock is gone.
+func TestADirectoryIsMarkedAsLeftWithoutItsLock(t *testing.T) {
+	dir := gateLeft(t, t.TempDir(), "1")
+	moved := dir + ".moved"
+	vetted := gateVetted
+	t.Cleanup(func() { gateVetted = vetted })
+	gateVetted = func(*os.Root, string) {
+		if err := os.Remove(filepath.Join(dir, gateOwnerLock)); err != nil {
+			t.Error(err)
+		}
+		if err := os.Rename(dir, moved); err != nil {
+			t.Error(err)
+		}
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := removeGateDir(root, dir); err == nil {
+		t.Fatal("removed a directory that had left its place")
+	}
+	if info, err := os.Lstat(filepath.Join(moved, gateLeftLock)); err != nil || !info.Mode().IsRegular() {
+		t.Errorf("not marked as left: %v", err)
 	}
 }

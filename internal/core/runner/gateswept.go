@@ -51,6 +51,8 @@ var (
 type gateBudget struct {
 	passes int
 	until  time.Time
+	// lock is the owner lock of the directory being removed.
+	lock fs.FileInfo
 }
 
 func newGateBudget() *gateBudget {
@@ -67,6 +69,16 @@ func (b *gateBudget) pass() error {
 	}
 	b.passes--
 	return nil
+}
+
+// ownerLock reports whether path leads to the removal's owner lock, which the
+// walk leaves to its turn whatever folder it was listed in.
+func (b *gateBudget) ownerLock(root *os.Root, path string) bool {
+	if b.lock == nil || filepath.Base(path) != gateOwnerLock {
+		return false
+	}
+	info, err := root.Lstat(path)
+	return err == nil && os.SameFile(info, b.lock)
 }
 
 // gateSweepBeside starts a sweep that nothing waits for, and gateSweepVetted
@@ -154,16 +166,16 @@ func sweepGateDir(dir string) error {
 // removeGateDir removes the gate directory dir, open as root. Its content is
 // removed through root alone, so a link put at dir's name is not followed. The
 // owner lock goes after everything else, so a removal cut short leaves a
-// directory the next sweep still knows; one that fails gives the lock the name
-// no sweep looks for.
+// directory the next sweep still knows; one that fails marks it as left.
 func removeGateDir(root *os.Root, dir string) (err error) {
 	defer func() {
 		if err != nil {
-			_ = root.Rename(gateOwnerLock, gateLeftLock)
+			markGateLeft(root)
 		}
 	}()
 	_ = root.Chmod(".", 0o700)
 	budget := newGateBudget()
+	budget.lock, _ = root.Lstat(gateOwnerLock)
 	for {
 		if err := budget.pass(); err != nil {
 			return err
@@ -196,6 +208,18 @@ func removeGateDir(root *os.Root, dir string) (err error) {
 	return os.Remove(dir)
 }
 
+// markGateLeft marks the directory open as root as one no sweep walks again:
+// the owner lock takes the name gateLeftLock, or a file of that name is made
+// where the lock is gone.
+func markGateLeft(root *os.Root) {
+	if root.Rename(gateOwnerLock, gateLeftLock) == nil {
+		return
+	}
+	if f, err := root.OpenFile(gateLeftLock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); err == nil {
+		_ = f.Close()
+	}
+}
+
 // removeUnder removes what stands at name in root, depth folders down, and all
 // it holds, following no link out of root. No folder is held open while
 // another is walked, whatever the depth, and each is given back to its owner
@@ -221,6 +245,7 @@ func removeUnder(root *os.Root, name string, depth int, budget *gateBudget) erro
 			}
 			// A name that is no longer a folder that opens is left to Remove.
 			names, err := gateNames(root, name)
+			names = slices.DeleteFunc(names, func(n string) bool { return budget.ownerLock(root, filepath.Join(name, n)) })
 			if err != nil || len(names) == 0 {
 				break
 			}
