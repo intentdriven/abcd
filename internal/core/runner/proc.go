@@ -43,6 +43,7 @@ package runner
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -50,16 +51,20 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/needs"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/procgroup"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // Output bounds. A transcript is the whole event stream of one role's run;
@@ -883,17 +888,77 @@ func (r procResult) transcript() []byte {
 	return b.Bytes()
 }
 
-// belowSaidMarker is text of the harness's with no line that reads as
-// SaidMarker: such a line is quoted.
+// belowSaidMarker is text of the harness's in which nothing reads as
+// SaidMarker to a person. It is broken wherever a terminal or an editor would
+// break a line, and a line that holds the marker once its terminal codes and
+// hidden characters are dropped is quoted. A line that is one JSON object, as
+// the event stream's are, stays as it was: what it holds stands within its own
+// quotes, and the stream's readers take it whole.
 func belowSaidMarker(text []byte) []byte {
-	if !bytes.Contains(text, []byte(SaidMarker)) {
-		return text
-	}
-	lines := bytes.Split(text, []byte("\n"))
-	for i, line := range lines {
-		if string(bytes.TrimSpace(line)) == SaidMarker {
-			lines[i] = append([]byte("> "), line...)
+	var out bytes.Buffer
+	for len(text) > 0 {
+		line := text
+		if i := bytes.IndexByte(text, '\n'); i >= 0 {
+			line = text[:i+1]
+		}
+		text = text[len(line):]
+		if isEventLine(line) {
+			out.Write(line)
+			continue
+		}
+		for len(line) > 0 {
+			end := bytes.IndexAny(line, lineBreaks)
+			if end < 0 {
+				end = len(line)
+			} else {
+				_, n := utf8.DecodeRune(line[end:])
+				end += n
+			}
+			if readsAsSaidMarker(line[:end]) {
+				out.WriteString("> ")
+			}
+			out.Write(line[:end])
+			line = line[end:]
 		}
 	}
-	return bytes.Join(lines, []byte("\n"))
+	return out.Bytes()
+}
+
+// lineBreaks are the runes a terminal or an editor may start a new line at.
+const lineBreaks = "\n\r\v\f\u0085\u2028\u2029"
+
+// escapeCode is a terminal's control sequence: a CSI or an OSC one, or a short
+// escape.
+var escapeCode = regexp.MustCompile("\x1b(\\[[0-?]*[ -/]*[@-~]|\\][^\x07\x1b]*(\x07|\x1b\\\\)?|[ -/]*[0-~])|\u009b[0-?]*[ -/]*[@-~]")
+
+// isEventLine reports whether line is one JSON object with no break of a line
+// inside it that an editor would show.
+func isEventLine(line []byte) bool {
+	object := bytes.TrimSpace(line)
+	return len(object) > 1 && object[0] == '{' && !bytes.ContainsAny(object, "\u0085\u2028\u2029") && json.Valid(object)
+}
+
+// readsAsSaidMarker reports whether a person would find SaidMarker in line,
+// with its escape sequences read as a terminal reads them or shown as text.
+func readsAsSaidMarker(line []byte) bool {
+	// The marker has four of these, and no dropping of characters adds one.
+	if bytes.Count(line, []byte("=")) < strings.Count(SaidMarker, "=") {
+		return false
+	}
+	marker := []byte(SaidMarker)
+	return bytes.Contains(seen(escapeCode.ReplaceAll(line, nil)), marker) || bytes.Contains(seen(line), marker)
+}
+
+// seen is line without its control, format and hidden characters, every space
+// in it a plain one.
+func seen(line []byte) []byte {
+	return bytes.Map(func(r rune) rune {
+		switch {
+		case unicode.IsSpace(r):
+			return ' '
+		case unicode.IsControl(r), unicode.Is(unicode.Cf, r), unicode.Is(unicode.Variation_Selector, r), termsafe.IsHidden(r):
+			return -1
+		}
+		return r
+	}, line)
 }
