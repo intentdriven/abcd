@@ -4312,7 +4312,8 @@ neither the machine nor the hold, since inside a fence it would see the fence's
 own processes and could write no hold: it takes --wait or --race-gate off its own
 arguments, so it stands in no queue, asks through the directory, waits for the
 answer, then runs its command. It keeps its own --preflight-state watch. A waiter
-that cannot write its hold, and is named no directory, refuses and opens nothing.
+refused the write of its hold (no permission, or a read-only filesystem), and
+named no directory, refuses and opens nothing.
 
 --gate <dir> is the other end, which abcd itself starts for each request, outside
 the fence, with the --wait, --race-gate or --narrow of the gate it serves: it

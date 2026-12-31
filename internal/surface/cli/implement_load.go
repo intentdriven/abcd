@@ -308,7 +308,8 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"own processes and could write no hold: it takes --wait or --race-gate off its own\n" +
 			"arguments, so it stands in no queue, asks through the directory, waits for the\n" +
 			"answer, then runs its command. It keeps its own --preflight-state watch. A waiter\n" +
-			"that cannot write its hold, and is named no directory, refuses and opens nothing.\n\n" +
+			"refused the write of its hold (no permission, or a read-only filesystem), and\n" +
+			"named no directory, refuses and opens nothing.\n\n" +
 			"--gate <dir> is the other end, which abcd itself starts for each request, outside\n" +
 			"the fence, with the --wait, --race-gate or --narrow of the gate it serves: it\n" +
 			"stands in that queue as itself, leaves out the processes of the launch it serves,\n" +

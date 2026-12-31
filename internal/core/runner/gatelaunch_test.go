@@ -73,14 +73,17 @@ func TestALaunchClockStandsStillWhileItsOuterWaits(t *testing.T) {
 		return []machineload.Proc{gateProc(pid, 1, time.Minute), gateProc(asker, pid, time.Second)}
 	}, map[int][]string{asker: {"implement", "load", "--asking=wait", "--ask-id=0123456789abcdef"}})
 	// The answer comes after the launch's own bound.
-	t.Setenv("GATE_AFTER", "4")
+	// The margins are wide, so a loaded machine's slow starts decide nothing:
+	// the answer comes past the bound, and the kill the bound would give with
+	// the clock running is well short of the answer.
+	t.Setenv("GATE_AFTER", "12")
 	script := `echo $$ > "$GATE_OUT/harness-pid"
 echo '` + waitRequest + `' > "$ABCD_STAGE_GATE/ask/0123456789abcdef.request"
 while [ ! -f "$ABCD_STAGE_GATE/answer/0123456789abcdef/answer.json" ]; do sleep 0.1; done
 echo answered`
 	l := defaultLauncher()
 	l.gateBin, l.gatePoll = bin, 100*time.Millisecond
-	res, err := l.run(context.Background(), Claude, "/bin/sh", []string{"-c", script}, nil, t.TempDir(), 3*time.Second)
+	res, err := l.run(context.Background(), Claude, "/bin/sh", []string{"-c", script}, nil, t.TempDir(), 10*time.Second)
 	if err != nil || !strings.Contains(string(res.stdout), "answered") {
 		t.Fatalf("run: %v: %s %s", err, res.stdout, res.stderr)
 	}
