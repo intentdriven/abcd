@@ -586,7 +586,8 @@ preflight:
 #
 # `make preflight PREFLIGHT_FRESH=1` reuses nothing, for a person who wants that: it
 # takes the full rule whatever the change, a records-only one included, and the
-# receipt says `tests cut`. No cut requires it; the hosted release run reuses nothing.
+# receipt says `tests cut`. No cut requires it: no test the hosted release run runs
+# itself reuses an earlier result.
 # Nothing in go test's cache key says whether a test ran under the write
 # protection, so a run whose proof recorded `proven` or `partial` reads that
 # record (-protection-record) and keeps its test stages' reused results apart from

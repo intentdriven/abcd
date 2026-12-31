@@ -1931,7 +1931,8 @@ that differs from HEAD runs in the worktree reusing
 nothing, since its edits are what to test, and so does a directory refused or a list
 unread. `make preflight PREFLIGHT_FRESH=1` reuses nothing, for a person who wants that:
 the full rule whatever the change, a records-only one included, with `tests cut` on
-the receipt. No cut requires it; the hosted release run reuses nothing.
+the receipt. No cut requires it: no test the hosted release run runs itself reuses
+an earlier result.
 
 ## The dogfood store
 
