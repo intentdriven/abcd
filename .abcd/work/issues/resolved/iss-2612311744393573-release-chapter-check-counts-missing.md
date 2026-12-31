@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: ".abcd/development/release-gate/brief-surface-crosscheck.js"
 remedy: "Refuse unless the answers match the manifest's chapter and surface names exactly once each, naming those missing or repeated; match started checkers by position, since the model writes the item name; print the expected and returned numbers. Test: one missing, one dead, one repeated, one unknown and none at all are each refused."
-resolution: "The cross-check script refuses unless its answers match the manifest's chapter and surface names exactly once each, matches the checkers it starts by position, and reports how many were expected and returned; a receipt records the two counts."
+resolution: "The cross-check script takes hand-gathered answers only when they match the manifest's chapter and surface names exactly once each; it matches the checkers it starts by position, hands back an incomplete run without the keys a receipt is made from, and reports how many were expected and returned; a receipt records the two counts."
 impact: fix
 ---
 
