@@ -43,3 +43,39 @@ func TestWriteReceiptsRecordsTheCheckerCounts(t *testing.T) {
 		t.Errorf("a return with no counts writes a receipt with none, got %v", docs["checkers"])
 	}
 }
+
+// Where the manifest names its checkers, the cross-check's return must count
+// them all for its tier.
+func TestPlanReceiptWriteHoldsTheCheckerCountToTheManifest(t *testing.T) {
+	r, _ := promptFixture(t, `{"schemaVersion":2,"briefDocs":["a.md","b.md"],"surfaces":[{"name":"s"}]}`+"\n")
+	counted := func(tier, counts string) []byte {
+		s := strings.Replace(string(writeReturn(`[]`)), `"tier":"full"`, `"tier":"`+tier+`"`, 1)
+		if counts != "" {
+			s = strings.Replace(s, `"findings"`, `"checkers":`+counts+`,"findings"`, 1)
+		}
+		return []byte(s)
+	}
+	refused := func(cross []byte) bool {
+		w := planWrite(t, r, lint.ReceiptWriteRequest{Returns: bothReturns(writeReturn(`[]`), cross)})
+		for _, p := range w.Problems {
+			if strings.Contains(p.Message, "checkers") {
+				return true
+			}
+		}
+		return false
+	}
+	for _, tc := range []struct {
+		tier, counts string
+		want         bool
+	}{
+		{"full", "", true},
+		{"full", `{"expected":1,"returned":1}`, true},
+		{"full", `{"expected":3,"returned":3}`, false},
+		{"shallow", `{"expected":3,"returned":3}`, true},
+		{"shallow", `{"expected":1,"returned":1}`, false},
+	} {
+		if got := refused(counted(tc.tier, tc.counts)); got != tc.want {
+			t.Errorf("%s %q: refused over checkers = %v, want %v", tc.tier, tc.counts, got, tc.want)
+		}
+	}
+}

@@ -533,6 +533,11 @@ func PlanReceiptWrite(root string, req ReceiptWriteRequest, cutOutputs CutOutput
 			w.Problems = append(w.Problems, ReceiptProblem{Gate: g, Path: rel,
 				Message: "the return's tier '" + ret.Tier + "' is insufficient for a " + required + "-tier release; run the review at " + required + " depth"})
 		}
+		if inEra && g == BriefCrosscheckGate {
+			if msg := checkerCountProblem(manifest, ret); msg != "" {
+				w.Problems = append(w.Problems, ReceiptProblem{Gate: g, Path: rel, Message: msg})
+			}
+		}
 		if closed {
 			for i, f := range ret.Findings {
 				if msg := deferrals.judge(g, rel, i, ReceiptFinding{Disposition: f.Disposition, Record: f.Record}); msg != "" {
@@ -578,6 +583,33 @@ func matchReturns(gates []string, returns map[string][]byte) error {
 		return fmt.Errorf("a return names %s, which the release workflow does not require (it requires %s)", strings.Join(extra, ", "), strings.Join(gates, ", "))
 	}
 	return nil
+}
+
+// checkerCountProblem holds the cross-check's return to the number of checkers
+// the manifest names for its tier: every brief doc and surface for a full run,
+// the surfaces alone for a shallow one. A manifest naming none has no number to
+// hold a return to.
+func checkerCountProblem(manifest []byte, ret ReceiptReturn) string {
+	var m struct {
+		BriefDocs []json.RawMessage `json:"briefDocs"`
+		Surfaces  []json.RawMessage `json:"surfaces"`
+	}
+	if err := json.Unmarshal(manifest, &m); err != nil {
+		return "the manifest's briefDocs and surfaces cannot be read, so the return's checkers cannot be held to them"
+	}
+	want := len(m.Surfaces)
+	if ret.Tier == releaseTierFull {
+		want += len(m.BriefDocs)
+	}
+	switch {
+	case want == 0:
+		return ""
+	case ret.Checkers == nil:
+		return fmt.Sprintf("the return gives no checkers; a %s cross-check expects %d, and its result's checkers object goes in the return", ret.Tier, want)
+	case ret.Checkers.Expected != want:
+		return fmt.Sprintf("checkers expected %d; the manifest names %d for a %s cross-check", ret.Checkers.Expected, want, ret.Tier)
+	}
+	return ""
 }
 
 // manifestPromptHash is the prompt hash the manifest pins, computed by its
