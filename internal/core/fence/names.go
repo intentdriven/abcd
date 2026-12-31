@@ -1,6 +1,10 @@
 package fence
 
-import "github.com/intentdriven/abcd/internal/gitutil"
+import (
+	"runtime"
+
+	"github.com/intentdriven/abcd/internal/gitutil"
+)
 
 // Names another package owns, spelled here so that package can import this one.
 // TestTheNamesHereAreTheirOwnersNames holds each to its owner's spelling.
@@ -93,4 +97,10 @@ func systemReads(m machine) []string {
 	add(prefix, "bin", "Cellar", "opt", "lib", "share",
 		"etc/gitconfig", "etc/gitattributes", "etc/openssl@3/openssl.cnf", "etc/openssl@3/cert.pem", "etc/ca-certificates/cert.pem")
 	return list
+}
+
+// SystemReadsForTest are the system's folders and files a launch may read on this
+// machine, or nil for a system no list is written for.
+func SystemReadsForTest() []string {
+	return list(systemReads(machine{os: runtime.GOOS, arch: runtime.GOARCH}))
 }

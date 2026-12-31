@@ -38,6 +38,11 @@ type Launch struct {
 	// home. Every kind needs it.
 	Temp string
 
+	// RunsTests says the launch runs tests, which listen on this computer's
+	// ports and connect to them: a lane's implementing or repairing role, or a
+	// drive's preflight. Only a lane's launch may.
+	RunsTests bool
+
 	// Dir is the working directory.
 	Dir string
 	// Checkout is the checkout the launch's work belongs to, and MainCheckout

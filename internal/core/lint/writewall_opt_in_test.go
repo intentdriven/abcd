@@ -90,7 +90,8 @@ func realWallLine(t *testing.T) string {
 // which skips inside the one around preflight's stages. So the gate runs the
 // target holding them before it puts the stages under the wall, in the place the
 // run already holds: preflight waits at the load gate no more often for them.
-// The target requires the wall and names every package holding one.
+// The target requires the wall and names every package holding one, or, for a
+// file tagged fence, runs the fenced lane, which names it.
 func TestPreflightRunsEveryRealWallTest(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	makefile := readRepoFile(t, root, "Makefile")
@@ -101,8 +102,10 @@ func TestPreflightRunsEveryRealWallTest(t *testing.T) {
 	if n := strings.Count(recipe, "implement load --wait"); n != 1 {
 		t.Errorf("preflight's recipe waits at the load gate %d times, want once:\n%s", n, recipe)
 	}
-	if tests, ok := makeRecipe(makefile, "preflight-wall-tests"); !ok || strings.TrimSpace(tests) != "$(REAL_WALL_TESTS)" {
-		t.Errorf("preflight-wall-tests does not run the real-wall tests and nothing else: %q", tests)
+	// The fenced lane runs beside them: it starts a sandbox of its own.
+	const outside = "$(REAL_WALL_TESTS)\n\t$(MAKE) --no-print-directory fence"
+	if tests, ok := makeRecipe(makefile, "preflight-wall-tests"); !ok || strings.TrimSpace(tests) != outside {
+		t.Errorf("preflight-wall-tests does not run the real-wall tests and the fenced lane and nothing else: %q", tests)
 	}
 	line := realWallLine(t)
 	for _, want := range []string{"ABCD_REQUIRE_REAL_WALL=", " go test ", " -run '^TestRealWall' "} {
@@ -111,7 +114,14 @@ func TestPreflightRunsEveryRealWallTest(t *testing.T) {
 		}
 	}
 	named := strings.Fields(line)
-	var holding []string
+	// A file tagged fence is built by the fenced lane alone, so the lane's
+	// recipe, run beside these, is what has to name its package.
+	lane, ok := makeRecipe(makefile, "fence")
+	if !ok {
+		t.Fatal("the Makefile has no fence target")
+	}
+	fenced := strings.Fields(lane)
+	held := 0
 	err := filepath.WalkDir(filepath.Join(root, "internal"), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, "_test.go") {
 			return err
@@ -120,22 +130,35 @@ func TestPreflightRunsEveryRealWallTest(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if strings.Contains(readRepoFile(t, root, rel), "\nfunc TestRealWall") {
-			if pkg := "./" + filepath.ToSlash(filepath.Dir(rel)); !slices.Contains(holding, pkg) {
-				holding = append(holding, pkg)
-			}
+		src := readRepoFile(t, root, rel)
+		if !strings.Contains(src, "\nfunc TestRealWall") {
+			return nil
+		}
+		held++
+		runBy := named
+		if strings.HasPrefix(src, "//go:build fence") {
+			runBy = fenced
+		}
+		if !slices.Contains(runBy, "./"+filepath.ToSlash(filepath.Dir(rel))) {
+			t.Errorf("%s holds a real-wall test, and preflight does not run it", rel)
 		}
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(holding) == 0 {
-		t.Fatal("no package holds a real-wall test")
+	if held == 0 {
+		t.Fatal("no file holds a real-wall test")
 	}
-	for _, pkg := range holding {
-		if !slices.Contains(named, pkg) {
-			t.Errorf("%s holds a real-wall test, and preflight does not run it", pkg)
-		}
+}
+
+// TestTheFencedLaneRunsItsOwnPackageAloud: the lane runs outside preflight's
+// write protection, so what it runs is held exactly: its own package and no
+// other, with -v, which is what shows the line saying it was skipped.
+func TestTheFencedLaneRunsItsOwnPackageAloud(t *testing.T) {
+	const lane = "$(PRECHECK_GATE) go test -tags fence -count=1 -timeout $(EVAL_TIMEOUT) -v ./internal/core/fence/srt"
+	recipe, ok := makeRecipe(readRepoFile(t, filepath.Join("..", "..", ".."), "Makefile"), "fence")
+	if !ok || strings.TrimSpace(recipe) != lane {
+		t.Errorf("the fenced lane's recipe is %q, want %q", recipe, lane)
 	}
 }

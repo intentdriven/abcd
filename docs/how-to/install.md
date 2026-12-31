@@ -1087,7 +1087,8 @@ make preflight   # the pre-push gate: it waits its turn at the load gate
                  # lint-issues, record-lint, issue-drift,
                  # docs-lint, check-attribution, secrets-check, vulncheck,
                  # site-render, smoke and
-                 # evals-cold-reading, then
+                 # evals-cold-reading, and the fenced lane (fence, which
+                 # says it was skipped where no fence goes up), then
                  # build, vet, test and race, all on the toolchain go.mod declares;
                  # the test and race stages replay what Go's test cache holds
                  # for unchanged inputs, rerun what is declared or found reading

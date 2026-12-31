@@ -73,6 +73,7 @@ ubuntu-suite internal/core/experiment 391.562
 ubuntu-suite internal/core/extent 1.075
 ubuntu-suite internal/core/fence 114.388
 ubuntu-suite internal/core/fence/fencetest 1.024
+ubuntu-suite internal/core/fence/srt 11.679
 ubuntu-suite internal/core/findings 10.808
 ubuntu-suite internal/core/forgerepo 1.531
 ubuntu-suite internal/core/frontmatter 4.212

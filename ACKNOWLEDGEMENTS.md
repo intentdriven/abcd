@@ -701,6 +701,12 @@ Ideas and methodologies that shaped the design — not code abcd depends on.
   <https://gerrit.googlesource.com/gerrit/+/refs/heads/master/Documentation/config-labels.txt>,
   <https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches>,
   <https://docs.gitlab.com/user/project/merge_requests/approvals/settings/>
+- **sandbox-runtime (`@anthropic-ai/sandbox-runtime`, Anthropic PBC,
+  Apache-2.0, <https://github.com/anthropics/sandbox-runtime>)** — the program
+  the adapter of abcd's fence seam puts a fence up with, through the package's
+  library (`internal/core/fence/srt`, step 7 of spc-2610161751056096). The
+  person installs it; abcd ships none of it, and nothing launches through the
+  adapter yet.
 
 ## References & sources
 

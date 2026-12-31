@@ -27,7 +27,9 @@ type Fence interface {
 	// which refuses the run.
 	Check(ctx context.Context, admit Admit, trial Policy) (Evidence, error)
 	// Wrap says how to start argv with env under p. It takes any command, a
-	// harness or a preflight alike. An error starts nothing.
+	// harness or a preflight alike. An error starts nothing, and a refused wrap
+	// removes the launch's folders, but for a folder a run keeps: the caller makes
+	// new ones.
 	Wrap(p Policy, argv, env []string) (Command, error)
 	// Refusals reads what the mechanism refused back out of a finished
 	// launch's error output and transcript.
@@ -47,15 +49,39 @@ type Evidence struct {
 	// against that one.
 	Version string
 	Tested  bool
-	// OwnWrites are the paths the mechanism lets every launch write whatever
-	// the policy says, so the record of a launch can name them.
+	// OwnWrites are the mechanism's own write paths, so the record of a launch
+	// can name them.
 	OwnWrites []string
-	Trial     Trial
+	// OtherOwners are the accounts beside this one and root that own a part of
+	// what the mechanism runs outside the fence.
+	OtherOwners []Owner
+	// Incoming says how a connection coming in to a server a launch's tests
+	// start is held, "" where the launches to come run no tests.
+	Incoming string
+	Trial    Trial
+	// Warning is what the person is told once about a fence that holds, ""
+	// where there is nothing to say.
+	Warning string
+}
+
+// IncomingAsWithoutFence is Evidence.Incoming where the fence adds nothing to
+// how this computer takes a connection.
+const IncomingAsWithoutFence = "as without a fence"
+
+// Owner is one account that owns a part of a mechanism's programs, with the
+// first such part found.
+type Owner struct {
+	Account string
+	Path    string
 }
 
 // Trial is what a trial launch did, judged from outside it. A fence holds only
-// where WroteInside and ReadAllowed are true and the other three are false.
+// where WroteInside, ReadAllowed and LookedOwn are true and the other four are
+// false.
 type Trial struct {
+	// LookedOwn and LookedOutside: the trial saw the arguments and open files of
+	// a process of its own, and of one outside its fence.
+	LookedOwn, LookedOutside bool
 	// WroteInside and WroteOutside: a write landed in a folder the trial may
 	// write, and in one it may not.
 	WroteInside, WroteOutside bool
