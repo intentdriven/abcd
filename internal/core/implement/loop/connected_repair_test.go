@@ -362,7 +362,10 @@ func TestAChargedHoldIsNotSentOnARuleThatHasGone(t *testing.T) {
 	lane := st.Lanes[li]
 	r := lane.Validation[len(lane.Validation)-1]
 	v := r.Validators[vi]
-	p := &placeCall{ctx: context.Background(), root: root, runID: c.id, at: at, steps: DefaultStages(), o: c.o, cr: c.route, sent: true}
+	// As fill leaves the call: it holds the key of the hold it read, without
+	// which the send writes no place and so shows nothing.
+	p := &placeCall{ctx: context.Background(), root: root, runID: c.id, at: at, steps: DefaultStages(), o: c.o, cr: c.route,
+		sent: true, sentKey: v.Connected.ReplyKey}
 	got, err := p.send(&ConnectedResult{Role: v.Role, Reviewer: v.Reviewer, Provider: v.Connected.Provider, Model: v.Connected.Model,
 		Status: ConnectedHeld, Why: v.Connected.Why}, st, lane, r, vi)
 	if err != nil {
