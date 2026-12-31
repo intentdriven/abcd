@@ -222,7 +222,8 @@ returns, naming the commit the reviewers read and each commit after it whose
 changes they read again; commit the receipts on top of the roll, and carry them
 to any fix after; disposition every finding as fixed, invalid or deferred, with one
 open issue record per deferred finding committed before the roll or after the
-receipts; then prove the gate locally. The gate names come from the committed `release.yml`, the list the
+receipts; then prove the gate locally, and only then take the sign-off and
+merge. The gate names come from the committed `release.yml`, the list the
 release job enforces, so the checklist cannot ask for a gate the release does not
 require. A workflow that arms no semantic gate gets a checklist that says no
 receipt is required.

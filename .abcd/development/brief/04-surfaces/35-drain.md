@@ -246,8 +246,9 @@ kind `review`, where a step may move one with no act first (a waiting review, or
 one the person's settings now say otherwise about), and writes no time where
 only held reviews stand, since only a person's or a session's act moves one.
 For a waiting Codex review that time is never further off than a quarter of the
-reservation's lease, and the move names Codex's own time where it is later,
-because only a move renews the lane's reservation. At three or more such lanes,
+reservation's lease, and the move names Codex's own time where it is later, so
+that a session comes back while the lane's reservation is held. At three or more
+such lanes,
 a fixed figure and no setting, the drain
 opens no lane. While even one remains the drain does not end, whether no issue
 is left or its lane cap is reached. A drive's drain holds none of this: the

@@ -1279,12 +1279,13 @@ other issues beside it, and no refused step is counted against it, by number or
 by time, so it is not handed back as stuck. Every move names each such lane with
 why it stands and what moves it,
 and `--json` carries them as `connected` (`issue`, `run_id`, `lane`,
-`status`, `provider`, `model`, `why`). Step a waiting one again at each pass,
+`status`, `provider`, `model`, `why`, and `codex` where the review is
+Codex's). Step a waiting one again at each pass,
 or at or after `waiting_until` where the move gave one. For a waiting Codex
 review that time is never more than 30 minutes on, and where the reset Codex
 named is later `next` names it: come back at `waiting_until` all the same,
-since only a move renews the lane's reservation, which lapses two hours after
-its last renewal, and a move before the reset starts no Codex. A change to your
+since the lane's reservation lapses two hours after its last renewal. A move
+before the reset starts no Codex. A change to your
 lists for Codex, the route, the profile or the repository's rule ends that wait
 at once: a move made then follows it. A
 held one only after a setting of yours or a removed cause has changed it, or

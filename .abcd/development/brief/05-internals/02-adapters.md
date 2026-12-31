@@ -708,8 +708,9 @@ review is skipped.
   call after the last command that ran none, no file left and the same command succeeding outside Codex, all of these in
   one launch. The launch that asks no model is held to the same, and shows
   nothing where Codex did not ask the probe's server. The item on instructions from outside the launch folder rests partly
-  on the model's word: a planted word anywhere in the run refuses it, and
-  otherwise it passes only where a line of the answer is the word NONE alone. A
+  on the model's word: a planted word in the first launch's last answer or in
+  what one of its commands printed refuses it, and otherwise it passes only
+  where a line of that answer is the word NONE alone. A
   launch at the size limit that
   fails passes only where Codex names the size as why, and the made-up key only
   where Codex says a ChatGPT sign-in is required. The addresses Codex connected
@@ -791,7 +792,8 @@ it cannot give or does not get back never passes to the host, a runner or
 another model for that reason: it waits with nothing sent, or it is held. The
 host's reviewer takes the place only where a rule keeps the change from being
 sent or the person's own settings do not name the place
-([`34-build.md`](../04-surfaces/34-build.md)).
+([`34-build.md`](../04-surfaces/34-build.md)). A build's Codex review waits in
+the same way in two cases only, a used-up allowance and a failed sign-in.
 
 One kind of provider is admitted for it, `vertex`; a block of another kind is
 answered as not yet in use. It is admitted beside ruling DR5, which lets a

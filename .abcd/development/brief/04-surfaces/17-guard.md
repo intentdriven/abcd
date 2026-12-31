@@ -73,7 +73,9 @@ enforce: nothing at land runs it (iss-2612112016576942). Rulesets and GitHub's
 own settings are not judged: they stay the person's, with one exception. Under
 auto, where the repository's own rules on origin's default branch carry the
 person's grant, a session may make changes that only tighten them; the grant is
-the person's to make or widen (dcn-2612251508296335). Two safeguards hold
+the person's to make or widen (dcn-2612251508296335). The guard's GitHub
+settings rule holds under a grant too, and refuses some changes that only
+tighten. Two safeguards hold
 whatever a grant says: nothing a third party wrote moves a setting, and a grant
 the log shows another brought in is none. The log cannot separate what the person did from what an
 agent did, so it confirms nobody, and a grant covers only stricter changes that
@@ -203,7 +205,7 @@ so a script is run by naming the shell that reads it.
 The environment is the run's own: a home and a temporary folder inside the new
 folder, the system's own program folders as the search path, the plain locale
 and the shell's name, with nothing inherited. A line has ten seconds and a run
-sixty; an input holds at most 64 lines of 4 KiB, 32 KiB of each output of a
+sixty; an input holds at most 64 lines of 4 KiB and 64 KiB in all, 32 KiB of each output of a
 line is kept, and no file a line writes grows past 64 MiB. The number of files
 and of processes is not limited. The folder stays after the run, so what a line
 made can be read.
@@ -230,7 +232,8 @@ starts none within another and what the outer one refuses is not known.
 
 The probe exits 0 when the lines ran, whatever each of them exited with, 1 when
 a line was refused or could not be started, or the run was stopped, and 2 when
-it could not run them. It stops mistakes and is no boundary against someone
+it could not run them. A line the run's sixty seconds leave no time for is
+reported as `not_run` with no `why`, and does not change the exit code. It stops mistakes and is no boundary against someone
 writing lines to get past it.
 
 ## Steered first, corrected at the command
@@ -504,8 +507,8 @@ are refused through the binary as `abcd-needs-add`, `abcd-needs-register` and
 host file tool that writes, moves or removes the registrations file
 `~/.abcd.noindex/needs.json` is refused as `needs-store-write`, and reading it is
 not. So is one that writes, moves or removes the spend ledger under
-`~/.abcd.noindex/spend/` (`spend-store-write`), since a launch is to be held to a weekly
-limit by what it holds. A shell line that names a Codex profile under
+`~/.abcd.noindex/spend/` (`spend-store-write`), since a build's connected review is
+held to the person's spending limits by what it holds. A shell line that names a Codex profile under
 `~/.abcd.noindex/codex/profiles/`, or the folder of them, to read or to write,
 is refused as `codex-profile-reach`, and so is a host file tool's write into
 one: a profile holds the person's sign-in and the settings abcd starts Codex
@@ -1325,7 +1328,9 @@ worktree, the deny naming the worktree command (`occupancy.CheckRecordPath`;
 iss-2612111035265445); a file git tracks in the main checkout of a repository
 abcd manages is denied too, as is a shell command that writes one or moves
 history or the branch there (`main-checkout`, `guard.MainCheckouts`; itd-148,
-dcn-2612300323471291); in a main checkout two or more live sessions started in,
+dcn-2612300323471291), where neither of these two rules stops the planning
+interviewer editing the intent record it was launched on
+(`interviewerOwnRecord`); in a main checkout two or more live sessions started in,
 outside that checkout's own local tier (`.abcd/.work.local/`, which git
 ignores), it is denied with the record verbs' refusal (`occupancy.CheckPath`,
 which walks up to the file's `.git` with no git subprocess;

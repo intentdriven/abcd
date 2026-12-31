@@ -803,10 +803,10 @@ earlier version wrote wider is narrowed when abcd next writes it
                                  from; drives/, one record a running drive; and
                                  limits.json, the load limits an agent moved for
                                  the run
-  spend/                         the ledger of what each provider account has
-                                 spent, which the day, week and month limits
-                                 are to be held against, and the date of the
-                                 newest rate table it was priced with
+  spend/                         the ledger of the money a build's connected
+                                 review books, which the day, week and month
+                                 limits hold it to, and the date of the newest
+                                 rate table it was priced with
   gate-tools/<tool>/<version>/   a release a gate downloads where the computer
                                  lacks the pinned one, checked against its pinned
                                  sum before each use

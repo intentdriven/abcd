@@ -348,7 +348,8 @@ in a linked worktree as well, read from the project folder the host names to its
 hooks, else from the folder the prompt's payload names. No remote and no network
 are asked. A folder name is free text that other sessions' models read in the
 session list, so only ASCII letters, digits, dot, underscore and hyphen are
-kept, any other character becomes a hyphen, and it is cut at 24 characters.
+kept, any other character becomes a hyphen, it is cut at 24 characters, and no
+dot, underscore or hyphen is left at either end.
 Outside a git repository, in a worktree of a bare repository, and where nothing
 of the folder's name is left, the title names no repository; nor does a title
 with no version, because the version is what marks a title with a repository as

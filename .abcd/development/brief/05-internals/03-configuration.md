@@ -822,13 +822,13 @@ rather than skipped:
   refused, as a repository's provider block is; a name this machine has not
   configured is a diagnostic that admits nothing. A named provider takes a
   file-reading agent only once abcd builds that agent's bundle, and none is
-  built, so every file-reading agent is refused with a reason saying so; a
-  build's connected review, below, is the one request with a change's files that
-  the list admits.
+  built, so every file-reading agent is refused with a reason saying so. Two
+  requests with a change's files need the list: a build's connected review and
+  a build's Codex review, both below.
   Like every machine-layer key, the list is read only from a home outside
   every git working tree but the account's own (`layered.MachineRoots`,
   iss-2609300012273350); under any other the machine layer reads as absent
-  and the list admits nothing. One request passes the rule: a build's connected
+  and the list admits nothing. One request to a provider passes the rule: a build's connected
   review, which this list must name the provider of, and which carries the
   change's files to a `vertex` block with a key
   ([adr-2612261157312670](../../decisions/adrs/2612261157312670-a-connected-review-may-send-a-change-s.md),
@@ -961,8 +961,9 @@ every verb that reads a runner. The probe of a version needs none of them
   time there, and takes it only when it is at most eight days ahead, waiting for
   the named minute to end; otherwise the wait is fifteen minutes. A session is
   told no time further off than a quarter of the reservation's lease, and
-  Codex's own beside it: only a move renews the lane's reservation, and the
-  place keeps Codex's time, so a move before it starts no Codex. The wait holds
+  Codex's own beside it, so that a session comes back while the lane's
+  reservation is held; the place keeps Codex's time, so a move before it starts
+  no Codex. The wait holds
   for the run that met the limit, on the profile it met it with, and holds back
   the start of Codex and nothing else: a step, the status line and a drain go on
   with any other work in the run, and give the time only where nothing else can
@@ -1145,7 +1146,8 @@ with the host. The commit messages are scanned for keys and secrets alone: a
 private key in one gives the place to the host under any list, and a private name
 or an embargoed advisory in one is not looked for. The lane, its brief, the
 reports and the resolutions are not read, so none of them can give the place to
-the host. A repository's value is skipped with a notice. The kinds of the
+the host. A repository's value is skipped, with a notice where a connected
+review is set. The kinds of the
 file-reading agents' bundles (`intent_audit`, `intent_consistency`,
 `release_changelog`, `reading`) are accepted and not read: abcd builds none of
 those bundles. The run's record names the list and cap applied.
@@ -1915,7 +1917,8 @@ result that lands, and in each release cut's gates; a pull request runs the eval
 lanes and no unit or race test. The two Linux jobs that run the race tests on an
 entry then hold each package's time to a committed reference,
 `.github/race-times.txt`: a package both more than three times and more than 300
-seconds slower than its line, once the runner's speed is divided out, or on one
+seconds slower than its line, once the runner's speed is divided out (the loop
+job's one package is compared as measured), or on one
 side alone, fails the job, and so the entry. The reference follows no run, so a
 change that means to slow a package raises its line in its own diff, with its
 reason. A person or a session does not re-arm an entry that leaves the queue on
@@ -3191,7 +3194,7 @@ A Go binary plus the markdown plugin surface that shells to it:
 ```
 abcd/
 ├── .claude-plugin/                     # plugin.json + marketplace.json
-├── cmd/                                # the shipped entrypoint plus eighteen build-time binaries
+├── cmd/                                # the shipped entrypoint plus twenty build-time binaries
 │   ├── abcd/main.go                    #   entrypoint — wires the CLI front door to the core
 │   ├── merge-check/                    #   refuses, first in `make preflight`, a branch that no longer merges with origin's default branch
 │   ├── record-lint/                    #   the record gate `make preflight` runs (06-lint.md)
@@ -3208,10 +3211,12 @@ abcd/
 │   ├── ci-watchdog/                    #   the shell CI's test jobs run go test under, stopping a hang with its dumps before the job's cap
 │   ├── ci-shard/                       #   prints the packages one shard of CI's macOS suite tests, computed from `go list`, and with -part the part of internal/core/implement/loop's tests a shard of it runs
 │   ├── ci-race-times/                  #   holds each package's time in CI's two Linux race steps to .github/race-times.txt and fails a much slower one
+│   ├── ci-macos-standin/               #   reads whether a macOS suite passed on the released commit stands in for shards of a release's run
+│   ├── codex-probe/                    #   probes the installed Codex version and writes its log into the source checkout (scripts/probe-codex.sh)
 │   ├── refusal-codes-sync/             #   writes the committed refusal-code ledger, .abcd/development/release/refusal-codes.json, from internal/core/refusal
 │   ├── reuse-measure/                  #   sets the last landings' preflight reuse and check time against a baseline (itd-2611011325421304)
 │   └── record-slug-rename/             #   one-off: renames records over the repository's slug cap (iss-2610100626320367)
-│                                       #   The eighteen are developer tooling, not user surface: they run
+│                                       #   The twenty are developer tooling, not user surface: they run
 │                                       #   from the Makefile, `go generate`, CI or by hand, and ship in no release
 ├── internal/
 │   ├── core/                           # transport-agnostic core, one package per capability

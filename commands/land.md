@@ -762,10 +762,13 @@ session.
    `repositories`). The keys are written in the design record's configuration
    chapter, `.abcd/development/brief/05-internals/03-configuration.md`, under
    "The Codex reviewer's keys".
-2. Sign the profile in once, in your own terminal; the refusal prints the line.
-3. Run `scripts/probe-codex.sh` for your installed version. A log with every item
-   passed has to be reviewed, committed and built into the abcd you run; until it
-   is, every launch is refused. The adapters chapter,
+2. Run `scripts/probe-codex.sh`, in a source checkout of abcd, for your
+   installed version. On a new profile it makes the profile and prints the line
+   that signs it in.
+3. Run that line once, in your own terminal.
+4. Run the script again. A log with every item passed has to be reviewed,
+   committed and built into the abcd you run; until it is, every launch is
+   refused. The adapters chapter,
    `.abcd/development/brief/05-internals/02-adapters.md`, says what it shows.
 
 Every address git would fetch from or push to must be in

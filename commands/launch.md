@@ -450,7 +450,7 @@ do, described above.
 jobs before it check the commit the tag will name (`verify`, which in abcd's
 own workflow reads the merge queue's Linux check on that commit instead of
 running the tests again, and there `macos-gate`, which needs each of the five
-macOS suite shards to have passed, or to have been unable to run while a passed
+macOS suite shards to have passed, or not to have run while a passed
 `ci.yml` run of the schedule or a dispatch on exactly this commit stands in),
 then `tag` tags it. Wait for each job before `release` to go green.
 
@@ -1147,7 +1147,7 @@ branch is the roll and then the receipts naming it, and carry them to any fix
 committed after, which `launch receipts` refuses until they are; disposition
 every finding as fixed, invalid or deferred, with one open issue record per
 deferred finding committed before the roll or after the receipts; then run
-`launch receipts`.
+`launch receipts`; and only then the sign-off and the merge.
 `--json` carries it as `receipts_protocol`
 (`required_gates`, `steps`). Relay it with the cut; in a repository whose release
 workflow arms no semantic gate it says no receipt is required.

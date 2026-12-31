@@ -457,7 +457,8 @@ line has an element of its own for.
 - **The repository is the main checkout's folder.** A session working in a
   linked worktree is named after the main checkout, not the worktree. Only the
   folder name's plain letters, digits, dots, underscores and hyphens are kept,
-  any other character becomes a hyphen, and it is cut at 24 characters. Outside
+  any other character becomes a hyphen, it is cut at 24 characters, and no dot,
+  underscore or hyphen is left at either end. Outside
   a git repository, or in a worktree of a bare repository, the title has no
   repository in it. A checkout that another account owns is named without its
   repository too. Once a title names one, it keeps it, whichever folder the

@@ -422,6 +422,7 @@ under a run id it does not name. The state is schema version 38. Version 38
 let a reviewer's place be Codex's (itd-2612090324132384): the `codex` mark on a
 validator's `connected`, `not_before`, the time Codex is started on a waiting
 place again, the `profile` that wait is for and `waiting_since`, when it began;
+`stale_at`, when a sent one with no answer goes to the host;
 and a fallback receipt's `place`, the return path of the one review Codex did
 not make. A file of version 37 reads as a run that gave no place to Codex and is
 written back at version 38; one of version 37 or lower carrying any of them is

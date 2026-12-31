@@ -178,7 +178,8 @@ model classes, the facilitator's mode, dogfood and trusted roots) stays yours
 in either mode. Rulesets and GitHub settings are yours too, with one opening.
 It takes your written grant, which counts where origin's default branch has it
 among the repository's own rules, and auto as the mode. Given both, tightening
-those settings is open to an agent, and no other change to them is. The agent
+those settings is open to an agent, and no other change to them is, though the
+guard's GitHub settings rule refuses some tightening changes too. The agent
 reads the grant's own steps in full first. It touches the repository's own
 settings only, never an organisation's or an account's, and a change whose
 direction is unclear stays with you, as does any change, however strict, that

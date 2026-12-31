@@ -923,7 +923,7 @@ is not abcd's, or one without a leading slash, goes too, the count is given as
 "at least": relay it as that, and never as the whole. The question comes up
 where the block holds the line and either git tracks a record below
 `.abcd/development/`, `.abcd/work/` or `.abcd/memory/`, or `repo.visibility`
-is `private`. The line counts as `/.abcd/`, `/.abcd/*` or `/.abcd/**`, with or
+is `private`. The line counts as `/.abcd`, `/.abcd/`, `/.abcd/*` or `/.abcd/**`, with or
 without the leading slash. The files counted are those git will list once the
 line is gone, as git reads every ignore file, those below the root and the
 user's own included. It asks only where git confirms that `.abcd/.work.local/`
@@ -1765,7 +1765,8 @@ tell which way a ruleset change goes, so the apply stays the person's in every
 mode. Nothing on this page grants an agent any change to GitHub's settings.
 Only a grant the person has made in a repository's rules, as origin's default
 branch holds them, can do that, under auto and for changes that only tighten
-them (dcn-2612251508296335). A change to the committed `.abcd/config.json` is
+them (dcn-2612251508296335). The guard's GitHub settings rule holds under a
+grant too, and refuses some of those. A change to the committed `.abcd/config.json` is
 judged by `abcd guard settings` instead. A run that changed nothing exits
 NON-ZERO (`refused` exits 2, as a refused install does; `aborted` exits 1), so
 a failed invocation is never mistaken for a write that landed. A run with
@@ -1854,7 +1855,8 @@ intent-auditor=host-decides`.
 override, naming providers that may take bundled-context requests; it is read
 from the machine alone, and a repository declaring it is refused. It decides
 whether a build's connected review may be sent: a Vertex provider it does not
-list is sent none. It admits no other file-reading agent yet.
+list is sent none. Listing `codex` there is what lets a build send the Codex
+reviewer a change. It admits no other file-reading agent yet.
 
 The bare board names the same adapter as an optional gap
 (`oracle_api.none_configured`) while none is configured, and a configuration the

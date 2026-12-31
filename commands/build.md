@@ -1198,9 +1198,8 @@ ahead and at most eight days on, otherwise from fifteen minutes on; where that
 is later than `waiting_until`, `next` names it. Take the next `implement step`
 at or after `waiting_until` each time, however far off the reset is: a step
 before Codex's time starts no Codex and counts nothing against the change, and
-it keeps the lane's reservation, which only a move renews and which lapses two
-hours after its last renewal, leaving another copy of the repository free to
-take the work. A change to your lists for Codex, the role's route, the profile
+it keeps the lane's reservation, which lapses two hours after its last renewal,
+leaving another copy of the repository free to take the work. A change to your lists for Codex, the role's route, the profile
 or the repository's rule ends the wait at once: step straight away, and the step
 acts on the change. A setting or a repository address that cannot be read just
 then is no change: the wait stands, nothing is sent and the step says what it

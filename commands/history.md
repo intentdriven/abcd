@@ -82,8 +82,8 @@ any other. A session open under any running host is left alone, whether it is
 idle, resumed or another one beside this one; so is a transcript that changes
 while it is read. A start that cannot note its host, or one outside a
 repository with a commit, removes the session's marker, since nothing could then
-tell that the run is over, and says on stderr that the transcript is not saved
-if its end hook does not run.
+tell that the run is over. Where it removed one, or could not write one, it says
+on stderr that the transcript is not saved if its end hook does not run.
 
 One line says how many sessions whose end had not been recorded were saved and
 how many could not be. stderr names each one that could not, with the reason. A

@@ -633,8 +633,9 @@ setting the right one.
 
 A run already under way, the race gate, a waiter inside a turn already won and a
 narrow run are not held. An abcd that does not know the mark reads a marked waiter as
-any other, marks nothing and waits for no release. A release that cannot be read holds
-nothing and is said once.
+any other, marks nothing and waits for no release. Where the releases cannot be read,
+none holds the wait, and that is said once; one whose reservation alone cannot be read
+is still listed, with no holder.
 
 A wait gives up after six hours by default, the figure sessions came to
 pass by hand once thirty minutes ended every gated test on a busy machine. It exits
@@ -713,9 +714,11 @@ file moved any other way is not covered. A test holds the list to abcd's own
 source: each place below a home, and each variable, that it names of a tool abcd
 starts is refused, or is named in that test with why not. git's system settings
 file is asked of git, and it and what it names are listed whoever owns them. A
-folder listed whole or named by a variable, or a place looked up, that lies
-inside a checkout the run works in, or holds one, is left writable and said, and
-a lookup that fails is said and keeps the proof from passing. A file git
+place looked up, a folder refused whole for an agent tool, an editor, a build
+tool or a home's `.git`, and most folders a variable names (the command page
+gives the exceptions), that lies inside a checkout the run works in, or holds
+one, is left writable and said; any other listed folder stays refused. A lookup
+that fails is said and keeps the proof from passing. A file git
 includes only under a condition is read on its own, so that what it names is
 listed too. git's global files, the two in a home or the one `GIT_CONFIG_GLOBAL`
 names, are read, and of the settings that name a path only the keys the command
@@ -788,8 +791,8 @@ did not try or could not show refused, a link to something that is not there
 among the latter, the lab store and each place left off for meeting a checkout
 among the former. The gate tells its command what it let through, so that the
 proof leaves off what the gate did. The proof does not pass over a list it could
-not read whole. A path that is not there does not count against the verdict. One
-that is there and is not shown refused does, whether it cannot be looked at, is
+not read whole. A path that is not there does not count against the verdict, and
+neither does the lab store. Any other that is there and is not shown refused does, whether it cannot be looked at, is
 of another kind than listed or its try fails for a reason other than a refusal,
 so the run is not recorded as proven. Each run has a record of its own, named as
 its clock is, and the receipt `make preflight` mints needs it:

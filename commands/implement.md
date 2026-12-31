@@ -619,9 +619,10 @@ leave out holds the review with nothing sent; anything else left out is named to
 the model. A repository's value is skipped with a notice. The run record names
 the list and cap applied.
 
-A writer not yet known stops nothing. The unattended drive, a planning run and a
-repository whose own file keeps the role's review with the host start as with no
-setting, save that a setting that cannot be read is refused there too. Each rule is asked again before each request: the review waits on it,
+A writer not yet known stops nothing. The unattended drive and a planning run
+start as with no setting. So does a repository whose own file keeps the role's
+review with the host, save that a setting that cannot be read is refused there
+too. Each rule is asked again before each request: the review waits on it,
 nothing is sent, and a model found to match a writer holds it. Just before the
 request is handed to the send, the setting, the provider's block, your list of
 providers, your `oracle.bundles` list and cap and the rule that keeps reviews
@@ -2697,7 +2698,8 @@ network. A run of an account that holds no release waits while a run of another
 account marked as a release's is queued or running at the gates on this
 computer, its `release` condition in `--json`. With no such run it starts and
 prints that none was found. Both lines name the release, the holder and when
-the reservation ends, and `--json` carries them as `release_cuts`. It never
+the reservation ends (an unreadable reservation names no holder), and `--json`
+carries them as `release_cuts`. It never
 waits for the reservation itself, which can stand for a day while the cut waits
 on the forge. It waits for marked runs for two hours at most, added up over the
 wait, then says so and goes on in the ordinary order.
@@ -3268,10 +3270,13 @@ shells: `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`, `GIT_TEMPLATE_DIR`, `GOENV`,
 `RIPGREP_CONFIG_PATH`, `DIRENV_CONFIG`, `GRADLE_USER_HOME`, `LEFTHOOK_CONFIG`,
 `VSCODE_APPDATA`, `VSCODE_EXTENSIONS`, `VSCODE_PORTABLE`, `IDEA_PROPERTIES` and
 `IDEA_VM_OPTIONS`. The folder `CLAUDE_CONFIG_DIR` or `CODEX_HOME` names is
-refused whole, as the one in a home is. A plugin, settings or code folder a
-variable names that holds the checkout the run works in, or lies inside it, is
-left writable and said. A file moved any other way is not covered: by another
-variable, by a tool's flag or its own settings, or by a variable a start file
+refused whole, as the one in a home is. Such a folder, or another a variable
+names, that holds the checkout the run works in, or lies inside it, is left
+writable and said, save these, which stay refused even then: one that
+`ANTHROPIC_CONFIG_DIR`, `GH_CONFIG_DIR`, `GNUPGHOME`, `CLOUDSDK_CONFIG`,
+`AWS_LOGIN_CACHE_DIRECTORY` or `DIRENV_CONFIG` names, and the folders listed
+under what `DOCKER_CONFIG`, `GRADLE_USER_HOME` and `VSCODE_APPDATA` name. A file
+moved any other way is not covered: by another variable, by a tool's flag or its own settings, or by a variable a start file
 sets without exporting it to the run.
 
 Never refused: a device, so that a setting naming `/dev/null` stays writable,
@@ -3351,10 +3356,11 @@ protection, and each says so:
   `scripts/abcd.sh` does. It reads no repository for the request, so an
   installed `abcd` started by hand, without that variable, does not refuse.
 
-One case says nothing. A gate started where `ABCD_PROTECT_RUNS=1` is not set
+Two cases say nothing. A gate started where `ABCD_PROTECT_RUNS=1` is not set
 protects nothing and prints nothing about it, even in a repository whose own
 scripts set it: an installed `abcd`, or the plugin's binary, run by hand. The
-gate reads no repository for the request.
+gate reads no repository for the request. A gate on Linux, given no
+`--unprotected`, is silent too, with the variable set or not.
 
 `make preflight` proves the protection first among its stages, after their load
 check (`go run ./cmd/write-proof`). `make preflight-wall-tests`, with no
@@ -3381,8 +3387,8 @@ under a listed name and names each listed path it did not try or could not show
 refused. The lab store is named so, its folders of records that are there being
 tried one by one, and so is each place it leaves off for meeting a checkout the
 run works in: it leaves off what the gate did, which the gate tells its command
-in `ABCD_PROTECT_WORKS`. One that is not there does not count against `proven`:
-the verdict says nothing of it. Every other one does: a path that cannot be
+in `ABCD_PROTECT_WORKS`. One that is not there does not count against `proven`,
+nor does the lab store: the verdict says nothing of either. Every other one does: a path that cannot be
 looked at, a link to something that is not there, a folder where a file is
 listed or a file where a folder is, and a try that failed for another reason, as
 on a file its own mode keeps shut. A proof makes a file only where nothing

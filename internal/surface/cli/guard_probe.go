@@ -65,13 +65,13 @@ func newGuardProbeCommand(asJSON *bool) *cobra.Command {
 			"and TMPPREFIX inside the folder, PATH with the system's own folders, LC_ALL=C,\n" +
 			"SHELL and what the shell sets itself, and nothing inherited.\n" +
 			"\n" +
-			"A line has 10 seconds and a run 60; an input holds at most 64 lines of 4 KiB,\n" +
-			"and 32 KiB of each output is kept. No file a line writes grows past 64 MiB;\n" +
-			"the number of files and of processes is not limited. What stays in a line's\n" +
-			"process group ends with the line, and with abcd where abcd is stopped or\n" +
-			"killed. A process a line moves to a group of its own, with the shell's job\n" +
-			"control, is not reached: it stays confined and runs on. The folder stays after\n" +
-			"the run.\n" +
+			"A line has 10 seconds and a run 60; an input holds at most 64 lines of 4 KiB\n" +
+			"and 64 KiB in all, and 32 KiB of each output is kept. No file a line writes\n" +
+			"grows past 64 MiB; the number of files and of processes is not limited. What\n" +
+			"stays in a line's process group ends with the line, and with abcd where abcd\n" +
+			"is stopped or killed. A process a line moves to a group of its own, with the\n" +
+			"shell's job control, is not reached: it stays confined and runs on. The\n" +
+			"folder stays after the run.\n" +
 			"\n" +
 			"The rules are tried first: where they cannot be proven to hold, as on Linux\n" +
 			"or inside another sandbox, nothing runs. It stops mistakes and is no\n" +
@@ -79,7 +79,8 @@ func newGuardProbeCommand(asJSON *bool) *cobra.Command {
 			"\n" +
 			"Exit status: 0 when the lines ran, whatever each exited with; 1 when a line\n" +
 			"was refused or could not be started, or the run was stopped; 2 when they\n" +
-			"could not be run.",
+			"could not be run. A line the run's 60 seconds leave no time for is reported\n" +
+			"as not run and does not change the status.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "guard probe"

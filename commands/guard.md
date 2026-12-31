@@ -117,7 +117,8 @@ reads it relative to its own working directory, and the hook relative to the
 per-call working directory when the host names an existing one, else the
 session directory. The check also judges as if a person attends: it never
 reports `host-held-shape`. In a sub-agent, or while the away mode holds, the hook
-can refuse a line the check allows.
+can refuse a line the check allows, and only the hook applies the main-checkout
+rule below.
 
 ## `probe` — run lines in a sandbox to see what they do
 
@@ -161,7 +162,7 @@ operating system holds these rules:
 The environment holds `HOME`, `TMPDIR` and `TMPPREFIX` inside the folder,
 `PATH` with the system's own folders, `LC_ALL=C`, `SHELL` and what the shell
 sets itself, and nothing inherited. A line has ten seconds and a run sixty. An
-input holds at most 64 lines of 4 KiB, and 32 KiB of each output is kept. No
+input holds at most 64 lines of 4 KiB and 64 KiB in all, and 32 KiB of each output is kept. No
 file a line writes grows past 64 MiB; the number of files and of processes is
 not limited.
 
@@ -185,7 +186,9 @@ Report each line's `exit`, `stdout`, `stderr`, `timed_out`, `stopped` and
 `not_run`, with `why` where a line could not be started, the `folder`, and
 `refused` when lines were refused. Exit codes: `0` when the lines ran, whatever
 each exited with, `1` when a line was refused or could not be started, or the
-run was stopped, `2` when they could not be run.
+run was stopped, `2` when they could not be run. A line the run's sixty seconds
+leave no time for is `not_run` with no `why` and does not change the code, so
+read `not_run` too.
 
 ## `question` — check a draft question before it is asked
 
@@ -325,7 +328,8 @@ GitHub's own settings are not judged here: `ahoy remote apply` stays the
 person's, and so does every other change to them, with one exception: under
 `facilitator.mode` auto, where the repository's own rules on origin's default
 branch carry the person's grant, a session may make changes that only tighten
-them. It reads the grant's own steps in full first. Nothing a third party has
+them. The GitHub settings rule below holds under a grant too, and refuses some
+of those. It reads the grant's own steps in full first. Nothing a third party has
 written moves a setting. The default branch's log
 also shows who brought the grant in, and a grant somebody else brought in, or
 one the log gives no clear answer for, is treated as absent. The log cannot separate what the person did from what an
@@ -645,8 +649,10 @@ by `git init`, naming no folder or one the line spells out, or by a
 a copy or a script, make it in one call and use it in the next); a command aimed at another tree with
 `-C`, `env -C` or a full path; a repository with no commit yet or without `.abcd/`; a linked
 worktree; and a lab's snapshot. A person's own terminal is never judged, since
-the hook runs only for an agent's calls. No agent's session is exempt, whatever
-it declares. `disabled` in `.abcd/guard.json` switches the shell half off, which
+the hook runs only for an agent's calls. No declaration exempts an agent's
+session. The rule lets one edit through: the planning interviewer `abcd intent
+interview` starts may change, with the file tools, the intent record it was
+launched on. `disabled` in `.abcd/guard.json` switches the shell half off, which
 the hook then says on each command; the file tools stay refused. Where abcd
 cannot tell the default branch (no `origin/HEAD` recorded, and a branch of
 another name), no pull counts as a fast-forward of it; make a branch with
@@ -1344,9 +1350,9 @@ and `abcd-needs-waive-any-program`. A shell line or a file tool that writes, mov
 file `~/.abcd.noindex/needs.json` is refused as `needs-store-write`; reading it is not. The bare `abcd needs` is
 not refused (`commands/needs.md`).
 
-**Nor the spend ledger.** The weekly spend of each provider account is kept in `~/.abcd.noindex/spend/`, ready for the
-day a launch is refused once an account's week reaches the limit the person set; no launch is refused on it yet, so the
-limit is kept and the ledger protected, not enforced. A shell line or a file tool that writes, moves or removes the
+**Nor the spend ledger.** What a build's connected review books against a provider account is kept in
+`~/.abcd.noindex/spend/`, and that review is held to the person's spending limits by it; no other call or launch is
+refused on them. A shell line or a file tool that writes, moves or removes the
 folder or a file in it is refused as `spend-store-write`; reading it is not. Tell the person which account looks wrong.
 
 **What those three store rules read as a write.** The settings file, the needs store and the spend ledger are judged
