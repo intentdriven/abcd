@@ -94,6 +94,9 @@ type codexReady struct {
 	hosts, repositories []string
 	dirs                codexDirs
 	env                 []string
+	// deadline is the one the slot's record states: codex is ended by it, and
+	// not started once it has passed (dcn-2612161504056801).
+	deadline time.Time
 }
 
 // codexRefusal is a check's error as the runner's failure.
@@ -250,6 +253,8 @@ func (x *CodexCLI) readyWithin(ctx context.Context, req Request, wait time.Durat
 		timeout = DefaultTimeout
 	}
 	err = x.onProfile(ctx, profile, req, wait, timeout, func() error {
+		// As the record has it: from this second, for timeout.
+		deadline := time.Now().Truncate(time.Second).Add(timeout)
 		home := x.config.home
 		now, err := Load(layered.Roots{Repo: req.Dir, Home: home})
 		if err != nil {
@@ -310,7 +315,7 @@ func (x *CodexCLI) readyWithin(ctx context.Context, req Request, wait time.Durat
 			repositories = set.repositories
 		}
 		return then(codexReady{bin: bin, version: version, model: model, profile: profile, dirs: dirs, env: env,
-			hosts: log.Hosts, repositories: repositories})
+			hosts: log.Hosts, repositories: repositories, deadline: deadline})
 	})
 	if errors.Is(err, errCodexBusy) && wait == 0 {
 		return err

@@ -68,8 +68,9 @@ type CodexReview struct {
 	Dir, Checkout string
 	// Prompt is the whole request: the instructions and the material, cleared.
 	Prompt string
-	// Timeout bounds the wait for the profile's slot and the run where the
-	// person set no roles.<role>.timeout.
+	// Timeout bounds the wait for the profile's slot, and then how long the
+	// launch holds it, its checks included, where the person set no
+	// roles.<role>.timeout.
 	Timeout time.Duration
 	// Admit admits the repository against the person's list as it was read
 	// under the profile's slot, and says what admitted it.
@@ -163,7 +164,7 @@ func (x *CodexCLI) Review(ctx context.Context, rv CodexReview) (CodexReply, erro
 		}
 		reply.Model, reply.Version, reply.Hosts = r.model, r.version, r.hosts
 		reply.Admitted, reply.AdmittedAt = admitted, time.Now().UTC().Truncate(time.Second)
-		outcome = x.launchReview(ctx, rv, r, timeout, &reply)
+		outcome = x.launchReview(ctx, rv, r, &reply)
 		return nil
 	})
 	if err != nil {
@@ -180,7 +181,7 @@ var ErrCodexStopped = errors.New("the codex review was stopped")
 // Judge. An error with reply.Sent false means the launch could not be recorded
 // or codex could not be started, so nothing was sent. A stopped run is not
 // judged: its error is ErrCodexStopped.
-func (x *CodexCLI) launchReview(ctx context.Context, rv CodexReview, r codexReady, timeout time.Duration, reply *CodexReply) error {
+func (x *CodexCLI) launchReview(ctx context.Context, rv CodexReview, r codexReady, reply *CodexReply) error {
 	repo := rv.Checkout
 	if repo == "" {
 		repo = rv.Dir
@@ -194,8 +195,18 @@ func (x *CodexCLI) launchReview(ctx context.Context, rv CodexReview, r codexRead
 	// unjudged is why a launch ended with nothing for Judge to weigh.
 	var unjudged error
 	end, err := RecordLaunch(ctx, x.config.Ledger(), start, func(ctx context.Context) LaunchEnd {
-		res, runErr := startCodex(ctx, x.launch, r.bin, codexArgs(r.dirs.work, r.dirs.answer, r.model), r.env, r.dirs.work,
-			strings.NewReader(rv.Prompt), timeout)
+		// codex gets what is left of the deadline, and no time for a wait at the
+		// load gate, which would carry it past.
+		left := time.Until(r.deadline).Truncate(time.Second)
+		if left <= 0 {
+			unjudged = fail(Codex, ReasonFailed,
+				"codex was not started: the checks of this launch took all the time it holds the profile %s for", r.profile)
+			return LaunchEnd{Err: unjudged, NotSent: true}
+		}
+		l := x.launch
+		l.gateWaiting = nil
+		res, runErr := startCodex(ctx, l, r.bin, codexArgs(r.dirs.work, r.dirs.answer, r.model), r.env, r.dirs.work,
+			strings.NewReader(rv.Prompt), left)
 		if errors.Is(runErr, ErrNotStarted) {
 			unjudged = runErr
 			return LaunchEnd{Err: runErr, NotSent: true}

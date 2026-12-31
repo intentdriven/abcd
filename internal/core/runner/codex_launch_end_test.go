@@ -2,6 +2,8 @@ package runner
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,6 +29,34 @@ func (r codexRig) review(t *testing.T, timeout time.Duration, admit func()) (rep
 			return false, nil
 		}})
 	return reply, judged, err
+}
+
+// The deadline the profile's slot states is the launch's: what the checks
+// spend of it is not given to codex again, and a wait at the load gate, which
+// stretches another harness's time, stretches none of this one's.
+func TestACodexLaunchEndsByTheDeadlineItsSlotStates(t *testing.T) {
+	t.Run("the checks spent some of it", func(t *testing.T) {
+		rig := newCodexRig(t, codexMachine)
+		codextest.Put(t, rig.record, codextest.During, "exec /bin/sleep 7\n")
+		rig.codex.launch.gateWaiting = func(int) bool { return true }
+		rig.codex.launch.gatePoll = 100 * time.Millisecond
+		reply, _, err := rig.review(t, 6*time.Second, func() { time.Sleep(2 * time.Second) })
+		if err != nil || !reply.Sent {
+			t.Fatalf("premise: codex was started: %+v %v", reply, err)
+		}
+		if !strings.Contains(reply.Broke, "did not finish within the time allowed") || strings.Contains(reply.Broke, "(6s") ||
+			strings.Contains(reply.Broke, "load gate") {
+			t.Fatalf("codex was not ended at what was left of the 6s: %q", reply.Broke)
+		}
+	})
+	t.Run("the checks spent all of it", func(t *testing.T) {
+		rig := newCodexRig(t, codexMachine)
+		reply, _, err := rig.review(t, time.Second, func() { time.Sleep(1100 * time.Millisecond) })
+		started := slices.ContainsFunc(calls(rig.record), func(c string) bool { return c != "--version" })
+		if err == nil || reply.Sent || started {
+			t.Fatalf("codex was started past its deadline: %v %+v %v", started, reply, err)
+		}
+	})
 }
 
 // A reset time codex names only in an error event, with no failed turn, is
