@@ -1,0 +1,123 @@
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The addresses a fixture record carries: non-reserved on purpose, so the scan
+// refuses them.
+const (
+	scanFixtureAddr  = "10.11.12.13" // abcd-lint:allow
+	scanFixtureOther = "10.11.12.14" // abcd-lint:allow
+)
+
+func scanFixtureRepo(t *testing.T, files map[string]string) string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not on PATH")
+	}
+	t.Setenv("HOME", t.TempDir())
+	repo := t.TempDir()
+	for rel, content := range files {
+		full := filepath.Join(repo, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitCmd(t, repo, "init", "-q")
+	gitCmd(t, repo, "add", "-A")
+	gitCommit(t, repo, "commit", "-q", "-m", "root")
+	return repo
+}
+
+// The refusal names every match by the source file, line and kind, and never
+// the matched text; plan says the same before anything is packed.
+func TestDisembarkRefusalNamesEveryMatch(t *testing.T) {
+	const adr = ".abcd/development/decisions/adrs/0001-a.md"
+	const dcn = ".abcd/work/decisions/dcn-2609150000000001-b.md"
+	repo := scanFixtureRepo(t, map[string]string{
+		adr: "# 1. A\n\nThe host is " + scanFixtureAddr + ".\n",
+		dcn: "# B\n\n\n\nAnd " + scanFixtureOther + " too.\n",
+	})
+	dest := filepath.Join(t.TempDir(), "lifeboat")
+
+	_, err := runCLIErr(t, "disembark", "pack", repo, dest)
+	if err == nil {
+		t.Fatal("pack accepted a tree with two addresses")
+	}
+	plan := string(runCLI(t, "disembark", "plan", repo))
+	for name, got := range map[string]string{"pack": err.Error(), "plan": plan} {
+		for _, want := range []string{adr + ":3 (net:ipv4)", dcn + ":5 (net:ipv4)"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s does not name %q:\n%s", name, want, got)
+			}
+		}
+		if strings.Contains(got, scanFixtureAddr) || strings.Contains(got, scanFixtureOther) {
+			t.Errorf("%s prints the matched text:\n%s", name, got)
+		}
+	}
+	if !strings.Contains(plan, "pack would refuse") {
+		t.Errorf("plan does not say the pack would refuse:\n%s", plan)
+	}
+	if _, statErr := os.Lstat(dest); statErr == nil {
+		t.Error("a refused pack wrote its destination")
+	}
+
+	var m struct {
+		SecretScan struct {
+			Ran     bool `json:"ran"`
+			Total   int  `json:"total"`
+			Matches []struct {
+				Path string `json:"path"`
+				Line int    `json:"line"`
+				Kind string `json:"kind"`
+			} `json:"matches"`
+		} `json:"secret_scan"`
+	}
+	out := runCLI(t, "disembark", "plan", repo, "--json")
+	if err := json.Unmarshal(out, &m); err != nil {
+		t.Fatalf("plan --json: %v", err)
+	}
+	if !m.SecretScan.Ran || m.SecretScan.Total != 2 || len(m.SecretScan.Matches) != 2 {
+		t.Errorf("secret_scan = %+v, want two matches", m.SecretScan)
+	}
+}
+
+// A long list is cut and the total is still given.
+func TestDisembarkRefusalCapsTheList(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("# 1. A\n\n")
+	for i := range 60 {
+		fmt.Fprintf(&b, "host %d is %s\n", i, scanFixtureAddr)
+	}
+	repo := scanFixtureRepo(t, map[string]string{".abcd/development/decisions/adrs/0001-a.md": b.String()})
+	_, err := runCLIErr(t, "disembark", "pack", repo, filepath.Join(t.TempDir(), "lifeboat"))
+	if err == nil {
+		t.Fatal("pack accepted the tree")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "60 hard-fail") || !strings.Contains(msg, "and 10 more") {
+		t.Errorf("total or cut not stated:\n%s", msg)
+	}
+	if n := strings.Count(msg, "(net:ipv4)"); n != 50 {
+		t.Errorf("listed %d matches, want 50", n)
+	}
+}
+
+// A clean tree's plan says that it scanned.
+func TestDisembarkPlanSaysItScanned(t *testing.T) {
+	repo := scanFixtureRepo(t, map[string]string{".abcd/development/decisions/adrs/0001-a.md": "# 1. A\n\nNothing here.\n"})
+	plan := string(runCLI(t, "disembark", "plan", repo))
+	if !strings.Contains(plan, "secret scan: nothing the pack would refuse") {
+		t.Errorf("plan does not say it scanned:\n%s", plan)
+	}
+}

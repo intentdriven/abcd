@@ -70,7 +70,14 @@ Show the exact file set a pack would write, without writing anything:
 ```
 
 Report `file_count`, `total_bytes`, `manifest_sha256`, and any `omissions` (records
-too large or unreadable to carry). Then pack for real.
+too large or unreadable to carry).
+
+The plan runs the secret scan pack runs and reports it as `secret_scan`: `ran`,
+`total` and `matches`, each a `path`, `line` and `kind`, never the matched text.
+A `total` above zero means pack will refuse, so relay the matches and let them be
+fixed first. `ran: false` carries a `reason`, and then the plan says nothing
+about whether pack would refuse. The plan exits 0 either way. When nothing
+stands in the way, pack for real.
 
 ## Scope: what the scan reads
 
@@ -198,7 +205,11 @@ hard-fail secret** in the planned bytes — a secret is fixed at source, never
 redacted into the artefact. In a source repository that armed gitleaks in
 `.abcd/config/gitleaks.json`, gitleaks scans the planned bytes too, and an armed
 gitleaks whose binary is not installed refuses the pack (exit 2), as it refuses
-a launch. Relay the refusal message so the user knows what to fix.
+a launch. The refusal names each hard-fail match by file, line and kind, never
+the matched text, and lists at most 50 of them with the total. A verbatim copy is
+named by its source file; a match in text the pack composes is named by its
+lifeboat path, and the message says where such text comes from. Relay the
+refusal message so the user knows what to fix.
 
 The later verbs that write a host payload into the lifeboat (`graveyard`,
 `principles`, `press-release` and `review`) secret-scan the bytes they would

@@ -145,12 +145,12 @@ itd-11 (draft); transcript signal density is measured in
 ## 5. Output shape
 
 The plan lists the file set a pack writes, and a pack that completes writes that
-same tree. **The two agree on paths, not on outcome.** The secret scan is a
-pack-only seam, injected so the lifeboat core stays free of the scanner adapter,
-and mandatory: a pack called without one refuses. So the plan never runs it, and
-its output carries no signal that the pack will refuse. A tree that plans
-cleanly and holds a hard-fail secret in planned content packs to nothing and
-exits non-zero.
+same tree. The secret scan is injected, so the lifeboat core stays free of the
+scanner adapter, and it is mandatory for a pack: one called without it refuses.
+The plan's front door runs the same scan over the planned bytes and reports what
+pack would refuse, or says that it did not scan and why; the plan exits 0 either
+way. Both name a match by file, line and kind and never by the matched text,
+list at most 50 and give the total.
 
 Each path derives from the brief-section-to-lifeboat-path mapping in
 `internal/core/lifeboat/mapping.go`: a section grounds into its file where the

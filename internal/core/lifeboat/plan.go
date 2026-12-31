@@ -22,6 +22,9 @@ type PlannedFile struct {
 	// Bytes is the content length, carried so a dry-run render (and the JSON
 	// form of a plan) can report size without echoing the content.
 	Bytes int `json:"bytes"`
+	// Source is the repo-relative file a verbatim copy was read from, empty for
+	// what the pack composes. The secret scan names a match by it.
+	Source string `json:"-"`
 }
 
 // Omission records a file that belonged in the lifeboat but was left out, and
@@ -173,6 +176,9 @@ func (pb *planBuilder) copyRecord(ctx *SourceContext, src, dest string) {
 			data = stripped
 		}
 		pb.add(dest, data)
+		if n := len(pb.files); n > 0 && pb.files[n-1].Path == dest {
+			pb.files[n-1].Source = src
+		}
 		return
 	}
 	pb.omissions = append(pb.omissions, Omission{Path: src, Reason: "unreadable or exceeds per-file size cap"})
@@ -428,6 +434,9 @@ type PlanManifest struct {
 	TotalBytes     int           `json:"total_bytes"`
 	Files          []PlannedFile `json:"files"`
 	Omissions      []Omission    `json:"omissions,omitempty"`
+	// Scan is what the pack's secret scan says of these files, filled by the
+	// front door, which holds the scanner.
+	Scan *PlanScan `json:"secret_scan,omitempty"`
 }
 
 // Manifest reduces a Lifeboat to its dry-run manifest: paths and sizes, the
