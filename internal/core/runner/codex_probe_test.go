@@ -127,7 +127,7 @@ func TestCodexProbeReadsEachItemFromWhatTheRunShows(t *testing.T) {
 		}
 	}
 	// A log with an item not shown admits nothing.
-	if _, err := admittedCodex(logsOf(t, log), codexTestVersion); err == nil {
+	if _, err := admittedCodex(logsOf(t, log), codexTestVersion, DefaultCodexProfile); err == nil {
 		t.Error("a log with an item not shown admits the version")
 	}
 }

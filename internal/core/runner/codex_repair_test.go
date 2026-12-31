@@ -466,7 +466,7 @@ func TestCodexProbeAdmitsOnAWholePass(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := admittedCodex(logsOf(t, log), codexTestVersion); err != nil {
+	if _, err := admittedCodex(logsOf(t, log), codexTestVersion, DefaultCodexProfile); err != nil {
 		t.Errorf("a whole pass is not admitted: %v (%+v)", err, log.Items)
 	}
 	if !slices.Contains(log.ProfileEntries, CodexProfileEntry{"log/codex-login.log", entryFile}) {
@@ -539,7 +539,7 @@ func TestCodexAdmitsNoLogWithoutItsHosts(t *testing.T) {
 	for _, hosts := range [][]string{nil, {"chatgpt.com", "example.com"}} {
 		log := probeLogFor()
 		log.Hosts = hosts
-		if _, err := admittedCodex(logsOf(t, log), codexTestVersion); err == nil || !strings.Contains(err.Error(), "host") {
+		if _, err := admittedCodex(logsOf(t, log), codexTestVersion, DefaultCodexProfile); err == nil || !strings.Contains(err.Error(), "host") {
 			t.Errorf("hosts %q: %v", hosts, err)
 		}
 	}

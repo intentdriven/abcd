@@ -143,7 +143,7 @@ func TestCodexProbeSaysWhichLaunchShowedTheRefusal(t *testing.T) {
 				t.Errorf("%q: item %d is %s with %q, want passed with %q", mode, it.Item, it.Outcome, it.Detail, said)
 			}
 		}
-		admitted, err := admittedCodex(logsOf(t, log), codexTestVersion)
+		admitted, err := admittedCodex(logsOf(t, log), codexTestVersion, DefaultCodexProfile)
 		if err != nil || len(admitted.Items) != codexProbeItems || admitted.Items[4].Detail != want {
 			t.Errorf("%q: the log is not admitted with the sentence: %v (%+v)", mode, err, admitted.Items)
 		}
