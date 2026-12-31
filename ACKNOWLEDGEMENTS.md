@@ -701,6 +701,15 @@ Ideas and methodologies that shaped the design — not code abcd depends on.
   <https://gerrit.googlesource.com/gerrit/+/refs/heads/master/Documentation/config-labels.txt>,
   <https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches>,
   <https://docs.gitlab.com/user/project/merge_requests/approvals/settings/>
+- **Pre-registered trial outcomes and requirements baselines** — the idea that
+  what was promised is kept in its first wording and every change to it is
+  declared against that copy (itd-2612311747126330). Goldacre et al., "COMPare:
+  a prospective cohort study correcting and monitoring 58 misreported trials in
+  real time", *Trials* 20, 118 (2019), found that a reporting standard asking for
+  declared changes did not secure them.
+  <https://doi.org/10.1186/s13063-019-3173-2>
+  NASA Software Engineering Handbook, SWE-053, Manage Requirements Changes.
+  <https://swehb.nasa.gov/spaces/SWEHBVC/pages/50888907/SWE-053+-+Manage+Requirements+Changes>
 
 ## References & sources
 
