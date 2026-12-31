@@ -1566,23 +1566,38 @@ func lifeboatSecretScan(root string) (lifeboat.SecretScan, error) {
 	}
 	return func(files []lifeboat.PlannedFile) error {
 		refusal := &lifeboat.MatchError{}
-		var matched []string // of the listed matches, to keep it out of a path
+		var matched []string // of every match, to keep them out of a listed path
+		note := func(fnd scanner.Finding, f lifeboat.PlannedFile, m lifeboat.ScanMatch) {
+			refusal.Total++
+			matched = append(matched, fnd.Matched)
+			if len(refusal.Matches) == lifeboat.MaxListedMatches {
+				return
+			}
+			m.Path, m.Kind = f.Source, fnd.Kind
+			if m.Path == "" {
+				m.Path = f.Path
+			}
+			refusal.Matches = append(refusal.Matches, m)
+		}
+		// A packed file's name travels as its text does. The names are scanned
+		// as one text, a line each, so a finding's line says whose it is.
+		names := make([]string, len(files))
+		for i, f := range files {
+			names[i] = f.Path
+		}
+		for _, fnd := range sc.ScanText(strings.Join(names, "\n"), "planned file names") {
+			if fnd.Severity == scanner.SeverityHardFail && fnd.Line >= 1 && fnd.Line <= len(files) {
+				refusal.Named = true
+				note(fnd, files[fnd.Line-1], lifeboat.ScanMatch{InName: true})
+			}
+		}
 		for _, f := range files {
 			for _, fnd := range sc.ScanText(string(f.Content), f.Path) {
 				if fnd.Severity != scanner.SeverityHardFail {
 					continue
 				}
-				refusal.Total++
 				refusal.Composed = refusal.Composed || lifeboat.ComposedPath(f.Path)
-				if len(refusal.Matches) == lifeboat.MaxListedMatches {
-					continue
-				}
-				where := f.Source
-				if where == "" {
-					where = f.Path
-				}
-				matched = append(matched, fnd.Matched)
-				refusal.Matches = append(refusal.Matches, lifeboat.ScanMatch{Path: where, Line: fnd.Line, Kind: fnd.Kind})
+				note(fnd, f, lifeboat.ScanMatch{Line: fnd.Line, Unmarked: f.Unmarked})
 			}
 		}
 		// The augmenter runs inside ScanText, and a run that failed
@@ -1616,7 +1631,7 @@ func planScan(root string, files []lifeboat.PlannedFile) lifeboat.PlanScan {
 	var found *lifeboat.MatchError
 	switch {
 	case errors.As(err, &found):
-		return lifeboat.PlanScan{Ran: true, Total: found.Total, Matches: found.Matches}
+		return lifeboat.PlanScan{Ran: true, Total: found.Total, Matches: found.Matches, Advice: found.Advice()}
 	case err != nil:
 		return lifeboat.PlanScan{Reason: scrubPaths(err)}
 	}

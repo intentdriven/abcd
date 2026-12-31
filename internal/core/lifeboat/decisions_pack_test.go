@@ -82,3 +82,21 @@ func TestPlanDeclaresAPartlyListedDecisionsFolder(t *testing.T) {
 		t.Errorf("omissions = %+v, want one naming %s", pb.omissions, nativeDecisionsDir)
 	}
 }
+
+// A copy refused as a duplicate leaves the packed file's source as it was.
+func TestCopyRecordKeepsThePackedSource(t *testing.T) {
+	repo := t.TempDir()
+	mustWrite(t, filepath.Join(repo, "a", "r.md"), []byte("first\n"))
+	mustWrite(t, filepath.Join(repo, "b", "r.md"), []byte("second\n"))
+	ctx, err := newSourceContext(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ctx.Close()
+	pb := newPlanBuilder()
+	pb.copyRecord(ctx, "a/r.md", "docs/r.md")
+	pb.copyRecord(ctx, "b/r.md", "docs/r.md")
+	if len(pb.files) != 1 || pb.files[0].Source != "a/r.md" {
+		t.Errorf("files = %+v, want the one copied from a/r.md", pb.files)
+	}
+}

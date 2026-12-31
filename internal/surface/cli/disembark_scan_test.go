@@ -172,3 +172,54 @@ func TestDisembarkRefusalSaysWhatToDoAboutABranchName(t *testing.T) {
 	gitCmd(t, repo, "clone", "-q", repo, clone)
 	runCLI(t, "disembark", "pack", clone, filepath.Join(t.TempDir(), "lifeboat"))
 }
+
+// A name that holds what the scan refuses is a match, whatever the file says, and
+// the plan says what to do as the refusal does.
+func TestDisembarkScansPlannedFileNames(t *testing.T) {
+	repo := scanFixtureRepo(t, map[string]string{
+		".abcd/development/decisions/adrs/0001-" + scanFixtureAddr + ".md": "# 1. A\n\nNothing here.\n",
+	})
+	_, err := runCLIErr(t, "disembark", "pack", repo, filepath.Join(t.TempDir(), "lifeboat"))
+	if err == nil {
+		t.Fatal("pack accepted a file name holding an address")
+	}
+	plan := string(runCLI(t, "disembark", "plan", repo))
+	for name, got := range map[string]string{"pack": err.Error(), "plan": plan} {
+		if !strings.Contains(got, "adrs/0001-***.md (net:ipv4, in the file's name)") || !strings.Contains(got, "rename the file") {
+			t.Errorf("%s does not name the match and the way out:\n%s", name, got)
+		}
+	}
+	if strings.Contains(err.Error(), scanFixtureAddr) {
+		t.Errorf("the refusal prints the word:\n%s", err)
+	}
+	var m struct {
+		SecretScan struct {
+			Advice string `json:"advice"`
+		} `json:"secret_scan"`
+	}
+	if jerr := json.Unmarshal(runCLI(t, "disembark", "plan", repo, "--json"), &m); jerr != nil {
+		t.Fatal(jerr)
+	}
+	if !strings.Contains(m.SecretScan.Advice, "rename the file") || !strings.Contains(err.Error(), m.SecretScan.Advice) {
+		t.Errorf("plan --json advice differs from the refusal: %q", m.SecretScan.Advice)
+	}
+}
+
+// Text matched only past the listed matches is masked in a listed path too.
+func TestDisembarkRefusalMasksEveryMatchInAPath(t *testing.T) {
+	var b strings.Builder
+	for i := range 60 {
+		fmt.Fprintf(&b, "host %d is %s\n", i, scanFixtureAddr)
+	}
+	repo := scanFixtureRepo(t, map[string]string{
+		".abcd/development/decisions/adrs/0001-a-" + scanFixtureOther + ".md": b.String(),
+		".abcd/development/decisions/adrs/0002-b.md":                          "# B\n\n" + scanFixtureOther + "\n",
+	})
+	_, err := runCLIErr(t, "disembark", "pack", repo, filepath.Join(t.TempDir(), "lifeboat"))
+	if err == nil {
+		t.Fatal("pack accepted the tree")
+	}
+	if strings.Contains(err.Error(), scanFixtureOther) {
+		t.Errorf("a later match is printed through a listed path:\n%s", err)
+	}
+}

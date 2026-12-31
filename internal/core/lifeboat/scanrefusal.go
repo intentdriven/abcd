@@ -14,8 +14,14 @@ type ScanMatch struct {
 	// Path is the source file a verbatim copy was read from, and otherwise the
 	// lifeboat path of what would be written.
 	Path string `json:"path"`
-	Line int    `json:"line"`
+	Line int    `json:"line,omitempty"`
 	Kind string `json:"kind"`
+	// InName says the match is in the file's name, which Path shows with the
+	// matched text masked, and then there is no line.
+	InName bool `json:"in_name,omitempty"`
+	// Unmarked says the line is counted without the abcd marker block the pack
+	// strips from a copy.
+	Unmarked bool `json:"line_without_marker_block,omitempty"`
 }
 
 // MatchError is the refusal a SecretScan returns for hard-fail findings.
@@ -25,24 +31,43 @@ type MatchError struct {
 	// Composed says that at least one match, listed or not, is in text the pack
 	// composes, which no file of the source holds as written.
 	Composed bool
+	// Named says that at least one match is in a file's name.
+	Named bool
 }
 
 func (e *MatchError) Error() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%d hard-fail secret(s) in planned content; each is named by file, line and kind, and the matched text is not shown", e.Total)
 	e.list(&b)
-	b.WriteString("\nFix each at its source, never in the lifeboat.")
-	if e.Composed {
-		b.WriteString(" A match under brief/, graveyard/, coverage.* or rescue/spine.md is in text the pack composes: fix the record it quotes." +
-			" A branch name there is one of this checkout's local branches: rename or delete the branch, or pack from a fresh clone, which carries only the branch it checks out." +
-			" A commit subject or a path there comes from git history, which abcd does not rewrite.")
-	}
+	b.WriteString("\n" + e.Advice())
 	return b.String()
+}
+
+// Advice is what a person does about the matches, said alike by the pack's
+// refusal and the plan.
+func (e *MatchError) Advice() string {
+	advice := "Fix each at its source, never in the lifeboat."
+	if e.Composed {
+		advice += " A match under brief/, graveyard/, coverage.* or rescue/spine.md is in text the pack composes: fix the record it quotes." +
+			" A branch name there is one of this checkout's local branches: rename or delete the branch, or pack from a fresh clone, which carries only the branch it checks out." +
+			" A commit subject or a path there comes from git history, which abcd does not rewrite."
+	}
+	if e.Named {
+		advice += " A match in a file's name is shown masked: rename the file, with the slug inside it and the links to it, to a name without that text."
+	}
+	return advice
 }
 
 func (e *MatchError) list(b *strings.Builder) {
 	for _, m := range e.Matches {
-		fmt.Fprintf(b, "\n  %s:%d (%s)", sanitize(m.Path), m.Line, sanitize(m.Kind))
+		switch {
+		case m.InName:
+			fmt.Fprintf(b, "\n  %s (%s, in the file's name)", sanitize(m.Path), sanitize(m.Kind))
+		case m.Unmarked:
+			fmt.Fprintf(b, "\n  %s:%d (%s; the line is counted without abcd's marker block)", sanitize(m.Path), m.Line, sanitize(m.Kind))
+		default:
+			fmt.Fprintf(b, "\n  %s:%d (%s)", sanitize(m.Path), m.Line, sanitize(m.Kind))
+		}
 	}
 	if more := e.Total - len(e.Matches); more > 0 {
 		fmt.Fprintf(b, "\n  and %d more", more)
@@ -64,6 +89,8 @@ type PlanScan struct {
 	Reason  string      `json:"reason,omitempty"`
 	Total   int         `json:"total"`
 	Matches []ScanMatch `json:"matches,omitempty"`
+	// Advice is what to do about the matches, as the pack's refusal says it.
+	Advice string `json:"advice,omitempty"`
 }
 
 // Render is the plan's closing lines on the scan.
@@ -77,6 +104,6 @@ func (s PlanScan) Render() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\nsecret scan: pack would refuse, on %d hard-fail finding(s):", s.Total)
 	(&MatchError{Total: s.Total, Matches: s.Matches}).list(&b)
-	b.WriteString("\n")
+	b.WriteString("\n" + s.Advice + "\n")
 	return b.String()
 }

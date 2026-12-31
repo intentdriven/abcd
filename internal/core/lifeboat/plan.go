@@ -25,6 +25,9 @@ type PlannedFile struct {
 	// Source is the repo-relative file a verbatim copy was read from, empty for
 	// what the pack composes. The secret scan names a match by it.
 	Source string `json:"-"`
+	// Unmarked says the copy had an abcd marker block stripped, so its lines
+	// are not the source's.
+	Unmarked bool `json:"-"`
 }
 
 // Omission records a file that belonged in the lifeboat but was left out, and
@@ -148,18 +151,19 @@ func newPlanBuilder() *planBuilder {
 // add places content at dest, unless dest is already taken (first writer wins,
 // deterministically — callers add in a fixed order) or the plan has hit a size
 // ceiling. A rejected add for a ceiling is recorded as an omission.
-func (pb *planBuilder) add(dest string, content []byte) {
+func (pb *planBuilder) add(dest string, content []byte) bool {
 	if pb.seen[dest] {
-		return
+		return false
 	}
 	if pb.full || len(pb.files) >= maxPlanFiles || pb.bytes+len(content) > maxPlanTotalBytes {
 		pb.full = true
 		pb.omissions = append(pb.omissions, Omission{Path: dest, Reason: "plan size ceiling reached"})
-		return
+		return false
 	}
 	pb.seen[dest] = true
 	pb.bytes += len(content)
 	pb.files = append(pb.files, PlannedFile{Path: dest, Content: content, Bytes: len(content)})
+	return true
 }
 
 // copyRecord reads src and adds it verbatim at dest. If src matched a record
@@ -172,12 +176,13 @@ func (pb *planBuilder) copyRecord(ctx *SourceContext, src, dest string) {
 		// carrying a live BEGIN…END fence would plant a stale rules-loader in
 		// whatever repo later embarks the lifeboat. Stripping here (inside Plan)
 		// keeps the manifest hash over the bytes a pack actually writes.
-		if stripped, changed := ahoy.StripMarkerBlock(data); changed {
+		stripped, changed := ahoy.StripMarkerBlock(data)
+		if changed {
 			data = stripped
 		}
-		pb.add(dest, data)
-		if n := len(pb.files); n > 0 && pb.files[n-1].Path == dest {
-			pb.files[n-1].Source = src
+		if pb.add(dest, data) {
+			added := &pb.files[len(pb.files)-1]
+			added.Source, added.Unmarked = src, changed
 		}
 		return
 	}

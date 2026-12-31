@@ -73,7 +73,9 @@ Report `file_count`, `total_bytes`, `manifest_sha256`, and any `omissions` (reco
 too large or unreadable to carry).
 
 The plan runs the secret scan pack runs and reports it as `secret_scan`: `ran`,
-`total` and `matches`, each a `path`, `line` and `kind`, never the matched text.
+`total`, `matches`, each a `path`, `line` and `kind`, never the matched text, and
+`advice`, what to do about them. A match with `in_name` is in a file's name and
+has no line.
 A `total` above zero means pack will refuse, so relay the matches and let them be
 fixed first. `ran: false` carries a `reason`, and then the plan says nothing
 about whether pack would refuse. The plan exits 0 either way. When nothing
@@ -208,8 +210,9 @@ gitleaks whose binary is not installed refuses the pack (exit 2), as it refuses
 a launch. The refusal names each hard-fail match by file, line and kind, never
 the matched text, and lists at most 50 of them with the total. A verbatim copy is
 named by its source file; a match in text the pack composes is named by its
-lifeboat path, and the message says where such text comes from. Relay the
-refusal message so the user knows what to fix.
+lifeboat path, and the message says where such text comes from. The planned file
+names are scanned too, and a match there is named with the matched text masked.
+Relay the refusal message so the user knows what to fix.
 
 The later verbs that write a host payload into the lifeboat (`graveyard`,
 `principles`, `press-release` and `review`) secret-scan the bytes they would
@@ -274,7 +277,7 @@ A packed lifeboat can carry **principles** — the load-bearing decisions the pr
 settled, each citing the record it rests on. Run the `principle-distiller` agent
 (`agents/principle-distiller.md`) over the packed `docs/adrs/` and
 `activity/issues/`, have it emit a principle JSON document (each principle
-**citing** the record ids — `adr-N`, `itd-N`, `iss-N` — or the lifeboat paths it
+**citing** the record ids — `adr-N`, `itd-N`, `iss-N`, `dcn-N` — or the lifeboat paths it
 distils from), write that document to a file, then:
 
 ```bash

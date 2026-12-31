@@ -150,7 +150,8 @@ scanner adapter, and it is mandatory for a pack: one called without it refuses.
 The plan's front door runs the same scan over the planned bytes and reports what
 pack would refuse, or says that it did not scan and why; the plan exits 0 either
 way. Both name a match by file, line and kind and never by the matched text,
-list at most 50 and give the total.
+list at most 50 and give the total. The planned file names are scanned with the
+bytes.
 
 Each path derives from the brief-section-to-lifeboat-path mapping in
 `internal/core/lifeboat/mapping.go`: a section grounds into its file where the
