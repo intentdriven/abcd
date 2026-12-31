@@ -440,3 +440,22 @@ func TestAPausedRoleAPeersRunnerHoldsIsNamedPausedNotAwaited(t *testing.T) {
 		t.Fatalf("the paused role is named paused, not awaited: %d launches, awaiting %+v paused %+v", env.launches(t, "claude"), res.Awaiting, res.Paused)
 	}
 }
+
+// abcd's own lines of a launch are not the runner's standard error: the line a
+// pause carries stops before them.
+func TestTheStderrLineStopsAtAbcdsLines(t *testing.T) {
+	said := runner.SaidMarker + "\nabcd: a line of abcd's own\n"
+	for name, c := range map[string]struct{ raw, want string }{
+		"no error text":       {raw: "{}\n" + said},
+		"a blank one":         {raw: "{}\n" + stderrMarker + "\n\n" + said},
+		"one of the runner's": {raw: "{}\n" + stderrMarker + "\ntheirs\n" + said, want: "theirs"},
+	} {
+		if got := firstStderrLine([]byte(c.raw)); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+	p := RunnerPause{Stderr: redactStderr(t.TempDir(), firstStderrLine([]byte("{}\n"+said)))}
+	if why := p.Why(); strings.Contains(why, "stderr") {
+		t.Errorf("the pause says %q", why)
+	}
+}

@@ -1483,7 +1483,12 @@ Sub-verbs: `abcd implement load limit`.
 
 | Flag | Type |
 |---|---|
+| `--ask-id` (hidden) | string |
+| `--asking` (hidden) | string |
 | `--before-the-wall` | string |
+| `--for-asker` (hidden) | int |
+| `--for-race-run` (hidden) | bool |
+| `--gate` | string |
 | `--narrow` | bool |
 | `--narrow-sequence` | string |
 | `--preflight-state` | string |

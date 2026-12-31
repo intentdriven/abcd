@@ -170,7 +170,7 @@ func UngatedTests(snap Snapshot, self Self, args map[int][]string) []int {
 		gated := false
 		for anc := range lineage(snap.Procs, pid) {
 			p := byPID[anc]
-			if anc != pid && ((isMakeName(p.Name) && isPreflightMake(args[anc])) || (isAbcdName(p.Name) && isLoadWaiter(args[anc]))) {
+			if anc != pid && ((isMakeName(p.Name) && isPreflightMake(args[anc])) || (isAbcdName(p.Name) && (isLoadWaiter(args[anc]) || askingAs(args[anc]) != ""))) {
 				gated = true
 				break
 			}

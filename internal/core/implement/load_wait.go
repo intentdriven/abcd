@@ -472,6 +472,20 @@ type WaitRequest struct {
 	// ReadTree reads a checkout's HEAD and its first path that differs from
 	// HEAD; nil is readPreflightTree, git through the isolated environment.
 	ReadTree func(dir string) (TreeState, error)
+	// NoHold is a nested request served from outside a fence: its launch
+	// already holds the place, so it takes no hold and no memory admission of
+	// its own, and takes no open look (load_ask.go).
+	NoHold bool
+	// Stop, once closed, ends the wait: no hold is taken after it, and the
+	// wait returns at its next look, unopened.
+	Stop <-chan struct{}
+	// AskID is the request id this asking waiter's own arguments carry
+	// (machineload.AskIDFlag), under which it writes its request; whoever
+	// serves the directory ties the request to it by that. Empty draws one.
+	AskID string
+	// OnAsk, when set, is called once when the wait is asked through a gate
+	// directory (runner.GateDirEnv) rather than judged here.
+	OnAsk func()
 	// ReadReleases reads the releases being cut, as the checkout at dir last
 	// read origin's reservations, at each look that judges them
 	// (load_release.go); nil judges none.
@@ -638,10 +652,16 @@ type WaitResult struct {
 	// written, and why; "" when it was, or when this wait writes none. The
 	// wait goes on either way.
 	MarkNote string `json:"mark_note,omitempty"`
-	// EndMark removes the whole run's marker: the command form calls it once
-	// its command has exited, whatever the hold's form (a settle hold's
-	// release is not the command's end). It may be called more than once;
-	// nil when this wait writes no marker.
+	// Asked says the gate was judged outside a fence and asked through a gate
+	// directory: the hold is the outer waiter's, never this one's to watch or
+	// release.
+	Asked bool `json:"asked_outside,omitempty"`
+	// EndMark ends what this wait left in force for its command: it removes
+	// the whole run's marker, or, asked through a gate directory, tells the
+	// outer waiter the command has ended. The command form calls it once its
+	// command has exited, whatever the hold's form (a settle hold's release is
+	// not the command's end). It may be called more than once; nil when this
+	// wait left neither.
 	EndMark func() `json:"-"`
 	// ReleaseCuts is the releases being cut that the last look judged this run
 	// by, at the gate of whole runs, and ReleaseRuns the marked runs of other
@@ -718,6 +738,11 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 		res.Reason = "skipped on a CI runner (" + reason + "): a fresh runner runs no other session's work, so there is nothing to wait for"
 		return res, nil
 	}
+	// A command that was named a gate directory never judges the machine
+	// itself (load_ask.go).
+	if dir := getenv(runner.GateDirEnv); dir != "" {
+		return askGate(req, dir, res, now, sleep)
+	}
 	home := req.Home
 	if home == "" {
 		h, err := abcdhome.MachineHome()
@@ -733,10 +758,16 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 		return res, errors.New("the home directory lies inside a working tree, so the load gate keeps no hold there; run with your own home; nothing was waited for")
 	}
 	root, err := fsutil.EnsureHomeScope(home, abcdhome.Rel(), abcdhome.DirMode)
+	if fenced(err) {
+		return res, holdRefused(err)
+	}
 	if err != nil {
 		return res, fmt.Errorf("nothing was waited for: %w", err)
 	}
 	defer root.Close()
+	if err := holdWritable(root, req.Self.PID); fenced(err) {
+		return res, holdRefused(err)
+	}
 	// The preflight's whole run records itself from its first reading of the
 	// table until its command ends (wholeRunMark); a wait that does not open
 	// removes it. Another whole-form command writes none and says nothing.
@@ -863,7 +894,7 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 		if shortcut {
 			t := now()
 			self, ancestor := shortcutIdentity(req)
-			if mem.look(root, &res, t, self, ancestor) || mem.admit(root, &res, t, self, ancestor) {
+			if mem.look(root, &res, t, self, ancestor) || (!req.NoHold && mem.admit(root, &res, t, self, ancestor)) {
 				// Held on memory alone: no look judged the rest, so nothing
 				// else is named.
 				res.lookedAt = t
@@ -1000,6 +1031,9 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 		storeCarry(root, e, e.Last)
 	}
 	for {
+		if stopped(req.Stop) {
+			return res, nil
+		}
 		res.Progress, res.AtCeiling = false, false
 		res.deadline = deadline
 		open, held, err := readSlots(false)
@@ -1048,8 +1082,13 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 		}
 		// A narrow run takes no open look: one opening beside another overshoots its
 		// limit by one for one run, and no gate waits on it.
-		if done && res.Status == WaitOpen && req.Command && !req.Narrow && res.Backoffs < WaitBackoffCap {
+		if done && res.Status == WaitOpen && req.Command && !req.Narrow && !req.NoHold && res.Backoffs < WaitBackoffCap {
 			first, stop := openLook(req, sleep)
+			if stopped(req.Stop) {
+				stop()
+				res.Status = ""
+				return res, nil
+			}
 			if len(first) > 0 {
 				// Stand back: another opened in the same moment, and it goes
 				// first. Give up the hold, re-draw the jitter, and wait again.
@@ -1204,6 +1243,7 @@ func openLook(req WaitRequest, sleep func(time.Duration)) ([]int, func()) {
 	if err != nil {
 		return nil, stopOnce
 	}
+	snap = machineload.StandIns(snap, args)
 	window := WaitOpenPause + machineload.StartTolerance*time.Second
 	opened := machineload.JustOpened(snap, req.Self, args, window, req.Race)
 	return machineload.StandBackFrom(snap, req.Self, opened), stopOnce
@@ -1277,6 +1317,9 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 			procsOK = false
 			res.Reason = termsafe.Sanitize(err.Error())
 		} else {
+			// Every reading below, the holds' included, takes a served waiter
+			// where the waiter it stands in for is.
+			snap = machineload.StandIns(snap, args)
 			runs = machineload.RaceRuns(snap, req.Self, args)
 			racing = runs
 			if req.Race || raceCmd {
@@ -1510,7 +1553,10 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 			}
 			free = append(free, gate)
 		}
-		if len(shut) > 0 || !take || len(free) == 0 {
+		if req.NoHold {
+			free = nil
+		}
+		if len(shut) > 0 || !take || len(free) == 0 || stopped(req.Stop) {
 			return nil
 		}
 		// The memory admission is written first, before the hold, so no later

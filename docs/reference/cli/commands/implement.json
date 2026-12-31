@@ -205,10 +205,34 @@
     {
       "path": "abcd implement load",
       "sentence": "Check the load before abcd's tests start, or wait for capacity: Writes a run-log event, the wait's hold and reservation renewals; refuses an unknown --site.",
-      "usage": "abcd implement load --site preflight|eval-harness | --wait [--narrow | --before-the-wall <target>] [--unprotected] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] [flags]",
+      "usage": "abcd implement load --site preflight|eval-harness | --wait [--narrow | --before-the-wall <target>] [--unprotected] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] | --gate <dir> [flags]",
       "flags": [
         {
+          "name": "ask-id",
+          "type": "string",
+          "hidden": true
+        },
+        {
+          "name": "asking",
+          "type": "string",
+          "hidden": true
+        },
+        {
           "name": "before-the-wall",
+          "type": "string"
+        },
+        {
+          "name": "for-asker",
+          "type": "int",
+          "hidden": true
+        },
+        {
+          "name": "for-race-run",
+          "type": "bool",
+          "hidden": true
+        },
+        {
+          "name": "gate",
           "type": "string"
         },
         {

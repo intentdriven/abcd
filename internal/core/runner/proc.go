@@ -100,6 +100,11 @@ type launcher struct {
 	// stdoutTap, when set, is handed stdout as it is read, beside the bounded
 	// buffer; it must never fail or wait (activityTap).
 	stdoutTap io.Writer
+	// gateBin is abcd's own admitted binary, set for a launch whose waiters
+	// cannot judge the load gate themselves: the launch is named a gate
+	// directory and it is served while the launch runs (gatedir.go). ""
+	// serves none.
+	gateBin string
 	// stdin is what the program reads; nil is the null device.
 	stdin io.Reader
 }
@@ -114,6 +119,8 @@ func defaultLauncher() launcher {
 // procResult is what one run produced.
 type procResult struct {
 	stdout, stderr []byte
+	// said is abcd's own lines of the launch's gate, no part of stderr.
+	said []string
 	// overflow names the stream that passed its bound, "" when neither did.
 	overflow string
 	// exit is the process's status, -1 when it was killed or did not exit.
@@ -214,6 +221,17 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 		env = l.carry(env)
 	}
 	cmd.Env = sealedEnv(env, seal)
+	var gate *GateServer
+	if l.gateBin != "" {
+		g, err := NewGateServer(l.gateBin, dir, lastEnv(cmd.Env, StageWritesEnv))
+		if err != nil {
+			return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s was not started, since its gate directory could not be made", filepath.Base(bin))
+		}
+		// Closed on every way out; a run that ends says when the directory
+		// stayed.
+		defer func() { _ = g.Close() }()
+		gate, cmd.Env = g, sealedEnv(cmd.Env, []string{GateDirEnv + "=" + g.Dir()})
+	}
 	var out, errb bytes.Buffer
 	ow := &bounded{w: &out, remaining: l.maxStdout}
 	ew := &bounded{w: &errb, remaining: l.maxStderr}
@@ -280,6 +298,9 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 	// drive stops it too (procgroup.SignalLed, iss-2612080850202953).
 	forget := group.track()
 	launchStarted(ctx, cmd.Process.Pid, forked)
+	if gate != nil {
+		gate.Serve(cmd.Process.Pid, forked)
+	}
 	// The clock stands still while the harness's tree waits at the load gate
 	// (gatewait.go): each look that finds a waiter queued moves the deadline
 	// by the time since the last look, up to gateCredit.
@@ -316,7 +337,7 @@ wait:
 		case at := <-looks:
 			d := at.Sub(lastLook)
 			lastLook = at
-			if left := gateCredit(timeout) - waited; left > 0 && l.gateWaiting(cmd.Process.Pid) {
+			if left := gateCredit(timeout) - waited; left > 0 && (l.gateWaiting(cmd.Process.Pid) || gate.Queued()) {
 				d = min(d, left)
 				waited += d
 				deadline = deadline.Add(d)
@@ -348,6 +369,7 @@ wait:
 		grace = pipeGrace
 	}
 	held := awaitEOF(read, grace, outR, errR, inW)
+	closed := gate.Close()
 	res := procResult{stdout: out.Bytes(), stderr: errb.Bytes(), exit: -1,
 		silent: time.Since(latest(forked, ow.last, ew.last)), outputHeld: held}
 	if held {
@@ -367,6 +389,9 @@ wait:
 	case ew.overflowed:
 		res.overflow = "stderr"
 	}
+	// What abcd says of the gate is its own, apart from what the harness wrote
+	// and past its bound.
+	res.said = gate.saidLines(closed)
 	name := filepath.Base(bin)
 	switch {
 	case killed != "":
@@ -768,21 +793,52 @@ func (b *bounded) Write(p []byte) (int, error) {
 // stderrMarker is the line a transcript's stderr follows.
 const stderrMarker = "== abcd runner: the harness's stderr =="
 
+// SaidMarker is the line abcd's own lines of a launch follow in a transcript.
+// The harness's event stream and its stderr end before it.
+const SaidMarker = "== abcd runner: abcd's own lines =="
+
 // transcript is what a run's record keeps: the event stream, then the
-// harness's stderr under a marker line when it wrote any. The store redacts it
-// on write.
+// harness's stderr under a marker line when it wrote any, then abcd's own lines
+// under theirs when there are any. The store redacts it on write.
 func (r procResult) transcript() []byte {
-	if len(r.stderr) == 0 {
-		return r.stdout
+	out := belowSaidMarker(r.stdout)
+	if len(r.stderr) == 0 && len(r.said) == 0 {
+		return out
 	}
 	var b bytes.Buffer
-	b.Write(r.stdout)
-	if len(r.stdout) > 0 && r.stdout[len(r.stdout)-1] != '\n' {
-		b.WriteByte('\n')
-	}
-	// The marker opens with "==", never a "---" run, so no frontmatter reader
+	b.Write(out)
+	// Each marker opens with "==", never a "---" run, so no frontmatter reader
 	// takes it for a block delimiter.
-	b.WriteString(stderrMarker + "\n")
-	b.Write(r.stderr)
+	mark := func(marker string) {
+		if n := b.Len(); n > 0 && b.Bytes()[n-1] != '\n' {
+			b.WriteByte('\n')
+		}
+		b.WriteString(marker + "\n")
+	}
+	if len(r.stderr) > 0 {
+		mark(stderrMarker)
+		b.Write(belowSaidMarker(r.stderr))
+	}
+	if len(r.said) > 0 {
+		mark(SaidMarker)
+		for _, line := range r.said {
+			b.WriteString(line + "\n")
+		}
+	}
 	return b.Bytes()
+}
+
+// belowSaidMarker is text of the harness's with no line that reads as
+// SaidMarker: such a line is quoted.
+func belowSaidMarker(text []byte) []byte {
+	if !bytes.Contains(text, []byte(SaidMarker)) {
+		return text
+	}
+	lines := bytes.Split(text, []byte("\n"))
+	for i, line := range lines {
+		if string(bytes.TrimSpace(line)) == SaidMarker {
+			lines[i] = append([]byte("> "), line...)
+		}
+	}
+	return bytes.Join(lines, []byte("\n"))
 }
