@@ -50,8 +50,8 @@ var (
 type gateBudget struct {
 	passes int
 	until  time.Time
-	// lock is the owner lock of the directory being removed.
-	lock fs.FileInfo
+	// own is the folder of the gate directory being removed.
+	own fs.FileInfo
 }
 
 func newGateBudget() *gateBudget {
@@ -70,14 +70,16 @@ func (b *gateBudget) pass() error {
 	return nil
 }
 
-// ownerLock reports whether path leads to the removal's owner lock, which the
-// walk leaves to its turn whatever folder it was listed in.
-func (b *gateBudget) ownerLock(root *os.Root, path string) bool {
-	if b.lock == nil || filepath.Base(path) != gateOwnerLock {
+// inOwnFolder reports whether listing name lists the gate directory's own
+// folder, where the owner lock stands and the walk leaves it to its turn. A
+// folder swapped for a link can lead there. The same file under a name anywhere
+// else is removed as any other is.
+func (b *gateBudget) inOwnFolder(root *os.Root, name string) bool {
+	if b.own == nil {
 		return false
 	}
-	info, err := root.Lstat(path)
-	return err == nil && os.SameFile(info, b.lock)
+	info, err := root.Stat(name)
+	return err == nil && os.SameFile(info, b.own)
 }
 
 // gateSweepBeside starts a sweep that nothing waits for, and gateSweepVetted
@@ -167,7 +169,7 @@ func removeGateDir(root *os.Root, dir string) (err error) {
 	}()
 	_ = root.Chmod(".", 0o700)
 	budget := newGateBudget()
-	budget.lock, _ = root.Lstat(gateOwnerLock)
+	budget.own, _ = root.Stat(".")
 	for {
 		if err := budget.pass(); err != nil {
 			return err
@@ -237,7 +239,9 @@ func removeUnder(root *os.Root, name string, depth int, budget *gateBudget) erro
 			}
 			// A name that is no longer a folder that opens is left to Remove.
 			names, err := gateNames(root, name)
-			names = slices.DeleteFunc(names, func(n string) bool { return budget.ownerLock(root, filepath.Join(name, n)) })
+			if budget.inOwnFolder(root, name) {
+				names = slices.DeleteFunc(names, func(n string) bool { return n == gateOwnerLock })
+			}
 			if err != nil || len(names) == 0 {
 				break
 			}

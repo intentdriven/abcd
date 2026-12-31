@@ -203,3 +203,19 @@ func TestAServedGateDirectoryIsHeld(t *testing.T) {
 		t.Errorf("not removed at Close: %v", err)
 	}
 }
+
+// A second name of the owner lock inside ask/ goes as any other file does: the
+// lock is left to its turn where it stands in the gate's own folder and nowhere
+// else.
+func TestASecondNameOfTheOwnerLockDoesNotKeepADirectory(t *testing.T) {
+	tmp := t.TempDir()
+	dir := gateLeft(t, tmp, "linked")
+	if err := os.Link(filepath.Join(dir, gateOwnerLock), filepath.Join(dir, gateAskDir, gateOwnerLock)); err != nil {
+		t.Fatal(err)
+	}
+	said := &gateLines{}
+	sweepGateDirs(tmp, said)
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		t.Errorf("the directory stays: %v, %q", err, said.take(nil))
+	}
+}
