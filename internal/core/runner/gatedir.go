@@ -268,6 +268,7 @@ type GateServer struct {
 	checkout      string
 	stage         string
 	root          *os.Root
+	owner         *os.File
 	stop, stopped chan struct{}
 	queued        atomic.Bool
 	gone          bool
@@ -353,7 +354,10 @@ func NewGateServer(bin, cmdDir, stage string) (*GateServer, error) {
 	if root, err := gitutil.CheckoutRoot(cmdDir, "the gate"); err == nil {
 		checkout = root
 	}
-	dir, err := os.MkdirTemp("", "abcd-gate-")
+	// What a killed abcd left is cleared beside the launch, which waits for
+	// none of it.
+	go sweepGateDirs(os.TempDir())
+	dir, err := os.MkdirTemp("", gateDirPrefix)
 	if err != nil {
 		return nil, err
 	}
@@ -365,9 +369,13 @@ func NewGateServer(bin, cmdDir, stage string) (*GateServer, error) {
 		}
 	}
 	if err == nil {
+		s.owner, err = ownGateDir(dir)
+	}
+	if err == nil {
 		s.root, err = os.OpenRoot(dir)
 	}
 	if err != nil {
+		_ = s.owner.Close()
 		_ = os.RemoveAll(dir)
 		return nil, err
 	}
@@ -437,9 +445,9 @@ func (s *GateServer) Close() error {
 	s.queued.Store(false)
 	removed := make(chan error, 1)
 	go func() {
-		openUp(s.root, ".")
-		_ = s.root.Close()
-		removed <- os.RemoveAll(s.dir)
+		err := removeGateDir(s.root, s.dir)
+		_ = s.owner.Close()
+		removed <- err
 	}()
 	select {
 	case err := <-removed:
