@@ -114,8 +114,9 @@ func requireNode(t *testing.T) {
 // detectorHarness runs a detector script as the agent harness would: the
 // script is a workflow body (top-level await and return, with args, agent,
 // parallel and log in scope), so it becomes the body of an async function.
-// agent() records the prompt it was given and returns an empty finding, so no
-// checker is spawned and the merge still runs.
+// agent() records the prompt it was given and returns an empty finding under
+// the name the prompt asks for, so no checker is spawned and the merge still
+// runs.
 const detectorHarness = `import { readFileSync } from 'node:fs'
 const [scriptPath, manifestPath] = process.argv.slice(2)
 const src = readFileSync(scriptPath, 'utf8')
@@ -125,7 +126,7 @@ const AsyncFunction = (async () => {}).constructor
 const prompts = []
 const agent = async (prompt, opts) => {
   prompts.push({ label: opts.label, prompt })
-  return { item: opts.label, discrepancies: [] }
+  return { item: /Return item="([^"]*)"/.exec(prompt)?.[1], discrepancies: [] }
 }
 const parallel = thunks => Promise.all(thunks.map(f => f()))
 const run = new AsyncFunction('args', 'agent', 'parallel', 'log', body)

@@ -1783,7 +1783,9 @@ Give one `--return-json` per gate the committed `release.yml` requires, each a
 file in the shape `"${CLAUDE_PLUGIN_ROOT}/abcd" explain launch receipts write
 --input return-json` prints: `schema_version` 1, the pinned `judge_model`
 (a rolling or bare family alias is refused), the `tier` the review ran at, an
-optional one-line `provenance`, and `findings`, `[]` when the review raised
+optional one-line `provenance`, an optional `checkers` (the `expected` and
+`returned` counts of the cross-check's result, which must be equal and are
+copied into the receipt), and `findings`, `[]` when the review raised
 none. Each finding carries a one-word `category`, `where`, a one-line
 `summary`, and its `disposition`: `fixed`, `invalid`, or `deferred` with the
 `record` it is captured as. A return is read strictly, within 1 MiB: a

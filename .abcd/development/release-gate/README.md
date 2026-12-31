@@ -367,6 +367,17 @@ script refuses a `concurrency` that is present but not a positive integer, and
 a result without a `discrepancies` array, naming the value or the entry, rather
 than running unbounded or reading the entry as a clean checker.
 
+The script also refuses unless the answers match the chapter and surface names
+in `briefDocs` and `surfaces` exactly once each. For hand-gathered `results` it
+matches each entry's `item` and names every missing, repeated and unknown one,
+so an empty list is refused. A checker the script started is matched by its
+position: one that did not answer, or that answered under another name, is a
+refusal naming the chapter or surface. The expected names are those of the lists
+in the arguments, so a `shallow` run passes an empty `briefDocs` beside the
+rest. The log and the result's `checkers` field say how many checkers were
+`expected` and how many `returned`. Put that object in the cross-check's return
+as `checkers`, and its receipt records it.
+
 Pinning fixes the inputs, not the findings. The checkers are LLM agents, so two
 runs of one tier over byte-identical inputs return different findings: three
 full-tier runs on 2026-08-23 against one manifest returned 125, 126 and 147,
