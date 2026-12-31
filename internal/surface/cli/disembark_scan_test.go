@@ -206,14 +206,16 @@ func TestDisembarkScansPlannedFileNames(t *testing.T) {
 }
 
 // Text matched only past the listed matches is masked in a listed path too.
+// The issue's copy sorts before everything the pack composes, so its own matches
+// fill the list and every match of the other text comes after it.
 func TestDisembarkRefusalMasksEveryMatchInAPath(t *testing.T) {
 	var b strings.Builder
 	for i := range 60 {
 		fmt.Fprintf(&b, "host %d is %s\n", i, scanFixtureAddr)
 	}
 	repo := scanFixtureRepo(t, map[string]string{
-		".abcd/development/decisions/adrs/0001-a-" + scanFixtureOther + ".md": b.String(),
-		".abcd/development/decisions/adrs/0002-b.md":                          "# B\n\n" + scanFixtureOther + "\n",
+		".abcd/work/issues/open/iss-1-a-" + scanFixtureOther + ".md": b.String(),
+		".abcd/development/decisions/adrs/0002-b.md":                 "# B\n\n" + scanFixtureOther + "\n",
 	})
 	_, err := runCLIErr(t, "disembark", "pack", repo, filepath.Join(t.TempDir(), "lifeboat"))
 	if err == nil {
