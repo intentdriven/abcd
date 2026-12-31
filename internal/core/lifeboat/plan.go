@@ -71,8 +71,7 @@ type Provenance struct {
 	TiersPresent   []Tier `json:"tiers_present"`
 	ManifestSHA256 string `json:"manifest_sha256"`
 	// recordManifestSHA256 is the pinned hash over ONLY the record-derived
-	// families (docs/adrs/**, activity/issues/**, rescue/intents/**,
-	// rescue/specs/**, graveyard/abandoned.json) — the P1 closure seal. It is
+	// families (recordDerivedPrefixes) — the P1 closure seal. It is
 	// byte-identical across pack -> embark -> re-pack of the same records, and is
 	// recorded here so embark can surface it and a re-pack can be compared without
 	// re-deriving the families. It carries no timestamp, so a re-plan stays stable.
@@ -281,6 +280,11 @@ func Plan(repoRoot string, opts ...ProbeOption) (Lifeboat, error) {
 		}
 	}
 
+	// 5a2. The decision records and a frozen decision log, verbatim: they are
+	//      what the tradeoffs section is grounded on, and the graveyard quotes
+	//      only those that reject something.
+	planDecisions(ctx, pb)
+
 	// 5b. The release retrospectives (itd-24), verbatim: every
 	//     <release-tag>/README.md in the store, the tag held to the release-tag
 	//     shape, so the whole reflection arc travels and nothing else under the
@@ -337,6 +341,24 @@ func Plan(repoRoot string, opts ...ProbeOption) (Lifeboat, error) {
 	return Lifeboat{Coverage: cov, Files: files, Omissions: pb.omissions}, nil
 }
 
+// planDecisions copies the decision records and the frozen decision log. A
+// folder listed only in part is declared: the records past the listing's cap
+// have no names here to declare one by one.
+func planDecisions(ctx *SourceContext, pb *planBuilder) {
+	names, truncated := ctx.listDirNoted(nativeDecisionsDir)
+	for _, name := range names {
+		if isDecisionLeaf(name) {
+			pb.copyRecord(ctx, path.Join(nativeDecisionsDir, name), path.Join(decisionsLifeboatDir, name))
+		}
+	}
+	if truncated {
+		pb.omissions = append(pb.omissions, Omission{Path: nativeDecisionsDir, Reason: "the folder holds more entries than one listing reads, so the records past that count are not packed"})
+	}
+	if ctx.Exists(nativeFrozenLog) {
+		pb.copyRecord(ctx, nativeFrozenLog, path.Join(decisionLogLifeboatDir, path.Base(nativeFrozenLog)))
+	}
+}
+
 // manifestSHA256Over is the shared adr-35 hash construction: SHA-256 over the
 // concatenation of "<sha256>  <path>\n" for every file the keep predicate admits,
 // sorted lexicographically BY PATH — not by the assembled line, whose leading hash
@@ -372,8 +394,7 @@ func ManifestSHA256(files []PlannedFile) string {
 }
 
 // recordManifestSHA256 is the pinned hash over ONLY the record-derived families
-// (docs/adrs/**, activity/issues/**, rescue/intents/**, rescue/specs/**,
-// graveyard/abandoned.json) — the same construction as ManifestSHA256, restricted
+// (recordDerivedPrefixes) — the same construction as ManifestSHA256, restricted
 // to isRecordDerived paths. It is the closure seal (P1): byte-identical across
 // pack -> embark -> re-pack, because those families derive purely from the repo's
 // record and never from git or the operator's identity.

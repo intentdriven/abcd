@@ -2,7 +2,7 @@
 
 Start a repository from someone else's record rather than from nothing. Point
 embark at a packed lifeboat and it writes that project's decisions, issues,
-intents, specs and release retrospectives into their canonical places in your
+intents, specs, decision records and release retrospectives into their canonical places in your
 repo, verbatim, and opens
 with the coverage blanks a human still owes the record. What you get is a
 working store on the first day; what you are told, before any of it, is exactly
@@ -146,8 +146,8 @@ Embark is a deterministic Go run: it reads the lifeboat, plans, refuses on any
 conflict, then writes the record families plus the marker block. No interactive
 scaffolder and no model sit in the write path.
 
-0. **Read the lifeboat.** The five record families — ADRs, issues, intents,
-   specs, release retrospectives — plus the report-only files that inform the run. The lifeboat is
+0. **Read the lifeboat.** The record families — ADRs, issues, intents,
+   specs, decision records, the frozen decision log, release retrospectives — plus the report-only files that inform the run. The lifeboat is
    untrusted input: embark verifies its `manifest_sha256` against the on-disk
    tree, over every hashed file, and refuses a symlink or an oversize file
    anywhere inside. Both operands, the lifeboat and the target, are refused
@@ -170,7 +170,11 @@ scaffolder and no model sit in the write path.
    bucket: issues by state, intents by lifecycle stage, specs by open or closed,
    and a retrospective by its release tag, where only a strict
    `vMAJOR.MINOR.PATCH` directory holding `README.md` maps and anything else in
-   the family is reported unmapped and never written.
+   the family is reported unmapped and never written. A decision record lands
+   only under a `dcn-` record's name, and the log only as
+   `.abcd/work/DECISIONS.md`. An embarked record stands in the target as an
+   ADR does, so read the probe's list before unpacking a lifeboat from someone
+   else.
    Terminology, docs and the memory store are **not** embark families; they do
    not travel.
 3. **Re-inject the current abcd marker block** into the target `AGENTS.md`
@@ -247,7 +251,7 @@ there is nothing to answer.
   `/abcd:embark`, **then** the dispatcher prints the three sub-verbs, each with
   one example command, and the command to run next, and mutates nothing.
 - **Given** a lifeboat and a conflict-free target, **when** the unpack runs
-  (the target defaulting to the working directory), **then** the five record
+  (the target defaulting to the working directory), **then** the record
   families land at their canonical locations under the target, the current abcd
   marker block is re-injected into the target `AGENTS.md` (or nowhere, when
   the target's setup chose no conventions file), and everything else in the

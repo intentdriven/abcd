@@ -13,8 +13,8 @@ Before you fill in an input for this command, run `"${CLAUDE_PLUGIN_ROOT}/abcd" 
 
 Take a packed lifeboat (produced by `/abcd:disembark`) and write its record
 families back into a target repository. This is the inverse of `disembark` and the
-write half of the round-trip (adr-35): ADRs, issues, intents, specs and release
-retrospectives travel back **verbatim**, the current abcd marker block is re-injected into the target
+write half of the round-trip (adr-35): ADRs, issues, intents, specs, decision
+records (with a frozen decision log) and release retrospectives travel back **verbatim**, the current abcd marker block is re-injected into the target
 `AGENTS.md`, and everything else in the lifeboat informs the report but is never
 written. The target defaults to the working directory when omitted.
 

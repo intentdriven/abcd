@@ -419,9 +419,9 @@ func resolveTarget(rel string) (family, targetRel string, disp disposition, deta
 		}
 		rest := rel[len(f.LifeboatPrefix):]
 		if f.Buckets == nil && f.BucketValid == nil {
-			// Flat family (adrs): <prefix><leaf>.
+			// Flat family: <prefix><leaf>.
 			leaf := rest
-			if strings.Contains(leaf, "/") || safeLeaf(leaf) == "" {
+			if strings.Contains(leaf, "/") || safeLeaf(leaf) == "" || f.LeafValid != nil && !f.LeafValid(leaf) {
 				return f.Name, "", dispUnmapped, "unresolvable path under " + f.Name
 			}
 			return f.Name, f.TargetPrefix + leaf, dispPlanned, ""

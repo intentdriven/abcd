@@ -31,7 +31,7 @@ other two (iss-2609012245352480).
 |---|---|---|
 | One filed document with an id | **a record** | the family folders under [`development/`](../../../README.md) and [`work/issues/`](../../../../work/issues/README.md) |
 | The whole durable corpus — brief, intents, specs, ADRs, principles, roadmap, plans, research, readings | **the development record** | [`.abcd/development/`](../../../README.md) |
-| Every record of a single kind, in status buckets only for intents, specs and issues | **a record family** | the four families `embark` writes, per [`04-surfaces/03-embark.md`](../../04-surfaces/03-embark.md) |
+| Every record of a single kind, in status buckets only for intents, specs and issues | **a record family** | the families `embark` writes, per [`04-surfaces/03-embark.md`](../../04-surfaces/03-embark.md) |
 
 **A fourth use is a claim, not a place.** The cold-reading detection position asks where the
 shipped tree is in tension with **the claim record** — the record read as a set of assertions
