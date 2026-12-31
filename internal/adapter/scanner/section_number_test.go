@@ -24,7 +24,7 @@ func TestMarkedSectionNumberIsNotAnAddress(t *testing.T) {
 		"see section 2.2.23.2.",
 		"(see section 2.2.23.2).",
 		"section 2.2.23.2, then",
-		"\"section 2.2.23.2\"",
+		"\"section 2.2.23.2\"", // abcd-lint:allow
 	} {
 		if n := quad(text); n != 0 {
 			t.Errorf("%q: %d address finding(s), want none", text, n)

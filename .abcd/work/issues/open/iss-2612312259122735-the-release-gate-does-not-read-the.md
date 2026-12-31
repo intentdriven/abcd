@@ -12,4 +12,4 @@ found_at: "internal/core/lint/receiptwrite.go"
 remedy: "Have the gate require the counts from a new schema version of the release-gate manifest on"
 ---
 
-The release gate does not read the checker counts in a receipt already kept: it admits a cross-check receipt whose checkers are absent or are not the manifest's number, where the receipt writer would refuse such a return
+The release gate does not read the checker counts in a receipt; only the receipt writer does.
