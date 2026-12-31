@@ -2902,8 +2902,10 @@ fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
   hours, or comes while another from the same command waits for its place is
   answered as shut, and the waiter exits 1 naming why. So is every request
   after a command's 256th.
-- A waiter that cannot write its hold and is named no directory refuses,
-  naming the fence, and opens nothing, at each of the three gates.
+- A waiter whose hold cannot be written for want of permission, or on a
+  read-only filesystem, and that is named no directory refuses, naming the
+  fence, and opens nothing, at each of the three gates. Any other failed write
+  is not taken for a fence: the waiter goes on to its ordinary checks.
 - Outside, abcd starts `implement load --gate <dir>` for each request, from its
   own running binary, spelt as the waiter it serves. It stands in the queue as
   itself, with its own start, and holds in its own name. From its view it

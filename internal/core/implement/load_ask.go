@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -33,6 +34,13 @@ const (
 	askMargin = 2 * time.Minute
 )
 
+// fenced reports whether err is what a write refused to the whole process
+// gives: no permission, or a filesystem mounted read-only. Any other failure,
+// a full disk among them, says nothing of a fence.
+func fenced(err error) bool {
+	return errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS)
+}
+
 // holdRefused is the refusal of a waiter that cannot write its hold.
 func holdRefused(err error) error {
 	return fmt.Errorf("the load gate cannot write its hold under %s, as is so inside a fence, so it opens nothing here (%s); "+
@@ -41,7 +49,8 @@ func holdRefused(err error) error {
 
 // holdWritable writes and removes a file of the waiter's own beside the holds.
 // Some gates open without writing one (the race gate at one preflight at a
-// time), so this is asked before any of them.
+// time), so this is asked before any of them. Only a fenced failure refuses;
+// any other is left to the checks that follow.
 func holdWritable(root *os.Root, pid int) error {
 	name := fmt.Sprintf(".load-probe-%d", pid)
 	if err := fsutil.WriteFileAtomicInRoot(root, name, nil, abcdhome.FileMode); err != nil {

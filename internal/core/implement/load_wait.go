@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"math/rand/v2"
 	"os"
 	"os/exec"
@@ -733,14 +732,14 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 		return res, errors.New("the home directory lies inside a working tree, so the load gate keeps no hold there; run with your own home; nothing was waited for")
 	}
 	root, err := fsutil.EnsureHomeScope(home, abcdhome.Rel(), abcdhome.DirMode)
-	if errors.Is(err, fs.ErrPermission) {
+	if fenced(err) {
 		return res, holdRefused(err)
 	}
 	if err != nil {
 		return res, fmt.Errorf("nothing was waited for: %w", err)
 	}
 	defer root.Close()
-	if err := holdWritable(root, req.Self.PID); err != nil {
+	if err := holdWritable(root, req.Self.PID); fenced(err) {
 		return res, holdRefused(err)
 	}
 	// The preflight's whole run records itself from its first reading of the
