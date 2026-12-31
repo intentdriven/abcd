@@ -245,7 +245,7 @@ func writeGateFile(path string, a GateAnswer) error {
 
 // gateStopWait is how long Close waits for the serving goroutine once every
 // outer waiter is let go, and gatePartGrace how long a look leaves a request
-// that is being written. gateVetted runs between openUp's vetting of a folder
+// that is being written. gateVetted runs between a removal's vetting of a folder
 // and its open, and gatePartWritten between a request's write and its rename.
 // Tests replace all four.
 var (
@@ -356,7 +356,7 @@ func NewGateServer(bin, cmdDir, stage string) (*GateServer, error) {
 	}
 	// What a killed abcd left is cleared beside the launch, which waits for
 	// none of it.
-	go sweepGateDirs(os.TempDir())
+	gateSweepBeside(os.TempDir())
 	dir, err := os.MkdirTemp("", gateDirPrefix)
 	if err != nil {
 		return nil, err
@@ -446,6 +446,7 @@ func (s *GateServer) Close() error {
 	removed := make(chan error, 1)
 	go func() {
 		err := removeGateDir(s.root, s.dir)
+		_ = s.root.Close()
 		_ = s.owner.Close()
 		removed <- err
 	}()
@@ -465,36 +466,6 @@ func (s *GateServer) Close() error {
 // pipe and takes a folder alone.
 func openGateDir(root *os.Root, name string) (*os.File, error) {
 	return root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_DIRECTORY, 0)
-}
-
-// openUp gives the owner back its hold on every folder under name in root,
-// following no link out of it, so a mode the command set cannot keep a folder
-// from being removed.
-func openUp(root *os.Root, name string) {
-	var walk func(name string, depth int)
-	walk = func(name string, depth int) {
-		info, err := root.Lstat(name)
-		if err != nil || !info.IsDir() || depth > 64 {
-			return
-		}
-		_ = root.Chmod(name, 0o700)
-		gateVetted(root, name)
-		d, err := openGateDir(root, name)
-		if err != nil {
-			return
-		}
-		defer d.Close()
-		for {
-			names, err := d.Readdirnames(256)
-			for _, n := range names {
-				walk(filepath.Join(name, n), depth+1)
-			}
-			if err != nil || len(names) == 0 {
-				return
-			}
-		}
-	}
-	walk(name, 0)
 }
 
 // drop unlinks a name under ask/: a file, a link, a pipe or an empty folder. It

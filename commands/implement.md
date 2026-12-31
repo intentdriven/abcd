@@ -2903,7 +2903,9 @@ fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
   answered as shut, and the waiter exits 1 naming why. So is every request
   after a command's 256th.
 - abcd removes a gate directory when its command ends. One whose abcd was
-  killed is removed by the next abcd that serves a gate directory.
+  killed is removed by the next abcd that serves a gate directory. abcd removes
+  through the folder it made, and no deeper than 32 folders: one it cannot
+  remove it leaves, and no later abcd walks it again.
 - A waiter whose hold cannot be written for want of permission, or on a
   read-only filesystem, and that is named no directory refuses, naming the
   fence, and opens nothing, at each of the three gates. Any other failed write

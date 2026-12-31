@@ -43,6 +43,11 @@ echo released > "$GATE_OUT/released-$id"
 	own := ownExecutable
 	t.Cleanup(func() { ownExecutable = own })
 	ownExecutable = func() (string, error) { return bin, nil }
+	// A server sweeps what a killed abcd left; here it sweeps nothing, so no
+	// test reaches the account's temporary folder.
+	beside := gateSweepBeside
+	t.Cleanup(func() { gateSweepBeside = beside })
+	gateSweepBeside = func(string) {}
 	t.Setenv("GATE_OUT", out)
 	for _, name := range []string{"GATE_SILENT", "GATE_AFTER", "GATE_CRASH"} {
 		t.Setenv(name, "")

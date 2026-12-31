@@ -75,7 +75,11 @@ func TestRemovingTheGateDirectoryWaitsForNoPipe(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	returns(t, sub, func() { openUp(root, ".") })
+	returns(t, sub, func() {
+		if err := removeUnder(root, "sub", 1); err != nil {
+			t.Error(err)
+		}
+	})
 }
 
 // Past the names a look can leave behind, every request is answered as shut.
