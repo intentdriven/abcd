@@ -599,9 +599,9 @@ type placeCall struct {
 	// askedOf is the provider and model of a request that went out or was
 	// charged, "" for none, and askedCost what is said of its cost.
 	askedOf, askedCost string
-	// sentKey is the reply key of the request this call marked the place as
-	// out with, "" before it marks one: from then on only that request's place
-	// is written.
+	// sentKey is the reply key of the request the place carried as this call
+	// read it held, or that this call marked it as out with: a held place or
+	// one that is out is written only while it still carries that request.
 	sentKey string
 	// waitSince is when a codex place's wait began, as the call found the place.
 	waitSince *time.Time
@@ -612,10 +612,21 @@ type placeCall struct {
 	fell        *runner.FallbackReceipt
 }
 
-// mine reports whether c stands at from and, once this call has a request out,
-// is still that request's.
+// mine reports whether c stands at from and is still the request's this call
+// read it held with or, once this call has a request out, that request's.
 func (p *placeCall) mine(c *ConnectedPlace, from string) bool {
-	return c.Status == from && (from != ConnectedSent || p.sentKey == "" || c.ReplyKey == p.sentKey)
+	if c.Status != from {
+		return false
+	}
+	switch from {
+	case ConnectedHeld:
+		// The status alone does not say it is the hold this call judged:
+		// another step may have sent it and held it again since.
+		return c.ReplyKey == p.sentKey
+	case ConnectedSent:
+		return p.sentKey == "" || c.ReplyKey == p.sentKey
+	}
+	return true
 }
 
 // providerWords opens the part of a review's reason that a provider may have
@@ -737,6 +748,7 @@ func (p *placeCall) fill(send bool) (*ConnectedResult, error) {
 		if !send || !p.again && !p.heldMoves(lane, r, vi, place) {
 			return out, nil
 		}
+		p.sentKey = place.ReplyKey
 	default:
 		return out, nil
 	}
