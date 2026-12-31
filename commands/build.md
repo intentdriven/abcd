@@ -1155,8 +1155,9 @@ type none of it and sign in to nothing. In `~/.abcd.noindex/config.json`:
   connected review out.
 - **Make the profile and sign it in,** in this order, each by the person in
   their own terminal. It needs a source checkout of abcd: nothing in an
-  installed abcd makes the profile. The script does not read your settings, so
-  give it `--profile <name>`, both times, where your profile is not `reviewer`.
+  installed abcd makes the profile. The script loads your settings but takes
+  neither the profile nor the model name from them, so give it
+  `--profile <name>`, both times, where your profile is not `reviewer`.
   1. `scripts/probe-codex.sh`, in the source checkout: it makes the profile and
      says to sign it in.
   2. `CODEX_HOME=~/.abcd.noindex/codex/profiles/<profile> codex login`, once.

@@ -1,7 +1,7 @@
 // Command codex-probe runs the probe of the installed Codex version and writes
 // its log into this source checkout (itd-2612090324132384, Step 0). The person
-// runs it, through scripts/probe-codex.sh. It reads no runner.codex setting:
-// --profile names the profile (reviewer when absent) and --model the model,
+// runs it, through scripts/probe-codex.sh. It loads the settings but takes
+// neither name from runner.codex: --profile names the profile (reviewer when absent) and --model the model,
 // which it asks for at the terminal when absent.
 package main
 
