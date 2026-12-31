@@ -290,7 +290,8 @@ with `*CONCURRENCY` to force it).
   `decide` and `spec close`, and the index generator (`go generate
   ./internal/surface/cli`), refuses (exit 3 for a verb) an agent session in
   any main checkout, and anyone in one two or more live sessions started in;
-  the guard hook denies the host's file tools a record there, and any write
+  the guard hook denies the host's file tools a record there (the planning
+  interviewer's edit of the record it was launched on apart), and any write
   in a shared one outside `.abcd/.work.local/`.
 - **That worktree goes in the machine-scoped store, and nowhere else:**
   `~/.abcd.noindex/worktrees/<root-sha>/<name>/`, keyed on the full object name
