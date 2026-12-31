@@ -12,7 +12,7 @@ found_at: "internal/core/changelog/derive.go:264"
 remedy: "Have each text that asks an agent for a commit, switch or restore name the worktree to do it in, or the abcd ahoy worktree add command that makes one, from one shared sentence where the code composes it; where a step is the person's own to take in a terminal, have the text say so."
 ---
 
-Messages, next steps and command pages tell their reader to commit, switch or restore and name no worktree. Under the main-checkout rule of itd-148, an agent that follows one of them in a main checkout is refused what the text asked for.
+Messages and next steps tell their reader to commit, switch or restore and name no worktree. Under the main-checkout rule of itd-148, an agent that follows one of them in a main checkout is refused what the text asked for.
 
 Where, by line as the default branch has them at 14e8fdf555:
 - internal/core/changelog/derive.go 264 to 269 and 362, and findings.go 349
