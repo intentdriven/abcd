@@ -3450,3 +3450,21 @@ The proposal: take a host from nothing set up to a link that works with one comm
 Verdict: FILE-AS-IS. Typed links: refines itd-2610091016262335; the ADR reverses one choice of adr-2610161400542916.
 
 Grade: not yet graded. The product thinker ruled on the share; no person has confirmed the table.
+
+## 2026-12-30: what checks a change, and a test for each thing asked for (two intents confirmed by the person)
+
+The proposal: abcd tells a person what checks a change and connects the checks their project has, and offers tests for what they asked for.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| saying what checks a change, and connecting the named commands | capability | itd-2612302121430634 |
+| offering a test for each accepted criterion | capability | itd-2612302121453261 |
+| the gate that judges a change is not the change's to weaken | stance | the principle [evaluator outside the loop](../../principles/evaluator-outside-the-loop.md), already written |
+| the declaration's format and the workflow templates | plumbing | itd-2611241456272313 and itd-106 |
+| running criteria as checks and handing the rest to a person | capability | itd-109; settled at planning: both records stay |
+| showing that a new test fails on the code without the behaviour | plumbing | iss-2611101319479162 |
+| a rule about trust | trust rule | none routed at filing; settled at planning for the tests: a test an agent wrote runs only inside the sandbox (adr-2612311222136255) |
+
+Verdict: SPLIT. Typed links: itd-2612302121430634 refines itd-106, and itd-92 (added after review, not yet confirmed); itd-2612302121453261 refined itd-109 as filed, and that link was removed at planning.
+
+Grade: the person confirmed the split into two intents; the other rows are not yet confirmed. The filing match proposed three links for the second intent, and all three were removed as wrong.
