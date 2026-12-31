@@ -100,9 +100,17 @@ func (d *deriver) reach(what, address string) {
 
 var hostLabelRe = regexp.MustCompile(`^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$`)
 
+// numberRe is a last part that a resolver may read as part of an address, in
+// figures or in hexadecimal, so it ends no name.
+var numberRe = regexp.MustCompile(`^(?:[0-9]+|0x[0-9a-f]*)$`)
+
 // concrete is h as one host with its port, if it has one: a name of two parts
 // or more, localhost, or an address, one of IPv6 in brackets.
 func concrete(h string) (string, bool) {
+	// Lower case would read some letters outside ASCII as ASCII ones.
+	if strings.ContainsFunc(h, func(r rune) bool { return r > '~' }) {
+		return "", false
+	}
 	h = strings.ToLower(h)
 	name, port, hasPort := h, "", false
 	if rest, v6 := strings.CutPrefix(h, "["); v6 {
@@ -136,8 +144,7 @@ func concrete(h string) (string, bool) {
 			return "", false
 		}
 	}
-	last := labels[len(labels)-1]
-	return h, len(labels) > 1 && len(name) <= 253 && strings.Trim(last, "0123456789") != ""
+	return h, len(labels) > 1 && len(name) <= 253 && !numberRe.MatchString(labels[len(labels)-1])
 }
 
 // pattern is h as a host, or as "*." before a name of two parts or more. A

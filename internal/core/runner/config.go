@@ -166,7 +166,9 @@ type Config struct {
 	fallback string
 	// localServers is the machine's runner.local_servers, by model route.
 	localServers map[string]LocalServer
-	api          *oracle.APIConfig
+	// sandbox is the machine's runner.sandbox (Sandbox).
+	sandbox Sandbox
+	api     *oracle.APIConfig
 	// ledger is the launch ledger under the home this configuration was read
 	// from: every launch dispatched on this configuration is written there.
 	ledger *Ledger
@@ -207,7 +209,7 @@ func Load(r layered.Roots) (*Config, error) {
 	if err := s.Claim(ledgerKey, retentionDaysKey, retentionCountKey); err != nil {
 		return nil, fmt.Errorf("runner: %w", err)
 	}
-	if err := s.Claim(runnerKey, append([]string{fallbackKey, localServersKey}, runnerNames...)...); err != nil {
+	if err := s.Claim(runnerKey, append([]string{fallbackKey, localServersKey, sandboxKey}, runnerNames...)...); err != nil {
 		return nil, fmt.Errorf("runner: %w", err)
 	}
 	for _, n := range runnerNames {
@@ -239,6 +241,9 @@ func Load(r layered.Roots) (*Config, error) {
 		return nil, err
 	}
 	if err := c.readLocalServers(s); err != nil {
+		return nil, err
+	}
+	if err := c.readSandbox(s, r.Home); err != nil {
 		return nil, err
 	}
 	if err := c.readRoles(s); err != nil {
