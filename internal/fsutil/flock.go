@@ -216,6 +216,25 @@ func TryLockFile(f *os.File) error {
 	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 }
 
+// CreateLockedFile makes the file at path with its exclusive lock already held
+// (TryLockFile): it is created and locked under path+".part", then moved into
+// place, so path is never seen free while its owner lives.
+func CreateLockedFile(path string, perm os.FileMode) (*os.File, error) {
+	part := path + ".part"
+	f, err := os.OpenFile(part, os.O_CREATE|os.O_EXCL|os.O_WRONLY, perm)
+	if err != nil {
+		return nil, err
+	}
+	if err = TryLockFile(f); err == nil {
+		err = os.Rename(part, path)
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
 // openDirLockFd opens dir read-only as a directory, refusing to follow a
 // symlink. flock needs no write access, so a read-only descriptor holds
 // LOCK_EX. The two refusals are told apart by Lstat rather than by errno,

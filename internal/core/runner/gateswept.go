@@ -84,22 +84,9 @@ var (
 )
 
 // ownGateDir takes dir's owner lock, held until the file is closed or the
-// process ends. It is taken on a file under another name and moved into place,
-// so the name is never seen free while its owner lives.
+// process ends.
 func ownGateDir(dir string) (*os.File, error) {
-	part := filepath.Join(dir, gateOwnerLock+gatePartSuffix)
-	f, err := os.OpenFile(part, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	if err = fsutil.TryLockFile(f); err == nil {
-		err = os.Rename(part, filepath.Join(dir, gateOwnerLock))
-	}
-	if err != nil {
-		_ = f.Close()
-		return nil, err
-	}
-	return f, nil
+	return fsutil.CreateLockedFile(filepath.Join(dir, gateOwnerLock), 0o600)
 }
 
 // sweepGateDirs removes the gate directories under tmp whose abcd ended
