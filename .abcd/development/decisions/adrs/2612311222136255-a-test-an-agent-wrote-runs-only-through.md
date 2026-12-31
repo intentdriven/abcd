@@ -1,0 +1,35 @@
+---
+id: adr-2612311222136255
+slug: a-test-an-agent-wrote-runs-only-through
+status: proposed
+date: 2026-12-31
+supersedes: null
+superseded_by: null
+related_intents: [itd-2612302121453261, itd-2610161621364075]
+related_rfcs: []
+related_adrs: [adr-22, adr-2610161621415708]
+---
+
+# ADR-2612311222136255: A test an agent wrote runs only through the sandbox seam
+
+## Context
+
+[itd-2612302121453261](../../intents/planned/itd-2612302121453261-abcd-offers-a-test-for-each-thing-the.md) has abcd run tests an agent wrote, on two versions of a project and with a behaviour broken on purpose. Such a test is code nobody has read, run on the person's computer. The product thinker ruled that it runs only inside abcd's sandbox, for new behaviour too, and that the feature waits until the sandbox holds it. The sandbox's seam, `fence.Fence`, already takes any command. The policies it derives today are for agents, and a lane's reaches the model's hosts.
+
+## Decision
+
+We will start a test an agent wrote only as the command `Fence.Wrap` returns, from one package, under a launch kind of its own: no host, no port, no network, no credential, no git directory, an empty home folder, a time limit, and writes to a throwaway copy, its cache and its temporary folder alone. It needs a fence that passed its check, whatever the person's setting for agent launches says. Where there is none, nothing runs and the result reads "not proven here". The test stays outside the project's tree until the change that carries it has passed its two reviews.
+
+## Alternatives Considered
+
+- **A lane's policy.** No new kind, but the run would reach the network.
+- **A bounded run without a sandbox**, as model comparisons do today. Works on every computer, and keeps the home folder and the network in reach. Refused by the ruling.
+- **Follow the person's off switch.** One setting for everything, but the switch was offered for agent launches, and the ruling on tests has no exception.
+- **Ports of the run's own**, as launches that run tests have. More tests would run, but a port is a way in that a run does not need.
+- **A kind of its own through the seam**, with no port (chosen).
+
+## Consequences
+
+The feature does nothing on a computer with no sandbox. A test that needs a port, the network or a sandbox of its own reads "not proven here". The sandbox's one openly stated limit holds here too (dcn-2612311146337555): what runs inside can start a background service already installed on the account, which the sandbox does not hold. The launch kind, the package and the copy get a design review and a security review before they are built, and the brief states the rule as an invariant in the same change. <!-- record-lint: forward-looking -->
+
+Whether a reviewed test that has joined the project runs outside the sandbox, as every other test does, waits for the product thinker. This record is written on yes.

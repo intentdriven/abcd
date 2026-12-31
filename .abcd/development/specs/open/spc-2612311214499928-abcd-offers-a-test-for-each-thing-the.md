@@ -1,0 +1,226 @@
+---
+id: spc-2612311214499928
+slug: abcd-offers-a-test-for-each-thing-the
+intent: itd-2612302121453261
+origin: researcher-authored
+production_mode: hand-written
+---
+# abcd-offers-a-test-for-each-thing-the
+
+## Summary
+
+This spec delivers [itd-2612302121453261](../../intents/planned/itd-2612302121453261-abcd-offers-a-test-for-each-thing-the.md): for each accepted criterion, a test drawn from it, shown able to fail, and a list of what has no test.
+
+It starts only after the sandbox intent, itd-2610161621364075, has shipped, and that intent is not delivered before its Linux steps land, so this feature waits for Linux too. It stands on the sandbox's spec, [spc-2610161751056096](spc-2610161751056096-a-person-who-leaves-abcd-to-run-on-its.md); "sandbox step N" means a step there. The ruled order is three things: the `abcd checks` command, then itd-2612302121430634, then this.
+
+The first deliverable is steps 1 to 3, a command that shows a named Go test failing before a change and passing after it. It is useful alone. Steps 1 and 2 get a design review and a security review before they are built.
+
+"The writer" is the agent that writes tests. "The reader" is the agent that reads tests it did not write.
+
+## How It Works
+
+### One way to run a test
+
+A new package, `internal/core/testrun`, is the only code of abcd that starts a test an agent wrote. It asks the fence (`fence.Fence`, in `internal/core/fence`) to check itself, derives a policy, and starts exactly the command `Fence.Wrap` returns. `Wrap` takes any argument list.
+
+The policy is a launch kind of its own. The kinds in `internal/core/fence/launch.go` are for agents and their commits, and a lane's kind reaches the model's hosts and writes a git directory. A test run is given no host, no port, no network at all, no git directory, an empty home folder and an environment built from a short list that holds no credential. It may write the throwaway copy, its build cache and its temporary folder. It may read those, the system's folders, the Go toolchain and the Go module cache, and nothing else. A path the mechanism lets every launch write, where it lies in the person's home, is denied.
+
+Every run has a time limit of ten minutes a command, ends its whole process group when the limit passes, and keeps a bounded amount of output, as `internal/core/matrix/hiddenrun.go` does. Runs pass abcd's load gate at the narrow limit. Where the fence cannot be put up, nothing is run and nothing is broken, and the row reads "not proven here", with a reason of abcd's own that does not offer the off switch: `runner.sandbox.off` turns off the fence for agent launches and not for these runs.
+
+The sandbox has one limit stated openly (dcn-2612311146337555), and it holds here as well: what runs inside can start a background service already installed on the account, and the sandbox does not hold what that service does. <!-- record-lint: forward-looking -->
+
+### Copies and dependencies
+
+A copy is written from a commit's tree objects, not by `git archive`, so no attribute drops a file; no git runs in the copy and no link is followed. One feature has one folder of its own under abcd's home, outside every launch's folders, which the fence removes: the copies, the build cache and the tests not yet landed live there, and the cache lasts from one run to the next.
+
+Dependencies come only from what the machine already holds, read-only, with `GOPROXY=off`. A module that is not there makes the row "not proven", naming it.
+
+Stub files (where the old version cannot build with a test) and a break (the change to product files that takes an existing behaviour away) are applied to the copy alone, by abcd alone. A break that touches a test or a file the test command reads is refused. The writer's brief forbids it to apply either, and a writer that returns with its tree changed is refused.
+
+### Go alone, and what counts as a failure
+
+The first release supports Go. A project in another language reads "not proven", because the language is not yet supported.
+
+A failure counts as shown only when the test built, `go test -json` reports the named test as failed, and one of that test's own output lines begins with its file and line, as the testing package writes a failed assertion, and holds the message the writer declared. That line is absent from the passing run. A panic writes no such line. The outcomes are kept apart: passed; failed as declared; failed another way; did not build; did not end; could not run here. "Not proven here" is the form of "not proven" for the last, not a further state.
+
+### The project's test command
+
+One setting in `.abcd/config.json`, `tests.go`: a list of words that begins `go`, `test`, with any tags or flags, never a shell line. abcd adds `-json`, the pattern naming the test and the folder. It is read from the tip of the default branch. abcd proposes the line and writes no setting; the person adds it in a change they merge. With no setting, no build writes tests, and the list says why.
+
+### Kept outside the tree until reviewed
+
+A test an agent wrote is kept in the feature's folder under abcd's home, never in a worktree, and is run only by `testrun`. No session's full check can meet it. The implementer and the reviewers are handed its text in their own brief folders. The reviewers read it as part of the change. Once both have passed, abcd makes one commit that adds exactly the reviewed test files and the link file, and nothing else; the landing accepts it on the reviews only where each file's digest is the reviewed one. The full check then runs on that head, and the change is pushed.
+
+| Who has a written test before it is part of the project | How it is held |
+|---|---|
+| `testrun`, before and during the build | The test run's fence |
+| The writer, the reader, the agent that rules on a flag | Launched by abcd's runner, fenced |
+| The implementer | Fenced; its tree never holds the test |
+| The two reviewers, the judge, the auditor | Fenced, or no test is written for that build |
+| The session's or the drive's full check | Never meets it |
+
+### The link and the list
+
+One committed file for each intent, `.abcd/work/tests/<itd-N>.json`, joining the project with the tests. Each row holds the criterion's full text and its digest, the test's folder, file and name, the declared message, the digests of the test, its stubs and its break, the plain sentence, what is not covered, the last results, and who accepted the promise (the person, or abcd's stand-in). A row whose digest no longer matches is out of date. A struck criterion has no row. The states are: shown to fail, not proven, without a test, for a person to judge, out of date. Only the first counts. A separate column says whether the test passes on the delivered version or the promise is not met.
+
+### The writer and the reader
+
+The writer (`test-writer`) is handed the accepted criteria, the spec and the code, and returns one row for each criterion: a test in a file of its own, or "for a person to judge" or "no test" with a one-line reason. Its brief forbids comments that explain a test.
+
+The reader (`test-reader`) is one role launched twice. The first launch is handed the tests and nothing else and says of each what is done and what must come out; it judges the code, not any comment. The second is handed those answers and the criteria: it judges whether each test matches, adds what is not covered, agrees or not with each "for a person to judge", and says which criteria are safety promises or changes to existing behaviour, counting one it is unsure of. For those only it names each without a test and each plausible wrong program the tests would let pass. A flag is a contradiction, a requirement nobody stated or a named missing case, and quotes the criterion; abcd refuses one whose quoted words are not in it.
+
+There is one round. Each flag is answered by a test the writer adds or changes, or by a reason from an agent that is neither writer nor reader. A flag answered by neither lists its criterion as without a test, openly, with the flag, and the build goes on. Nothing waits for a person.
+
+### In a build
+
+The tests are written and read once for the whole feature, before its first lane, and abcd runs the machine check then: every accepted criterion has a row, and each new test fails as declared on the base, with stubs where needed. A lane is judged only on the criteria the coverage table below gives to the step it builds: a criterion is judged at the lane that lands the last of its steps, and the closing lane judges the whole list once. A spec with no such table has every criterion judged at the closing lane. Lanes open side by side read the feature's list; only abcd writes it, under the run's lock.
+
+A judged test that fails reports its promise as not met and goes to the fix round. The implementer may return a changed test with a stated reason; abcd refuses one without, marks the row out of date until it is shown to fail again, and has only that test read again.
+
+### What the person sees
+
+`abcd intent tests <itd-N>` prints the list and writes nothing. At delivery the same table is in the pull request's body. Nothing waits. `abcd intent tests refuse <itd-N> <row>` takes that test's file out and lists the criterion as without a test. `abcd intent tests write <itd-N>` does the same work for a feature finished earlier, by name; the list says that features not named are not listed. In a project with no written promises, the writer proposes behaviours as one draft intent, and the person confirms them at a terminal with a typed yes before any test counts.
+
+## Waiting for the product thinker
+
+The steps are written on the recommended answer to each. Neither is ruled, and steps 9 to 15 are not started until both are. Steps 1 to 8 need neither.
+
+1. **No test is written in a build done by the agent in the person's own session.** With the other answer: step 9 drops its condition that every role is fenced for such a build, the tests are still kept outside the tree, and the report says those agents' runs were not held.
+2. **A reviewed test that is part of the project runs outside the sandbox as every other test does.** With the other answer: step 13 adds no file to the project's test tree, and abcd runs those tests itself, from its own store, in the sandbox.
+
+Criterion 9 stands on the trial. Should the reader let no fewer faults escape, step 11 is not built and the criterion has to be struck, which is the product thinker's act.
+
+## Decisions made in this spec
+
+Each is the technical facilitator's, under facilitator.mode auto, on 2026-12-31. The intent's `## Decisions` holds the rulings; these are the choices that fill them in.
+
+| Decision | Grounds | Way back |
+|---|---|---|
+| A test run is its own launch kind, recorded in adr-2612311222136255 | A lane's kind reaches the network | The ADR is superseded |
+| One reader role, launched twice | The first launch cannot repeat what it was never handed; one role for cost | Two roles |
+| The reader says which criteria are safety promises or changes to existing behaviour | The writer must not decide whether it is checked | Mark them at planning |
+| A failed assertion is read from the testing package's file-and-line output | It tells an assertion from a panic without reading the source | Another report form per language |
+| One test to a file | Refusing a test is removing a file | Marked regions |
+| Ten minutes a command | A build from an empty cache fits, and one named test needs far less | A setting |
+| The link lives in `.abcd/work/tests/` | Shared working state, one file for each intent | Move the files |
+| The command comes from the default branch and only a person adds it | A change must not choose what judges it | A confirming command |
+| The reader trial replays planted faults | No real feature loses a check to measure it, and escapes can be counted | Alternate on live features |
+
+## Not Known
+
+- Whether the Go toolchain and module cache of a given machine can be granted for reading. Where they cannot, rows read "not proven here".
+- A test that opens a local port, or raises a sandbox of its own, cannot run here and reads "not proven here" (iss-2612300122521255 is the second case in abcd's own repository).
+- Sandbox step 7, the backend that puts a fence up, has not landed on the default branch.
+
+## Acceptance Criteria Coverage
+
+The middle column is also the table a lane is judged by.
+
+| Criterion | Steps | Named test |
+|---|---|---|
+| 1, every promise listed once | 5, 7 | `TestEveryPromiseIsListedOnceAndOnlyShownCounts` |
+| 2, a test and a sentence | 6, 7, 9 | `TestBuildWritesATestAndASentenceForEachCheckablePromise` |
+| 3, fails before, passes after | 2, 9 | `TestPromiseCountsOnlyWhenItFailsBeforeAndPassesAfter` |
+| 4, told in one table, refusal | 14 | `TestDeliveryTellsOneTableAndARefusedTestIsTakenOut` |
+| 5, not met, nothing bent | 10, 12 | `TestFailingMatchedTestReportsNotMetAndChangesNothing` |
+| 6, out of date | 5, 12 | `TestChangedPromiseOrTestIsOutOfDateUntilShownAgain` |
+| 7, broken only in the copy | 1, 2 | `TestBreakHappensOnlyInAFencedCopyOrNotAtAll` |
+| 8, confirmed behaviours | 15 | `TestNoTestCountsForAnUnconfirmedBehaviour` |
+| 9, read before building | 7, 8, 11 | `TestBuildingWaitsUntilEveryPointIsAnswered` |
+
+## Footprint
+
+- packages: internal/core/testrun, internal/core/promisetest, internal/core/fence, internal/core/runner, internal/core/implement/loop, internal/core/intent, internal/surface/cli, agents, commands, docs, .abcd/development/brief, .abcd/development/decisions/adrs, .abcd/development/research/notes
+- tests: internal/core/testrun, internal/core/fence, internal/core/promisetest, internal/core/implement/loop, internal/surface/cli
+
+## Steps
+
+_Before any step: find the landed line of each sandbox step it waits on, and leave it while one is missing. Nothing enforces "waits on"._
+
+1. Run one command as a test run through the fence (criterion 7)
+   - needs: none
+   - waits on: the sandbox intent shipped; sandbox step 7, and the derivation sandbox step 10 exports
+   - builds: the launch kind, its policy, and `testrun.Run` with the time limit, the output bound and the environment. Nothing calls it yet
+   - packages: internal/core/fence, internal/core/testrun
+   - tests: testrun: `TestRunStartsOnlyWhatTheFenceWraps` (with a fence double, the program named is never started and the wrapped one is, once); `TestRunRefusesWithoutAFence` (no fence, a failed check and a failed wrap start nothing, answer "not proven here", and name no off switch); `TestRunIsFencedWithTheOffSwitchSet`; `TestRunThatNeverEndsIsCutAndItsGroupEnded`; `TestRunEnvironmentHoldsNoCredential` (tokens set beforehand are absent inside); `TestTestrunHasOneProcessStart`. fence: `TestTestRunPolicyNamesNoHostNoPortAndNoGitDirectory`. `fence`-tagged on a Mac: `TestFencedTestRunReachesNoFileAndNoHost` (reading and writing a file in a made-up home, writing each path the mechanism lets every launch write, opening a port, and dialling a listener opened beforehand and an outside address are all refused; unfenced, each succeeds, seen first)
+   - owed: a design review and a security review before it is built; acceptance of adr-2612311222136255 and the brief invariant it states
+2. Make the copies and say what a named Go test did (criteria 3, 7)
+   - needs: 1
+   - builds: the feature's folder, the export from tree objects, stubs and break, the build cache, `go test -json`, the six outcomes
+   - packages: internal/core/testrun
+   - tests: testrun: `TestPromiseCountsOnlyWhenItFailsBeforeAndPassesAfter` (passes both ways, fails both ways, fails without the declared line and prints it when passing each read "not proven" with the reason); `TestAPanicOrABuildErrorIsNotAFailedAssertion`; `TestStubMakesTheOldVersionBuild`; `TestBreakHappensOnlyInAFencedCopyOrNotAtAll`; `TestBreakThatTouchesATestOrACommandFileIsRefused`; `TestExportKeepsFilesAnAttributeWouldDropAndFollowsNoLink`; `TestCopyAndCacheOutliveEachRun`; `TestMissingModuleIsNamedAndNotFetched`; `TestOtherLanguageIsListedNotProven`
+   - owed: a design review and a security review before it is built
+3. Prove one named Go test, the first deliverable (criteria 3, 7)
+   - needs: 2
+   - builds: `abcd intent tests prove --dir <folder> --test <Name> [--base <commit>]`: the test as committed at HEAD, run on the base with it added and on HEAD, saying fails before and passes after, passes both ways, fails both ways, does not build, did not end or not proven here
+   - packages: internal/surface/cli, internal/core/testrun, commands, docs
+   - tests: cli: `TestProveSaysEachOutcomeOfANamedTest`; `TestProveWritesNothingInTheCheckout`; the command page names it
+   - owed: iss-2611101319479162 is resolved here if the command answers all it asks; otherwise it stays open with what is left
+4. Read the project's test command
+   - needs: 2
+   - builds: `tests.go`, read from the default branch's tip, and the proposal abcd prints
+   - packages: internal/core/promisetest, internal/surface/cli, .abcd/development/brief
+   - tests: promisetest: `TestTestCommandIsReadFromTheDefaultBranchAlone`; `TestAShellLineOrAnotherProgramIsRefused`; `TestNoCommandMeansNoTestAndSaysSo`
+5. Keep the link and list every promise (criteria 1, 6)
+   - needs: 4
+   - builds: the link file's shape and strict reader, the states, `abcd intent tests <itd-N>` on the command line and the command page
+   - packages: internal/core/promisetest, internal/core/intent, internal/surface/cli, commands
+   - tests: promisetest: `TestEveryPromiseIsListedOnceAndOnlyShownCounts`; `TestStruckCriterionHasNoRow` (iss-2610252224285242's cases); `TestChangedPromiseOrTestIsOutOfDateUntilShownAgain`; `TestStandInAcceptanceIsSaid`. cli: the command writes nothing
+6. Launch the writer and take its rows (criteria 2, 3)
+   - needs: 5
+   - waits on: sandbox step 10
+   - builds: the `test-writer` role and brief, the strict return, the store outside the tree, abcd's own run of each test
+   - packages: agents, internal/core/promisetest, internal/core/runner
+   - tests: promisetest: `TestWriterReturnCoversEveryAcceptedCriterion` (a missing one, two tests in one file and an unknown field are refused); `TestWriterThatChangedItsTreeIsRefused`; `TestResultInTheRowIsAbcdsOwnRun`; `TestNoWrittenTestIsPutInAWorktree`; `TestWriterNotLaunchedFencedIsNotStarted`
+7. Launch the reader, and write tests for one feature by name (criteria 1, 2, 7, 9)
+   - needs: 6
+   - builds: the `test-reader` role, its two briefs and returns, the flag check, the answers to a flag, and `abcd intent tests write <itd-N>` for a feature finished earlier, with breaks, its tests left in the store
+   - packages: agents, internal/core/promisetest, internal/core/runner, internal/surface/cli, commands
+   - tests: promisetest: `TestFirstReadingHoldsNoPromise`; `TestFlagIsOneOfThreeKindsAndQuotesTheCriterion`; `TestUnsureCriterionCountsAsSafety`; `TestFlagNoOneAnswersListsTheCriterionWithoutATest`; `TestReasonAgainstAFlagComesFromNeitherWriterNorReader`; `TestSecondRoundIsNotStarted`. cli: `TestOnlyANamedFeatureIsWrittenAndTheRestAreSaidUnlisted`
+8. Try the mechanism and the reader on planted faults (criterion 9)
+   - needs: 7
+   - builds: no product code. Ten criteria of shipped intents with the same planted faults: tests drawn from the criteria against tests drawn from the code, and the criteria tests with and without the reader's flags. Counted: faults that escape, wrong flags, tokens
+   - packages: .abcd/development/research/notes, .abcd/development/intents
+   - tests: none in Go; the note records each fault, which tests caught it, each flag and whether it was wrong
+   - owed: the result to the product thinker. It decides whether step 11 is built
+9. Write the tests before the first lane, with the machine check (criteria 2, 3)
+   - needs: 7, 8
+   - waits on: the two rulings above; sandbox step 10
+   - builds: the stage before a feature's first lane, the machine check, the condition that every role given the lane is fenced
+   - packages: internal/core/implement/loop, internal/surface/cli, commands
+   - tests: loop: `TestBuildWritesATestAndASentenceForEachCheckablePromise`; `TestNewTestMustFailAsDeclaredBeforeBuilding`; `TestBuildWithAnUnfencedRoleWritesNoTestAndSaysSo`; `TestLaneTreeHoldsNoWrittenTest`; `TestTestsAreWrittenOncePerFeature`; `TestAutoPlanLaneWritesNone`
+10. Judge each lane on its step's criteria (criteria 3, 5)
+   - needs: 9
+   - builds: the reading of the coverage table, the lane's share, the closing lane's whole list
+   - packages: internal/core/implement/loop, internal/core/promisetest
+   - tests: loop: `TestLaneIsJudgedOnlyOnItsStepsCriteria` (a spec of two steps); `TestCriterionOfTwoStepsIsJudgedAtTheLaterLane`; `TestTwoOpenLanesDoNotWriteOneList`; `TestSpecWithNoTableIsJudgedAtTheClosingLane`; `TestClosingLaneJudgesTheWholeList`
+11. Answer the reader's flags before building starts, if the trial supports it (criterion 9)
+   - needs: 8, 9
+   - builds: the flags in the stage, their answers, the open listing
+   - packages: internal/core/implement/loop
+   - tests: loop: `TestBuildingWaitsUntilEveryPointIsAnswered` (no implementer is launched before each flag has an answer or its criterion is listed); `TestBuildNeverWaitsForAPersonOnAFlag`; `TestFeatureWithNoSafetyOrExistingChangeHasNoFlags`
+12. Run the tests on what was built (criteria 5, 6)
+   - needs: 10
+   - builds: the run on the lane's head, the not-met finding for the fix round, changed tests with reasons, the re-read of those alone
+   - packages: internal/core/implement/loop, internal/core/promisetest
+   - tests: loop: `TestFailingMatchedTestReportsNotMetAndChangesNothing`; `TestTestChangedWithoutAReasonIsRefused`; `TestOnlyTheChangedTestIsReadAgain`
+13. Let reviewed tests join the project with the landing
+   - needs: 12
+   - builds: the reviewers' copy of the tests, the one commit, the landing's check of it, the full check on that head; the same path for tests written for a feature by name
+   - packages: internal/core/implement/loop
+   - tests: loop: `TestNoTestFileIsInTheTreeBeforeBothReviewsPass`; `TestLandingAcceptsOnlyTheReviewedTestFiles` (a changed byte, an added file and a failed review are refused); `TestTheReviewsStillRunOnEveryLane`
+14. Tell the person, and take a refused test out (criterion 4)
+   - needs: 13
+   - builds: the table in the pull request's body and in the command, and `abcd intent tests refuse`
+   - packages: internal/core/implement/loop, internal/core/promisetest, internal/surface/cli, commands
+   - tests: loop and cli: `TestDeliveryTellsOneTableAndARefusedTestIsTakenOut` (the landing arms with no answer; refusing removes the one file, keeps the others and lists the criterion as without a test; an unknown row removes nothing)
+15. Confirm a list for a project with no written promises (criterion 8)
+   - needs: 7, 13
+   - builds: the writer's proposed behaviours as one draft intent, and `abcd intent tests confirm`, which needs a terminal and a typed yes
+   - packages: internal/core/promisetest, internal/core/intent, internal/surface/cli, commands
+   - tests: promisetest: `TestNoTestCountsForAnUnconfirmedBehaviour`. cli: `TestConfirmRefusesAnAgentSessionAndNoTerminal`
+16. Count the untied tests, say what is delivered, and close (all criteria)
+   - needs: 14, 15, and step 11 where the trial supports it
+   - builds: the count of tests tied to no promise (`go test -list`, run as a test run), the user page with the sandbox's limit, the line in itd-1 that left generating tests out, the brief's pages, and the close with `Delivers: itd-2612302121453261`
+   - packages: internal/core/promisetest, docs, .abcd/development/brief, .abcd/development/intents, commands
+   - tests: promisetest: `TestUntiedTestsAreCountedApart`; docs-lint and record-lint; every test the coverage table names passes. Where step 11 is not built, criterion 9 is struck by the product thinker first
