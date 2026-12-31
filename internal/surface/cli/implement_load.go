@@ -718,8 +718,8 @@ func runLoadGate(cmd *cobra.Command, dir string) error {
 		unread := func(err error) {
 			if err != nil && !told {
 				told = true
-				fmt.Fprintf(errOut, "abcd implement load --gate: the releases being cut could not be read, so none holds or marks this run: %s\n",
-					termsafe.CleanProseLine(fsutil.RedactHome(err.Error()), 256))
+				fmt.Fprintln(errOut, "abcd implement load --gate: the releases being cut could not be read, so none holds or marks this run: "+
+					wholeField(summaryFrame(errOut, false), strings.Join(strings.Fields(fsutil.RedactHome(err.Error())), " ")))
 			}
 		}
 		unread(markReleaseRun(errOut, o.Own))
