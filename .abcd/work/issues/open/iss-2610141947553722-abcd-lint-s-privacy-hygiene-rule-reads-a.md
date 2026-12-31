@@ -16,3 +16,5 @@ refines: [iss-2609290845269642]
 abcd lint's privacy-hygiene rule reads a dotted RFC section number such as [redacted-address] in prose as a non-reserved IPv4 address and fails the file
 
 Added 31 December 2026: section numbers are not the only shape read wrongly. On this day's bare `abcd lint`, three comments in internal/core/matrix (report.go, rerun.go, run.go) that give a matrix cell id, one line of drawing data in internal/surface/session/web/session.js, and a comment in internal/core/guard/hostheld.go naming the shell's assign-default operator (two colons and an equals sign) are each reported as a network address. A repair that knows only section citations leaves these five.
+
+Added 31 December 2026: a four-part number directly after a section word or a section sign is no longer read as an address. The RFC citation and the other shapes above remain.

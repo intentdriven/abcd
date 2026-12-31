@@ -66,7 +66,7 @@ with every repository checkout and release source archive, never inside a built 
 
 - "A change that fixes a captured issue resolves it in the same change" — the issue is one record.
 - "The development record is the durable 'what / why' the build works from."
-- "`embark` writes only the four record families, verbatim, into their canonical locations."
+- "`embark` writes only the record families, verbatim, into their canonical locations."
 
 ## Related terms
 

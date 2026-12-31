@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/surface/cli/cli.go"
 remedy: "Name every match in the refusal by file, line and kind; have `disembark plan` run the same scan or say that it did not; stop the scanner reading a section number as an address. Test: a tree with two findings in two files has both named; a section number cited in prose packs; the plan of a tree the pack would refuse says so or says it did not scan."
-resolution: "The refusal names every match by file, line and kind, plan runs the same scan, a section number marked by a section word or sign is no address, and the sample addresses and two unmarked section numbers are fixed at source. Account names taken from git history remain true findings and still refuse on a computer whose account they name."
+resolution: "The refusal names every match by file, line and kind, plan runs the same scan, a section number marked by a section word or sign is no address, and the sample addresses and two unmarked section numbers are fixed at source. Local branch names holding the account name of that computer remain true findings and still refuse there."
 impact: fix
 resolved_by:
   commit: "0e04d9359f"
