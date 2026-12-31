@@ -17,14 +17,14 @@ production_mode: hand-written
 ## Press Release
 
 > **An agent working inside abcd's sandbox cannot start a background service that
-> is installed on your account and not already running.** A project that builds
+> is installed on your account.** A project that builds
 > and tests with ordinary tools still passes inside the sandbox, and where a tool
 > cannot work without such a service, abcd names the tool and says what you can
 > do.
 >
 > "I leave runs going overnight," said Maya, an autonomous-development
 > practitioner. "Now I do not have to wonder whether an agent started one of my
-> idle background services while I was away."
+> background services while I was away."
 
 ## Why This Matters
 
@@ -94,7 +94,7 @@ the sandbox off because a tool they need had stopped working. (Agent-proposed,
 > interview and accepted, edited or struck._
 
 - **Given** an agent inside the sandbox and a background service installed on the
-  person's account that is not running, **when** the agent tries to start it,
+  person's account, **when** the agent tries to start it,
   **then** the service does not start and the run records the refusal.
 - **Given** a project whose build and tests use only ordinary tools and pass
   inside the sandbox before this limit is closed, **when** they run inside it
@@ -141,7 +141,7 @@ interview.
 | Part | Type | Home |
 | --- | --- | --- |
 | a sandboxed agent cannot start an installed background service | capability | this intent |
-| nothing a sandboxed agent sets going runs outside the sandbox | trust rule | an ADR and a brief invariant, at planning |
+| no agent in the sandbox can start a background service installed on the person's account | trust rule | an ADR and a brief invariant, at planning |
 | the ordinary tools a build needs go on working | capability | this intent |
 | the guide states the limit while it is open | stated limit | the sandbox's guide, owed by step 25 of the sandbox plan, and what a run tells a person, from step 10 |
 
