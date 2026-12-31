@@ -22,7 +22,9 @@ func TestMarkedSectionNumberIsNotAnAddress(t *testing.T) {
 		"subsection 2.2.23.2",
 		"(sections 2.2.23.2)",
 		"see section 2.2.23.2.",
-		"sect. 2.2.23.2/next",
+		"(see section 2.2.23.2).",
+		"section 2.2.23.2, then",
+		"\"section 2.2.23.2\"",
 	} {
 		if n := quad(text); n != 0 {
 			t.Errorf("%q: %d address finding(s), want none", text, n)
@@ -42,6 +44,7 @@ func TestMarkedSectionNumberIsNotAnAddress(t *testing.T) {
 		"after 30 sec. 10.1.2.3 is down",              // abcd-lint:allow
 		"section 10.1.2.3/24",                         // abcd-lint:allow
 		"section 10.1.2.3.8080",                       // abcd-lint:allow
+		"sect. 2.2.23.2/next",                         // abcd-lint:allow
 	} {
 		if n := quad(text); n != 1 {
 			t.Errorf("%q: %d address finding(s), want one", text, n)

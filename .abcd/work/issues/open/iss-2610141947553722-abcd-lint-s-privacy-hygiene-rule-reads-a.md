@@ -17,4 +17,4 @@ abcd lint's privacy-hygiene rule reads a dotted RFC section number such as [reda
 
 Added 31 December 2026: section numbers are not the only shape read wrongly. On this day's bare `abcd lint`, three comments in internal/core/matrix (report.go, rerun.go, run.go) that give a matrix cell id, one line of drawing data in internal/surface/session/web/session.js, and a comment in internal/core/guard/hostheld.go naming the shell's assign-default operator (two colons and an equals sign) are each reported as a network address. A repair that knows only section citations leaves these five.
 
-Added 31 December 2026: a four-part number directly after a section word or a section sign is no longer read as an address. The RFC citation and the other shapes above remain.
+Added 31 December 2026: a four-part number directly after a section word or a section sign, with parts of one or two digits and nothing but a space, closing punctuation or the end of the line after it, is no longer read as an address. The RFC citation and the other shapes above remain.

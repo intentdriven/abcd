@@ -281,16 +281,20 @@ var sectionMarkRe = regexp.MustCompile(`(?i)(?:§[ \x{00a0}]?|\b(?:(?:sub)?secti
 // sectionPartsRe holds a section number to parts of one or two digits.
 var sectionPartsRe = regexp.MustCompile(`^\d{1,2}(?:\.\d{1,2}){3}$`)
 
+// sectionEndRe is what may follow a section number: any closing punctuation, then
+// a space or the end of the line.
+var sectionEndRe = regexp.MustCompile("^[.,;:!?)\\]}\"'’”»`]*(?:[\\s\\x{00a0}]|$)")
+
 // markedSectionNumber reports whether the dotted number at line[start:end] is a
 // section number the text itself marks as one: a section word or sign directly
-// before it, short parts, and no port, slash or further part with a digit after
-// it. Every other quad stays an address. The exception is this narrow because every consumer of the network
+// before it, short parts, and nothing after it but what sectionEndRe allows.
+// Every other quad stays an address. The exception is this narrow because every consumer of the network
 // patterns shares it, redaction included.
 func markedSectionNumber(line string, start, end int) bool {
 	if !sectionPartsRe.MatchString(line[start:end]) {
 		return false
 	}
-	if end+1 < len(line) && strings.IndexByte(":/.", line[end]) >= 0 && isASCIIDigit(line[end+1]) {
+	if !sectionEndRe.MatchString(line[end:]) {
 		return false
 	}
 	// The mark is read from a short tail, so a long line costs no more per match.
