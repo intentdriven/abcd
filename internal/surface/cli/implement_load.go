@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1359,7 +1360,7 @@ func timedOutLine(res implement.WaitResult) string {
 	}
 	on := waitConditions(res)
 	if res.Asked && len(res.Still) == 0 {
-		on = "the gate outside the fence did not answer"
+		on = cmp.Or(res.Reason, "the gate outside the fence did not answer")
 	}
 	return fmt.Sprintf(loadGateTimedOutMark+" after %s%s: exit 1, nothing ran: %s", waited, paused, on)
 }

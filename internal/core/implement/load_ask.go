@@ -135,11 +135,22 @@ func askGate(req WaitRequest, dir string, res WaitResult, now func() time.Time, 
 			done()
 			res.Status, res.Asked = WaitTimedOut, true
 			res.Still, res.WaitedS = []string{}, now().Sub(start).Seconds()
-			res.Reason = "nothing outside answered"
+			res.Reason = unanswered(filepath.Dir(runner.GateAnswerPath(dir, id)))
 			return res, nil
 		}
 		sleep(askPoll)
 	}
+}
+
+// unanswered says why an asking waiter's own limit passed with no answer. An
+// order in orderDir means abcd started a waiter outside, which had not opened
+// its gate: it may be waiting still, its release mark taken off among the
+// reasons, which starts its wait again.
+func unanswered(orderDir string) string {
+	if _, err := runner.ReadGateOrder(orderDir); err == nil {
+		return "the waiter outside the fence started and had not opened its gate"
+	}
+	return "the gate outside the fence did not answer"
 }
 
 // ServeGate is the outer waiter of one request: it stands in the queue as this

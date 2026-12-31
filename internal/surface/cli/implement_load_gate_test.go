@@ -313,3 +313,12 @@ func TestImplementLoadGateMarksAReleaseRun(t *testing.T) {
 		})
 	}
 }
+
+// An asking waiter's closing line gives what it saw when its own limit passed.
+func TestImplementLoadAskTimedOutLineSaysWhatWasSeen(t *testing.T) {
+	seen := "the waiter outside the fence started and had not opened its gate"
+	res := implement.WaitResult{Status: implement.WaitTimedOut, Asked: true, WaitedS: 10, Reason: seen}
+	if line := timedOutLine(res); !strings.HasSuffix(line, seen) {
+		t.Errorf("line = %q", line)
+	}
+}

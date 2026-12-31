@@ -1,7 +1,11 @@
 package implement
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -25,6 +29,35 @@ func TestAServedWaitReadsReleasesWhereAbcdRuns(t *testing.T) {
 		}
 		if len(res.ReleaseCuts) != want {
 			t.Errorf("own %q: the answer names %+v", own, res.ReleaseCuts)
+		}
+	}
+}
+
+// An asking waiter whose own limit passes says a waiter outside was still at
+// its gate where abcd started one, and that nothing answered where none did.
+func TestAnUnansweredAskSaysWhetherAWaiterWasStarted(t *testing.T) {
+	for want, started := range map[string]bool{"had not opened its gate": true, "did not answer": false} {
+		dir := t.TempDir()
+		for _, d := range []string{"ask", filepath.Join("answer", "00112233aabbccdd")} {
+			if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if started {
+			raw, err := json.Marshal(order(GateTests))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "answer", "00112233aabbccdd", "order.json"), raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		clock := &fakeClock{now: waitT0}
+		req := waitReq(t.TempDir(), 90, clock, poll{load: 1})
+		req.AskID, req.Timeout = "00112233aabbccdd", time.Minute
+		res, err := askGate(req, dir, WaitResult{Gate: GateTests}, clock.Now, clock.Sleep)
+		if err != nil || res.Status != WaitTimedOut || !strings.Contains(res.Reason, want) {
+			t.Errorf("a waiter started %v: status %q, reason %q, %v; want %q", started, res.Status, res.Reason, err, want)
 		}
 	}
 }
