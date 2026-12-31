@@ -91,7 +91,7 @@ func TestALineOfAbcdsIsOneMaskedLine(t *testing.T) {
 	if strings.Contains(got, home) || strings.Contains(got, "hunter2") || !strings.Contains(got, "~/x") {
 		t.Errorf("not masked: %q", got)
 	}
-	if long := gateLine("abcd: " + strings.Repeat("y", 3*maxGateLine)); len(long) > maxGateLine+3 {
+	if long := gateLine("abcd: " + strings.Repeat("y", 3*maxGateLine)); len(long) > maxGateLine {
 		t.Errorf("a line of %d bytes", len(long))
 	}
 }

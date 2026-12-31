@@ -34,8 +34,8 @@ const (
 // through here.
 func gateLine(line string) string {
 	line = termsafe.SanitizeLine(fsutil.RedactHome(gitutil.ScrubURLCredentials(line)))
-	if len(line) > maxGateLine {
-		line = strings.ToValidUTF8(line[:maxGateLine], "") + "..."
+	if cut := "..."; len(line) > maxGateLine {
+		line = strings.ToValidUTF8(line[:maxGateLine-len(cut)], "") + cut
 	}
 	return line
 }
