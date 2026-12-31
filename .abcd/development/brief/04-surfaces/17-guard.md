@@ -5,12 +5,14 @@ push that erases a colleague's commits, an `rm -rf` with an unlucky glob, a
 `git clean` over uncommitted work. `/abcd:guard` catches those before they run
 and says what to run instead. It writes nothing but the fetch of origin's
 default branch it makes to read `facilitator.mode` for a line holding a merge
-command, the facts it keeps about a
+command or a GitHub settings change, the facts it keeps about a
 sub-agent whose write it judges, the record of a branch an agent creates, the one-shot allow a person records in their home folder with
 the guard's allow verb and, where the badge
 shows and the mode store reads, the waiting-on mode an admitted older-form chip sets and the marker saying a question is open, written for abcd's question it admits and, while the mode names somebody, for abcd's question it refuses and for another tool's question (all below),
 and it costs nothing to have on: an unrecognised command passes through
-untouched.
+untouched. Its probe, which runs lines in a sandbox to see what they do, writes
+only the folders it makes under the temporary folder ("Trying lines to see what
+they do").
 
 Two things use it. A person or a script asks it about one command line. A
 compatible agent harness asks it about every command the agent is about to run,
@@ -35,6 +37,7 @@ one-shot allow, which only the hook uses ("A delete it cannot prove safe").
 |---|---|---|
 | `check` | gate | shipped |
 | `question` | gate | shipped |
+| `probe` | — | shipped |
 | `settings` | gate | shipped |
 | `hook` | — | shipped |
 | `approve` | — | shipped |
@@ -70,7 +73,9 @@ enforce: nothing at land runs it (iss-2612112016576942). Rulesets and GitHub's
 own settings are not judged: they stay the person's, with one exception. Under
 auto, where the repository's own rules on origin's default branch carry the
 person's grant, a session may make changes that only tighten them; the grant is
-the person's to make or widen (dcn-2612251508296335). Two safeguards hold
+the person's to make or widen (dcn-2612251508296335). The guard's GitHub
+settings rule holds under a grant too, and refuses some changes that only
+tighten. Two safeguards hold
 whatever a grant says: nothing a third party wrote moves a setting, and a grant
 the log shows another brought in is none. The log cannot separate what the person did from what an
 agent did, so it confirms nobody, and a grant covers only stricter changes that
@@ -148,6 +153,88 @@ by its exit code, its message on stderr, and on stdout only the host's deny
 above, the question's context object below, or the note that a person's
 one-shot allow let a delete it could not prove through ("A delete it cannot
 prove safe").
+
+## Trying lines to see what they do
+
+Judging a line says what the guard makes of it, not what a shell does with it,
+and an agent that needs the second has one route: the guard's probe
+(iss-2612170710530084). It exists because a driver an agent wrote for itself fed
+a file of lines to a real shell and one of them deleted part of the person's
+home folder.
+
+The lines are handed over in a file, or on stdin, one command to a line. Every
+line is judged before any starts, and one refused line means nothing runs. A
+line is refused when it holds a delete, read far more strictly than the registry
+reads a command: a delete's name anywhere in it, quoted or echoed, is enough.
+It is also refused when the bundled entries or the repository's block it, or
+when the guard cannot read it. The repository's mode is not read. Where a rule
+turns on `facilitator.mode`, the line is judged under both settings and either
+block refuses it: a merge command as the person's to approve, and a change to a
+GitHub setting as while the mode is `auto`. No delete is proven for a probe
+either, so judging a line asks nothing outside. So the probe starts no line the
+registry blocks in either mode, whatever the guard's hook made of the probe's
+own command line.
+
+What a repository's guard file can change is bounded. Whatever it says, its off
+switch included, a line that holds a delete's name, a line the bundled entries
+block by themselves and a line the guard cannot read are refused. The file can
+add refusals of its own. A refusal that rests on the repository's own entry, one
+the guard makes only with that repository behind it, goes where the file takes
+it away. The probe still starts no program outside its own list.
+
+Each line then runs in its own fresh shell, `bash` unless `zsh` or `sh` is
+named, under rules the operating system holds that refuse everything but:
+
+- reading the system's own programs, libraries and settings, one new folder made
+  for the run, the null, zero and random devices and the line's own open files;
+- writing that folder, and the null device;
+- starting the system's shells and its tools for files and text, each named in
+  the rules, and signalling processes that stay under the same rules;
+- reading the few values about the machine that a shell and those tools ask for.
+
+So no home folder is read or listed, none is written, no other temporary folder
+or mounted disk is reached, no terminal is opened, and the network is closed.
+The names and sizes of files elsewhere can still be looked up, which running a
+program needs. Programs are named one by one, and nothing else starts. Named are
+the system's shells and its tools for files and text, which a trial line is made
+of; `awk` is among them, and like the shells it runs what a line writes in its
+language. No perl, ruby or python is named, no process list, nothing a person
+installed or a developer uses, and nothing a line made or copied into the folder,
+so a script is run by naming the shell that reads it.
+
+The environment is the run's own: a home and a temporary folder inside the new
+folder, the system's own program folders as the search path, the plain locale
+and the shell's name, with nothing inherited. A line has ten seconds and a run
+sixty; an input holds at most 64 lines of 4 KiB and 64 KiB in all, 32 KiB of each output of a
+line is kept, and no file a line writes grows past 64 MiB. The number of files
+and of processes is not limited. The folder stays after the run, so what a line
+made can be read.
+
+A line's processes run in a group that abcd's supervisor leads. What stays in it
+ends with the line, and with abcd: a signal that stops abcd ends the group, and
+the supervisor ends it where abcd is killed. A process a line moves to a group
+of its own, with a shell's job control, is beyond that. The command does not
+forbid it; such a process outlives the run and stays confined. A line is not
+run, and says why, where no supervisor can be started for it, where its command
+cannot be started, or where abcd itself runs under a fixed file-size limit below
+the line's.
+
+The rules are the wall's (`core/writewall`), a second shape beside the one the
+load gate uses: that one refuses a fixed list and lets the rest through, which
+is right for a test run and not for a line nobody has read a shell run. They are
+tried before anything else is, each act in two forms. A write inside the folder,
+a read of it, its listing and a connection the trial lets through must succeed.
+A write, a read, a listing of each home and a connection outside must each be
+refused by the system as not permitted, since a tool that only fails shows
+nothing. Where that cannot be shown nothing runs. That is every run on Linux,
+where abcd has no sandbox, and every run started inside a sandbox, since macOS
+starts none within another and what the outer one refuses is not known.
+
+The probe exits 0 when the lines ran, whatever each of them exited with, 1 when
+a line was refused or could not be started, or the run was stopped, and 2 when
+it could not run them. A line the run's sixty seconds leave no time for is
+reported as `not_run` with no `why`, and does not change the exit code. It stops mistakes and is no boundary against someone
+writing lines to get past it.
 
 ## Steered first, corrected at the command
 
@@ -420,8 +507,46 @@ are refused through the binary as `abcd-needs-add`, `abcd-needs-register` and
 host file tool that writes, moves or removes the registrations file
 `~/.abcd.noindex/needs.json` is refused as `needs-store-write`, and reading it is
 not. So is one that writes, moves or removes the spend ledger under
-`~/.abcd.noindex/spend/` (`spend-store-write`), since a launch is to be held to a weekly
-limit by what it holds. Starting a model comparison is refused through the binary as
+`~/.abcd.noindex/spend/` (`spend-store-write`), since a build's connected review is
+held to the person's spending limits by what it holds. A shell line that names a Codex profile under
+`~/.abcd.noindex/codex/profiles/`, or the folder of them, to read or to write,
+is refused as `codex-profile-reach`, and so is a host file tool's write into
+one: a profile holds the person's sign-in and the settings abcd starts Codex
+with ([`02-adapters.md`](../05-internals/02-adapters.md#reviewer-routes--the-command-line-runner-and-repoprompt-over-mcp)).
+Each word is read cleaned, a relative one also from each folder the line may
+stand in, and a glob that can spell a profile's folder counts. Those folders are
+the one the line starts in and each one a `cd`, a `pushd` or zsh's `chdir` may
+lead to: a later change drops none of them, since a change can fail, stand in a
+shell or an arm of its own, or be undone. A path that opens with `~-`, `~+` or
+`~1` is read from them. An operand that opens with a wholly unknown word is read
+from a folder that already holds an unknown part only where that folder spells
+abcd's home folder or is wholly unknown itself, so two such changes in a row are
+followed. A line with a loop, a function or a trap is read again until no folder
+is added, since a command of it may run after one written below. Where the
+session stands under abcd's home folder, relative paths are also read from the
+session's directory and from each folder the line may lead to from there; that
+reading follows folders within the same limits and refuses a line only for a
+profile it reaches. From a folder the line reaches only by climbing out of the
+session's directory, or of the folder its first change of directory names, a word
+counts only where it spells `codex/profiles`, or `profiles` and what is below
+it.
+Where the line does not fix part of a path, it counts only where the line spells
+enough of the rest to point at a profile. A
+line that only mentions the path runs: a commit message, a search's pattern, a
+here-document's body. A search's pattern is left out only where every option of
+the search is on the guard's closed list for that program, which says whether
+the option takes a value. An option that names the pattern or a file of
+patterns, or that lists files or file types, leaves no other word a pattern, and
+the file of patterns is judged as opened. With an option that is not on the
+list, every word of the search is judged. The rule catches a mistake and is no
+full barrier. A line may run its commands in more folders than the guard
+follows, or in deeper ones, by the changes of directory it spells or by commands
+whose program it does not name. Their number alone refuses nothing: the line is
+judged from the folders followed, and is refused too where a word of it could
+name a profile from one left out, which is a path to `codex/profiles` or to
+`profiles` and what is below it, with a glob or an unknown word counted in one of
+those two places.
+Starting a model comparison is refused through the binary as
 `abcd-experiment-start`, whatever follows the verb but its report
 ([`45-experiment.md`](45-experiment.md)). A help flag is refused with it, since a
 help word is not proof of what a command will do; `abcd explain experiment` and
@@ -561,13 +686,71 @@ operand, so a matrix report of a run named launch is refused too), and so is one
 stored approvals, its state and its model catalogue under them; the runner itself does
 not refuse the variables (dcn-2612100943315087). The
 five merge ids, the sixteen any-program ids, `implement-stop-store-write`,
-`facilitator-store-write`, `needs-store-write`, `spend-store-write`, `lab-matrix-store-write` and `forge-review-approve` are reserved, so a
+`facilitator-store-write`, `needs-store-write`, `spend-store-write`, `lab-matrix-store-write`, `forge-review-approve`, `github-settings-person` and `gh-flag-before-verb` are reserved, so a
 repository's `.abcd/guard.json` cannot declare an entry under them.
 
 The guard holds against an agent merging or approving by mistake, not against
 a determined one: an agent runs with the person's own credentials, can point
 origin at another repository, and can reach the forge by routes no command line
 shows.
+
+## The GitHub settings rule
+
+While `facilitator.mode` is `auto` no person watches a session, so the guard
+refuses, as `github-settings-person`, a command that can loosen a setting on
+GitHub (iss-2612251722010994). It reads the mode as the merge rule does, and
+only once a line holds one of its shapes, so other commands cost no fetch. The
+shapes are these:
+
+- a `gh api` call that deletes, replaces or patches a ruleset, of a repository
+  or an organisation, or a branch's protection or anything below it, a first
+  protection included;
+- a `gh api` `POST` below a protection's restrictions, which adds who may push;
+- a `gh api` `DELETE` of the vulnerability alerts or the automated security
+  fixes;
+- a `gh api` `PATCH` or `POST` to the repository itself (`POST` is what gh
+  sends when a body is given and no method is named) naming its visibility or
+  default branch, whatever the value, or setting any `security_and_analysis` field to
+  `disabled`, to a value the line does not fix, or to one read from a file, or
+  taking its body from gh's input option, wherever that body is typed;
+- a `gh api` `POST` that renames a branch, whichever branch it is;
+- a `gh api graphql` call with a mutation typed on the line that rewrites or
+  deletes a ruleset, or creates, rewrites or deletes a branch protection rule;
+- a `gh repo edit` that changes the visibility or the default branch, or turns
+  secret scanning, push protection or advanced security off;
+- the remote-configuration apply verb with its confirmation, under any program
+  name.
+
+A method the line does not fix counts as the refused one, and a script the line
+runs is read too. Everything else passes: a setting not named here is not
+judged, bypassing push protection for one secret among them.
+
+The rule cannot judge which way a change goes, so it refuses one that only
+tightens as well. The refusal says so and names what is left: the forms that
+only add (a new ruleset, or a required status check or required signatures by
+`POST`), asking the person, or queuing the step for their return; and it says
+not to send the refused change another way. Where the registry's entry for
+deleting a repository through the API matches the same line, this refusal
+speaks for both, and that entry refuses what it refused in every mode.
+
+A mode that cannot be read counts as `human` for a merge; here the same shapes
+are a warning, whether or not the person is away, and a script then gets none.
+
+It catches mistakes, not intent: like the merge rule, it cannot hold against an
+agent that runs with the person's own credentials. It does not see a change
+sent by anything but a `gh` command the guard can read, the apply verb aside; a
+command whose address, fields or program the line does not spell out; a change
+whose content is not on the line, a body for the repository itself aside; or a session in another checkout, on a host
+that runs no hook, or on a release older than the rule. It does not judge
+access, what Actions may do, the security settings it does not name, or harm
+that loosens nothing. The full check, which judges the direction of each
+change, is not built (iss-2612111802085221).
+
+gh's flags are read after the command. A `gh` line with a flag in front of its
+verb, other than the repository, help and version flags, is refused in every
+mode (`gh-flag-before-verb`) where a verb a rule reads follows: the guard does
+not work out how gh would read it, and the command written first, with its
+flags after it, is always open.
 
 ## The question gate
 
@@ -855,7 +1038,10 @@ closing one whose verdict is `not-a-vulnerability`, each only with every step
 `commands/embargo.md` gives for it, under Publish or Close there, and neither
 where a step would mean opening a report from outside the project; it grants
 no other publication or outward message
-(dcn-2612251306097571). **Nothing detects the act mechanically:** the agent
+(dcn-2612251306097571). Its publishing line leaves out a release that a
+standing permission in the repository's own rules on its default branch covers
+(`04-launch.md`, "The sign-off"): the route grants none. **Nothing detects the
+act mechanically:** the agent
 classifies its own question from the reason's list, and the guard's registry
 entries enforce only what they name, a force push and a skipped hook among
 them. An away record or lock the store refuses reads as not away: the question
@@ -1142,7 +1328,9 @@ worktree, the deny naming the worktree command (`occupancy.CheckRecordPath`;
 iss-2612111035265445); a file git tracks in the main checkout of a repository
 abcd manages is denied too, as is a shell command that writes one or moves
 history or the branch there (`main-checkout`, `guard.MainCheckouts`; itd-148,
-dcn-2612300323471291); in a main checkout two or more live sessions started in,
+dcn-2612300323471291), where neither of these two rules stops the planning
+interviewer's file-tool edit of the intent record it was launched on
+(`interviewerOwnRecord`); in a main checkout two or more live sessions started in,
 outside that checkout's own local tier (`.abcd/.work.local/`, which git
 ignores), it is denied with the record verbs' refusal (`occupancy.CheckPath`,
 which walks up to the file's `.git` with no git subprocess;
@@ -1969,7 +2157,7 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 ### `abcd guard`
 
-Sub-verbs: `abcd guard allow`, `abcd guard approve`, `abcd guard check`, `abcd guard hook`, `abcd guard question`, `abcd guard settings`.
+Sub-verbs: `abcd guard allow`, `abcd guard approve`, `abcd guard check`, `abcd guard hook`, `abcd guard probe`, `abcd guard question`, `abcd guard settings`.
 
 Flags: none.
 
@@ -2009,6 +2197,14 @@ Sub-verbs: none.
 Sub-verbs: none.
 
 Flags: none.
+
+### `abcd guard probe`
+
+Sub-verbs: none.
+
+| Flag | Type |
+|---|---|
+| `--shell` | string |
 
 ### `abcd guard question`
 

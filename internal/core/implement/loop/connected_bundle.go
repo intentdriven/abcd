@@ -2,11 +2,14 @@ package loop
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/landreview"
+	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
@@ -43,34 +46,50 @@ func (p *placeCall) preparedFor(api *oracle.APIConfig, provider oracle.Provider,
 	if !elsewhere(api, provider) {
 		return out, nil
 	}
-	kind := oracle.BundleCodeReview
-	if role == RoleSecurity {
-		kind = oracle.BundleSecurityReview
+	b, err := p.bundleFor(role, base)
+	if err != nil {
+		return out, err
 	}
-	b, err := oracle.LoadBundle(p.cr.Roots, kind, func(firstParent bool) ([]string, error) {
-		// First commits of base's history, never of the checkout's HEAD or of
-		// the change under review, neither of which may move which entry holds.
-		// The first-parent line ends at the project's own, whatever a merge
-		// brought in. A shallow clone lacks the oldest ones, and a replace ref
-		// or graft could name others.
-		if err := gitutil.RequireFullHistory(p.root); err != nil {
+	out.bundle = &b
+	return out, nil
+}
+
+// bundleFor reads the person's list and cap for role's review of this project,
+// which base's history tells.
+func (p *placeCall) bundleFor(role, base string) (oracle.Bundle, error) {
+	return oracle.LoadBundle(p.cr.Roots, bundleKind(role), firstCommits(p.root, base))
+}
+
+// firstCommits lists the first commits of base's history for oracle.LoadBundle.
+// A step's base is the default branch's commit the lane stands on, never the
+// checkout's HEAD or the change under review, neither of which may move which
+// entry holds; a start with no default branch to read asks of HEAD, which only
+// says whether the run starts. The first-parent line ends at the project's own,
+// whatever a merge brought in. A shallow clone lacks the oldest ones, and a
+// replace ref or graft could name others.
+func firstCommits(root, base string) func(firstParent bool) ([]string, error) {
+	return func(firstParent bool) ([]string, error) {
+		if err := gitutil.RequireFullHistory(root); err != nil {
 			return nil, err
 		}
 		args := []string{"rev-list", "--max-parents=0"}
 		if firstParent {
 			args = append(args, "--first-parent")
 		}
-		list, err := gitutil.RunCappedAsStored(p.root, maxFirstCommits, append(args, base, "--")...)
+		list, err := gitutil.RunCappedAsStored(root, maxFirstCommits, append(args, base, "--")...)
 		if err != nil {
 			return nil, err
 		}
 		return strings.Fields(list), nil
-	})
-	if err != nil {
-		return out, err
 	}
-	out.bundle = &b
-	return out, nil
+}
+
+// bundleKind is the kind of list role's review reads.
+func bundleKind(role string) string {
+	if role == RoleSecurity {
+		return oracle.BundleSecurityReview
+	}
+	return oracle.BundleCodeReview
 }
 
 // unlisted is what a request is screened with where the person's list is not
@@ -127,10 +146,15 @@ func (w prepared) allowed() *landreview.Allowed {
 	return a
 }
 
+// bundleMoved is said where the list or cap a request was prepared under no
+// longer stands as it did.
+const bundleMoved = "your oracle.bundles list or cap for this review changed"
+
 // since asks again, as the request is about to leave, for what it was prepared
 // under: home says why the place is the host's now, changed why nothing may be
 // sent under what stands now; both are "" where all of it still stands. A
-// person can change any of it while a step waits for a lock.
+// person can change any of it while a step waits for a lock, so st and r are
+// read at the asking (stillOurs).
 func (p *placeCall) since(st State, lane Lane, r ValidationRound, vi int, was prepared) (home, changed string) {
 	v := r.Validators[vi]
 	home, homeErr := reviewsKeptHome(p.cr.Roots, v.Role, diffBase(lane))
@@ -148,20 +172,23 @@ func (p *placeCall) since(st State, lane Lane, r ValidationRound, vi int, was pr
 		return "", "your settings changed while this step ran, so nothing was sent"
 	case homeErr != nil:
 		return "", homeErr.Error() + "; nothing was sent"
+	case latest != nil && matrix.KnownModel(latest.Model) && !differsFromAll(v.WriterModels, latest.Model):
+		return "", fmt.Sprintf("%s counts as a model that wrote the change (%s) now, so nothing was sent", latest.Model,
+			writersPhrase(v.WriterModels))
 	}
-	now, err := p.stillPrepared(st, v.Role, was)
+	now, err := p.stillPrepared(st, lane, v.Role, was)
 	if err != nil {
 		return "", err.Error() + "; nothing was sent"
 	}
 	if !reflect.DeepEqual(now.bundle, was.bundle) {
-		return "", "your oracle.bundles list or cap for this review changed while this step ran, so nothing was sent"
+		return "", bundleMoved + " while this step ran, so nothing was sent"
 	}
 	return "", ""
 }
 
 // stillPrepared reads the provider configuration again and holds it to the
 // rules of the set-up, and to the block the request was prepared for.
-func (p *placeCall) stillPrepared(st State, role string, was prepared) (prepared, error) {
+func (p *placeCall) stillPrepared(st State, lane Lane, role string, was prepared) (prepared, error) {
 	api, err := oracle.LoadAPI(p.cr.Roots)
 	if err != nil {
 		return prepared{}, err
@@ -171,7 +198,13 @@ func (p *placeCall) stillPrepared(st State, role string, was prepared) (prepared
 	if !ok {
 		return prepared{}, errors.New("the provider block " + name + " is no longer configured")
 	}
-	for _, f := range []*setupFault{filesFault(p.cr.Roots, p.cr.Runners, st, role), providerFault(api, provider)} {
+	// The runner configuration is read again: a route taken away since the step
+	// read it may have left no reviewer that opens files.
+	runners, err := runner.Load(p.cr.Roots)
+	if err != nil {
+		return prepared{}, fmt.Errorf("the runner configuration could not be read again: %w", err)
+	}
+	for _, f := range []*setupFault{filesFault(p.cr.Roots, runners, st, lane, role, diffBase(lane)), providerFault(api, provider)} {
 		if f != nil {
 			return prepared{}, errors.New(f.sentence())
 		}

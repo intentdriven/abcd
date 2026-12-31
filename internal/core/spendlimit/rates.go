@@ -516,9 +516,8 @@ func (l *Ledger) Rate(model string) (Rate, error) {
 		if err != nil {
 			return err
 		}
-		if t.Read.Before(newest) {
-			return &Unpriced{model, fmt.Sprintf("this abcd's rate table was read on %s, and one read on %s has priced on this machine (%s); update this abcd",
-				t.Read.Format(time.DateOnly), newest.Format(time.DateOnly), shown(newestName))}
+		if err := superseded(t, model, newest); err != nil {
+			return err
 		}
 		if r, err = t.rate(model, b.now); err != nil || !newest.Before(t.Read) {
 			return err
@@ -532,6 +531,38 @@ func (l *Ledger) Rate(model string) (Rate, error) {
 		return Rate{}, err
 	}
 	return r, nil
+}
+
+// Superseded is the refusal Rate gives every model where a table newer than l's
+// has priced on this machine, nil where none has. It writes nothing.
+func (l *Ledger) Superseded(model string) error {
+	t, err := l.rateTable()
+	if err != nil {
+		return err
+	}
+	root, err := l.open(false)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("spend limit: %w", err)
+	}
+	defer root.Close()
+	newest, err := readNewest(root)
+	if err != nil {
+		return err
+	}
+	return superseded(t, model, newest)
+}
+
+// superseded refuses t's prices where newest, the newest reading priced with
+// here, is later than t's.
+func superseded(t *RateTable, model string, newest time.Time) error {
+	if !t.Read.Before(newest) {
+		return nil
+	}
+	return &Unpriced{model, fmt.Sprintf("this abcd's rate table was read on %s, and one read on %s has priced on this machine (%s); update this abcd",
+		t.Read.Format(time.DateOnly), newest.Format(time.DateOnly), shown(newestName))}
 }
 
 // readNewest is the newest reading any abcd has priced with here, zero for none.

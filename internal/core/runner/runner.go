@@ -46,11 +46,12 @@ const (
 	Host     = "host"
 	Claude   = "claude"
 	OpenCode = "opencode"
+	Codex    = "codex"
 )
 
 // runnerNames are the runners this build ships, in the order a refusal names
-// them.
-var runnerNames = []string{Claude, OpenCode}
+// them. Each has its entry in runnerKinds.
+var runnerNames = []string{Claude, OpenCode, Codex}
 
 // DefaultTimeout bounds one run when the request names no timeout and the
 // person set no roles.<role>.timeout (Config.TimeoutFor).

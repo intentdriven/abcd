@@ -185,7 +185,7 @@ Verify a provider and configure it, or guide setup: Writes ~/.abcd.noindex/ and 
       --api string                  the provider's API kind: openai | vertex; omitted, openai, an OpenAI-compatible service at --base-url; vertex is Gemini on Vertex AI with a Vertex API key, its address derived from --project and --location
       --base-url string             the provider's base URL: https, or http to a server on this machine; for --api vertex, a gateway's address of a Vertex shape, in place of --project and --location
       --clear-limits[=true|false]   take out the limits kept under <provider>, a name no provider has any more; starts no setup, and takes no other flag; the person's own choice, so refused off a terminal
-      --daily-limit string          the most the provider may spend in a UTC day, in US dollars (a figure such as 0.50, or default to clear it: there is none unless you set one); kept now, not yet enforced by any route; kept only in ~/.abcd.noindex/config.json, never in a repository; on a provider already configured, changes only its limits, with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal
+      --daily-limit string          the most the provider may spend in a UTC day, in US dollars (a figure such as 0.50, or default to clear it: there is none unless you set one); kept now; on a vertex provider with a key it holds a build's connected review, and no other call yet; kept only in ~/.abcd.noindex/config.json, never in a repository; on a provider already configured, changes only its limits, with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal
       --env string                  for --home external: the environment variable that holds the value
       --field string                for --home external: the dotted field of --file that holds the value (auth.token)
       --file string                 for --home external: a tool's JSON configuration file under the home directory, written from ~/
@@ -195,13 +195,13 @@ Verify a provider and configure it, or guide setup: Writes ~/.abcd.noindex/ and 
       --limits-to string            give the limits kept under <provider>, a name no provider has any more, to the provider named here, which must have none of its own; starts no setup, and takes no other flag; the person's own choice, so refused off a terminal
       --location string             with --api vertex: the Vertex location the address is derived from, global (the default) or a region such as europe-west4
       --model stringArray           a model the provider may serve, repeated for each (the first allowlist; the verification call asks for the first); omitted at a terminal, the service's models are listed with the key and you pick one; required with --api vertex, which lists no models
-      --monthly-limit string        the most the provider may spend in a UTC month, in US dollars (a figure such as 8.00, or default to clear it: there is none unless you set one); kept now, not yet enforced by any route; kept only in ~/.abcd.noindex/config.json, never in a repository; on a provider already configured, changes only its limits, with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal
+      --monthly-limit string        the most the provider may spend in a UTC month, in US dollars (a figure such as 8.00, or default to clear it: there is none unless you set one); kept now; on a vertex provider with a key it holds a build's connected review, and no other call yet; kept only in ~/.abcd.noindex/config.json, never in a repository; on a provider already configured, changes only its limits, with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal
       --project string              with --api vertex: the Google Cloud project id (6 to 30 lower case letters, digits and -, a letter first and no - last) the address is derived from
       --resume string               with --guide: the last turn's resume object, or - to read it from stdin
       --run-limit string            the most one run may spend on the provider, in US dollars (a figure such as 1.00, or default to clear it: there is none unless you set one); read now, and no call is held by it yet; kept only in ~/.abcd.noindex/config.json, never in a repository; on a provider already configured, changes only its limits, with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal
       --stream-usage[=true|false]   whether calls ask the server for usage in the stream (stream_options.include_usage), written into the block as stream_usage; omitted, the verification asks, and a server that refuses it is asked once more without it and the block is written with false; refused with --api vertex, with either value (default true)
       --use string                  what the provider is used for, comma-separated: readings, notes, drain (cold readings, release notes, the drain's checks), or none; written as routes to its first model in ~/.abcd.noindex/config.json; on a provider already configured, changes only its uses, with no key and no call; a provider that holds a key takes readings and drain alone; the person's own choice, so refused off a terminal
-      --weekly-limit string         the most the provider may spend in a week, in US dollars (a figure such as 2.50, or default to clear it: there is none unless you set one); asked and kept now, not yet enforced by any route; kept only in ~/.abcd.noindex/config.json, never in a repository; on a provider already configured, changes only its limits, with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal
+      --weekly-limit string         the most the provider may spend in a week, in US dollars (a figure such as 2.50, or default to clear it: there is none unless you set one); asked and kept now; on a vertex provider with a key it holds a build's connected review, and no other call yet; kept only in ~/.abcd.noindex/config.json, never in a repository; on a provider already configured, changes only its limits, with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal
 ```
 
 **Example:**
@@ -2991,7 +2991,7 @@ abcd explain ideate record --input verdict-json
 
 ### `abcd guard`
 
-Judge a shell command, fetching origin only for merges: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb.
+Judge a command, fetching origin for merges or settings: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb.
 
 **Usage:** `abcd guard`
 
@@ -3160,7 +3160,7 @@ abcd guard approve --dir /work/example-repo --base 0123456789abcdef0123456789abc
 
 #### `abcd guard check`
 
-Judge one shell command against the hazard registry: Writes only a fetch from origin for a merge; refuses with exit 1 on a hazard, exit 2 when it cannot judge.
+Judge one shell command against the hazard registry: Writes only a fetch, for a merge or setting; refuses with exit 1 on a hazard, exit 2 when it cannot judge.
 
 **Usage:** `abcd guard check [flags]`
 
@@ -3319,7 +3319,7 @@ abcd guard check --command 'git push --force origin main'
 
 #### `abcd guard hook`
 
-Judge a tool use, fetching origin only for merges: Writes branch records, modes, facts, an allow's logged removal; refuses a hazard, bad question or held write.
+Judge a tool use, fetching origin for merges or settings: Writes branch records, modes, facts, an allow's removal; refuses a hazard, bad question or held write.
 
 **Usage:** `abcd guard hook`
 
@@ -3496,6 +3496,70 @@ question to `abcd decide`; no mode is set and nothing is marked open.
 
 ```
 abcd guard hook < payload.json
+```
+
+#### `abcd guard probe`
+
+Run shell lines in a sandbox to see what they do: Writes only new temporary folders; refuses a delete, a hazard, or where no sandbox is proven.
+
+**Usage:** `abcd guard probe <file>|- [flags]`
+
+Runs shell lines to see what they do, and is the one way an agent tries a
+line in a real shell. The lines are read from the file named, or from stdin
+when the argument is -, one command to a line; blank lines and comment lines
+are passed over. Every line is judged before any starts. A line that holds a
+delete's name anywhere, quoted or echoed, or that the shell guard blocks or
+cannot read, refuses the whole run, and nothing runs. A line the repository's
+guard would block under either facilitator.mode is refused: a merge command
+is judged as the person's to approve and a change to a GitHub setting as
+under auto, so judging reads no remote.
+
+Whatever the repository's guard file says, its off switch included, these
+are refused: a line that holds a delete's name, a line the bundled entries
+block by themselves and a line the guard cannot read. The file can add
+refusals of its own. A refusal that rests on the repository's own entry, one
+the guard makes only with that repository behind it, goes where the file
+takes it away. The probe still starts no program outside its own list.
+
+Each line runs in its own shell, in the work folder of one new folder, under
+rules macOS holds. Read are the system's own programs, libraries and settings,
+that folder, the null, zero and random devices and the line's own open files;
+whether another file exists, its name and its size can be looked up, its
+contents not. Written are that folder and the null device. No terminal is
+opened, the network is closed, and only the system's shells and its named
+tools for files and text start: no interpreter such as perl or ruby, no
+process list, nothing a person installed, no developer tool and no program a
+line made or copied (run a script with sh). The environment holds HOME, TMPDIR
+and TMPPREFIX inside the folder, PATH with the system's own folders, LC_ALL=C,
+SHELL and what the shell sets itself, and nothing inherited.
+
+A line has 10 seconds and a run 60; an input holds at most 64 lines of 4 KiB
+and 64 KiB in all, and 32 KiB of each output is kept. No file a line writes
+grows past 64 MiB; the number of files and of processes is not limited. What
+stays in a line's process group ends with the line, and with abcd where abcd
+is stopped or killed. A process a line moves to a group of its own, with the
+shell's job control, is not reached: it stays confined and runs on. The
+folder stays after the run.
+
+The rules are tried first: where they cannot be proven to hold, as on Linux
+or inside another sandbox, nothing runs. It stops mistakes and is no
+boundary against someone writing lines to get past it.
+
+Exit status: 0 when the lines ran, whatever each exited with; 1 when a line
+was refused or could not be started, or the run was stopped; 2 when they
+could not be run. A line the run's 60 seconds leave no time for is reported
+as not run and does not change the status.
+
+**Flags:**
+
+```
+      --shell string   the shell each line is handed to: bash | sh | zsh (default "bash")
+```
+
+**Example:**
+
+```
+abcd guard probe lines.txt
 ```
 
 #### `abcd guard question`
@@ -4549,6 +4613,21 @@ The load, memory, waiters held by them and a quiet holder count against the time
 Each waiting line says whether the clock is paused or runs, and the
 pause stops at 6 times --timeout from the start, so nothing waits for ever.
 
+While a release is being cut (a `rel-vX.Y.Z` reservation, read from origin's refs as
+this checkout last fetched them, so with no network), a whole run of an account that
+holds no release waits at the first gate while a run of another account marked as a
+release's is queued or running at the gates on this computer, for 2 hours at most;
+with none it starts and prints that none was found. Either line names the release, the
+holder and when the reservation ends. The holder is the account, from any checkout of
+it: each of its full runs, related to the release or not, marks itself in its own
+arguments, which every gate reads, is never held by the release and does not queue
+behind any waiter that carries no mark. A marked waiter whose account no longer holds
+the release takes its mark off. A run queued before the reservation carries no mark,
+and one already running its command keeps its mark until it ends. The mark is a word
+any local account can write, and it is believed. The race gate, a waiter inside a turn
+already won, a run already under way and a narrow run are not held, and a lapsed,
+released or tagged release changes nothing.
+
 A wait that gives up exits 1 and ends with a line starting `LOAD GATE TIMED OUT`,
 naming how long it waited and that nothing ran, so a pipe that loses the exit
 code still shows it; with --json that line is the last on stderr.
@@ -5284,15 +5363,25 @@ or host nothing changes, and abcd never starts, installs or configures the oracl
 oracle.connected_review (in ~/.abcd.noindex/config.json alone: role, place, provider, model,
 wait) gives one reviewer's place to a connected model, which the step sends the review to
 itself. A repository's value is skipped with a notice, and a value of the person's that
-cannot be read refuses the step, naming the file and the key. It is not yet in use: no
-provider is admitted, a Vertex block's included, so the step says so and the host's
-reviewer takes the place. Where it is in use, a run's start is refused, saying why and what
-to change, when the setting names no one place the role runs, the model cannot be compared
-or matches the implementer's runner, no reviewer could open files, the provider takes no
-key, takes one abcd holds no limit for or is elsewhere and unlisted, or no weekly figure
-holds a request; the drive, a planning run and a repository keeping its reviews with the
-host start as before, and before each request each rule is asked again, where the review
-waits. A provider elsewhere takes only the parts on your own oracle.bundles list for the
+cannot be read refuses the step, naming the file and the key. abcd sends to a vertex
+block that names a key, has a weekly spending figure and is listed in
+oracle.bundled_context_providers; for a block of another kind the step says the setting is
+not yet in use and the host's reviewer takes the place. One call lasts up to thirty
+minutes, so run each step where no shorter time limit of yours ends it: a step ended while
+its request is out may still be billed, and its review is held.
+Where the setting is in use, a run's start is refused, saying why and what
+to change, when the setting cannot be read or names no one place the role runs, the model
+cannot be compared or matches the implementer's runner, no reviewer could open files, the
+provider is not configured, takes no key, takes one abcd holds no limit for, holds one
+that is not to hand or is elsewhere and unlisted, the model is not on the block's list, is
+on oracle.denylist or has no current price, a newer price table has priced on this
+computer, oracle.bundles cannot be read or names another project of this history and not
+this one, or no weekly figure holds one request. A figure with less left than one request
+costs refuses nothing: the start warns with the day there is room again, a drain's lane
+too. The drive, a planning run and a repository keeping its reviews with the host start as
+before, save that such a repository too is refused a setting that cannot be read. Before
+each request each rule is asked again, where the review waits.
+A provider elsewhere takes only the parts on your own oracle.bundles list for the
 project, within its cap: a changed file they would leave out holds the review, anything
 else left out is named to the model, and the run record names both. The setting, the
 provider block, that list, cap and the host rule are read once more just before the request
@@ -6669,11 +6758,33 @@ Have a provider review the branch, writing a return: Writes the return file; ref
 
 **Usage:** `abcd land review <provider> [flags]`
 
-abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>]
+abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--role code|security]
 
 Send the checkout's branch to a provider block declared in this machine's configuration
 for review, in one call, and write its answer as a review return for
 `abcd land --record-review`.
+
+With codex in the provider's place (abcd land review codex [--role code|security]), the same <!-- docs-lint: allow -->
+material, gathered, screened and refused the same way, goes to the Codex CLI you installed, on <!-- docs-lint: allow -->
+your own ChatGPT sign-in, in one launch. Codex is sent the change and is not given the <!-- docs-lint: allow -->
+repository. --role picks the code review (the default) or the security review; --model and
+--first-byte-wait are not taken, since runner.codex.model names the model and <!-- docs-lint: allow -->
+roles.<role>.timeout bounds the run. It runs on your own Mac only.
+It refuses, sending nothing, until you have done your part: set runner.codex (profile, model, <!-- docs-lint: allow -->
+repositories) in ~/.abcd.noindex/config.json, sign the profile in, and run the probe
+(scripts/probe-codex.sh) so that a passing log for your installed version of codex is <!-- docs-lint: allow -->
+reviewed, committed and built into abcd. The configuration chapter of the design record says
+how, under the Codex reviewer's keys. Every address git would fetch from or push to must be <!-- docs-lint: allow -->
+in runner.codex.repositories, so a repository with no remote cannot be reviewed yet. The <!-- docs-lint: allow -->
+request carries the section to fill in: the heading ### Files read and one line for each path
+the change touches, a moved file under its new path and a deleted one saying so. A line
+counts where it says at least three words of its own after its colon. Without one that counts a
+SHIP makes no return and counts for nothing; a well-formed FIX FIRST is a return all the same.
+The line DECLINED <head> makes the answer a declined review, which is no return and is not
+asked again; so does an opening that refuses, where no line counts and no FIX FIRST stands.
+The return says how many of the paths the section speaks of, and abcd land --record-review
+refuses one that speaks of none.
+An interrupt or a termination ends codex and keeps nothing of its answer. <!-- docs-lint: allow -->
 
 The material is the commit messages since the merge base with origin's default branch,
 the full diff (a text file is diffed as text whatever .gitattributes says of it), and the current text of every file the diff touches (of a deleted file only the diff
@@ -6760,6 +6871,7 @@ A branch named review is the subcommand's name: check it out and run abcd land w
       --first-byte-wait duration   how long to wait for the answer's first byte, at most 30m (default 10m0s)
       --model string               the model to ask, one the provider block lists (default: its first)
       --out string                 write the return here instead of under the main checkout's .abcd/.work.local/reviews/
+      --role string                which review is asked for, code (the default) or security; a provider block takes none
 ```
 
 **Example:**

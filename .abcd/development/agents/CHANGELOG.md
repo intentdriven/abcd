@@ -12,6 +12,47 @@ over the brief's earlier `1.0.0`-at-close expectation). The four M6 synthesis
 agents below entered at `0.1.0`, wired to their `abcd disembark` verbs and
 unmeasured; `lifeboat-oracle` has since become `lifeboat-reviewer` at `0.1.1`.
 
+## 2026-12-30 (iss-2612170710530084 - a real shell is reached through the probe command)
+
+PATCH, every entry below: the generated probe rule names the shell guard's probe
+command as the one way a real shell runs a line, in place of a sandbox the
+agent builds by hand, and says to report a question unconfirmed where that
+command cannot run. Output contracts unchanged. Unmeasured, in the `0.x` band.
+
+### cold-reading-comparative 0.1.9
+
+### cold-reading-detection 0.1.9
+
+### cold-reading-entailment 0.1.8
+
+### cold-reading-widening 0.2.8
+
+### docs-currency-reviewer 0.3.4
+
+### graveyard-interpreter 0.1.6
+
+### intent-auditor 0.7.5
+
+### lifeboat-reviewer 0.1.7
+
+### planning-interviewer 0.4.2
+
+### press-release-composer 0.1.7
+
+### principle-distiller 0.2.6
+
+### question-drafter 0.3.7
+
+### reflection-composer 0.4.2
+
+### release-changelog-composer 0.5.4
+
+### ruthless-reviewer 0.3.7
+
+### scribe 0.2.2
+
+### security-reviewer 0.4.6
+
 ## 2026-12-26 (a verdict on an outsider's report is not asked for this way)
 
 ### question-drafter 0.3.6

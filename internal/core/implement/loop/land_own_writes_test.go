@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/core/capture"
 )
 
 // strayClaim is what a refusal says of a change outside the record stores.
@@ -397,8 +399,9 @@ func TestAHandBackRendersItsCommandsFromValidatedIDs(t *testing.T) {
 }
 
 // A resolution found in the worktree still repoints the links naming the record where
-// it stood: a lane whose second resolution is refused does not end with the first's link
-// dangling.
+// it stood: a landing cut off after its first resolve, before that record's links were
+// repointed, does not end with the link dangling. A second resolution that cannot be
+// drawn refuses the step before the first record moves.
 func TestAResolutionFoundDoneRepointsItsLinks(t *testing.T) {
 	const guide = "docs/guide.md"
 	f := newLandFixture(t, queueRuleset("MERGE"))
@@ -437,11 +440,19 @@ func TestAResolutionFoundDoneRepointsItsLinks(t *testing.T) {
 	if r := f.wantsRefusedStep(t); !strings.Contains(r.Reason, "iss-77") {
 		t.Fatalf("the second resolution is refused: %+v", r)
 	}
-	if _, err := os.Stat(filepath.Join(l.Worktree, ".abcd", "work", "issues", "resolved", filepath.Base(found[0]))); err != nil {
-		t.Fatalf("premise: the first resolution stands: %v", err)
+	if got := f.repo.Git("-C", l.Worktree, "status", "--porcelain", "--", ".abcd/work/issues", guide); got != "" {
+		t.Fatalf("the refusal moves nothing:\n%s", got)
 	}
-	// A call killed between the move and the repoint leaves the link as the head has it.
+	// What a call killed between the first move and its repoint leaves: the record
+	// resolved, and the link as the head has it.
+	if _, err := capture.Resolve(capture.ResolveRequest{RepoRoot: l.Worktree, ID: first.Issue, Resolution: first.Note,
+		Impact: first.Impact, ByCommit: first.Commit, Grounds: first.Grounds}); err != nil {
+		t.Fatal(err)
+	}
 	f.repo.Git("-C", l.Worktree, "checkout", "-q", "HEAD", "--", guide)
+	if body := landRead(t, l.Worktree, guide); !resolvedIn(l.Worktree, first.Issue) || !strings.Contains(body, "/open/") {
+		t.Fatalf("premise: the first record is resolved and its link is not repointed:\n%s", body)
+	}
 	second.Impact = "fix"
 	setResolves(first, second)
 	l = f.wantsRecordsCommit(t)

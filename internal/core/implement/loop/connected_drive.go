@@ -102,8 +102,8 @@ func (t *terminal) leftToSession(ctx context.Context, runID string) (run State, 
 		}
 		c := run.Lanes[li].Validation[len(run.Lanes[li].Validation)-1].Validators[vi].Connected
 		stands := map[string]string{ConnectedWaiting: "waits", ConnectedHeld: "is held", ConnectedSent: "is out"}[c.Status]
-		why = fmt.Sprintf("the connected review by %s (%s) of %s %s, and a drive neither sends one nor lets another reviewer take its place: "+
-			"`abcd implement step --run %s` in a session goes on with it", c.Provider, c.Model, at.lane, stands, runID)
+		why = fmt.Sprintf("the %s of %s %s, and a drive neither sends one nor lets another reviewer take its place: "+
+			"`abcd implement step --run %s` in a session goes on with it", reviewCalled(c.Provider, c.Model, c.Codex), at.lane, stands, runID)
 		if serr != nil {
 			why += "; your connected review setting cannot be read: " + serr.Error()
 		}

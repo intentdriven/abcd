@@ -117,6 +117,7 @@ ubuntu-suite internal/core/parity 25.373
 ubuntu-suite internal/core/peers 13.215
 ubuntu-suite internal/core/pendingref 1.356
 ubuntu-suite internal/core/positioning 1.263
+ubuntu-suite internal/core/probe 3.742
 ubuntu-suite internal/core/provenance 1.024
 ubuntu-suite internal/core/question 12.252
 ubuntu-suite internal/core/reading 384.262

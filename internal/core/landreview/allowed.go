@@ -191,8 +191,8 @@ func addedFiles(ctx context.Context, root, head, tok string, list addable, fixtu
 			continue
 		}
 		size, err := strconv.Atoi(fields[3])
-		if err != nil || size > MaxFileBytes {
-			leave(fmt.Sprintf("over %d KB", MaxFileBytes/1024))
+		if err != nil || size > printLimit {
+			leave(fmt.Sprintf("over %d KB", printLimit/1024))
 			continue
 		}
 		const tooMuch = "does not fit under the size limit"

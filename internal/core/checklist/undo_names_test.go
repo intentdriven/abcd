@@ -27,6 +27,7 @@ func namesGone(t *testing.T, root, text string) []string {
 }
 
 func TestAHalfUndoneMoveNamesNoFileThatIsGone(t *testing.T) {
+	withoutGit(t)
 	starts := map[string]func(string) []string{
 		"a write": func(root string) []string {
 			if err := addEntry(root, "added"); err != nil {

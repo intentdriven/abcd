@@ -214,6 +214,18 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 				return takeConnectedPlace(s, *lane, *cur, v), nil
 			}
 		}
+		// A role the person routes to codex takes one place of the round in
+		// the same way (codex_place.go). Where codex does not take this one,
+		// the hand-out names the review as one codex did not make; a place
+		// codex gave back carries its receipt already.
+		var missed *unmadeReview
+		if a := c.router.codexAsked(v.Role); a != nil && !(v.Connected != nil && v.Connected.Codex) {
+			why := a.unaskedFor(cur.Validators, i, c.State.Trial)
+			if why == "" {
+				return takeCodexPlace(*a, *lane, *cur, v), nil
+			}
+			missed = unmade(c.Now, cur.Round, v.Role, v.Return, why, a.ran)
+		}
 		route, moved, err := routeRound(c, *lane, cur, v.Role, failedBefore(*lane, cur.Round))
 		if err != nil {
 			return Outcome{}, err
@@ -226,12 +238,16 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 		if p := v.phrase(); p != "" {
 			who += " (" + p + ")"
 		}
-		return Outcome{Await: &aw,
+		return Outcome{Await: &aw, unmade: missed,
 			Note: fmt.Sprintf("round %d: %s's head %s handed to a fresh %s; awaiting its return at %s%s", cur.Round, lane.ID, shortSHA(cur.HeadSHA), who, v.Return, moved)}, nil
 	}
 	for _, v := range cur.Validators {
 		if v.Verdict == "" && v.connectedModels() {
-			return Outcome{}, contend(string(StageValidate), "", lane.ID, fmt.Sprintf("round %d waits on its connected review, %s", cur.Round, v.Connected.Status),
+			waits := "connected review"
+			if v.Connected.Codex {
+				waits = "Codex review"
+			}
+			return Outcome{}, contend(string(StageValidate), "", lane.ID, fmt.Sprintf("round %d waits on its %s, %s", cur.Round, waits, v.Connected.Status),
 				"`abcd implement step` sends a waiting one and says why a held one is held")
 		}
 		if v.Verdict == "" {
@@ -1096,14 +1112,21 @@ func verifyValidationReceipt(c Context, lane *Lane, receiptRel string) error {
 		// The route's answer, as its step placed and recorded it, is the
 		// route's review: judged on the bytes this verifier read, once.
 		// Only a reviewer's verdict parses, so only a reviewer reaches here.
+		// Codex, asked by abcd's own pass, is as the route: the class's model
+		// was never asked of it.
+		codex := c.Route != nil && c.Route.Ran == runner.Codex
 		a := c.Await.Answered
-		unsent := a != nil && a.Route == oracle.ReviewRP && a.SHA256 == answerDigest(raw)
+		unsent := codex || a != nil && a.Route == oracle.ReviewRP && a.SHA256 == answerDigest(raw)
 		if err := v.recordReviewerModel(*lane, receiptRel, reported, string(raw), unsent); err != nil {
 			return err
 		}
 		v.Verdict, v.Pass = word.word, word.pass
 		v.ReturnSHA256 = answerDigest(raw)
-		if unsent {
+		switch {
+		case codex:
+			r := *c.Route
+			v.Route = &r
+		case unsent:
 			v.Route = &runner.RouteRecord{Asked: a.Route, Ran: a.Route}
 		}
 		v.recordModelStatus(reported)
@@ -1485,7 +1508,7 @@ func validationNote(lane Lane, receipt string) string {
 		}
 		note := fmt.Sprintf("the loop recorded %s's verdict %s from its return", v.Role, v.Verdict)
 		if p := v.phrase(); p != "" {
-			note += " (" + p + "; " + modelStatusPhrase(v.ModelStatus) + ")"
+			note += " (" + p + "; " + modelStatusPhrase(v.ModelStatus, v.Route) + ")"
 		}
 		if m := v.models(); m != "" {
 			note += "; " + m
@@ -1718,6 +1741,13 @@ func DriveReview(ctx context.Context, repoRoot, runID string, res StepResult, st
 		return fallBack(repoRoot, runID, res, aw, rr, &reviewFailure{runner.ReasonInvalid, err.Error()}, o)
 	}
 	r.Route = &route
+	// The route made a review codex was not asked for: the step still says so
+	// (sayUnmade), naming who made it.
+	if res.unmade != nil {
+		fb := *res.unmade
+		fb.Ran = rr.Name
+		r.unmade = &fb
+	}
 	return r, nil
 }
 

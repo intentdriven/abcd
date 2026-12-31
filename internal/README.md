@@ -143,7 +143,13 @@ plugin surface, and a future MCP server share one engine.
   adapter behind the `Wall` seam (none on a person's Linux computer), the wall a
   forge's runner puts around its test steps (that adapter on macOS, Landlock on
   Linux), and the proof run from inside the preflight's stages and, on a runner,
-  before each test step (`cmd/write-proof`).
+  before each test step (`cmd/write-proof`). Beside it, the confinement a
+  probe runs a line under, which refuses all but reading the system's own places,
+  starting named programs and writing one folder, and its proof.
+- **`core/probe/`** — the run of shell lines `abcd guard probe` makes: the
+  input's limits, the judging of every line before any starts (the guard's
+  verdict and its delete reading), and each line in its own shell under
+  `core/writewall`'s confinement.
 - **`core/layered/`** — the one layered configuration resolver: a value comes
   from the invocation's flag, else the repository's file, else the machine's file
   under `~/.abcd.noindex/`, else the bundled default, and returns with the layer and the

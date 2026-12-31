@@ -22,6 +22,9 @@ const (
 	// in part, each path quoted. Its words put a path's own too far into the
 	// line to read as a verdict.
 	inPartLabel = "Files sent to the reviewer in part: "
+	// SpokenLabel is the line of a return abcd land review codex writes for how
+	// many of the paths the change touches its Files read section speaks of.
+	SpokenLabel = "Files spoken of: "
 )
 
 // InPartLine is that header line for paths, with its line break.

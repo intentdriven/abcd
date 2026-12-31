@@ -314,9 +314,10 @@ what it may spend in a week, in US dollars, and the end screen says the limit. T
 `~/.abcd.noindex/config.json` under `spending`, apart from the block, never in
 a repository. No account has a limit abcd chose: with no answer it has none. An
 account can also have a limit for a day, a month and one run, each set by a flag
-of its own. The limits are kept and no call
-made today is held to one: the one the code would hold, a build's connected
-review ([`34-build.md`](34-build.md)), has no admitted provider. Naming a configured provider of this sort alone at a terminal asks the
+of its own. One call is held to them, a
+build's connected review ([`34-build.md`](34-build.md)) on a `vertex` account
+with a key; no other call is held to a limit yet, and each screen says which of
+the two holds for its account. Naming a configured provider of this sort alone at a terminal asks the
 same question again and changes nothing else, with no key asked and no call made;
 the flags change only the limits too, and are refused off a terminal. Limits that
 stand under a name no provider has are moved to a provider or taken out, and a
@@ -802,10 +803,10 @@ earlier version wrote wider is narrowed when abcd next writes it
                                  from; drives/, one record a running drive; and
                                  limits.json, the load limits an agent moved for
                                  the run
-  spend/                         the ledger of what each provider account has
-                                 spent, which the day, week and month limits
-                                 are to be held against, and the date of the
-                                 newest rate table it was priced with
+  spend/                         the ledger of the money a build's connected
+                                 review books, which the day, week and month
+                                 limits hold it to, and the date of the newest
+                                 rate table it was priced with
   gate-tools/<tool>/<version>/   a release a gate downloads where the computer
                                  lacks the pinned one, checked against its pinned
                                  sum before each use
@@ -854,6 +855,10 @@ earlier version wrote wider is narrowed when abcd next writes it
                                  abcd start makes the first directory, and the
                                  person logs in; abcd never reads, stores or
                                  forwards the login
+  codex/                         the Codex reviewer's own: profiles/, the folders
+                                 the person signs Codex in to; launches/, one
+                                 made for a launch and removed after it; locks/,
+                                 each profile's one slot (itd-2612090324132384)
   profile-moved/                 the harness's synced copy of the account's skills,
                                  moved out of a walled profile whole so no launch
                                  loads it

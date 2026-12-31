@@ -134,7 +134,12 @@ func TestTheTitleNamesTheRunningDogfoodBuildsOwnCommit(t *testing.T) {
 			bin, commit := tc.lay(t, f, home, root, tip)
 			setHookPluginRoot(t, copiesFixture(t, checkout, "0.19.2", "0.19.2"))
 			runUnstamped(t, bin)
-			if got, want := firstTitle(t, f, "s1"), "Alice (dev "+commit[:12]+")"; got != want {
+			want := "Alice (dev " + commit[:12] + ")"
+			// The repository is named where the prompt is made from one.
+			if f.cwd == checkout {
+				want = filepath.Base(checkout) + ": " + want
+			}
+			if got := firstTitle(t, f, "s1"); got != want {
 				t.Fatalf("the first prompt set %q, want %q", got, want)
 			}
 		})
@@ -184,7 +189,7 @@ func TestTheTitleSaysDevWhenTheDogfoodBuildAnswersTheHook(t *testing.T) {
 	t.Cleanup(ahoy.SetExecutableForTest(bin))
 	t.Cleanup(ahoy.SetCurrentVintageForTest(func() vintage.Current { return vintage.Current{} }))
 
-	if got, want := firstTitle(t, f, "s1"), "Alice (dev "+tip[:12]+")"; got != want {
+	if got, want := firstTitle(t, f, "s1"), filepath.Base(checkout)+": Alice (dev "+tip[:12]+")"; got != want {
 		t.Fatalf("the first prompt set %q, want %q", got, want)
 	}
 }

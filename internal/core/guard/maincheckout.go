@@ -148,22 +148,12 @@ func (r Registry) mainCheckoutSignal(rc *readCtx, line []placedSeg, v verdicts) 
 	return payloadSignal{}, false, *j.unjudged
 }
 
-// markElsewhere marks each command of a string that a wrapper runs from
-// another folder, and of the strings such a command runs in turn. The rule
-// does not place those: only what they name whole is judged. A string follows
-// the command that carries it, so one pass reaches every depth.
-func markElsewhere(segs []segment) {
-	for i, s := range segs {
-		if c := s.carrier - 1; c >= 0 && c < i {
-			segs[i].elsewhere = segs[c].elsewhere || changesFolder(segs[c], lastSite(segs[c]))
-		}
-	}
-}
-
 // change is what segment s, run in st, changes in a protected checkout.
 func (j mainJudge) change(s segment, st *shellState) (what, root string, ok bool) {
-	if s.elsewhere {
-		st = st.unresolved()
+	if st.lineFolder {
+		// A second reading of a folder the line does not fix: this rule
+		// places nothing there.
+		return "", "", false
 	}
 	gitSite := false
 	for _, a := range commandSites(s) {
@@ -191,8 +181,7 @@ func (j mainJudge) change(s segment, st *shellState) (what, root string, ok bool
 func (j mainJudge) fileWrite(s segment, st *shellState, gitSite bool) (what, root string, ok bool) {
 	// touch changes no content and mkdir makes no file, so neither is a write
 	// to a tracked file.
-	// The redirections are the shell's, opened in its own folder; a writer's
-	// paths are read in the folder its wrappers leave it.
+	// A redirection is the shell's own, whatever wraps the command.
 	var uses []pathUse
 	for _, w := range redirectWrites(j.rc, s, st) {
 		uses = append(uses, pathUse{path: w.path, ok: w.ok})
@@ -200,7 +189,16 @@ func (j mainJudge) fileWrite(s segment, st *shellState, gitSite bool) (what, roo
 	if sites := commandSites(s); !gitSite && len(sites) > 0 && len(sitesNamed(s, "touch")) == 0 && len(sitesNamed(s, "mkdir")) == 0 {
 		writer := s
 		writer.redirects = nil
-		uses = append(uses, pathUses(j.rc, writer, wrappedState(j.rc, s, st, sites[0].idx))...)
+		// The folder is read at the command's own word: an option's value can
+		// read as a command word before it.
+		site, plan := sites[0].idx, j.rc.folders(s)
+		for _, a := range sites {
+			if plan.readable[a.idx] {
+				site = a.idx
+				break
+			}
+		}
+		uses = append(uses, pathUses(j.rc, writer, wrappedState(j.rc, s, st, site))...)
 	}
 	for _, u := range uses {
 		// A link to a file changes nothing in it, and a find or an rsync

@@ -212,7 +212,8 @@ type DrainState struct {
 	Judging    *DrainJudging    `json:"judging,omitempty"`
 	Judgements []DrainJudgement `json:"judgements,omitempty"`
 	// JudgeFallbacks are the receipts of every routed judgement a runner did
-	// not answer, each left to the host's request (drain_judge.go).
+	// not answer, each left to the host's request (drain_judge.go). None names
+	// a `place`, which a lane's review's receipt alone does (judgePlaced).
 	JudgeFallbacks []runner.FallbackReceipt `json:"judge_fallbacks,omitempty"`
 	// Lapsed are the judgement requests dropped unanswered once the hold the
 	// drain took for them lapsed, the latest last; their issues are asked
@@ -1171,10 +1172,11 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		if inWorkNote != "" {
 			res.Next = joinNext(res.Next, inWorkNote)
 		}
-		res.Connected = st.drainConnected(repoRoot, d, o.roots(repoRoot))
+		res.Connected = st.drainConnected(repoRoot, d, o.roots(repoRoot), o.now())
 		for _, s := range res.Connected {
 			res.Next = joinNext(res.Next, s.said())
 		}
+		res.Next = joinNext(res.Next, st.outSaid(repoRoot, d, o.roots(repoRoot), o.now()))
 		// The state is written before any hold is released over the network
 		// (iss-2611260523161723): no push sits between a new lane's run
 		// write and the drain state's, and a move killed in a release's push
@@ -1301,7 +1303,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 				continue
 			}
 			if k := slices.IndexFunc(res.Connected, func(s DrainConnected) bool { return s.RunID == l.RunID }); k >= 0 {
-				if standing < 0 && res.Connected[k].steppable() {
+				if standing < 0 && res.Connected[k].due(o.now()) {
 					standing = i
 				}
 				continue
@@ -1863,7 +1865,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			return finish(passedOnlyMove(&res, passed, d, "the cap is reached"))
 		}
 		if standingLanes > 0 {
-			waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot)), prevWait,
+			waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot), now), prevWait,
 				capWhy+"; "+connectedStaysOpen, now, time.Time{})
 			return finish(true)
 		}
@@ -1878,7 +1880,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		if ok, r, err := inHand(why); ok {
 			return r, err
 		}
-		waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot)), prevWait,
+		waitOnStanding(&st, &res, st.drainConnected(repoRoot, d, o.roots(repoRoot), now), prevWait,
 			"it opens no lane: "+why+"; "+connectedStaysOpen, now, time.Time{})
 		return finish(true)
 	}
@@ -2422,7 +2424,7 @@ walk:
 	}
 	var standing []DrainConnected
 	if standingLanes > 0 {
-		standing = st.drainConnected(repoRoot, d, o.roots(repoRoot))
+		standing = st.drainConnected(repoRoot, d, o.roots(repoRoot), now)
 	}
 	if !cooling.IsZero() {
 		// A review a step may move is looked at again no later than the
@@ -2945,6 +2947,10 @@ func readDrain(repoRoot string) (DrainState, bool, error) {
 		return DrainState{}, false, refuse(StageDrain, "", "", DrainStateRel+" names a bundle or a bundle cap the drain never writes",
 			"the drain is the file's only writer; restore it or remove it")
 	}
+	if p := st.judgePlaced(); p != "" {
+		return DrainState{}, false, refuse(StageDrain, "", "", DrainStateRel+" carries "+p+", which the drain never writes",
+			"the drain is the file's only writer; restore it or remove it")
+	}
 	// The stored pace names the layers and origins the resolver writes, so no
 	// other text reaches the drain's --json payload or the refusal of a move
 	// typed with another pace (iss-2610121206163414).
@@ -3003,6 +3009,19 @@ func (s DrainState) judgeSpent() string {
 	for i, f := range s.JudgeFallbacks {
 		if f.Spent != nil {
 			return fmt.Sprintf("`spent` on judge fallback receipt %d", i)
+		}
+	}
+	return ""
+}
+
+// judgePlaced reports the first judge fallback receipt, in a drain state, that
+// names a `place`, or "". No drain writes one: the key is a lane's review's
+// (codex_place.go), and the installed release refuses the whole drain state
+// over it.
+func (s DrainState) judgePlaced() string {
+	for i, f := range s.JudgeFallbacks {
+		if f.Place != "" {
+			return fmt.Sprintf("`place` on judge fallback receipt %d", i+1)
 		}
 	}
 	return ""
@@ -3133,8 +3152,12 @@ func (s DrainState) writtenVersion() int {
 }
 
 // encodeDrain is st as a drain state is stored, at writtenVersion's version
-// whatever version it was read at.
+// whatever version it was read at. A state naming a receipt's `place` is not
+// encoded, so the key reaches neither drain.json nor the copy kept of it.
 func encodeDrain(st DrainState) ([]byte, error) {
+	if p := st.judgePlaced(); p != "" {
+		return nil, fmt.Errorf("the state carries %s, which a drain never writes", p)
+	}
 	st.SchemaVersion = st.writtenVersion()
 	data, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
@@ -3221,8 +3244,9 @@ func syncRouted(res *DrainResult, st DrainState) {
 	}
 }
 
-// drainStartRefusal is what would refuse, over the person's connected review,
-// the start of a lane a drain's move opens with lane, whatever its issue: the
+// drainStartRefusal is what would refuse, over the person's connected review
+// or their lists for codex, the start of a lane a drain's move opens with lane,
+// whatever its issue: the
 // move asks it before it reserves anything or asks a judgement, and Start asks
 // it again. Nil where the review set cannot be resolved, which the start
 // refuses with its own reason.
@@ -3231,7 +3255,12 @@ func drainStartRefusal(repoRoot string, lane Options) error {
 	if err != nil {
 		return nil
 	}
-	return connectedStartRefusal(repoRoot, lane, review, false)
+	// What the start warns of comes back with the lane's own start
+	// (StartResult.ConnectedWarnings), which the drain's front door says.
+	if _, err := connectedStartRefusal(repoRoot, lane, review, false); err != nil {
+		return err
+	}
+	return codexStartRefusal(repoRoot, lane, review)
 }
 
 // reviewStopped is a review-stage refusal of a start as a drain's move stops on it.

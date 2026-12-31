@@ -281,7 +281,12 @@ func TestBootstrapDeadlineIsCheckedBeforeCurl(t *testing.T) {
 			log := filepath.Join(t.TempDir(), "curl.log")
 			shim := curlShim(t, "printf '%s\\n' \"$*\" >> "+bootstrapShSingleQuote(log)+"\nexec REAL \"$@\"\n")
 			script := bootstrapWithArgs(t, bootstrapFixtureScript(t, fx.base), tc.args...)
-			out, code := runScript(t, script, bootstrapRoot(t), fx.env(), shim)
+			root := bootstrapRoot(t)
+			began := time.Now()
+			out, code := runScript(t, script, root, fx.env(), shim)
+			// The script counts whole seconds, so it can see one more than
+			// passed here.
+			passed := int(time.Since(began).Seconds()) + 1
 			if code != 0 {
 				t.Fatalf("the install must succeed, got %d (output %q)", code, out)
 			}
@@ -304,9 +309,11 @@ func TestBootstrapDeadlineIsCheckedBeforeCurl(t *testing.T) {
 					continue
 				}
 				downloads++
-				// A second or two may have passed before the download began.
-				if got > tc.want-reserve || got < tc.want-reserve-3 {
-					t.Errorf("the download gets the deadline less a %d s reserve, about %d s; curl was handed %d", reserve, tc.want-reserve, got)
+				// The script also takes off the seconds that passed before the
+				// download began, which on a loaded computer are many, so the
+				// floor follows the time this run took.
+				if got > tc.want-reserve || got < tc.want-reserve-passed {
+					t.Errorf("the download gets the deadline less a %d s reserve, %d s less at most the %d s the run took; curl was handed %d", reserve, tc.want-reserve, passed, got)
 				}
 				if !strings.Contains(call, " --connect-timeout 15 ") {
 					t.Errorf("the download carries --connect-timeout 15; curl was handed %q", call)

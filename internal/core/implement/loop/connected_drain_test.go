@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
@@ -82,7 +83,31 @@ func newConnectedDrain(t *testing.T) *connectedDrain {
 // move is one `abcd drain`, its host judgement answered.
 func (c *connectedDrain) move(d DrainOptions) DrainResult {
 	c.t.Helper()
-	return drainToLane(c.t, c.repo, Options{}, d)
+	return c.moveWith(Options{}, d)
+}
+
+// moveWith is move with o as the lane's start takes it.
+func (c *connectedDrain) moveWith(o Options, d DrainOptions) DrainResult {
+	c.t.Helper()
+	defer c.holdKey()()
+	return drainToLane(c.t, c.repo, o, d)
+}
+
+// holdKey stores the key where the test has not, and returns what takes it away
+// again. A move that would open a lane asks that the key is held; without it the
+// lane's review then waits.
+func (c *connectedDrain) holdKey() (release func()) {
+	c.t.Helper()
+	store := abcdhome.Path(c.home, "credentials.json")
+	if _, err := os.Stat(store); !os.IsNotExist(err) {
+		return func() {}
+	}
+	storeConnectedKey(c.t, c.home)
+	return func() {
+		if err := os.Remove(store); err != nil {
+			c.t.Fatal(err)
+		}
+	}
 }
 
 // open is a move that opens a lane, and the lane's run.

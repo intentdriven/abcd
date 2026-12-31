@@ -365,12 +365,24 @@ func pathUses(rc *readCtx, s segment, st *shellState) []pathUse {
 	return readPathUses(rc, s, st, false)
 }
 
+// usesAsRun is pathUses with each command's paths placed where it opens them
+// (openedStates); a redirection's stay in the shell's own folder, st.
+func usesAsRun(rc *readCtx, s segment, st *shellState) []pathUse {
+	return placedUses(rc, s, st, false, func(site int) []*shellState { return openedStates(rc, s, st, site) })
+}
+
 // readPathUses is pathUses, with globMoves reading a source mv moves by a
 // glob as rm's is read (globRemoval): the folder it lists and the pattern,
 // where pathUses reads it as a path the line does not fix.
 func readPathUses(rc *readCtx, s segment, st *shellState, globMoves bool) []pathUse {
+	return placedUses(rc, s, st, globMoves, func(int) []*shellState { return []*shellState{st} })
+}
+
+// placedUses is readPathUses, the paths of the command at each site placed in
+// the states open gives for it, and the redirections' in shell.
+func placedUses(rc *readCtx, s segment, shell *shellState, globMoves bool, open func(site int) []*shellState) []pathUse {
 	var out []pathUse
-	for _, w := range writesOf(rc, s, st) {
+	for _, w := range writesIn(rc, s, shell, open) {
 		written := w.path
 		if !w.ok {
 			written = w.base
@@ -381,10 +393,23 @@ func readPathUses(rc *readCtx, s segment, st *shellState, globMoves bool) []path
 		}
 		out = append(out, u)
 	}
+	var st *shellState
 	at := func(i int, remove bool) pathUse {
 		return operandUse(rc, s, st, i, remove)
 	}
+	type sited struct {
+		a  arrival
+		st *shellState
+	}
+	var sites []sited
 	for _, a := range commandSites(s) {
+		for _, in := range open(a.idx) {
+			sites = append(sites, sited{a, in})
+		}
+	}
+	for _, site := range sites {
+		a := site.a
+		st = site.st
 		tok := s.tokens[a.idx]
 		if isUnknown(tok) {
 			continue
@@ -1682,10 +1707,12 @@ func lineLinks(rc *readCtx, placed []placedSeg) lineMoves {
 		for _, st := range p.states {
 			for _, a := range commandSites(p.seg) {
 				name := strings.ToLower(path.Base(p.seg.tokens[a.idx]))
-				if s, reads, kind, ok := moverReads(p.seg, a); ok {
-					m.linksAt(rc, s, st, a, kind, reads, k)
+				for _, in := range openedStates(rc, p.seg, st, a.idx) {
+					if s, reads, kind, ok := moverReads(p.seg, a); ok {
+						m.linksAt(rc, s, in, a, kind, reads, k)
+					}
+					m.treesAt(rc, p.seg, in, a, name, k)
 				}
-				m.treesAt(rc, p.seg, st, a, name, k)
 			}
 		}
 	}

@@ -100,6 +100,7 @@ func nothingUnsaid(t *testing.T, root, said string) {
 }
 
 func TestEveryStopLeavesNothingKeptUnsaid(t *testing.T) {
+	withoutGit(t)
 	for what, lay := range stopFixtures() {
 		steps := stepsOfAWrite(t, lay(t))
 		for stop, name := range steps {

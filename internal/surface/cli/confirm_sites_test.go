@@ -37,6 +37,7 @@ var confirmFuncs = []string{
 // wraps the input in a reader of its own, and why it is no confirm.
 var terminalReads = map[string]string{
 	"cmd/ci-watchdog/main.go: run":                               "hands its input to the command it runs",
+	"cmd/codex-probe/main.go: main":                              "hands its input to run, where the person types the model's name; no yes or no",
 	"cmd/precheck-audits/main.go: lead":                          "waits for its parent to end; reads no answer",
 	"internal/surface/cli/ahoy_connect.go: connectReadHidden":    "the key's hidden paste, which term reads",
 	"internal/surface/cli/ask/confirm.go: Ask":                   "the shared line reader",
@@ -111,6 +112,7 @@ var pipedReads = map[string]string{
 	"internal/surface/cli/cli.go: readHookInput":                     "a hook's payload",
 	"internal/surface/cli/guard.go: guardCandidate":                  "a command piped in",
 	"internal/surface/cli/guard.go: guardHookDecide":                 "a hook's payload",
+	"internal/surface/cli/guard_probe.go: readProbeInput":            "shell lines piped in",
 	"internal/surface/cli/guard_question_verb.go: readQuestionDraft": "a draft piped in",
 	"internal/surface/cli/homestop.go: admitsRename":                 "a hook's payload",
 	"internal/surface/cli/hook_stop.go: readStopPayload":             "a hook's payload",

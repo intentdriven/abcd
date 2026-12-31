@@ -195,6 +195,12 @@ the sweep reads the ignored files once more, and keeps a worktree in which one
 has appeared. Copy what you need, then remove it with `abcd sweep --apply` or
 `abcd ahoy worktree prune`, whose rows name the ignored files the removal
 takes.
+Each removal it makes also stands on its own dry run of it: every path in the
+worktree that no commit holds, the local tier among them, listed before the
+removal starts and again at that last check. A worktree that differs, or one
+whose list cannot be read, is kept: its row says so and the report counts it
+as kept because its dry run no longer held. A removed worktree's row names
+what was listed.
 It never starts the reservation workflow and never files inbox reports, which
 stay with `--apply`. The worktree the running process is in, and any a live
 session holds, are kept.

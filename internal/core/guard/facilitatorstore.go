@@ -87,9 +87,11 @@ func namesHomeFile(folded, leaf string) bool {
 // name, or a plain glob that matches it and holds a byte of its own outside a
 // bracket (`.abcd.noinde[x]`).
 func spellsHomeComponent(c string) bool {
-	home := fsutil.FoldPath(abcdhome.Rel(), true)
-	return c == home || globCanBe(c, home) && globHasLiteral(c)
+	return c == foldedHomeName || globCanBe(c, foldedHomeName) && globHasLiteral(c)
 }
+
+// foldedHomeName is the name of abcd's home folder, case folded once.
+var foldedHomeName = fsutil.FoldPath(abcdhome.Rel(), true)
 
 // namesHomeFolder reports whether a folded line spells abcd's home folder: by
 // its name, with a quote or a backslash split inside it,
@@ -132,7 +134,7 @@ func homeFileSignal(command string, rc *readCtx, v verdicts, leaf string, sig pa
 	for _, p := range placedLine(rc.line, v.segs) {
 		for _, st := range p.states {
 			home, _ := st.home(rc)
-			for _, u := range pathUses(rc, p.seg, st) {
+			for _, u := range usesAsRun(rc, p.seg, st) {
 				if homeFileUse(u, leaf, named, homeNamed, home) || atHome && linksUnplacedFolder(u) {
 					return sig, true
 				}

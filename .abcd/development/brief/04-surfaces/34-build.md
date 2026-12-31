@@ -418,7 +418,27 @@ repository abcd manages has one, so a run is managed-only by construction. Each
 run directory is created one level at a time and proved real, the state file is
 replaced atomically inside an `os.Root`, and the reader decodes strictly,
 refusing an unknown field, a schema version it does not know, or a file stored
-under a run id it does not name. The state is schema version 37. Version 37
+under a run id it does not name. The state is schema version 38. Version 38
+let a reviewer's place be Codex's (itd-2612090324132384): the `codex` mark on a
+validator's `connected`, `not_before`, the time Codex is started on a waiting
+place again, the `profile` that wait is for and `waiting_since`, when it began;
+`stale_at`, when a sent one with no answer goes to the host;
+and a fallback receipt's `place`, the return path of the one review Codex did
+not make. A file of version 37 reads as a run that gave no place to Codex and is
+written back at version 38; one of version 37 or lower carrying any of them is
+refused, naming it. A Codex place's `status` is `waiting` (not sent:
+due, or held back until `not_before` by a used-up allowance or a failed
+sign-in), `sent` (marked before Codex is started; a later step records the answer
+kept beside the return, and with none, once no launch could still answer, gives
+the place to the host), `filed` (the verdict is recorded on the place) or `host`
+(the host's reviewer has it, with `why` and, for an answer that was no review,
+`kept`); `held` is the connected model's alone. A step's result carries
+`waiting_until`, the time to look again, while a connected review of the run
+waits, or a Codex review waits and nothing else in the run can be done; a held
+review gives none. That time is never further off than a quarter of the
+reservation's lease, so a session that follows it keeps the lane's hold; a
+Codex place keeps its own time in `not_before`, and the step's text names it
+where it is later. Version 37
 let a reviewer's place be the connected model's (itd-2612241131523235): a
 validator's `connected`, its provider, model, status and reason, when its
 request was marked as out, the public key that request's reply is signed under,
@@ -1031,29 +1051,53 @@ by the plain step of a host-driven run, and by the unattended drive and a drain
 for a lane that waits on the review. The drive sends none of it: a lane a session
 opened, whose review waits, is held or first falls due under the drive, it passes
 over to a session ([`35-drain.md`](35-drain.md)), and the lanes it opened it
-reviews as with no setting. No provider is admitted for it, a Vertex block's
-included: the step says the setting is not yet in use, marks no place, and every
-review runs as it does with no setting.
+reviews as with no setting. abcd sends it to a `vertex` block alone, one that
+names a key, has a weekly spending figure and is listed in
+`oracle.bundled_context_providers`. For a block of another kind the step says the
+setting is not yet in use, marks no place, and every review runs as it does with
+no setting. One call lasts up to thirty minutes and any plain step may be the one
+that makes it, so a session runs its steps where its host's command time limit
+does not end them.
 
 **What refuses a run at its start.** Where the setting is in use, a run that
 would send under it is refused before anything of it is written, saying why and
 what to change: the setting names no one place the role runs; the model's name
 cannot be compared with a writer's, or matches the model the implementer's
 runner is set to, which is the one writer known before anything is written; no
-reviewer of either role could open files, the connected model and RepoPrompt
-each reading only what they are sent; the provider's block takes no key where it
+reviewer of either role could open files, the connected model, RepoPrompt and
+Codex each reading only what they are sent, counted over every reviewer of both
+roles, a review already made judged by who made it and a route to Codex counted
+even where Codex cannot be used, with only a change that removes the cause by
+itself named; the provider's block takes no key where it
 is a `vertex` block or elsewhere, takes one under a kind abcd holds no spending
 limit for, or is elsewhere and not listed in
 `oracle.bundled_context_providers`, a `vertex` block counting as elsewhere; or
 the block has no weekly figure, or a figure below what the request's output
-limit alone would cost, where a price for the model is to hand. A writer not yet
-known stops nothing. The unattended drive, a planning run and a repository whose
-own file keeps the role's review with the host start as they do with no setting.
+limit alone would cost. A start refuses as well every other cause that would keep
+each review waiting for a person and can be known without calling the provider: a
+setting of the person's that is there and cannot be read; a block that is not
+configured; a model with no current price, not on the block's list or on the
+denylist; a newer price table that has priced on this computer; a key that is
+not held, or cannot be asked for; a spending ledger that cannot be judged by;
+and, for a provider elsewhere, a list of parts that cannot be read, or that names
+another first commit of this history and not this project's own. The start asks
+whether the key is held and keeps no value: the keychain is asked for the item
+without its secret, and a key in the owner-only file or behind a pointer is read
+and dropped at once. What only the key's value or the change itself would show is
+left to the step. A figure with less left than one request costs refuses nothing,
+since the turn of its period or the end of the calls still open clears it: the
+start warns with when there is room, and a drain's move that opens the lane says
+the same. A writer not yet known stops nothing. The unattended drive, a planning run and a repository whose
+own file keeps the role's review with the host start as they do with no setting,
+save that a setting that cannot be read is refused in such a repository too.
 A drain's move asks these before it reserves anything or asks a judgement, once
 a move, and stops there; the start asks them again.
 
 Each of these is asked again before each request: the review waits on it and
-nothing is sent, and a model found to match a writer holds it. Just before the
+nothing is sent, and a model found to match a writer holds it. The rule on files
+is asked before each Codex start too, while the setting is in use or a place of
+the round is the connected model's, and a start that would break it gives Codex's place to the host with its receipt. A step
+that names a lane to ask its held review again starts no Codex review. Just before the
 request is handed to the send, the setting, the provider's block, the list of
 providers, the person's `oracle.bundles` list and cap and the rule that keeps
 reviews with the host are read once more: one changed or gone since the step
@@ -1111,7 +1155,7 @@ answer's own counts where it arrived whole and names the model asked; at
 nothing where the call was refused before any request, its name lookup or
 connection failed, or a whole 4xx or 5xx reply reported no usage; and otherwise
 whole. A step cut short leaves the ledger to settle it. The run record says what
-was charged. No provider is admitted, so no call made today sets anything aside.
+was charged.
 
 The place stands at one of five statuses, and the step's result names it:
 
@@ -1489,7 +1533,15 @@ mode is `auto`, back at `validate`, and a sync.
    as the bytes the validate stage recorded it from, so a verdict whose digest
    is not the one recorded with it is refused before anything moves; and
    for every capture the lane's receipts declared fixed it runs the capture
-   store's resolve with the lane's commit that fixed it. What a close ships and what holds it stay as the judged head has them, so an
+   store's resolve with the lane's commit that fixed it. The close and each
+   resolve stand on a dry run the loop draws itself (iss-2611281623098395, as
+   [`06-capture.md`](06-capture.md) states it): the close and each resolve are
+   drawn before the close is made, the ingest draws its own moves once the close
+   is made, all of them before the first of those, and every move is drawn again
+   immediately before it is made. So a close or a resolve whose first draw cannot
+   be read whole leaves no record moved, while a refusal at the ingest, or at a
+   second draw after the close, can leave the close made. A move already made
+   stays, and the next step takes it from there. What a close ships and what holds it stay as the judged head has them, so an
    uncommitted change to them is refused, and what that head itself holds against
    the close (a hold, a drifted `spec_id`, a bundle member another open spec keeps)
    hands the lane back as `stuck`, naming it and the way out: save the lane's
@@ -1620,7 +1672,13 @@ mode is `auto`, back at `validate`, and a sync.
    is removed and again immediately before git removes it. Only an unchanged row
    is removed, and the paths it listed are named in the run's record; a changed
    or unreadable one keeps the worktree and branch, the lane done all the same,
-   and the record says why. The wait names the forge's verdict, and `UNKNOWN`, a
+   and the record says why. The discard of a handed-back or a held lane is held
+   to the same row: where it differs, a hand-back is still taken, its worktree
+   and branch kept and the lane's discard named, unless the worktree now holds
+   something uncommitted, or git cannot say whether it does, which refuses the
+   hand-back, and a person's discard is refused. A removal git may have stopped
+   partway refuses, saying that files may be gone and naming what the dry run
+   listed. The wait names the forge's verdict, and `UNKNOWN`, a
    verdict the forge computes lazily and has not computed yet, keeps it
    waiting. A pull request closed without merging, or merged in a way that
    rewrote the head, is refused and nothing is cleaned up, and so is an open
@@ -1660,7 +1718,9 @@ mode is `auto`, back at `validate`, and a sync.
    one head. Each is refused at exit 2,
    naming the forge's reason, the checks that failed on its last merge group
    (quoted as the forge names them), why the loop did not arm it again and how
-   many times it did, the `gh run rerun <id> --failed` of the failed run and
+   many times it did, that the failed run's log is to be read first, since a
+   check that judges the tree ends the same at the same head, the
+   `gh run rerun <id> --failed` of the failed run and
    the `gh pr merge` command that arms it again. A gate refusing the head
    leaves it open with the gate's reason instead, asked again on each step,
    and a gate, mode or holds that cannot be read arm nothing. While a release

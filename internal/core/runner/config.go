@@ -69,6 +69,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -142,6 +143,9 @@ type RunnerConfig struct {
 	Local    bool
 	LocalPin *oracle.LocalPin
 	Origin   string
+	// codex is what runner.codex holds beyond its model, nil for another
+	// runner.
+	codex *codexSettings
 }
 
 // Config is the runner configuration one invocation read.
@@ -178,6 +182,9 @@ type Config struct {
 	// profile is the walled login every claude launch runs on (Walled), nil
 	// for the bare launch.
 	profile *Profile
+	// walledOver are the routes Walled replaced, the person's own (PersonRoute);
+	// nil on a configuration no drive walled.
+	walledOver map[string]Route
 	// judgeOpenCode says the machine routes the drain's judge to opencode, a
 	// route the read skips (readRoles).
 	judgeOpenCode bool
@@ -204,7 +211,7 @@ func Load(r layered.Roots) (*Config, error) {
 		return nil, fmt.Errorf("runner: %w", err)
 	}
 	for _, n := range runnerNames {
-		if err := s.Claim(runnerKey+"."+n, modelKey); err != nil {
+		if err := s.Claim(runnerKey+"."+n, runnerKinds[n].keys...); err != nil {
 			return nil, fmt.Errorf("runner: %w", err)
 		}
 	}
@@ -326,6 +333,11 @@ func (c *Config) readRunners(s *layered.Stack) error {
 			}
 			rc = c.modelled(rc, text)
 		}
+		if read := runnerKinds[n].read; read != nil {
+			if err := read(c, s, &rc); err != nil {
+				return err
+			}
+		}
 		c.runners[n] = rc
 	}
 	return nil
@@ -389,29 +401,24 @@ func (c *Config) admitModel(route string) error {
 }
 
 // admitRunnerModel is the admission runner.<name>.model passes when it is
-// read: admitModel, except for the claude runner's route of the harness's own
-// vendor (claudeVendor) where this machine configures no block for that
+// read, as the runner's kind has it: admitModel, except for a route of the
+// harness's own vendor where this machine configures no block for that
 // vendor, as on a machine that runs on a subscription alone
-// (iss-2612081002083867). That route is kept once its shape and the
-// oracle.denylist pass, and is admitted at each launch by admitModelFor: by
-// name on a drive's walled launch of the claude harness, as a class map's
-// route is (byName), since the runner namespace is the machine's alone as the
-// class map is, and against the provider allowlist everywhere else, so a
-// launch outside a drive is refused before anything starts, as the read
-// refused it before. It is the one place the implementer's model can be set,
-// since the implementer launches at no class.
+// (iss-2612081002083867). The claude runner's such route is kept once its
+// shape and the oracle.denylist pass (admitOwnVendor), and is admitted at each
+// launch by admitModelFor: by name on a drive's walled launch of the claude
+// harness, as a class map's route is (byName), since the runner namespace is
+// the machine's alone as the class map is, and against the provider allowlist
+// everywhere else, so a launch outside a drive is refused before anything
+// starts, as the read refused it before. It is the one place the
+// implementer's model can be set, since the implementer launches at no class.
+// Codex's is its own vendor's (admitCodexModel).
 func (c *Config) admitRunnerModel(name, route string) error {
-	provider, model, ok := strings.Cut(route, "/")
-	if name != Claude || !ok || model == "" || provider != claudeVendor || c.providerConfigured(provider) {
+	k, ok := runnerKinds[name]
+	if !ok {
 		return c.admitModel(route)
 	}
-	if !modelRe.MatchString(route) {
-		return fmt.Errorf("which is not a <provider>/<model> route of at most 128 plain characters")
-	}
-	if err := c.api.Refuses(provider, model); err != nil {
-		return fmt.Errorf("which is refused before any runner is launched: %w", err)
-	}
-	return nil
+	return k.admit(c, k.vendor, route)
 }
 
 // noClassMapNames is what a refusal adds for a route of the harness's own
@@ -436,6 +443,10 @@ const noClassMapNames = "; no class map read during this drive names %s, so the 
 // the runner's own, another vendor's route, opencode, the host, and a vendor the machine
 // configures.
 func (c *Config) admitModelFor(target, route string) error {
+	// Codex runs its own configured model, admitted as it was read.
+	if target == Codex {
+		return c.admitRunnerModel(Codex, route)
+	}
 	_, model, ok := strings.Cut(route, "/")
 	provider, _, _ := strings.Cut(route, "/")
 	if !ok || model == "" || !c.byName(target, route) {
@@ -521,6 +532,11 @@ func (c *Config) deniedFor(target, route string) bool {
 // two rules of holdRequestModel. Dispatch and CanLaunch both answer through
 // it, so a drive's start and its dispatch cannot disagree.
 func (c *Config) admitRequest(route Route, target string, req Request) error {
+	// A request's model is a class's, and Codex runs runner.codex.model
+	// whatever the class (CodexCLI), so there is nothing of it to admit.
+	if target == Codex {
+		return nil
+	}
 	if err := c.admitModelFor(target, req.Model); err != nil {
 		return fmt.Errorf("runner: the model %q asked for %s, %w", req.Model, req.Role, err)
 	}
@@ -597,6 +613,9 @@ func (c *Config) CanLaunch(role, model string, hostSession bool) error {
 func (c *Config) readFallback(s *layered.Stack) error {
 	key := runnerKey + "." + fallbackKey
 	v, err := layered.Get(s, key, "", func(name string) error {
+		if name == Codex {
+			return fmt.Errorf("the fallback host runs every role, and %s", codexRoleRefusal())
+		}
 		if _, ok := c.runners[name]; !ok {
 			return fmt.Errorf("the fallback host is a runner this machine enables under %s.<name> (%s)",
 				runnerKey, strings.Join(runnerNames, ", "))
@@ -658,7 +677,7 @@ func (c *Config) readRoles(s *layered.Stack) error {
 			if f.Layer != layered.Machine {
 				continue
 			}
-			if name, err := layered.Decode[string](f.Raw); err == nil && isRunnerName(name) {
+			if name, err := layered.Decode[string](f.Raw); err == nil && isRunnerName(name) && codexTakes(name, role) {
 				if c.assigned == nil {
 					c.assigned = map[string]string{}
 				}
@@ -681,6 +700,11 @@ func (c *Config) readRoles(s *layered.Stack) error {
 				c.diagnose(role, fmt.Sprintf("runner: %s is %q, which is skipped: only the person's own "+
 					"route may hand a role to a runner, which spends their key, so the role runs as if the repository "+
 					"had not routed it; to run it through %s, set %s in %s", where, name, name, key, layered.Config.MachineOrigin()))
+				continue
+			}
+			if !codexTakes(name, role) {
+				c.diagnose(role, fmt.Sprintf("runner: %s is %q, which is skipped: %s; the role runs as if it had not been "+
+					"routed; take the route out of %s", where, name, codexRoleRefusal(), layered.Config.MachineOrigin()))
 				continue
 			}
 			if role == roleDrainJudge && name == OpenCode {
@@ -898,6 +922,13 @@ func (c *Config) override(routes []oracle.FlagRoute, assignedOnly bool) error {
 				"among the runners that file assigns to the role, so nothing was routed: to run the %s on %s, set %s.%s.%s to %q in %s",
 				shown, fr.Agent, fr.Runner, layered.Config.MachineOrigin(), c.assignment(fr.Agent),
 				fr.Agent, fr.Runner, rolesKey, fr.Agent, runnerKey, fr.Runner, layered.Config.MachineOrigin())
+		}
+		if !codexTakes(fr.Runner, fr.Agent) {
+			return fmt.Errorf("runner: --route %s hands the %s to codex, and %s; nothing was routed", shown, fr.Agent, codexRoleRefusal())
+		}
+		if fr.Model != "" && fr.Runner == Codex {
+			return fmt.Errorf("runner: --route %s names a model for codex, which runs the model %s.%s.%s names; set it there, or "+
+				"give --route no model", shown, runnerKey, Codex, modelKey)
 		}
 		if fr.Model != "" {
 			if provider, _, _ := strings.Cut(fr.Model, "/"); !c.providerConfigured(provider) {
@@ -1174,30 +1205,8 @@ func (c *Config) Quota(ctx context.Context, name string) (Quota, bool, error) {
 	return quotaOf(ctx, c.adapter(rc))
 }
 
-// adapter builds the enabled runner's adapter.
-func (c *Config) adapter(rc RunnerConfig) Runner {
-	if rc.Name == OpenCode {
-		o := newOpenCode(rc.Model)
-		o.pin, o.local, o.localPin, o.source = rc.Pin, rc.Local, rc.LocalPin, thinkingSource(c.api, rc.Model)
-		if rc.LocalPin != nil {
-			provider, model, _ := strings.Cut(rc.Model, "/")
-			if p, ok := c.api.Provider(provider); ok {
-				o.localBase = p.BaseURL
-			}
-			// Every role a runner runs is a tool-using one, so the probe holds
-			// the server to tool calls and a context it can say it serves.
-			o.probe = func(ctx context.Context) (*oracle.LocalServed, error) {
-				_, served, err := c.api.ProbeLocal(ctx, nil, provider, model, true)
-				return served, err
-			}
-		}
-		return o
-	}
-	cl := newClaude(rc.Model)
-	cl.local, cl.pinned = rc.Local, rc.Pin != nil || rc.LocalPin != nil
-	cl.profile = c.profile
-	return cl
-}
+// adapter builds the enabled runner's adapter (runnerKinds).
+func (c *Config) adapter(rc RunnerConfig) Runner { return c.build(rc) }
 
 // OnWalledLogin reports whether every launch runs on a walled login (Walled).
 func (c *Config) OnWalledLogin() bool { return c.profile != nil }
@@ -1227,10 +1236,35 @@ var walledRoute = Route{Runner: Claude, Layer: layered.Machine, Origin: "the dri
 func (c *Config) Walled(p Profile) *Config {
 	w := *c
 	w.profile = &p
+	if w.walledOver == nil {
+		w.walledOver = c.roles
+	}
 	w.roles = map[string]Route{roleImplementer: walledRoute, roleDrainJudge: walledRoute}
 	for _, a := range oracle.Roster() {
 		w.roles[a] = walledRoute
 	}
+	return &w
+}
+
+// PersonRoute is the route the configured layers give role: RouteFor, and on a
+// drive's walled configuration the route that stood before the wall (Walled).
+func (c *Config) PersonRoute(role string) Route {
+	if r, ok := c.walledOver[role]; ok {
+		return r
+	}
+	if c.walledOver != nil {
+		return Route{Runner: Host, Layer: layered.Bundled, Origin: "bundled"}
+	}
+	return c.RouteFor(role)
+}
+
+// Unrouted is c with every role routed to name left to the host, for a caller
+// that asks that runner its own way and dispatches none of its roles; c is left
+// as it was.
+func (c *Config) Unrouted(name string) *Config {
+	w := *c
+	w.roles = maps.Clone(c.roles)
+	maps.DeleteFunc(w.roles, func(_ string, r Route) bool { return r.Runner == name })
 	return &w
 }
 

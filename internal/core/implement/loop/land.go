@@ -759,12 +759,35 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 		}
 		done = append(done, fmt.Sprintf("marked step %d landed at %s", ld.MarkStep, mark))
 	}
+	// Before any dry run of this step is drawn: the worktree's place is judged,
+	// since `capture resolve` asks whether HEAD reaches the fix, and the links a
+	// call cut off after a resolve left behind are repointed.
+	if err := landingHeadOff(*lane); err != nil {
+		return Outcome{}, err
+	}
+	if err := repointLeft(*lane); err != nil {
+		return Outcome{}, err
+	}
+	// The resolutions are readied once, before the first record moves: the dry
+	// run of each is drawn, and one that cannot be had refuses the step with no
+	// record moved (landshown.go).
+	var resolving *shownResolves
+	ready := func() error {
+		resolving = showResolves(*lane)
+		if issue, err := resolving.undrawn(*lane); err != nil {
+			return resolveRefusal(*lane, issue, err)
+		}
+		return nil
+	}
 	if ld.Closes {
 		// The close's audit emit parks its receipt under the worktree's local
 		// tier; the lane's worktree is the loop's own, so the tier is made there.
 		if err := fsutil.EnsureRealDirAll(wt, TierRelDir, dirPerm); err != nil {
 			return Outcome{}, fmt.Errorf("making the local tier in the lane's worktree: %w", err)
 		}
+		// The close's dry run is drawn before what it is judged by is read, and it
+		// is made only if it draws the same again (landshown.go).
+		closing := showClose(wt, st.Spec)
 		// The close ships, so it meets what `spec close` meets: an issue the
 		// intent names and leaves unresolved. This lane's own resolutions land in
 		// this commit, just below, so they are not refused here. The remedy keeps
@@ -790,7 +813,14 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 					"settle the link in the lane's worktree and leave it uncommitted, then run `abcd implement step` again; the landing commits it with its records")
 			}
 		}
-		res, err := intent.Reconcile(wt, st.Spec, "", intent.RemainderRequest{})
+		// A close whose own dry run could not be had is refused by run, before it
+		// moves anything.
+		if closing.shown.Undrawn() == nil {
+			if err := ready(); err != nil {
+				return Outcome{}, err
+			}
+		}
+		res, err := closing.run()
 		var fact *intent.CloseFactError
 		if errors.As(err, &fact) {
 			// The worktree says what the judged head says of these, so only a new head
@@ -810,11 +840,13 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 			return Outcome{}, refuse(string(StageLand), "", lane.ID, "the close parked no fidelity receipt for the audit to answer: "+fsutil.RedactHome(res.AuditEmitError),
 				"settle what the emit names, then run `abcd implement step` again")
 		}
+		ingesting := drawIngest(wt, verdict)
 		ing, err := intent.IngestVerdictBytes(context.Background(), wt, verdict)
 		if err != nil {
 			return Outcome{}, refuse(string(StageLand), "", lane.ID, "the audit's verdict did not ingest at the close: "+fsutil.RedactHome(err.Error()),
-				"the verdict is the one the closing lane's audit returned; restore it, then run `abcd implement step` again")
+				ingestRemedy(err))
 		}
+		resolving.made = append(resolving.made, closing.shown, ingesting)
 		if ing.Status != "ingested" && ing.Status != "noop" {
 			return Outcome{}, refuse(string(StageLand), "", lane.ID, "the audit's verdict was "+ing.Status+" at the close, not ingested: "+fsutil.RedactHome(ing.Reason),
 				"the landing ships only an intent whose audit is on its record; settle the verdict, then run `abcd implement step` again")
@@ -824,29 +856,21 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 			trailers = append(trailers, "Delivers: "+st.Intent)
 		}
 	}
-	if err := incidentalHeldAtLanding(c, *lane); err != nil {
-		return Outcome{}, err
+	if resolving == nil {
+		if err := ready(); err != nil {
+			return Outcome{}, err
+		}
 	}
-	// The worktree's place is judged before the resolutions as well as before the
-	// commit: `capture resolve` asks whether HEAD reaches the fix, so a worktree off
-	// the judged head would be refused there with the wrong reason.
-	if err := landingHeadOff(*lane); err != nil {
+	if err := incidentalHeldAtLanding(c, *lane); err != nil {
 		return Outcome{}, err
 	}
 	for _, r := range lane.Resolves {
 		if resolvedIn(wt, r.Issue) {
-			// A call killed or refused after the move may have left links naming the
-			// record where it stood.
-			if err := capture.RepointResolved(wt, r.Issue); err != nil {
-				return Outcome{}, relinkRefusal(*lane, r.Issue, err.Error())
-			}
 			done = append(done, "found "+r.Issue+" resolved")
 		} else {
-			moved, err := capture.Resolve(capture.ResolveRequest{RepoRoot: wt, ID: r.Issue, Resolution: r.Note, Impact: r.Impact,
-				ByCommit: r.Commit, Grounds: r.Grounds})
+			moved, err := resolving.run(r.Issue)
 			if err != nil {
-				return Outcome{}, refuse(string(StageLand), "", lane.ID, "`capture resolve "+r.Issue+"` refused in the lane's worktree: "+fsutil.RedactHome(err.Error()),
-					"the resolution is the lane receipt's; settle what the capture store names in the lane's worktree and leave it uncommitted, then run `abcd implement step` again")
+				return Outcome{}, resolveRefusal(*lane, r.Issue, err)
 			}
 			if moved.RelinkError != "" {
 				return Outcome{}, relinkRefusal(*lane, r.Issue, moved.RelinkError)
@@ -1229,6 +1253,13 @@ func describeCommit(sha string) string {
 func relinkRefusal(lane Lane, records, why string) error {
 	return refuse(string(StageLand), "", lane.ID, "the links to "+records+" could not be repointed in the lane's worktree: "+fsutil.RedactHome(why),
 		"settle what it names in the lane's worktree and leave it uncommitted, then run `abcd implement step` again")
+}
+
+// resolveRefusal refuses a step whose resolution of issue, or its dry run, was
+// refused.
+func resolveRefusal(lane Lane, issue string, err error) error {
+	return refuse(string(StageLand), "", lane.ID, "`capture resolve "+issue+"` refused in the lane's worktree: "+fsutil.RedactHome(err.Error()),
+		"the resolution is the lane receipt's; settle what the capture store names in the lane's worktree and leave it uncommitted, then run `abcd implement step` again")
 }
 
 // stagedOnlyTheMark reports whether what is staged is the lane's own spec record with
@@ -3921,8 +3952,8 @@ func retireLanded(ctx context.Context, c Context, lane Lane, merged, stage, agai
 	afterLaneRemoved(ctx)
 	if tip != "" {
 		if _, err := gitutil.RunCappedContext(context.WithoutCancel(ctx), c.RepoRoot, 4096, "update-ref", "-d", ref, tip); err != nil {
-			return laneRetired{}, refuse(stage, "", lane.ID, "git could not delete "+lane.Branch+": "+fsutil.RedactHome(err.Error()),
-				"settle what git reports, then "+again)
+			return laneRetired{}, errAfterRemoval(refuse(stage, "", lane.ID, "git could not delete "+lane.Branch+": "+fsutil.RedactHome(err.Error()),
+				"settle what git reports, then "+again), shown)
 		}
 	}
 	return laneRetired{Shown: shown}, nil
@@ -4025,41 +4056,57 @@ func branchCheckedOutElsewhereContext(ctx context.Context, c Context, lane Lane,
 // forces no removal of one (removeLaneTree). git judges the changes as the person's own git does
 // (pickGit), through the filters and ignore files their global config names
 // (iss-2610111729375108). Its dry run is drawn first (showRemoval), and a
-// worktree that is not as it showed it is refused, nothing removed.
-func removeLaneWorktree(c Context, lane Lane, again string) error {
+// worktree that is not as it showed it is refused, nothing removed. The dry run
+// is returned, so the caller can name what went with the worktree.
+func removeLaneWorktree(c Context, lane Lane, again string) (removalRow, error) {
 	ctx := context.Background()
 	shown := showRemoval(ctx, c.RepoRoot, lane.Worktree)
 	afterRemovalShown(ctx, lane.Worktree)
 	kept, err := removeLaneWorktreeAt(ctx, c, lane, shown, string(StageLand), again)
 	var clean *cleanRefusal
 	if errors.As(err, &clean) {
-		return refuse(string(StageLand), "", lane.ID, clean.Error(), cleanRemedy+", then "+again)
+		return shown, refuse(string(StageLand), "", lane.ID, clean.Error(), cleanRemedy(lane.Worktree)+", then "+again)
 	}
 	if err == nil && kept != "" {
 		settle := again
 		if shown.TooLarge {
-			settle = tooLargeRemedy
+			// Only a person's discard comes here, and its lane did not land.
+			settle = tooLargeDiscard(discardCommand(c.State.RunID, lane.ID))
 		}
 		err = refuse(string(StageLand), "", lane.ID, kept+"; nothing was removed", settle)
 	}
+	return shown, err
+}
+
+// gitRemoveWorktree is git's plain removal of the worktree at path; a test
+// stands a failure in for it.
+var gitRemoveWorktree = func(repoRoot, path string) error {
+	// git reads the status itself before it removes, and the person's
+	// status.showUntrackedFiles=no would hide an untracked file from it.
+	_, err := pickGit(repoRoot, "-c", "status.showUntrackedFiles=all", "worktree", "remove", "--", path)
 	return err
 }
 
 // removeLaneTree removes the lane's worktree at path by git's plain removal, as
-// the person's own git makes it, and forces none. Where git refuses although
-// the worktree's status, read again, lists nothing, the error is a
-// *cleanRefusal: git keeps there what a status does not show, such as commits
-// made in a submodule checked out in it. Where the status lists something, or
-// cannot be read, git's own refusal is the error.
-func removeLaneTree(repoRoot, path string) error {
-	_, refused := pickGit(repoRoot, "worktree", "remove", "--", path)
+// the person's own git makes it but for listing untracked files, and forces
+// none. Where git refuses although the worktree's status, read again, lists
+// nothing, the error is a *cleanRefusal: git keeps there what a status does not
+// show, such as commits made in a submodule checked out in it. Where the status
+// lists something, or cannot be read, git's own refusal is the error. So it is
+// where the worktree no longer reads as its dry run, shown, drew it, and gone
+// is then what the report adds (partGone).
+func removeLaneTree(repoRoot, path string, shown removalRow) (gone string, err error) {
+	refused := gitRemoveWorktree(repoRoot, path)
 	if refused == nil {
-		return nil
+		return "", nil
+	}
+	if gone = partGone(context.Background(), repoRoot, shown); gone != "" {
+		return gone, refused
 	}
 	if left, err := statusPaths(path); err != nil || len(left) > 0 {
-		return refused
+		return "", refused
 	}
-	return &cleanRefusal{said: refused}
+	return "", &cleanRefusal{said: refused}
 }
 
 // cleanRefusal is git refusing to remove a worktree in which nothing is
@@ -4071,9 +4118,13 @@ func (e *cleanRefusal) Error() string {
 	return "git will not remove the lane's worktree, though nothing in it is uncommitted: " + gitSaid(e.said)
 }
 
-// cleanRemedy is what the person does about a cleanRefusal before the same
-// discard again.
-const cleanRemedy = "settle what git reports; where it names submodules, commits made in one may exist nowhere else: fetch what you want to keep into a repository of your own, running no git inside the lane's worktree, then remove the worktree yourself"
+// cleanRemedy is what the person does about a cleanRefusal of the worktree at
+// path before the same discard again.
+func cleanRemedy(path string) string {
+	return "settle what git reports; where it names submodules, commits made in one may exist nowhere else: fetch what you want to keep " +
+		"into a repository of your own, running no git inside the lane's worktree, then remove the worktree yourself with " +
+		"`git worktree remove --force " + fsutil.RedactHome(path) + "`"
+}
 
 // afterLaneRemoved runs once retireLanded has removed a lane's worktree and
 // before it deletes the branch; a test acts there.
@@ -4119,13 +4170,17 @@ func removeLaneWorktreeAt(ctx context.Context, c Context, lane Lane, shown remov
 			}
 			return keptRemoval(changed), nil
 		}
-		if err := removeLaneTree(c.RepoRoot, wt.Path); err != nil {
+		if gone, err := removeLaneTree(c.RepoRoot, wt.Path, shown); err != nil {
 			var clean *cleanRefusal
 			if errors.As(err, &clean) {
 				return "", clean
 			}
-			return "", refuse(stage, "", lane.ID, "git could not remove the lane's worktree: "+gitSaid(err),
+			r := refuse(stage, "", lane.ID, "git could not remove the lane's worktree: "+gitSaid(err)+gone,
 				"settle what git reports (it refuses a worktree with changes), then "+again)
+			if gone != "" {
+				r.Wrote = wrotePartGone
+			}
+			return "", r
 		}
 		return "", nil
 	}

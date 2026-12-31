@@ -42,6 +42,7 @@ var delimiterSites = map[string]delimiterSite{
 	"internal/core/landreview/material.go":       {1, "a WRITER: the heading above an excerpt in a review request, naming its line numbers behind the run's token; not frontmatter"},
 	"internal/core/landreview/landreview.go":     {1, "reads back only that excerpt heading, the run's token included, to give a refusal the file's own line number; not frontmatter"},
 	"internal/core/runner/session_start.go":      {2, "a WRITER: a planted page's two delimiters; it judges none"},
+	"internal/core/runner/codex_probe.go":        {2, "a WRITER: the two delimiters of the skill file the probe plants in its own launch folder; it reads no file for them"},
 	"internal/core/reflect/write.go":             {2, "a WRITER: the retrospective's two delimiters"},
 	"internal/core/memory/schema.go":             {2, "a WRITER: rebuilds a region as a block to hand parseFrontmatter; it judges no delimiter"},
 	"internal/gittest/repo.go":                   {2, "a WRITER: a test-fixture record's block's two delimiters"},

@@ -68,7 +68,11 @@ func stepSummary(mode string, res loop.StepResult, now time.Time) summary.Model 
 		m.Facts = []summary.Fact{{Value: "Run", Noun: "complete"}}
 		m.Run = summary.Run{}
 	case res.Connected != nil:
-		m.Facts = []summary.Fact{{Value: "Connected review", Noun: termsafe.SanitizeLine(res.Connected.Status), Sub: connectedPlaceOf(res.Connected.Role)}}
+		called := "Connected review"
+		if res.Connected.Codex {
+			called = "Codex review"
+		}
+		m.Facts = []summary.Fact{{Value: called, Noun: termsafe.SanitizeLine(res.Connected.Status), Sub: connectedPlaceOf(res.Connected.Role)}}
 		m.Run = summary.Run{Command: "abcd implement status"}
 		connected = true
 	default:
@@ -81,7 +85,14 @@ func stepSummary(mode string, res loop.StepResult, now time.Time) summary.Model 
 		if c.Verdict != "" {
 			text += ", " + c.Verdict
 		}
-		m.Body = append(m.Body, summary.Line{Lead: "Connected", Text: termsafe.SanitizeLine(text)})
+		lead := "Connected"
+		if c.Codex {
+			lead = "Codex"
+		}
+		m.Body = append(m.Body, summary.Line{Lead: lead, Text: termsafe.SanitizeLine(text)})
+	}
+	if u := res.WaitingUntil; u != nil {
+		m.Body = append(m.Body, summary.Line{Lead: "Look again", Text: "at or after " + drainClock(*u, now)})
 	}
 	if n := len(res.Blocked); n > 0 {
 		m.Facts = append(m.Facts, summary.Fact{Count: n, Noun: nounFor(n, "lane blocked", "lanes blocked"), Sub: "abcd implement status"})

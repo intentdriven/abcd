@@ -857,6 +857,13 @@ func performMove(repoRoot string, st *State, steps Stages, w want, now time.Time
 			note = "awaiting the " + out.Await.Role + "'s receipt at " + out.Await.Receipt
 		}
 		st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: stage, Note: note})
+		if out.unmade != nil {
+			st.nameUnmade(lane.ID, *out.unmade)
+		} else if _, reviewer := reviewerVerdicts[out.Await.Role]; reviewer {
+			// A place handed out afresh may have its receipt already, one
+			// codex gave back among them.
+			st.handTo(now, lane.ID, out.Await.Receipt, rt.handed(out.Await.Role))
+		}
 	default:
 		performed = lane.Stage
 		st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: stage, Note: out.Note})
@@ -875,6 +882,9 @@ func performMove(repoRoot string, st *State, steps Stages, w want, now time.Time
 	st.UpdatedAt = now
 	res := laneResult(*st, lane, performed, handed)
 	res.release = release
+	if handed != nil && out.unmade != nil {
+		res.unmade = &out.unmade.receipt
+	}
 	// The landing's last step saw the pull request merged: the step sweeps
 	// once its save has written (autosweep.go).
 	res.landed = performed == StageLand

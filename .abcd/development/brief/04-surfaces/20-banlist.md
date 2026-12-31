@@ -301,10 +301,12 @@ already holds the line changes only on the person's own yes). So in a normal
 abcd-managed public repo, this repository included, the config is tracked, CI reads
 it, and the public layer reaches every clone.
 
-The reach that remains unmet is the repo that commits nothing under `.abcd/`, and
-the repo whose git cannot be asked. Narrowing needs positive evidence, so both keep
-the wholesale fence, and a public family written there would reach no CI run. abcd
-does not write one: the scaffold withholds the config in exactly those two cases,
+The reach that remains unmet is a repo that keeps the wholesale fence: one where
+git reports no tracked record under `.abcd/` and the block is not already narrow
+(a tracked settings file narrows nothing), one whose block holds `/.abcd/` because
+the person has not said yes, and one whose git cannot be asked. A public family
+written there would reach no CI run. abcd does not write one: the scaffold
+withholds the config wherever git ignores its path or cannot say,
 and where a config is already sitting in an ignored path, detection reports it and
 the status board reads "public family NOT ENFORCEABLE". Not claiming enforcement is
 the whole remedy, and it is the shipped one.

@@ -119,6 +119,7 @@ var examples = map[string]string{
 	"abcd guard approve":  "abcd guard approve --dir /work/example-repo --base 0123456789abcdef0123456789abcdef01234567",
 	"abcd guard check":    "abcd guard check --command 'git push --force origin main'",
 	"abcd guard hook":     "abcd guard hook < payload.json",
+	"abcd guard probe":    "abcd guard probe lines.txt",
 	"abcd guard question": "abcd guard question draft.json",
 	"abcd guard settings": "abcd guard settings",
 

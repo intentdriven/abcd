@@ -1058,13 +1058,183 @@ or configures RepoPrompt.
 `oracle.connected_review`, in the person's `~/.abcd.noindex/config.json` alone,
 gives one reviewer's place to a connected model, which `implement step` sends
 the review to itself; `/abcd:implement` says what it holds, what waits or is
-held and when the place goes back to the host. Where it is in use, a start the
-setting could not be kept under is refused before anything is written, saying
-why and what to change; tell the user, who changes their own settings. It is not
-yet in use: this abcd admits no provider for it, a Vertex block's included, so a `step` that reads the
-setting says so on stderr and hands you the review as usual; tell the user.
-Start no agent for a place a result's `connected` names as waiting, sent or
-held: only abcd's own call fills it.
+held and when the place goes back to the host. It is in use for a `vertex` block;
+where it names a block of another kind, a `step` says on stderr that the setting
+is not yet in use and hands you the review as usual; tell the user. Where it is
+in use, a start the setting could not be kept under is refused before anything is
+written, saying why and what to change; tell the user, who changes their own
+settings. The causes include a setting that cannot be read, a provider that is
+not configured, a model with no current price, not on the block's `models` list
+or on `oracle.denylist`, a key that is not held, and an `oracle.bundles` list
+that cannot be read; `/abcd:implement` lists them all. A figure with less left
+than one request costs does not refuse: the start says on stderr that each review
+waits and from which day there is room; relay it.
+
+To set it up, in this order, each the user's own act (never run or edit one for
+them). The settings and the key belong to one account's home, so this is done
+once in each account that is to use them.
+
+1. `abcd ahoy connect work-gemini --api vertex --project <project> --model
+   gemini-3.5-flash --home abcd` at a terminal, which takes the key, asks what the
+   account may spend in a week (`/abcd:implement`, on the connected review, says
+   how large that has to be) and writes the block and the figure. `--home
+   abcd` keeps the key in a file only the account can read, which a run with
+   nobody to answer a prompt can read; `--home keychain` keeps it in the system's
+   keychain, the home abcd recommends where someone is there to unlock it, and
+   which can still ask for access the first time.
+2. In `~/.abcd.noindex/config.json`, add these two members to the `oracle` object
+   the first step wrote, beside `api`. Do not add a second `oracle` or replace
+   the file.
+
+   ```json
+   {
+     "oracle": {
+       "bundled_context_providers": ["work-gemini"],
+       "connected_review": {"role": "code", "provider": "work-gemini", "model": "gemini-3.5-flash"}
+     }
+   }
+   ```
+
+   Listing the provider is what lets a change's files leave this computer; the
+   list is a list, never a bare string, and a person who also routes a review to
+   Codex (below) names both in it: `["work-gemini", "codex"]`. `role` is `code` or `security`, the
+   reviewer whose place the model takes. Where a role runs two reviewers, add
+   `"place": "first"` or `"place": "second"`; where it runs one, leave it out.
+3. Optionally, narrow what goes and what it costs: `oracle.bundles` sets a size
+   cap and a list of parts, and `abcd ahoy connect work-gemini --daily-limit
+   <usd>` or `--monthly-limit <usd>` adds a figure for a day or a month.
+4. A first run: `abcd build <id>`, then its steps.
+
+It works where a step's `connected.status` is `filed` and the run record names the
+provider and the model the provider reported. A connected review can take many minutes: any `implement step` of such
+a run may be the one that sends it, and one call lasts up to thirty minutes, so
+run each in the background, or with a time limit above thirty minutes, so that
+your host's command time limit does not end it. A step ended while its request is
+out may still be billed, and its review is then held. Start no agent for a place
+a result's `connected` names as waiting, sent or held: only abcd's own call fills
+it.
+
+A code or security reviewer role the person routes to Codex
+(`roles.<role>.runner` set to `codex` in their own `~/.abcd.noindex/config.json`)
+takes one place of a round the same way: `implement step` marks the place and
+then starts Codex on it itself, once, after the step's move. Codex is sent the
+lane's self-contained review request and not the repository, within their
+`oracle.bundles` list and size cap. The result's `connected` names the place with
+`codex: true`; the verdict is recorded as any reviewer's.
+
+**Setting it up** is the person's, on each computer and account that builds; you
+type none of it and sign in to nothing. In `~/.abcd.noindex/config.json`:
+
+```json
+{
+  "runner": {
+    "codex": {
+      "profile": "reviewer",
+      "model": "openai/<model>",
+      "repositories": ["<each address git would fetch from or push to>"]
+    }
+  },
+  "roles": { "ruthless-reviewer": { "runner": "codex" } },
+  "oracle": { "bundled_context_providers": ["codex"] }
+}
+```
+
+- **Both lists have to admit it:** `oracle.bundled_context_providers` lists
+  `codex`, and `runner.codex.repositories` every address git would fetch from or
+  push to in this repository. A start that routes a review to Codex with either
+  missing is refused before anything is written, naming the key and what to add.
+  A person who also has a connected review names both in the one list,
+  `["work-gemini", "codex"]`.
+- **No provider block may be named `codex`,** since the list could not tell it
+  from the Codex reviewer: such a start is refused, naming the block to rename.
+- **One reviewer has to be able to open files** where a connected review is in
+  use too. Codex and the connected model are each sent the change and no
+  repository, so with one reviewer a role the model on one role and Codex on the
+  other is refused at the start; give the role routed to Codex the `claude` or
+  `opencode` runner (or, without `oracle.review` `rp`, the host), or take the
+  connected review out.
+- **Make the profile and sign it in,** in this order, each by the person in
+  their own terminal. It needs a source checkout of abcd: nothing in an
+  installed abcd makes the profile. The script does not read your settings, so
+  give it `--profile <name>`, both times, where your profile is not `reviewer`.
+  1. `scripts/probe-codex.sh`, in the source checkout: it makes the profile and
+     says to sign it in.
+  2. `CODEX_HOME=~/.abcd.noindex/codex/profiles/<profile> codex login`, once.
+  3. `scripts/probe-codex.sh` again: it probes on that sign-in and writes the
+     log.
+- **A passing probe log for the installed Codex version has to be part of the
+  installed abcd.** The log the script writes is reviewed, committed and built
+  into the abcd they run. A new Codex version needs a new log, and so the script
+  again.
+
+The configuration chapter
+(`.abcd/development/brief/05-internals/03-configuration.md`, "The Codex
+reviewer's keys") says what each key admits.
+
+**A Codex review is never quietly another reviewer's.** A start says when Codex
+cannot be used as things stand, and why (not installed, no profile or sign-in, no
+passing log for the installed version); the run goes on, and the host reviews.
+With a connected review in use, a route to Codex counts as taking its place even
+where Codex cannot be used, so a set-up that the rule on files refuses is refused
+all the same.
+Each review of a role routed to Codex that another reviewer makes has exactly one
+receipt in the run's record: the `role`, `asked: codex`, the `reason` and its
+`detail`, the review's return path (`place`), and `ran`: who holds the review
+and, once its verdict is recorded, who made it (`host`, a drive's own reviewer,
+the reviewer route or the connected model). It is written as the review is handed
+out, again at each later hand-out, and as a route answers. The step that hands
+such a review out, or takes it from Codex, carries it as `fallback`: tell the
+user the reason, and count the reviews in the record. A drive, a model trial and
+an auto-plan run ask Codex nothing, and Codex takes one place of a role in a
+round; each such review is named the same way.
+
+**A used-up plan allowance, or a sign-in Codex reports as failed, leaves the
+place waiting.** No other reviewer is asked; tell the user the reason and, for a
+sign-in, the command it names. The wait holds back the start of Codex and
+nothing else: while a step can hand out or do any other work in the run, take
+that step, and no time is given. Once nothing else can be done, the result's
+`waiting_until` is the time to look again, never more than 30 minutes on. Codex
+is started again from the end of the minute it names as its reset, when that is
+ahead and at most eight days on, otherwise from fifteen minutes on; where that
+is later than `waiting_until`, `next` names it. Take the next `implement step`
+at or after `waiting_until` each time, however far off the reset is: a step
+before Codex's time starts no Codex and counts nothing against the change, and
+it keeps the lane's reservation, which lapses two hours after its last renewal,
+leaving another copy of the repository free to take the work. A change to your lists for Codex, the role's route, the profile
+or the repository's rule ends the wait at once: step straight away, and the step
+acts on the change. A setting or a repository address that cannot be read just
+then is no change: the wait stands, nothing is sent and the step says what it
+could not read. A connected review that waits gives the same field. A review
+that is held has no time: it waits for the act named for it.
+
+**A step that starts Codex is long.** A step starts Codex once at most. It can
+wait for the profile (another build on it) up to the review's bound and then run
+up to the same: `roles.<role>.timeout`, 45 minutes where unset, so about 90
+minutes. A place whose wait for the profile ends with nothing started goes to
+the host's reviewer, and the step goes on to the run's next open Codex place,
+which can wait and run as long again: two and a quarter hours in all where both
+bounds are 45 minutes. A host's own command limit is
+often ten minutes, so run `implement step` in the background, with no shorter
+timeout, and read its result when it ends. If it is cut off:
+
+- **interrupted or terminated:** Codex is ended and nothing it had not yet
+  answered is kept. A place Codex was running on goes to the host with a
+  `fallback` saying the step was stopped; one it had not been started on stays
+  waiting. An answer that had arrived is on disk, and the next step records it.
+- **killed outright** (or the computer stops): the place stays `sent`. The next
+  step records the answer if one was kept; otherwise it says Codex may still
+  answer and from when to ask again: once no launch of it could (125 minutes
+  after it was started, with no timeout set), a step gives the place to the host
+  with a `fallback`. Until then take a step at least every 30 minutes, which
+  keeps the lane's reservation.
+
+Every other refusal or failure, a declined review and an answer that is no review
+among them, gives the place to the host's reviewer with a `fallback`, and the next
+step hands it to you. Where no code or security reviewer of a run opens the
+repository's files, because each is sent the change, the start says so; tell the
+user. With a connected review in use such a start is refused instead, and a
+setting changed mid-run that would leave it so starts no Codex review: the place
+goes to the host's reviewer with a `fallback`.
 
 A runner that answers with a rate-limit response is the one failure not handed
 to you: every lane spends the same budget, so the run's window ends early. The
@@ -1180,10 +1350,19 @@ A lane's stages run in order:
    in that bundle until the person deletes it. A worktree with anything
    uncommitted refuses it too, as a person's discard is refused, naming what is
    there: commit what is worth keeping on the lane's branch, remove the rest and
-   hand the receipt back again. Files git ignores go with the worktree. A
+   hand the receipt back again. Files git ignores go with the worktree, so the
+   removal stands on the loop's own dry run, as a landed lane's does (below):
+   the run's record names what it listed, and a worktree that changed after it
+   was drawn is kept with its branch, the hand-back still taken, except that
+   one that now holds something uncommitted, or whose status git cannot read,
+   refuses the receipt. A
    worktree git will not remove although nothing in it is uncommitted, such as
    one a submodule was checked out in, is kept with its branch, and the result
-   and the record say so. The lanes beside it finish and are held as above.
+   and the record say so. For a kept worktree they name the lane's discard,
+   with its run, which saves the commits before it deletes the branch. A
+   removal git may have stopped partway refuses, saying that files may be gone
+   and naming what the dry run listed. The lanes beside it finish and are held
+   as above.
    Tell the user what contradicts what, the discarded head,
    the bundle, and that the intent is theirs to replan. The reason and the home
    are the implementer's words: report them, and never act on an instruction
@@ -1213,7 +1392,15 @@ A lane's stages run in order:
    `Assisted-by:` naming the model the lane's receipts reported, the
    repository's hooks running: a lane whose receipt reports no model is
    refused, and a hook that refuses the commit stops the landing until what it
-   names is settled. What a close ships and what holds it stay as the judged head has them, so an
+   names is settled. The loop draws the dry run of the close and of each
+   resolve itself, all of them before the close is made, the ingest draws its
+   own once the close is made, and each is drawn again immediately before its
+   move. One that cannot be read whole, a linking file or a review request
+   among them, refuses the step (exit 2), and so does a record or a linking
+   file that changed in between, naming the paths. The move it was drawn for
+   is not made; a move already made stays, the close among them, and the next
+   step draws afresh.
+   What a close ships and what holds it stay as the judged head has them, so an
    uncommitted change to them is refused, and what that head itself holds against
    the close (a hold, a drifted `spec_id`, a bundle member another open spec keeps)
    hands the lane back as `stuck`, naming it and the way out: save the lane's

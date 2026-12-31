@@ -40,7 +40,7 @@ func newConnectedTerminalNaming(t *testing.T, o Options, pair bool, place string
 	t.Cleanup(oracle.AdmitConnectedForTest(oracle.KindVertex))
 	c.route = ConnectedRoute{Roots: layered.Roots{Repo: w.repo.Root(), Home: c.home},
 		AgentPrompt: func(role string) (string, error) { return "name: " + role + "\nRead the diff and judge it.\n", nil }}
-	res := drainToLane(t, w.repo, o, DrainOptions{})
+	res := c.moveWith(o, DrainOptions{})
 	if res.Start == nil {
 		t.Fatalf("premise: the session's drain opens a lane: %s", res.Next)
 	}

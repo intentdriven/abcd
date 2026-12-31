@@ -545,6 +545,9 @@ func reviewerPhrase(index int, class, model, effort string) string {
 // A place the connected model holds names that model: the class's was never
 // asked.
 func (v ValidatorRun) phrase() string {
+	if v.connectedModels() && v.Connected.Codex {
+		return fmt.Sprintf("reviewer %d, codex on %s", v.Reviewer, v.Connected.Model)
+	}
 	if v.connectedModels() {
 		return fmt.Sprintf("reviewer %d, the connected model %s at %s", v.Reviewer, v.Connected.Model, v.Connected.Provider)
 	}
@@ -553,8 +556,8 @@ func (v ValidatorRun) phrase() string {
 
 // recordModelStatus records, on a review set's reviewer whose verdict the
 // loop has just recorded, how far its model is known: unsent when the
-// reviewer route answered it (its route record names that route as the one
-// that ran), since that route's request carries no model and the class's
+// reviewer route or codex answered it (its route record names which one
+// ran), since neither's request carries the class's model and the class's
 // model was never asked of it; reported when the runner that ran it reported
 // a model; else asked, as for every host-run reviewer.
 func (v *ValidatorRun) recordModelStatus(reported string) {
@@ -572,13 +575,16 @@ func (v *ValidatorRun) recordModelStatus(reported string) {
 }
 
 // answeredByReviewRoute reports whether a validator's route record names the
-// reviewer route (oracle.review's RP route) as the one that ran it.
+// reviewer route (oracle.review's RP route) or codex as the one that ran it.
 func answeredByReviewRoute(r *runner.RouteRecord) bool {
-	return r != nil && r.Ran == oracle.ReviewRP
+	return r != nil && (r.Ran == oracle.ReviewRP || r.Ran == runner.Codex)
 }
 
 // modelStatusPhrase is the record's words for a reviewer's model status.
-func modelStatusPhrase(status string) string {
+func modelStatusPhrase(status string, route *runner.RouteRecord) string {
+	if status == ModelUnsent && route != nil && route.Ran == runner.Codex {
+		return "codex answered it on the model your settings name for it, so the class's model was never asked for"
+	}
 	switch status {
 	case ModelReported:
 		return "the model its runner reported recorded beside it"

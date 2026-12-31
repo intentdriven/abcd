@@ -364,9 +364,6 @@ type segment struct {
 	// counts in that string.
 	apart       bool
 	carriedText string
-	// elsewhere records a command of a string that a wrapper runs from another
-	// folder; the main-checkout rule does not place it (markElsewhere).
-	elsewhere bool
 	// sourced holds the commands of each file this command sources, as the
 	// script reading judged them (readTarget), one list per file, so an
 	// export a file makes holds for the commands after this one

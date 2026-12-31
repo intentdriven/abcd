@@ -83,6 +83,9 @@ type ConnectedPlace struct {
 	// SentAt is when the request was marked as on its way. A held place keeps it
 	// where that request went out or the try was charged (connected_held.go).
 	SentAt *time.Time `json:"sent_at,omitempty"`
+	// StaleAt is when a sent codex place with no answer goes to the host, fixed
+	// by the time limit its launch was started with (codexStaleAt).
+	StaleAt *time.Time `json:"stale_at,omitempty"`
 	// ReplyKey is the public half of the key the sending call signs the reply
 	// with, in hex.
 	ReplyKey string `json:"reply_key,omitempty"`
@@ -92,6 +95,17 @@ type ConnectedPlace struct {
 	ReplySHA256 string `json:"reply_sha256,omitempty"`
 	// Kept is where an answer that was no review is kept.
 	Kept string `json:"kept,omitempty"`
+	// Codex marks the place as Codex's (codex_place.go): abcd's own launch of
+	// codex fills it, not a provider call, and Provider is "codex".
+	Codex bool `json:"codex,omitempty"`
+	// NotBefore is when codex is started on a waiting place again, after a
+	// used-up allowance or a failed sign-in.
+	NotBefore *time.Time `json:"not_before,omitempty"`
+	// Profile is the codex profile the place was last started on: the one a
+	// wait is for. WaitingSince is when the place's wait began, kept across the
+	// tries that end it the same way.
+	Profile      string     `json:"profile,omitempty"`
+	WaitingSince *time.Time `json:"waiting_since,omitempty"`
 }
 
 // ConnectedResult is what a step says of a connected review.
@@ -103,6 +117,11 @@ type ConnectedResult struct {
 	Status   string `json:"status"`
 	Why      string `json:"why,omitempty"`
 	Verdict  string `json:"verdict,omitempty"`
+	// Codex says the review is Codex's (codex_place.go).
+	Codex bool `json:"codex,omitempty"`
+	// WaitingUntil is when to look again at a waiting place, never further off
+	// than heldLookAgain: the place's own not_before may be days on.
+	WaitingUntil *time.Time `json:"waiting_until,omitempty"`
 }
 
 // ConnectedRoute is what a connected review is sent with.
@@ -121,6 +140,9 @@ type ConnectedRoute struct {
 	// more (`implement step --ask-again`), "" for an ordinary step. A drive
 	// sends no connected review, so it names none.
 	Again string
+	// Codex makes the Codex reviewer a Codex place is sent to; nil is the one
+	// on this computer.
+	Codex func(*runner.Config) *runner.CodexCLI
 }
 
 const (
@@ -152,14 +174,17 @@ var connectedLockPatience = 5 * time.Minute
 // and the marking of its place, connectedAfterCall between the call's return and
 // the keeping of its reply, connectedBeforeSettle between the keeping of the
 // reply and the settling of its cost, connectedAfterKeep between the recording of
-// the reply and the judging, and connectedAfterLeaving between the marking of the
-// sum as released and the request; a test stops a step there.
+// the reply and the judging, connectedAfterLeaving between the marking of the
+// sum as released and the request, and connectedBeforeRetire between a request
+// being read as out past its time and the place being written; a test stops a
+// step there.
 var (
 	connectedAfterSetAside = func() {}
 	connectedAfterLeaving  = func() {}
 	connectedAfterCall     = func() {}
 	connectedBeforeSettle  = func() {}
 	connectedAfterKeep     = func() {}
+	connectedBeforeRetire  = func() {}
 )
 
 // connectedSettings is what a review's request asks of the call beside its text:
@@ -195,10 +220,10 @@ func (v ValidatorRun) connectedModels() bool {
 // connectedHasOther reports whether the model already has another place of
 // validator i's role in the round: one sent, filed or held. It takes one place
 // of a role and never both, so a setting changed to name the other gives that
-// one to the host.
+// one to the host. A place of codex's is not the model's.
 func connectedHasOther(vs []ValidatorRun, i int) bool {
 	for j, v := range vs {
-		if j != i && v.Role == vs[i].Role && v.connectedModels() && v.Connected.Status != ConnectedWaiting {
+		if j != i && v.Role == vs[i].Role && v.connectedModels() && !v.Connected.Codex && v.Connected.Status != ConnectedWaiting {
 			return true
 		}
 	}
@@ -331,7 +356,10 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 		if res.Connected == nil || p.called {
 			res.Connected = got
 		}
-		who := fmt.Sprintf("%s: the connected review by %s (%s)", at.lane, got.Provider, got.Model)
+		if res.Fallback == nil {
+			res.Fallback = p.fell
+		}
+		who := at.lane + ": the " + reviewCalled(got.Provider, got.Model, got.Codex)
 		switch got.Status {
 		case ConnectedFiled:
 			after, err := ReadState(repoRoot, runID)
@@ -346,10 +374,22 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 			}
 			res.Next = joinNext(res.Next, who+" is filed, "+got.Verdict, next)
 		case ConnectedWaiting:
-			res.Next = joinNext(res.Next, who+" waits, nothing sent: "+ownWords(got.Why)+"; "+
-				connectedWays(runID, at.lane, got.Status, false))
+			waits, ways := " waits, nothing sent: ", connectedWays(runID, at.lane, got.Status, false)
+			if got.Codex {
+				// Codex's allowance and sign-in are learnt by asking it.
+				now, err := ReadState(repoRoot, runID)
+				if err != nil {
+					return res, err
+				}
+				waits, ways = " waits: ", codexWays(runID, got.WaitingUntil, now.stepWork())
+			}
+			res.Next = joinNext(res.Next, who+waits+ownWords(got.Why)+"; "+ways)
 		case ConnectedHost:
-			res.Next = joinNext(res.Next, who+" sends nothing: "+ownWords(got.Why)+"; the next `abcd implement step` hands the place to the host's reviewer")
+			sends := " sends nothing: "
+			if got.Codex {
+				sends = " is not had: "
+			}
+			res.Next = joinNext(res.Next, who+sends+ownWords(got.Why)+"; the next `abcd implement step` hands the place to the host's reviewer")
 		case ConnectedSent:
 			res.Next = joinNext(res.Next, who+" has no answer recorded yet: "+ownWords(got.Why))
 		case ConnectedHeld:
@@ -360,7 +400,103 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 				connectedWays(runID, at.lane, got.Status, p.sent))
 		}
 	}
+	after, err := ReadState(repoRoot, runID)
+	if err != nil {
+		return res, err
+	}
+	now := o.now()
+	due, codexWait := after.reviewsWaitUntil(codexView{repoRoot, cr.Roots, cr.Runners, after, now})
+	// The time to look again is given only where nothing else can be done: a
+	// codex place alone carries none while the run has other work.
+	if res.Connected != nil && res.Connected.Codex && due == nil {
+		res.Connected.WaitingUntil = nil
+	}
+	// The place keeps the time it waits for; the session is told none so far
+	// off that the lane's reservation would lapse before it comes back.
+	until := timeTold(due, now)
+	if res.Connected != nil {
+		res.Connected.WaitingUntil = timeTold(res.Connected.WaitingUntil, now)
+	}
+	if until != nil {
+		res.WaitingUntil = until
+		if res.Connected != nil && res.Connected.Status == ConnectedWaiting && res.Connected.WaitingUntil == nil {
+			res.Connected.WaitingUntil = until
+		}
+		said := fmt.Sprintf("look again at or after %s: run `abcd implement step --run %s` then",
+			until.UTC().Format(time.RFC3339), runID)
+		if until != due {
+			waits := "codex may still answer until "
+			if codexWait {
+				waits = "codex is started again from "
+			}
+			said += "; " + waits + due.UTC().Format(time.RFC3339) + ", and " + askedSooner
+		}
+		if codexWait {
+			said += "; " + codexWaitEnds
+		}
+		res.Next = joinNext(res.Next, said)
+	}
 	return res, nil
+}
+
+// stepWork reports whether a step could hand out or do anything in st beside
+// asking a review that waits: an agent out whose return is to be taken, a lane
+// with a move of its own, or a lane to open.
+func (st State) stepWork() bool {
+	if len(st.allAwaits()) > 0 {
+		return true
+	}
+	for i := range st.Lanes {
+		if laneWant(st, i).kind != wantNone {
+			return true
+		}
+	}
+	return len(st.readyPending()) > 0 && st.helperFree()
+}
+
+// reviewsWaitUntil is when to look again at st's reviews that wait, a connected
+// one or Codex's, nil where none does; codexWait says the time is a wait for
+// codex, which a changed setting ends. A connected place that waits for a cause
+// is looked at after the drain's own wait, and a held one moves by no passing
+// of time, so it has none. A time codex gives stands only where nothing else in
+// the run can be done: a step with other work, or a place it can act on now,
+// is given no time for it.
+func (st State) reviewsWaitUntil(c codexView) (until *time.Time, codexWait bool) {
+	busy := st.stepWork()
+	var codex, waits, retry *time.Time
+	for _, at := range openConnectedPlaces(st) {
+		li, vi, ok := at.find(&st)
+		if !ok {
+			continue
+		}
+		lane := st.Lanes[li]
+		t := c.turn(lane, lane.Validation[len(lane.Validation)-1], vi)
+		switch {
+		case t.retry:
+			next := c.now.Add(codexRetry)
+			retry = earlier(retry, &next)
+		case t.now:
+			busy = true
+		default:
+			codex = earlier(codex, t.from)
+			if !t.out {
+				waits = earlier(waits, t.from)
+			}
+		}
+	}
+	if busy {
+		codex, waits = nil, nil
+	}
+	until = earlier(codex, retry)
+	return until, waits != nil && until.Equal(*waits)
+}
+
+// earlier is the earlier of two times, either nil for none.
+func earlier(a, b *time.Time) *time.Time {
+	if a == nil || b != nil && b.Before(*a) {
+		return b
+	}
+	return a
 }
 
 // ConnectedAfterStep is what follows `implement step`'s move, which came to
@@ -372,6 +508,7 @@ func connectedPass(ctx context.Context, repoRoot, runID string, res StepResult, 
 // nothing is sent.
 func ConnectedAfterStep(ctx context.Context, repoRoot, runID string, res StepResult, answer error, steps Stages, o Options, cr ConnectedRoute) (StepResult, error) {
 	if answer == nil {
+		res.sayUnmade()
 		return connectedPass(ctx, repoRoot, runID, res, steps, o, cr)
 	}
 	rf, ok := AsRefusal(answer)
@@ -389,6 +526,7 @@ func ConnectedAfterStep(ctx context.Context, repoRoot, runID string, res StepRes
 		said = joinNext(said, "the connected review's turn did not finish: "+termsafe.Sanitize(err.Error()))
 	}
 	rf.Wrote = joinNext(rf.Wrote, fsutil.RedactHome(said))
+	rf.WaitingUntil = beside.WaitingUntil
 	return res, answer
 }
 
@@ -400,16 +538,18 @@ func setAsidePlaced(repoRoot, runID string, at connectedAt, o Options) (string, 
 		return said, nil
 	}
 	err := saveRun(repoRoot, runID, o, func(_ *os.Root, st *State) (bool, error) {
-		li, _, ok := at.find(st)
+		li, vi, ok := at.find(st)
 		if !ok {
 			return false, nil
 		}
+		rounds := st.Lanes[li].Validation
+		codex := rounds[len(rounds)-1].Validators[vi].Connected.Codex
 		now := o.now()
-		rel, dir, err := moveAside(repoRoot, st, st.Lanes[li], at.ret, now, "from the connected model's place")
+		rel, dir, err := moveAside(repoRoot, st, st.Lanes[li], at.ret, now, "from "+placeHolder(codex)+" place")
 		if err != nil || rel == "" {
 			return false, err
 		}
-		said = asideSentence(rel, dir)
+		said = asideSentence(codex, rel, dir)
 		st.Record = append(st.Record, Entry{At: now, Lane: at.lane, Stage: string(StageValidate), Note: said})
 		st.UpdatedAt = now
 		return true, nil
@@ -417,8 +557,20 @@ func setAsidePlaced(repoRoot, runID string, at connectedAt, o Options) (string, 
 	return said, err
 }
 
-func asideSentence(rel, dir string) string {
-	return fmt.Sprintf("%s stood at the connected model's place, which only abcd's connected call fills: it does not count, and is set aside at %s, unread", rel, dir)
+// placeHolder names whose a marked place is, as a possessive.
+func placeHolder(codex bool) string {
+	if codex {
+		return "codex's"
+	}
+	return "the connected model's"
+}
+
+func asideSentence(codex bool, rel, dir string) string {
+	call := "connected call"
+	if codex {
+		call = "launch of codex"
+	}
+	return fmt.Sprintf("%s stood at %s place, which only abcd's %s fills: it does not count, and is set aside at %s, unread", rel, placeHolder(codex), call, dir)
 }
 
 // placeCall is one connected place's turn in one call.
@@ -453,6 +605,50 @@ type placeCall struct {
 	// askedOf is the provider and model of a request that went out or was
 	// charged, "" for none, and askedCost what is said of its cost.
 	askedOf, askedCost string
+	// sentKey is the reply key of the request the place carried as this call
+	// read it, "" for none, or of the one this call then marked it as out with:
+	// the place is written only while it still carries that request.
+	sentKey string
+	// unless, set while a request is retired (retire), reports an answer kept
+	// for it: the place is then not written, and stood says so.
+	unless func(ConnectedPlace) bool
+	stood  bool
+	// waitSince is when a codex place's wait began, as the call found the place.
+	waitSince *time.Time
+	// once has the next note kept as one entry (noteOnce), renew the next
+	// marking renew what is due of the run's reservation, and fell is the
+	// fallback receipt this call wrote.
+	once, renew bool
+	fell        *runner.FallbackReceipt
+}
+
+// mine reports whether c stands at from and still carries the request this
+// call read it with or has since sent (sentKey). The status alone does not say
+// so: another step may have retired, held or sent the place again since.
+func (p *placeCall) mine(c *ConnectedPlace, from string) bool {
+	if c.Status != from || c.ReplyKey != p.sentKey {
+		return false
+	}
+	if p.unless != nil && p.unless(*c) {
+		p.stood = true
+		return false
+	}
+	return true
+}
+
+// retire makes write, which sets aside a request read as past its time with no
+// answer. An answer kept by the time of the write, which kept reads under the
+// run's lock with no other lock taken, wins: this call takes it up instead.
+// The request's sender keeps it with no lock, after what this call read.
+func (p *placeCall) retire(send bool, kept func(ConnectedPlace) bool, write func() (*ConnectedResult, error)) (*ConnectedResult, error) {
+	connectedBeforeRetire()
+	p.unless, p.stood = kept, false
+	got, err := write()
+	p.unless = nil
+	if err == nil && p.stood {
+		return p.fill(send)
+	}
+	return got, err
 }
 
 // providerWords opens the part of a review's reason that a provider may have
@@ -533,8 +729,17 @@ func (p *placeCall) fill(send bool) (*ConnectedResult, error) {
 	r := lane.Validation[len(lane.Validation)-1]
 	v := r.Validators[vi]
 	place := *v.Connected
-	out := &ConnectedResult{Role: v.Role, Reviewer: v.Reviewer, Provider: place.Provider, Model: place.Model, Status: place.Status, Why: place.Why}
-	p.sent = place.SentAt != nil
+	out := &ConnectedResult{Role: v.Role, Reviewer: v.Reviewer, Provider: place.Provider, Model: place.Model, Status: place.Status, Why: place.Why,
+		Codex: place.Codex}
+	if place.Status == ConnectedWaiting {
+		out.WaitingUntil = place.NotBefore
+	}
+	p.sent, p.sentKey = place.SentAt != nil, place.ReplyKey
+	if place.Codex {
+		// A call that names a lane asks its held review again, and starts codex
+		// on nothing.
+		return p.fillCodex(out, st, lane, r, vi, send && p.cr.Again == "")
+	}
 	switch place.Status {
 	case ConnectedSent:
 		if place.Reply != "" {
@@ -552,8 +757,13 @@ func (p *placeCall) fill(send bool) (*ConnectedResult, error) {
 			return got, answerKept(err, rel)
 		}
 		if place.SentAt == nil || p.o.now().Sub(*place.SentAt) >= connectedSentStale {
-			return p.settle(out, ConnectedSent, ConnectedHeld,
-				"the step that sent the request stopped before it kept a reply, and none is coming now; it may have been billed"+stands)
+			return p.retire(send, func(c ConnectedPlace) bool {
+				_, data, _ := p.unrecorded(c)
+				return c.Reply != "" || data != nil
+			}, func() (*ConnectedResult, error) {
+				return p.settle(out, ConnectedSent, ConnectedHeld,
+					"the step that sent the request stopped before it kept a reply, and none is coming now; it may have been billed"+stands)
+			})
 		}
 		out.Why = "its request went out at " + place.SentAt.Format(time.RFC3339) + " and may still be answered" + stands
 		return out, nil
@@ -690,7 +900,7 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	}
 	// The set-up's rules, which refuse a run at its start, are asked again
 	// before each request (connected_start.go).
-	for _, f := range []*setupFault{modelFault(s.Model), filesFault(p.cr.Roots, p.cr.Runners, st, v.Role), providerFault(api, provider)} {
+	for _, f := range []*setupFault{modelFault(s.Model), filesFault(p.cr.Roots, p.cr.Runners, st, lane, v.Role, diffBase(lane)), providerFault(api, provider)} {
 		if f != nil {
 			return wait(p.reason(f.sentence()))
 		}
@@ -760,6 +970,7 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 		sum.release()
 		return nil, err
 	}
+	p.sentKey = replyKey
 	// back is where a request that did not leave puts the place: held again
 	// where it was asked again after one that had, and waiting otherwise.
 	back := func(why string) (*ConnectedResult, error) {
@@ -805,7 +1016,20 @@ func (p *placeCall) send(out *ConnectedResult, st State, lane Lane, r Validation
 	// nothing, and the place goes the way it goes where it changed before the
 	// step. The send still opens its record of the call and reads the key, so
 	// a change in that moment goes unseen.
-	if home, changed := p.since(st, lane, r, vi, was); home != "" || changed != "" {
+	var changed string
+	home = ""
+	now, nowLane, nowRound, nowVi, ours, err := p.stillOurs()
+	switch {
+	case err != nil:
+		changed = "the run cannot be read again, so nothing was sent: " + err.Error()
+	case !ours:
+		p.warned = append(p.warned, fmt.Sprintf("%s: nothing was sent for the connected review: the place is no longer this call's", p.at.lane))
+		sum.release()
+		return nil, nil
+	default:
+		home, changed = p.since(now, nowLane, nowRound, nowVi, was)
+	}
+	if home != "" || changed != "" {
 		p.unsent = true
 		kept := sum.release()
 		if kept != "" {
@@ -895,8 +1119,12 @@ func (p *placeCall) unfiled() string {
 	if p.askedOf == "" {
 		return p.booked()
 	}
-	return joinNext(fmt.Sprintf("%s: this step asked %s for the connected review and filed no result of it, its place being gone or taken",
-		p.at.lane, p.askedOf), p.askedCost)
+	said := "%s: this step asked %s for the connected review and filed no result of it, its place being gone or taken"
+	if p.unsent {
+		// Charged, though nothing reached the model.
+		said = "%s: this step's call to %s for the connected review reached no model and left no result, its place being gone or taken"
+	}
+	return joinNext(fmt.Sprintf(said, p.at.lane, p.askedOf), p.askedCost)
 }
 
 // booked is what became of a sum the step set aside and could not write back,
@@ -940,7 +1168,7 @@ func (p *placeCall) replyName(key string) string {
 // writeReply puts the reply on disk, whole and signed, under the request's own
 // name, with no lock, and returns its path and the bytes written. Whatever
 // stands at that name already is replaced.
-func (p *placeCall) writeReply(reply connectedReply, key string, signer ed25519.PrivateKey) (string, []byte, error) {
+func (p *placeCall) writeReply(reply any, key string, signer ed25519.PrivateKey) (string, []byte, error) {
 	body, err := json.Marshal(reply)
 	if err != nil {
 		return "", nil, err
@@ -1130,7 +1358,8 @@ func (p *placeCall) save(fn func(root *os.Root, st *State) (bool, error)) error 
 // mark changes the place under the run's lock while it still stands at from,
 // and writes note to the record where one is given.
 func (p *placeCall) mark(from string, change func(*ConnectedPlace), note string) (bool, error) {
-	marked := false
+	marked, once, renew := false, p.once, p.renew
+	p.once, p.renew = false, false
 	err := p.save(func(_ *os.Root, st *State) (bool, error) {
 		marked = false
 		li, vi, ok := p.at.find(st)
@@ -1139,18 +1368,26 @@ func (p *placeCall) mark(from string, change func(*ConnectedPlace), note string)
 		}
 		lane := st.Lanes[li]
 		v := ownValidator(&lane, vi)
-		if v.Connected.Status != from {
+		if !p.mine(v.Connected, from) {
 			return false, nil
 		}
 		place := *v.Connected
 		change(&place)
 		now := p.o.now()
 		if note != "" && (place.Status != v.Connected.Status || place.Why != v.Connected.Why) {
-			st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: string(StageValidate), Note: note})
+			e := Entry{At: now, Lane: lane.ID, Stage: string(StageValidate), Note: note}
+			if once {
+				st.noteOnce(e)
+			} else {
+				st.Record = append(st.Record, e)
+			}
 		}
 		v.Connected = &place
 		st.Lanes[li] = lane
 		st.UpdatedAt = now
+		if renew {
+			p.aside = joinNext(p.aside, renewReservation(p.root, st, now, nil))
+		}
 		marked = true
 		return true, nil
 	})
@@ -1466,16 +1703,20 @@ func (p *placeCall) file(out *ConnectedResult, reported, facts string, body []by
 		}
 		lane := st.Lanes[li]
 		v := ownValidator(&lane, vi)
-		if v.Connected.Status != ConnectedSent {
+		if !p.mine(v.Connected, ConnectedSent) {
 			return false, nil
 		}
 		now := p.o.now()
-		rel, dir, err := moveAside(p.root, st, lane, p.at.ret, now, "before the connected review was filed")
+		before := "before the connected review was filed"
+		if out.Codex {
+			before = "before the Codex review was filed"
+		}
+		rel, dir, err := moveAside(p.root, st, lane, p.at.ret, now, before)
 		if err != nil {
 			return false, err
 		}
 		if rel != "" {
-			p.aside = asideSentence(rel, dir)
+			p.aside = asideSentence(out.Codex, rel, dir)
 			st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: string(StageValidate), Note: p.aside})
 		}
 		if err := fsutil.EnsureRealDirAll(p.root, path.Dir(p.at.ret), dirPerm); err != nil {
@@ -1486,6 +1727,9 @@ func (p *placeCall) file(out *ConnectedResult, reported, facts string, body []by
 		}
 		aw := v.await()
 		route := &runner.RouteRecord{Asked: connectedRouteName, Ran: connectedRouteName, Model: reported}
+		if out.Codex {
+			route.Asked, route.Ran = runner.Codex, runner.Codex
+		}
 		c := Context{RepoRoot: p.root, RunDir: runRel(st.RunID), State: *st, Now: now, Await: &aw, Route: route, connectedReturn: body}
 		if err := def.Verify(c, &lane, p.at.ret); err != nil {
 			rf, ok := AsRefusal(err)
@@ -1499,9 +1743,22 @@ func (p *placeCall) file(out *ConnectedResult, reported, facts string, body []by
 		v.Route = route
 		place := *v.Connected
 		place.Status, place.Why = ConnectedFiled, ""
+		place.Profile, place.WaitingSince = "", nil
 		v.Connected = &place
+		switch cfg := p.cr.Runners; {
+		case out.Codex:
+			st.madeBy(now, lane.ID, p.at.ret, runner.Codex)
+		case cfg != nil && cfg.PersonRoute(v.Role).Runner == runner.Codex:
+			why := "the connected model takes this place of the role: provider " + out.Provider + ", " + out.Model
+			u := unmade(now, p.at.round, v.Role, p.at.ret, why, connectedRouteName)
+			u.note = fmt.Sprintf("round %d: the %s was routed to codex, which was not asked (%s); its return at %s", p.at.round, v.Role, why, p.at.ret)
+			st.nameUnmade(lane.ID, *u)
+		}
 		verdict, filed = v.Verdict, true
 		note := fmt.Sprintf("round %d: the connected review by provider %s (%s) is filed at %s; the reviewer saw only what it was sent", p.at.round, out.Provider, facts, p.at.ret)
+		if out.Codex {
+			note = fmt.Sprintf("round %d: the Codex review (%s) is filed at %s; codex was sent the change and not the repository", p.at.round, facts, p.at.ret)
+		}
 		if n := validationNote(lane, p.at.ret); n != "" {
 			note += "; " + n
 		}
@@ -1518,6 +1775,10 @@ func (p *placeCall) file(out *ConnectedResult, reported, facts string, body []by
 		return nil, err
 	}
 	if refused != "" {
+		if out.Codex {
+			return p.codexUnusable(out, out.Role, runner.ReasonInvalid, "codex's answer is no review: the loop refuses the return it makes",
+				p.words("", refused), string(body))
+		}
 		return p.hold(out, "the loop refused the return the answer makes", p.words("", refused), facts, string(body))
 	}
 	if !filed {

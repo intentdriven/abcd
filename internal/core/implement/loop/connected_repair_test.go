@@ -200,6 +200,7 @@ func TestTheDriveRenewsALaneLeftForItsConnectedReview(t *testing.T) {
 			term.renewHeld()
 		},
 		"at a move": func(t *testing.T, c *connectedTerminal, d DrainOptions) {
+			defer c.holdKey()()
 			d.driveEnds = true
 			if _, err := Drain(c.terminalWorld.repo.Root(), Options{Now: c.clock.now}, d); err != nil {
 				t.Fatal(err)
@@ -361,7 +362,10 @@ func TestAChargedHoldIsNotSentOnARuleThatHasGone(t *testing.T) {
 	lane := st.Lanes[li]
 	r := lane.Validation[len(lane.Validation)-1]
 	v := r.Validators[vi]
-	p := &placeCall{ctx: context.Background(), root: root, runID: c.id, at: at, steps: DefaultStages(), o: c.o, cr: c.route, sent: true}
+	// As fill leaves the call: it holds the key of the hold it read, without
+	// which the send writes no place and so shows nothing.
+	p := &placeCall{ctx: context.Background(), root: root, runID: c.id, at: at, steps: DefaultStages(), o: c.o, cr: c.route,
+		sent: true, sentKey: v.Connected.ReplyKey}
 	got, err := p.send(&ConnectedResult{Role: v.Role, Reviewer: v.Reviewer, Provider: v.Connected.Provider, Model: v.Connected.Model,
 		Status: ConnectedHeld, Why: v.Connected.Why}, st, lane, r, vi)
 	if err != nil {
@@ -423,7 +427,7 @@ func TestWhatAProviderWroteIsNotInANextStep(t *testing.T) {
 					t.Errorf("%s repeats the provider: %s", where, next)
 				}
 			}
-			line := ConnectedLine(c.id, currentLane(t, c.repo, c.id))
+			line := ConnectedLine(stateOnDisk(t, c.repo.Root(), c.id), currentLane(t, c.repo, c.id), nil)
 			for where, text := range map[string]string{"the reason": p.Why, "the status line": line} {
 				if strings.Contains(providersOwn(text), opening) || strings.Contains(text, "\n") {
 					t.Errorf("%s holds the provider's words unmarked: %s", where, text)

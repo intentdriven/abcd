@@ -50,6 +50,9 @@ type Options struct {
 	// Connected is the person's connected review where it is in use
 	// (oracle.LoadConnected), nil otherwise.
 	Connected *oracle.Connected
+	// Codex makes the Codex reviewer a start asks whether it can be used; nil
+	// is the one on this computer.
+	Codex func(*runner.Config) *runner.CodexCLI
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 	// AcceptConfig is `implement step --accept-config-change` given with
@@ -218,6 +221,16 @@ type Options struct {
 	// text that put it there; "" for the host. Drive sets it from the runner
 	// configuration, so a round's route names the runner it ran on.
 	runnerRoute func(role string) (name, override string)
+	// codexRoute says which review roles codex is asked for (codex_place.go),
+	// nil for none. Drive sets it from the runner configuration, and never for
+	// a drive or a trial.
+	codexRoute func(role string) *codexAsk
+	// asked is the runner configuration Drive read, codex's roles in it; nil
+	// for a call that read none. It says who is handed a review.
+	asked *runner.Config
+	// tellsHost marks a hand-in by hand (Receipt), whose answer may tell the
+	// session to make a review still out (leftWithHost).
+	tellsHost bool
 	// remote is what a drive read when it started (remoteid.go): the
 	// settings the run's fingerprint watches, at every scope, with http.proxy
 	// and http.sslVerify, the files include settings name and the attributes
@@ -381,6 +394,9 @@ type Outcome struct {
 	Reservation string
 	// Note is the run record's line for the stage.
 	Note string
+	// unmade, set only with Await, is the receipt of the review handed out that
+	// a role's route to codex asked codex for and codex does not make.
+	unmade *unmadeReview
 	// withdraw, set only with Stay, is the landing's withdrawal of the lane's
 	// arming, made once the step's save has written (withdrawAfterWrite),
 	// whose own line the record then gets in place of Note.
@@ -499,6 +515,10 @@ type StartResult struct {
 	// repository's class map skipped), one line each, for the front door to
 	// print on stderr; never in the payload.
 	Diagnostics []string `json:"-"`
+	// ConnectedWarnings are those of Diagnostics the start says about the
+	// connected review, for a caller that reads no diagnostics: a drain's move,
+	// and --json.
+	ConnectedWarnings []string `json:"connected_warnings,omitempty"`
 	// HandBack is set when the run's lane stands handed back to the person.
 	HandBack *HandBack `json:"hand_back,omitempty"`
 	// Reservation is what the start did with the run's reservation on the
@@ -564,6 +584,9 @@ type StepResult struct {
 	// NextEligibleAt is set when this call closed the run's window: nothing
 	// was performed, and no stage is taken before this time.
 	NextEligibleAt *time.Time `json:"next_eligible_at,omitempty"`
+	// WaitingUntil is when to look again, where a review of the run waits for
+	// its connected model or for Codex (reviewsWaitUntil).
+	WaitingUntil *time.Time `json:"waiting_until,omitempty"`
 	// HandBack is set when the lane was handed back to the person: this call
 	// stopped it, or it stood stopped when the run was started again.
 	HandBack *HandBack `json:"hand_back,omitempty"`
@@ -641,6 +664,9 @@ type StepResult struct {
 	// it re-told an await an earlier call began: only the call that hands the
 	// work out may start a runner for it.
 	handed bool
+	// unmade is the receipt this call wrote of a review it handed out that
+	// codex does not make (sayUnmade).
+	unmade *runner.FallbackReceipt
 	// release is what the release of the reservation of a lane this call
 	// handed back came to, made once the save wrote it (releaseAfterWrite).
 	release *handBackRelease
@@ -961,8 +987,21 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 	}
 	// The person's connected review is judged once the record may start,
 	// before anything of the run is written or reserved (connected_start.go).
-	if err := connectedStartRefusal(repoRoot, o, review, chk.autoPlan != nil); err != nil {
+	connectedNotes, err := connectedStartRefusal(repoRoot, o, review, chk.autoPlan != nil)
+	if err != nil {
 		return StartResult{}, err
+	}
+	// A run whose reviews go to codex is judged on the person's two lists here
+	// too (codex_place.go).
+	if chk.autoPlan == nil {
+		if err := codexStartRefusal(repoRoot, o, review); err != nil {
+			return StartResult{}, err
+		}
+	}
+	// What the start says of codex, asked before anything of the run is written.
+	var unread []string
+	if chk.autoPlan == nil {
+		unread = codexStartNotes(repoRoot, o, review)
 	}
 	if o.Trial && len(chk.steps) > 1 {
 		return StartResult{}, trialSteps(chk)
@@ -1107,6 +1146,9 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 		if review.Judge != nil {
 			st.Record = append(st.Record, Entry{At: now, Stage: StageReview, Note: review.Judge.note()})
 		}
+		for _, note := range unread {
+			st.Record = append(st.Record, Entry{At: now, Stage: StageReview, Note: note})
+		}
 		st.Record = append(st.Record, Entry{At: now, Stage: CheckBudget, Note: budget.Detail})
 		if judgedHere != "" {
 			st.Record = append(st.Record, Entry{At: now, Stage: CheckEligible, Note: judgedHere})
@@ -1158,7 +1200,8 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 			}
 		}
 		res = startResult(st, chk.Checks, false)
-		res.Diagnostics = reviewNotes
+		res.Diagnostics = append(append(slices.Clone(reviewNotes), connectedNotes...), unread...)
+		res.ConnectedWarnings = connectedNotes
 		res.Claim = claim
 		res.Reservation, res.ForkUnchecked, res.ForkAllowed = rsv.note, rsv.forkUnchecked, rsv.forkAllowed
 		res.ReservationWarnings = rsv.warnings
@@ -1660,15 +1703,11 @@ func advanceWith(repoRoot, runID string, steps Stages, o Options, routed func(ro
 		if consumed {
 			changed = true
 		}
-		if until, ok := windowElapsed(*st, now); ok {
-			closeWindow(st, now, until)
-			res = idleResult(*st)
-			res.NextEligibleAt = &until
-			res.Next = pausedMove(*st, until)
-			return true, nil
-		}
 		// The run's reservation is renewed at half its lease before a stage
-		// (reservation.go); a renewal that fails is named and the stage runs.
+		// (reservation.go), and by a step that only closes the window, as a
+		// drain's move renews before its own window gate: it may be the one move
+		// a waiting session makes. A renewal that fails is named and the stage
+		// runs.
 		// An issue run whose lane is handed back is not renewed here: the
 		// issue is a person's again, and a reservation its release left held
 		// lapses once nothing renews it, though a load-gate waiter in this
@@ -1680,6 +1719,13 @@ func advanceWith(repoRoot, runID string, steps Stages, o Options, routed func(ro
 			renewNote = renewReservation(repoRoot, st, now, nil)
 		}
 		renewed := len(st.Record) != logged
+		if until, ok := windowElapsed(*st, now); ok {
+			closeWindow(st, now, until)
+			res = idleResult(*st)
+			res.NextEligibleAt = &until
+			res.Next = joinNext(pausedMove(*st, until), renewNote)
+			return true, nil
+		}
 		// A lane stopped on its receipt is no wait: it counts as a refused
 		// step does, and a drain hands it back at the bounds (stuck.go).
 		if noteStopped(st, stopped, now) {
@@ -1710,7 +1756,10 @@ func advanceWith(repoRoot, runID string, steps Stages, o Options, routed func(ro
 			res.Next += "; " + renewNote
 		}
 		noted := noteUnusedRoute(st, &res, overrides, unsure, now)
-		return changed || moved || renewed || noted, nil
+		// The answer may tell the host to make a review an earlier runner
+		// was handed and did not make.
+		told := st.leftWithHost(repoRoot, o, true)
+		return changed || moved || renewed || noted || told, nil
 	})
 	if err == nil && wait != nil {
 		err = wait
@@ -1839,6 +1888,7 @@ func pausedMove(st State, until time.Time) string {
 // verdict its request issued leaves one line in the run's record naming the
 // inconclusive audit, and nothing else (itd-50, criterion 5).
 func Receipt(repoRoot, runID, receiptPath string, steps Stages, o Options) (StepResult, error) {
+	o.tellsHost = true
 	res, err := receipt(repoRoot, runID, receiptPath, steps, o, nil)
 	if err != nil {
 		return res, err
@@ -1911,7 +1961,10 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 	// refused is a verifier's refusal the save writes the record's line of
 	// before it is returned (noteInconclusive).
 	var refused error
-	err := saveRun(repoRoot, runID, o, func(root *os.Root, st *State) (bool, error) {
+	// went is the dry run of a worktree the verifier removed, named where the
+	// run's state is not saved after it.
+	went := removalRow{}
+	take := func(root *os.Root, st *State) (bool, error) {
 		now := o.now()
 		release, alone, aloneNote, refused = nil, nil, "", nil
 		i, k := st.findAwait(repoRoot, receipt)
@@ -2001,6 +2054,7 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 			}
 			return false, refuse("receipt", "", lane.ID, err.Error(), "correct what the reason names, then hand the receipt back")
 		}
+		went = saved.went
 		route := route
 		if route == nil && await.Answered != nil {
 			// Only a reviewer's await carries a placed answer (DriveReview
@@ -2025,6 +2079,15 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 				note += "; " + modelNote
 			}
 			st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: StageRunner, Note: note})
+		}
+		// The verdict is recorded: the receipt of a review codex did not make
+		// names the route that answered. A return handed in by hand, found
+		// standing or collected by a stop or a take-over carries none, so what
+		// the last hand-out said stands. A claim on the await is not asked: it
+		// named its runner as it was taken, and a place a session is then told
+		// to take is named the host's there (leftWithHost).
+		if _, reviewer := reviewerVerdicts[await.Role]; reviewer && route != nil {
+			st.madeBy(now, lane.ID, await.Receipt, route.Ran)
 		}
 		if lane.HandBack != nil {
 			// The lane's own receipt handed the work back: the verifier has
@@ -2086,7 +2149,17 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 		st.UpdatedAt = now
 		res = laneResult(*st, lane, performed, nil)
 		return true, nil
+	}
+	err := saveRun(repoRoot, runID, o, func(root *os.Root, st *State) (bool, error) {
+		changed, err := take(root, st)
+		if err == nil && o.tellsHost && st.leftWithHost(repoRoot, o, false) {
+			changed = true
+		}
+		return changed, err
 	})
+	if err != nil {
+		err = errAfterRemoval(err, went)
+	}
 	if err == nil && refused != nil {
 		return StepResult{}, refused
 	}

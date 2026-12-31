@@ -220,6 +220,49 @@ func TestPlacePendingDoesNotDropACopyRestagedSinceTheListing(t *testing.T) {
 	}
 }
 
+// TestPlacePendingDoesNotFileARestagedCopyByTheOlderCopysDirectory: a
+// SessionEnd that re-fires between the listing and the lock wrote a newer copy
+// from another directory, and the store chosen for the older one must not take
+// it.
+func TestPlacePendingDoesNotFileARestagedCopyByTheOlderCopysDirectory(t *testing.T) {
+	repoA, _ := setupStore(t)
+	repoB := t.TempDir()
+	stage := func(cwd, body string) {
+		t.Helper()
+		if _, err := StagePending(PendingMeta{SessionID: "sess-moved", Cwd: cwd}, []byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stage("/a", "old\n")
+	moved := false
+	resolve := func(cwd string) (string, string, error) {
+		if cwd == "/b" {
+			return repoB, otherRootSHA, nil
+		}
+		// The resolver runs after the listing and before the lock: the
+		// session resumes elsewhere and ends again here.
+		if !moved {
+			moved = true
+			stage("/b", "old\nnewer\n")
+		}
+		return repoA, testRootSHA, nil
+	}
+	res, err := PlacePending(resolve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Placed) != 0 || len(res.Unplaced) != 0 {
+		t.Fatalf("placed = %+v, unplaced = %+v, want the newer copy left for the next pass", res.Placed, res.Unplaced)
+	}
+	if staged, err := ListStaged(repoA, testRootSHA); err != nil || len(staged) != 0 {
+		t.Fatalf("the older directory's store holds %+v (%v)", staged, err)
+	}
+	res, err = PlacePending(resolve)
+	if err != nil || len(res.Placed) != 1 || res.Placed[0].RootSHA != otherRootSHA {
+		t.Fatalf("the next pass placed %+v (%v), want it in the newer directory's store", res.Placed, err)
+	}
+}
+
 // TestDiscardPendingRemovesOneCopy: the operator's way to remove a pending
 // transcript no start can place; a name that is not one is refused.
 func TestDiscardPendingRemovesOneCopy(t *testing.T) {

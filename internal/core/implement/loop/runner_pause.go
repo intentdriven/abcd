@@ -245,7 +245,7 @@ func releaseToHost(repoRoot, runID string, o Options, rs Runners, res StepResult
 				continue
 			}
 			for k, a := range l.Awaits {
-				if a.Paused == nil || rs.Config.RouteFor(a.Role).Runner != runner.Host {
+				if a.Paused == nil || !leftToHost(rs.Config.RouteFor(a.Role).Runner) {
 					continue
 				}
 				if a.Running != nil && now.Before(a.Running.Until) {
@@ -267,15 +267,37 @@ func releaseToHost(repoRoot, runID string, o Options, rs Runners, res StepResult
 		lane.Awaits = slices.Clone(lane.Awaits)
 		lane.Awaits[bk] = a
 		st.Lanes[bi] = lane
+		// A review routed to codex that goes to the host here has its one
+		// receipt in this write (codex_place.go): codex is given only a place
+		// not yet handed out.
+		routed := "is routed to the host now: the person's route, not a fallback"
+		to := "is routed to the host now"
+		var made *runner.FallbackReceipt
+		if _, reviewer := reviewerVerdicts[a.Role]; reviewer {
+			if rs.Config.RouteFor(a.Role).Runner == runner.Codex {
+				routed = "is routed to codex now, which is not asked for a place already handed out"
+				to = routed
+				round := 0
+				if n := len(lane.Validation); n > 0 {
+					round = lane.Validation[n-1].Round
+				}
+				u := unmade(now, round, a.Role, a.Receipt, unaskedPaused, runner.Host)
+				st.nameUnmade(lane.ID, *u)
+				made = &u.receipt
+			} else {
+				st.handTo(now, lane.ID, a.Receipt, runner.Host)
+			}
+		}
 		st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: StageUnpaused,
-			Note: fmt.Sprintf("the %s, paused since %s for the %s runner (%s), is routed to the host now: the person's route, not a fallback, so the pause is cleared and the host's agent takes it",
-				a.Role, p.Since.UTC().Format(time.RFC3339), p.Runner, p.Why())})
+			Note: fmt.Sprintf("the %s, paused since %s for the %s runner (%s), %s, so the pause is cleared and the host's agent takes it",
+				a.Role, p.Since.UTC().Format(time.RFC3339), p.Runner, p.Why(), routed)})
 		st.UpdatedAt = now
 		out = laneResult(*st, lane, "", nil)
 		out.Paused, out.Awaiting = nil, &a
 		out.Tier = roundTier(lane, a)
-		out.Next = fmt.Sprintf("%s's %s, paused for the %s runner, is routed to the host now, so it is yours: %s",
-			lane.ID, a.Role, p.Runner, handedMove(a, out.Tier))
+		out.Fallback = made
+		out.Next = fmt.Sprintf("%s's %s, paused for the %s runner, %s, so it is yours: %s",
+			lane.ID, a.Role, p.Runner, to, handedMove(a, out.Tier))
 		released = true
 		return true, nil
 	})
@@ -290,6 +312,9 @@ func releaseToHost(repoRoot, runID string, o Options, rs Runners, res StepResult
 		return out, true, nil
 	}
 	res.Next += "; and " + out.Next
+	if res.Fallback == nil {
+		res.Fallback = out.Fallback
+	}
 	return res, true, nil
 }
 
@@ -415,6 +440,10 @@ func dispatchAwait(ctx context.Context, repoRoot, runID string, steps Stages, o 
 	// trial is the run's trial mode, read under the lock: its dispatch runs in
 	// the runners' cell mode, so nothing stands in for the cell's route.
 	var trial bool
+	// was is who the receipt of a review codex did not make named before this
+	// claim, "" for no such receipt: a claim that starts nothing puts it back.
+	// ran says the launch started its harness, which leaves the claim's name.
+	was, ran := "", false
 	err := saveRun(repoRoot, runID, o, func(root *os.Root, st *State) (bool, error) {
 		// A stop may have come since the check: under the lock it starts nothing.
 		if c, err := readControl(root, runID); err != nil {
@@ -438,6 +467,10 @@ func dispatchAwait(ctx context.Context, repoRoot, runID string, steps Stages, o 
 			return false, err
 		}
 		a.Running = &RunnerClaim{Runner: route.Runner, Session: session, Until: now.Add(runner.LongestRun(timeout) + claimGrace)}
+		if k := st.unmadeAt(a.Receipt); k >= 0 {
+			was = st.Fallbacks[k].Ran
+		}
+		st.handTo(now, laneID, a.Receipt, route.Runner)
 		lane.Awaits = slices.Clone(lane.Awaits)
 		lane.Awaits[k] = a
 		if aw.Role == RoleImplementer {
@@ -468,7 +501,13 @@ func dispatchAwait(ctx context.Context, repoRoot, runID string, steps Stages, o 
 	if err != nil {
 		return on, err
 	}
-	release := func() error { return releaseClaim(repoRoot, runID, aw.Receipt, session, o) }
+	release := func() error {
+		back := was
+		if ran {
+			back = ""
+		}
+		return releaseClaim(repoRoot, runID, aw.Receipt, session, back, o)
+	}
 
 	if aw.Paused != nil && aw.Paused.Reason == runner.ReasonInvalid {
 		noteRefusedReturn(repoRoot, runID, laneID, aw)
@@ -570,6 +609,12 @@ func dispatchAwait(ctx context.Context, repoRoot, runID string, steps Stages, o 
 	out, err := d.Dispatch(runner.OnOutputHeld(ctx, func() { held.Store(true) }), req)
 	o.activityDone(lost, runID, laneID, aw.Role)
 	o.failedLaunch(aw.Role, err, out.Failure)
+	// An answer, a transcript, held output, or a failure of a harness that
+	// was started: each says the launch ran.
+	end := out.Failure
+	errors.As(err, &end)
+	ran = validating || held.Load() || tap != nil && tap.stored ||
+		end != nil && !end.Unstarted && end.Reason != runner.ReasonAbsent && !errors.Is(end, runner.ErrNotStarted)
 	if cerr := changed(); cerr != nil {
 		if rerr := release(); rerr != nil {
 			return on, errors.Join(cerr, rerr)
@@ -937,8 +982,9 @@ func keepKilled(repoRoot, runID, laneID string, aw Await, session string, fb run
 }
 
 // releaseClaim drops the claim session took on the await at receipt, when the
-// await still carries it.
-func releaseClaim(repoRoot, runID, receipt, session string, o Options) error {
+// await still carries it, and hands its place back to was, who held it before,
+// "" to leave the name the claim gave it.
+func releaseClaim(repoRoot, runID, receipt, session, was string, o Options) error {
 	return saveRun(repoRoot, runID, o, func(_ *os.Root, st *State) (bool, error) {
 		i, k := st.findAwait(repoRoot, receipt)
 		if i < 0 {
@@ -953,6 +999,7 @@ func releaseClaim(repoRoot, runID, receipt, session string, o Options) error {
 		lane.Awaits = slices.Clone(lane.Awaits)
 		lane.Awaits[k] = a
 		st.Lanes[i] = lane
+		st.handTo(o.now(), lane.ID, a.Receipt, was)
 		return true, nil
 	})
 }
@@ -967,14 +1014,15 @@ func pausedRoleMove(lane Lane, a Await) string {
 }
 
 // stderrTap passes a runner's transcript to the store it wraps, keeping the
-// first line the harness wrote to stderr.
+// first line the harness wrote to stderr, and that there was a transcript.
 type stderrTap struct {
-	store runner.TranscriptStore
-	first string
+	store  runner.TranscriptStore
+	first  string
+	stored bool
 }
 
 func (s *stderrTap) Store(name string, req runner.Request, ans runner.Answer, raw []byte) error {
-	s.first = firstStderrLine(raw)
+	s.first, s.stored = firstStderrLine(raw), true
 	return s.store.Store(name, req, ans, raw)
 }
 

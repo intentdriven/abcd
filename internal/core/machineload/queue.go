@@ -459,14 +459,8 @@ func QueueAhead(snap Snapshot, self Self, args map[int][]string) Ahead {
 	// already won its turn, so it takes that ancestor's place, ahead of every
 	// queued waiter. Queued behind them instead, it would wait on a waiter that
 	// waits on its ancestor, and neither would move until its timeout.
-	turnWon := false
-	for _, pid := range t.candidates {
-		if t.chain[pid] && isLoadWaiter(args[pid]) {
-			turnWon = true
-		}
-	}
 	runningW, waiting := t.waiters(args, false)
-	if !turnWon {
+	if !t.turnWon(args) {
 		out.Queued, out.Crossed = t.queuedAhead(waiting)
 	}
 	out.Waiters = append(append([]int(nil), runningW...), out.Queued...)

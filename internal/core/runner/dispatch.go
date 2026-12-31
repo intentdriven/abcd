@@ -233,7 +233,8 @@ func (d *Dispatcher) runOn(ctx context.Context, name string, req Request) (Answe
 	if !ok {
 		return Answer{}, fail(name, ReasonAbsent, "it is not enabled on this machine (%s.%s in the machine's config)", runnerKey, name)
 	}
-	if req.Model != "" {
+	// Codex runs runner.codex.model, never a request's class model.
+	if req.Model != "" && name != Codex {
 		// Admitted when the dispatch began; consulted again at the launch, as
 		// the route's model is, so a runner never launches on a stale answer,
 		// and for the runner launching, so a fallback host is held to its own

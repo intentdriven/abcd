@@ -521,10 +521,31 @@ those files changed since it ran; a move consumes its receipt. The gate is the
 front door's: the core's transition stays one primitive. An embargo verdict
 moves its private record the same way, and the embargo's triage takes its own
 dry run under the same gate, its receipt kept in abcd's home since the store is
-no checkout ([`37-embargo.md`](37-embargo.md)). Two callers inside abcd's own
-flow still move records with no dry run, and are left to a later step of the
-issue: the drive's landing, which resolves the lane's issues, and the audit
-ledger, which resolves or marks wontfix the issues a verdict ingest settles.
+no checkout ([`37-embargo.md`](37-embargo.md)).
+
+**Acts inside abcd's own flow draw their dry run themselves**
+(iss-2611281623098395): the drive's landing, which closes the spec and resolves
+the lane's issues, and a verdict's ingest, which resolves the issues carrying an
+owed check or declines the duplicates among them. Nobody need read a preview
+before either, so abcd makes the act's own dry run, keeps every path it touches
+with a digest of what stands there, and draws it again immediately before the
+move, which is made only when the two agree. Two rules hold the comparison. A
+dry run that could not be read whole, a linking file, a review request or a
+path it cannot read, admits nothing, and the move it was drawn for is not made.
+And only what an earlier move of the same step wrote is set aside: that path
+must hold exactly the bytes the move was to leave. When the landing draws each
+of its dry runs, and what a refusal there can leave made, is stated in
+[`34-build.md`](34-build.md).
+
+A refused ingest puts the issue ledger back and carries `dry-run/required`,
+naming the paths that differ or what could not be read. A person can preview an
+ingest with its dry run, and none is required of the real one: an ingest closes
+an audit that may run with nobody at it, so abcd's own draw is the check in a
+typed ingest and in the landing alike. A refused landing is its step's own
+refusal, which names the same things and carries no such code, and the next step
+draws afresh. No receipt is written, since both draws happen inside one step.
+The worktree removals abcd makes on its own are held the same way
+([`34-build.md`](34-build.md), [`40-sweep.md`](40-sweep.md)).
 
 ### The outside report a record came from
 

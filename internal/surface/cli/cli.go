@@ -92,6 +92,9 @@ type exitError struct {
 	// own is text in Msg that abcd made itself, a path it wrote, which the
 	// argument pass at the error boundary leaves as it is (withholdAroundOwn).
 	own []string
+	// next, when set, is the next step of this refusal in place of the one its
+	// code holds.
+	next string
 }
 
 func (e *exitError) Error() string { return e.Msg }
@@ -2098,13 +2101,18 @@ alone, or empty, when the rules could not be loaded):
   {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
    "additionalContext": ..., "sessionTitle": ...}}
 
-and the --json envelope carries the name as session_title.
+The title opens with the repository's name, the folder of its main checkout,
+and carries the session's name and a version of abcd, as
+"myproject: Alice (v0.18.1)"; outside a git repository it names none. The
+--json envelope carries it as session_title.
 
 A later prompt sets the title again the same way when the title is the session's
-name followed by a version of abcd, as "Alice (v0.18.1)", and the version of
-the abcd running differs: the same name, the version running, and no notice. A
-title without a version, one with another name, and a sub-agent's prompt are
-left as they are, as is a title whose version is not read within one second.
+name followed by a version of abcd, with or without a repository in front, and
+the version of the abcd running differs or the title names no repository the
+session has: the same name, the version running, and no notice. A repository
+the title names is kept. A title without a version, one with another name, and
+a sub-agent's prompt are left as they are, as is a title whose version is not
+read within one second.
 
 While the away record holds (abcd mode autonomous), a session's prompt text
 ends with the "## AWAY" block the first time, outside the dedup ledger. Each
@@ -4460,7 +4468,7 @@ func newIntentAuditCommand(asJSON *bool) *cobra.Command {
 			}
 			res, err := intent.IngestVerdictBytes(cmd.Context(), repoRoot, payload)
 			if err != nil {
-				return refused(2, refusal.IntentInvalidVerdict, "abcd intent audit ingest: "+err.Error())
+				return ingestRefusal(err)
 			}
 			return render(cmd.OutOrStdout(), *asJSON, withReceipt(res, route, payload), func(w io.Writer) {
 				fmt.Fprintf(w, "abcd intent audit ingest — %s (receipt %s, intent %s)\n", res.Status, res.ReceiptID, res.IntentID)
@@ -8319,8 +8327,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		// (usage_errors.go). The note is added after it: it names a verb only
 		// when the plugin surface on disk documents that verb.
 		var own []string
+		var next string
 		if ee := (*exitError)(nil); errors.As(err, &ee) {
-			own = ee.own
+			own, next = ee.own, ee.next
 		}
 		msg = withholdAroundOwn(root, args, msg, own)
 		if note != "" {
@@ -8345,6 +8354,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		env := newErrorEnvelope(msg, code)
 		env.withRefusal(ref, called)
+		if next != "" {
+			env.Next = next
+		}
 		env.OutsiderRule = ruleNotYetWritten(called, rule)
 		if asJSON {
 			enc := json.NewEncoder(stdout)

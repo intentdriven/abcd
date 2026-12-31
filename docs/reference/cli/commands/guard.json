@@ -3,7 +3,7 @@
   "commands": [
     {
       "path": "abcd guard",
-      "sentence": "Judge a shell command, fetching origin only for merges: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb.",
+      "sentence": "Judge a command, fetching origin for merges or settings: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb.",
       "usage": "abcd guard [flags]",
       "flags": [],
       "inputs": [],
@@ -13,6 +13,7 @@
         "approve",
         "check",
         "hook",
+        "probe",
         "question",
         "settings"
       ],
@@ -81,7 +82,7 @@
     },
     {
       "path": "abcd guard check",
-      "sentence": "Judge one shell command against the hazard registry: Writes only a fetch from origin for a merge; refuses with exit 1 on a hazard, exit 2 when it cannot judge.",
+      "sentence": "Judge one shell command against the hazard registry: Writes only a fetch, for a merge or setting; refuses with exit 1 on a hazard, exit 2 when it cannot judge.",
       "usage": "abcd guard check [flags]",
       "flags": [
         {
@@ -100,12 +101,27 @@
     },
     {
       "path": "abcd guard hook",
-      "sentence": "Judge a tool use, fetching origin only for merges: Writes branch records, modes, facts, an allow's logged removal; refuses a hazard, bad question or held write.",
+      "sentence": "Judge a tool use, fetching origin for merges or settings: Writes branch records, modes, facts, an allow's removal; refuses a hazard, bad question or held write.",
       "usage": "abcd guard hook [flags]",
       "flags": [],
       "inputs": [],
       "example": "abcd guard hook < payload.json",
       "no_next": "the host calls it on each tool call and reads its answer; nothing follows it"
+    },
+    {
+      "path": "abcd guard probe",
+      "sentence": "Run shell lines in a sandbox to see what they do: Writes only new temporary folders; refuses a delete, a hazard, or where no sandbox is proven.",
+      "usage": "abcd guard probe <file>|- [flags]",
+      "flags": [
+        {
+          "name": "shell",
+          "type": "string",
+          "default": "bash"
+        }
+      ],
+      "inputs": [],
+      "example": "abcd guard probe lines.txt",
+      "no_next": "it prints what each line did; no abcd command follows it"
     },
     {
       "path": "abcd guard question",

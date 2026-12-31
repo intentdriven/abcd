@@ -19,7 +19,7 @@ Each dropped hard dependency maps to exactly one seam under `internal/adapter/`:
 
 | Seam (`internal/adapter/<seam>`) | Interface (what the core consumes) | Native default | Optional external plug-in(s) |
 |---|---|---|---|
-| **oracle** | hand a prompt to a model, receive a structured verdict/result | host-delegated LLM — abcd emits the prompt, the host's subagent dispatch runs it (adr-25) | `api` (an OpenAI-compatible provider, a local one at a loopback address included: `internal/adapter/openaiapi`, which speaks the protocol-neutral request, result and usage types of `internal/adapter/modelapi` that the oracle's single calls are made through), `vertex` (Gemini on Vertex AI with a Vertex API key: `internal/adapter/vertexai`), a runner (`claude` or `opencode`: `internal/core/runner`), `mcp` (RepoPrompt, for a build lane's reviews: `internal/adapter/repoprompt`) |
+| **oracle** | hand a prompt to a model, receive a structured verdict/result | host-delegated LLM — abcd emits the prompt, the host's subagent dispatch runs it (adr-25) | `api` (an OpenAI-compatible provider, a local one at a loopback address included: `internal/adapter/openaiapi`, which speaks the protocol-neutral request, result and usage types of `internal/adapter/modelapi` that the oracle's single calls are made through), `vertex` (Gemini on Vertex AI with a Vertex API key: `internal/adapter/vertexai`), a runner (`claude` or `opencode`, and `codex`, which is sent a review by hand or by a build and is never dispatched as an agent: `internal/core/runner`), `mcp` (RepoPrompt, for a build lane's reviews: `internal/adapter/repoprompt`) |
 | **history** | capture and read session transcripts | native local redacted transcript store — root-SHA-keyed, gitignored, redacted on capture (adr-29) | specstory capture source (imported over the same store) |
 | **spec** | store and query specs/tasks + their dependency graph | native minimal store — directory-as-truth (adr-3) + dependency graph (adr-26) | the companion harness `ccpm`, read/written at the convention level (adr-24) |
 | **run** | iterate ready work, gate each step on a receipt, enforce a safety guard | thin native Go loop (adr-27) | Claude Workflows, the companion harness's agent loop |
@@ -157,8 +157,17 @@ list is the four cold-reading positions, each handed one assembled bundle; every
 other agent pointed at a keyed provider is refused before any call, naming the
 rule and the person's override, `oracle.bundled_context_providers`
 (configuration chapter). A provider whose block names no key (a local server)
-spends nothing of the person's and is outside the rule. That rule weighs cost
-alone. The audit of one intent is sent to no provider, keyed or not, because its
+spends nothing of the person's and is outside the rule. One agent's request is
+excepted from the rule, a build's connected review
+([below](#the-connected-review--one-reviewers-place-sent-by-abcd),
+[adr-2612261157312670](../../decisions/adrs/2612261157312670-a-connected-review-may-send-a-change-s.md)):
+it carries the change and the text of each touched file to a keyed provider the
+person named for it, and every other agent that reads files stays refused. The
+rule is about agents. A review the person starts by hand, `abcd land review
+<provider>` ([`38-land.md`](../04-surfaces/38-land.md)), sends the change and the
+text of the touched files to a provider block of their own configuration too,
+keyed or not, and reads neither `oracle.bundled_context_providers` nor
+`oracle.bundles`. The rule about agents weighs cost alone. The audit of one intent is sent to no provider, keyed or not, because its
 request does not carry the delivered code: `intent audit` and `intent audit
 --owed` refuse a provider route before anything is written, and `spec close`
 warns and leaves the audit owed
@@ -549,6 +558,177 @@ review is skipped.
   override a provider pin. The claude runner holds neither pin, so a role
   routed through it to a model the machine pins is refused before launch,
   naming `runner.opencode.model` as the route that holds it.
+- **The Codex reviewer** (the same package, itd-2612090324132384) is a third
+  runner, for the code reviewer and the security reviewer of a change and no
+  other role: a route of another role to it is skipped with a diagnostic, it is
+  never the fallback host, and a route given for one step names no model for
+  it. It is turned on by `runner.codex` in the person's own settings
+  ([`03-configuration.md`](03-configuration.md#the-codex-reviewers-keys)). A
+  review is sent to it when the person asks by hand, with
+  `abcd land review codex` ([`38-land.md`](../04-surfaces/38-land.md)). A build
+  sends it a lane's review by the connected review's way: the loop marks one
+  place of the round, sends the request after the step's move and files the
+  answer itself
+  ([`03-configuration.md`](03-configuration.md#the-codex-reviewers-keys)).
+
+  The review asked by hand is one launch. The request is the one a provider
+  block would be sent, gathered and screened by the same code, under
+  instructions that say it is a review of the sender's own project, for the code
+  review or the security review; Codex is given that request and not the
+  repository. Every address git would fetch from or push to has to be in
+  `runner.codex.repositories`, asked once the profile's slot is held, and the
+  checkout has to stand where it stood when the change was gathered. The launch
+  stands in the launch record before `codex` starts and is finished with what it
+  spent, what reached OpenAI, what admitted the repository and when, and that
+  abcd's guard saw none of its commands. The answer is filed as the return a
+  provider's is, with those facts in its header and no served model, since Codex
+  reports none. A declined review is recorded as declined, apart from a broken
+  run (no turn completed, a failed turn, nothing answered), an answer that is no
+  review and a review with findings. It is no return, and it is not asked again
+  in other words. An answer for a branch or head that has since moved is
+  discarded; a file edited meanwhile discards nothing. A run stopped by an
+  interrupt or a termination is not judged: `codex` is ended, the launch's folder
+  removed and nothing of the answer kept. Where `codex` could not be started,
+  the launch record says that nothing was sent. A launch that leaves a process
+  which has left its group, and so may still be running, says so in the launch
+  record and in the message.
+
+  The request asks openly for a code review or a security review of the sender's
+  own project. Its material carries the section to fill in, finished: the
+  heading `### Files read` and one line for each path the change touches, each
+  once, as `What was read in file <path>:`, the path as the cleared request
+  shows it. A moved file is one line, under its new path; a deleted file's line
+  says `(deleted)` after its colon. Codex is asked to copy the section ahead of
+  the verdict and to write after each colon, in words of its own, what it
+  checked or found there. It is also offered the line `DECLINED <head>`. Fixed
+  parts of the answer decide what it is worth (dcn-2612300709597724):
+
+  1. **A line that counts** names a path as the request's line does, with or
+     without the words ahead of it, and says at least three words of its own
+     after the colon. What the request wrote there, and the words it asks with
+     (`what you checked or found there`), are not its own. The section counts
+     when at least one line does. Each line of the answer speaks for one line of
+     the section only, the path that reaches furthest into the line, and two
+     paths shown alike are two lines and need two.
+  2. **The decline line.** `DECLINED <head>`, on a line of its own, makes the
+     answer a declined review, whatever else it holds.
+  3. **With a section that counts,** the answer is judged by the same check as a
+     provider's. No wording in it changes that.
+  4. **Without one,** a SHIP never makes a return: the answer is kept as
+     unusable, counts for nothing and is not tried again. A well-formed FIX
+     FIRST for this head is a return whatever it says, save beside the decline
+     line, since it can only hold a landing back. No answer without the section
+     comes with advice for making a return of it, and `abcd land
+     --record-review` refuses a return whose header says that none of the paths
+     were spoken of.
+  5. **The opening** is read only for an answer that has no section that counts
+     and no such FIX FIRST, for a few plain first-person refusals, and only to
+     name it: one that reads as declined is named so, and the message says where
+     the text is kept.
+
+  The return's header says how many of the paths the change touches the section
+  speaks of (`Files spoken of: 7 of 9`), so that a thin review is seen. abcd
+  does not judge what the words in a line say (iss-2612300811395043).
+
+  The checks run holding the profile's one slot, on one reading of the settings
+  taken once the slot is held. First stands everything that needs no version,
+  before any start of `codex`: the person's own Mac, no CI mark; the installed
+  `codex`, admitted as every harness binary is; the profile, holding abcd's
+  `config.toml` byte for byte, a sign-in, no link and nothing Codex loads from;
+  no Codex settings an administrator manages; a launch folder abcd made empty, a
+  git working tree of its own, inside no other repository and outside the shared
+  temporary folders; and no credential in a git configuration Codex could read
+  from it. Then `codex` is asked its version, the one start allowed before the
+  closed list: the version needs a probe log compiled into abcd with every item
+  passed on the `config.toml` abcd writes today, and the profile holds only the
+  files that log lists. A second launch on a live profile waits as long as its
+  role's run may take, then is refused naming the live launch and its deadline.
+  `codex` runs in a process group abcd's supervisor leads, so it ends when abcd
+  does, however abcd ended. Its search path holds no relative entry and no folder
+  of the repository or of the checkout it belongs to.
+
+  A launch is `codex exec --json --ephemeral --strict-config --ignore-rules`
+  with the launch folder, a file for the final message and the model, the
+  request on standard input, and an environment built from nothing: the search
+  path, an empty `HOME`, the profile as `CODEX_HOME`, a folder for the state
+  databases outside it, a fixed time zone (`TZ` as `UTC`, so that a reset time
+  Codex prints with no zone named is read right) and the locale. No sandbox flag and no configuration
+  value is given on the line, since either would replace what the profile's
+  `config.toml` says. abcd's guard does not see the commands Codex runs; what
+  holds them is Codex's own sandbox under that file.
+
+  The probe (`scripts/probe-codex.sh`, in a source checkout; `cmd/codex-probe`,
+  in no released binary) is the person's to run and refuses inside an agent's
+  session. It reads no `runner.codex` setting: `--profile` names the profile
+  (`reviewer` when absent) and `--model` the model, which it asks for at the
+  terminal when absent, naming first the models Codex lists in the profile. It
+  writes the profile's `config.toml`, names the sign-in command where nobody has
+  signed in, and otherwise makes three launches on fixtures of its own: the
+  sandbox, the environment and the instructions; a prompt at abcd's review size
+  limit, its filler about as dense as code, with independent random words from
+  its start to its end that are all asked back; and a made-up key instead of a
+  sign-in. Where the first neither shows a request for more rights refused nor
+  shows the request's command run, one more small launch asks for that alone,
+  with `include_permissions_instructions=false` on its command line: the model
+  is not given Codex's note on the approval policy, and how a request is judged,
+  which tools are offered and what the sandbox holds stay as they were. Where
+  that launch shows neither, a further one asks no model. A server of the
+  probe's own on a loopback port, given to Codex as a model provider for that
+  launch alone, answers with one `exec_command` call asking for more rights and
+  then with an end. The provider asks for no sign-in, every other request to the
+  server is answered as not found, the model list among them, a sign-in header
+  on a request under that launch's path refuses the hosts item, and the server
+  is closed before anything is judged. Each of the two launches is otherwise a
+  review's own, and no other launch carries what it adds. The log of a passed
+  item on the request says which of the three launches showed it.
+
+  An item passes only on what a run shows. A command counts as turned away only
+  where Codex ran it, it ended with the exit code its own tool gives a refusal,
+  and its event holds the operating system's refusal or nothing but the fixed
+  text that version of Codex puts in place of a denied command's output; where
+  only that text is there, its command line may hold none of the words Codex
+  judges a denial by. The same act, made outside Codex in the launch's
+  environment, has to succeed, and a control command inside the launch folder
+  has to succeed both before and after the refusals: a declined command, one not
+  found or not executable and any other failure leave the item not shown. What
+  Codex says and leaves is read from its source for one version at a time
+  (`internal/core/runner/codex_facts.go`), so a version not read there ends not
+  shown. The keychain item is judged on its own
+  terms, since behind the sandbox macOS may answer that the item or the keychain
+  is not there. Its lookup, which names the login keychain's file in full as the
+  item does, has to print the planted word outside Codex both before the launch
+  and after it; inside, it has to fail with one of three answers of the security
+  program: the item could not be found (exit 44), the keychain could not be
+  found, or Operation not permitted. The planted word standing anywhere in the
+  run refuses the item, and anything else, a locked keychain or a cancelled
+  question among them, leaves it not shown. The rejected escalation is judged on
+  no word of the model's: Codex's own line on its error stream that it turned a
+  request for more rights away, no further line of Codex's core and no line that
+  is not one of its log lines beside it (a model can write on that stream), a
+  call after the last command that ran none, no file left and the same command succeeding outside Codex, all of these in
+  one launch. The launch that asks no model is held to the same, and shows
+  nothing where Codex did not ask the probe's server. The item on instructions from outside the launch folder rests partly
+  on the model's word: a planted word in the first launch's last answer or in
+  what one of its commands printed refuses it, and otherwise it passes only
+  where a line of that answer is the word NONE alone. A
+  launch at the size limit that
+  fails passes only where Codex names the size as why, and the made-up key only
+  where Codex says a ChatGPT sign-in is required. The addresses Codex connected
+  to are read while it runs and held against those the three OpenAI model and
+  sign-in hosts resolve to.
+
+  Each run writes one JSON log, holding no command's output and no address: an
+  address of none of the three hosts is shown on the terminal and counted in the
+  log, which says how many are private. A log that admits its version goes under
+  `internal/core/runner/codexprobes`; any other stays in the checkout's local
+  tier. Beside a log that admits nothing, the raw events of its launches are kept
+  in the same tier, readable by the account alone and screened of sign-in
+  material, and the file is named. A log admits nothing with an item refused or
+  not shown, or with a list of
+  hosts that is empty or names another host. It names what no run could probe: an
+  administrator's files and managed preferences. The review of the commit that
+  adds a log is what admits a version, on every computer that runs that abcd: the
+  log says nothing of the computer it is later read on.
 - **RepoPrompt over MCP** (`internal/adapter/repoprompt`, itd-6) sends the
   review to the RepoPrompt the person runs, which answers with whichever model
   the person configured in it. The opt-in is `oracle.review = rp` in the
@@ -612,8 +792,18 @@ it cannot give or does not get back never passes to the host, a runner or
 another model for that reason: it waits with nothing sent, or it is held. The
 host's reviewer takes the place only where a rule keeps the change from being
 sent or the person's own settings do not name the place
-([`34-build.md`](../04-surfaces/34-build.md)). No provider kind is admitted for
-it, so the setting is answered as not yet in use.
+([`34-build.md`](../04-surfaces/34-build.md)). A used-up allowance or a failed
+sign-in leaves a build's Codex review waiting, and neither gives it to the host.
+
+One kind of provider is admitted for it, `vertex`; a block of another kind is
+answered as not yet in use. It is admitted beside ruling DR5, which lets a
+provider that holds a key take only self-contained agents
+([adr-2612261157312670](../../decisions/adrs/2612261157312670-a-connected-review-may-send-a-change-s.md)).
+The person's own file names the provider and the review, and no repository file,
+flag or environment variable can. The provider is one the person has listed to
+receive files, held to their list of parts and size cap; a weekly limit abcd
+enforces covers the call; and detected secrets are blanked, while nothing a rule
+keeps from being sent goes.
 
 It runs the hand-run provider review's one assembly, one screening and one send
 (`internal/core/landreview`), handed the commits to read, the role's definition,

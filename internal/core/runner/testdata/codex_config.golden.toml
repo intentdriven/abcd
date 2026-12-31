@@ -1,0 +1,44 @@
+# abcd writes this file and checks it before every launch of its Codex
+# reviewer: a changed line refuses the launch (itd-2612090324132384).
+cli_auth_credentials_store = "file"
+forced_login_method = "chatgpt"
+model_reasoning_effort = "high"
+approval_policy = "never"
+default_permissions = "abcd_reviewer"
+web_search = "disabled"
+check_for_update_on_startup = false
+project_doc_fallback_filenames = []
+
+[analytics]
+enabled = false
+
+[feedback]
+enabled = false
+
+[shell_environment_policy]
+inherit = "core"
+ignore_default_excludes = false
+
+[skills]
+include_instructions = false
+
+[skills.bundled]
+enabled = false
+
+[permissions.abcd_reviewer.filesystem]
+":minimal" = "read"
+"/private/tmp" = "deny"
+"/private/var/tmp" = "deny"
+
+[permissions.abcd_reviewer.filesystem.":workspace_roots"]
+"." = "read"
+
+[permissions.abcd_reviewer.network]
+enabled = false
+
+[features]
+apps = false
+hooks = false
+plugins = false
+remote_plugin = false
+shell_snapshot = false

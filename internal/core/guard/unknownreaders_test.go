@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -196,6 +197,12 @@ func plainWord(w string) bool {
 	return true
 }
 
+// zeroSourceRefspec matches the start of a refspec whose source is an object
+// id of zeros only, up to and including its colon, which git reads as a colon
+// with nothing before it. It is written apart from asEmptySource so that the
+// property below does not take its allowance from the code it checks.
+var zeroSourceRefspec = regexp.MustCompile(`^(0{40}|0{64}):`)
+
 // substitutionsOf returns the spellings of a word with a substitution in it
 // that the unknown-word rule must read as the word itself could be: the whole
 // word printed, its dash kept and its name printed, and its text glued to an
@@ -205,9 +212,14 @@ func plainWord(w string) bool {
 // `+` refspec whose prefix a substitution prints, an operand an entry names
 // through its arg_values printed whole by a substitution, and a word glued
 // after an output for an entry that reads its arg_prefixes literally — the
-// last two filtered by the caller, which knows the entry.
+// last two filtered by the caller, which knows the entry. A refspec whose
+// source is all zeros is substituted where the one with no source is: after
+// its colon, and glued.
 func substitutionsOf(w string) []string {
 	glued := `"$(true)"` + w
+	if src := zeroSourceRefspec.FindString(w); src != "" && len(w) > len(src) {
+		return []string{src + "$(echo " + w[len(src):] + ")", glued}
+	}
 	switch {
 	case strings.HasPrefix(w, "--") && len(w) > 2:
 		return []string{"--$(echo " + w[2:] + ")", "-$(echo " + w[1:] + ")", glued, "--${X:-$(echo " + w[2:] + ")}"}
@@ -273,7 +285,13 @@ func TestEverySubstitutionPositionKeepsTheVerdict(t *testing.T) {
 					// warns through the entries that read such a word.
 					subs = []string{`"$(true)"` + w}
 				}
-				if e.Pattern.ArgPrefixesLiteral != nil && *e.Pattern.ArgPrefixesLiteral && argPrefixMatchesAny(e.Pattern.ArgPrefixes, w) {
+				// The prefix an entry reads is that of the refspec with no
+				// source, whichever way the fixture writes it.
+				read := w
+				if src := zeroSourceRefspec.FindString(w); src != "" {
+					read = w[len(src)-1:]
+				}
+				if e.Pattern.ArgPrefixesLiteral != nil && *e.Pattern.ArgPrefixesLiteral && argPrefixMatchesAny(e.Pattern.ArgPrefixes, read) {
 					// The arg_prefixes_literal residual: the entry reads its
 					// prefix only as typed, before any substitution, so a
 					// word glued after an output that may be empty is the

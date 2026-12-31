@@ -337,26 +337,45 @@ session-start hook reserves the next free name in the machine register,
 session, and sets no title; the prompt hook sets the title at the
 session's first prompt, because the host ignores a title equal to the one a
 session already has, and a title set at start never reached its session list.
-The title carries the version of the abcd that is running after the name,
-`Alice (v0.18.1)`, or `Alice (v0.17.1, outdated)` when another installed copy
-is newer, or `Alice (dev <short commit>)` for a build from source or the
-dogfood build (dcn-2612041812481804); a session that takes the next free name
-carries it too. The version is read from the running binary, so the dogfood or
+The title carries the repository's name in front of the name, so a person can
+tell one terminal window from another, and the version of the abcd that is
+running after it: `myproject: Alice (v0.18.1)`, or `myproject: Alice (v0.17.1,
+outdated)` when another installed copy is newer, or `myproject: Alice (dev
+<short commit>)` for a build from source or the dogfood build
+(dcn-2612041812481804); a session that takes the next free name carries both
+too. The repository's name is that of the main checkout's folder, for a session
+in a linked worktree as well, read from the project folder the host names to its
+hooks, else from the folder the prompt's payload names. No remote and no network
+are asked. A folder name is free text that other sessions' models read in the
+session list, so only ASCII letters, digits, dot, underscore and hyphen are
+kept, any other character becomes a hyphen, it is cut at 24 characters, and no
+dot, underscore or hyphen is left at either end.
+Outside a git repository, in a worktree of a bare repository, and where nothing
+of the folder's name is left, the title names no repository; nor does a title
+with no version, because the version is what marks a title with a repository as
+abcd's own. A title that names a repository keeps that name wherever the session
+goes on to work. The version is read from the running binary, so the dogfood or
 source build is named where it answers a hook that is handed a plugin root,
 and where a plugin's binary and its manifest name different releases, the title
 gives the one the binary names; a read that learns nothing of the running binary takes the version of
 the copy answering. Every later prompt whose title is the register's name for
-the session followed by such a version works the version out again, and where
-it differs the hook sets the title again with the same name, with no notice and
-nothing written to the register (dcn-2612250949558409); where it is the same,
-no title is set. That check waits one second for the copies and keeps the title
+the session followed by such a version, with or without a repository in front,
+works the version out again, and the repository where the title names none, and
+where the result differs the hook sets the title again with the same name, with
+no notice and nothing written to the register (dcn-2612250949558409); where it
+is the same, no title is set. That check waits one second for the copies and keeps the title
 when the read is not done by then or names no version. The hook leaves alone a
 title that has no version, a title under some other name than this session's,
 and the title on any sub-agent's prompt, so a session whose first title carried no
-version stays without one. The suffix is display only: the register holds the bare name, and every
-comparison of names reads the session's title without it, so a title already
-carrying it is never read as a name the person gave.
-The status line can show the name directly after the badge; the bundled table
+version stays without one. The repository and the suffix are display only: the
+register holds the bare name, and every comparison of names reads the session's
+title without them, so a title already carrying them is never read as a name the
+person gave. A repository in front is read off only a title that also ends in
+such a version and holds, between the two, a name abcd could have handed out, so
+a typed title that opens with a word and a colon stays whole. The status line
+can show the name directly after the badge,
+without the repository, which the row names in an element of its own; the
+bundled table
 hides it (spc-2611281205023617 decision 40), so it shows only where a
 `statusline` layer in `~/.abcd.noindex/config.json` or `.abcd/config.json`
 sets `session` visible. The register

@@ -53,10 +53,16 @@ type Given struct {
 type frame struct {
 	trusted      string
 	instructions func(head, tok string) string
-	context      []Part
-	limit        int
-	allowed      *Allowed
-	leftOut      []string
+	// fixed is instructions of this package's own for one run, read as its
+	// fixed text is and not scanned as a caller's are.
+	fixed func(head, tok string) string
+	// form writes into the material a section for the reviewer to fill in, a
+	// line for each path the change touches.
+	form    bool
+	context []Part
+	limit   int
+	allowed *Allowed
+	leftOut []string
 	// found, where set, asks for each refusal's kind (kinds.go), and spare is
 	// how far under the limit the files are cut, for what masking adds. It
 	// refuses nothing by itself.
@@ -67,6 +73,9 @@ type frame struct {
 func (f frame) instruct(head, tok string) string {
 	if f.instructions != nil {
 		return f.instructions(head, tok)
+	}
+	if f.fixed != nil {
+		return f.fixed(head, tok)
 	}
 	return instructions(head, tok)
 }
@@ -95,7 +104,11 @@ type Screened struct {
 
 // Screen assembles and clears what g names. Every refusal is a *Refusal, made
 // before anything is sent, and says which kind it is (kinds.go).
-func Screen(ctx context.Context, g Given) (*Screened, error) {
+func Screen(ctx context.Context, g Given) (*Screened, error) { return screenGiven(ctx, g, false) }
+
+// screenGiven is Screen, with form writing into the material the section for a
+// reviewer to fill in.
+func screenGiven(ctx context.Context, g Given, form bool) (*Screened, error) {
 	if !gitutil.IsFullSHA(g.Base) || !gitutil.IsFullSHA(g.Head) || g.Instructions == nil ||
 		(g.Trusted != "" && !gitutil.IsFullSHA(g.Trusted)) {
 		return nil, refuse(2, "a review is given the commits to read, by their full names, and its instructions; nothing was sent")
@@ -106,7 +119,7 @@ func Screen(ctx context.Context, g Given) (*Screened, error) {
 	}
 	res, err := fitted(ctx, Result{Head: g.Head, Base: g.Base}, g.Root, g.Allow, tok,
 		frame{trusted: g.Trusted, instructions: g.Instructions, context: g.Context, limit: g.Limit,
-			allowed: g.Allowed, leftOut: g.LeftOut})
+			allowed: g.Allowed, leftOut: g.LeftOut, form: form})
 	if err != nil {
 		return nil, err
 	}
