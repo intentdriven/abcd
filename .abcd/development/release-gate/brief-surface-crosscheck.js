@@ -73,7 +73,8 @@ const surfFindings = input.surfaces.map(s => () => agent(
 //     hand. When given, no checker is spawned and the merge below runs over
 //     them, so a hand-run calls the merge rather than re-typing it.
 // Either way the answers must cover every name in briefDocs and surfaces
-// exactly once, or the run is refused.
+// exactly once: hand results that do not are refused, and a started run that
+// does not returns incomplete: true with the answers it has.
 // The bound changes when checkers run, never which ones or with what prompt.
 // A concurrency that is present but not a positive integer (the string "3", 0,
 // 2.5) is refused rather than read as absent: read as absent it would start
@@ -137,19 +138,34 @@ const checkHandResults = results => {
   if (unknown.length) problems.push(`unknown: ${unknown.join(', ')}`)
   return refuseIncomplete(results.length, problems)
 }
-// A checker this script started is known by its position: the item it returns
-// is the model's own text, so it is checked against the position, never
-// trusted in its place. A dead checker's answer is null.
+// A checker this script started is known by its position. The item it returns is
+// the model's own text: one naming another expected item says the answer may be
+// about that other one, so it is left out; one naming nothing expected is a
+// misspelling, and the answer is accepted under the expected name. A dead
+// checker's answer is null.
 const checkStarted = answers => {
-  const dead = expected.filter((_, i) => !answers[i])
-  const problems = []
-  if (dead.length) problems.push(`no answer from: ${dead.join(', ')}`)
+  const names = new Set(expected)
+  const dead = []
+  const mixed = []
+  const accepted = []
   expected.forEach((name, i) => {
-    if (answers[i] && answers[i].item !== name) {
-      problems.push(`checker for ${name} answered as ${JSON.stringify(answers[i].item)}`)
+    const a = answers[i]
+    if (!a) {
+      dead.push(name)
+    } else if (a.item !== name && names.has(a.item)) {
+      mixed.push(`checker for ${name} answered as ${JSON.stringify(a.item)}`)
+    } else {
+      if (a.item !== name) log(`checker for ${name} answered as ${JSON.stringify(a.item)}; accepted by its position`)
+      accepted.push({ item: name, discrepancies: a.discrepancies })
     }
   })
-  return refuseIncomplete(expected.length - dead.length, problems)
+  const returned = expected.length - dead.length
+  log(`${expected.length} checkers expected, ${returned} returned`)
+  const problems = []
+  if (!expected.length) problems.push('briefDocs and surfaces name nothing to check')
+  if (dead.length) problems.push(`no answer from: ${dead.join(', ')}`)
+  problems.push(...mixed)
+  return { problems, accepted, returned }
 }
 let all, checkers
 if (Array.isArray(input.results)) {
@@ -158,8 +174,15 @@ if (Array.isArray(input.results)) {
   checkers = checkHandResults(all)
 } else {
   if (bound) log(`running ${expected.length} checkers at most ${bound} at a time`)
-  all = await runBounded([...briefFindings, ...surfFindings], bound)
-  checkers = checkStarted(all)
+  const started = checkStarted(await runBounded([...briefFindings, ...surfFindings], bound))
+  if (started.problems.length) {
+    // An incomplete run hands back what it collected, in the shape `results`
+    // takes, and none of the keys a receipt is made from.
+    log(`the cross-check is incomplete: ${started.problems.join('; ')}`)
+    return { incomplete: true, problems: started.problems, expected: expected.length, accepted: started.accepted.length, answers: started.accepted }
+  }
+  all = started.accepted
+  checkers = { expected: expected.length, returned: started.returned }
 }
 const result = { ...mergeFindings(all), checkers }
 log(`${result.count} unique discrepancies`)

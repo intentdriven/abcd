@@ -47,11 +47,22 @@ type coverageRun struct {
 	Error  string   `json:"error"`
 	Logs   []string `json:"logs"`
 	Result *struct {
-		Count    int `json:"count"`
-		Checkers struct {
+		Count    *int `json:"count"`
+		Checkers *struct {
 			Expected int `json:"expected"`
 			Returned int `json:"returned"`
 		} `json:"checkers"`
+		ByClass       map[string]int `json:"byClass"`
+		Discrepancies []any          `json:"discrepancies"`
+
+		Incomplete bool     `json:"incomplete"`
+		Problems   []string `json:"problems"`
+		Expected   int      `json:"expected"`
+		Accepted   int      `json:"accepted"`
+		Answers    []struct {
+			Item          string `json:"item"`
+			Discrepancies []any  `json:"discrepancies"`
+		} `json:"answers"`
 	} `json:"result"`
 }
 
@@ -168,24 +179,63 @@ func TestReleaseGateDetectorRefusesIncompleteHandResults(t *testing.T) {
 	}
 }
 
-func TestReleaseGateDetectorRefusesADeadOrMisnamedChecker(t *testing.T) {
+// A started run with a dead checker, or one answering as another expected item,
+// hands back the other answers and nothing a receipt is made from.
+func TestReleaseGateDetectorHandsBackAnIncompleteRun(t *testing.T) {
 	requireNode(t)
 	names := checkerNames(t)
 	first, last := names[0], names[len(names)-1]
 	cases := []struct {
-		name  string
-		stub  coverageStub
-		wants []string
+		name     string
+		stub     coverageStub
+		problem  string
+		accepted int
 	}{
-		{"one dead", coverageStub{Dead: []string{first}}, []string{"no answer from: " + first}},
-		{"all dead", coverageStub{Dead: names}, []string{"no answer from: " + first, last, " 0 returned"}},
-		{"answered under another name", coverageStub{Renamed: map[string]string{first: last}},
-			[]string{"checker for " + first + ` answered as "` + last + `"`}},
+		{"one dead", coverageStub{Dead: []string{first}}, "no answer from: " + first, len(names) - 1},
+		{"all dead", coverageStub{Dead: names}, "no answer from: " + first, 0},
+		{"answered as another item", coverageStub{Renamed: map[string]string{first: last}},
+			"checker for " + first + ` answered as "` + last + `"`, len(names) - 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			requireRefusal(t, runCoverage(t, nil, tc.stub), tc.wants...)
+			got := runCoverage(t, nil, tc.stub)
+			r := got.Result
+			if got.Error != "" || r == nil || !r.Incomplete {
+				t.Fatalf("want an incomplete result, got error %q and %+v", got.Error, r)
+			}
+			if r.Count != nil || r.Checkers != nil || r.ByClass != nil || r.Discrepancies != nil {
+				t.Errorf("an incomplete result carries a receipt's keys: %+v", r)
+			}
+			if r.Expected != len(names) || r.Accepted != tc.accepted || len(r.Answers) != tc.accepted {
+				t.Errorf("expected %d, accepted %d, %d answers; want %d, %d, %d",
+					r.Expected, r.Accepted, len(r.Answers), len(names), tc.accepted, tc.accepted)
+			}
+			for _, a := range r.Answers {
+				if a.Item == first || a.Discrepancies == nil {
+					t.Errorf("answer kept wrongly: %+v", a)
+				}
+			}
+			if !strings.Contains(strings.Join(r.Problems, "; "), tc.problem) {
+				t.Errorf("problems %v do not say %q", r.Problems, tc.problem)
+			}
 		})
+	}
+}
+
+// A name that is no expected item is a misspelling: the answer counts under the
+// name of its position, and is logged.
+func TestReleaseGateDetectorAcceptsAMisspelledNameByPosition(t *testing.T) {
+	requireNode(t)
+	names := checkerNames(t)
+	got := runCoverage(t, nil, coverageStub{Renamed: map[string]string{names[0]: "no-such-chapter.md"}})
+	if got.Error != "" || got.Result == nil || got.Result.Incomplete || got.Result.Checkers == nil {
+		t.Fatalf("want a complete result, got error %q and %+v", got.Error, got.Result)
+	}
+	if got.Result.Checkers.Returned != len(names) {
+		t.Errorf("returned %d, want %d", got.Result.Checkers.Returned, len(names))
+	}
+	if !strings.Contains(strings.Join(got.Logs, "\n"), "accepted by its position") {
+		t.Errorf("the acceptance is not logged: %v", got.Logs)
 	}
 }
 
@@ -203,7 +253,7 @@ func TestReleaseGateDetectorReportsAFullSet(t *testing.T) {
 			if got.Error != "" || got.Result == nil {
 				t.Fatalf("a full set is refused: %s", got.Error)
 			}
-			if got.Result.Checkers.Expected != n || got.Result.Checkers.Returned != n {
+			if got.Result.Checkers == nil || got.Result.Checkers.Expected != n || got.Result.Checkers.Returned != n {
 				t.Errorf("checkers = %+v, want %d expected and returned", got.Result.Checkers, n)
 			}
 			if want := fmt.Sprintf("%d checkers expected, %d returned", n, n); !slices.Contains(got.Logs, want) {
