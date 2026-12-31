@@ -1,0 +1,235 @@
+{
+  "subject": {
+    "digest": {
+      "gitCommit": "53c32f4f35d244152622483d621168804485d431"
+    }
+  },
+  "verifier": {
+    "id": "docs-currency-reviewer@release"
+  },
+  "timeVerified": "2026-12-31T12:06:12Z",
+  "verificationResult": "PROMOTE",
+  "judgeModel": "claude-opus-5-6",
+  "tier": "full",
+  "manifestHash": "sha256:592ad1d1fe877089acba0f7a751ce69ccfd323ee51d54e216fdcfd9018a2707b",
+  "policy": {
+    "detector": "docs-currency-reviewer",
+    "version": "1",
+    "promptHash": "sha256:host-run-agent-harness-review-no-pinned-prompt",
+    "briefVersion": "0.19.4"
+  },
+  "carriedFrom": "14e8fdf555c49fa163c2870764022b3b52e87dd6",
+  "fixCommits": [
+    "280e87d3fa226a709760480861b871dd7556e246",
+    "dea285b3e9b4cab8d4a265b21e3234b58466463f",
+    "fa2c3721b083851734c10614180b9a51f55aba09",
+    "89416e199b90df12ed450a935dc063cbeedce188",
+    "914a7813f05f35b563cff9efcef358dd69c719b6",
+    "e3d905b83019cfed1ddda4b4fd7f745c4c5318ea",
+    "07c6eb878ff34d01e43e7c36ca99e77aad699b27",
+    "68739287aba3a20b4c5c99db62a5d22c5411427e",
+    "298bd21163b5ef33a8a3b5d34553982cdaacc036",
+    "7c3db14b337f13d2f8eaf73b2a3cc7bf5de52f81",
+    "9fdf7a5485f6f42c67d7224b3288a34e701d0596",
+    "3e842110890bce7be0819eb3bf03538b5a218317",
+    "53c32f4f35d244152622483d621168804485d431"
+  ],
+  "categories": {
+    "false-claim": 20,
+    "undocumented-surface": 1
+  },
+  "failing": [
+    {
+      "id": "r1-1",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/implement.md:622-624",
+      "summary": "The page said an unreadable connected-review setting also refuses a drive and a planning run. Both start before the setting is loaded; the refusal holds only where the repository keeps the review with the host.",
+      "disposition": "fixed",
+      "note": "fixed in 5a2510895b"
+    },
+    {
+      "id": "r1-2",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/build.md:1199-1203",
+      "summary": "The page said only a move renews a lane's reservation. A status call and a waiter at the load gate in the same copy renew a due one too.",
+      "disposition": "fixed",
+      "note": "fixed in 5a2510895b"
+    },
+    {
+      "id": "r1-3",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/implement.md:3271-3278",
+      "summary": "The page said a folder a variable names is left writable and reported where it meets the checkout. Some such folders stay refused, and the first correction still listed those exceptions incompletely.",
+      "disposition": "fixed",
+      "note": "fixed in caa73ea28c"
+    },
+    {
+      "id": "r1-5",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/implement.md:3384-3387",
+      "summary": "The page said every path that is there and not shown refused counts against a proven result. The lab store is named as not tried and does not count.",
+      "disposition": "fixed",
+      "note": "fixed in 5a2510895b"
+    },
+    {
+      "id": "r3-1",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/guard.md:646",
+      "summary": "The page said no agent's session is exempt from the main-checkout rule. The planning interviewer may edit its own intent record there with the file tools.",
+      "disposition": "fixed",
+      "note": "fixed in 5a2510895b"
+    },
+    {
+      "id": "r3-3",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".github/CONTRIBUTING.md:38",
+      "summary": "The page said an earlier passed macOS run stands in only for a part that could not run. The release stands a shard down before trying it, even where it could run.",
+      "disposition": "fixed",
+      "note": "fixed in 5a2510895b"
+    },
+    {
+      "id": "r4-1",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/land.md:765-766",
+      "summary": "The Codex setup steps put signing the profile in before running the probe script. The script makes the profile and prints the sign-in line, and is then run again.",
+      "disposition": "fixed",
+      "note": "fixed in 5a2510895b"
+    },
+    {
+      "id": "r6-3",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "internal/core/implement/loop/codex_place.go:90",
+      "summary": "The printed reason for asking back early said only a move renews the lane's reservation. A status call and a load-gate waiter renew it too.",
+      "disposition": "fixed",
+      "note": "fixed in caa73ea28c"
+    },
+    {
+      "id": "r6-4",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "internal/core/guard/spendstore.go:29",
+      "summary": "The guard's refusal said no route checks a launch against the spending ledger yet. A build's connected review is already held to it.",
+      "disposition": "fixed",
+      "note": "fixed in caa73ea28c"
+    },
+    {
+      "id": "r6-5",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/guard.md:591-595",
+      "summary": "The page said an agent writes records only in a linked worktree. The planning interviewer may also edit its own intent record in a main checkout.",
+      "disposition": "fixed",
+      "note": "fixed in caa73ea28c"
+    },
+    {
+      "id": "A1",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "docs/how-to/install.md:892-894",
+      "summary": "The page said any tracked file under .abcd/ keeps the public ignore rule narrow. Only a tracked record does; with settings files alone tracked, the whole folder is ignored and agents' record commands, builds and drains are refused.",
+      "disposition": "fixed",
+      "note": "fixed in 89416e199b"
+    },
+    {
+      "id": "A2",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/build.md:1158 and commands/land.md:766",
+      "summary": "Both pages said the Codex probe script does not read the settings. It loads them and takes neither the profile nor the model name from them.",
+      "disposition": "fixed",
+      "note": "fixed in 914a7813f0"
+    },
+    {
+      "id": "A3",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "internal/surface/cli/guard.go:293-300, printed at docs/reference/cli/commands.md:3355-3361",
+      "summary": "The guard hook help said a record or tracked file in a main checkout is denied to the file tools without exception. The planning interviewer may edit its own record there.",
+      "disposition": "fixed",
+      "note": "fixed in e3d905b830"
+    },
+    {
+      "id": "A4",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "internal/surface/cli/implement_load.go:502, printed at docs/reference/cli/commands.md:4620",
+      "summary": "The help said either line about a release hold names the holder. For an unreadable reservation no holder is named.",
+      "disposition": "fixed",
+      "note": "fixed in e3d905b830"
+    },
+    {
+      "id": "A5",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "internal/core/runner/codex_profile.go:85",
+      "summary": "A refusal about a profile not named reviewer printed a probe command that makes or rewrites reviewer, because it left out the profile name.",
+      "disposition": "fixed",
+      "note": "fixed in fa2c3721b0"
+    },
+    {
+      "id": "B1",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md, the v0.19.4 section",
+      "summary": "The entry on dry runs said moves already made stay after a refusal. A landing keeps them; a refused verdict ingest puts the issue ledger back.",
+      "disposition": "fixed",
+      "note": "corrected in the text before the roll"
+    },
+    {
+      "id": "B3",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md, the v0.19.4 section",
+      "summary": "The entry on the release hold said both lines name the holder. For an unreadable reservation no holder is named.",
+      "disposition": "fixed",
+      "note": "corrected in the text before the roll"
+    },
+    {
+      "id": "B4",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md, the v0.19.4 section",
+      "summary": "The entry on a removed pull request called the message a hand-back. The loop refuses and stops for a person, handing nothing back.",
+      "disposition": "fixed",
+      "note": "corrected in the text before the roll"
+    },
+    {
+      "id": "B5",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/history.md:83",
+      "summary": "The page said a session start that cannot note its host removes any marker an earlier start left. It removes only its own session's marker.",
+      "disposition": "fixed",
+      "note": "fixed in 3e84211089, which also narrows a sentence in AGENTS.md on which writes those record commands refuse"
+    },
+    {
+      "id": "B6",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md, the v0.19.4 section",
+      "summary": "The entry said that wherever the build loop will not arm a removed pull request again, it refuses and stops. Where the merge gate says not to arm, the loop leaves it open, notes why and asks again at each step.",
+      "disposition": "fixed",
+      "note": "fixed before the roll"
+    },
+    {
+      "id": "B7",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": "CHANGELOG.md, the v0.19.4 section",
+      "summary": "No line covers the write protection the load gate can put around a command on macOS, or its flags --unprotected and --before-the-wall. The changelog is composed from finished records, and that record is still open.",
+      "disposition": "deferred",
+      "record": "iss-2612240110361325",
+      "note": "its line comes with the release that closes the record"
+    }
+  ],
+  "_reviewProvenance": "Six read-only review passes over the documentation and brief changed since v0.19.3 (five over the changes and one over their corrections, each Opus 5.6), then this gate's own pass (Opus 5.6) in four readings, the last of them over the roll,, with the corrections and the release text re-read.",
+  "writtenBy": "abcd launch receipts write"
+}
