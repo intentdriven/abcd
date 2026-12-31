@@ -100,6 +100,38 @@ func TestGuardProbeJudgesAMergeWithoutTheRemote(t *testing.T) {
 	}
 }
 
+// A probe refuses what the registry refuses under either facilitator.mode: a
+// change to a GitHub setting is refused while the mode is auto, so it is here
+// too, and the answer says why. The lines that only read are asked of the
+// judging itself, and pass.
+func TestGuardProbeRefusesWhatEitherModeRefuses(t *testing.T) {
+	wall := &deadWall{}
+	probeFixture(t, wall)
+	out, err := runCLIStdinErr(t, "gh repo edit --visibility public\n", "guard", "probe", "-")
+	if exitCodeOf(err) != 1 || wall.asked != 0 {
+		t.Fatalf("exit %d after %d asks of the wall (%v), want the line refused", exitCodeOf(err), wall.asked, err)
+	}
+	for _, want := range []string{"github-settings-person", "a probe refuses what either facilitator.mode refuses"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("the answer lacks %q:\n%s", want, out)
+		}
+	}
+
+	check, err := probeCheck(io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line, want := range map[string]guard.Verdict{
+		"gh api -X PATCH repos/o/r -f default_branch=other": guard.VerdictBlock,
+		"gh api repos/o/r/rulesets":                         guard.VerdictAllow,
+		"gh pr view 5":                                      guard.VerdictAllow,
+	} {
+		if d, err := check(line); err != nil || d.Verdict != want {
+			t.Errorf("%q: %q via %q (%v), want %q", line, d.Verdict, d.EntryID, err, want)
+		}
+	}
+}
+
 // askedProver proves every delete safe and counts what it is asked, so a judging
 // that hands it a delete lets the line through.
 type askedProver struct{ asked int }

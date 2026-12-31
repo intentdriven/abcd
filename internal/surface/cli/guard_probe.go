@@ -149,9 +149,11 @@ func readProbeInput(cmd *cobra.Command, src string) ([]byte, error) {
 // themselves stands whatever the repository's guard file says, its off switch
 // included, and the file can add refusals. A refusal only the repository's
 // registry makes goes where the file takes it away. Judging asks nothing
-// outside: the repository's registry judges a merge command as one the person's
-// answer is needed for, and no delete prover is attached, so a delete it reads
-// is refused.
+// outside: no facilitator.mode is read, and no delete prover is attached, so a
+// delete the registry reads is refused. A rule may refuse under either mode, so
+// the repository's registry judges each line under both: as one the person's
+// answer is needed for, which is how a merge command is judged, and as under
+// auto.
 func probeCheck(warnings io.Writer) (func(string) (guard.Decision, error), error) {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -167,6 +169,7 @@ func probeCheck(warnings io.Writer) (func(string) (guard.Decision, error), error
 		return nil, ld.Err
 	}
 	repo := ld.Registry
+	auto := repo.WithMergeMode(func() (bool, string) { return false, "a probe also judges as under auto" })
 	bundled := guard.Defaults()
 	return func(line string) (guard.Decision, error) {
 		ours, err := bundled.Check(line)
@@ -177,7 +180,18 @@ func probeCheck(warnings io.Writer) (func(string) (guard.Decision, error), error
 		if err != nil {
 			return guard.Decision{}, err
 		}
-		return guard.Strictest(ours, theirs), nil
+		underAuto, err := auto.Check(line)
+		if err != nil {
+			return guard.Decision{}, err
+		}
+		d := guard.Strictest(ours, theirs)
+		// A refusal made under auto alone speaks of a mode nobody read, so
+		// it says why it stands here.
+		if underAuto.Verdict == guard.VerdictBlock && d.Verdict != guard.VerdictBlock {
+			underAuto.Message = "a probe refuses what either facilitator.mode refuses, and auto refuses this: " + underAuto.Message
+			return underAuto, nil
+		}
+		return d, nil
 	}, nil
 }
 

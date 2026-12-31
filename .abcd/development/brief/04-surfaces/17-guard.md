@@ -165,11 +165,13 @@ line is judged before any starts, and one refused line means nothing runs. A
 line is refused when it holds a delete, read far more strictly than the registry
 reads a command: a delete's name anywhere in it, quoted or echoed, is enough.
 It is also refused when the bundled entries or the repository's block it, or
-when the guard cannot read it. A merge command the repository's guard judges is
-judged as the person's to approve, whatever the repository's mode, and no delete
-is proven for a probe, so judging a line asks nothing outside. So the probe
-starts no line the registry blocks, whatever the guard's hook made of the
-probe's own command line.
+when the guard cannot read it. The repository's mode is not read. Where a rule
+turns on `facilitator.mode`, the line is judged under both settings and either
+block refuses it: a merge command as the person's to approve, and a change to a
+GitHub setting as while the mode is `auto`. No delete is proven for a probe
+either, so judging a line asks nothing outside. So the probe starts no line the
+registry blocks in either mode, whatever the guard's hook made of the probe's
+own command line.
 
 What a repository's guard file can change is bounded. Whatever it says, its off
 switch included, a line that holds a delete's name, a line the bundled entries

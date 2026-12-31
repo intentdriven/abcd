@@ -134,10 +134,12 @@ ABCD_PROBE_EOF
 
 Every line is judged before any starts. A line that holds a delete's name
 anywhere, quoted or echoed, or that the guard blocks or cannot read, refuses the
-whole run: nothing runs, and each refused line is named with its reason. A merge
-command the repository's guard judges is judged as the person's to approve, so
-judging reads no remote. Do not reword a line to get a delete past this; report
-the question as unconfirmed.
+whole run: nothing runs, and each refused line is named with its reason. No
+`facilitator.mode` is read: a line the repository's guard would block under
+either setting is refused. So a merge command is judged as the person's to
+approve and a change to a GitHub setting as under `auto`, and judging reads no
+remote. Do not reword a line to get a delete past this; report the question as
+unconfirmed.
 
 Each line runs in its own `bash`, or `zsh` or `sh` with `--shell`, in one new
 folder's `work` directory, so a file one line makes is there for the next. The
