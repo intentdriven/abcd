@@ -372,8 +372,8 @@ func TestTheGateServerLooksAgainAtAnUnreadableTable(t *testing.T) {
 	}
 }
 
-// ask/ keeps nothing but what is being served, and the directory goes at Close
-// whatever modes were set under it.
+// A look unlinks every name it can and walks no folder, and the directory goes
+// at Close whatever was put under it and whatever modes were set.
 func TestTheGateDirectoryStaysSmallAndIsRemoved(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root removes what a mode forbids")
@@ -401,10 +401,13 @@ func TestTheGateDirectoryStaysSmallAndIsRemoved(t *testing.T) {
 	}
 	leave()
 	s.look()
-	if left, err := os.ReadDir(filepath.Join(s.Dir(), "ask")); err != nil || len(left) != 0 {
-		t.Errorf("ask/ keeps %v, %v", left, err)
+	left, err := os.ReadDir(filepath.Join(s.Dir(), "ask"))
+	if err != nil || len(left) != 1 || left[0].Name() != "sealed" {
+		t.Errorf("ask/ keeps %v, %v; want the folder alone", left, err)
 	}
-	leave()
+	if info, err := os.Lstat(filepath.Join(s.Dir(), "ask", "sealed")); err != nil || info.Mode().Perm() != 0 {
+		t.Errorf("a look walked into a folder: %v, %v", info, err)
+	}
 	if err := s.Close(); err != nil {
 		t.Errorf("close: %v", err)
 	}
