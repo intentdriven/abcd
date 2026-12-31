@@ -145,6 +145,7 @@ ubuntu-suite internal/core/runstop 1.120
 ubuntu-suite internal/core/scribe 9.291
 ubuntu-suite internal/core/session 1.217
 ubuntu-suite internal/core/sessionkind 1.019
+ubuntu-suite internal/core/sessionlink 40.000
 ubuntu-suite internal/core/sessionname 2.648
 ubuntu-suite internal/core/settingsdir 1.028
 ubuntu-suite internal/core/shellpath 1.069
