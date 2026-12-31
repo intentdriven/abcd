@@ -286,9 +286,9 @@ with `*CONCURRENCY` to force it).
 - **The checkout is the unit of isolation, not the branch.** A second
   concurrent agent session works in its own `git worktree`: a branch switch
   swaps the working tree, HEAD and index under whoever else is using them.
-  The record writers enforce it: `capture`, `intent`, `decide`, `spec close`
-  and `go generate ./internal/surface/cli` refuse (a verb exits 3) an agent
-  session in any main checkout, and anyone in one that two or more live
+  The record writers enforce it: writes by `capture`, `intent`, `decide`,
+  `spec close` and `go generate ./internal/surface/cli` refuse (a verb exits
+  3) an agent session in any main checkout, and anyone in one two or more live
   sessions started in; the guard hook denies the host's file tools a record
   there (the planning interviewer's own apart), and any write in a shared one
   outside `.abcd/.work.local/`.

@@ -81,8 +81,8 @@ transcript as the end hook would have, so it is filed, redacted and stored like
 any other. A session open under any running host is left alone, whether it is
 idle, resumed or another one beside this one; so is a transcript that changes
 while it is read. A start that cannot note its host, or one outside a
-repository with a commit, removes any marker an earlier start left, since
-nothing could then tell that the run is over. Where it removed one, or tried to
+repository with a commit, removes the marker an earlier start left for its own
+session, since nothing could then tell that the run is over. Where it removed one, or tried to
 write one and failed, it says on stderr that the transcript is not saved if its
 end hook does not run; where it could not remove the earlier one, it says that
 instead or as well. Otherwise it says nothing: a first start with no host
