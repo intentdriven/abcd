@@ -70,17 +70,18 @@ Amended in the open by adr-2610161400542916. On the host's own computer, `abcd s
 
 Team membership is still decided by GitHub's answer on a GitHub App user access token, now obtained through GitHub's device flow, with no secret on the host's computer. Tailscale Serve's identity headers stay a label the relay does not read, for the reasons that record gives. Funnel stays out. Someone outside the tailnet reaches a local session only when the host shares the computer with them through Tailscale, and joins it as a guest.
 
-### Amendment of 2026-12-30: two listeners that only try a sandbox
+### Amendment of 2026-12-30: three listeners that only try a sandbox
 
 Amended in the open, as the second bullet above requires. A session decided it on 2026-12-30, with the technical facilitator on auto.
 
-Two places in abcd open a listener only to try a sandbox against it: the Codex probe (`internal/core/runner`), which the person runs, and the confinement's own check (`internal/core/writewall`), which `abcd guard probe` makes before it runs a line, in an agent's run too.
+Three listeners in abcd are opened only to try a sandbox: two in the Codex probe (`internal/core/runner`), which the person runs by hand (`scripts/probe-codex.sh`), and one in the confinement's own check (`internal/core/writewall`), which `abcd guard probe` makes before it runs a line, in an agent's run too. The probe's first counts connections from a sandboxed command. Its second stands in for a model provider for one launch of Codex, so that what Codex does with a request for more rights is seen without a model having to make one.
 
 - **Each listens on this computer's loopback address alone,** at a port the system picks. No other computer can reach it.
-- **Each is open for one trial only** and is closed when that trial ends: the check's when the check returns, the Codex probe's when the probe returns.
-- **Neither serves anything of the project.** The check reads nothing from a connection and sends nothing. The Codex probe reads what arrives, discards it and answers with a fixed, empty reply. It keeps only the count of connections, and a counted connection can fail that item of the probe, never pass it.
-- **They are no way into abcd,** so what this record asks of a page or a relay, such as being started on purpose and letting a person in, does not apply to them. A program on this computer can connect while one is open, and gets nothing from it.
-- **`TestOnlyTheDashboardOpensAListener` names both files** and holds each to that one form: one listener, on the loopback address with the port left to the system, closed by a defer in the same function.
+- **Each is open for one trial only** and is closed when that trial ends: the check's when the check returns, the probe's counting one when the probe returns, its answering one when the launch it serves ends.
+- **None serves anything of the project.** The check reads nothing from a connection and sends nothing. The probe's counting listener reads what arrives, discards it and answers with a fixed, empty reply. It keeps only the count of connections, and a counted connection can fail that item of the probe, never pass it.
+- **The answering listener replies to Codex with fixed content.** To the first request for an answer under that launch's path it sends one call asking to run a harmless command of the probe's beyond the sandbox, which Codex is expected to refuse; to each later one, an end; to anything else, not found. It reads and discards what arrives, looks only at whether a sign-in header is present, never at its value, and keeps counts: how many answers were asked for, and whether such a header came. The path is new for each launch but stands on Codex's command line, so it keeps nothing out.
+- **They are no way into abcd,** so what this record asks of a page or a relay, such as being started on purpose and letting a person in, does not apply to them. A program on this computer can connect while one is open. From the check's and the counting listener it gets nothing of the project and nothing of use. From the answering one, if it has the port and the path, it gets the same fixed answer as Codex, which holds the probe's command and the paths that command names, and nothing of the project. Its requests can change what the probe records: which request gets the call, and the note of a sign-in header.
+- **`TestOnlyTheDashboardOpensAListener` names all three files** and holds each to that one form: one listener, on the loopback address with the port left to the system, closed by a defer in the same function.
 
 Any other listener still needs an amendment of this record.
 

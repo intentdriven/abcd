@@ -16,7 +16,7 @@ import (
 )
 
 // adr-2610032150581128 admits abcd's listeners: the dashboard; the brief
-// session's relay, by its amendment of 2026-10-14; and two that only try a
+// session's relay, by its amendment of 2026-10-14; and three that only try a
 // sandbox, on this computer alone and for the length of the trial, by its
 // amendment of 2026-12-30. The scanner below holds the tree to them, in the
 // shape of the home resolver's TestOnlyTheHomeResolverNamesTheHome: it parses
@@ -73,8 +73,9 @@ var listenerTestDoubles = map[string]string{
 // computer can reach it and it is closed when the trial ends: the test holds
 // each file to one listener, spelled as heldToThisComputer reads it.
 var probeListeners = map[string]string{
-	"internal/core/runner/codex_probe.go": "the Codex probe counts whether a sandboxed command connects: on loopback, closed when the probe returns",
-	"internal/core/writewall/confine.go":  "the confinement's own check proves a connection is refused: on loopback, closed when the check returns",
+	"internal/core/runner/codex_answer.go": "the Codex probe, run by hand, answers one launch itself with a request the sandbox must refuse: on loopback, closed when that launch ends",
+	"internal/core/runner/codex_probe.go":  "the Codex probe counts whether a sandboxed command connects: on loopback, closed when the probe returns",
+	"internal/core/writewall/confine.go":   "the confinement's own check proves a connection is refused: on loopback, closed when the check returns",
 }
 
 // heldToThisComputer counts the listeners f opens as
@@ -248,7 +249,7 @@ func TestOnlyTheDashboardOpensAListener(t *testing.T) {
 	}
 	sort.Strings(bad)
 	for _, b := range bad {
-		t.Errorf("%s opens a listener outside the dashboard, the session relay and the two sandbox trials: no other is admitted (adr-2610032150581128 and its amendments of 2026-10-14 and 2026-12-30)", b)
+		t.Errorf("%s opens a listener outside the dashboard, the session relay and the three sandbox trials: no other is admitted (adr-2610032150581128 and its amendments of 2026-10-14 and 2026-12-30)", b)
 	}
 	// A test double's package reaches the binary only through an import from
 	// a non-test file; there must be none.
