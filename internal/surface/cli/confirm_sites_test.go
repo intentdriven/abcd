@@ -27,6 +27,7 @@ var confirmFuncs = []string{
 	"internal/surface/cli/decide_gap.go: reviewDecision",
 	"internal/surface/cli/drain_drive.go: driveConsent",
 	"internal/surface/cli/experiment_screens.go: goOnAnyway",
+	"internal/surface/cli/fence.go: offerFence",
 	"internal/surface/cli/history_recovery.go: askAdoptions",
 	"internal/surface/cli/needs.go: confirmRegistration",
 	"internal/surface/cli/update.go: newUpdateCommand",
