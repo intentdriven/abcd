@@ -31,7 +31,7 @@ A check can also stop being run without anyone noticing. Showing what runs, wher
 
 abcd does not tell the person any of this in one place today. `abcd ahoy --remote` proposes, and `abcd ahoy remote apply` makes required, checks that already exist, so a repository with no CI is given no required check and setup offers to add none. `abcd land` arms a merge on an empty check list once it is three minutes old, with a note that no check was seen (`commands/land.md`). It also pushes nothing where the make file declares no `preflight` target, and its message says to add one, which the setup page (`commands/ahoy.md`) does not mention.
 
-`abcd land` reads the checks before it arms a merge, and dcn-2612250053234426 holds the rule for what it then does. For an agent's `gh pr merge`, the merge guard judges the mode and the command. This intent adds a note that names missing checks to the guard's answer too.
+`abcd land` reads the checks before it arms a merge, and dcn-2612250053234426 holds the rule for what it then does. For an agent's `gh pr merge`, the merge guard judges the mode and the command. This intent has the guard's answer carry the note that no check was seen; the note lists no missing checks.
 
 ## Mechanism
 
