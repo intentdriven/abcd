@@ -189,7 +189,7 @@ Issues are everything you wish to revisit: An idea, a user-facing intent, a bug,
 abcd capture "..." --remedy "..."
 ```
 
-In a plugin session, `/abcd:capture "..." --remedy "..."` files one too, but an agent never writes a record in your main checkout: it files the issue in a worktree, a second working copy on a branch of its own. That needs a repository with at least one commit, in which git does not ignore abcd's records, and the issue reaches your checkout once that branch is merged. Where git does ignore them, as after a public setup of a repository that tracked nothing under `.abcd/`, the agent's call is refused (exit 3) and nothing is written: run the command yourself, in a terminal in your main checkout.
+In a plugin session, `/abcd:capture "..." --remedy "..."` files one too, but an agent never writes a record in your main checkout: it files the issue in a worktree, a second working copy on a branch of its own. That needs a repository with at least one commit, in which git does not ignore abcd's records, and the issue reaches your checkout once that branch is merged. Where git does ignore them, as after a public setup of a repository that tracked no record under `.abcd/` (a tracked settings file is not one), the agent's call is refused (exit 3) and nothing is written: run the command yourself, in a terminal in your main checkout.
 
 Revisit an issue with `/abcd iss-N` (in a terminal, `abcd iss-N`) to report what that record is, where it lives, and its next move, such as graduating it into an intent, or close it with a note.
 

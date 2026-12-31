@@ -1,0 +1,172 @@
+{
+  "subject": {
+    "digest": {
+      "gitCommit": "53c32f4f35d244152622483d621168804485d431"
+    }
+  },
+  "verifier": {
+    "id": "iss35-brief-surface-crosscheck@release"
+  },
+  "timeVerified": "2026-12-31T12:06:12Z",
+  "verificationResult": "PROMOTE",
+  "judgeModel": "claude-opus-5-6",
+  "tier": "full",
+  "manifestHash": "sha256:592ad1d1fe877089acba0f7a751ce69ccfd323ee51d54e216fdcfd9018a2707b",
+  "policy": {
+    "detector": "iss35-brief-surface-crosscheck",
+    "version": "1",
+    "promptHash": "sha256:8d713700f71e457f8c27a655e97ddba95f4746824ab41f1e82d48a86ed1b9476",
+    "briefVersion": "0.19.4"
+  },
+  "carriedFrom": "14e8fdf555c49fa163c2870764022b3b52e87dd6",
+  "fixCommits": [
+    "280e87d3fa226a709760480861b871dd7556e246",
+    "dea285b3e9b4cab8d4a265b21e3234b58466463f",
+    "fa2c3721b083851734c10614180b9a51f55aba09",
+    "89416e199b90df12ed450a935dc063cbeedce188",
+    "914a7813f05f35b563cff9efcef358dd69c719b6",
+    "e3d905b83019cfed1ddda4b4fd7f745c4c5318ea",
+    "07c6eb878ff34d01e43e7c36ca99e77aad699b27",
+    "68739287aba3a20b4c5c99db62a5d22c5411427e",
+    "298bd21163b5ef33a8a3b5d34553982cdaacc036",
+    "7c3db14b337f13d2f8eaf73b2a3cc7bf5de52f81",
+    "9fdf7a5485f6f42c67d7224b3288a34e701d0596",
+    "3e842110890bce7be0819eb3bf03538b5a218317",
+    "53c32f4f35d244152622483d621168804485d431"
+  ],
+  "categories": {
+    "criterion-violation": 1,
+    "false-claim": 12,
+    "stale-count": 1
+  },
+  "failing": [
+    {
+      "id": "r1-4",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/27-implement.md:715-718",
+      "summary": "The page said every listed or named folder that meets a checkout is left writable and reported. Only some are; the rest stay refused, and the first correction was still wrong about the places looked up.",
+      "disposition": "fixed",
+      "note": "fixed in caa73ea28c"
+    },
+    {
+      "id": "r1-6",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/27-implement.md:791-794",
+      "summary": "The page said any path that is there and not shown refused keeps the run from being recorded as proven. The lab store is the exception.",
+      "disposition": "fixed",
+      "note": "fixed in 5a2510895b"
+    },
+    {
+      "id": "r2-1",
+      "category": "false-claim",
+      "severity": "major",
+      "where": ".abcd/development/brief/02-constraints/03-invariants.md:341",
+      "summary": "The invariant said the only Codex launch the binary makes is a review asked for by hand. A build's review also starts Codex.",
+      "disposition": "fixed",
+      "note": "fixed in 5a2510895b"
+    },
+    {
+      "id": "r2-2",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/02-constraints/03-invariants.md:11",
+      "summary": "The invariant said every adapter but the connected model still gives way to the native path. A build's Codex review also waits on a used-up allowance or a failed sign-in.",
+      "disposition": "fixed",
+      "note": "fixed in 5a2510895b"
+    },
+    {
+      "id": "r2-3",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/05-internals/03-configuration.md:826-827",
+      "summary": "The page said a build's connected review is the one request with a change's files that the provider list admits. A build's Codex review needs the list too.",
+      "disposition": "fixed",
+      "note": "fixed in 5a2510895b"
+    },
+    {
+      "id": "r2-4",
+      "category": "stale-count",
+      "severity": "minor",
+      "where": ".abcd/development/brief/05-internals/03-configuration.md:3194 and :3214",
+      "summary": "The page counted eighteen build-time binaries and left two out of the listing. There are twenty.",
+      "disposition": "fixed",
+      "note": "fixed in 5a2510895b"
+    },
+    {
+      "id": "r2-5",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/01-ahoy.md:806-808",
+      "summary": "The page said the spending limits are still to be held against the ledger. A build's connected review is already held to them.",
+      "disposition": "fixed",
+      "note": "fixed in 5a2510895b"
+    },
+    {
+      "id": "r2-6",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/05-internals/02-adapters.md:711",
+      "summary": "The page said a planted word anywhere in the probe run refuses the item. Only the first launch's last answer and its command outputs are searched for it.",
+      "disposition": "fixed",
+      "note": "fixed in 5a2510895b"
+    },
+    {
+      "id": "r3-2",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/20-banlist.md:304-307",
+      "summary": "The page named two cases in which the public config is withheld. It is withheld wherever git ignores its path or cannot say, which covers more cases since the ignore rule was narrowed on tracked records only.",
+      "disposition": "fixed",
+      "note": "fixed in 5a2510895b"
+    },
+    {
+      "id": "r6-6",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/04-launch.md:625-628",
+      "summary": "The page said a passed macOS run stands in only for a shard that could not run. It also stands in for one stood down before it was tried.",
+      "disposition": "fixed",
+      "note": "fixed in caa73ea28c"
+    },
+    {
+      "id": "B1",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/rules.json:139",
+      "summary": "The rule said the hook denies every agent and sub-agent a write to a tracked file or a record in a main checkout. The planning interviewer may edit the record it was launched on.",
+      "disposition": "fixed",
+      "note": "fixed in 07c6eb878f"
+    },
+    {
+      "id": "B2",
+      "category": "criterion-violation",
+      "severity": "minor",
+      "where": ".abcd/development/brief/02-constraints/03-invariants.md:346 and .abcd/development/principles/each-check-runs-once-where-it-is-cheapest-to-trust.md:24",
+      "summary": "Both said a release runs every check on every platform with nothing reused. The release accepts earlier passed results of the same commit.",
+      "disposition": "fixed",
+      "note": "fixed in 68739287ab; the published ADR keeps its sentence, and dcn-2612311110442275 records how it is read"
+    },
+    {
+      "id": "B3",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/02-constraints/03-invariants.md:346",
+      "summary": "The invariant said an earlier macOS pass counts for a shard that could not run, and that macOS is tested at each release. Shards are stood down before they are tried, and a release with all of them stood down runs no macOS test of its own.",
+      "disposition": "fixed",
+      "note": "fixed in 7c3db14b33"
+    },
+    {
+      "id": "B4",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/04-launch.md:112 and :126",
+      "summary": "The chapter ties the release page to a feature release and its absence to a fixes-only cut. What decides is whether a user-facing intent shipped; commands/launch.md words it the same way. The text is older than v0.19.3.",
+      "disposition": "deferred",
+      "record": "iss-2612311205336283"
+    }
+  ],
+  "_reviewProvenance": "Six read-only review passes over the documentation and brief changed since v0.19.3 (five over the changes and one over their corrections, each Opus 5.6), then this gate's own pass of the brief against the surfaces (Opus 5.6) in four readings, the last of them over the roll,, with the corrections re-read.",
+  "writtenBy": "abcd launch receipts write"
+}

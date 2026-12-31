@@ -372,7 +372,7 @@ says so on stderr.
 
 **A record git would ignore is not written** (iss-2612232149566399). A
 repository can keep its records out of git, as setup with public visibility does
-by ignoring `/.abcd/` where git tracks nothing under it. A record has no way into a commit from a linked worktree
+by ignoring `/.abcd/` where git tracks no record under it. A record has no way into a commit from a linked worktree
 there, and removing the worktree removes it. Each write listed above is
 therefore turned away in that place, and so is any other verb that puts a record
 down through the record writers' guard: exit 3, no file touched. (Not every

@@ -304,7 +304,7 @@ func (x *CodexCLI) readyWithin(ctx context.Context, req Request, wait time.Durat
 		if err != nil {
 			return err
 		}
-		log, err := admittedCodex(x.computer.logs, version)
+		log, err := admittedCodex(x.computer.logs, version, profile)
 		if err != nil {
 			return err
 		}

@@ -659,8 +659,8 @@ review is skipped.
 
   The probe (`scripts/probe-codex.sh`, in a source checkout; `cmd/codex-probe`,
   in no released binary) is the person's to run and refuses inside an agent's
-  session. It reads no `runner.codex` setting: `--profile` names the profile
-  (`reviewer` when absent) and `--model` the model, which it asks for at the
+  session. It loads the settings but takes neither name from `runner.codex`:
+  `--profile` names the profile (`reviewer` when absent) and `--model` the model, which it asks for at the
   terminal when absent, naming first the models Codex lists in the profile. It
   writes the profile's `config.toml`, names the sign-in command where nobody has
   signed in, and otherwise makes three launches on fixtures of its own: the

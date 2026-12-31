@@ -3658,7 +3658,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 - `abcd implement leave --session <id> [flags]`
   - An example call is `abcd implement leave --session s-example`.
   - Nothing usually follows: the session has left the run and holds no claim; nothing usually follows.
-- `abcd implement load --site preflight|eval-harness | --wait [--narrow] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] [flags]`
+- `abcd implement load --site preflight|eval-harness | --wait [--narrow | --before-the-wall <target>] [--unprotected] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] [flags]`
   - An example call is `abcd implement load --site preflight`.
   - What usually follows:
     - `abcd implement load --wait --narrow --timeout <duration> -- <command>`, to run a test command once there is capacity.
