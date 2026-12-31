@@ -234,6 +234,34 @@ reservations the repository allows". `abcd peers` shows the drain's row under
 the ceiling's, read from the drain's state through `loop.DrainInWork`, absent
 with no drain in progress.
 
+A lane whose connected review waits or is held is not in work
+(spc-2612281014127771 step 5; dcn-2612281002409742;
+`internal/core/implement/loop/connected_drain.go`). It keeps its reservation,
+the drain carries on with other issues, comes back to a waiting lane at every
+move and to a held one once a named step, a changed setting or a discard has
+moved it, names each with why it stands and what moves it, and counts no
+refused step against it, by number or by time, so it is never handed back as
+stuck. A move left with nothing to do but such lanes writes `waiting_until`,
+kind `review`, where a step may move one with no act first (a waiting review, or
+one the person's settings now say otherwise about), and writes no time where
+only held reviews stand, since only a person's or a session's act moves one.
+For a waiting Codex review that time is never further off than a quarter of the
+reservation's lease, and the move names Codex's own time where it is later, so
+that a session comes back while the lane's reservation is held. At three or more
+such lanes,
+a fixed figure and no setting, the drain
+opens no lane. While even one remains the drain does not end, whether no issue
+is left or its lane cap is reached. A drive's drain holds none of this: the
+drive sends no connected review and lets no other reviewer take its place, so a
+lane a session opened, whose review for the named place waits, is held or first
+falls due under the drive, is passed over to a session
+(dcn-2612280908243992, dcn-2612280935514314), while the lanes a drive opened
+are reviewed by it as before. A lane passed over so keeps its reservation,
+which the drive renews like its other lanes': it waits on a session, not on
+anything wrong with the lane. A busy run lock met while the drive passes a lane
+over ends no drive, which lets its claim on the run go at a later move, at the
+latest as it ends, and takes no lock for a run it holds no claim on.
+
 ## Bundles: the cap and who joins
 
 A lane may take several issues of one kind in one place, one branch and one
@@ -334,7 +362,12 @@ Version 5 adds the drain's `in_work_max`: a version-4 state or lower is read
 as a drain that started with the bundled limit of one lane in work and is
 written back at 5, one of version 4 or lower carrying it is refused naming
 it, and releases that write version 4 refuse a version-5 file as a newer
-abcd's.
+abcd's. Version 6 adds the wait on a connected review and is written only
+while `waiting` says `review`: every other state is written at version 5, as
+before, so a release that reads version 5 still reads it, and refuses only a
+state that waits on a review, as a newer abcd's. A version-5 file whose
+`waiting` says `review` is refused naming it, and a version-6 file without
+that wait is read and written back at 5.
 
 ## The dry run's summary
 
@@ -1738,7 +1771,8 @@ pins, the local flag and the override field a routed judge's route record
 shares with the run state's (no drain flag sets an override);
 the third added a judge fallback receipt's `spent`, and an earlier version's state carrying it is refused, naming it; a state of the fourth version or lower is read as the fifth's strict subset and written back at
 the fifth, and a first-version one that carries any of the second's fields is refused naming the
-field, which the first version never wrote. A drain that has ended is
+field, which the first version never wrote. Only a state that waits on a
+connected review is written at the sixth (above). A drain that has ended is
 kept for reading, and the next invocation begins a new one. With no cap named,
 a drain's lanes are uncapped. The cap is set when a drain begins, and a different
 cap named to the bare verb while it runs is refused rather than ignored. A drive's

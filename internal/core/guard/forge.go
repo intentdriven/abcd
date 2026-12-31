@@ -470,8 +470,15 @@ func (r Registry) forgeFile(rc *readCtx, segs []segment, recs []scriptSeg, p for
 		return
 	}
 	var paths []string
+	// certain marks a path a reading other than one beside an unfixed folder
+	// gives (shellState.lineFolder): only such a path is called missing.
+	certain := map[string]bool{}
 	unplaced := false
+	var opened []*shellState
 	for _, st := range recs[p.seg].states {
+		opened = append(opened, commandStates(rc, s, st)...)
+	}
+	for _, st := range opened {
 		var pth string
 		var ok bool
 		if v.tok >= 0 {
@@ -483,6 +490,7 @@ func (r Registry) forgeFile(rc *readCtx, segs []segment, recs []scriptSeg, p for
 			unplaced = true
 			continue
 		}
+		certain[pth] = certain[pth] || !st.lineFolder
 		if !containsString(paths, pth) {
 			paths = append(paths, pth)
 		}
@@ -499,7 +507,7 @@ func (r Registry) forgeFile(rc *readCtx, segs []segment, recs []scriptSeg, p for
 	for j := range segs {
 		if j != p.seg && earlier(recs[j].order, recs[p.seg].order) {
 			for _, st := range recs[j].states {
-				before = append(before, writesOf(rc, segs[j], st)...)
+				before = append(before, writesAsRun(rc, segs[j], st)...)
 			}
 		}
 	}
@@ -512,6 +520,9 @@ func (r Registry) forgeFile(rc *readCtx, segs []segment, recs []scriptSeg, p for
 		real, err := filepath.EvalSymlinks(pth)
 		if err != nil {
 			seen.opaque = true
+			if errors.Is(err, os.ErrNotExist) && !certain[pth] {
+				continue
+			}
 			if errors.Is(err, os.ErrNotExist) {
 				add(forgeUnreadSignal(p.command, "does not exist"))
 			} else {

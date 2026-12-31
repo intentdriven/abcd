@@ -68,7 +68,7 @@ else
 REAL_WALL_TESTS = @:
 endif
 
-.PHONY: build test vet clean preflight preflight-stages preflight-write-proof preflight-wall-tests preflight-records precheck precheck-gates load-check lint-reviews lint-issues record-lint issue-drift docs-lint site-render smoke \
+.PHONY: build test vet clean preflight preflight-stages preflight-write-proof preflight-wall-tests real-wall-tests preflight-records precheck precheck-gates load-check lint-reviews lint-issues record-lint issue-drift docs-lint site-render smoke \
 	evals-cold-reading check-attribution secrets-check vulncheck scaffold-sync scaffold-sync-check asking-sync asking-sync-check command-facts-sync command-facts-sync-check refusal-codes-sync refusal-codes-sync-check fmt fmt-check
 
 # Cross-compile every supported target to bin/abcd-<goos>-<arch>.
@@ -626,6 +626,10 @@ PREFLIGHT_STAGES_MAKE = $(MAKE) --no-print-directory preflight-stages
 # The gate starts this one itself, outside the wall (--before-the-wall).
 preflight-wall-tests:
 	$(REAL_WALL_TESTS)
+
+# The same tests under the name the forge's macOS shard runs them by, outside
+# the runner's wall: no workflow names a preflight target.
+real-wall-tests: preflight-wall-tests
 
 # The proof that the run cannot write the listed files (cmd/write-proof). It is
 # the stages' first step after the load check, before any other prerequisite of

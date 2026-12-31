@@ -293,7 +293,7 @@ func TestPublicVisibilityBlockUnchangedWhenNothingTracked(t *testing.T) {
 func TestPublicVisibilityBlockKeepsDeclaredWhenGitUnaskable(t *testing.T) {
 	repo := gittest.NewRepo(t)
 	repo.Write(".git/index", "corrupt")
-	entries, narrowed := effectiveVisibilityEntries(repo.Root(), "public")
+	entries, narrowed, _ := effectiveVisibilityEntries(repo.Root(), "public", "")
 	if narrowed {
 		t.Fatal("an unaskable git must not narrow the fence")
 	}

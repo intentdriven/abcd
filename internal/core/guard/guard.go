@@ -258,6 +258,10 @@ type Registry struct {
 	Disabled      bool             `json:"disabled"`
 	Entries       map[string]Entry `json:"entries"`
 
+	// mains is the main checkouts a front door protects (maincheckout.go,
+	// ProtectingMainCheckouts); nil judges no checkout.
+	mains *MainCheckouts
+
 	// marks is the reading of the case-pattern mark one check is made under
 	// (casemark.go). A check sets it on its own copy of the registry; nil
 	// judges by the tokenizer's marks.
@@ -320,6 +324,9 @@ type Decision struct {
 	// lets it through the hook (allowonce.go). Any other blocker leaves it
 	// false, and no allow can pass it.
 	AllowableOnce bool `json:"allowable_once,omitempty"`
+	// Unjudged marks a line whose changes to a main checkout git left
+	// unjudged (MainUnjudged). It changes no verdict; the hook says it.
+	Unjudged bool `json:"-"`
 }
 
 //go:embed defaults/guard.json
@@ -640,7 +647,7 @@ func (r Registry) Check(command string) (Decision, error) {
 // property of the reading, whatever the cap in front of it.
 func (r Registry) check(command string) (Decision, error) {
 	var rc *readCtx
-	allowNamed := false
+	allowNamed, recorded := false, false
 	if r.files != nil {
 		rc = newReadCtx(r.files)
 		// A line that names the allow store, abcd's lab store or a lab's
@@ -648,7 +655,10 @@ func (r Registry) check(command string) (Decision, error) {
 		// line's (allowonce.go, labmatrixstore.go).
 		folded := fsutil.FoldPath(command, true)
 		allowNamed = strings.Contains(folded, allowStoreLeaf)
-		rc.record = allowNamed || labMatrixRecorded(folded, rc)
+		recorded = allowNamed || labMatrixRecorded(folded, rc)
+		// A protected checkout is judged on every line's commands where they
+		// run; the rules below still read the line only where they asked.
+		rc.record = recorded || r.mains != nil
 	}
 	v, err := r.judge(command, rc, nil)
 	if err != nil {
@@ -666,9 +676,15 @@ func (r Registry) check(command string) (Decision, error) {
 	// The allow store, the stop and the settings file read the line as they
 	// read it before the lab store's rule asked for it to be recorded: placed
 	// only where the line names the allow store.
-	var line []placedSeg
-	if rc != nil && !allowNamed {
-		line, rc.line = rc.line, nil
+	var line, placed []placedSeg
+	if rc != nil {
+		placed = rc.line
+		if !recorded {
+			rc.line = nil
+		}
+		if !allowNamed {
+			line, rc.line = rc.line, nil
+		}
 	}
 	if sig, ok := r.allowStoreSignal(command, rc, v); ok {
 		v.signals = append(v.signals, sig)
@@ -691,7 +707,21 @@ func (r Registry) check(command string) (Decision, error) {
 	if sig, ok := r.labMatrixStoreSignal(command, rc, v); ok {
 		v.signals = append(v.signals, sig)
 	}
+	// Read on the line's words alone, so it holds with no files to read. Ahead
+	// of the main-checkout reading, so a line both refuse gives this reason.
+	if sig, ok := r.codexProfileSignal(command, v); ok {
+		v.signals = append(v.signals, sig)
+	}
+	unjudged := false
+	if rc != nil && r.mains != nil {
+		sig, refused, silent := r.mainCheckoutSignal(rc, placed, v)
+		if refused {
+			v.signals = append(v.signals, sig)
+		}
+		unjudged = silent
+	}
 	d := r.decide(v)
+	d.Unjudged = unjudged
 	d.AllowableOnce = d.Verdict == VerdictBlock && onlyDeleteBlocks(v)
 	if rc != nil {
 		d.Diagnostics = rc.notes
@@ -867,6 +897,12 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 	fixed := newFixedReader(command, segs)
 	signals = append(signals, personActSignals(fixed, segs)...)
 	signals = append(signals, r.mergeSignals(segs)...)
+	// The GitHub settings rule (ghsettings.go): what can loosen a setting,
+	// while facilitator.mode is auto.
+	signals = append(signals, r.githubSettingsSignals(segs)...)
+	// A flag before a gh verb (ghorder.go), where the rules above do not
+	// read it.
+	signals = append(signals, ghFlagOrderSignals(segs)...)
 
 	// A brace group the tokenizer did not expand (past the cap) is folded in the same way,
 	// and AFTER the payload expansion so a group hidden inside an inspectable
@@ -1244,6 +1280,17 @@ func (r Registry) decide(v verdicts) Decision {
 				}
 			}
 		}
+		// A GitHub settings change speaks for gh-api-repo-delete where it is the
+		// one entry that fired: that entry reads a repository the line does not
+		// fix as any path below it, and its lesson calls a deeper DELETE ordinary
+		// work (ghsettings.go). It refuses what it refused, and stays in matches.
+		if len(unnamedBlockers) == 0 && len(blockers) == 1 && blockers[0] == repoDeleteRouteEntryID {
+			for i := range signals {
+				if signals[i].id == githubSettingsEntryID && signals[i].verdict == VerdictBlock {
+					return syntheticDecision(VerdictBlock, signals[i], matches)
+				}
+			}
+		}
 		switch {
 		case len(blockers) > 0:
 			return decisionFromEntry(VerdictBlock, r.Entries[blockers[0]], matches)
@@ -1405,7 +1452,7 @@ func message(v Verdict, e Entry) string {
 }
 
 func cloneRegistry(r Registry) Registry {
-	out := Registry{SchemaVersion: r.SchemaVersion, Disabled: r.Disabled, worktrees: r.worktrees, files: r.files, forge: r.forge, merge: r.merge, deletes: r.deletes}
+	out := Registry{SchemaVersion: r.SchemaVersion, Disabled: r.Disabled, worktrees: r.worktrees, files: r.files, forge: r.forge, merge: r.merge, deletes: r.deletes, mains: r.mains}
 	if r.Entries != nil {
 		out.Entries = make(map[string]Entry, len(r.Entries))
 		for id, e := range r.Entries {

@@ -63,6 +63,7 @@ func fiveFiles() map[string]func(*testing.T) string {
 }
 
 func TestAFileRenamedOverAfterItsOpenIsNoLastingFault(t *testing.T) {
+	withoutGit(t)
 	for rel, lay := range fiveFiles() {
 		t.Run(rel+", once", func(t *testing.T) {
 			root := lay(t)

@@ -205,6 +205,7 @@ func renderReceiptWrite(w io.Writer, verb string, p lint.ReceiptWrite) {
 	}
 	if p.Written {
 		fmt.Fprintln(w, "  commit the receipts on top of the roll, then run `abcd launch receipts`.")
+		fmt.Fprintln(w, "  "+release.CommitPlace)
 	}
 }
 

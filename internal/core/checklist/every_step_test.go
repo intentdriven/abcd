@@ -661,8 +661,10 @@ func TestEveryStepWithAnotherProgramSaving(t *testing.T) {
 	// panic, and s.run collects between runs.
 	t.Cleanup(holdCollections())
 	gc := &betweenRuns{}
-	// No run asks git about the files, which are in no repository.
+	// No run asks git about the files, which are in no repository, or about
+	// the caller.
 	t.Cleanup(checklist.SwapGitForTest(func(string, ...string) (string, error) { return "", nil }))
+	withoutGit(t)
 	states := sweepStates()
 	laid := map[string]string{}
 	for what, lay := range states {

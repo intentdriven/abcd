@@ -61,6 +61,7 @@ func terminalWriterKeyEnforcedByFile(key string) bool {
 // those values alone.
 var terminalWriterArgsAllowed = map[string]string{
 	"build.go newImplementStatusCommand: e.At.Format(\"2006-01-02T15:04:05Z\")":                         "a time abcd formats",
+	"build.go newImplementStatusCommand: noteLine(n)":                                                   "a note on this machine's own configuration roots, printed only through noteLine",
 	"build.go newImplementStatusCommand: st.NextEligibleAt.UTC().Format(\"2006-01-02T15:04:05Z07:00\")": "a time abcd formats",
 	"build.go renderFallbacks: c.Total":                                                                 "a count",
 	"build.go renderLaneLine: l.SpecStep":                                                               "a step number",
@@ -90,6 +91,7 @@ var terminalWriterArgsAllowed = map[string]string{
 	"launch_deep.go renderParity: p.Changed":                                                            "a count",
 	"launch_deep.go renderParity: p.Removed":                                                            "a count",
 	"launch_deep.go renderParity: p.Unchanged":                                                          "a count",
+	"launch_receipts.go renderReceiptCarry: release.CommitPlace":                                        "a constant sentence of abcd's own on where a release commits",
 	"launch_reland.go relandList: p.Number":                                                             "a pull request number",
 	"launch_summary.go renderLaunchList: rep.Scan.HardFails":                                            "a count",
 	"launch_summary.go renderLaunchList: rep.WouldPublish":                                              "a yes or no",

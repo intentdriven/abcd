@@ -475,7 +475,9 @@ rather than skipped:
   fails nothing else; such an entry is written to by nothing, and what the person
   takes out by hand is named. `abcd ahoy connect` writes the figures, and sets a
   new provider up over an entry of its name only once the person has seen it and
-  agreed. They are kept and no call is held to one yet.
+  agreed. They are kept. The one call the code holds to them is a build's
+  connected review ([`34-build.md`](../04-surfaces/34-build.md)), which goes to a
+  `vertex` block with a key; no other call is held to one yet.
 
 - **A provider block sits on the machine alone.** It names the address a key is
   sent to, so a repository's `.abcd/config.json` declaring `oracle.api` is
@@ -497,7 +499,7 @@ rather than skipped:
     "api": "vertex",
     "base_url": "https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global",
     "key": "work-gemini",
-    "models": ["gemini-2.5-flash"]
+    "models": ["gemini-3.5-flash"]
   }
   ```
 
@@ -814,16 +816,23 @@ rather than skipped:
   self-contained agents, the four cold-reading positions (ruling DR5 of
   2026-09-29, adapters chapter). `oracle.bundled_context_providers` in
   `~/.abcd.noindex/config.json` is the person's override: a list of provider names that
-  may take bundled-context requests for file-reading agents. It is read from the
-  machine layer alone, and a repository's `.abcd/config.json` declaring it is
+  may take bundled-context requests for file-reading agents. It takes one name
+  that is no provider block, `codex`, which lets a build send the Codex
+  reviewer a change (below). It is read from the machine layer alone, and a repository's `.abcd/config.json` declaring it is
   refused, as a repository's provider block is; a name this machine has not
   configured is a diagnostic that admits nothing. A named provider takes a
   file-reading agent only once abcd builds that agent's bundle, and none is
-  built, so every file-reading agent stays refused with a reason saying so.
+  built, so every file-reading agent is refused with a reason saying so. Two
+  requests with a change's files need the list: a build's connected review and
+  a build's Codex review, both below.
   Like every machine-layer key, the list is read only from a home outside
   every git working tree but the account's own (`layered.MachineRoots`,
   iss-2609300012273350); under any other the machine layer reads as absent
-  and the list admits nothing.
+  and the list admits nothing. One request to a provider passes the rule: a build's connected
+  review, which this list must name the provider of, and which carries the
+  change's files to a `vertex` block with a key
+  ([adr-2612261157312670](../../decisions/adrs/2612261157312670-a-connected-review-may-send-a-change-s.md),
+  [the connected review's key](#the-connected-reviews-key)).
 - **The model a provider reports is held to the denylist too.** An aggregator
   that answers with a model an `oracle.denylist` entry matches has substituted
   a model the configuration refuses; the answer is discarded and the refusal
@@ -880,6 +889,269 @@ passed over for the default:
 
 Unconfigured, nothing changes: every review runs on the host, and abcd never
 starts, installs or configures RepoPrompt, and never writes either key.
+
+### The Codex reviewer's keys
+
+The Codex reviewer (itd-2612090324132384,
+[`02-adapters.md`](02-adapters.md#reviewer-routes--the-command-line-runner-and-repoprompt-over-mcp))
+is a runner, so its keys are under `runner` and are the machine's alone: a
+repository that declares any of them is refused, as for every runner. The
+person types them in `~/.abcd.noindex/config.json`, and only once the abcd that
+reads that file knows the key: an older one refuses the whole file, which stops
+every verb that reads a runner. The probe of a version needs none of them
+(`scripts/probe-codex.sh` takes the profile and the model itself).
+
+```json
+{
+  "runner": {
+    "codex": {                        // its presence turns the reviewer on
+      "profile": "reviewer",          // a plain folder name, under ~/.abcd.noindex/codex/profiles/
+      "model": "openai/gpt-5.1-codex", // openai/<model>; no provider block needed
+      "repositories": []              // repository addresses admitted by name
+    }
+  },
+  "roles": {
+    "ruthless-reviewer": { "runner": "codex" } // or security-reviewer, or both
+  }
+}
+```
+
+- **`runner.codex.profile`** names the folder Codex is given as its home for its
+  own files; abcd writes its `config.toml` there and the person signs in to it
+  once. Unset, nothing starts, and the refusal names the key.
+- **`runner.codex.model`** is admitted with no provider block, where the machine
+  configures none for `openai`; `oracle.denylist` still refuses it. Where the
+  machine configures an `openai` block, that block's list decides. Unset,
+  nothing starts.
+- **`runner.codex.repositories`** names the repositories whose changes Codex may
+  be asked to review, by hand with `abcd land review codex` or by a build. Every address git
+  would fetch from or push to has to be in it. A password, and the user name of
+  an http or https address, are taken off both sides; the login name of an ssh
+  address is part of the address and is listed as git shows it. An address
+  written directly in a branch's or the push default's setting is read as git
+  would use it, rewrites included, and refused where a push rewrite applies to
+  it. A repository with no remote cannot be reviewed yet, since the review is
+  measured against origin's default branch. A forge's word that a repository is
+  private admits nothing yet. It is a list of its own, beside
+  `oracle.bundled_context_providers` and `oracle.bundles`, which say what a
+  build sends a provider or Codex; `land review` reads neither of those two.
+- **A build's review** (spc-2612300146386688 step 2). A code or security
+  reviewer role routed to `codex` takes one place of a round, and `abcd
+  implement step` in a session starts Codex on it after the step's move, sending
+  it the lane's self-contained request.
+- **A build needs both lists.** Codex is another company receiving the change,
+  so `oracle.bundled_context_providers` has to list `codex`, and
+  `runner.codex.repositories` every address git would fetch from or push to in
+  the repository. The person adds both on each computer and account that builds.
+  A start that routes a review to Codex with either missing is refused before
+  anything is written, naming the key and what to add, and so is a drain's move;
+  both are asked again before each launch. The `oracle.bundles` list and cap for
+  the review's kind bound the request; a provider block named `codex` makes the
+  name ambiguous, so a start is refused, naming the block to rename, and mid-run
+  nothing is sent.
+  Both lists, the list and cap, the route, the profile, the model and the
+  repository's rule to keep a review at the host are read again once the launch
+  holds the profile, and any difference sends nothing; so is the time to look
+  again, so a launch queued behind one that met the limit sends nothing.
+  It runs on the person's subscription, so nothing is booked in the spending
+  ledger. A start says when Codex cannot be used as things stand.
+- **A build's waits.** A used-up allowance or a sign-in reported as failed
+  leaves the place waiting. Codex prints a reset time in whole minutes, rounded
+  down, in the zone of its own process, so abcd starts it in UTC and reads the
+  time there, and takes it only when it is at most eight days ahead, waiting for
+  the named minute to end; otherwise the wait is fifteen minutes. A session is
+  told no time further off than a quarter of the reservation's lease, and
+  Codex's own beside it, so that a session comes back while the lane's
+  reservation is held; the place keeps Codex's time, so a move before it starts
+  no Codex. The wait holds
+  for the run that met the limit, on the profile it met it with, and holds back
+  the start of Codex and nothing else: a step, the status line and a drain go on
+  with any other work in the run, and give the time only where nothing else can
+  be done. A change to either list, the role's route, the profile or the
+  repository's rule ends the wait at once; a setting or address that cannot be
+  read just then ends nothing. A review that is out with Codex is not a wait: a
+  drain counts its lane as in work.
+- **A review Codex did not make.** Every other refusal or failure, a declined
+  review among them, gives the place to the host's reviewer, and an answer that
+  was no review is kept beside the run as unusable. A drive, a trial and an
+  auto-plan run ask Codex nothing, and Codex takes one place of a role in a
+  round. Each review of a role routed to Codex that another reviewer makes has
+  exactly one fallback receipt, naming its return path, why, and who made it:
+  written in the locked write that hands the place out or takes it from Codex,
+  brought to who is handed it by each write that hands it out again, a runner's
+  claim among them, and to the route that answered by the write that records
+  the verdict.
+- **Setting it up** takes, in order: these keys; the profile made by
+  `scripts/probe-codex.sh`, in a source checkout of abcd, since nothing in an
+  installed abcd makes it; the profile signed in once by the person, with
+  `CODEX_HOME=~/.abcd.noindex/codex/profiles/<profile> codex login`; the script
+  again, which writes the probe log for the installed Codex version; and that
+  log built into the installed abcd. The script does not read these keys, so a
+  profile not named `reviewer` is given to it with `--profile <name>`.
+- **What a hand run's answer is worth** (dcn-2612300709597724). The request's
+  material carries the section to fill in: the heading `### Files read` and one
+  line for each path the change touches, each once, as `What was read in file
+  <path>:`, a moved file under its new path and a deleted one saying
+  `(deleted)`. It also offers the line `DECLINED <head>`.
+  1. A line counts where it names a path as the request's line does, with or
+     without the words ahead of it, and says at least three words of its own
+     after the colon, not what the request wrote there or asks with (`what you
+     checked or found there`). The section counts when at least one line does.
+     Each line of the answer speaks for one line of the section only, the path
+     that reaches furthest into the line, and two paths shown alike are two
+     lines and need two.
+  2. `DECLINED <head>`, on a line of its own, makes the answer a declined
+     review, whatever else it holds.
+  3. With a section that counts, the answer is judged by the same check as a
+     provider's. No wording in it changes that.
+  4. Without one, a SHIP never makes a return: the answer is kept as unusable,
+     counts for nothing and is not tried again. A well-formed FIX FIRST for this
+     head is a return whatever it says, save beside the decline line. No answer
+     without the section comes with advice for making a return of it, and `abcd
+     land --record-review` refuses a return whose header says that none of the
+     paths were spoken of.
+  5. The opening is read only for an answer with no section that counts and no
+     such FIX FIRST, and only to name it.
+
+  The return's header says how many of the paths the change touches the section
+  speaks of (`Files spoken of: 7 of 9`), so that a thin review is seen. abcd
+  does not judge what the words in a line say (iss-2612300811395043).
+- **A run's bounds.** The wait for the profile and the run, a build's or one
+  asked by hand, are each bounded by the review's `roles.<role>.timeout`, or 45 minutes where the
+  person set none.
+- **The route** is `roles.ruthless-reviewer.runner` and
+  `roles.security-reviewer.runner`; a route of any other role to `codex` is
+  skipped with a diagnostic naming the key and this file, and `codex` is refused
+  as `runner.fallback_host`.
+- **The folders** are under `~/.abcd.noindex/codex/`: `profiles/<name>`;
+  `launches/<id>.<profile>`, made for one launch and removed after it, one a
+  killed abcd left being removed by the next launch on that profile; and
+  `locks/<name>.lock` with a file beside it naming the launch that holds it.
+
+### The connected review's key
+
+`oracle.connected_review` (itd-2612241131523235, spc-2612281014127771) gives
+one reviewer's place of a build to a model the person connected, which abcd asks
+itself. It is read from the person's own file alone, since it says where their
+work is sent:
+
+```json
+{
+  "oracle": {
+    "connected_review": {            // MACHINE LAYER ONLY: ~/.abcd.noindex/config.json
+      "role": "code",                // "code" (the ruthless review) or "security"
+      "place": "first",              // "first" or "second"; left out where the role runs one
+      "provider": "work-gemini",     // the name of a block under oracle.api
+      "model": "gemini-3.5-flash",   // the model asked, as the provider spells it
+      "wait": "10m"                  // optional: how long the answer may take to begin,
+                                     //   over 0 and at most 30m
+    }
+  }
+}
+```
+
+A repository's value is skipped with a notice naming the person's file, and no
+flag or environment variable sets the key. A value in the person's file that
+cannot be read, another key among them, refuses the step, naming the file and
+the key. A run's start and the plain step of a host-driven run read it, as do
+the unattended drive and a drain for a lane that waits on the review.
+
+abcd sends a connected review to a `vertex` block alone. Beside this key the
+person's file then holds what lets it go: the block under `oracle.api`, naming a
+`key`; the block's name in `oracle.bundled_context_providers`; and a
+`weekly_limit_usd` for it under `spending`. The model is one the block's `models`
+lists, `oracle.denylist` does not match and abcd's rate table has a current price
+for: a model without one is never sent a review, and a start under it is refused.
+The weekly figure counts connected reviews alone, in the ledger of one account's
+home: other calls on the same key are neither held to it nor counted in it, and
+two accounts, or two computers, on one key can each spend up to it. Where the
+block is of another kind,
+the step says the setting is not yet in use and the host's reviewer takes the
+place. What the place's statuses mean and how each moves on is the build
+surface's ([`34-build.md`](../04-surfaces/34-build.md)).
+
+A repository can keep its reviews with the host: its own `.abcd/config.json`
+setting `oracle.review`, or the role's `roles.<role>.runner`, to `host`, read in
+the checkout and at the default branch's commit, gives a connected place back to
+the host's reviewer with nothing sent.
+
+### What a provider elsewhere takes of a connected review
+
+`oracle.bundles` holds a connected review sent to a provider elsewhere, and a
+build's Codex review, to a list of parts and a size cap
+(spc-2612281014127771 step 6). A `vertex` block counts
+as elsewhere wherever it points; a provider on this computer takes every part.
+It is read from the person's own file alone, beside the list of providers that
+may be sent files, `oracle.bundled_context_providers`:
+
+```json
+{
+  "oracle": {
+    "bundles": {                        // MACHINE LAYER ONLY: ~/.abcd.noindex/config.json
+      "cap_bytes": 400000,              // the person's default cap, for every project
+      "projects": {
+        "<first commit, in full>": {    // one project, by its own first commit
+          "cap_bytes": 100000,          // its own cap, over the default
+          "kinds": {
+            "code_review": ["brief", "diff", "changed_files", "path:docs/**"]
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+The two kinds are `code_review` and `security_review`, and the parts `lane`,
+`brief`, `report`, `fix_reports`, `resolutions`, `commit_messages`, `diff`,
+`changed_files` and `path:<pattern>`. With no list, every part goes. The changed
+files travel in the diff and in their own sections, so a list without `diff`, or
+without both `changed_files` and a `path:` entry naming a touched file, leaves a
+changed file out and holds the review. Any other part left out is named to the
+model. A pattern with no shell character names that file or everything below that
+folder; in any other, `**` stands for any run of folders and `*`, `?` and
+`[...]` never cross a `/`.
+
+A `path:` entry also sends the files of the reviewed commit it names that the
+reviewed range does not touch, each screened like the rest, and each headed as
+not touched in that range. One that holds a private name or a key keeps the
+review with the host, and the reason names it as a file the list adds. One that
+cannot go, a file named like one that holds a secret or one that does not fit
+among them, is left out and named. At most 500 such files are read for one
+review and the rest are counted; where the names left out do not fit beside the
+change and the added files that are sent, a count stands in their place; and a
+listing of the commit's files too large to read adds none, which the request
+says. Room for that count, or for that line, is kept when the changed files are
+cut, so a change that leaves none for it is held, and the reason says so.
+
+The project an entry holds for is told from the history of the default branch's
+commit the reviewed range stands on, read as stored, never from what the
+checkout has out and never from the change under review. The project's own first
+commit is the one that commit's first-parent line ends at: where `projects` names
+it, that entry holds, whatever else has been merged into the history. Where it
+does not, and names another first commit of that history, as a merge of another
+project's history brings one in, the review waits with nothing sent, and the
+reason names this project's own first commit in full, for an entry of its own.
+Where `projects` names none of them, the project is one the file does not list.
+
+The cap in force is the project's, else the person's default, and one of zero or
+less is none. Neither raises the limit on one whole request. Files are sent in
+part to fit it, and a change that still does not fit holds the review. A value
+abcd cannot read (a misspelt part, kind or member, or a member set to `null`),
+or first commits that cannot be told where the file names projects, a shallow
+checkout's among them, leaves the review waiting with nothing sent. So does a
+provider whose block is not found, or a provider configuration that cannot be
+read: the list is not read then either. In each of these the diff, the changed
+files and the request's instructions are still screened for what keeps the change
+with the host. The commit messages are scanned for keys and secrets alone: a
+private key in one gives the place to the host under any list, and a private name
+or an embargoed advisory in one is not looked for. The lane, its brief, the
+reports and the resolutions are not read, so none of them can give the place to
+the host. A repository's value is skipped, with a notice where a connected
+review is set. The kinds of the
+file-reading agents' bundles (`intent_audit`, `intent_consistency`,
+`release_changelog`, `reading`) are accepted and not read: abcd builds none of
+those bundles. The run's record names the list and cap applied.
 
 ### The model classes and their effort
 
@@ -1646,7 +1918,8 @@ result that lands, and in each release cut's gates; a pull request runs the eval
 lanes and no unit or race test. The two Linux jobs that run the race tests on an
 entry then hold each package's time to a committed reference,
 `.github/race-times.txt`: a package both more than three times and more than 300
-seconds slower than its line, once the runner's speed is divided out, or on one
+seconds slower than its line, once the runner's speed is divided out (the loop
+job's one package is compared as measured), or on one
 side alone, fails the job, and so the entry. The reference follows no run, so a
 change that means to slow a package raises its line in its own diff, with its
 reason. A person or a session does not re-arm an entry that leaves the queue on
@@ -1997,7 +2270,8 @@ repository's standing only where it is longer, `sweep.automatic`, where `false`
 from either layer holds, and the `statusline` table, the machine's file and
 then the repository's working-tree file, `visible: false` from either layer
 hiding an element; the
-provider blocks, `oracle.rp`, `oracle.bundled_context_providers`, the whole
+provider blocks, `oracle.rp`, `oracle.connected_review` and `oracle.bundles` (a
+repository's skipped with a notice), `oracle.bundled_context_providers`, the whole
 `runner` namespace (`runner.fallback_host`, every `runner.<name>` and
 `runner.local_servers`),
 `interview.list`, `matrix.spend_cap` (a repository's figure refused),
@@ -2123,9 +2397,11 @@ tool registrations in `needs.json`, the
 person's commit identity in `identity/<root-sha>.json` for one repository and
 `identity.json` everywhere else, the copies of abcd a drive runs from in
 `run/drive-bin/` and one record a running drive in `run/drives/`, the ledger of
-what each provider account has spent in `spend/`, a release a gate downloads
+the money a build's connected review books in `spend/`, a release a gate downloads
 where the computer lacks the pinned one in `gate-tools/<tool>/<version>/`, the
-folders of fenced launches in `fence/` (no command makes such a launch yet), and
+folders of fenced launches in `fence/` (no command makes such a launch yet),
+the Codex reviewer's profiles, launch folders and slots in `codex/` ([the Codex
+reviewer's keys](#the-codex-reviewers-keys)), and
 the receipts of dry runs of verbs that act on no checkout in `dry-runs/`. It
 also holds the owned PATH entry (`path-entry`) and the
 caller-controlled declarations: the trusted configuration roots
@@ -2498,7 +2774,7 @@ session. It writes to two streams:
 
 | Stream | What it carries | Who reads it |
 |---|---|---|
-| **stdout** | the rendered block of the domains new this turn, followed by a `## MEMORY` block of the memory notes the prompt recalls that this session has not yet been given (from `.abcd/memory.json` and `~/.abcd.noindex/memory.json`, within what the rules leave of the turn's injection budget), then the status block, the checklist note where one is waiting and, while the away mode holds, the away block. A prompt that matches no domain and recalls no note, or matches only domains and notes already injected unchanged this session, with no status, no checklist note and nothing of the away block or the lines beside it to show, writes zero bytes. Two kinds of prompt are exceptions. One titles the session, either because the session is owed its name (itd-2610111707085098, usually on its first prompt) or because the version in its title has gone stale (dcn-2612250949558409); the other has a line for the person: the away line, or the notice that the session has been given another name. For both, stdout is one JSON object, `{"systemMessage":<the line>,"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":<the block>,"sessionTitle":<the name>}}`, with `systemMessage` only for such a line and `sessionTitle` only when a title is owed, which the host reads as the same context plus the line and the title, the status block included | the host, which adds it to the model's context |
+| **stdout** | the rendered block of the domains new this turn, followed by a `## MEMORY` block of the memory notes the prompt recalls that this session has not yet been given (from `.abcd/memory.json` and `~/.abcd.noindex/memory.json`, within what the rules leave of the turn's injection budget), then the status block, the checklist note where one is waiting and, while the away mode holds, the away block. A prompt that matches no domain and recalls no note, or matches only domains and notes already injected unchanged this session, with no status, no checklist note and nothing of the away block or the lines beside it to show, writes zero bytes. Two kinds of prompt are exceptions. One titles the session, either because the session is owed its name (itd-2610111707085098, usually on its first prompt) or because the version in its title has gone stale or the title names no repository yet (dcn-2612250949558409); the other has a line for the person: the away line, or the notice that the session has been given another name. For both, stdout is one JSON object, `{"systemMessage":<the line>,"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":<the block>,"sessionTitle":<the name>}}`, with `systemMessage` only for such a line and `sessionTitle` only when a title is owed, which the host reads as the same context plus the line and the title, the status block included | the host, which adds it to the model's context |
 | **stderr** | one diagnostic line per prompt — the turn, the labels of the injected domains, the byte count — and, on a turn that recalls or has to leave out a note, one line naming the notes recalled and any that did not fit the budget, plus the load's notes and refusals, a `memory.json` that cannot be read among them (it recalls nothing, and the rules still inject) | the operator, out of band |
 
 **The machine reader's envelope.** With `--json`, the flag every verb takes for
@@ -2532,7 +2808,7 @@ bracket.
 | Field | Meaning |
 |---|---|
 | `text` | the rendered rule block followed by the `## MEMORY` block, the status block and, where the prompt has them, the checklist note, the away block with the lines beside it and a new name's notice, byte for byte what the plain form writes to stdout except when the prompt titles the session or has a line for the person, for which the plain form wraps it in one JSON object: empty on a turn with nothing new |
-| `session_title` | present only when this prompt titles the session, and holds the title the plain form gives the host: for a name the session has just taken, or for the name it already has, brought up to the running version |
+| `session_title` | present only when this prompt titles the session, and holds the title the plain form gives the host: for a name the session has just taken, or for the name it already has, brought up to the running version or given the repository's name |
 | `injected` | the domains whose text `text` carries; an empty list when it carries none |
 | `recalled` | the ids of the memory notes and pages whose text `text` carries after the rules, a note by its id and a page as `page:<filename>`, beside `injected` for the domains; an empty list when it carries none |
 | `recalled_layers` | maps each id in `recalled` to its layer, `project` or `machine`, so a reader can tell the repository's committed note from the person's own; `{}` when nothing was recalled and on an envelope with `error` |
@@ -2745,19 +3021,73 @@ Two artefacts are absent from this table by construction rather than by exceptio
 root-level `memory/` is the legacy snapshot pattern some existing projects
 maintain by hand; abcd respects it if present and never writes to it.
 
-² On a repo whose `.abcd/` already holds **tracked** files, install narrows the
-`.abcd/` entry to the local tier and keeps every other entry (iss-255). An ignore
-rule cannot untrack committed records: the wholesale fence on such a repo only
-hides every new record file from `git status` and makes `git add` refuse them,
-while the committed tiers stay published regardless. Narrowing needs positive
-evidence of tracked files, so a repo whose git cannot be asked keeps the declared
-fence, and the install receipt states the narrowing out loud.
+² On a repo where git **tracks** a record (a file below `.abcd/development/`,
+`.abcd/work/` or `.abcd/memory/`), install narrows the `.abcd/` entry to the local
+tier and keeps every other entry (iss-255). An ignore rule cannot untrack
+committed records: the wholesale fence on such a repo only hides every new record
+file from `git status` and makes `git add` refuse them, while the committed tiers
+stay published regardless. A tracked settings file is not such evidence. Narrowing
+needs positive evidence, so a repo whose git cannot be asked keeps the declared
+fence, and the install receipt states the narrowing out loud. A fence with no
+`/.abcd/` line, whose `.abcd/.work.local/` line stands in it or on a line above it
+and whose `/memory/` line stands in it or on a line outside it, stays narrow while
+git tracks any file below `.abcd/`, except on a run that changes visibility from
+private to public. Where such a fence stands and no record is tracked, the receipt
+says instead that git does not ignore new records there, and how to have the line
+back, unless a line outside the fence ignores `.abcd/`.
+
+Where abcd's fence already holds `/.abcd/` (or `/.abcd`, `/.abcd/*` or
+`/.abcd/**`, with or without the leading slash), replacing that line, by this narrowing or by a change
+to private visibility, needs the person's own yes. It is its own question, asked
+only at a terminal, naming every line a yes takes out of the fence, one the person
+wrote there included, and counting and naming the files git would stop ignoring
+(`visibility.ignore_line`). A line abcd does not write stands in quotation marks.
+A long list is cut short in the question and whole behind `?` and in a dry run.
+The count is of the files below abcd's own folders, so where a line that is not
+abcd's, or one without a leading slash, goes too, it is given as "at least" and no
+run of it says that no file is uncovered. The files counted are those git will
+list: git itself judges the new file over a throwaway tree of their names and the
+ignore files above them, with the repository's `info/exclude` and the person's own
+ignore file. The question is put only where git answers and confirms that
+`.abcd/.work.local/` stays ignored. A yes holds for the block the question showed,
+and takes nothing out of one that changed. Until the yes, the block stays where it
+stands and git ignores what it did: a line it lacks is added in place, unless that
+would change what git ignores for a file there now, so only a missing line is
+drift. The approve-everything flag, a piped run and a run with no terminal report
+the offer as skipped. A line outside the fence spares the question only where it
+ignores the folder `.abcd/` itself and no later `!` line could bring it back; one
+that ignores only what is inside the folder, such as `/.abcd/*`, does not. The
+same judgement decides which lines a rewrite leaves standing, and says so only
+where it is certain: a pattern it cannot match as git does, one it compares
+without regard to case included, counts as not covered, as does a line holding a
+NUL byte. After any rewrite that leaves git ignoring less, the report names the
+lines gone, says of a line without a leading slash that git still ignores at the
+root that it now does so there only, and gives a count only where every line gone
+is one of abcd's own at the root; a `!` line a rewrite takes out is named too.
+Past 256 lines in the block or 4096 in the file the lines are not compared, and
+the report says so.
+
+**The local tier stays ignored.** Under either visibility, and whatever becomes of
+the question above, git's own answer decides whether `.abcd/.work.local/` is
+ignored, judged in one place for detection and for every install run that gets as
+far as its steps. Where it is not, install adds the one line `.abcd/.work.local/`
+before the end of abcd's fence, where the fence holds `/.abcd/` or that line and
+git obeys it there, or else after the file's last line; it moves no block, changes
+no line and asks nothing, since the line only hides. Beside a `!` line outside the
+fence, a local-tier line the rules do not ask of the fence is not drift. Where git
+obeys the line in neither place, does not answer detection's reads within their
+one limit of five seconds (the hooks detect), or fails on the ignore question in a
+repository, or where `.gitignore` cannot be read, the gap
+`visibility.local_tier_shown` stands and the report lists it as needing the
+person. A folder where git answers that it is no work tree, or refuses that
+question, has nothing to keep.
 
 An entry the repo's `.gitignore` already lists outside abcd's fence, with the same
 meaning, is not written again inside it (iss-2610020704152047): the repo's own line
 stays the one in force, and the fence is written even when that leaves it empty, so
 detection still finds it and reports no drift. A fence an earlier install filled
-with such a copy reads as drift, and the next apply drops the copy. The match is on
+with such a copy reads as drift, and the next apply drops the copy, except in a
+fence that waits for the yes above. The match is on
 the normalised line (a leading slash is ignored where an inner slash already
 anchors the pattern), not a `git check-ignore` probe, because a probe also answers
 from the machine's global excludes and `.git/info/exclude`, which other clones do
@@ -2865,7 +3195,7 @@ A Go binary plus the markdown plugin surface that shells to it:
 ```
 abcd/
 ├── .claude-plugin/                     # plugin.json + marketplace.json
-├── cmd/                                # the shipped entrypoint plus eighteen build-time binaries
+├── cmd/                                # the shipped entrypoint plus twenty build-time binaries
 │   ├── abcd/main.go                    #   entrypoint — wires the CLI front door to the core
 │   ├── merge-check/                    #   refuses, first in `make preflight`, a branch that no longer merges with origin's default branch
 │   ├── record-lint/                    #   the record gate `make preflight` runs (06-lint.md)
@@ -2878,14 +3208,16 @@ abcd/
 │   ├── test-parallelism/               #   prints the go test -p `make preflight`'s test stages take
 │   ├── precheck-audits/                #   runs `make precheck`'s test lines at the narrow load gate, and `make preflight`'s early audits beside its wait
 │   ├── check-tests/                    #   runs `make preflight`'s test stages from the check directory, replaying what the test cache holds
-│   ├── write-proof/                    #   the preflight's proof that its run cannot write the person's listed settings and folders
+│   ├── write-proof/                    #   the proof that a test run cannot write the person's listed settings and folders, and a forge runner's wall around its test steps
 │   ├── ci-watchdog/                    #   the shell CI's test jobs run go test under, stopping a hang with its dumps before the job's cap
 │   ├── ci-shard/                       #   prints the packages one shard of CI's macOS suite tests, computed from `go list`, and with -part the part of internal/core/implement/loop's tests a shard of it runs
 │   ├── ci-race-times/                  #   holds each package's time in CI's two Linux race steps to .github/race-times.txt and fails a much slower one
+│   ├── ci-macos-standin/               #   reads whether a macOS suite passed on the released commit stands in for shards of a release's run
+│   ├── codex-probe/                    #   probes the installed Codex version and writes its log into the source checkout (scripts/probe-codex.sh)
 │   ├── refusal-codes-sync/             #   writes the committed refusal-code ledger, .abcd/development/release/refusal-codes.json, from internal/core/refusal
 │   ├── reuse-measure/                  #   sets the last landings' preflight reuse and check time against a baseline (itd-2611011325421304)
 │   └── record-slug-rename/             #   one-off: renames records over the repository's slug cap (iss-2610100626320367)
-│                                       #   The eighteen are developer tooling, not user surface: they run
+│                                       #   The twenty are developer tooling, not user surface: they run
 │                                       #   from the Makefile, `go generate`, CI or by hand, and ship in no release
 ├── internal/
 │   ├── core/                           # transport-agnostic core, one package per capability
@@ -3023,7 +3355,8 @@ a 10-second `timeout`, room for its one write under the away store's lock.
 `SessionEnd` carries `hook session-end`, which stages the session's own transcript;
 `SubagentStop` carries `hook subagent-stop`, which stages a finished sub-agent's
 transcript beside it with the lineage the harness payload and its per-agent sidecar
-supply. `SessionStart` drains both through the fail-closed redaction path.
+supply. `SessionStart` drains both through the fail-closed redaction path, after
+staging the transcript of any marked session whose end hook never ran.
 `PostToolUse` is matched to the question tool alone and carries `hook
 question-answered`, which resets the mode to managed when an answer comes back
 to a question the guard marked open (iss-2610100626211810); the prompt hook

@@ -273,7 +273,12 @@
     "directory_coverage": {
       "enabled": true,
       "severity": "warn",
-      "exempt": []
+      "exempt": [
+        ".abcd/development/icon/ABCD.icon",
+        ".abcd/development/icon/ABCD.icon/Assets",
+        ".abcd/development/icon/ABCD-Dark.icon",
+        ".abcd/development/icon/ABCD-Dark.icon/Assets"
+      ]
     },
     "intent_lifecycle": {
       "enabled": true,

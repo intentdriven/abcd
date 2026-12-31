@@ -49,6 +49,7 @@ func atRemoval(fault func() (unopened string, err error)) (restore func()) {
 // only where a look showed that something is not held. Otherwise the question is
 // still open, for the next write to settle.
 func TestARemovalThatFailedIsSpokenOfOnlyWhereSomethingIsNotHeld(t *testing.T) {
+	withoutGit(t)
 	cases := map[string]struct {
 		fault func(t *testing.T, root string) (string, error)
 		held  bool

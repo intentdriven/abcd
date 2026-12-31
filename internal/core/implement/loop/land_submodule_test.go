@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -47,7 +48,7 @@ func TestADiscardOfAWorktreeGitWillNotRemoveIsRefusedUntilRemovedByHand(t *testi
 				t.Fatal("a worktree git will not remove is not discarded")
 			}
 			r := mustRefusal(t, err)
-			way := "settle what git reports; where it names submodules, commits made in one may exist nowhere else: fetch what you want to keep into a repository of your own, running no git inside the lane's worktree, then remove the worktree yourself, then run `abcd implement step --discard " + l.ID + "` again"
+			way := "settle what git reports; where it names submodules, commits made in one may exist nowhere else: fetch what you want to keep into a repository of your own, running no git inside the lane's worktree, then remove the worktree yourself with `git worktree remove --force " + fsutil.RedactHome(l.Worktree) + "`, then run `abcd implement step --run " + runID + " --discard " + l.ID + "` again"
 			if !strings.Contains(r.Reason, "git will not remove the lane's worktree") || r.Remedy != way {
 				t.Fatalf("the refusal says why and what to do: %+v", r)
 			}

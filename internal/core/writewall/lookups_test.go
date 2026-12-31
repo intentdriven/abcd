@@ -348,7 +348,9 @@ func TestEveryStoreTheShellGuardKeepsFromAnAgentIsRefusedOrNamed(t *testing.T) {
 		"FacilitatorStorePath": {guard.FacilitatorStorePath, []string{abcdhome.Path(home, "config.json")}, ""},
 		"NeedsStorePath":       {guard.NeedsStorePath, []string{abcdhome.Path(home, "needs.json")}, ""},
 		"SpendStorePath":       {guard.SpendStorePath, []string{abcdhome.Path(home, "spend", "ledger.json")}, ""},
-		"LabMatrixStorePath":   {guard.LabMatrixStorePath, []string{record}, ""},
+		"CodexProfileStorePath": {guard.CodexProfileStorePath,
+			[]string{abcdhome.Path(home, "codex", "profiles", "reviewer", "auth.json")}, ""},
+		"LabMatrixStorePath": {guard.LabMatrixStorePath, []string{record}, ""},
 		"ChecklistStorePath": {guard.ChecklistStorePath, []string{checklist},
 			"it lies in a working copy, which a run works in; the guard holds it against mistakes"},
 	}

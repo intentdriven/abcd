@@ -165,6 +165,10 @@ func TestAnInBoundBumpIsRelandedOntoTheDefaultBranchAsThePersonsCommit(t *testin
 	if !strings.Contains(res.Next, "abcd land") {
 		t.Fatalf("the next step does not name abcd land: %q", res.Next)
 	}
+	// An agent may not switch a main checkout, so the step names a worktree.
+	if !strings.Contains(res.Next, "abcd ahoy worktree add") || strings.Contains(res.Next, "git switch") {
+		t.Fatalf("the next step is not one an agent may take: %q", res.Next)
+	}
 	// Nothing was pushed: origin holds no reland branch.
 	if out := f.seed.Git("ls-remote", f.origin, "refs/heads/reland/*"); out != "" {
 		t.Fatalf("the reland pushed: %s", out)

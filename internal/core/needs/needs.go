@@ -142,7 +142,7 @@ var reservedNames = []string{
 	// abcd and what it is built on
 	"abcd", "git",
 	// what a harness runs on, and the commands runners start
-	"node", "claude", "opencode",
+	"node", "claude", "codex", "opencode",
 }
 
 // isReserved reports whether name is one no tool list may hold.

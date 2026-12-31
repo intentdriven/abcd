@@ -22,6 +22,9 @@ const (
 	// in part, each path quoted. Its words put a path's own too far into the
 	// line to read as a verdict.
 	inPartLabel = "Files sent to the reviewer in part: "
+	// SpokenLabel is the line of a return abcd land review codex writes for how
+	// many of the paths the change touches its Files read section speaks of.
+	SpokenLabel = "Files spoken of: "
 )
 
 // InPartLine is that header line for paths, with its line break.
@@ -183,6 +186,10 @@ func refuseOneReviewer(returns []ReviewReturn) error {
 	}
 	return nil
 }
+
+// SameModelName reports whether two ids name one model, the spellings of one
+// folded together as the review pair's check folds them (normalModel).
+func SameModelName(a, b string) bool { return sameModel(normalModel(a), normalModel(b)) }
 
 // sameModel reports whether two normalised ids are one model: equal, or the
 // same family where one has no size tag (llama3.1 and llama3.1:8b), since a

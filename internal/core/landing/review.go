@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -475,12 +476,30 @@ func refuseUnusable(returns []ReviewReturn) error {
 	return nil
 }
 
+// refuseNoneSpoken refuses a return whose own header says that its reviewer
+// spoke of none of the paths the change touches, whatever its name and verdict,
+// and offers no way to make it count.
+func refuseNoneSpoken(returns []ReviewReturn) error {
+	none := func(line string) bool { return strings.HasPrefix(line, SpokenLabel+"0 of ") }
+	for _, r := range returns {
+		if slices.ContainsFunc(headerOf(r.Text), none) {
+			return fmt.Errorf("the return %s says in its header that none of the files the change touches were spoken of, "+
+				"so no receipt counts it", clip(r.Name))
+		}
+	}
+	return nil
+}
+
 // judgeReturns applies the stop rule to a review pair's returns on head and gives
 // each one's entry in the receipt. states is the rule binding a return to what it
 // read; its refusal names the return.
 func judgeReturns(returns []ReviewReturn, head string, states func(text string) error) ([]reviewRecordEntry, error) {
 	if len(returns) < minReviewers {
 		return nil, fmt.Errorf("a review receipt needs the review pair's returns, at least two; %d given", len(returns))
+	}
+	// Ahead of the unusable check, whose refusal says how to repair a return.
+	if err := refuseNoneSpoken(returns); err != nil {
+		return nil, err
 	}
 	if err := refuseUnusable(returns); err != nil {
 		return nil, err

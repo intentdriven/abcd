@@ -1,0 +1,1 @@
+{"fill": {"automatic-gradient": "extended-srgb:0.105,0.130,0.175,1.000"}, "groups": [{"layers": [{"glass": true, "image-name": "Letters.svg", "name": "abcd"}], "shadow": {"kind": "neutral", "opacity": 0.34}, "translucency": {"enabled": true, "value": 0.18}, "specular": true}], "supported-platforms": {"squares": "shared"}}

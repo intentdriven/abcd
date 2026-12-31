@@ -277,9 +277,10 @@ type PlaceResult struct {
 // because it was written while the session's directory certainly existed; a
 // worktree removed since leaves the cwd resolving to nothing.
 //
-// A pending copy is removed only once its bytes are in the lane, and only if
-// they are still the bytes that were staged: a SessionEnd re-firing during the
-// placement wins. A transcript no store is found for stays, and is reported.
+// A pending copy is filed only while it is still the one listed, since that
+// listing's directory chose its store: a SessionEnd that re-fired since wins,
+// and its copy is left for the next pass. It is removed only once its bytes are
+// in the lane. A transcript no store is found for stays, and is reported.
 func PlacePending(resolve RepoResolver) (PlaceResult, error) {
 	res := PlaceResult{Placed: []Placed{}, Unplaced: []Unplaced{}, Dropped: []Unplaced{}}
 	home, err := os.UserHomeDir()
@@ -301,24 +302,7 @@ func PlacePending(resolve RepoResolver) (PlaceResult, error) {
 		}
 		repoRoot, rootSHA, via, why, never := placeTarget(p, resolve)
 		if never {
-			err := withStagingLock(dir, p.SessionID, func() error {
-				// Only the copy that was judged: a SessionEnd that re-fired
-				// since the listing (a resumed session, perhaps now in a
-				// repository) wrote a newer sidecar, and that copy is left for
-				// the next placement to judge.
-				_, side := pendingPaths(dir, p.SessionID)
-				data, err := fsutil.ReadGuarded(side, maxStageSidecarBytes)
-				var sc pendingSidecar
-				if err != nil || json.Unmarshal(data, &sc) != nil || !sc.StagedAt.Equal(p.StagedAt) {
-					return errPendingChanged
-				}
-				if err := os.Remove(p.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
-					return err
-				}
-				_ = os.Remove(side)
-				retireStagingLock(dir, p.SessionID)
-				return nil
-			})
+			err := dropPending(dir, p)
 			if errors.Is(err, errPendingChanged) {
 				continue
 			}
@@ -346,6 +330,9 @@ func PlacePending(resolve RepoResolver) (PlaceResult, error) {
 			if err != nil {
 				return err
 			}
+			if !stillListed(dir, p) {
+				return errPendingChanged
+			}
 			if _, err := Stage(repoRoot, rootSHA, StageMeta{
 				Lineage:    CaptureMeta{SessionID: p.SessionID, Kind: RouteNative, LineageSource: "hook"},
 				SourcePath: p.SourcePath,
@@ -362,6 +349,9 @@ func PlacePending(resolve RepoResolver) (PlaceResult, error) {
 			retireStagingLock(dir, p.SessionID)
 			return nil
 		})
+		if errors.Is(err, errPendingChanged) {
+			continue
+		}
 		if err != nil {
 			unplaced(fmt.Sprintf("it could not be staged in its store (%v)", err))
 			continue
@@ -372,6 +362,60 @@ func PlacePending(resolve RepoResolver) (PlaceResult, error) {
 		res.Placed = append(res.Placed, Placed{SessionID: p.SessionID, RootSHA: rootSHA, Via: via})
 	}
 	return res, nil
+}
+
+// stillListed reports whether the pending copy is the one that was listed: a
+// StagePending of other bytes since wrote a newer sidecar. The caller holds the
+// session's lock, which StagePending takes.
+func stillListed(dir string, p Pending) bool {
+	_, side := pendingPaths(dir, p.SessionID)
+	data, err := fsutil.ReadGuarded(side, maxStageSidecarBytes)
+	var sc pendingSidecar
+	return err == nil && json.Unmarshal(data, &sc) == nil && sc.StagedAt.Equal(p.StagedAt)
+}
+
+// dropPending deletes the pending copy of a session no store will ever take,
+// and the start marker that would have a later start stage it again. Only the
+// copy that was listed is dropped: a SessionEnd that re-fired since (a resumed
+// session, perhaps now in a repository) wrote a newer sidecar, and copy and
+// marker are then left, errPendingChanged, for the next placement to judge. A
+// marker noted after the copy was staged is a newer run's and stays. The
+// marker's lock is taken before the pending one, as RecoverBegun takes them.
+func dropPending(dir string, p Pending) error {
+	drop := func(clearMarker func() error) error {
+		return withStagingLock(dir, p.SessionID, func() error {
+			if !stillListed(dir, p) {
+				return errPendingChanged
+			}
+			// The marker goes first: a copy deleted beside a marker still
+			// there would be staged again.
+			if err := clearMarker(); err != nil {
+				return fmt.Errorf("its start marker could not be cleared: %w", err)
+			}
+			if err := os.Remove(p.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			_, side := pendingPaths(dir, p.SessionID)
+			_ = os.Remove(side)
+			retireStagingLock(dir, p.SessionID)
+			return nil
+		})
+	}
+	marked := false
+	err := lockedBegun(p.SessionID, stagingLockTimeout, func(begun, path string) error {
+		marked = true
+		return drop(func() error {
+			raw, err := fsutil.ReadGuarded(path, maxBegunBytes)
+			if m, ok := readBegun(raw, p.SessionID); err == nil && ok && m.NotedAt.After(p.StagedAt) {
+				return nil
+			}
+			return removeBegun(begun, p.SessionID)
+		})
+	})
+	if marked || err != nil {
+		return err
+	}
+	return drop(func() error { return nil })
 }
 
 // placeTarget finds the store for one pending transcript. With the session's
@@ -418,6 +462,11 @@ func DiscardPending(name string) (DiscardResult, error) {
 		return DiscardResult{}, err
 	}
 	res := DiscardResult{Path: path, Bytes: size}
+	marker, err := forgetDiscarded(sessionID)
+	if err != nil {
+		return DiscardResult{}, fmt.Errorf("history: discard %s: %w", name, err)
+	}
+	res.Removed = append(res.Removed, marker...)
 	err = withStagingLock(dir, sessionID, func() error {
 		if err := os.Remove(path); err != nil {
 			return err
@@ -460,12 +509,17 @@ func locatePending(name string) (dir, sessionID, path, side string, size int64, 
 }
 
 // PlanDiscardPending is DiscardPending's dry run, on PlanDiscard's terms: the
-// pending transcript and its sidecar, with nothing removed.
+// pending transcript, its sidecar and the session's start marker, with nothing
+// removed.
 func PlanDiscardPending(name string) (DiscardResult, dryrun.Plan, error) {
-	_, _, path, side, size, err := locatePending(name)
+	_, sessionID, path, side, size, err := locatePending(name)
 	if err != nil {
 		return DiscardResult{}, dryrun.Plan{}, err
 	}
-	res, plan := planRemovals(path, size, []string{side})
+	marker, err := begunPath(sessionID)
+	if err != nil {
+		return DiscardResult{}, dryrun.Plan{}, err
+	}
+	res, plan := planRemovals(path, size, []string{side, marker})
 	return res, plan, nil
 }

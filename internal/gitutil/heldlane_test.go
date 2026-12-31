@@ -91,6 +91,11 @@ var heldRunners = map[string]heldRunner{
 		_, err := gitutil.IgnoreRules(context.Background(), d, []string{"a"})
 		return err
 	}),
+	"OwnExcludesArgs": runs(func(d string) error { _, err := gitutil.OwnExcludesArgs(context.Background(), d); return err }),
+	"IgnoredInTree": runs(func(d string) error {
+		_, err := gitutil.IgnoredInTree(context.Background(), d, os.TempDir(), []string{"a"})
+		return err
+	}),
 	"SharedRepositoryBare": runs(func(d string) error {
 		_, err := gitutil.SharedRepositoryBare(context.Background(), d)
 		return err

@@ -19,7 +19,14 @@ package oracle
 // layer's trust in $HOME, pending iss-2609300012273350. A provider it names
 // takes a file-reading agent only once abcd builds that agent's bundle, and
 // none is built: which files travel, a size cap and a scan before sending are
-// choices no ruling has made, so every file-reading agent stays refused.
+// choices no ruling has made for them, so every file-reading agent stays refused
+// here.
+//
+// Two requests that carry a change's files to a keyed provider do not pass
+// through this file. A build's connected review (adr-2612261157312670) is
+// admitted by connected.go and sent by internal/core/implement/loop, and the
+// same list names the providers it may go to. `abcd land review <provider>` is
+// started by hand, and sends to the provider named on its command line.
 //
 // A provider whose block names no key (a local server) spends nothing of the
 // person's and is outside DR5: any agent pointed at it is dispatched. DR5
@@ -37,6 +44,10 @@ import (
 
 // bundledContextKey is the override's configuration key.
 const bundledContextKey = "oracle.bundled_context_providers"
+
+// CodexReviewer is the name the list gives the Codex reviewer, which is no
+// provider block: a build sends it a change only where the list names it.
+const CodexReviewer = "codex"
 
 // selfContained is the agents whose emitted request carries all their input,
 // sorted. An agent joins it only with a test proving its request reads no
@@ -93,7 +104,7 @@ func (c *APIConfig) readBundled(s *layered.Stack) error {
 				return fmt.Errorf("oracle adapter: %s (machine layer): %s entry %q is not a provider's name",
 					fd.Origin, bundledContextKey, layered.BoundKey(n))
 			}
-			if _, ok := c.providers[n]; !ok {
+			if _, ok := c.providers[n]; !ok && n != CodexReviewer {
 				c.Diagnostics = append(c.Diagnostics, fmt.Sprintf("oracle adapter: %s (machine layer): %s names provider %q, "+
 					"which is not configured on this machine; the entry admits nothing", fd.Origin, bundledContextKey, n))
 				continue

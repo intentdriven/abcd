@@ -63,6 +63,9 @@ func TestMain(m *testing.M) {
 	if mode := os.Getenv(fakeModeEnv); mode != "" {
 		os.Exit(fakeHarness(mode))
 	}
+	if record := os.Getenv(fakeCodexEnv); record != "" {
+		os.Exit(fakeCodexRun(record))
+	}
 	gittest.NoExitSleep()
 	os.Exit(m.Run())
 }

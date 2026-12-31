@@ -658,6 +658,26 @@ func personsMainTree(root string) bool {
 	return mainWorkingTree(root) && !inLabStore(root)
 }
 
+// PersonsMainTreeAt is the person's main working tree a write to path lands
+// in (personsMainTree), and where in it: path as the kernel opens it, symlinks
+// followed. ok is false for a relative path, a path in no checkout, a linked
+// worktree and a lab's snapshot.
+func PersonsMainTreeAt(path string) (root, at string, ok bool) {
+	if !filepath.IsAbs(path) {
+		return "", "", false
+	}
+	at = landing(filepath.Clean(path))
+	root, ok = treeAt(at)
+	if !ok || !personsMainTree(root) {
+		return "", "", false
+	}
+	return root, at, true
+}
+
+// WorktreeCommand is the command that makes a worktree of one's own for the
+// repository whose working tree root is.
+func WorktreeCommand(root string) string { return worktreeCommand(root) }
+
 // inLabStore reports whether root lies under the lab store of the account's
 // home, symlinks resolved on both sides.
 func inLabStore(root string) bool {

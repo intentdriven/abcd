@@ -1,7 +1,7 @@
 ---
 name: guard
-description: "Judge a shell command, fetching origin only for merges: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb."
-argument-hint: "[check [--command <command>] | question [<file>|-] [--ask] | settings | hook | approve --dir <dir> --base <commit> [--run-dir <dir>]... | allow --once --command <line>]"
+description: "Judge a command, fetching origin for merges or settings: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb."
+argument-hint: "[check [--command <command>] | probe <file>|- [--shell bash|zsh|sh] | question [<file>|-] [--ask] | settings | hook | approve --dir <dir> --base <commit> [--run-dir <dir>]... | allow --once --command <line>]"
 block: agents
 user-invocable: false
 ---
@@ -16,8 +16,9 @@ Decide whether a shell command is safe to run, using abcd's hazard registry —
 the bundled hazard entries merged with this repo's `.abcd/guard.json`. The
 check writes no abcd state: proving a delete (below) reads the reservations as
 this checkout last fetched them and keeps nothing in its local tier, and for a
-line holding a merge command it fetches origin's default branch to read
-`facilitator.mode` (below), which adds objects to the repository and can move
+line holding a merge command or a GitHub settings change it fetches origin's
+default branch to read `facilitator.mode` (below), which adds objects to the
+repository and can move
 its remote-tracking branch. The hook proves a delete the same way, keeping
 nothing for it. The hook writes the record of a branch the
 session creates (below), and refuses nothing for it; when it admits abcd's own
@@ -53,11 +54,9 @@ you typed yourself.
 
 A line that could do harm (a delete, a write outside one scratch folder, anything
 naming the home folder) is judged here or by the repository's tests, never by
-running it. A probe in a real shell runs only inside an operating-system sandbox
-that denies every write outside one scratch folder, with an `echo` or a `touch`
-of a marker file as its only payload. Never write a driver that feeds a file of
-lines to a shell: the lines this check judges and the text a shell runs are
-never the same file.
+running it. To see what a shell does with a line, run `probe` (below) and no
+sandbox of your own, with an `echo` or a `touch` of a marker file as the line's
+only payload. Never write a driver that feeds a file of lines to a shell.
 
 Then report the JSON to the user:
 
@@ -118,7 +117,78 @@ reads it relative to its own working directory, and the hook relative to the
 per-call working directory when the host names an existing one, else the
 session directory. The check also judges as if a person attends: it never
 reports `host-held-shape`. In a sub-agent, or while the away mode holds, the hook
-can refuse a line the check allows.
+can refuse a line the check allows, and only the hook applies the main-checkout
+rule below.
+
+## `probe` — run lines in a sandbox to see what they do
+
+The one way to try a shell line in a real shell. Write the lines to a file with
+the editor tool, one command to a line, or pass them on stdin in a
+quoted-delimiter heredoc:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" guard probe --json - <<'ABCD_PROBE_EOF'
+echo {a,b}
+x="p q"; set -- $x; echo $#
+ABCD_PROBE_EOF
+```
+
+Every line is judged before any starts. A line that holds a delete's name
+anywhere, quoted or echoed, or that the guard blocks or cannot read, refuses the
+whole run: nothing runs, and each refused line is named with its reason. No
+`facilitator.mode` is read: a line the repository's guard would block under
+either setting is refused. So a merge command is judged as the person's to
+approve and a change to a GitHub setting as under `auto`, and judging reads no
+remote. Do not reword a line to get a delete past this; report the question as
+unconfirmed.
+
+Each line runs in its own `bash`, or `zsh` or `sh` with `--shell`, in one new
+folder's `work` directory, so a file one line makes is there for the next. The
+operating system holds these rules:
+
+- **Read:** the system's own programs, libraries and settings, that folder, the
+  null, zero and random devices and the line's own open files. Whether any other
+  file exists, its name and its size can be looked up; its contents cannot.
+- **Written:** that folder and the null device.
+- **Started:** the system's shells and its named tools for files and text, such
+  as `cat`, `ls`, `echo`, `touch`, `sed`, `awk`, `grep` and `find`. No
+  interpreter such as `perl` or `ruby`, no process list, nothing you installed,
+  no developer tool, and no program a line made or copied: run a script with
+  `sh`. A line that asks whether a program that may not start is executable, a
+  file an earlier line made executable included, is answered with no, unlike in
+  a plain shell.
+- **Closed:** the network and every terminal.
+
+The environment holds `HOME`, `TMPDIR` and `TMPPREFIX` inside the folder,
+`PATH` with the system's own folders, `LC_ALL=C`, `SHELL` and what the shell
+sets itself, and nothing inherited. A line has ten seconds and a run sixty. An
+input holds at most 64 lines of 4 KiB and 64 KiB in all, and 32 KiB of each output is kept. No
+file a line writes grows past 64 MiB; the number of files and of processes is
+not limited.
+
+What stays in a line's process group ends with the line, and with abcd where
+abcd is stopped or killed. A process a line moves to a group of its own, with
+the shell's job control, is not reached: it stays confined and runs on. The
+folder stays, so what a line made can be read.
+
+Nothing runs where the sandbox cannot be proven first: on Linux, where abcd has
+none, from inside a sandbox, or where an act it must refuse got through or
+failed for another reason.
+
+Whatever a repository's `.abcd/guard.json` says, its off switch included, the
+probe refuses a line that holds a delete's name, a line the bundled entries block
+by themselves and a line the guard cannot read. The file can add refusals of its
+own. A refusal that rests on the repository's own entry, one the guard makes only
+with that repository behind it, goes where the file takes it away. The probe
+still starts no program outside its own list.
+
+Report each line's `exit`, `stdout`, `stderr`, `timed_out`, `stopped` and
+`not_run`, with `why` where a line could not be started, the `folder`, and
+`refused` when lines were refused. Exit codes: `0` when the lines ran, whatever
+each exited with, `1` when a line was refused or could not be started, or the
+run was stopped, `2` when they could not be run. A line the run's sixty seconds
+leave no time for is `not_run` with no `why` and does not change the code, so
+read `not_run` too.
 
 ## `question` — check a draft question before it is asked
 
@@ -258,7 +328,8 @@ GitHub's own settings are not judged here: `ahoy remote apply` stays the
 person's, and so does every other change to them, with one exception: under
 `facilitator.mode` auto, where the repository's own rules on origin's default
 branch carry the person's grant, a session may make changes that only tighten
-them. It reads the grant's own steps in full first. Nothing a third party has
+them. The GitHub settings rule below holds under a grant too, and refuses some
+of those. It reads the grant's own steps in full first. Nothing a third party has
 written moves a setting. The default branch's log
 also shows who brought the grant in, and a grant somebody else brought in, or
 one the log gives no clear answer for, is treated as absent. The log cannot separate what the person did from what an
@@ -455,7 +526,10 @@ verdict is `not-a-vulnerability`, each only with every step
 `commands/embargo.md` gives for it, under Publish or Close there
 (dcn-2612251306097571). Neither is granted where a step would mean opening a
 report from outside the project. It grants no other publication or outward
-message. The list is chosen from this copy's last
+message. Its publishing line leaves out a release that a standing permission
+recorded in the repository's own rules on its default branch covers: the route
+grants none, and step 2a of [`/abcd:launch`](launch.md) says how one is read.
+The list is chosen from this copy's last
 fetch, while the guard and `abcd land` judge the mode as origin's default
 branch holds it, and the grant line says so: where they refuse a landing,
 their reading stands and the step is queued. Nothing detects the act: the
@@ -519,19 +593,93 @@ when it is a record, under a record family's folder (`.abcd/work/issues/`,
 or `.abcd/development/decisions/adrs/`), new or tracked, in a main checkout,
 whatever the count of live sessions there: only an agent writes through these
 tools, and an agent writes records only in a linked worktree, so the deny names
-`abcd ahoy worktree add <name>` (iss-2612111035265445); and when it lands in a
+`abcd ahoy worktree add <name>` (iss-2612111035265445), though the planning
+interviewer's edit of the record it was launched on is let through; and when it lands in a
 main checkout two or more live sessions started in, with the refusal the record
-verbs give, naming the worktree store (iss-2610280051498465). A working copy's
+verbs give, naming the worktree store (iss-2610280051498465). A file git tracks
+in a main checkout of a repository abcd manages is denied too (below). A working copy's
 drop tips, `.abcd/.work.local/checklist.dropped-heads.json`, are denied
 wherever they stand too, and of abcd's verbs only `abcd checklist add` and
 `abcd checklist set` write that file.
-The file's working tree is found by walking up to its `.git`, with no git
-subprocess, so otherwise a linked worktree, another file in a checkout one
-session or none works in, a path in no checkout, and the rest of a checkout's own local tier
-(`.abcd/.work.local/`, which git ignores) are written silently. A file call
+The file's working tree is found by walking up to its `.git`, and git is asked
+only whether a main checkout tracks the file, so otherwise a linked worktree, an
+untracked or ignored file in a checkout one session or none works in, a path in
+no checkout, and the rest of a checkout's own local tier (`.abcd/.work.local/`,
+which git ignores) are written silently. A file call
 naming no path, a relative path with no absolute session directory, or a count
 that cannot be made, lets the write run and warns loudly, except on a drive's
 stage, where it is denied.
+
+An agent's **change to a main checkout is refused** (`main-checkout`, a blocker
+no allow passes). It covers the main checkout of a repository abcd manages (its
+root holds `.abcd/`), a clone of one included, for every agent session and every
+sub-agent, whoever else is or is not working there. Agents work in a worktree of
+their own, so the refusal names `abcd ahoy worktree add <name>` (in a source
+checkout of abcd, its own script) and says that the person can make the change
+in their own terminal.
+
+The changes refused are:
+
+- a write to or removal of a file git tracks, by a redirection, a writer the
+  guard lists, or `Write`, `Edit`, `MultiEdit` or `NotebookEdit` (removing a
+  link is judged on the link, not on what it points to);
+- a git command that moves history or the branch or rewrites tracked files
+  there: `commit`, `merge`, `rebase`, `cherry-pick`, `revert`, `am`, `reset` to
+  another commit or with `--hard`, `checkout` and `switch` to anything but the
+  branch already out, `restore` (but `--staged` alone), `rm`, `mv`, `apply` (but
+  `--cached`, which writes the index alone, `--check`, `--stat`, `--numstat`
+  and `--summary` without `--apply`, which apply nothing, and a patch applied
+  from a folder of the local tier, where git applies only what lies below
+  that folder), `stash` (but the
+  forms that change no file, `list`, `show` and `create` among them), `bisect`,
+  a rename of the branch, and `update-ref` and `symbolic-ref` of `HEAD` or that
+  branch;
+- `gh pr checkout`.
+
+Left alone: reading; `fetch`; a fast-forward of the default branch from its own
+upstream (`pull`, and `merge` or `rebase` onto it); `git worktree` and abcd's
+worktree verbs; abcd's other verbs, `ahoy install` among them, whose writes the
+command line does not name (the record verbs keep their own refusal); staging,
+`push`, tags and new branches; untracked and ignored paths, a new file included,
+and writes under `.abcd/.work.local/` (a git command run from a folder there
+acts on the checkout like any other; a repository made there, by an earlier
+command or a bare one included, is its own, and so is one the line first makes
+by `git init`, naming no folder or one the line spells out, or by a
+`git clone` that `&&` joins to what follows. A repository there that holds
+`.abcd/` is a main checkout of its own. Where the line makes one another way,
+a copy or a script, make it in one call and use it in the next); a command aimed at another tree with
+`-C`, `env -C` or a full path; a repository with no commit yet or without `.abcd/`; a linked
+worktree; and a lab's snapshot. A person's own terminal is never judged, since
+the hook runs only for an agent's calls. No declaration exempts an agent's
+session. The rule lets one edit through: the planning interviewer `abcd intent
+interview` starts may change, with the file tools, the intent record it was
+launched on. `disabled` in `.abcd/guard.json` switches the shell half off, which
+the hook then says on each command; the file tools stay refused. Where abcd
+cannot tell the default branch (no `origin/HEAD` recorded, and a branch of
+another name), no pull counts as a fast-forward of it; make a branch with
+`git branch <name>` and its worktree with
+`abcd ahoy worktree add <name> --branch <name>`. Where git cannot answer in
+full (it runs out of time or fails, or its list of files runs past the cap),
+nothing is refused on this ground, and the hook says the check was not made;
+on a drive's stage the call is denied instead.
+
+Work an agent already has in a main checkout moves to a worktree without loss.
+`abcd ahoy worktree add <name>` cuts a new branch from the default branch;
+`git -C <path> merge <branch>` brings over the commits the main checkout holds;
+`git stash create` names the uncommitted changes to tracked files without
+touching them, and `git -C <path> stash apply <that name>` puts them in the
+worktree; untracked files are copied with `cp`. The main checkout keeps what it
+had, for the person to clear. `stash create` takes every uncommitted change to
+tracked files there, a person's or another session's included. Where it prints
+nothing there is nothing to apply: `stash apply` given no name takes the newest
+entry of the list every worktree shares, so never hand it an empty one.
+
+This is a mistake filter. Where the line does not fix the folder a command runs
+in or the path it writes (a `cd` not chained with `&&`, a variable, a git
+directory named by `--git-dir` or `GIT_DIR`), the guard does not refuse on this
+ground, and a program that writes files the line does not name (a formatter, a
+generator, a build, an interpreter) passes, as does a commit such a program
+makes.
 
 A **sub-agent's write is held** until that sub-agent has read the conventions
 file at its checkout root, `AGENTS.md` or else `CLAUDE.md`, in a repository abcd
@@ -944,7 +1092,8 @@ Bounding those writes is the OS sandbox for launched agents
 In a repository, a delete of a branch or a worktree runs only when the guard can
 prove the target safe (iss-2610241239492159). That covers `git push --delete`
 and a `:<branch>` refspec, `git branch -D` (and `-d` with `--force`) and
-`git worktree remove`. Their registry entries are warnings, and a delete
+`git worktree remove`. A refspec whose source is an object id of all zeros is
+read as a `:<branch>` one. Their registry entries are warnings, and a delete
 proven safe still carries that warning; `check` and `hook` refuse every one
 whose target they cannot prove (`git-delete-unproven`), which outside a git
 checkout is every one.
@@ -1202,9 +1351,9 @@ and `abcd-needs-waive-any-program`. A shell line or a file tool that writes, mov
 file `~/.abcd.noindex/needs.json` is refused as `needs-store-write`; reading it is not. The bare `abcd needs` is
 not refused (`commands/needs.md`).
 
-**Nor the spend ledger.** The weekly spend of each provider account is kept in `~/.abcd.noindex/spend/`, ready for the
-day a launch is refused once an account's week reaches the limit the person set; no launch is refused on it yet, so the
-limit is kept and the ledger protected, not enforced. A shell line or a file tool that writes, moves or removes the
+**Nor the spend ledger.** What a build's connected review books against a provider account is kept in
+`~/.abcd.noindex/spend/`, and that review is held to the person's spending limits by it; no other call or launch is
+refused on them. A shell line or a file tool that writes, moves or removes the
 folder or a file in it is refused as `spend-store-write`; reading it is not. Tell the person which account looks wrong.
 
 **What those three store rules read as a write.** The settings file, the needs store and the spend ledger are judged
@@ -1705,7 +1854,23 @@ a **block** (`script-unread`) whose reason says whether the line set
 `CDPATH` or the environment exported it: name the directory as `./sub` or by
 its absolute path. After `unset CDPATH` on the line (or zsh's `unset cdpath`,
 which in bash is another variable) no `CDPATH` is searched, in that shell or in
-a child it starts. The verdicts:
+a child it starts.
+
+A wrapper that names a folder (`env -C` or `--chdir`, `sudo -D` or
+`--chdir`, `unshare -w` or `--wd`, and `sudo -i`, which names none) moves what
+its command opens: a script, a startup file, a settings file or a body file it
+is handed, and the paths it writes, removes or links are placed in that folder,
+in a string the command runs too. The option is read alone, abbreviated or in a
+cluster of short options. The line's redirections stay in the line's own
+folder. Where the line does not fix the wrapper's folder (`env -C "$D"`,
+`sudo -D "$D"`), or `env`, `sudo` or `unshare` has an option the guard does not
+know, what the command opens is judged both as in a folder the line does not
+fix and as in the line's own, and in the folder the wrappers spell where they
+spell one, so a headless agent is refused a relative write or removal there.
+The main-checkout rule places nothing in a folder `env` is given that the line
+does not fix, nor in a string run in such a folder.
+
+The verdicts:
 
 - a registry blocker at command position in the script is a **block**
   (`script-runs-hazard`), naming the script, the line and the entry, and so is
@@ -2249,6 +2414,62 @@ approve it. These blocks stop an agent merging or approving by mistake; they
 are not a wall against a determined one, which holds the person's own
 credentials.
 
+**GitHub settings.** While `facilitator.mode` is `auto` nobody watches the
+session, so a command that can loosen a setting on GitHub is a **block** too
+(`github-settings-person`). The mode is read as for a merge, and only for a line
+that holds one of these:
+
+- `gh api` sending `DELETE`, `PUT` or `PATCH` to a ruleset, of a repository or an
+  organisation, or to a branch's protection or anything below it (a first
+  protection by `PUT` included);
+- `gh api` sending `POST` below a protection's `restrictions`, which adds who may
+  push;
+- `gh api` sending `DELETE` to `vulnerability-alerts` or
+  `automated-security-fixes`;
+- `gh api` sending `PATCH` or `POST` to the repository itself (`gh` sends
+  `POST` when no method is named and a field or `--input` is given) with a
+  `visibility`, `private` or `default_branch` field, whatever its value, or with any
+  `security_and_analysis` field set to `disabled`, to a value the line does not
+  fix, or to one read from a file, or with its body from `--input`, wherever
+  that body is typed;
+- `gh api` sending `POST` to rename a branch, whichever branch it is;
+- `gh api graphql` with `updateRepositoryRuleset`, `deleteRepositoryRuleset`,
+  `createBranchProtectionRule`, `updateBranchProtectionRule` or
+  `deleteBranchProtectionRule` typed on the line;
+- `gh repo edit` with `--visibility` or `--default-branch`, or turning secret
+  scanning, push protection or advanced security off;
+- `ahoy remote apply --yes`, whatever the program is called.
+
+A method the line does not fix counts as the refused one, and a script the line
+runs is read too. Everything else passes: a setting that is not in this list is
+not judged, bypassing push protection for one secret among them. The rule cannot
+judge which way a change goes, so it also refuses one that only tightens, such
+as a `PUT` that adds a rule to an existing ruleset. Where a form that only adds
+does the job (a new ruleset, or a required status check or required signatures
+by `POST`), use it; otherwise ask the person or, while they are away, queue the
+step with `abcd mode queue "<step>" --act ruleset`, and never send the refused
+change another way. Where `gh-api-repo-delete` also matches the line, this
+refusal speaks for both.
+
+Where the mode cannot be read (for the reasons above), the same commands are a
+**warn** under the same id: the command runs, and one line says that nothing
+checked whether the change is the person's. That holds whether or not the person
+is away, and only for the typed line: a command inside a script gets no warning.
+
+This rule catches mistakes, not intent, under the same limit as the merge rule:
+an agent holds the person's own credentials. It does not see a change sent by
+anything but a `gh` command the guard can read (the `ahoy` line above aside); a
+command whose address, fields or program the line does not spell out; a change
+whose content is not on the line, a body for the repository itself aside; or a session in another checkout or on a
+host that runs no hook. It does not judge
+access, what Actions may do, the security settings it does not name, or harm
+that loosens nothing.
+
+gh's flags are read after the command. A `gh` line with a flag in front of its
+verb, other than `-R`, `--repo`, `-h`, `--help` or `--version`, is a **block**
+in every mode (`gh-flag-before-verb`) where a verb a rule reads follows: write
+the command first and its flags after it.
+
 Arming a merge past the checks, `abcd land --ignore-checks`, is a **block** in
 every mode: where no required check stops it, the forge goes ahead and merges,
 so only a person may make that choice. The binary's spelling is the registry entry
@@ -2752,6 +2973,9 @@ quoted-delimiter heredoc shown above.
 - `abcd guard hook [flags]`
   - An example call is `abcd guard hook < payload.json`.
   - Nothing usually follows: the host calls it on each tool call and reads its answer; nothing follows it.
+- `abcd guard probe <file>|- [flags]`
+  - An example call is `abcd guard probe lines.txt`.
+  - Nothing usually follows: it prints what each line did; no abcd command follows it.
 - `abcd guard question [<file>|-] [flags]`
   - An example call is `abcd guard question draft.json`.
   - Nothing usually follows: a clean draft is handed to the host's question tool; no abcd command follows it.

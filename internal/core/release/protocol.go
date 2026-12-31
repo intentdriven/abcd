@@ -7,6 +7,13 @@ import (
 	"github.com/intentdriven/abcd/internal/core/lint"
 )
 
+// CommitPlace is the one sentence the release's texts use to say where a
+// commit is made: abcd refuses an agent a commit in a repository's main
+// checkout (itd-148), and never judges a person's own terminal.
+const CommitPlace = "An agent makes the roll and every other commit of the release in the release's own " +
+	"worktree, never in a repository's main checkout (`abcd ahoy worktree add <name>` makes one and " +
+	"prints its path); a person at their own terminal may commit where they are."
+
 // ReceiptsProtocol is the receipts protocol the emit step ends with (itd-93
 // AC8, iss-327): what the operator does between the cut and the merge so the
 // release job's receipt gate admits the release. The steps are composed here,
@@ -43,8 +50,9 @@ func ReceiptsProtocolFor(root string) (ReceiptsProtocol, error) {
 	after := changelog.ReadAfterMerge(root, "")
 
 	roll := "Ingest the composed changelog (`abcd launch ship --changelog-json <file>`) and commit the " +
-		"result on a release branch. That commit is the content commit: the commit the reviewers read and " +
-		"every receipt names. The release itself publishes from the tagged merge, not from this commit."
+		"result on a release branch. " + CommitPlace + " That commit is the content commit: the commit the " +
+		"reviewers read and every receipt names. The release itself publishes from the tagged merge, not " +
+		"from this commit."
 	switch {
 	case !gate.Present:
 		p.Steps = []string{
@@ -68,13 +76,14 @@ func ReceiptsProtocolFor(root string) (ReceiptsProtocol, error) {
 				"the roll writes word for word. The practice run (`abcd launch ship --changelog-json <file> " +
 				"--dry-run`) checks the payload against the cut and writes nothing. Commit each fix a review " +
 				"asks for before the roll, and make a prose fix in the payload, so the roll happens once and " +
-				"leaves no revert in the history.",
+				"leaves no revert in the history. " + CommitPlace,
 			"Keep each reviewer's return as a file, in the shape `abcd explain launch receipts write --input " +
 				"return-json` prints: the pinned judge model, the tier, and each finding the review raised with " +
 				"its disposition. No receipt is written by hand.",
 			"Ingest the reviewed changelog (`abcd launch ship --changelog-json <file>`) and commit the result " +
-				"on the release branch. That commit is the content commit: the commit every receipt names. The " +
-				"release itself publishes from the tagged merge, not from this commit.",
+				"on the release branch, in the release's own worktree. That commit is the content commit: the " +
+				"commit every receipt names. The release itself publishes from the tagged merge, not from this " +
+				"commit.",
 			"Write the receipts for the content commit: `abcd launch receipts write --return-json " +
 				"<gate>=<file>`, once per gate, with `--read <sha>` naming the commit the reviewers read and " +
 				"`--fix <sha>` each commit after it whose changes they read again (`--fix <gate>=<sha>` when " +
@@ -83,7 +92,8 @@ func ReceiptsProtocolFor(root string) (ReceiptsProtocol, error) {
 				"receipt at `.abcd/work/reviews/<content-sha>/<gate>.json`, computes the manifest hash, the " +
 				"policy and carriedFrom itself, refuses a commit after the read one that changes what a gate " +
 				"reads and that no `--fix` names, and keeps a receipt only once the release gate admits it.",
-			"Commit the receipts on top: the release branch is the roll, then the receipts naming it. A fix " +
+			"Commit the receipts on top, in the release's own worktree: the release branch is the roll, then " +
+				"the receipts naming it. A fix " +
 				"after this changes what the gates read past the commit the receipts name, and `abcd launch " +
 				"receipts` refuses it, naming the paths, until the receipts are carried to the fix with " +
 				"`abcd launch receipts --carry <sha>` and the sha they name; only a gate whose reads the fix " +
@@ -91,12 +101,21 @@ func ReceiptsProtocolFor(root string) (ReceiptsProtocol, error) {
 				"then name the fix.",
 			"Disposition every finding a receipt records as fixed, invalid or deferred. Capture each deferred " +
 				"finding as its own open issue record (`abcd capture`), name it in the finding's `record` field, " +
-				"and commit each capture before the roll, beside the fixes, or, for a finding made after the " +
-				"roll, after the receipts, so the merged tree holds it. No gate reads a capture, so committing " +
-				"one never stops a receipt being carried.",
+				"and commit each capture in the release's own worktree: before the roll, beside the fixes, or, " +
+				"for a finding made after the roll, after the receipts, so the merged tree holds it. No gate " +
+				"reads a capture, so committing one never stops a receipt being carried.",
 			"Run `abcd launch receipts` on the release branch. It runs the release job's receipt gate locally " +
 				"and names each missing or non-PROMOTE receipt, and each gate whose reads changed between the " +
 				"commit its receipt names and HEAD; merge only when it exits 0.",
+			// The sign-off comes last (iss-2612281624101979): a review that
+			// runs after it costs a round of corrections each time.
+			"Only then ask the person who approves the cut for their sign-off: once `abcd launch receipts` " +
+				"exits 0 on the head to be merged, and not before, so that no review runs after their yes. A " +
+				"later commit that changes what a review reads makes that review owed again. Where the " +
+				"repository's own rules hold their standing permission to release it while the technical " +
+				"facilitator is on auto, and the mode is auto, both as origin's default branch has them now " +
+				"(step 2a of `/abcd:launch` gives the check), take the step yourself on the same exit 0 and " +
+				"tell them when the release is out, or that it slipped.",
 		}
 		// Where auto-release.yml tags the merge with nothing to do first, the
 		// merge needs no further word.

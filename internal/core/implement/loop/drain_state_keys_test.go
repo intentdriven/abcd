@@ -1,10 +1,17 @@
 package loop
 
 import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // releasedDrainKeys are the keys drain.json can hold as v0.19.1 reads them at
@@ -40,9 +47,17 @@ Unpinned: field reason
 Usage: cache_read_tokens cache_write_tokens completion_tokens prompt_tokens reasoning_tokens
 `
 
+// unstoredDrainKeys are keys that a type drain.json holds can be stored with,
+// and that no drain stores there. FallbackReceipt.place is a lane's review's
+// (codex_place.go), never a drain's judgement's, and a drain state holding one
+// is refused on write and on read
+// (TestADrainNeverStoresAFallbackReceiptsPlace).
+var unstoredDrainKeys = []string{"FallbackReceipt.place"}
+
 // TestTheDrainStateStoresOnlyKeysTheReleaseReads: the hooks run the installed
-// release, which reads drain.json strictly at the same schema version, so one
-// key it does not know makes it refuse the whole state
+// release, which reads drain.json strictly and up to schema version 5, the
+// version this build writes for every state but one waiting on a connected
+// review, so one key it does not know makes it refuse the whole state
 // (dcn-2612042325075359). Words go in a key there is, or in a file beside the
 // state; a key added on purpose changes the list here once every release a hook
 // can run reads it.
@@ -58,7 +73,7 @@ func TestTheDrainStateStoresOnlyKeysTheReleaseReads(t *testing.T) {
 	}
 	got := storedKeys(reflect.TypeOf(DrainState{}))
 	for _, k := range got {
-		if !slices.Contains(want, k) {
+		if !slices.Contains(want, k) && !slices.Contains(unstoredDrainKeys, k) {
 			t.Errorf("drain.json would hold %s, which the installed release refuses the whole state over", k)
 		}
 	}
@@ -66,6 +81,56 @@ func TestTheDrainStateStoresOnlyKeysTheReleaseReads(t *testing.T) {
 		if !slices.Contains(got, k) {
 			t.Errorf("drain.json no longer holds %s, so this build refuses a state the release wrote with it", k)
 		}
+	}
+	for _, k := range unstoredDrainKeys {
+		if !slices.Contains(got, k) || slices.Contains(want, k) {
+			t.Errorf("%s needs no place among the keys a drain never stores: take it out", k)
+		}
+	}
+}
+
+// TestADrainNeverStoresAFallbackReceiptsPlace: a drain state whose judge
+// fallback receipt names a `place` is not written, to drain.json or to the copy
+// kept of an ended drain, and a drain.json holding one, which no drain wrote,
+// is refused when it is read, without the path being echoed.
+func TestADrainNeverStoresAFallbackReceiptsPlace(t *testing.T) {
+	repo := loopRepo(t, readyIntent("", settledQuestions), specWithSteps(""))
+	root := repo.Root()
+	if err := fsutil.EnsureRealDirAll(root, RunRelDir, dirPerm); err != nil {
+		t.Fatal(err)
+	}
+	st := writtenDrain()
+	unplaced := runner.FallbackReceipt{At: st.UpdatedAt, Role: RoleDrainJudge, Asked: "opencode",
+		Reason: runner.ReasonFailed, Detail: "it did not run", Ran: runner.Host}
+	placed := unplaced
+	placed.Place = "lane-1/a-review.json"
+	st.JudgeFallbacks = []runner.FallbackReceipt{unplaced, placed}
+	const named = "`place` on judge fallback receipt 2"
+
+	if err := writeDrain(root, st); err == nil || !strings.Contains(err.Error(), named) {
+		t.Errorf("a drain state naming a receipt's place is written: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(DrainStateRel))); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the refused state reached drain.json: %v", err)
+	}
+	// The copy kept of an ended drain is encoded by the same function.
+	if data, err := encodeDrain(st); err == nil {
+		t.Errorf("a drain state naming a receipt's place is encoded: %s", data)
+	}
+
+	writeDrainAt(t, root, st, drainSchemaVersionUnreviewed)
+	_, _, err := readDrain(root)
+	rf := mustRefusal(t, err)
+	if !strings.Contains(rf.Reason, named) || strings.Contains(rf.Reason, placed.Place) {
+		t.Errorf("a drain.json naming a receipt's place is refused naming the key, not the path: %q", rf.Reason)
+	}
+
+	st.JudgeFallbacks = []runner.FallbackReceipt{unplaced}
+	if err := writeDrain(root, st); err != nil {
+		t.Fatalf("the same state with no place is written: %v", err)
+	}
+	if got, _, err := readDrain(root); err != nil || len(got.JudgeFallbacks) != 1 {
+		t.Fatalf("and it reads: %+v %v", got.JudgeFallbacks, err)
 	}
 }
 

@@ -641,6 +641,8 @@ var testHomeSpellers = map[string]string{
 	"internal/fsutil/home_scope_mode_test.go": "the home-scope primitives' mode tests, on their own rels",
 	"internal/fsutil/home_declared_test.go":   "the home-declaration primitive's tests, on their own rels",
 	"internal/fsutil/replaced_test.go":        "the replaced-file primitive's tests, on their own rels",
+	"internal/core/guard/codexprofile_test.go": "the guard's table of command lines that reach a Codex " +
+		"profile: each line spells the folder as a person or an agent would type it",
 }
 
 // TestNoTestBuildsTheHomeByHand is the boundary above held over test files:

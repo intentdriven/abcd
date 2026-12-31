@@ -384,9 +384,11 @@ func (c *composer) headerFor(active string) string {
 	b.WriteString(`<a class="brand" href="` + escapeAttr(c.at("/")) + `">`)
 	// The mark is a committed asset like any other picture; the stylesheet sizes
 	// it, so its own dimensions ride along unchanged. A repository without one
-	// gets a wordmark, and so does a project site, which renders no picture.
-	if logo, err := c.assets.render("docs/assets/img", "logo.png", "", Source{Path: ManifestRelPath}); err == nil {
-		b.WriteString(logo)
+	// gets a wordmark, and so does a project site, which renders no picture. A
+	// logo-dark.png beside it is the same mark for a dark page.
+	at := Source{Path: ManifestRelPath}
+	if logo, err := c.assets.render("docs/assets/img", "logo.png", "", at); err == nil {
+		b.WriteString(c.assets.onDark(logo, "docs/assets/img/logo-dark.png", at))
 	}
 	b.WriteString(escapeText(c.brandName()) + `</a>`)
 	if c.beta {

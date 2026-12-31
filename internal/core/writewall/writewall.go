@@ -5,8 +5,9 @@
 //
 // The list of what is protected is abcd's own and fixed (list.go). The
 // mechanism is behind one seam, Wall, so another can replace it without the
-// list or the gate changing. macOS has one; Linux has none yet, and nothing is
-// protected there.
+// list or the gate changing. On a person's computer macOS has one and Linux
+// none, so nothing is protected there; a forge's runner has one on both
+// (runner.go).
 package writewall
 
 import (

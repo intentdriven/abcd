@@ -47,8 +47,11 @@
 // The ledger's size follows time, not the number of calls: settled spend is
 // folded by the hours it was opened and settled in.
 //
-// Nothing here is wired into a route yet: no call is held to a limit, and the
-// screens say so.
+// One caller reserves here: a build's connected review
+// (internal/core/implement/loop), sent to a Vertex account with a key. A figure
+// holds those calls alone: no other call on the same key is held to it or
+// counted in it. The ledger is the account's own home's, so two accounts on one
+// computer, or two computers, holding one key each spend up to the figure.
 package spendlimit
 
 import (
@@ -103,6 +106,36 @@ func (l *Ledger) warn(s string) {
 	if l.Warn != nil {
 		l.Warn(s)
 	}
+}
+
+// Holds reports whether a call on block is held to a figure: every block that
+// can cost money, and one with no key that the person gave a figure. A figure
+// that cannot be read, and a held block with no weekly figure, are refused as
+// ReserveCall refuses them.
+func (l *Ledger) Holds(block string) (bool, error) {
+	_, p, err := l.capsToHold(block)
+	return p != nil, err
+}
+
+// UseTable makes l price from t in place of the table built into this abcd; nil
+// keeps the built-in one.
+func (l *Ledger) UseTable(t *RateTable) { l.rates = t }
+
+// TooLow is a *LimitTooLow for the first of block's figures that is smaller than
+// ceiling itself, which no turn of its period lets a call of that ceiling
+// through, and nil where every figure holds one such call. A figure that cannot
+// be read is an error.
+func (l *Ledger) TooLow(block string, ceilingMicro int64) error {
+	caps, _, err := l.caps(block)
+	if err != nil {
+		return err
+	}
+	for _, c := range caps {
+		if ceilingMicro > c.Micro {
+			return &LimitTooLow{Block: block, Period: c.Period, LimitMicro: c.Micro, CeilingMicro: ceilingMicro, Setting: c.Setting}
+		}
+	}
+	return nil
 }
 
 // SettingKey is where the person changes the block's weekly limit.
@@ -505,4 +538,30 @@ func (l *Ledger) Check(block string) error {
 		return err
 	}
 	return judge(block, caps, entries, now, 0, 0)
+}
+
+// Short is, for each of block's figures with less left now than a call of
+// ceilingMicro needs, what ReserveCall would refuse that call with, and none
+// where every figure holds one. It writes nothing. A limit, a clock or a ledger
+// it cannot judge by is the error.
+func (l *Ledger) Short(block string, ceilingMicro int64) (short []error, err error) {
+	caps, p, err := l.capsToHold(block)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	if err := l.checkClock(l.now()); err != nil {
+		return nil, err
+	}
+	entries, now, err := l.peek(block)
+	if err != nil {
+		return nil, err
+	}
+	// Each figure is judged by itself, so one that clears sooner never hides
+	// one that clears later.
+	for _, c := range caps {
+		if err := judge(block, []limitFigure{c}, entries, now, 0, ceilingMicro); err != nil {
+			short = append(short, err)
+		}
+	}
+	return short, nil
 }

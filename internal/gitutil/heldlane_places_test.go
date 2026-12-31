@@ -22,6 +22,7 @@ const takesTheLook = ""
 // runs git for it, without this package's runners: each takes the same look,
 // or says why it never runs in a lane a fenced launch holds.
 var placesThatStartGit = map[string]string{
+	"cmd/ci-macos-standin.ghOnce":               "runs only as a step of the release workflow on the forge's runner, where gh reads one address of the forge's API, given in full, so it reads no repository",
 	"cmd/precheck-audits.gitText":               takesTheLook,
 	"cmd/record-slug-rename.gitMove":            takesTheLook,
 	"cmd/record-slug-rename.gitStage":           takesTheLook,

@@ -19,9 +19,11 @@ func modeOf(human bool, reads *int) MergeMode {
 // namesItsRepository are the cases of TestHumanModeRefusesTheMergeCommands
 // that name (or may name) their repository, so auto refuses them as well.
 var namesItsRepository = map[string]bool{
-	`gh -R o/r pr merge 123 --auto`:              true,
-	`gh api -X PUT "repos/$REPO/pulls/$N/merge"`: true,
-	`gh api -X PUT "$URL"`:                       true,
+	`gh -R o/r pr merge 123 --auto`:                       true,
+	`gh pr merge 123 -R $EMPTY --disable-auto -R o/r`:     true,
+	`gh pr merge 123 -R $EMPTY --disable-auto --repo=o/r`: true,
+	`gh api -X PUT "repos/$REPO/pulls/$N/merge"`:          true,
+	`gh api -X PUT "$URL"`:                                true,
 }
 
 // TestHumanModeRefusesTheMergeCommands is spc-2610161609350616 step 5: while
@@ -42,6 +44,20 @@ func TestHumanModeRefusesTheMergeCommands(t *testing.T) {
 		{`sh -c 'gh pr merge 123 --auto'`, mergeAutoEntryID},
 		{`gh pr merge 123`, mergeNowEntryID},
 		{`gh pr merge 123 --squash`, mergeNowEntryID},
+		{`gh pr merge 123 --squash --delete-branch`, mergeNowEntryID},
+		{`gh pr merge 123 -sd`, mergeNowEntryID},
+		{`gh pr merge 123 -b --disable-auto`, mergeNowEntryID},
+		{`gh pr merge 123 -sb --disable-auto`, mergeNowEntryID},
+		{`gh pr merge 123 --body --disable-auto`, mergeNowEntryID},
+		{`gh pr merge 123 -t --disable-auto`, mergeNowEntryID},
+		{`gh pr merge 123 --subject --disable-auto`, mergeNowEntryID},
+		{`gh pr merge 123 -b $BODY --disable-auto`, mergeNowEntryID},
+		{`gh pr merge 123 -- --disable-auto`, mergeNowEntryID},
+		{`gh pr merge 123 -R $EMPTY --disable-auto -R o/r`, mergeNowEntryID},
+		{`gh pr merge 123 -R $EMPTY --disable-auto --repo=o/r`, mergeNowEntryID},
+		{`gh pr merge 123 -b --auto`, mergeNowEntryID},
+		{`gh pr merge 123 -sb "done" --auto`, mergeAutoEntryID},
+		{`gh pr merge 123 --auto --body "$BODY"`, mergeAutoEntryID},
 		{`gh api graphql -f query='mutation($id:ID!){enqueuePullRequest(input:{pullRequestId:$id}){clientMutationId}}' -f id=X`, mergeEnqueueEntryID},
 		{`gh api graphql -f query='mutation{enablePullRequestAutoMerge(input:{pullRequestId:"X"}){clientMutationId}}'`, mergeEnqueueEntryID},
 		{`gh api graphql -f query='mutation{mergePullRequest(input:{pullRequestId:"X"}){clientMutationId}}'`, mergeEnqueueEntryID},
@@ -90,6 +106,14 @@ func TestHumanModeRefusesTheMergeCommands(t *testing.T) {
 	}
 	for _, cmd := range []string{
 		`gh pr merge 123 --disable-auto`,
+		`gh pr merge --disable-auto 123`,
+		`gh pr merge "$PR" --disable-auto`,
+		`gh pr merge 123 -b "$BODY" --disable-auto`,
+		`gh pr merge -R "$REPO" --disable-auto 123`,
+		`gh pr merge --repo o/r --disable-auto 123`,
+		`gh pr merge 123 -R $REPO --disable-auto`,
+		`gh pr merge 123 --repo $REPO --disable-auto`,
+		`gh pr merge 123 -sR $REPO --disable-auto`,
 		`gh pr view 123 --json state`,
 		`gh api graphql -f query='query{viewer{login}}'`,
 		`gh api graphql -f query='query($id:ID!){node(id:$id){id}}' -F id="$ID"`,
@@ -138,6 +162,9 @@ func TestAMergeNamingItsRepositoryCountsAsHuman(t *testing.T) {
 		{`gh pr merge 123 --repo o/r`, mergeNowEntryID},
 		{`gh pr merge 123 --repo=o/r --squash`, mergeNowEntryID},
 		{`gh pr merge -Ro/r 123 --auto`, mergeAutoEntryID},
+		{`gh pr merge 123 -sR o/r`, mergeNowEntryID},
+		{`gh pr merge 123 -dRo/r --auto`, mergeAutoEntryID},
+		{`gh pr merge 123 -sR"$R" --auto`, mergeAutoEntryID},
 		{`GH_REPO=o/r gh pr merge 123 --auto`, mergeAutoEntryID},
 		{`gh api -X PUT repos/o/r/pulls/123/merge`, mergeRESTEntryID},
 		{`gh api -X PUT "repos/$REPO/pulls/$N/merge"`, mergeRESTEntryID},
@@ -161,6 +188,11 @@ func TestAMergeNamingItsRepositoryCountsAsHuman(t *testing.T) {
 		`gh api -X PUT repos/{owner}/{repo}/pulls/123/merge`,
 		`gh api -X PUT repos/:owner/:repo/pulls/123/merge`,
 		`gh pr merge 123 --auto`,
+		`gh pr merge 123 -sd`,
+		`gh pr merge 123 -bReady --auto`,
+		`gh pr merge 123 -tRelease`,
+		`gh pr merge 123 -FR.md`,
+		`gh pr merge 123 -sb "- Reworded" --auto`,
 	} {
 		if d, err := Defaults().WithMergeMode(modeOf(false, &reads)).Check(cmd); err != nil || d.Verdict == VerdictBlock {
 			t.Fatalf("in auto, Check(%q) = %+v, %v; want it allowed", cmd, d, err)

@@ -72,43 +72,11 @@ func envChdir(s segment, at int) (int, bool) {
 	if !nameCouldBe(s.tokens[at], "env") {
 		return 0, false
 	}
-	for i := at + 1; i < len(s.tokens); i++ {
-		t := s.tokens[i]
-		switch {
-		case t == "--":
-			return 0, false
-		case t == "--chdir" && i+1 < len(s.tokens):
-			return i + 1, true
-		case t == "--chdir":
-			return -1, true
-		case strings.HasPrefix(t, "--chdir="):
-			return -1, true
-		case t == "--unset" || t == "--split-string" || t == "--argv0":
-			i++
-		case strings.HasPrefix(t, "--"):
-		case strings.HasPrefix(t, "-") && len(t) > 1:
-			for j := 1; j < len(t); j++ {
-				switch t[j] {
-				case 'C':
-					if j+1 < len(t) || i+1 == len(s.tokens) {
-						return -1, true
-					}
-					return i + 1, true
-				case 'u', 'P', 'S', 'a':
-					if j+1 == len(t) {
-						i++
-					}
-					j = len(t)
-				}
-			}
-		case strings.Contains(t, "="):
-		case isUnknown(t) || strings.ContainsRune(t, varMark):
-			return -1, true
-		default:
-			return 0, false
-		}
+	f, _ := readFolderOptions(s.tokens, "env", at, nil, true)
+	if !f.named {
+		return 0, false
 	}
-	return 0, false
+	return f.val, true
 }
 
 // linePlace is the offset in the line's own text (command) at or before which

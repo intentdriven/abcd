@@ -161,6 +161,7 @@ func renderReceiptCarry(w io.Writer, c lint.ReceiptCarry) {
 	}
 	if c.Complete() {
 		fmt.Fprintln(w, "  every receipt names HEAD: commit them, then run `abcd launch receipts`.")
+		fmt.Fprintln(w, "  "+release.CommitPlace)
 	} else {
 		fmt.Fprintln(w, "  a gate left behind is reviewed again over the paths named, and its receipt recorded for HEAD.")
 	}
@@ -207,6 +208,7 @@ func renderReceiptCheck(w io.Writer, c lint.ReceiptCheck) {
 		for _, u := range c.Uncommitted {
 			fmt.Fprintf(w, "    %s\n", termsafe.Sanitize(u))
 		}
+		fmt.Fprintln(w, "  "+release.CommitPlace)
 	}
 	for _, warning := range c.Warnings {
 		fmt.Fprintf(w, "  warning: %s\n", termsafe.Sanitize(scrubMessage(warning)))

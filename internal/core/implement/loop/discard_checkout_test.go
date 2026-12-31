@@ -31,6 +31,9 @@ func TestAHeldDiscardLeavesABranchCheckedOutElsewhere(t *testing.T) {
 	if r := mustRefusal(t, err); !strings.Contains(r.Reason, "checked out") || !strings.Contains(r.Reason, filepath.Base(other)) {
 		t.Fatalf("the discard refuses, naming the checkout that stands on the branch: %+v", r)
 	}
+	if r := mustRefusal(t, err); !strings.Contains(r.Remedy, "--run "+f.runID+" --discard lane-2") {
+		t.Fatalf("the way out names the discard with its run: %+v", r)
+	}
 	if got := strings.TrimSpace(f.repo.Git("rev-parse", "--verify", "--quiet", "refs/heads/"+l2.Branch)); got != tip {
 		t.Fatalf("the branch checked out elsewhere is not deleted: %q, want %q", got, tip)
 	}

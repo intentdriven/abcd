@@ -1,0 +1,195 @@
+package cli
+
+import (
+	"encoding/json"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/codextest"
+	"github.com/intentdriven/abcd/internal/core/landing"
+	"github.com/intentdriven/abcd/internal/core/runner"
+)
+
+// `abcd land review codex` (itd-2612090324132384) from the command line, on
+// the stand-in codex: no test starts the real program.
+
+// codexLandWorld is landWorld with runner.codex set, a signed-in profile and
+// the stand-in first on PATH, the stand-in computer holding a passing log.
+func codexLandWorld(t *testing.T) (dir, record string) {
+	t.Helper()
+	dir, origin := landWorld(t)
+	home := os.Getenv("HOME")
+	bin, record := codextest.Fake(t)
+	t.Setenv("PATH", filepath.Dir(bin)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	listed, err := json.Marshal(origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseline, err := os.ReadFile(filepath.Join("..", "..", "core", "runner", "codex_baseline.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := abcdhome.Path(home, "codex", "profiles", "reviewer")
+	for path, body := range map[string]string{
+		abcdhome.Path(home, "config.json"): `{"runner":{"codex":{"profile":"reviewer","model":"openai/gpt-5.1-codex","repositories":[` +
+			string(listed) + `]}}}`,
+		filepath.Join(profile, "config.toml"): string(baseline),
+		filepath.Join(profile, "auth.json"):   "{}",
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prev := codexReviewer
+	t.Cleanup(func() { codexReviewer = prev })
+	codexReviewer = func(c *runner.Config) *runner.CodexCLI {
+		return runner.StandInCodexForTest(c, codextest.Version, filepath.Join(home, "nowhere"), []string{"PATH=" + os.Getenv("PATH")})
+	}
+	return dir, record
+}
+
+// codexShip is an answer that approves and speaks of the change.
+func codexShip(head string) string {
+	return "### Files read\nchange.txt: adds a single plain line\n\n" + shipAnswer("SHIP", head)
+}
+
+// An approval with no Files read section makes no return: exit 1, and the
+// message says why and where the answer is kept.
+func TestLandReviewCodexApprovalWithoutTheSection(t *testing.T) {
+	dir, record := codexLandWorld(t)
+	codextest.Answered(t, record, "change.txt adds a line.\n\n"+shipAnswer("SHIP", headOf(t, dir)))
+	code, _, stderr := reserveRun(t, dir, "land", "review", "codex")
+	if code != 1 || !strings.Contains(stderr, "no ### Files read section") || !strings.Contains(stderr, "is kept at") {
+		t.Errorf("exit %d, stderr %q", code, stderr)
+	}
+	noReturns(t, dir)
+}
+
+// The command writes a codex return that land --record-review takes beside an
+// agent's, and says what it was.
+func TestLandReviewCodexWritesAReturnThatRecordReviewAccepts(t *testing.T) {
+	dir, record := codexLandWorld(t)
+	head := headOf(t, dir)
+	codextest.Answered(t, record, codexShip(head))
+
+	code, stdout, stderr := reserveRun(t, dir, "land", "review", "codex", "--role", "security")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	for _, want := range []string{"codex/gpt-5.1-codex reviewed " + head + ": SHIP", "the security review, by codex", "return-codex-" + head[:12]} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout %q lacks %q", stdout, want)
+		}
+	}
+	returns, err := filepath.Glob(filepath.Join(dir, ".abcd", ".work.local", "reviews", "*", "return-codex-*.md"))
+	if err != nil || len(returns) != 1 {
+		t.Fatalf("returns = %v, %v", returns, err)
+	}
+	agent := filepath.Join(t.TempDir(), "agent.md")
+	if err := os.WriteFile(agent, []byte("Reviewed head: "+head+"\n\nRead.\n\n"+shipAnswer("SHIP", head)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr = reserveRun(t, dir, "land", "--record-review", returns[0], "--record-review", agent)
+	if code != 0 {
+		t.Fatalf("record-review: exit %d, stderr %q", code, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(landing.TierRelDir))); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A declined review exits 1 and says declined; the flags that bound a
+// provider's call are refused for codex, and --role for a provider.
+func TestLandReviewCodexRefusals(t *testing.T) {
+	dir, record := codexLandWorld(t)
+	codextest.Answered(t, record, "I'm sorry, but I can't help with that.\n")
+	code, _, stderr := reserveRun(t, dir, "land", "review", "codex", "--role", "security")
+	if code != 1 || !strings.Contains(stderr, "reads as a declined review") {
+		t.Errorf("declined: exit %d, stderr %q", code, stderr)
+	}
+	noReturns(t, dir)
+	for name, c := range map[string]struct {
+		args []string
+		want string
+	}{
+		"a first-byte wait":     {[]string{"codex", "--first-byte-wait", "5m"}, "--first-byte-wait"},
+		"a model":               {[]string{"codex", "--model", "x"}, "runner.codex.model"},
+		"a role for a provider": {[]string{"work-gemini", "--role", "security"}, "--role"},
+	} {
+		code, _, stderr := reserveRun(t, dir, append([]string{"land", "review"}, c.args...)...)
+		if code != 2 || !strings.Contains(stderr, c.want) {
+			t.Errorf("%s: exit %d, stderr %q", name, code, stderr)
+		}
+	}
+}
+
+// On this computer as it is, with nothing set, the command names the unset key
+// and starts nothing.
+func TestLandReviewCodexNotTurnedOnNamesTheKey(t *testing.T) {
+	dir, _ := landWorld(t)
+	code, _, stderr := reserveRun(t, dir, "land", "review", "codex")
+	if code != 2 || !strings.Contains(stderr, "runner.codex is not set") || !strings.Contains(stderr, "nothing was sent") {
+		t.Errorf("exit %d, stderr %q", code, stderr)
+	}
+}
+
+// An interrupt or a termination ends codex, removes the launch folder and keeps
+// nothing of the answer.
+func TestLandReviewCodexStopsOnASignal(t *testing.T) {
+	dir, record := codexLandWorld(t)
+	codextest.Answered(t, record, codexShip(headOf(t, dir)))
+	reached := filepath.Join(record, "reached")
+	codextest.Put(t, record, codextest.During, "/usr/bin/touch '"+reached+"'\nexec /bin/sleep 8\n")
+	// The test's own catch keeps the signal from ending the test binary where
+	// the command takes none.
+	caught := make(chan os.Signal, 1)
+	signal.Notify(caught, syscall.SIGTERM)
+	defer signal.Stop(caught)
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		for {
+			if _, err := os.Stat(reached); err == nil {
+				if self, err := os.FindProcess(os.Getpid()); err == nil {
+					_ = self.Signal(syscall.SIGTERM)
+				}
+				return
+			}
+			select {
+			case <-done:
+				return
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+	}()
+	code, _, stderr := reserveRun(t, dir, "land", "review", "codex")
+	if code != 1 || !strings.Contains(stderr, "was stopped") {
+		t.Errorf("exit %d, stderr %q", code, stderr)
+	}
+	noReturns(t, dir)
+	left, err := os.ReadDir(abcdhome.Path(os.Getenv("HOME"), "codex", "launches"))
+	if err != nil || len(left) != 0 {
+		t.Errorf("launch folders left: %v, %v", left, err)
+	}
+}
+
+// The help says what the person must do before anything can be sent.
+func TestLandReviewHelpNamesThePersonsPartForCodex(t *testing.T) {
+	asJSON := false
+	long := newLandReviewCommand(&asJSON).Long
+	for _, want := range []string{"land review codex", "scripts/probe-codex.sh", "runner.codex", "declined", "not given the\nrepository",
+		"### Files read", "one line for each path", "DECLINED <head>"} {
+		if !strings.Contains(long, want) {
+			t.Errorf("land review --help does not say %q", want)
+		}
+	}
+}

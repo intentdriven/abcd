@@ -116,6 +116,7 @@ live proof after step 7 is the person's.
      answer back is turned away and told why, and a file put where the verdict is
      expected leaves the stand-in's answer the one filed; both hold after a step cut
      short before it judged the reply.
+   - landed: 798d1176a512, b3f0e4f4dab2, a1bd82349690, 427aabf8f5eb, ec51838d6a07, 12268583e07b, e33dbe594409, 32a09425bf7a, f6d14820bbac, 8c50eab61b49, 05fd4cc3f466, 66fe5f20a0bc, 1bea6c07fd40, 2db34aeee818, 0daaa947aa78
 
 2. What is sent fits, and what must not go stays
    - needs: 1
@@ -134,6 +135,8 @@ live proof after step 7 is the person's.
      secret-named and not text goes to the host; a file that cannot
      travel as text, a change the model helped write and a change too large even in
      parts are held with nothing sent (dcn-2612280908229848).
+   - landed: 3bde985baea6, 2c08a354d819, 40c0cb791015, a59188cc97da, 74194a7cf01a, 66fa0b5b551a, dce2b6a1160e, 87232cf83676, c294ecc5549f, 79124b2b4a34, bc293028a52e, 78d0f0ffb502, 5ed9ea50f6c4
+   - also in this step: 36069c817465, 7bbd3467b00d, 1bea6c07fd40, 2db34aeee818
 
 3. The money is set aside before the request and settled after it
    - needs: 1
@@ -153,6 +156,8 @@ live proof after step 7 is the person's.
      leave the review waiting; a figure too low for the request is named as too low; an
      ending with no usable answer is charged as the ledger says; the record carries the
      cost marked as abcd's estimate.
+   - landed: 4b776da9c6e8, 8aeffacf08a3, 656f17a6a606, 6e5b8dc8d3b8, a018b65853d8, da366a7c2e73, 9381be6d067b, 84ab865c8b70, ce37099ecd49, 5fce7a87d885, 2a2c7fb50970, b665ed6fe7a8, e9a67da5bd71, 26f54b4f38d1, f27f8ddc0f10, ce8e16b8bc4f
+   - also in this step: 2d15bb8bf783, 30f4a6954e0b, 21a8e2a69ffa, de9e7f06ec7a, e077d8ae6e82, 8e7bea967324, d0e5249ea601
 
 4. What refuses a run at its start, and what is checked again before each request
    - needs: 1, 3
@@ -171,6 +176,8 @@ live proof after step 7 is the person's.
    - Where mid-run the setting no longer names one place the role runs, a review already
      handed to the model remains the model's, and reviews of that role not yet handed out
      wait: none goes to the host over it.
+   - landed: dd8486112abb, e6b9511e1de3, eb78d97c5017
+   - also in this step: 4c6cf37b1255
 
 5. Waiting and held reviews stay where they are
    - needs: 1, 2
@@ -201,6 +208,8 @@ live proof after step 7 is the person's.
      host is reviewed by the drive as today; changed settings, or a removed cause of a hold nothing was
      sent for, are followed at the next step; status and record name the cause and the
      ways it can move.
+   - landed: 934b022d4810, 5e640c0ca895, 20dea38c359c, ab8aa25af502, 8fcd0a1b37d4, 7dbf9a7fdc78, 8f6f93b26fc8, 26b413ba63f7, ac5f78b1eeae, 0359b281dbf0, 61e67bbd1c0c, 31031cead823, b9b1f7a2ef3d, 36283a8f03d6, 4a28fe440bee, fe7d3d16ff51
+   - also in this step: ece87916afb3, 1bf94d6701be, f527359ae195, da71616dada8, f1268b19c793, 8d2c81b41e17, 9708a5f085e8, 988205321a10, 8b79039f976c, 5b9ee857bab7, 2377adb08735, 8c349fbc5e20
 
 6. A provider elsewhere takes only what the person allows
    - needs: 2
@@ -218,6 +227,8 @@ live proof after step 7 is the person's.
      that is not a changed file is named to the model; a changed file left out sends
      nothing and holds the review (dcn-2612280908220836); a repository's list or cap is
      warned and ignored.
+   - landed: 6925d6f63c71, 0f3ded09ea3e, 0897a5db06ac, 500daf18537f, 65108d959492, 2cd429d8bafc, 1e46d7787f83, 0cb3fb2f2ca7, 2ddacfbc86b6
+   - also in this step: f44cac997687, 178bb4fadcf0, 68263a65b4c2, 5606ab3bef5b, 4f68abd076c2, 2dcf8f7fff7b, 623ce57d1687, fde6cd7e6a53, 720a7dad1c33
 
 7. Vertex is switched on
    - needs: 2, 3, 4, 5, 6
@@ -239,6 +250,7 @@ live proof after step 7 is the person's.
    - See fail first: the stand-in, set up as a person sets up a provider, receives the
      review with no test opening the admission; a block without a key, a weekly limit or
      a list entry receives nothing.
+   - landed: 3113771a6ee6, 666159f84288, 27f59abe1dcc, 9826bb1f42eb, c3f0e0f30089, 1e3ea0f76fae, 9c690bf93a49, a7cac43b2a36, e405fa713337, 9582a94a4008
 
 8. A keyless model on the person's own computer gives the review
    - needs: 2, 4, 5, 6

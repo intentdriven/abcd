@@ -2428,7 +2428,7 @@
       "hidden": false,
       "group": "agents",
       "block": "agents",
-      "sentence": "Judge a shell command, fetching origin only for merges: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb.",
+      "sentence": "Judge a command, fetching origin for merges or settings: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb.",
       "flags": []
     },
     {
@@ -2512,7 +2512,7 @@
     {
       "path": "abcd guard check",
       "hidden": false,
-      "sentence": "Judge one shell command against the hazard registry: Writes only a fetch from origin for a merge; refuses with exit 1 on a hazard, exit 2 when it cannot judge.",
+      "sentence": "Judge one shell command against the hazard registry: Writes only a fetch, for a merge or setting; refuses with exit 1 on a hazard, exit 2 when it cannot judge.",
       "flags": [
         {
           "name": "command",
@@ -2527,8 +2527,22 @@
       "path": "abcd guard hook",
       "hidden": false,
       "block": "agents",
-      "sentence": "Judge a tool use, fetching origin only for merges: Writes branch records, modes, facts, an allow's logged removal; refuses a hazard, bad question or held write.",
+      "sentence": "Judge a tool use, fetching origin for merges or settings: Writes branch records, modes, facts, an allow's removal; refuses a hazard, bad question or held write.",
       "flags": []
+    },
+    {
+      "path": "abcd guard probe",
+      "hidden": false,
+      "sentence": "Run shell lines in a sandbox to see what they do: Writes only new temporary folders; refuses a delete, a hazard, or where no sandbox is proven.",
+      "flags": [
+        {
+          "name": "shell",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd guard question",
@@ -3157,6 +3171,13 @@
           "hidden": false
         },
         {
+          "name": "release-run",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": true
+        },
+        {
           "name": "site",
           "shorthand": "",
           "type": "string",
@@ -3460,6 +3481,13 @@
           "name": "accept-config-change",
           "shorthand": "",
           "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "ask-again",
+          "shorthand": "",
+          "type": "string",
           "required": false,
           "hidden": false
         },
@@ -4312,6 +4340,13 @@
         },
         {
           "name": "out",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "role",
           "shorthand": "",
           "type": "string",
           "required": false,

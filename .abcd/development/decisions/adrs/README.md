@@ -277,6 +277,7 @@ The intent lint (a Go implementation) extends to verify these reciprocally.
 | [adr-2612241302351648](2612241302351648-a-model-that-has-read-an-outsider-s-text.md) | A model that has read an outsider's text holds no login, no private record and no outward words | accepted | 2026-12-24 |
 | [adr-2612261026289922](2612261026289922-a-role-at-a-pay-per-use-spending-limit.md) | A role at a pay-per-use spending limit carries on in the person's own session | proposed | 2026-12-26 |
 | [adr-2612261029461163](2612261029461163-reviews-of-the-parts-admit-a-merged-head.md) | Reviews of the parts admit a merged head when the merge wrote no file of its own | accepted | 2026-12-26 |
-| [adr-2612261157312670](2612261157312670-a-connected-review-may-send-a-change-s.md) | A connected review may send a change's files to a provider with a key | proposed | 2026-12-26 |
+| [adr-2612261157312670](2612261157312670-a-connected-review-may-send-a-change-s.md) | A connected review may send a change's files to a provider with a key | accepted | 2026-12-26 |
 | [adr-2612300139537956](2612300139537956-a-fenced-session-asks-and-abcd-outside.md) | A fenced session asks, and abcd outside it starts, pushes and lands | proposed | 2026-12-30 |
+| [adr-2612301145285541](2612301145285541-abcd-manages-the-tailscale-share-of-a.md) | abcd manages the Tailscale share of a local live session itself | proposed | 2026-12-30 |
 <!-- /index -->

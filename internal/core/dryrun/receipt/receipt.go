@@ -152,6 +152,12 @@ func Items(head string, items map[string]string) State {
 	return st
 }
 
+// The digests of a path with nothing there, and of one that cannot be read.
+const (
+	absent     = "absent"
+	unreadable = "unreadable"
+)
+
 // digest names what stands at abs: a regular file's sha256, a directory's
 // sorted entry names, absent, or the kind of anything else. It never follows a
 // symlink.
@@ -159,24 +165,24 @@ func digest(abs string) string {
 	fi, err := os.Lstat(abs)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		return "absent"
+		return absent
 	case err != nil:
-		return "unreadable"
+		return unreadable
 	case fi.Mode().IsRegular():
 		f, err := os.Open(abs)
 		if err != nil {
-			return "unreadable"
+			return unreadable
 		}
 		defer f.Close()
 		h := sha256.New()
 		if _, err := io.Copy(h, f); err != nil {
-			return "unreadable"
+			return unreadable
 		}
 		return "sha256:" + hex.EncodeToString(h.Sum(nil))
 	case fi.IsDir():
 		entries, err := os.ReadDir(abs)
 		if err != nil {
-			return "unreadable"
+			return unreadable
 		}
 		var names []string
 		for _, e := range entries {

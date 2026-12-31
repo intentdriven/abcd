@@ -332,6 +332,9 @@ type readCtx struct {
 	// dirShadow caches, per file a `source` reads, whether its text can
 	// define a function under cd (sourcedTextCanCd does not clear it).
 	dirShadow map[string]bool
+	// folderPlans holds, for each command's words, what they say of the
+	// folders its wrappers name (folders), worked out once.
+	folderPlans map[folderKey]*folderPlan
 	// readings counts the texts read, so a directory one reading names
 	// (shellState.dirGen) is never one another names.
 	readings int
@@ -457,6 +460,10 @@ type shellState struct {
 	// marks it freshGen, and the reading stamps it with where the change
 	// was (readScripts).
 	dirGen [2]int
+	// lineFolder marks a reading beside the folder a wrapper names where the
+	// line does not fix it: the line's own folder, or the folder the wrappers
+	// spell (openedStates). Such a reading says nothing of a missing file.
+	lineFolder bool
 }
 
 // freshGen marks a directory a change has just left unknown, until the
@@ -845,7 +852,7 @@ func (st *shellState) prefixVars(rc *readCtx, s segment, site int) map[string]va
 // in, and the environment it hands down, every variable of it exported.
 // shell is the child's shell, shellUnknown where the guard cannot name it.
 func childState(st *shellState, env map[string]varVal, shell string) *shellState {
-	n := &shellState{dir: st.dir, dirOK: st.dirOK, dirGen: st.dirGen, vars: map[string]varVal{}, exported: map[string]bool{}, fds: map[int]fdFile{}, shell: shell}
+	n := &shellState{dir: st.dir, dirOK: st.dirOK, dirGen: st.dirGen, lineFolder: st.lineFolder, vars: map[string]varVal{}, exported: map[string]bool{}, fds: map[int]fdFile{}, shell: shell}
 	for k, v := range env {
 		n.vars[k] = v
 		n.exported[k] = true
@@ -1171,8 +1178,21 @@ func (r Registry) readScripts(segs []segment, rc *readCtx, run *scriptRun) ([]pa
 						// in the carrier's own shell.
 						st = cs.clone()
 						st.cd = nil
+						// Another reading carries the wrappers itself.
+						if s.fromFixedOutput {
+							sts = append(sts, st)
+							continue
+						}
 					}
-					sts = append(sts, st)
+					// The string's shell starts where the carrier's wrappers
+					// leave it: a shell the line does not name reads as eval,
+					// and may stand behind one.
+					for _, at := range commandStates(rc, segs[c], cs) {
+						in := st.clone()
+						in.dir, in.dirOK, in.dirGen = at.dir, at.dirOK, at.dirGen
+						in.lineFolder = in.lineFolder || at.lineFolder
+						sts = append(sts, in)
+					}
 				}
 			}
 		}
@@ -1247,7 +1267,7 @@ func (r Registry) readScripts(segs []segment, rc *readCtx, run *scriptRun) ([]pa
 	}
 	for i, s := range segs {
 		for _, st := range recs[i].states {
-			recs[i].writes = append(recs[i].writes, writesOf(rc, s, st)...)
+			recs[i].writes = append(recs[i].writes, writesAsRun(rc, s, st)...)
 		}
 	}
 	for _, p := range targets {
@@ -1266,7 +1286,11 @@ func (r Registry) readScripts(segs []segment, rc *readCtx, run *scriptRun) ([]pa
 		}
 		var sourced [][]segment
 		p.t.start = r.startOf(segs, p.seg, p.t.sourced, run)
-		signals = append(signals, r.readTarget(rc, segs[p.seg], p.st, p.t, before, &sourced)...)
+		in := p.st
+		if p.t.in != nil {
+			in = p.t.in
+		}
+		signals = append(signals, r.readTarget(rc, segs[p.seg], in, p.t, before, &sourced)...)
 		// A sourced file runs in the line's own shell, so the export walk
 		// reads its commands where the source stands (exportStep).
 		segs[p.seg].sourced = append(segs[p.seg].sourced, sourced...)
@@ -1395,7 +1419,7 @@ func (r Registry) settingsFileReadings(rc *readCtx, segs []segment, recs []scrip
 					var texts []string
 					unread := isUnknown(word) || strings.ContainsRune(word, varMark)
 					if !unread {
-						texts, unread = r.settingsTexts(rc, segs, recs, i, word, prefix == "" && s.globAt(at))
+						texts, unread = r.settingsTexts(rc, segs, recs, i, a.idx, word, prefix == "" && s.globAt(at))
 					}
 					if unread {
 						texts = append(texts, settingsUnreadText)
@@ -1433,10 +1457,14 @@ const settingsUnreadText = unknownText
 // where in any of them the guard cannot read it now (settingsFileReadings).
 // glob is whether word is a pattern the shell expands, which must match
 // exactly one file.
-func (r Registry) settingsTexts(rc *readCtx, segs []segment, recs []scriptSeg, i int, word string, glob bool) (texts []string, unread bool) {
+func (r Registry) settingsTexts(rc *readCtx, segs []segment, recs []scriptSeg, i, site int, word string, glob bool) (texts []string, unread bool) {
 	var before []writeTarget
 	beforeRead := false
+	var opened []*shellState
 	for _, st := range recs[i].states {
+		opened = append(opened, openedStates(rc, segs[i], st, site)...)
+	}
+	for _, st := range opened {
 		p, ok := st.resolve(rc, word, strings.HasPrefix(word, "~"))
 		if !ok {
 			return texts, true
@@ -1450,7 +1478,7 @@ func (r Registry) settingsTexts(rc *readCtx, segs []segment, recs []scriptSeg, i
 			for j := range segs {
 				if j != i && earlier(recs[j].order, recs[i].order) {
 					for _, bst := range recs[j].states {
-						before = append(before, writesOf(rc, segs[j], bst)...)
+						before = append(before, writesAsRun(rc, segs[j], bst)...)
 					}
 				}
 			}
@@ -2313,6 +2341,9 @@ type readTarget struct {
 	// guessed records a path run directly behind a program nothing names
 	// (behindUnnamed).
 	guessed bool
+	// in is the state the file is run from where a wrapper moves it
+	// (openedStates); nil means the command's own.
+	in *shellState
 }
 
 // targetsOf is every file a segment's commands point a shell at, and the
@@ -2363,9 +2394,11 @@ func (r Registry) targetsOf(rc *readCtx, s segment, st *shellState) ([]readTarge
 		env := st.env(rc, s, a.idx)
 		switch {
 		case isShellFamily(name):
-			ts, ss := shellTargets(rc, s, st, a.idx, name, env)
-			out = append(out, ts...)
-			sigs = append(sigs, ss...)
+			for _, at := range openedStates(rc, s, st, a.idx) {
+				ts, ss := shellTargets(rc, s, st, at, a.idx, name, env)
+				out = append(out, movedTo(ts, st, at)...)
+				sigs = append(sigs, ss...)
+			}
 		case name == "source" || name == ".":
 			p, ok, unfixed, blind, cwdRuns, tried := sourceLookup(rc, st, s, a.idx)
 			if unfixed {
@@ -2396,10 +2429,14 @@ func (r Registry) targetsOf(rc *readCtx, s segment, st *shellState) ([]readTarge
 			out = append(out, ts...)
 			sigs = append(sigs, ss...)
 		case strings.Contains(tok, "/"):
-			if p, ok := st.resolveToken(rc, s, a.idx); ok {
-				out = append(out, readTarget{path: p, shown: tok, kind: targetDirect, env: env, startupEnv: true, guessed: behindUnnamed(s, a.idx)})
-			} else if st.relativeUnknown(tok) {
-				out = append(out, readTarget{shown: tok, kind: targetDirect, env: env, blind: true, cwdName: cwdName(tok), guessed: behindUnnamed(s, a.idx)})
+			for _, at := range openedStates(rc, s, st, a.idx) {
+				var ts []readTarget
+				if p, ok := at.resolveToken(rc, s, a.idx); ok {
+					ts = append(ts, readTarget{path: p, shown: tok, kind: targetDirect, env: env, startupEnv: true, guessed: behindUnnamed(s, a.idx)})
+				} else if at.relativeUnknown(tok) {
+					ts = append(ts, readTarget{shown: tok, kind: targetDirect, env: env, blind: true, cwdName: cwdName(tok), guessed: behindUnnamed(s, a.idx)})
+				}
+				out = append(out, movedTo(ts, st, at)...)
 			}
 		}
 	}
@@ -2954,9 +2991,23 @@ func parseShellCall(d shellDialect, args []string) shellCall {
 	return c
 }
 
+// movedTo marks each target of a command run from at, where that is not the
+// shell's own state st.
+func movedTo(ts []readTarget, st, at *shellState) []readTarget {
+	if at.dir == st.dir && at.dirOK == st.dirOK && at.lineFolder == st.lineFolder {
+		return ts
+	}
+	for i := range ts {
+		ts[i].in = at
+	}
+	return ts
+}
+
 // shellTargets is every file the shell at site in s reads before or as its
-// commands, and the stream verdict on a startup file handed a stream.
-func shellTargets(rc *readCtx, s segment, st *shellState, site int, name string, env map[string]varVal) ([]readTarget, []payloadSignal) {
+// commands, and the stream verdict on a startup file handed a stream. st is
+// the state the line's redirections are opened in, and at the one the shell
+// runs in, which a wrapper may have moved.
+func shellTargets(rc *readCtx, s segment, st, at *shellState, site int, name string, env map[string]varVal) ([]readTarget, []payloadSignal) {
 	args := s.tokens[site+1:]
 	// Every reading the shell's name allows, and what any of them reads is
 	// judged: the readings that fix their arguments and run something, and
@@ -2998,7 +3049,7 @@ func shellTargets(rc *readCtx, s segment, st *shellState, site int, name string,
 	stdinBlind := func(f fdFile, shown string) readTarget {
 		t := child("", shown, targetScript)
 		t.blind, t.base = true, filepath.Base(f.rel)
-		if f.gen == st.dirGen {
+		if f.gen == at.dirGen {
 			t.cwdName = cwdName(f.rel)
 		}
 		return t
@@ -3012,7 +3063,7 @@ func shellTargets(rc *readCtx, s segment, st *shellState, site int, name string,
 			sigs = append(sigs, startupExpandedSignal(varName))
 			return
 		}
-		if p, ok := st.resolve(rc, value, tilde); ok {
+		if p, ok := at.resolve(rc, value, tilde); ok {
 			out = append(out, child(p, "the startup file "+varName+" names ("+value+")", targetStartup))
 		}
 	}
@@ -3032,7 +3083,7 @@ func shellTargets(rc *readCtx, s segment, st *shellState, site int, name string,
 		w := s.tokens[idx]
 		if wordCouldBe(w, procSubOperand) && !variableCarried(s, idx) {
 			sigs = append(sigs, interpreterStreamSignal())
-		} else if p, ok := st.resolveToken(rc, s, idx); ok {
+		} else if p, ok := at.resolveToken(rc, s, idx); ok {
 			out = append(out, child(p, "the startup file "+w, targetStartup))
 		}
 	}
@@ -3055,7 +3106,7 @@ func shellTargets(rc *readCtx, s segment, st *shellState, site int, name string,
 				files = append(files, ".zlogin", ".zlogout")
 			}
 			for _, f := range files {
-				if p, ok := st.resolve(rc, filepath.Join(base.text, f), strings.HasPrefix(base.text, "~")); ok {
+				if p, ok := at.resolve(rc, filepath.Join(base.text, f), strings.HasPrefix(base.text, "~")); ok {
 					out = append(out, child(p, "the startup file "+p, targetStartup))
 				}
 			}
@@ -3065,7 +3116,7 @@ func shellTargets(rc *readCtx, s segment, st *shellState, site int, name string,
 			tilde := strings.HasPrefix(home.text, "~")
 			if c.login && !c.noprofile {
 				for _, f := range []string{".bash_profile", ".bash_login", ".profile"} {
-					p, ok := st.resolve(rc, filepath.Join(home.text, f), tilde)
+					p, ok := at.resolve(rc, filepath.Join(home.text, f), tilde)
 					if !ok {
 						break
 					}
@@ -3077,12 +3128,12 @@ func shellTargets(rc *readCtx, s segment, st *shellState, site int, name string,
 			}
 			if c.login {
 				// Read when a login bash exits.
-				if p, ok := st.resolve(rc, filepath.Join(home.text, ".bash_logout"), tilde); ok {
+				if p, ok := at.resolve(rc, filepath.Join(home.text, ".bash_logout"), tilde); ok {
 					out = append(out, child(p, "the startup file "+p, targetStartup))
 				}
 			}
 			if bashrc {
-				if p, ok := st.resolve(rc, filepath.Join(home.text, ".bashrc"), tilde); ok {
+				if p, ok := at.resolve(rc, filepath.Join(home.text, ".bashrc"), tilde); ok {
 					out = append(out, child(p, "the startup file "+p, targetStartup))
 				}
 			}
@@ -3111,7 +3162,7 @@ func shellTargets(rc *readCtx, s segment, st *shellState, site int, name string,
 			}
 		}
 		for _, f := range files {
-			if p, ok := st.resolve(rc, filepath.Join(home.text, f), strings.HasPrefix(home.text, "~")); ok {
+			if p, ok := at.resolve(rc, filepath.Join(home.text, f), strings.HasPrefix(home.text, "~")); ok {
 				out = append(out, child(p, "the startup file "+p, targetStartup))
 			}
 		}
@@ -3146,17 +3197,17 @@ func shellTargets(rc *readCtx, s segment, st *shellState, site int, name string,
 				out = append(out, stdinBlind(f, w+" (its standard input, "+f.rel+")"))
 			}
 		default:
-			if p, ok := st.resolveToken(rc, s, idx); ok {
+			if p, ok := at.resolveToken(rc, s, idx); ok {
 				if _, err := rc.files.stat(p, true); err != nil && !strings.Contains(w, "/") {
 					// bash searches the PATH it was handed: a prefix on it
 					// included.
 					pv, set := env["PATH"]
-					if q, found, _ := searchPath(rc, st, pv, set, w, false, false, nil, nil); found {
+					if q, found, _ := searchPath(rc, at, pv, set, w, false, false, nil, nil); found {
 						p = q
 					}
 				}
 				out = append(out, child(p, w, targetScript))
-			} else if _, fixed := fixedToken(s, idx); fixed && st.relativeUnknown(w) {
+			} else if _, fixed := fixedToken(s, idx); fixed && at.relativeUnknown(w) {
 				// The file in a directory the line leaves unknown is unread,
 				// and a write before the run may be it (readTarget).
 				t := child("", w, targetScript)
@@ -3245,7 +3296,7 @@ func (r Registry) readTarget(rc *readCtx, s segment, st *shellState, t readTarge
 		sigs = append(sigs, scriptWriteUnplacedSignal(t.shown))
 	}
 	if t.path == "" {
-		if !unplaced && !blind && t.missing != "" {
+		if !unplaced && !blind && t.missing != "" && !st.lineFolder {
 			rc.note("%s", t.missing)
 		}
 		return sigs
@@ -3255,7 +3306,7 @@ func (r Registry) readTarget(rc *readCtx, s segment, st *shellState, t readTarge
 		switch {
 		case t.kind == targetDirect:
 		case errors.Is(err, os.ErrNotExist):
-			if t.kind == targetScript {
+			if t.kind == targetScript && !st.lineFolder {
 				rc.note("abcd guard: %s does not exist, so there was nothing to read; the shell will refuse it.", t.shown)
 			}
 		default:
@@ -3483,16 +3534,26 @@ func (r Registry) scriptSignals(v verdicts, text, shown string) []payloadSignal 
 			out = append(out, sig)
 		}
 	}
-	entry(VerdictBlock, v.blockers, true)
-	entry(VerdictBlock, v.unnamedBlockers, false)
-	for _, sig := range v.signals {
-		if !sig.guessed && (sig.verdict == VerdictBlock || sig.fromRead) {
+	// A GitHub settings refusal leads over the lesson of gh-api-repo-delete
+	// inside a script too, as decide has it lead on a typed line: a script's
+	// signals keep their order, and the first block speaks.
+	deleteAlone := len(v.unnamedBlockers) == 0 && len(v.blockers) == 1 && v.blockers[0] == repoDeleteRouteEntryID
+	carry := func(leading bool) {
+		for _, sig := range v.signals {
+			leads := deleteAlone && sig.id == githubSettingsEntryID && sig.verdict == VerdictBlock
+			if leads != leading || sig.guessed || (sig.verdict != VerdictBlock && !sig.fromRead) {
+				continue
+			}
 			if sig.unreadProgram {
 				sig.successor = scriptUnfixedAdvice
 			}
 			out = append(out, carriedOut(sig, shown))
 		}
 	}
+	carry(true)
+	entry(VerdictBlock, v.blockers, true)
+	entry(VerdictBlock, v.unnamedBlockers, false)
+	carry(false)
 	return out
 }
 

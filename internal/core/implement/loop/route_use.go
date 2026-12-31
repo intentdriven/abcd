@@ -131,7 +131,8 @@ func checkRoutes(st State, overrides map[string]string, g *outageGate, now time.
 // its --route was not used, in the record and the result, and reports whether
 // it wrote anything.
 func noteUnusedRoute(st *State, res *StepResult, overrides map[string]string, unsure string, now time.Time) bool {
-	if unsure == "" || (res.handed && res.Awaiting != nil && res.Awaiting.Role == unsure) {
+	// A place the step gave codex used its --route (codex_place.go).
+	if unsure == "" || (res.handed && res.Awaiting != nil && res.Awaiting.Role == unsure) || st.codexPlaceOf(unsure) {
 		return false
 	}
 	text := overrides[unsure]

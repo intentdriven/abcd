@@ -44,6 +44,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/layered"
@@ -275,8 +276,10 @@ func checkLocal(ctx context.Context, client *openaiapi.Client, p Provider, pin L
 	if !held {
 		var err error
 		if rep, err = probe(ctx, client, pin.Runtime, model); err != nil {
-			return nil, fmt.Errorf("oracle adapter: %s/%s is pinned to %s on this machine, and the probe before its use failed, "+
-				"so nothing is sent: %w", p.Name, model, runtimeLabel(pin.Runtime), err)
+			// The probe's failures are the adapter's own sentences, which quote
+			// this machine's settings and a status code and nothing served.
+			return nil, modelapi.OwnWords(fmt.Errorf("oracle adapter: %s/%s is pinned to %s on this machine, and the probe before its use failed, "+
+				"so nothing is sent: %w", p.Name, model, runtimeLabel(pin.Runtime), err))
 		}
 	}
 	s, err := holdLocal(rep, p, pin, model, build)
@@ -307,16 +310,17 @@ func holdLocal(rep openaiapi.LocalReport, p Provider, pin LocalPin, model string
 			"serve the model with the version pinned, or pin the version that serves it")
 	}
 	if s.WeightsSHA256 != "" && s.WeightsSHA256 != pin.WeightsSHA256 {
-		return nil, differs("weights_sha256", pin.WeightsSHA256, s.WeightsSHA256,
-			"the model under that name is other weights; pull the pinned ones, or pin these")
+		// A digest is read only as hex digits, which carry no words.
+		return nil, modelapi.OwnWords(differs("weights_sha256", pin.WeightsSHA256, s.WeightsSHA256,
+			"the model under that name is other weights; pull the pinned ones, or pin these"))
 	}
 	// llama-server reports no digest, so the model file it has loaded is the
 	// one thing that tells its weights apart.
 	if pin.Runtime == openaiapi.RuntimeLlamaCpp && rep.WeightsFile != pin.WeightsFile {
 		if rep.WeightsFile == "" {
-			return nil, fmt.Errorf("%s the server names no model file in /props, so its weights cannot be held to the "+
+			return nil, modelapi.OwnWords(fmt.Errorf("%s the server names no model file in /props, so its weights cannot be held to the "+
 				"pinned weights_file %s and the route is refused: serve the model with a llama-server that reports "+
-				"model_path", route, pin.WeightsFile)
+				"model_path", route, pin.WeightsFile))
 		}
 		return nil, differs("weights_file", pin.WeightsFile, rep.WeightsFile,
 			"llama-server has loaded another model file; start it with -m on the pinned file, or pin the file it has loaded")
@@ -325,7 +329,8 @@ func holdLocal(rep openaiapi.LocalReport, p Provider, pin LocalPin, model string
 		return nil, differs("quantisation", pin.Quantisation, s.Quantisation, "serve the quantisation pinned, or pin this one")
 	}
 	if s.ContextLength != 0 && s.ContextLength != pin.ContextLength {
-		return nil, differs("context_length", fmt.Sprint(pin.ContextLength), fmt.Sprint(s.ContextLength), contextFix(pin, rep.Slots))
+		// What is served is a number here, which carries no words.
+		return nil, modelapi.OwnWords(differs("context_length", fmt.Sprint(pin.ContextLength), fmt.Sprint(s.ContextLength), contextFix(pin, rep.Slots)))
 	}
 	if !build {
 		return s, nil

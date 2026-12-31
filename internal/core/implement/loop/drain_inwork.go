@@ -254,7 +254,8 @@ type inWorkLane struct {
 }
 
 // lanesInWork counts st's lanes in work: in progress, not passed over by the
-// drive, and not in progress only for the withdrawal its hand-back owes. A
+// drive, not in progress only for the withdrawal its hand-back owes, and, in a
+// session's drain, not standing on a connected review (connected_drain.go). A
 // lane whose run cannot be read is counted, so an unreadable state never
 // reads the count low.
 func (st DrainState) lanesInWork(repoRoot string, d DrainOptions) LanesInWork {
@@ -263,8 +264,10 @@ func (st DrainState) lanesInWork(repoRoot string, d DrainOptions) LanesInWork {
 		if l.Outcome != DrainLaneInProgress || d.passedLane(l.RunID) {
 			continue
 		}
-		if run, err := ReadState(repoRoot, l.RunID); err == nil && owedArming(run) > 0 {
-			continue
+		if run, err := ReadState(repoRoot, l.RunID); err == nil {
+			if _, _, _, stands := connectedStanding(run); owedArming(run) > 0 || stands && !d.driveEnds {
+				continue
+			}
 		}
 		n++
 	}

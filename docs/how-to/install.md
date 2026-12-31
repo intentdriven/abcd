@@ -436,20 +436,35 @@ command you had before, keeping a copy of the file first.
 ### Session names
 
 Each session abcd's hooks run in takes a name, so you can tell sessions apart
-and address one by name. The names are the repository's personas in order
+and address one. A session is addressed by its whole listed title, not by the
+persona name alone. The names are the repository's personas in order
 (Alice, Bob, Carol and on through the list), then the same names again as
 Alice Two, Bob Two and so on. The name is chosen when the session starts, so
 the order is the order sessions start in, and it appears from the session's
 first prompt: in its prompt border and in the harness's session list, with the
-version of abcd the session runs after it, as `Alice (v0.18.1)`, or `Alice
-(v0.17.1, outdated)` when a newer copy of abcd is installed on the computer
-(run `abcd update` to level them), or `Alice (dev 4360bef39482)` for a build
-from source. Whenever the version abcd wrote in a title differs from the running
-one (restarting a session on an upgraded abcd brings that about), the session's
-next prompt retitles it: same name, current version. A session
-whose first title carried no version keeps it that way. The bundled status line
-hides it; a machine or repository `statusline.elements.session.visible: true`
-shows it there, directly after the badge.
+repository's name in front of it and the version of abcd the session runs after
+it, as `myproject: Alice (v0.18.1)`, or `myproject: Alice (v0.17.1, outdated)`
+when a newer copy of abcd is installed on the computer (run `abcd update` to
+level them), or `myproject: Alice (dev 4360bef39482)` for a build from source.
+A session's next prompt retitles it, with the same name, whenever the version in
+the title differs from the running one (restarting a session on an upgraded abcd
+brings that about) or the title names no repository yet. A session whose first
+title carried no version keeps it that way. The bundled status line hides the
+name; a machine or repository `statusline.elements.session.visible: true` shows
+it there, directly after the badge, without the repository's name, which the
+line has an element of its own for.
+
+- **The repository is the main checkout's folder.** A session working in a
+  linked worktree is named after the main checkout, not the worktree. Only the
+  folder name's plain letters, digits, dots, underscores and hyphens are kept,
+  any other character becomes a hyphen, it is cut at 24 characters, and no dot,
+  underscore or hyphen is left at either end. Outside
+  a git repository, or in a worktree of a bare repository, the title has no
+  repository in it. A checkout that another account owns is named without its
+  repository too. Once a title names one, it keeps it, whichever folder the
+  session goes on to work in.
+- **Other sessions see the folder's name.** The title shows it in the session
+  list, for a private repository as for any other.
 
 - **Your own name wins.** A session you name yourself, when you start it or
   at any point after, keeps your name, and abcd sets none. The one exception
@@ -811,6 +826,38 @@ The fence carries only the entries your `.gitignore` does not already list. A
 line you wrote yourself outside the fence, such as `.abcd/.work.local/`, stays
 the one in force and is not repeated inside it; the fence is written even when
 that leaves it empty, so `abcd ahoy` still finds it.
+
+With `--visibility public` the fence holds `/.abcd/`, which keeps all of
+`.abcd/` out of git, abcd's records included. Where your repository already
+commits records (git tracks a file below `.abcd/development/`, `.abcd/work/` or
+`.abcd/memory/`) when abcd first writes the fence, it lists
+`.abcd/.work.local/` there instead, since an ignore rule cannot untrack a
+committed file and would only hide each new record. A settings file that git
+tracks, such as `.abcd/config.json`, does not count.
+
+Once the fence holds `/.abcd/`, abcd replaces that line only on your own yes,
+typed at a terminal. It asks where your repository has since come to commit
+records, or where you change the visibility to private. The question names the
+lines a yes takes out, lines you added inside the fence included, counts the
+files git would stop ignoring and names the first few (a line abcd does not
+write stands in quotation marks); `?` lists every line and file. Where the
+count cannot be the whole, it says "at least". On a no the line stays.
+`.gitignore` is shared, so after you push, a yes holds for everybody who
+pulls. With `--yes`, or with no terminal, the line stays and the report says
+so. It stays too, unasked, where git cannot list the files or does not confirm
+that `.abcd/.work.local/` would still be ignored. Until your yes, the fence
+stays where it is in the file and git ignores what it did. A yes holds for the
+fence the question showed: if it changed meanwhile, nothing is taken out.
+After a yes, the report says which lines are gone and which files now show in
+`git status`, or tells you to look there where it cannot count them. Read `git
+status` before your next `git add`.
+
+`.abcd/.work.local/`, abcd's private working folder, is to stay on your
+machine. Where git would not ignore it, setup adds that one line
+to `.gitignore` where git obeys it, moving and changing nothing else, without
+asking, and says so. Where git still lists the folder with the line there, the
+report names the files under what needs you: read `git status` before your
+next `git add`.
 
 `README.md` is not among those three files. abcd writes in it only after you answer yes to
 the README question below, and only the parts you choose; the marks around

@@ -72,6 +72,7 @@ func keptHolding(t *testing.T, root string, data []byte) string {
 }
 
 func TestAStoppedWriteStillNamesTheVersionItReplaced(t *testing.T) {
+	withoutGit(t)
 	for name, tc := range map[string]struct {
 		lay   func(t *testing.T) string
 		loser string

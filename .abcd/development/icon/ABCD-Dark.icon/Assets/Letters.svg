@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><g transform="translate(38.2 303.6) scale(1.229)"><defs>
+    <linearGradient id="bc" gradientUnits="userSpaceOnUse" x1="358" y1="241" x2="410" y2="139">
+      <stop stop-color="#f0544f"/><stop offset="0.48" stop-color="#f58246"/><stop offset="1" stop-color="#ffb83d"/>
+    </linearGradient>
+    <linearGradient id="cd" gradientUnits="userSpaceOnUse" x1="526" y1="241" x2="578" y2="139">
+      <stop stop-color="#ffb83d"/><stop offset="0.47" stop-color="#a9cc4a"/><stop offset="1" stop-color="#4fc25a"/>
+    </linearGradient>
+  </defs>
+  <path fill="#4f8df0" fill-rule="evenodd" d="M202 177 A89 89 0 0 0 59.6 105.8 A24.5 24.5 0 0 0 89 145 A40 40 0 0 1 151.4 165.8 Q151.96 167.72 149.96 167.8 C85 170.4 35 183 35 232 A58 58 0 0 0 93 290 C119 290 138.5 280.5 151 266 Q152.82 263.89 153.28 266.64 A24.5 24.5 0 0 0 202 263 Z M153 207 Q153 204 150 204 C115 204 86 210 86 232 A19 19 0 0 0 105 251 C133 251 153 234 153 207 Z"/>
+  <g fill="none" stroke-width="50" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#f0544f" d="M225 40V265"/>
+    <circle stroke="#f0544f" cx="300" cy="190" r="75"/>
+    <path stroke="#ffb83d" d="M468 115 A75 75 0 0 0 468 265"/>
+    <circle stroke="#4fc25a" cx="636" cy="190" r="75"/>
+    <path stroke="#4fc25a" d="M711 40V265"/>
+    <path stroke="url(#bc)" d="M300 265 A75 75 0 0 0 366.964286 223.775501 L401.035714 156.224499 A75 75 0 0 1 505.5 125.048095"/>
+    <path stroke="url(#cd)" d="M468 265 A75 75 0 0 0 534.964286 223.775501 L569.035714 156.224499 A75 75 0 0 1 636 115"/>
+  </g>
+</g></svg>
