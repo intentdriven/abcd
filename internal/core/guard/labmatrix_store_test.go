@@ -985,6 +985,31 @@ func TestEnvChdirLeavesTheLineOpen(t *testing.T) {
 	}
 }
 
+// TestSudoChdirPlacesARelativeWrite: sudo's folder option places a command as
+// env's does, and the line's own folder stays read beside it.
+func TestSudoChdirPlacesARelativeWrite(t *testing.T) {
+	reg, lab, _ := labWithState(t)
+	state := lab + "/state"
+	for _, cmd := range []string{
+		`sudo -D ` + state + ` mkdir matrix`,
+		`sudo --chdir=` + state + ` mkdir matrix`,
+		`sudo -nD ` + state + ` mkdir matrix`,
+		`sudo -D ` + state + ` cp -R /tmp/prep/matrix .`,
+		`env --chd ` + state + ` mkdir matrix`,
+		`cd ` + state + ` && sudo -D /tmp mkdir matrix`,
+	} {
+		d, err := reg.Check(cmd)
+		if err != nil || d.Verdict != VerdictBlock || d.EntryID != labMatrixStoreEntryID {
+			t.Errorf("Check(%q) = %q via %q, %v; want a block via %q", cmd, d.Verdict, d.EntryID, err, labMatrixStoreEntryID)
+		}
+	}
+	for _, cmd := range []string{`sudo -D /tmp mkdir out`, `sudo -i mkdir out`} {
+		if d, err := reg.Check(cmd); err != nil || d.EntryID == labMatrixStoreEntryID {
+			t.Errorf("%q names no store = %q via %q, %v (%s); want it not refused as a write into the matrix records", cmd, d.Verdict, d.EntryID, err, d.Why)
+		}
+	}
+}
+
 // TestAClimbAfterAWordsLeadLeavesItsPlacesUnfixed: a `..` after a word's
 // lead (~, ~user, $HOME, ${HOME}, $PWD) climbs from a directory the line does
 // not fix, so every place after it is unfixed and a patterned home name there

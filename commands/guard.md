@@ -1,6 +1,6 @@
 ---
 name: guard
-description: "Judge a shell command, fetching origin only for merges: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb."
+description: "Judge a command, fetching origin for merges or settings: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb."
 argument-hint: "[check [--command <command>] | probe <file>|- [--shell bash|zsh|sh] | question [<file>|-] [--ask] | settings | hook | approve --dir <dir> --base <commit> [--run-dir <dir>]... | allow --once --command <line>]"
 block: agents
 user-invocable: false
@@ -16,8 +16,9 @@ Decide whether a shell command is safe to run, using abcd's hazard registry —
 the bundled hazard entries merged with this repo's `.abcd/guard.json`. The
 check writes no abcd state: proving a delete (below) reads the reservations as
 this checkout last fetched them and keeps nothing in its local tier, and for a
-line holding a merge command it fetches origin's default branch to read
-`facilitator.mode` (below), which adds objects to the repository and can move
+line holding a merge command or a GitHub settings change it fetches origin's
+default branch to read `facilitator.mode` (below), which adds objects to the
+repository and can move
 its remote-tracking branch. The hook proves a delete the same way, keeping
 nothing for it. The hook writes the record of a branch the
 session creates (below), and refuses nothing for it; when it admits abcd's own
@@ -1082,7 +1083,8 @@ Bounding those writes is the OS sandbox for launched agents
 In a repository, a delete of a branch or a worktree runs only when the guard can
 prove the target safe (iss-2610241239492159). That covers `git push --delete`
 and a `:<branch>` refspec, `git branch -D` (and `-d` with `--force`) and
-`git worktree remove`. Their registry entries are warnings, and a delete
+`git worktree remove`. A refspec whose source is an object id of all zeros is
+read as a `:<branch>` one. Their registry entries are warnings, and a delete
 proven safe still carries that warning; `check` and `hook` refuse every one
 whose target they cannot prove (`git-delete-unproven`), which outside a git
 checkout is every one.
@@ -1843,7 +1845,23 @@ a **block** (`script-unread`) whose reason says whether the line set
 `CDPATH` or the environment exported it: name the directory as `./sub` or by
 its absolute path. After `unset CDPATH` on the line (or zsh's `unset cdpath`,
 which in bash is another variable) no `CDPATH` is searched, in that shell or in
-a child it starts. The verdicts:
+a child it starts.
+
+A wrapper that names a folder (`env -C` or `--chdir`, `sudo -D` or
+`--chdir`, `unshare -w` or `--wd`, and `sudo -i`, which names none) moves what
+its command opens: a script, a startup file, a settings file or a body file it
+is handed, and the paths it writes, removes or links are placed in that folder,
+in a string the command runs too. The option is read alone, abbreviated or in a
+cluster of short options. The line's redirections stay in the line's own
+folder. Where the line does not fix the wrapper's folder (`env -C "$D"`,
+`sudo -D "$D"`), or `env`, `sudo` or `unshare` has an option the guard does not
+know, what the command opens is judged both as in a folder the line does not
+fix and as in the line's own, and in the folder the wrappers spell where they
+spell one, so a headless agent is refused a relative write or removal there.
+The main-checkout rule places nothing in a folder `env` is given that the line
+does not fix, nor in a string run in such a folder.
+
+The verdicts:
 
 - a registry blocker at command position in the script is a **block**
   (`script-runs-hazard`), naming the script, the line and the entry, and so is
@@ -2386,6 +2404,62 @@ run any of them; tell the person which head you believe is ready and let them
 approve it. These blocks stop an agent merging or approving by mistake; they
 are not a wall against a determined one, which holds the person's own
 credentials.
+
+**GitHub settings.** While `facilitator.mode` is `auto` nobody watches the
+session, so a command that can loosen a setting on GitHub is a **block** too
+(`github-settings-person`). The mode is read as for a merge, and only for a line
+that holds one of these:
+
+- `gh api` sending `DELETE`, `PUT` or `PATCH` to a ruleset, of a repository or an
+  organisation, or to a branch's protection or anything below it (a first
+  protection by `PUT` included);
+- `gh api` sending `POST` below a protection's `restrictions`, which adds who may
+  push;
+- `gh api` sending `DELETE` to `vulnerability-alerts` or
+  `automated-security-fixes`;
+- `gh api` sending `PATCH` or `POST` to the repository itself (`gh` sends
+  `POST` when no method is named and a field or `--input` is given) with a
+  `visibility`, `private` or `default_branch` field, whatever its value, or with any
+  `security_and_analysis` field set to `disabled`, to a value the line does not
+  fix, or to one read from a file, or with its body from `--input`, wherever
+  that body is typed;
+- `gh api` sending `POST` to rename a branch, whichever branch it is;
+- `gh api graphql` with `updateRepositoryRuleset`, `deleteRepositoryRuleset`,
+  `createBranchProtectionRule`, `updateBranchProtectionRule` or
+  `deleteBranchProtectionRule` typed on the line;
+- `gh repo edit` with `--visibility` or `--default-branch`, or turning secret
+  scanning, push protection or advanced security off;
+- `ahoy remote apply --yes`, whatever the program is called.
+
+A method the line does not fix counts as the refused one, and a script the line
+runs is read too. Everything else passes: a setting that is not in this list is
+not judged, bypassing push protection for one secret among them. The rule cannot
+judge which way a change goes, so it also refuses one that only tightens, such
+as a `PUT` that adds a rule to an existing ruleset. Where a form that only adds
+does the job (a new ruleset, or a required status check or required signatures
+by `POST`), use it; otherwise ask the person or, while they are away, queue the
+step with `abcd mode queue "<step>" --act ruleset`, and never send the refused
+change another way. Where `gh-api-repo-delete` also matches the line, this
+refusal speaks for both.
+
+Where the mode cannot be read (for the reasons above), the same commands are a
+**warn** under the same id: the command runs, and one line says that nothing
+checked whether the change is the person's. That holds whether or not the person
+is away, and only for the typed line: a command inside a script gets no warning.
+
+This rule catches mistakes, not intent, under the same limit as the merge rule:
+an agent holds the person's own credentials. It does not see a change sent by
+anything but a `gh` command the guard can read (the `ahoy` line above aside); a
+command whose address, fields or program the line does not spell out; a change
+whose content is not on the line, a body for the repository itself aside; or a session in another checkout or on a
+host that runs no hook. It does not judge
+access, what Actions may do, the security settings it does not name, or harm
+that loosens nothing.
+
+gh's flags are read after the command. A `gh` line with a flag in front of its
+verb, other than `-R`, `--repo`, `-h`, `--help` or `--version`, is a **block**
+in every mode (`gh-flag-before-verb`) where a verb a rule reads follows: write
+the command first and its flags after it.
 
 Arming a merge past the checks, `abcd land --ignore-checks`, is a **block** in
 every mode: where no required check stops it, the forge goes ahead and merges,

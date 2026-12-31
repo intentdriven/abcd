@@ -198,7 +198,11 @@ func (f *Files) stageWordsReachLogin(rc *readCtx, placed []placedSeg) bool {
 		return false
 	}
 	for _, p := range placed {
+		var states []*shellState
 		for _, st := range p.states {
+			states = append(append(states, st), commandStates(rc, p.seg, st)...)
+		}
+		for _, st := range states {
 			for i, tok := range p.seg.tokens {
 				if isUnknown(tok) || strings.ContainsRune(tok, varMark) || tok == "" {
 					continue
@@ -255,13 +259,15 @@ func (f *Files) stageRunsWhatItWrites(rc *readCtx, placed []placedSeg) bool {
 	var before []writeTarget
 	for _, p := range placed {
 		for _, st := range p.states {
-			before = append(before, writesOf(rc, p.seg, st)...)
+			before = append(before, writesAsRun(rc, p.seg, st)...)
 		}
 		for _, a := range commandSites(p.seg) {
 			for _, st := range p.states {
-				for _, run := range f.whereItRuns(rc, st, p.seg, a.idx) {
-					if written, _ := writtenBefore(run, before); written {
-						return true
+				for _, in := range openedStates(rc, p.seg, st, a.idx) {
+					for _, run := range f.whereItRuns(rc, in, p.seg, a.idx) {
+						if written, _ := writtenBefore(run, before); written {
+							return true
+						}
 					}
 				}
 			}
@@ -308,8 +314,12 @@ func (f *Files) stagePlacesProvedFile(rc *readCtx, placed []placedSeg) bool {
 			default:
 				continue
 			}
+			var states []*shellState
+			for _, st := range p.states {
+				states = append(states, openedStates(rc, p.seg, st, a.idx)...)
+			}
 			for i := a.idx + 1; i < len(p.seg.tokens); i++ {
-				for _, st := range p.states {
+				for _, st := range states {
 					operand, ok := st.resolveToken(rc, p.seg, i)
 					if !ok {
 						continue
@@ -420,7 +430,11 @@ func (f *Files) stageStartsHarness(rc *readCtx, placed []placedSeg) bool {
 			if stageVersionName.MatchString(filepath.Base(p.seg.tokens[a.idx])) {
 				return true
 			}
+			var states []*shellState
 			for _, st := range p.states {
+				states = append(states, openedStates(rc, p.seg, st, a.idx)...)
+			}
+			for _, st := range states {
 				if run, ok := f.programFile(rc, st, p.seg, a.idx); ok && stageVersionName.MatchString(filepath.Base(fsutil.RealExistingPath(run))) {
 					return true
 				}

@@ -134,7 +134,7 @@ func homeFileSignal(command string, rc *readCtx, v verdicts, leaf string, sig pa
 	for _, p := range placedLine(rc.line, v.segs) {
 		for _, st := range p.states {
 			home, _ := st.home(rc)
-			for _, u := range pathUses(rc, p.seg, st) {
+			for _, u := range usesAsRun(rc, p.seg, st) {
 				if homeFileUse(u, leaf, named, homeNamed, home) || atHome && linksUnplacedFolder(u) {
 					return sig, true
 				}

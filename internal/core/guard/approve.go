@@ -297,7 +297,7 @@ func approveShellAt(ld Loaded, files *Files, command string, depth int, carry ma
 	}
 	for _, p := range placed {
 		for _, st := range p.states {
-			target, unplacedName, ok := criticalRemoval(p.seg, st, facts)
+			target, unplacedName, ok := criticalRemoval(rc, p.seg, st, facts)
 			switch {
 			case ok && unplacedName:
 				return unfixedRefusal(pathUse{remove: true, rel: true, written: target})
@@ -355,7 +355,7 @@ func approveShellAt(ld Loaded, files *Files, command string, depth int, carry ma
 				unordered = true
 			}
 			for _, st := range p.states {
-				if len(pathUses(rc, p.seg, st)) > 0 {
+				if len(usesAsRun(rc, p.seg, st)) > 0 {
 					unordered = true
 				}
 			}
@@ -409,7 +409,7 @@ func approveShellAt(ld Loaded, files *Files, command string, depth int, carry ma
 		}
 		carryEnvironment(p.seg, carried)
 		for _, st := range p.states {
-			for _, u := range pathUses(rc, p.seg, st) {
+			for _, u := range usesAsRun(rc, p.seg, st) {
 				wrote = true
 				if u.bound && !u.ok {
 					// Its starting point is the critical check's to judge.
@@ -525,7 +525,7 @@ func fromDecision(d Decision) Approval {
 // in: a relative target is read in the directory st fixes, and where st
 // leaves the directory unknown the target is reported with unplaced set, a
 // name the line does not place rather than a critical path.
-func criticalRemoval(s segment, st *shellState, f approveFacts) (target string, unplaced, ok bool) {
+func criticalRemoval(rc *readCtx, s segment, st *shellState, f approveFacts) (target string, unplaced, ok bool) {
 	for _, a := range commandSites(s) {
 		var ops []int
 		critical := f.criticalDir
@@ -583,7 +583,11 @@ func criticalRemoval(s segment, st *shellState, f approveFacts) (target string, 
 		}
 		for _, j := range ops {
 			op := s.tokens[j]
-			crit, unplacedName := criticalTarget(op, s.globAt(j), st, f, critical, ownLink && !strings.HasSuffix(op, "/"))
+			crit, unplacedName := false, false
+			for _, in := range openedStates(rc, s, st, a.idx) {
+				c, u := criticalTarget(op, s.globAt(j), in, f, critical, ownLink && !strings.HasSuffix(op, "/"))
+				crit, unplacedName = crit || c, unplacedName || u
+			}
 			if crit || unplacedName {
 				return strings.NewReplacer(string(unknownMark), "$…", string(varMark), "$…").Replace(op), !crit, true
 			}

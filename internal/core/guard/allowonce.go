@@ -170,7 +170,7 @@ func (r Registry) allowStoreSignal(command string, rc *readCtx, v verdicts) (pay
 	stores := []string{store, fsutil.RealExistingPath(store)}
 	for _, p := range placedLine(rc.line, v.segs) {
 		for _, st := range p.states {
-			for _, u := range pathUses(rc, p.seg, st) {
+			for _, u := range usesAsRun(rc, p.seg, st) {
 				if u.remove {
 					// Removing an allow only takes one away.
 					continue
@@ -231,7 +231,7 @@ func (r Registry) stopStoreSignal(command string, rc *readCtx, v verdicts) (payl
 	}
 	for _, p := range placedLine(rc.line, v.segs) {
 		for _, st := range p.states {
-			for _, u := range pathUses(rc, p.seg, st) {
+			for _, u := range usesAsRun(rc, p.seg, st) {
 				if stopStoreUse(u, named, homeNamed) {
 					return payloadSignal{
 						id:        stopStoreEntryID,

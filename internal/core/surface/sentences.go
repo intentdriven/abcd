@@ -171,10 +171,10 @@ var sentences = map[string]string{
 	"abcd explain": "Print how to call one command, an input's shape, or what a refusal code means: " +
 		"Writes nothing; refuses a command path or a code the binary does not have.",
 
-	"abcd guard": "Judge a shell command, fetching origin only for merges: " +
+	"abcd guard": "Judge a command, fetching origin for merges or settings: " +
 		"Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb.",
 	"abcd guard check": "Judge one shell command against the hazard registry: " +
-		"Writes only a fetch from origin for a merge; refuses with exit 1 on a hazard, exit 2 when it cannot judge.",
+		"Writes only a fetch, for a merge or setting; refuses with exit 1 on a hazard, exit 2 when it cannot judge.",
 	"abcd guard probe": "Run shell lines in a sandbox to see what they do: " +
 		"Writes only new temporary folders; refuses a delete, a hazard, or where no sandbox is proven.",
 	"abcd guard question": "Check a draft question as the hook will judge it: " +
@@ -185,8 +185,8 @@ var sentences = map[string]string{
 		"Writes nothing; refuses every prompt but a shell command the guard reads whole and clears.",
 	"abcd guard allow": "Let one exact unproven delete through the hook, once: " +
 		"Writes one allow record in your home folder; refuses without --once, and when an agent runs it.",
-	"abcd guard hook": "Judge a tool use, fetching origin only for merges: " +
-		"Writes branch records, modes, facts, an allow's logged removal; refuses a hazard, bad question or held write.",
+	"abcd guard hook": "Judge a tool use, fetching origin for merges or settings: " +
+		"Writes branch records, modes, facts, an allow's removal; refuses a hazard, bad question or held write.",
 
 	"abcd history": "Keep session transcripts in the user-level store and read them back: " +
 		"Writes nothing bare, and redacts each one it stores; refuses an unknown sub-verb.",

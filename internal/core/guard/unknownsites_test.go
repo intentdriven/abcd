@@ -270,12 +270,24 @@ var wordReaders = map[string]string{
 	"gitValueFlags":          "exempt: builds the value-flag table the git passes read words with, and reads no word",
 
 	// merge.go: the merge rule (spc-2610161609350616 step 5).
-	"mergeCommands": "sitesNamed and operandReadings; a later word the line does not fix reads as empty, so a flag a substitution prints is not taken as --auto",
+	"mergeCommands": "sitesNamed and operandReadings; mergeFlagged walks the flags of a merge",
 	"graphqlMerge":  "forgeWord and flagCouldBe on every word: a field or an --input the line does not fix is a query it cannot read, refused while the mode is human",
 	"fieldValue":    "exempt: reads a flag word only where forgeWord says the line fixes it, against the names ghFieldFlags lists, and hands the value back with whether it is fixed",
 	"restMerge":     "isUnknown on the endpoint words and every method word: a route or method word the line does not fix counts as the merge route or as PUT",
 	"apiEndpoints":  "operandReadings, with gh api's value flags, so a method, header or field value is never read as the endpoint",
-	"forgeApproval": "sitesNamed, operandReadings and forgeWord; a word the line does not fix is never read as -a, --approve or an APPROVE event, and an unfixed event field on the REST review route counts as one",
+	"forgeApproval": "sitesNamed, operandReadings and forgeWord; the approve flag is approvalFlagged's, a word the line does not fix is never read as an APPROVE event, and an unfixed event field on the REST review route counts as one",
+
+	// ghsettings.go: the GitHub settings rule.
+	"approvalFlagged":       "exempt: the words are walked by walkGhFlags, and a flag is read by the start the line fixes",
+	"mergeFlagged":          "exempt: the words are walked by walkGhFlags, and --disable-auto, which takes a call out of the rule, counts only where the word is wholly fixed",
+	"walkGhFlags":           "exempt: reads each word by fixedLead, so a value the line does not fix hides no flag; a wholly unfixed word is no flag, and after a flag that takes a value is that value or none, both walked",
+	"flagBeforeGhVerb":      "exempt: sitesNamed, anyProgram and fixedLead: a program the line does not fix is not read as gh, a flag is read by the start the line fixes, a wholly unfixed word is no flag, and one that can vanish is no operand",
+	"unclusteredFlag":       "exempt: reads a flag cluster the line spells into the flag it ends in, and judges nothing; a word that starts with no such cluster is returned as it is",
+	"githubSettingsChanges": "sitesNamed, operandReadings and forgeWord; a group or verb word the line does not fix is never read as api, repo or edit",
+	"readGhCall":            "exempt: reads flags through wordText, which keeps an unfixed part marked: a method or a field's value the line does not fix stays so for may and loosensRepository to count, and what the line does not spell out is left, as the rule's limits say",
+	"splitGhFlag":           "exempt: splits a word already read by wordText into a flag's name and joined value, and judges nothing",
+	"ghRepoEdit":            "exempt: reads flag names through wordText against the five it names; a boolean's value the line does not fix counts as off, by unfixed",
+	"confirmedRemoteApply":  "commandSites for the program; a verb the line does not fix is not read as ahoy, remote or apply, and boolFlagOn counts a --yes whose value is unfixed",
 
 	// personacts.go: the person's own acts under any program name.
 	"startsWith": "knownText for an option a substitution helps to write, vanishable and unknownCouldBe for the verb; a word the line does not fix before the sub-verb that stands the act down leaves the act in force",
@@ -459,7 +471,8 @@ var wordReaders = map[string]string{
 	"approvedCall": "exempt: spells the bash call runFrom writes, from the guard's own literals; reads no command word",
 
 	// approvepaths.go: the approver's reading of what a line writes.
-	"readPathUses":            "commandSites and fixedToken; an operand holding an unknown mark is a target the line does not fix, which is refused",
+	"placedUses":              "commandSites and fixedToken; an operand holding an unknown mark is a target the line does not fix, which is refused",
+	"writesIn":                "commandSites: it only hands each site to siteTargets, which reads no writer for a program name the line does not fix",
 	"gitConfigRefusal":        "sitesNamed, readGitConfig and firstOperands; an unknown subcommand is read as config",
 	"gitConfigWrite":          "isUnknown: an unknown word may be a scope, a mode or the key, and a write with one is refused",
 	"gitFlagRefusal":          "isUnknown, flagCouldBe and clusterCouldCarry: an unknown dash-word that may be one of clone's -c, -u or --config is refused before any short cluster is read",
@@ -481,8 +494,10 @@ var wordReaders = map[string]string{
 	"gitDirRefusal":      "sitesNamed and readGitConfigIn place git and the environment it runs with",
 	"gitDirOf":           "firstOperandLimit, fixedToken, isUnknown, knownLead, flagCouldBe and unknownFlagCouldBe: an unknown word that may become -C, --git-dir or --bare, or a directory the line does not fix, is refused",
 	"separateGitDir":     "firstOperands, isUnknown, fixedToken and longFlagIs: an unknown subcommand is read as init, and an unknown word that may become --separate-git-dir, or its value the line does not fix, is refused",
-	"wrapperChdirs":      "isUnknown, isWrapperAssignment and envAssigns: a word the line does not fix, a wrapper wrapperDirFlags does not list or an option it does not classify stops the reading, and wrapperDir refuses",
-	"longChdirFlag":      "exempt: wrapperChdirs hands it only a known word, after isUnknown",
+	"readWrapperChain":   "isUnknown, isWrapperAssignment and envAssigns: a word the line does not fix, a wrapper wrapperDirFlags does not list or an option it does not classify stops the reading, and wrapperDir refuses",
+	"longChdirFlag":      "exempt: a word the line does not fix that can be a folder option is read as one (longFlagIs), and its folder is then not fixed",
+	"readFolderOptions":  "isUnknown and varMark: a word the line does not fix among env's options, and an option no table names, leave the folder unfixed",
+	"readFolders":        "path.Base on a word the walk marks as a wrapper, which is never one the line does not fix",
 	"gitBehindProgram":   "sitesNamed, arrivalsOf and fixedToken: a word naming git the walk did not reach is read whatever program stands before it, and a word after it the line does not fix counts as a subcommand",
 	"gitRunsCommandFrom": "exempt: reads only words fixedToken fixes, a word the line does not spell out ending nothing, and submoduleForeachRefusal and bisectRunRefusal refuse a subcommand word the line does not fix",
 	"gitRunRefusal":      "exempt: reads a subcommand's inner -- only when the line spells it out (isUnknown and varMark), a subcommand it does not being read as every subcommand of gitRunSubcommands",
