@@ -36,7 +36,14 @@ open(my $in, q(<&=3)) or die qq(abcd fence: no environment came in: $!\n);
   }
 }
 close $in;
+# The word on descriptor 4 says the fence is up. The descriptor it is given on
+# closes as this program becomes the command, so the command never holds it.
+open(my $raw, q(>&=4)) or die qq(abcd fence: nothing to report on: $!\n);
+open(my $up, q(>&), $raw) or die qq(abcd fence: nothing to report on: $!\n);
+close $raw;
+syswrite $up, qq(in\n);
 exec { $ARGV[0] } @ARGV;
+syswrite $up, qq(no\n);
 print STDERR qq(abcd fence: the command could not be started: $!\n);
 exit 127;`,
   '--',
@@ -120,7 +127,7 @@ function marker(protocol, family) {
 // end or without one, since a far end says less there. The reading counts only
 // when it shows the listeners opened here for it, and no row of a form that is
 // not known. The launch's own way out, on the port way, is not one of the held.
-async function held(command, way) {
+async function held(command, way, trial) {
   const opened = await Promise.all([['tcp', 4], ['udp', 4], ['tcp', 6], ['udp', 6]].map(([protocol, family]) => marker(protocol, family))).catch((e) => { throw unread(e.message); });
   const own = opened.filter(Boolean);
   let text;
@@ -154,6 +161,12 @@ async function held(command, way) {
   }
   // The way out is abcd's too, and the same holds for it.
   seen.delete(`tcp4 127.0.0.1:${way}`);
+  // A listing that shows abcd's sockets and no other says nothing of anyone
+  // else's, so it is no reading of this computer's ports.
+  // The listener abcd's check holds is abcd's too: it stays shut with the rest,
+  // and shows nothing of anyone else's.
+  const others = seen.size - (seen.has(`tcp4 127.0.0.1:${trial}`) ? 1 : 0);
+  if (others === 0) throw unread("the listing shows no listener but abcd's own, so it may show abcd's alone");
   const taken = { tcp: [], udp: [] };
   for (const row of seen) {
     const port = row.slice(row.lastIndexOf(row[3] === '4' ? ':' : '.') + 1);
@@ -269,7 +282,7 @@ async function main() {
     // The last thing read before the fence goes up. The launch's own way out
     // is the one port left out.
     const way = SandboxManager.getProxyPort();
-    const taken = await held(rules.listeners, way);
+    const taken = await held(rules.listeners, way, rules.trial_port);
     // The way out's number is left open to the launch, so a server held on it
     // at another address, or at every address, would be within reach. Trying
     // to open the number does not find one held at every address.
@@ -282,7 +295,23 @@ async function main() {
   // Pipes of the command's own: the runtime's proxy and the command would
   // otherwise share one, and output can be lost on it.
   const env = Object.fromEntries(set.map((m) => [m[1], m[2]]));
-  const child = spawn(WRAPPER, line.slice(at + 1), { env, stdio: ['inherit', 'pipe', 'pipe', 'pipe'] });
+  const child = spawn(WRAPPER, line.slice(at + 1), { env, stdio: ['inherit', 'pipe', 'pipe', 'pipe', 'pipe'] });
+  // Descriptor 4 ends once the command has been started behind the fence, or
+  // could not be. abcd reads the mark made here and nothing the command says.
+  let word = '';
+  child.stdio[4].on('error', () => {});
+  child.stdio[4].on('data', (d) => { if (word.length < 16) word += d; });
+  child.stdio[4].on('end', () => {
+    if (word !== 'in\n' || !rules.up) return;
+    try {
+      writeFileSync(rules.up, '', { flag: 'wx', mode: 0o600 });
+    } catch (e) {
+      // With no mark, nobody could tell a launch behind the fence from one
+      // that never went behind it, so the command is not left to run.
+      child.kill('SIGKILL');
+      process.stderr.write(`abcd fence: the fence's mark could not be written, so the launch was ended: ${e.message}\n`);
+    }
+  });
   child.stdio[3].on('error', () => {});
   child.stdio[3].end(Object.entries(launch).map(([name, value]) => `${name}=${value}\0`).join(''));
   child.stdout.pipe(process.stdout, { end: false });

@@ -58,6 +58,24 @@ func NewTempFolder(home, run string) (string, error) {
 	return filepath.Join(dir, temps), nil
 }
 
+// NewWorkFolder makes the one directory of a launch that works in none of the
+// person's: a judge, a wall proof and a limit probe. It is d in
+// fence/d/<name> under abcd's home, beside the folder's owner, so the launch,
+// which may write it, is given no part of the shared temporary folder. The
+// caller removes its parent once the launch has ended. run is the run it is
+// made for, "" for none.
+func NewWorkFolder(home, run string) (string, error) {
+	dir, err := newFolder(home, fences+"/"+works, 8, run)
+	if err != nil {
+		return "", err
+	}
+	in := filepath.Join(dir, works)
+	if err := os.Mkdir(in, 0o700); err != nil {
+		return "", errors.Join(err, os.RemoveAll(dir))
+	}
+	return in, nil
+}
+
 // fenceTemp is the fence's own temporary folder beside a launch's.
 const fenceTemp = "s"
 

@@ -612,7 +612,7 @@ var driveVerifyRetries = []time.Duration{5 * time.Second, 15 * time.Second, 30 *
 // drive's hold, a stop or a limit, which end a resuming drive as they end any.
 func driveStartFailed(err error) bool {
 	var coded *exitError
-	return !errors.As(err, &coded) || (coded.Code == 2 && !coded.wall)
+	return !errors.As(err, &coded) || (coded.Code == 2 && !coded.wall && !coded.fence)
 }
 
 // driveStoppedStarting is the end of a resuming start a stop was asked for during: nothing

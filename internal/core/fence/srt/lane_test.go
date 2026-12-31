@@ -56,7 +56,7 @@ func checkOnce() error {
 	defer os.RemoveAll(home)
 	// Only whether the runtime works here. The port rules are tried by the
 	// tests, so a fault in them fails the lane and skips none of it.
-	checked, err = (&srt.Adapter{Home: home}).Check(context.Background(), runner.Admit, fence.Policy{Read: fence.SystemReadsForTest()})
+	checked, err = runner.CheckFence(context.Background(), &srt.Adapter{Home: home}, home, nil, false)
 	return err
 }
 
@@ -234,7 +234,8 @@ func newYard(t *testing.T) *yard {
 		}
 	}
 	y.adapter = &srt.Adapter{Home: top}
-	if _, err := y.adapter.Check(context.Background(), runner.Admit, fence.Policy{Read: fence.SystemReadsForTest()}); err != nil {
+	// Told that tests run, since some of these launches run them.
+	if _, err := runner.CheckFence(context.Background(), y.adapter, top, nil, true); err != nil {
 		t.Fatal(err)
 	}
 	return y
@@ -374,7 +375,7 @@ func TestRealWallTheCheckForALaunchThatRunsTestsPasses(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(home)
-	if _, err := (&srt.Adapter{Home: home}).Check(context.Background(), runner.Admit, fence.Policy{Read: fence.SystemReadsForTest(), RunsTests: true}); err != nil {
+	if _, err := runner.CheckFence(context.Background(), &srt.Adapter{Home: home}, home, nil, true); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -385,7 +386,7 @@ func TestRealWallTheCheckSaysWhatItFound(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(home)
-	ev, err := (&srt.Adapter{Home: home}).Check(context.Background(), runner.Admit, fence.Policy{Read: fence.SystemReadsForTest()})
+	ev, err := runner.CheckFence(context.Background(), &srt.Adapter{Home: home}, home, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -931,7 +932,7 @@ func TestRealWallAListingThatIsNoReadingStartsNothing(t *testing.T) {
 			if _, err := os.Lstat(y.work + "/started"); err == nil {
 				t.Error("the command ran")
 			}
-			_, err = y.adapter.Check(context.Background(), runner.Admit, fence.Policy{Read: fence.SystemReadsForTest(), RunsTests: true})
+			_, err = runner.CheckFence(context.Background(), y.adapter, y.adapter.Home, nil, true)
 			if err == nil || !strings.Contains(err.Error(), "ports could not be read") || strings.Contains(err.Error(), "install") || strings.Contains(err.Error(), "does not hold") {
 				t.Errorf("the check says: %v", err)
 			}

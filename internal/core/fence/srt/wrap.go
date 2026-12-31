@@ -42,6 +42,9 @@ func (a *Adapter) Wrap(p fence.Policy, argv, env []string) (_ fence.Command, err
 	if a.passed == nil {
 		return fence.Command{}, errors.New("fence: no fence was checked, so none is put up")
 	}
+	if p.RunsTests && !a.forTests {
+		return fence.Command{}, withOffSwitch(errors.New("fence: this launch runs tests, and the last check was not told that any would, so it tried nothing such a launch goes through"))
+	}
 	progs, err := a.find(a.admit, p.Write)
 	if err != nil {
 		return fence.Command{}, withOffSwitch(err)
@@ -49,10 +52,10 @@ func (a *Adapter) Wrap(p fence.Policy, argv, env []string) (_ fence.Command, err
 	if progs.stamp != a.passed.stamp || progs.command != a.passed.command || progs.node != a.passed.node {
 		return fence.Command{}, withOffSwitch(errors.New("fence: the runtime or its interpreter is not the one the last check passed, so check it again"))
 	}
-	return a.wrap(progs, p, argv, env, "")
+	return a.wrap(progs, p, argv, env, "", 0)
 }
 
-func (a *Adapter) wrap(progs programs, p fence.Policy, argv, env []string, report string) (_ fence.Command, err error) {
+func (a *Adapter) wrap(progs programs, p fence.Policy, argv, env []string, report string, trialPort int) (_ fence.Command, err error) {
 	if len(argv) == 0 {
 		return fence.Command{}, errors.New("fence: no command to fence")
 	}
@@ -69,8 +72,10 @@ func (a *Adapter) wrap(progs programs, p fence.Policy, argv, env []string, repor
 	rand.Read(id[:]) // never fails (crypto/rand)
 	at := func(name string) string { return filepath.Join(p.Folder, "wrap-"+hex.EncodeToString(id[:])+"-"+name) }
 	settingsPath, rulesPath, scriptPath := at("settings.json"), at("rules.json"), at("raise.mjs")
-	// What decides the fence is not the launch's to write, or to read.
-	for _, kept := range []string{settingsPath, rulesPath, scriptPath, socket, home} {
+	upPath := at("up")
+	// What decides the fence, and what says it went up, is not the launch's to
+	// write, or to read.
+	for _, kept := range []string{settingsPath, rulesPath, scriptPath, upPath, socket, home} {
 		if within(p.Write, kept) || within(p.Read, kept) {
 			return fence.Command{}, fmt.Errorf("fence: %s is where the launch may look, and the fence's own files never are", kept)
 		}
@@ -88,7 +93,7 @@ func (a *Adapter) wrap(progs programs, p fence.Policy, argv, env []string, repor
 		errs := []error{discard(p)}
 		// A run's folder stays, and keeps all but the wrap's files.
 		if !inFence(p.Folder, "checks") {
-			for _, f := range []string{settingsPath, rulesPath, scriptPath} {
+			for _, f := range []string{settingsPath, rulesPath, scriptPath, upPath} {
 				if err := os.Remove(f); !errors.Is(err, os.ErrNotExist) {
 					errs = append(errs, err)
 				}
@@ -105,7 +110,9 @@ func (a *Adapter) wrap(progs programs, p fence.Policy, argv, env []string, repor
 	if err := a.writeChecked(settingsPath, settingsFor(p)); err != nil {
 		return fence.Command{}, err
 	}
-	if err := a.writeChecked(rulesPath, rulesFor(p, a.reader(), report)); err != nil {
+	shape := rulesFor(p, a.reader(), report)
+	shape.TrialPort, shape.Up = trialPort, upPath
+	if err := a.writeChecked(rulesPath, shape); err != nil {
 		return fence.Command{}, err
 	}
 	if err := writeNew(scriptPath, raiseScript); err != nil {
@@ -127,6 +134,10 @@ func (a *Adapter) wrap(progs programs, p fence.Policy, argv, env []string, repor
 			"CLAUDE_CODE_TMPDIR=" + p.Temp,
 			launchEnv + "=" + string(carried),
 		},
+		Up: func() bool {
+			fi, err := os.Lstat(upPath)
+			return err == nil && fi.Mode().IsRegular()
+		},
 		Cleanup: cleanup,
 	}, nil
 }
@@ -143,10 +154,10 @@ func discard(p fence.Policy) error {
 	if !madeTemp(p.Temp) {
 		return nil
 	}
-	err := os.RemoveAll(filepath.Dir(p.Temp))
+	err := fence.RemoveAll(filepath.Dir(p.Temp))
 	// A wrap with no run has a folder of its own, which goes whole.
 	if filepath.IsAbs(p.Folder) && inFence(p.Folder, "checks") {
-		err = errors.Join(err, os.RemoveAll(p.Folder))
+		err = errors.Join(err, fence.RemoveAll(p.Folder))
 	}
 	return err
 }

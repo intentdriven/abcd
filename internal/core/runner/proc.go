@@ -107,6 +107,14 @@ type launcher struct {
 	gateBin string
 	// stdin is what the program reads; nil is the null device.
 	stdin io.Reader
+	// wrap, when set, puts the launch behind the fence (wrap.go).
+	wrap wrapFunc
+	// signsIn is a launch that signs in with the person's key, so a fenced one
+	// is given that variable.
+	signsIn bool
+	// ended, when set, is called once a fenced launch has ended, before the
+	// fence removes the launch's folders.
+	ended func() error
 }
 
 // defaultLauncher is a harness's launcher: its clock stops while the role
@@ -207,7 +215,7 @@ var fileGroup = func(fi os.FileInfo) (uint32, bool) {
 // run starts bin with args in dir and waits for it, at most timeout. seal is
 // the adapter's KEY=value switches, set over the parent's. Nothing is started
 // once ctx was ended over what the launch spends (SpendStop).
-func (l launcher) run(ctx context.Context, runner, bin string, args, seal []string, dir string, timeout time.Duration) (procResult, error) {
+func (l launcher) run(ctx context.Context, runner, bin string, args, seal []string, dir string, timeout time.Duration) (_ procResult, err error) {
 	if over := spendStopped(ctx); over != nil {
 		return procResult{}, failAt(errors.Join(ErrNotStarted, ErrSpendCap), runner, ReasonFailed, "%s was not started: %s", filepath.Base(bin), over.Why)
 	}
@@ -217,8 +225,12 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = dir
 	env := gitutil.ScrubbedEnv()
-	if l.carry != nil {
+	switch {
+	case l.carry != nil:
 		env = l.carry(env)
+	case l.wrap != nil:
+		// A fenced launch takes the person's environment by the walled list.
+		env = fencedCarry(env, l.signsIn)
 	}
 	cmd.Env = sealedEnv(env, seal)
 	var gate *GateServer
@@ -231,6 +243,37 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 		// stayed.
 		defer func() { _ = g.Close() }()
 		gate, cmd.Env = g, sealedEnv(cmd.Env, []string{GateDirEnv + "=" + g.Dir()})
+	}
+	// wrapped and up say whether this launch is fenced, and whether its fence
+	// went up (fence.Command.Up).
+	wrapped, up := false, func() bool { return false }
+	if l.wrap != nil {
+		fenced, werr := l.wrap(append([]string{bin}, args...), cmd.Env)
+		if werr != nil {
+			return procResult{}, notFenced(runner, fmt.Errorf("%s could not be fenced: %w", filepath.Base(bin), werr))
+		}
+		wrapped = true
+		if fenced.Up != nil {
+			up = fenced.Up
+		}
+		// However the launch ends, what it left is taken first and the fence's
+		// folders are removed after. Where the fence did not go up there is
+		// nothing to take: nothing was started, or what had started was ended
+		// as it did.
+		defer func() {
+			if l.ended != nil && up() {
+				if eerr := l.ended(); eerr != nil {
+					err = errors.Join(fail(runner, ReasonInvalid, "%s", termsafeError(eerr)), err)
+				}
+			}
+			if fenced.Cleanup != nil {
+				// A folder it could not remove is said to the person (wrap.go),
+				// names its owner and is swept later.
+				_ = fenced.Cleanup()
+			}
+		}()
+		cmd = exec.Command(fenced.Argv[0], fenced.Argv[1:]...)
+		cmd.Dir, cmd.Env = dir, fenced.Env
 	}
 	var out, errb bytes.Buffer
 	ow := &bounded{w: &out, remaining: l.maxStdout}
@@ -275,6 +318,9 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 	if err != nil {
 		group.end()
 		closeAll(outR, errR, inW)
+		if wrapped {
+			return procResult{}, notFenced(runner, fmt.Errorf("the fence's own program could not be started for %s", filepath.Base(bin)))
+		}
 		return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s could not be started", filepath.Base(bin))
 	}
 	var outSink io.Writer = ow
@@ -393,6 +439,12 @@ wait:
 	// and past its bound.
 	res.said = gate.saidLines(closed)
 	name := filepath.Base(bin)
+	// A fence that did not report itself up is a refusal of its own, which takes
+	// no other route, whatever the wrapper's exit and whatever was printed. A
+	// run that is ending keeps its own reason.
+	if wrapped && ctx.Err() == nil && !up() {
+		return res, fenceDown(runner, name, res.stderr)
+	}
 	switch {
 	case killed != "":
 		what := "its process group was killed"
@@ -533,6 +585,9 @@ type Command struct {
 	// lexically or through a link: repository content is never run. A caller
 	// running in or for a project passes it here; Exec cannot know it.
 	Guards []string
+	// Env changes the environment the program is given: a KEY=value entry sets
+	// the key, a bare name takes it out.
+	Env []string
 	// Timeout bounds the run; past it the program's group is killed. A
 	// command without one is never run.
 	Timeout time.Duration
@@ -576,7 +631,7 @@ func Exec(ctx context.Context, c Command) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
-	res, err := l.run(ctx, c.Name, bin, c.Args, nil, dir, c.Timeout)
+	res, err := l.run(ctx, c.Name, bin, c.Args, c.Env, dir, c.Timeout)
 	return Output{Stdout: res.stdout, Stderr: res.stderr}, err
 }
 

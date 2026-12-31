@@ -46,6 +46,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/fence"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 )
@@ -76,6 +77,9 @@ type ClaudeCLI struct {
 	// profile is the walled login a drive's launch runs on (profile.go), nil
 	// for the bare launch.
 	profile *Profile
+	// fencing is the configuration's word on the fence for the bare launch; a
+	// walled launch carries its profile's.
+	fencing fenceWord
 }
 
 // claudeVendor is the claude harness's own vendor, as a <provider>/<model>
@@ -320,6 +324,25 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte, e
 	if err := c.thinks(req.Thinking); err != nil {
 		return Answer{}, nil, fmt.Errorf("runner: %w", err)
 	}
+	// What a fenced launch is, asked before anything is laid out: one no kind of
+	// launch abcd fences describes is refused here.
+	word := c.fencing
+	if c.profile != nil {
+		word = c.profile.fencing
+	}
+	// The refusal is asked on every path: a word nobody set is one.
+	if fl := word.refuse(Claude); fl != nil {
+		return Answer{}, nil, fl
+	}
+	var kind fence.Kind
+	if word.asked {
+		if kind, err = fencedKind(req); err != nil {
+			return Answer{}, nil, notFenced(Claude, err)
+		}
+		if req.Turn != nil {
+			req.Brief, req.Receipt = req.Turn.Brief, req.Turn.Receipt
+		}
+	}
 	var synced []byte
 	if c.profile != nil {
 		// A stage starts only on the settings abcd wrote.
@@ -377,6 +400,16 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte, e
 	}
 	spend := newSpendTap(req.Spend, claudeSpend)
 	launch.stdoutTap = tapped(launch.stdoutTap, spend)
+	behind := start{word: word, kind: kind, dir: req.Dir, checkout: req.Checkout, abcd: c.approver, harness: bin,
+		declared: req.Declared, turn: req.Turn, run: req.Work.Run}
+	if c.profile != nil {
+		behind.profile, behind.stage = c.profile.Dir, c.profile.ShellHome
+	}
+	// A launch on no profile signs in with the person's key.
+	launch.signsIn = c.profile == nil
+	if launch.wrap = behind.wrap(); launch.wrap != nil && req.Turn != nil {
+		launch.ended = req.Turn.Ended
+	}
 	started = true
 	req.Spend.started()
 	res, err := launch.run(ctx, Claude, bin, c.args(req, synced), searchPathSealed(seal, req), req.Dir, req.timeout())
@@ -386,6 +419,12 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte, e
 		*req.ActivityLost = tap.loss()
 	}
 	transcript := res.transcript()
+	// A launch whose fence did not report itself up is reported as that:
+	// nothing it printed is judged, nor any stage's plugins.
+	var unfenced *Failure
+	if errors.As(err, &unfenced) && unfenced.Reason == ReasonFenced {
+		return Answer{}, transcript, unfenced
+	}
 	// A walled stage judges the plugins its own start-up report names, as the proof
 	// does, however the launch ended: one that loaded a plugin not the harness's own
 	// fails closed, whatever it did (iss-2612081401038761's stage half).

@@ -123,7 +123,7 @@ func TestRealWallTheNamedSystemFilesAreEnough(t *testing.T) {
 	}
 
 	// Beside what is named: a listing of each folder, and a file there.
-	for _, dir := range []string{"/private/etc", "/private/var/db", prefix + "/etc"} {
+	for _, dir := range []string{"/private/etc", "/private/var/db", prefix + "/etc", prefix + "/var"} {
 		if got := step("a listing of "+dir, "ls "+dir+" >/dev/null 2>&1 && echo listed; true"); got != "" {
 			t.Errorf("%s was listed", dir)
 		}
@@ -144,7 +144,7 @@ func TestRealWallAFenceGoesUpAtTheLongestPathASocketAllows(t *testing.T) {
 		t.Fatal(err)
 	}
 	y.home, y.adapter = long, &srt.Adapter{Home: long}
-	if _, err := y.adapter.Check(context.Background(), runner.Admit, fence.Policy{Read: fence.SystemReadsForTest()}); err != nil {
+	if _, err := runner.CheckFence(context.Background(), y.adapter, y.adapter.Home, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	p := y.policy()

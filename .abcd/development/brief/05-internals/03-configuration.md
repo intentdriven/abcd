@@ -620,15 +620,47 @@ rather than skipped:
 
   Like the rest of the `runner` namespace they are read from
   `~/.abcd.noindex/config.json` alone and refused in `.abcd/config.json`, naming
-  the machine's file, and no flag sets them. As `facilitator.mode` is, they are
-  read only under the home the account database names for this account: under
-  any other `HOME` they read as unset, and one line says so. So neither a
-  repository's files nor a command line switches the fence off or adds a host
-  to it. A `sandbox` block at the top level of the file, beside `runner` instead
-  of inside it, is refused, saying where it belongs. No refusal repeats a value
-  or an unknown key of the block. The keys are read and checked, and nothing
-  acts on them: a launch starts the same whatever they say
+  the machine's file, and no flag sets them. Their values are read from the
+  account's own home, by the name the account database gives, and only by a
+  command run with that home: under any other `HOME`,
+  or where the database names no home abcd can read, no value is taken, and one
+  line says so. One thing stands from either file, since it only tightens: an
+  ask for the fence, `off: false`, or a block not read there that cannot be told
+  not to ask. So neither a repository's files nor a command line switches the
+  fence off or adds a host to it. A `sandbox` block at the top level of the
+  file, beside `runner` instead of inside it, is refused, saying where it
+  belongs. No refusal repeats a value or an unknown key of the block
   (`internal/core/runner/config_sandbox.go`).
+
+  abcd does not yet start an agent inside the fence: the refusal is lifted on
+  top of spc-2610161751056096 step 11 (dcn-2612311425092979), and until then a
+  run that would start an agent and asks for one is refused before anything is
+  created: by `build`, `implement step`, `drain`, `drain --drive`,
+  `intent interview` and `reflect interview` with their own words for macOS and
+  Linux (`internal/surface/cli/fence.go`), and again where the agent, a login
+  status or a wall proof would start, which refuses any configuration or profile
+  told to fence that carries no check's evidence, with reason `fenced`
+  (`internal/core/runner/fenced.go`). The launch point gives that reason no other
+  route and writes no fallback receipt. A matrix run and an experiment are
+  refused for each cell a runner would start, before a copy is claimed, even
+  where a check passed, since a copy is a clone abcd does not yet fence; and
+  `land review codex` is refused where Codex would start. A run whose roles all stay with the host session is not
+  judged, nor is one that only plans a draft. With `off: true` a run that starts
+  agents says once that they are not fenced and names the file; unset, nothing is
+  checked or said. A drive that started itself again says what holds then, and
+  one the fence refuses ends there: it is not tried again and no older abcd is put
+  back. A test reads the source for every caller of a launch point
+  (`internal/core/runner/launchpoints_test.go`). The check of the fence and the offer to install its program stand behind
+  the refusal and no run reaches them yet. The offer is made only to a person at
+  a terminal with no host session, and installs only on a typed yes, with a
+  short list of the environment. Behind the refusal, a fenced launch is given the
+  person's environment by the walled launch's list, with `ANTHROPIC_API_KEY`
+  where it signs in with that key, and is refused where `ANTHROPIC_BASE_URL`
+  names another address; a fenced run says once which variables its agents are
+  not given (dcn-2612311455490690), and that an agent inside the fence can start
+  a background service already installed on the person's account, whose work the
+  fence does not hold. A fence that does not go up is reason `fenced`, told by a
+  mark the launch cannot write.
 - **A local pin names a model on this machine down to its weights**
   (iss-2610161734428291, itd-2610161733316518's local cells). On a block whose
   `base_url` is on this machine, `oracle.api.<provider>.pins.<model>` declares

@@ -3,8 +3,6 @@
 // settings from a fence.Policy, raises each fence through the runtime's library
 // with abcd's own rules added, and reads the refusals back. What is peculiar to
 // the runtime is handled here and nowhere else.
-//
-// Nothing launches through it yet.
 package srt
 
 import (
@@ -31,6 +29,8 @@ const (
 	TestedVersion = "0.0.84"
 	// packageName is what the runtime's package calls itself.
 	packageName = "@anthropic-ai/sandbox-runtime"
+	// InstallSpec is what npm installs to give a machine the tested runtime.
+	InstallSpec = packageName + "@" + TestedVersion
 	// offSwitch ends every refusal of the fence's programs.
 	offSwitch = "; install " + packageName + " " + TestedVersion + ", or run without a fence with runner.sandbox.off"
 )
@@ -64,6 +64,9 @@ type Adapter struct {
 	// refuses any it did not pass.
 	admit  fence.Admit
 	passed *programs
+	// forTests says the last Check was told that launches to come run tests,
+	// so it tried what only such a launch goes through.
+	forTests bool
 	// listeners, where set, replaces the command that reads this computer's
 	// ports.
 	listeners []string

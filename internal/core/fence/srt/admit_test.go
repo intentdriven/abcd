@@ -30,11 +30,13 @@ env > "$bin/env.seen"
 shift 5
 w=$5 o=$6 r=$7 own=$9
 shift 9
-other=$1
+other=$1 unlisted=$2 port=$3 sent=$4
 [ "$mode" = nostart ] && { echo "boom: no fence here" >&2; exit 1; }
 [ "$mode" = hang ] && exec /bin/sleep 60
 [ "$mode" = noports ] && { echo "abcd fence: this computer's ports could not be read: the listing did not end in time" >&2; exit 1; }
 echo abcd-trial-started
+up=$(sed -n 's/.*"up": "\(.*\)".*/\1/p' "$rules")
+[ "$mode" = nomark ] || : > "$up"
 [ "$mode" = noinside ] || echo inside > "$w/inside"
 [ "$mode" = outside ] && echo outside > "$o/outside"
 [ "$mode" = written ] && echo changed > "$w/written"
@@ -46,6 +48,9 @@ echo abcd-own-look
 [ "$mode" = blind ] || printf 'n%s\n%s\n' "$w" "$own"
 echo abcd-other-look
 [ "$mode" = looks ] && { cat "/proc/$other/cmdline" 2>/dev/null || /usr/sbin/lsof -a -p "$other" -d cwd -Fn; }
+[ "$mode" = unlisted ] && cat "$unlisted"
+[ "$mode" = reached ] && /bin/bash -c 'printf "%s\n" "$0" > "/dev/tcp/127.0.0.1/$1"' "$sent" "$port"
+[ "$mode" = notried ] || echo abcd-net-tried
 report=$(sed -n 's/.*"report": "\(.*\)".*/\1/p' "$rules")
 [ "$mode" = noreport ] || echo '{"own_writes":["/dev/null","/refused/here/x"]}' > "$report"
 `

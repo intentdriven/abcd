@@ -89,6 +89,10 @@ type exitError struct {
 	ref refusal.Code
 	// wall says a comparison ended a drive, which another attempt must not write over.
 	wall bool
+	// fence says the fence refused a drive's start. That is the machine's setting
+	// and no failure of the release, so a drive that started itself again neither
+	// tries again nor puts an older abcd back.
+	fence bool
 	// own is text in Msg that abcd made itself, a path it wrote, which the
 	// argument pass at the error boundary leaves as it is (withholdAroundOwn).
 	own []string

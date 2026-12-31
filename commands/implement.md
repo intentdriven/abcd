@@ -726,6 +726,15 @@ or a locked state), writes nothing, and under `--json` comes as its own document
 before the error envelope, naming `refusal.stage`, `refusal.reason` and
 `refusal.remedy`.
 
+`step` also judges the fence, as `/abcd:build` does, before it writes anything,
+the driver's claim included. Where a role it may hand out is routed to a runner,
+by the person's file or by `--route`, and that file says
+`runner.sandbox.off: false`, it exits 2 at the `fence` stage and starts no
+process: abcd does not yet start an agent inside the fence on macOS, and it has
+no Linux fence. With `true` it says once, on stderr, that the agents it starts
+are not fenced. `--release` and `--discard` hand no agent and are not judged,
+nor is a step of a run that only plans a draft.
+
 `step` reads the run's outage ([Wait out a lost connection](#wait-out-a-lost-connection))
 before it moves anything. While the network is down, a lane whose next move
 reaches the remote or the forge (a landing's push, pull request, arming or

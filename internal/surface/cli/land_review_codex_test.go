@@ -14,6 +14,7 @@ import (
 	"github.com/intentdriven/abcd/internal/codextest"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // `abcd land review codex` (itd-2612090324132384) from the command line, on
@@ -191,5 +192,42 @@ func TestLandReviewHelpNamesThePersonsPartForCodex(t *testing.T) {
 		if !strings.Contains(long, want) {
 			t.Errorf("land review --help does not say %q", want)
 		}
+	}
+}
+
+// A Codex review asked for by hand says once that it starts without the fence
+// where the machine switched it off, and is refused where the machine asks for
+// one, with no return written.
+func TestLandReviewCodexSaysWhereItStandsOnTheFence(t *testing.T) {
+	for off, want := range map[string]int{"true": 0, "false": 2} {
+		t.Run(off, func(t *testing.T) {
+			dir, record := codexLandWorld(t)
+			home := os.Getenv("HOME")
+			t.Cleanup(gitutil.SwapAccountHomeForTest(func() (string, error) { return home, nil }))
+			p := abcdhome.Path(home, "config.json")
+			body, err := os.ReadFile(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			set := strings.Replace(string(body), `"runner":{`, `"runner":{"sandbox":{"off":`+off+`},`, 1)
+			if err := os.WriteFile(p, []byte(set), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			codextest.Answered(t, record, codexShip(headOf(t, dir)))
+			code, stdout, stderr := reserveRun(t, dir, "land", "review", "codex")
+			if code != want {
+				t.Fatalf("exit %d, want %d:\n%s%s", code, want, stdout, stderr)
+			}
+			if off == "true" {
+				if got := strings.Count(stdout+stderr, fenceNotFencedLine); got != 1 {
+					t.Errorf("said %d times, want once:\n%s", got, stderr)
+				}
+				return
+			}
+			if !strings.Contains(stderr, "runner.sandbox.off is false") {
+				t.Errorf("the refusal does not name the switch:\n%s", stderr)
+			}
+			noReturns(t, dir)
+		})
 	}
 }

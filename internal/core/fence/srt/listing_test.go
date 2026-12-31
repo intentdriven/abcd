@@ -100,6 +100,42 @@ func TestTheScriptReadsTheListingByItsRows(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a listing that shows abcd's sockets and no other's", func(t *testing.T) {
+		// The script is the shell's parent, so its own rows are the ones
+		// under the row of that number.
+		own := `/usr/bin/nettop -L 1 -x -n | /usr/bin/awk -F, -v p="$PPID" '$2 ~ /^(tcp|udp)[46] / {if (mine) print; next} {mine = ($2 ~ "[.]" p "$")}'`
+		added := rulesFor(fence.Policy{RunsTests: true}, []string{"/bin/sh", "-c", own}, "")
+		way := free("tcp4", "127.0.0.1:0")
+		added.ProxyPorts = [2]int{way, way}
+		raw, err := json.Marshal(added)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var errb bytes.Buffer
+		cmd := exec.Command(node, script, settings, put("rules.json", raw), library, "--", "/usr/bin/true")
+		cmd.Stderr, cmd.Env = &errb, []string{}
+		if err := cmd.Run(); err == nil || !strings.Contains(errb.String(), "no listener but abcd's own") {
+			t.Errorf("%v: %s", err, errb.String())
+		}
+	})
+	t.Run("abcd's sockets and the check's listener alone", func(t *testing.T) {
+		port := free("tcp4", "127.0.0.1:0")
+		own := `/usr/bin/nettop -L 1 -x -n | /usr/bin/awk -F, -v p="$PPID" '$2 ~ /^(tcp|udp)[46] / {if (mine) print; next} {mine = ($2 ~ "[.]" p "$")}'` +
+			"; echo 'x,tcp4 127.0.0.1:" + strconv.Itoa(port) + "<->*:*,'"
+		added := rulesFor(fence.Policy{RunsTests: true}, []string{"/bin/sh", "-c", own}, "")
+		way := free("tcp4", "127.0.0.1:0")
+		added.ProxyPorts, added.TrialPort = [2]int{way, way}, port
+		raw, err := json.Marshal(added)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var errb bytes.Buffer
+		cmd := exec.Command(node, script, settings, put("rules.json", raw), library, "--", "/usr/bin/true")
+		cmd.Stderr, cmd.Env = &errb, []string{}
+		if err := cmd.Run(); err == nil || !strings.Contains(errb.String(), "no listener but abcd's own") {
+			t.Errorf("%v: %s", err, errb.String())
+		}
+	})
 	t.Run("the way out's number held at every address of IPv6", func(t *testing.T) {
 		way := free("tcp4", "127.0.0.1:0")
 		if said, err := run(t, way, "tcp6 *."+strconv.Itoa(way)+"<->*.*"); err == nil || !strings.Contains(said, "another program listens") {

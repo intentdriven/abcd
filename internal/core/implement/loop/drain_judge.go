@@ -52,6 +52,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/localtier"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -128,6 +129,114 @@ func judgeRouted(o Options, d DrainOptions) bool {
 	return o.Runners != nil && d.Transcripts != nil && o.Runners.RouteFor(RoleDrainJudge).Runner != runner.Host
 }
 
+// markFencedEnd marks the request st awaits over issue as a fenced judge's,
+// or takes the mark off.
+func markFencedEnd(st *DrainState, issue string, ended bool) {
+	if j := st.Judging; j != nil && j.Issue == issue {
+		j.FencedEnd = ended
+	}
+}
+
+// fencedJudge reports whether the drain's judge is fenced and routed to a
+// runner, which is when a request marked as its own stays with it: a run
+// without the fence, or with the judge routed to the host, is the person's own
+// choice of who reads the request.
+func fencedJudge(o Options) bool {
+	return o.Runners != nil && o.Runners.Fenced() && o.Runners.RouteFor(RoleDrainJudge).Runner != runner.Host
+}
+
+// drainJudgeFailedRel lists the failures of a fenced judge's own, one line of
+// issue and remedy digest each. It is a file beside the state for the reason
+// drainFencedJudgeRel is, and because a first move that is refused saves no
+// state. It is removed as the drain ends.
+const drainJudgeFailedRel = RunRelDir + "/drain-judge-failed"
+
+// judgeFailureLimit is how many failures of its own over one issue and remedy
+// a fenced judge is given before the drain passes the issue over, and
+// maxJudgeFailedBytes bounds the file that counts them.
+const (
+	judgeFailureLimit   = 2
+	maxJudgeFailedBytes = 64 << 10
+)
+
+// judgeGaveUp ends a call to the fenced judge over an issue it has now failed
+// judgeFailureLimit times: the move passes the issue over and takes the next.
+type judgeGaveUp struct{ issue string }
+
+func (e *judgeGaveUp) Error() string {
+	return "the drain judge failed over " + e.issue + " as often as it is given"
+}
+
+// judgeGaveUpPassed is the pass-over of an issue the fenced judge failed over.
+func judgeGaveUpPassed(id string) Excluded {
+	return Excluded{ID: id, Check: CheckNeedsPerson, Reason: "its judge, fenced, failed twice over this remedy, so this drain passes it over; " +
+		"it is asked again once its remedy is rewritten, or by the next drain"}
+}
+
+// readJudgeFailures is the failure list's lines, none when there is no file.
+func readJudgeFailures(root *os.Root) ([]string, error) {
+	data, err := localtier.ReadInRoot(root, drainJudgeFailedRel, maxJudgeFailedBytes)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if rf := tierRefusal(StageDrain, "", err); rf != nil {
+		return nil, rf
+	}
+	if err != nil {
+		return nil, refuse(StageDrain, "", "", fmt.Sprintf("%s cannot be read: %v", drainJudgeFailedRel, err),
+			"the drain writes a regular file there; remove "+drainJudgeFailedRel)
+	}
+	return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n"), nil
+}
+
+// judgeFailures is how often the fenced judge has failed of its own over
+// issue's remedy of this digest.
+func judgeFailures(repoRoot, issue, digest string) (int, error) {
+	root, err := os.OpenRoot(repoRoot)
+	if err != nil {
+		return 0, fmt.Errorf("opening the checkout: %w", err)
+	}
+	defer root.Close()
+	lines, err := readJudgeFailures(root)
+	n := 0
+	for _, l := range lines {
+		if l == issue+" "+digest {
+			n++
+		}
+	}
+	return n, err
+}
+
+// recordJudgeFailure adds one failure to the list and returns how many it now
+// holds over issue and digest. Past the file's bound the oldest lines go.
+func recordJudgeFailure(repoRoot, issue, digest string) (int, error) {
+	root, err := os.OpenRoot(repoRoot)
+	if err != nil {
+		return 0, fmt.Errorf("opening the checkout: %w", err)
+	}
+	defer root.Close()
+	lines, err := readJudgeFailures(root)
+	if err != nil {
+		return 0, err
+	}
+	lines = append(lines, issue+" "+digest)
+	body := strings.Join(lines, "\n") + "\n"
+	for len(body) > maxJudgeFailedBytes && len(lines) > 1 {
+		lines = lines[1:]
+		body = strings.Join(lines, "\n") + "\n"
+	}
+	if err := fsutil.WriteFileAtomicInRoot(root, drainJudgeFailedRel, []byte(body), filePerm); err != nil {
+		return 0, fmt.Errorf("writing %s: %w", drainJudgeFailedRel, err)
+	}
+	n := 0
+	for _, l := range lines {
+		if l == issue+" "+digest {
+			n++
+		}
+	}
+	return n, nil
+}
+
 // routedJudgement asks the routed judge for the judgement j over iss and
 // returns the judgement it answered, taken as a host's answer would be under
 // plan. With no route it returns nil and asks nothing. When the runner did not
@@ -149,15 +258,47 @@ func routedJudgement(repoRoot string, iss capture.Issue, v capture.DrainVerdict,
 	if ctx.Err() != nil {
 		return nil, "", false, judgeStopped(iss.ID)
 	}
-	notStarted := func(err error) string {
-		return "the drain judge was not started for " + iss.ID + " (" + termsafe.Sanitize(fsutil.RedactHome(err.Error())) +
-			"), so the request is the host's"
+	// Refused for the fence, or not judged by a judge that may have started
+	// where the run is fenced, the judgement goes to no one: the move ends, and
+	// the request is not marked as asked.
+	const judge = "the drain judge"
+	fenced := o.Runners.Fenced()
+	// stood is a mark an earlier fenced judge left on this request.
+	stood := st.Judging != nil && st.Judging.Issue == iss.ID && st.Judging.FencedEnd
+	// never is a judge that was not started, for why: a request marked before
+	// stays the judge's and the move ends, and any other is the host's, no
+	// judge having read it.
+	never := func(why string) error {
+		if stood {
+			return refuse("fence", "", "", judge+" was not started for "+iss.ID+" ("+why+
+				"), and a fenced judge had its request before, so it goes to no one",
+				"mend that, then run `abcd drain` again, which asks the judge again")
+		}
+		markFencedEnd(st, iss.ID, false)
+		return nil
 	}
-	dir, err := judgeDir(repoRoot)
+	notStarted := func(err error) (string, error) {
+		why := termsafe.Sanitize(fsutil.RedactHome(err.Error()))
+		if rf := never(why); rf != nil {
+			return "", rf
+		}
+		return "the drain judge was not started for " + iss.ID + " (" + why + "), so the request is the host's", nil
+	}
+	if fl := o.Runners.Refused(o.Runners.RouteFor(RoleDrainJudge).Runner); fl != nil {
+		markFencedEnd(st, iss.ID, true)
+		return nil, "", false, fencedRefusal("", judge, fl)
+	}
+	dir, remove, err := judgeDir(o.Runners, repoRoot)
 	if err != nil {
-		return nil, notStarted(err), false, nil
+		if o.Runners.Fenced() {
+			markFencedEnd(st, iss.ID, true)
+			return nil, "", false, refuse(StageDrain, "", "", judge+"'s own directory could not be made: "+
+				termsafe.Sanitize(fsutil.RedactHome(err.Error())), "mend that, then run `abcd drain` again")
+		}
+		clause, rf := notStarted(err)
+		return nil, clause, false, rf
 	}
-	defer os.RemoveAll(dir)
+	defer remove()
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, "", false, fmt.Errorf("opening the drain judge's directory: %w", err)
@@ -191,7 +332,8 @@ func routedJudgement(repoRoot string, iss capture.Issue, v capture.DrainVerdict,
 	// A request no runner may be started with (a path its grants cannot
 	// carry) starts nothing, and is no request asked of the runner.
 	if err := req.Check(); err != nil {
-		return nil, notStarted(err), false, nil
+		clause, rf := notStarted(err)
+		return nil, clause, false, rf
 	}
 	dsp := &runner.Dispatcher{
 		Config:      o.Runners,
@@ -215,14 +357,73 @@ func routedJudgement(repoRoot string, iss capture.Issue, v capture.DrainVerdict,
 		},
 		Now: func() time.Time { return now },
 	}
+	// Marked, on disk, before a fenced judge starts, so a move that ends by
+	// any path, a process killed outright included, leaves the request its own.
+	if fenced {
+		markFencedEnd(st, iss.ID, true)
+		if err := writeFencedMark(repoRoot, j); err != nil {
+			return nil, "", false, err
+		}
+	}
 	o.startingJudge(iss.ID)
 	out, err := dsp.Dispatch(ctx, req)
 	if ctx.Err() != nil {
 		return nil, "", true, judgeStopped(iss.ID)
 	}
+	// Where the run is fenced, a judge that may have started and gave no
+	// judgement hands its request on to no one.
+	failure := out.Failure
+	errors.As(err, &failure)
+	ends := fenced && taken == nil && (failure == nil || failure.NotRun() != runner.NotRunUnstarted)
+	if ends {
+		out.Handoff = false
+		if n := len(st.JudgeFallbacks); out.Fallback != nil && n > 0 {
+			st.JudgeFallbacks[n-1].Ran = "none"
+		}
+	}
 	o.failedLaunch(RoleDrainJudge, err, out.Failure)
 	noteJudgeOutcome(d, out, err, taken)
 	o.judgeEnded(iss.ID, judgeSaid(iss.ID, out, err, taken))
+	var refused *runner.Failure
+	if errors.As(err, &refused) && refused.Reason == runner.ReasonFenced {
+		return nil, "", false, fencedRefusal("", judge, refused)
+	}
+	gave := func() string {
+		switch {
+		case err != nil:
+			return termsafe.Sanitize(fsutil.RedactHome(err.Error()))
+		case failure != nil:
+			return termsafe.Sanitize(fsutil.RedactHome(failure.Error()))
+		}
+		return "it handed no answer back"
+	}
+	if ends {
+		said := judge + " did not judge " + iss.ID + " (" + gave() + "), and this run is fenced, so its request goes to no one"
+		// A usage limit, a login, a provider or anything else apart from the
+		// judge ends the move and counts against no issue.
+		own := err == nil && failure == nil ||
+			failure != nil && failure.NotRun() == "" && failure.Reason != runner.ReasonRateLimited
+		if !own {
+			return nil, "", false, refuse("fence", "", "", said, "mend that, then run `abcd drain` again, which asks the judge again")
+		}
+		n, err := recordJudgeFailure(repoRoot, iss.ID, j.RemedySHA256)
+		if err != nil {
+			return nil, "", false, err
+		}
+		if n >= judgeFailureLimit {
+			return nil, "", false, &judgeGaveUp{issue: iss.ID}
+		}
+		return nil, "", false, refuse("fence", "", "", said+"; one more failure of the judge's own over this remedy passes the issue over",
+			"run `abcd drain` again, which asks the judge again, or leave the issue out with `abcd drain --skip "+
+				iss.ID+" --reason <why>`")
+	}
+	// A fenced run's judge that reaches here with no judgement never started.
+	// One that answered keeps its mark until the answer is taken.
+	if fenced && taken == nil {
+		if rf := never(gave()); rf != nil {
+			return nil, "", false, rf
+		}
+	}
 	switch {
 	case err != nil:
 		return nil, "the drain judge's runner did not judge " + iss.ID + " (" + termsafe.Sanitize(fsutil.RedactHome(err.Error())) +
@@ -308,23 +509,30 @@ func judgeStopped(issue string) error {
 }
 
 // judgeDir makes the routed judge's directory: a new one, private to this
-// account (os.MkdirTemp makes it 0700), in the system's temporary directory, and refused, removed
-// again, when that lies inside the checkout, so the judge's directory is
-// never a part of the working tree the drain and its peers read. It returns
-// the directory's real path, every symbolic link resolved (the system's
-// temporary directory is reached through one on macOS), since the judge's
-// grants name that path and a grant holds only where the real path matches.
-func judgeDir(repoRoot string) (string, error) {
-	dir, err := os.MkdirTemp("", "abcd-drain-judge-")
+// account, in the system's temporary directory, or below abcd's fence folder
+// where the run is fenced (runner.Config.OwnDir), and refused, removed again,
+// when that lies inside the checkout, so the judge's directory is never a part
+// of the working tree the drain and its peers read. It returns the directory's
+// real path, since the judge's grants name that path and a grant holds only
+// where the real path matches, and what removes it.
+func judgeDir(cfg *runner.Config, repoRoot string) (string, func(), error) {
+	dir, remove, err := cfg.OwnDir("", "abcd-drain-judge-")
 	if err != nil {
-		return "", fmt.Errorf("making a directory of its own: %w", err)
+		return "", nil, fmt.Errorf("making a directory of its own: %w", err)
 	}
 	real, checkout := fsutil.RealExistingPath(dir), fsutil.RealExistingPath(filepath.Clean(repoRoot))
 	if fsutil.PathWithin(real, checkout, fsutil.CaseFoldingFS()) {
-		_ = os.RemoveAll(dir)
-		return "", errors.New("the system's temporary directory lies inside the checkout, and the judge runs only in a directory outside it")
+		remove()
+		return "", nil, errors.New("the judge's own directory lies inside the checkout, and the judge runs only in a directory outside it")
 	}
-	return real, nil
+	return real, remove, nil
+}
+
+// fencedRefusal ends a move on a launch refused for the fence: what was to make
+// it, and why. The runner's words say how to run without one.
+func fencedRefusal(lane, what string, fl *runner.Failure) *Refusal {
+	return refuse("fence", "", lane, what+" did not run: "+termsafe.Sanitize(fsutil.RedactHome(fl.Detail)),
+		"mend what the reason names, or follow its last sentence")
 }
 
 // readRoutedAnswer reads the routed judge's answer to j, strictly, fills in
@@ -337,13 +545,14 @@ func readRoutedAnswer(root *os.Root, j DrainJudging, plan capture.DrainPlan, now
 		return DrainJudgement{}, fmt.Errorf("the answer %s cannot be read: %v", drainJudgeAnswerName, fsutil.RedactHome(err.Error()))
 	}
 	var ra RoutedJudgementAnswer
+	// Neither refusal quotes the answer.
 	if err := jsonstrict.Decode(data, &ra); err != nil {
-		return DrainJudgement{}, fmt.Errorf("the answer %s does not parse as a judgement: %s", drainJudgeAnswerName, termsafe.Sanitize(err.Error()))
+		return DrainJudgement{}, fmt.Errorf("the answer %s does not parse as a judgement", drainJudgeAnswerName)
 	}
 	a := JudgementAnswer{SchemaVersion: ra.SchemaVersion, Issue: ra.Issue, RemedySHA256: j.RemedySHA256,
 		Answer: ra.Answer, Kind: ra.Kind, Reason: ra.Reason, Wordings: ra.Wordings}
 	if gaps := judgementGaps(a, j); len(gaps) > 0 {
-		return DrainJudgement{}, fmt.Errorf("the answer %s is missing %s", drainJudgeAnswerName, strings.Join(gaps, "; "))
+		return DrainJudgement{}, fmt.Errorf("the answer %s does not fit the judgement's shape", drainJudgeAnswerName)
 	}
 	return judgeAnswer(a, j, plan, now)
 }

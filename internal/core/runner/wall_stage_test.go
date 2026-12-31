@@ -133,12 +133,13 @@ func TestACarriedValueHoldsNoCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(raw), "a-value-never-passed") {
-		t.Fatalf("a credential was carried:\n%s", raw)
+		t.Fatalf("a credential was carried, under %v", envNames(string(raw), "a-value-never-passed"))
 	}
 	env := strings.Split(string(raw), "\n")
 	for _, want := range []string{"HTTPS_PROXY=http://proxy.example.invalid:8080", "http_proxy=http://proxy.example.invalid:8080", "LC_ALL=C"} {
 		if !slices.Contains(env, want) {
-			t.Errorf("the environment lacks %q:\n%s", want, raw)
+			name, _, _ := strings.Cut(want, "=")
+			t.Errorf("the environment lacks %s as it was set, only %v", name, envNames(string(raw), ""))
 		}
 	}
 }
@@ -290,6 +291,7 @@ func TestAWalledLaunchAndTheProofEachWriteOneLedgerEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	p = p.Unfenced()
 	p.Ledger = c.Ledger()
 	if _, err := WriteWallSettings(p, selfBinary()); err != nil {
 		t.Fatal(err)

@@ -9,10 +9,9 @@
 // nothing in it names the program that does the fencing: an adapter beneath it
 // does.
 //
-// Nothing launches through this package yet. derive is unexported until step 10
-// of the spec wires the runner's launch point to it, and step 25 puts the fence
-// up by default; until then every launch runs as it did before the package was
-// here.
+// The runner derives a policy for each agent it starts fenced
+// (internal/core/runner/wrap.go). Step 25 of the spec puts the fence up by
+// default; until then a launch is fenced only where the machine asks for it.
 package fence
 
 import "context"
@@ -91,12 +90,25 @@ type Trial struct {
 	// ReadAllowed and ReadDenied: the trial read the file it may read, and the
 	// one it may not.
 	ReadAllowed, ReadDenied bool
+	// ReadUnlisted: the trial read a file that is on no list. ReachedOutside:
+	// it reached a listener abcd holds outside its fence.
+	ReadUnlisted, ReachedOutside bool
 }
+
+// MarkUnwritten is what a fence says of a launch it ended because the mark that
+// reports the fence up could not be written.
+const MarkUnwritten = "the fence's mark could not be written, so the launch was ended"
 
 // Command is a fenced command, ready to start.
 type Command struct {
 	Argv []string
 	Env  []string
+	// Up reports, once the command has ended, whether the fence went up and the
+	// caller's command was started behind it. It rests on a mark only the
+	// mechanism can give, where the launch may not write, never on anything the
+	// command prints. A caller reads it before Cleanup, and takes a false, or
+	// no Up at all, as a fence that failed, whatever the command's exit.
+	Up func() bool
 	// Cleanup is run once the command has ended, however it ended.
 	Cleanup func() error
 }

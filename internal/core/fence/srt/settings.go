@@ -95,6 +95,13 @@ type rules struct {
 	// Report, where set, is a new file the script writes the runtime's own write
 	// paths into.
 	Report string `json:"report"`
+	// TrialPort, where set, is the port of the listener abcd's check holds. It
+	// stays shut like any other, and counts for nothing in asking whether the
+	// listing of ports shows anyone else's.
+	TrialPort int `json:"trial_port,omitempty"`
+	// Up, where set, is a new file the script makes once the fence is up and
+	// the command has been started behind it.
+	Up string `json:"up,omitempty"`
 }
 
 func rulesFor(p fence.Policy, listeners []string, report string) rules {

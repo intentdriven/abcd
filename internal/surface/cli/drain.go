@@ -643,6 +643,10 @@ func runDrain(cmd *cobra.Command, asJSON, full bool, repoRoot string, maxLanes, 
 	if cmd.Flags().Changed("judgement") && strings.TrimSpace(judgement) == "" {
 		return &exitError{Code: 2, Msg: "abcd drain: --judgement names no file; give the answer's path the judgement request names (nothing written)"}
 	}
+	// Before the move opens a lane or asks for a judgement.
+	if o.Runners, err = fenceLoop(cmd, cfg, prefix, repoRoot, drainRoles); err != nil {
+		return loopFail(cmd.OutOrStdout(), asJSON, prefix, err)
+	}
 	// An interrupt or a termination ends the context, and the runner kills
 	// the process group of a routed judge it started through its own handle:
 	// a judge never outlives the move that started it. A second signal stops
@@ -826,7 +830,10 @@ func renderDrainMove(w io.Writer, v drainMoveView) {
 	if len(res.Judgements) > 0 {
 		fmt.Fprintf(w, "  host judgements: %d taken, each over the remedy as it stood\n", len(res.Judgements))
 	}
-	if res.Judging != nil {
+	if j := res.Judging; j != nil && j.FencedEnd {
+		fmt.Fprintf(w, "  a fenced run ended the judgement on %s with no answer taken: `abcd drain` asks the judge again\n",
+			termsafe.Sanitize(j.Issue))
+	} else if j != nil {
 		fmt.Fprintf(w, "  awaiting the host judgement on %s: request %s, answer %s\n",
 			termsafe.Sanitize(res.Judging.Issue), termsafe.Sanitize(res.Judging.Request), termsafe.Sanitize(res.Judging.Answer))
 	}

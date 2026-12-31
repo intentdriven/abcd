@@ -154,7 +154,7 @@ func TestOverrideDropsTheDiagnosticsOfTheRolesItReplaces(t *testing.T) {
 	machine := `{` + twoModels + `,"roles":{"implementer":{"runner":"opencode"},"security-reviewer":{"runner":"opencode"}},` +
 		`"runner":{"opencode":{"model":"local/qwen3-coder"}}}`
 	repo := `{"roles":{"implementer":{"runner":"host"},"security-reviewer":{"runner":"host"}}}`
-	c := mustLoad(t, machine, repo)
+	c := mustLoadOwn(t, machine, repo)
 	if len(c.Diagnostics) != 2 {
 		t.Fatalf("diagnostics = %q, want one per displaced route", c.Diagnostics)
 	}

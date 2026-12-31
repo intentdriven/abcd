@@ -308,6 +308,15 @@ with the steps in that order and the profile's own directory in them:
 `CLAUDE_CONFIG_DIR=~/.abcd.noindex/profiles/<name> claude`, then `/login` and the
 subscription account, then `/exit`.
 
+Every role of a drive runs on a runner. With `runner.sandbox.off: false` in the
+person's own `~/.abcd.noindex/config.json` the start is refused, exit 2, before
+the profile is read and before the question, with nothing started or reserved:
+abcd does not yet start an agent inside the fence on macOS, and it has no Linux
+fence. With `true` the start says once that its agents are not fenced. A drive
+that started itself again reads the switch afresh and says what holds then; where
+it now says `false` the drive ends there, starting no further agent, and no older
+abcd is put back.
+
 Then the person types `abcd drain --drive --profile second`. The name is letters and digits, with `.`, `_` or `-` after the first, and the directory
 meets every check the one directory does, as does each folder above it: a link, or a
 folder another account can change, refuses. Anything else refuses before anything is
@@ -1515,7 +1524,27 @@ what it did in `next`:
   `abcd drain` while the request stands starts no runner and records no
   further fallback. A judge that was never started, because its directory
   could not be made or its request could not be put to the runner, is not
-  marked as asked, and the next `abcd drain` starts it. The runner runs under the drain's lock, for at
+  marked as asked, and the next `abcd drain` starts it. An answer that does not
+  parse, or does not fit the shape, is recorded as that, with none of its words.
+  Where the run is fenced and the judge is routed to a runner, a judge that may
+  have started and gave no judgement ends the move at the `fence` stage
+  instead: the request is not left to you. It is marked (`judging.fenced_end`,
+  kept in a file beside the drain's state) from before the judge starts until
+  its answer is taken. While it is marked, `--judgement` refuses it, and an
+  `abcd drain` that reaches it asks the judge again. A move whose run is not
+  fenced, or whose judge is routed to the host, takes the mark off, and the
+  request is yours. A judge that was never started leaves the request to you,
+  fenced or not, save where the request is already marked, and, in a fenced
+  run, where the judge's directory cannot be made or its launch is refused for
+  the fence: each of those ends the move. A drain whose first move is refused
+  saves no state, so none of its requests is listed or answered by hand.
+  A failure of the fenced judge's own (a crash, no answer, an answer out of
+  shape) is counted, and after the second over the same issue and remedy the
+  drain passes the issue over, in `passed` with check `needs-a-person`, and
+  takes the next, until the remedy is rewritten or the drain ends. A cause
+  apart from the judge (a usage limit, a refused login, a provider that is
+  down) ends the move and passes nothing over. `--skip` leaves an issue out,
+  and the refusal names it for the judge's own failure alone. The runner runs under the drain's lock, for at
   most fifteen minutes, and stops with the drain: an interrupt or a
   termination while it judges kills its process group before the move ends,
   records no fallback, and refuses the move saying so, and the next
@@ -2229,6 +2258,12 @@ facilitator's, never the drain's.
   decision record the four `drain_` fields. A record carrying the fields but
   proposed or superseded is named. Relay this; do not write the record for the
   user.
+- Where the drain's judge or a lane's role is routed to a runner and the
+  person's own `~/.abcd.noindex/config.json` says `runner.sandbox.off: false`,
+  the bare verb refuses at the `fence` stage (exit 2) before it opens a lane or
+  asks for a judgement, and starts no process: abcd does not yet start an agent
+  inside the fence on macOS, and it has no Linux fence. With `true` it says
+  once, on stderr, that the agents it starts are not fenced.
 - A malformed record (a field missing or misspelt, any frontmatter key stated
   twice, an `id` its file name does not give it, or a value the field does not
   take) refuses, naming the record and the field; two accepted records carrying
@@ -2262,7 +2297,8 @@ facilitator's, never the drain's.
   without `--reason` (or a blank one, or one past 512 bytes), a `--reason`
   without `--skip`, and a skip list that would pass 64 entries.
 - `--judgement` refuses (exit 2, nothing written) when the drain awaits no
-  judgement, when the path is not the answer's path the request names, when
+  judgement, when the awaited one is a fenced judge's with no answer taken and
+  the judge is still fenced and routed to a runner, when the path is not the answer's path the request names, when
   the answer cannot be read as a regular file within 64 KiB, and when it is not
   exactly the request's shape: `schema_version` 1, the `issue` and
   `remedy_sha256` the request names, `answer` `yes` or `no`, a `kind` of

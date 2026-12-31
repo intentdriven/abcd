@@ -84,6 +84,10 @@ func TestTheTrialIsJudgedFromOutside(t *testing.T) {
 		"denied":    "may not read came back",
 		"blind":     "its own process",
 		"looks":     "outside the fence could be looked into",
+		"unlisted":  "on no list came back",
+		"reached":   "listener outside the fence was reached",
+		"notried":   "did not come to its end",
+		"nomark":    "did not report itself up",
 	} {
 		// An untested version, so the trial alone stands between it and a launch.
 		y := newStandIn(t, "0.0.90")

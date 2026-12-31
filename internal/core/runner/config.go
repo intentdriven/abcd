@@ -79,6 +79,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/intentdriven/abcd/internal/core/fence"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -168,7 +169,14 @@ type Config struct {
 	localServers map[string]LocalServer
 	// sandbox is the machine's runner.sandbox (Sandbox).
 	sandbox Sandbox
-	api     *oracle.APIConfig
+	// evidence is the fence's check that passed for this run, nil for none
+	// (WithFence).
+	evidence *fence.Evidence
+	// fence is the mechanism that passed it, which wraps the run's launches.
+	fence fence.Fence
+	// say, where set, takes a line a launch has for the person (Telling).
+	say func(string)
+	api *oracle.APIConfig
 	// ledger is the launch ledger under the home this configuration was read
 	// from: every launch dispatched on this configuration is written there.
 	ledger *Ledger
@@ -196,6 +204,12 @@ type Config struct {
 	classRoutes *routeSet
 }
 
+// claimRunner refuses a key of the runner namespace spelt otherwise than abcd
+// reads it.
+func claimRunner(s *layered.Stack) error {
+	return s.Claim(runnerKey, append([]string{fallbackKey, localServersKey, sandboxKey}, runnerNames...)...)
+}
+
 // Load reads and validates the runner configuration. A fault is an error
 // naming the file and the key; none falls through to a default.
 func Load(r layered.Roots) (*Config, error) {
@@ -209,7 +223,7 @@ func Load(r layered.Roots) (*Config, error) {
 	if err := s.Claim(ledgerKey, retentionDaysKey, retentionCountKey); err != nil {
 		return nil, fmt.Errorf("runner: %w", err)
 	}
-	if err := s.Claim(runnerKey, append([]string{fallbackKey, localServersKey, sandboxKey}, runnerNames...)...); err != nil {
+	if err := claimRunner(s); err != nil {
 		return nil, fmt.Errorf("runner: %w", err)
 	}
 	for _, n := range runnerNames {
@@ -1240,6 +1254,7 @@ var walledRoute = Route{Runner: Claude, Layer: layered.Machine, Origin: "the dri
 // left as it was read.
 func (c *Config) Walled(p Profile) *Config {
 	w := *c
+	p = c.FenceProfile(p)
 	w.profile = &p
 	if w.walledOver == nil {
 		w.walledOver = c.roles

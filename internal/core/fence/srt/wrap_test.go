@@ -262,7 +262,7 @@ func TestTheSocketFoldersPathHasABound(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = (&Adapter{}).wrap(programs{node: "/n", library: "/l"}, fence.Policy{Write: []string{temp}, Folder: folder, Temp: temp}, []string{"x"}, nil, "")
+		_, err = (&Adapter{}).wrap(programs{node: "/n", library: "/l"}, fence.Policy{Write: []string{temp}, Folder: folder, Temp: temp}, []string{"x"}, nil, "", 0)
 		if fits != (err == nil) {
 			t.Errorf("%d bytes: %v", len(socket), err)
 		}

@@ -343,6 +343,9 @@ func listDrain(checkout string, d DrainState) ListedDrain {
 	if d.Judging != nil {
 		l.Judging = termsafe.Sanitize(d.Judging.Issue)
 		l.Next = "give the judgement over " + l.Judging + " with `abcd drain --judgement`, in that checkout"
+		if d.Judging.FencedEnd {
+			l.Next = "a fenced run ended the judgement over " + l.Judging + " with no answer taken: run `abcd drain` in that checkout, which asks the judge again"
+		}
 	}
 	return l
 }

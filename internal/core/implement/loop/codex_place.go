@@ -775,6 +775,11 @@ func (p *placeCall) sendCodex(out *ConnectedResult, st State, lane Lane, r Valid
 	if cfg == nil || cfg.RouteFor(v.Role).Runner != runner.Codex {
 		return p.codexReturned(out, v.Role, ConnectedWaiting, "your settings no longer route the "+v.Role+" to codex")
 	}
+	// Refused for the fence, the review goes to no one: the move ends here with
+	// that reason, and nothing is written.
+	if fl := cfg.Refused(runner.Codex); fl != nil {
+		return nil, fencedRefusal(p.at.lane, "the "+v.Role+"'s codex review", fl)
+	}
 	refused := func(reason runner.Reason, why string) (*ConnectedResult, error) {
 		return p.codexToHost(out, v.Role, ConnectedWaiting, reason, p.reason(why), "", "")
 	}

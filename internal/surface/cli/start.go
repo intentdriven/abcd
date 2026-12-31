@@ -213,7 +213,7 @@ func runStart(cmd *cobra.Command, r startRequest) error {
 	// kill of its process group.
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := runner.CheckLogin(ctx, p); err != nil {
+	if err := runner.CheckLogin(ctx, p.Unfenced()); err != nil {
 		var none *runner.NoVerdictError
 		if errors.As(err, &none) {
 			return refused(2, refusal.StartNoVerdict, startText("the host gave no answer about the login on %s", shown))

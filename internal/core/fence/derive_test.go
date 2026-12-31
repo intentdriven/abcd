@@ -313,6 +313,8 @@ func TestAbcdsHomeIsWritableAtTheLaunchsOwnFoldersAlone(t *testing.T) {
 	y := newYard(t)
 	want := append(y.below(y.gitDir, "objects", "worktrees/run-1-lane-1", "refs/heads/build", "logs/refs/heads/build"),
 		y.tree, y.temp, y.out, filepath.Join(y.check, "turn"), y.profile, y.stage, y.signIn)
+	// The one directory of a judge or a probe, and of a wall proof.
+	want = append(want, y.alone(Judge).Dir, y.proof().Dir)
 	walled, signed := y.lane(), y.lane()
 	walled.Profile, walled.StageHome = y.profile, y.stage
 	signed.SignInDir, signed.ConfigDir = y.signIn, y.dir(y.run, "config/x")
@@ -375,7 +377,7 @@ func TestTheReadListIsForASystemItWasWrittenFor(t *testing.T) {
 // on one whose read list is not written.
 func TestThisMachinesPolicy(t *testing.T) {
 	y := newYard(t)
-	got, err := derive(y.lane())
+	got, err := Derive(y.lane())
 	if runtime.GOOS != "darwin" {
 		if err == nil || got.Read != nil {
 			t.Errorf("derive gave %+v, %v", got, err)

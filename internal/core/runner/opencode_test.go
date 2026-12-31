@@ -97,7 +97,7 @@ func TestOpenCodeIsSealedAgainstAHostileRepository(t *testing.T) {
 // scrubbed parent's alone.
 func TestOpenCodeSealDoesNotReachClaude(t *testing.T) {
 	f := newFake(t, "ok", Claude)
-	if _, _, err := newClaude("").Run(context.Background(), f.request("scribe")); err != nil {
+	if _, _, err := unfencedClaude("").Run(context.Background(), f.request("scribe")); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(f.log, Claude+".env"))

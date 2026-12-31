@@ -114,6 +114,11 @@ func driveLoginBefore(ctx context.Context, p runner.Profile) error {
 		return nil
 	}
 	err := driveWalls.login(ctx, p)
+	// Nothing was asked: the launch point would not start the harness.
+	var fl *runner.Failure
+	if errors.As(err, &fl) && fl.Reason == runner.ReasonFenced {
+		return driveFenceRefusal(false, fl.Detail)
+	}
 	var none *runner.NoVerdictError
 	var we *runner.WallError
 	if err == nil || errors.As(err, &none) || !errors.As(err, &we) || we.Wall != runner.WallLogin {
@@ -413,9 +418,20 @@ func driveRefusal(format string, args ...any) error {
 	return &exitError{Code: 2, Msg: "abcd drain --drive: " + termsafe.Sanitize(fsutil.RedactHome(fmt.Sprintf(format, args...))) + " (nothing started, nothing reserved)"}
 }
 
+// driveFenceRefusal is a start the fence refused, a refusal of its own kind
+// (exitError.fence). resumed is a drive that started itself again, whose run
+// had begun before.
+func driveFenceRefusal(resumed bool, why string) error {
+	what := " (nothing started, nothing reserved)"
+	if resumed {
+		what = " (the drive ends here: it starts no further agent, and no older abcd is put back)"
+	}
+	return &exitError{Code: 2, fence: true, Msg: "abcd drain --drive: " + termsafe.Sanitize(fsutil.RedactHome(why)) + what}
+}
+
 // drivePreconditions refuses what a drive cannot start on, in the order the
 // person can act on it, and answers the configuration and the profile.
-func drivePreconditions(ctx context.Context, cmd *cobra.Command, repoRoot string, roots layered.Roots, named string) (*runner.Config, runner.Profile, error) {
+func drivePreconditions(ctx context.Context, cmd *cobra.Command, repoRoot string, roots layered.Roots, f driveFlags) (*runner.Config, runner.Profile, error) {
 	var p runner.Profile
 	for _, k := range driveSessionMarkers {
 		if os.Getenv(k) != "" {
@@ -442,10 +458,18 @@ func drivePreconditions(ctx context.Context, cmd *cobra.Command, repoRoot string
 	if pinned := cfg.PinnedToHost(driveRoles); len(pinned) > 0 {
 		return nil, p, driveRefusal("%s pinned to the host, which has nowhere to run with no host session; remove the pin", strings.Join(pinned, ", "))
 	}
-	if p, err = runner.DriveProfile(roots.Home, named); err != nil {
+	// Before the profile is read, its login asked and the question put; every
+	// role of a drive runs on a runner. --yes and a drive that started itself
+	// again install nothing. Each process says anew what holds for the fence,
+	// since the switch may have changed since the drive started.
+	cfg, no := fenceRun(cmd, cfg, fenceAsk{prefix: "abcd drain --drive", repo: repoRoot, noOffer: f.yes || f.resuming(), checks: true, tests: true, walled: true})
+	if no != nil {
+		return nil, p, driveFenceRefusal(f.resuming(), no.reason+"; "+no.remedy)
+	}
+	if p, err = runner.DriveProfile(roots.Home, f.profile); err != nil {
 		return nil, p, driveRefusal("%s", err.Error())
 	}
-	p = p.ForCheckout(repoRoot)
+	p = cfg.FenceProfile(p.ForCheckout(repoRoot))
 	p.Ledger = cfg.Ledger()
 	// Every reviewer the review set names must be one a route here can launch,
 	// asked of the walled configuration the drive's lanes launch on, never the
@@ -1014,7 +1038,7 @@ func startDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) 
 	for _, n := range notes {
 		fmt.Fprintln(cmd.ErrOrStderr(), noteLine(n))
 	}
-	cfg, p, err := drivePreconditions(ctx, cmd, repoRoot, roots, f.profile)
+	cfg, p, err := drivePreconditions(ctx, cmd, repoRoot, roots, f)
 	if err != nil {
 		return err
 	}

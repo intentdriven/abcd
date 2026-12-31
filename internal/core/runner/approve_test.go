@@ -54,7 +54,7 @@ func flagValue(argv []string, name string) (string, bool) {
 // guard; the other tools stay granted.
 func TestAShellLaunchCarriesTheGuardApprover(t *testing.T) {
 	f := newFake(t, "ok", Claude)
-	c := newClaude("")
+	c := unfencedClaude("")
 	c.approver = "/opt/abcd/bin/abcd"
 	req := f.shellRequest("implementer")
 	if _, _, err := c.Run(context.Background(), req); err != nil {
@@ -104,7 +104,7 @@ func TestAShellLaunchCarriesTheGuardApprover(t *testing.T) {
 // every prompt refused unasked, and no server started.
 func TestALaunchWithoutTheShellIsUnchanged(t *testing.T) {
 	f := newFake(t, "ok", Claude)
-	c := newClaude("")
+	c := unfencedClaude("")
 	c.approver = "/opt/abcd/bin/abcd"
 	if _, _, err := c.Run(context.Background(), f.request("ruthless-reviewer")); err != nil {
 		t.Fatalf("run: %v", err)
@@ -126,7 +126,7 @@ func TestALaunchWithoutTheShellIsUnchanged(t *testing.T) {
 // refused.
 func TestAShellLaunchWithNoApproverIsNotStarted(t *testing.T) {
 	f := newFake(t, "ok", Claude)
-	c := newClaude("")
+	c := unfencedClaude("")
 	c.approver = ""
 	_, _, err := c.Run(context.Background(), f.shellRequest("implementer"))
 	var fl *Failure
@@ -145,7 +145,7 @@ func TestAShellLaunchWithNoApproverIsNotStarted(t *testing.T) {
 func TestAShellLaunchWithNoBaseIsNotStarted(t *testing.T) {
 	for _, base := range []string{"", "HEAD", "0123456", "--all"} {
 		f := newFake(t, "ok", Claude)
-		c := newClaude("")
+		c := unfencedClaude("")
 		c.approver = "/opt/abcd/bin/abcd"
 		req := f.shellRequest("implementer")
 		req.Base = base
@@ -232,7 +232,7 @@ func TestARunnerLaunchsPromptsAreAnsweredByTheGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", f.bin+string(os.PathListSeparator)+filepath.Dir(git))
-	c := newClaude("")
+	c := unfencedClaude("")
 	c.approver = abcd
 	req := f.shellRequest("implementer")
 	req.Base = strings.TrimSpace(string(head))

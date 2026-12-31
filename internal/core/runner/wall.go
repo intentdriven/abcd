@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/fence"
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/tools"
@@ -1592,6 +1593,9 @@ func LoginSteps(dir string) string {
 // CheckLogin asks the harness whether the walled directory has a login. It
 // reads the one state and keeps nothing else the harness reports.
 func CheckLogin(ctx context.Context, p Profile) error {
+	if fl := p.fencing.refuse(Claude); fl != nil {
+		return fl
+	}
 	l := defaultLauncher()
 	l.gateWaiting = nil
 	l.carry = stageEnv
@@ -1602,7 +1606,15 @@ func CheckLogin(ctx context.Context, p Profile) error {
 	if err != nil {
 		return &WallError{WallLogin, "the harness could not be run"}
 	}
+	// The login status names its profile and no working tree.
+	l.wrap = start{word: p.fencing, kind: fence.LoginStatus, profile: p.Dir, harness: bin}.wrap()
 	res, runErr := l.run(ctx, Claude, bin, []string{"auth", "status", "--json"}, p.Env, p.Dir, wallLoginTimeout)
+	// A fence that could not be put up asked nothing: that is its own refusal,
+	// never a launch that did not answer.
+	var fenced *Failure
+	if errors.As(runErr, &fenced) && fenced.Reason == ReasonFenced {
+		return fenced
+	}
 	// Only an answer of logged out is a verdict, and that answer may exit non-zero. A
 	// failure to answer says nothing of the login either way.
 	var state struct {
@@ -1663,14 +1675,16 @@ func wallProofRepository(dir string) (string, error) {
 // and a settings file in the working tree has no effect. bin is the abcd binary
 // serving the approver.
 func ProveWall(ctx context.Context, p Profile, bin string) error {
-	dir, err := os.MkdirTemp("", "abcd-wall-proof-")
+	if fl := p.fencing.refuse(Claude); fl != nil {
+		return fl
+	}
+	dir, remove, err := ownDir(p.fencing, "", "abcd-wall-proof-")
 	if err != nil {
 		return &WallError{WallLaunch, "its working directory could not be made"}
 	}
-	defer os.RemoveAll(dir)
-	if dir, err = filepath.EvalSymlinks(dir); err != nil {
-		return &WallError{WallLaunch, "its working directory could not be resolved"}
-	}
+	// Once the launch has begun, no git is started in the directory from outside
+	// it, and it is removed without asking git: the launch may have written it.
+	defer remove()
 	base, err := wallProofRepository(dir)
 	if err != nil {
 		return &WallError{WallLaunch, "its working directory could not be made a repository"}
@@ -1701,6 +1715,8 @@ func ProveWall(ctx context.Context, p Profile, bin string) error {
 		return &WallError{WallLaunch, "the harness could not be run"}
 	}
 	named := []string{"Read", "Bash"}
+	c.launch.wrap = start{word: p.fencing, kind: fence.WallProof, dir: dir, abcd: bin, harness: claudeBin,
+		profile: p.Dir, stage: p.ShellHome}.wrap()
 	req := Request{Role: "wall-proof", Brief: filepath.Join(dir, "brief.md"), Receipt: filepath.Join(dir, "receipt.json"),
 		Dir: dir, Tools: named, Base: base, SessionID: "wall-proof", Timeout: wallProofTimeout}
 	args := append(c.walledFlags(req, synced), "--include-hook-events", "--", wallProofPrompt)
@@ -1715,6 +1731,10 @@ func ProveWall(ctx context.Context, p Profile, bin string) error {
 	})
 	if lerr != nil {
 		return &WallError{WallLaunch, lerr.Error()}
+	}
+	var unfenceable *Failure
+	if errors.As(end.Err, &unfenceable) && unfenceable.Reason == ReasonFenced {
+		return unfenceable
 	}
 	// A limit met here says nothing about any wall, on whichever exit it came.
 	if claudeRateLimit(res.stdout) != "" {
@@ -1739,7 +1759,11 @@ func ProveWall(ctx context.Context, p Profile, bin string) error {
 	if claudeResultFailed(res.stdout) {
 		return &NoVerdictError{Detail: onHarnessFile("its result reports an error", claudeBin, res.stdout), Seen: claudeSeen(res)}
 	}
-	if err := readWallProof(res.stdout, named, p.ShellHome); err != nil {
+	read := readWallProof
+	if p.fencing.asked {
+		read = readFencedWallProof
+	}
+	if err := read(res.stdout, named, p.ShellHome); err != nil {
 		return err
 	}
 	if _, err := os.Lstat(marker); !errors.Is(err, os.ErrNotExist) {
@@ -1837,7 +1861,7 @@ func wallShellFlags(line []byte) (string, bool) {
 
 // outsideStageEnv is the first variable name a proof's output line shows that a
 // stage's shell should not hold, "" for none. It keeps names alone.
-func outsideStageEnv(line []byte) string {
+func outsideStageEnv(line []byte, allowed func(string) bool) string {
 	text := string(line)
 	for {
 		_, rest, ok := strings.Cut(text, wallEnvMarker)
@@ -1848,7 +1872,7 @@ func outsideStageEnv(line []byte) string {
 		if end < 0 {
 			end = len(rest)
 		}
-		if name := rest[:end]; !stageShellAllowed(name) {
+		if name := rest[:end]; !allowed(name) {
 			return name
 		}
 		text = rest[end:]
@@ -1933,12 +1957,23 @@ func harnessVersion(out []byte) string {
 // readWallProof reads each wall from the launch's event stream, and a wall that does
 // not hold says the harness's version.
 func readWallProof(out []byte, named []string, shellHome string) error {
-	return withHarnessVersion(judgeWallProof(out, named, shellHome), out)
+	return withHarnessVersion(judgeWallProof(out, named, shellHome, false), out)
+}
+
+// readFencedWallProof is readWallProof for a proof behind the fence, whose
+// shell holds what abcd and the fence's runtime set there beside the stage's
+// own list.
+func readFencedWallProof(out []byte, named []string, shellHome string) error {
+	return withHarnessVersion(judgeWallProof(out, named, shellHome, true), out)
 }
 
 // judgeWallProof is readWallProof's verdict. Every line is read leniently, and only
 // the fields named here are kept.
-func judgeWallProof(out []byte, named []string, shellHome string) error {
+func judgeWallProof(out []byte, named []string, shellHome string, fenced bool) error {
+	allowed := stageShellAllowed
+	if fenced {
+		allowed = func(name string) bool { return slices.Contains(fencedProofNames, name) || stageShellAllowed(name) }
+	}
 	var sawInit, refused, homeSeen bool
 	var homeSaid, envSaid bool
 	var envOutside, envAt, shellFlags string
@@ -1966,12 +2001,18 @@ func judgeWallProof(out []byte, named []string, shellHome string) error {
 			shellFlags, _ = wallShellFlags(line)
 		}
 		if ev.Type == "user" && bytes.Contains(line, []byte(wallAtMarker)) && envAt == "" {
-			_, rest, _ := strings.Cut(string(line), wallAtMarker)
-			envAt = rest[:max(strings.IndexAny(rest, "\\\"\n"), 0)]
+			for _, rest := range strings.Split(string(line), wallAtMarker)[1:] {
+				name := rest[:max(strings.IndexAny(rest, "\\\"\n"), 0)]
+				if fenced && slices.Contains(fencedProofAddresses, name) {
+					continue
+				}
+				envAt = name
+				break
+			}
 		}
 		if ev.Type == "user" && bytes.Contains(line, []byte(wallEnvMarker)) {
 			envSaid = true
-			if name := outsideStageEnv(line); name != "" && envOutside == "" {
+			if name := outsideStageEnv(line, allowed); name != "" && envOutside == "" {
 				envOutside = name
 			}
 		}

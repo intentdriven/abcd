@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -164,10 +165,66 @@ func TestSandboxAtTheTopLevelIsRefused(t *testing.T) {
 			t.Errorf("%s: loaded", machine)
 			continue
 		}
+		accountIs(t, roots(t, machine, "").Home)
+		if _, other := Load(roots(t, "", "")); other == nil {
+			t.Errorf("%s: loaded under another HOME", machine)
+		}
 		for _, n := range []string{"top level", "runner.sandbox", abcdhome.Display("config.json")} {
 			if !strings.Contains(err.Error(), n) {
 				t.Errorf("%s: %v does not say %q", machine, err, n)
 			}
 		}
+	}
+}
+
+// An ask for the fence stands whatever HOME a command names: the account's own
+// file is read by the name the database gives, and an ask in the file under
+// HOME is kept where the account cannot be told.
+func TestSandboxAskForAFenceStandsUnderAnyHome(t *testing.T) {
+	account := roots(t, `{"runner":{"sandbox":{"off":false,"hosts":["a.example.com"]}}}`, "")
+	for name, other := range map[string]string{
+		"no file":      "",
+		"says off":     `{"runner":{"sandbox":{"off":true}}}`,
+		"says nothing": `{"runner":{"claude":{}}}`,
+	} {
+		accountIs(t, account.Home)
+		c := mustLoad(t, other, "")
+		if s := c.Sandbox(); s.Off != OffFalse || len(s.Hosts) != 0 {
+			t.Errorf("another HOME, %s: sandbox = %+v, want the account's ask and none of its hosts", name, s)
+		}
+		if len(c.Diagnostics) != 1 {
+			t.Errorf("another HOME, %s: diagnostics = %q, want one line", name, c.Diagnostics)
+		}
+	}
+	// The account's file asks for nothing and holds values all the same: they are
+	// not taken, and that is said.
+	for _, body := range []string{`{"off":true}`, `{"hosts":["a.example.com"]}`} {
+		accountIs(t, roots(t, `{"runner":{"sandbox":`+body+`}}`, "").Home)
+		c := mustLoad(t, "", "")
+		if s := c.Sandbox(); s.Off != OffUnset || len(s.Hosts) != 0 || len(c.Diagnostics) != 1 {
+			t.Errorf("another HOME, account %s: sandbox = %+v, diagnostics = %q, want nothing taken and one line", body, s, c.Diagnostics)
+		}
+	}
+	// The account cannot be told: the ask under HOME is kept, never a switch off.
+	t.Cleanup(gitutil.SwapAccountHomeForTest(func() (string, error) { return "", errors.New("no such account") }))
+	for body, want := range map[string]OffSwitch{
+		`{"off":false}`: OffFalse, `{"off":"false"}`: OffFalse, `[]`: OffFalse,
+		`{"off":true,"hosts":["a.example.com"]}`: OffUnset, `{"backend":"srt"}`: OffUnset,
+	} {
+		c := mustLoad(t, `{"runner":{"sandbox":`+body+`}}`, "")
+		if s := c.Sandbox(); s.Off != want || len(s.Hosts) != 0 {
+			t.Errorf("unknown account, %s: sandbox = %+v, want off %d", body, s, want)
+		}
+		if len(c.Diagnostics) != 1 {
+			t.Errorf("unknown account, %s: diagnostics = %q, want one line", body, c.Diagnostics)
+		}
+	}
+	c := mustLoad(t, `{"runner":{"claude":{}}}`, "")
+	if s := c.Sandbox(); s.Off != OffUnset || len(c.Diagnostics) != 1 {
+		t.Errorf("unknown account, no block: sandbox = %+v, diagnostics = %q, want unset and one line", s, c.Diagnostics)
+	}
+	accountIs(t, roots(t, `{"runner":{"Sandbox":{"off":false}}}`, "").Home)
+	if _, err := Load(roots(t, "", "")); err == nil {
+		t.Error("another HOME: an account's block spelt otherwise loaded")
 	}
 }

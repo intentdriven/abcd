@@ -11,11 +11,14 @@ package runner
 //     or more>[:port], to those a fenced launch may reach.
 //
 // The keys sit under runner, so Load refuses them in every layer but the
-// machine's: a repository's file never turns the fence off or widens it. They
-// are read only under the home the account database names, as facilitator.mode
-// is, so a command line that names another HOME supplies none of them. No
-// refusal repeats a value or an unknown key of the block, since either could
-// hold a password.
+// machine's: a repository's file never turns the fence off or widens it. Their
+// values are read only from the account's own home, by the name the account
+// database gives, and only by a command run with that home: a command line that
+// names another HOME supplies none of them, and one line says they were not read.
+// The one thing that stands from either file is an ask for the fence, since it
+// only tightens: runner.sandbox.off false, or a block abcd does not read there
+// and cannot tell not to ask. No refusal repeats a value or an unknown key of the
+// block, since either could hold a password.
 
 import (
 	"encoding/json"
@@ -38,7 +41,10 @@ const (
 // SandboxSRT is the backend a machine that names none gets.
 const SandboxSRT = "srt"
 
-var sandboxBackends = []string{SandboxSRT}
+var (
+	sandboxBackends = []string{SandboxSRT}
+	sandboxKeys     = []string{offKey, backendKey, hostsKey}
+)
 
 // OffSwitch is what the machine says in runner.sandbox.off.
 type OffSwitch int
@@ -72,43 +78,127 @@ func (c *Config) Sandbox() Sandbox {
 
 func (c *Config) readSandbox(s *layered.Stack, home string) error {
 	c.sandbox.Backend = SandboxSRT
-	// A block beside runner instead of inside it would be passed over, and the
-	// person would take it as read.
-	top, err := s.Members(layered.Machine, "")
+	if err := sandboxAtTop(s); err != nil {
+		return fmt.Errorf("runner: %w", err)
+	}
+	at := runnerKey + "." + sandboxKey
+	given, err := s.Lookup(at)
 	if err != nil {
 		return fmt.Errorf("runner: %w", err)
+	}
+	own, known, err := accountSandbox()
+	if err != nil {
+		return fmt.Errorf("runner: the account's own settings: %w", err)
+	}
+	if !gitutil.IsAccountHome(home) {
+		c.holdToAsk(given, own, known)
+		return nil
+	}
+	return c.takeSandbox(own)
+}
+
+// sandboxAtTop refuses a sandbox block beside runner instead of inside it, which
+// would be passed over while the person takes it as read.
+func sandboxAtTop(s *layered.Stack) error {
+	top, err := s.Members(layered.Machine, "")
+	if err != nil {
+		return err
 	}
 	for _, name := range top {
 		if head, _, _ := strings.Cut(name, "."); strings.EqualFold(head, sandboxKey) {
-			return fmt.Errorf("runner: %s: a %s block at the top level of the file is not read; move it inside %s, as %s.%s",
+			return fmt.Errorf("%s: a %s block at the top level of the file is not read; move it inside %s, as %s.%s",
 				layered.Config.MachineOrigin(), sandboxKey, runnerKey, runnerKey, sandboxKey)
 		}
 	}
-	found, err := s.Lookup(runnerKey + "." + sandboxKey)
-	if err != nil {
-		return fmt.Errorf("runner: %w", err)
+	return nil
+}
+
+// accountSandbox is the runner.sandbox of the account's own machine file, read
+// from the home the account database names, by that name. known is false where
+// the database names none.
+func accountSandbox() (found []layered.Found, known bool, err error) {
+	home, err := gitutil.AccountHome()
+	if err != nil || home == "" {
+		return nil, false, nil
 	}
+	s, err := layered.Load(layered.Config, layered.Roots{Home: home})
+	if err != nil {
+		return nil, true, err
+	}
+	if err := sandboxAtTop(s); err != nil {
+		return nil, true, err
+	}
+	if err := claimRunner(s); err != nil {
+		return nil, true, err
+	}
+	found, err = s.Lookup(runnerKey + "." + sandboxKey)
+	return found, true, err
+}
+
+// holdToAsk is a command run under another HOME, or by an account whose home
+// cannot be told: it takes no value from either file, and keeps an ask for the
+// fence from either.
+func (c *Config) holdToAsk(given, own []layered.Found, known bool) {
+	asked := mayAsk(given) || mayAsk(own)
+	if asked {
+		c.sandbox.Off, c.sandbox.Origin = OffFalse, layered.Config.MachineOrigin()
+	}
+	if known && len(given) == 0 && len(own) == 0 {
+		return
+	}
+	why := "HOME is not the home the account database names for this account"
+	then := "; run abcd with your own HOME to read it"
+	if !known {
+		why, then = "the account database names no home abcd can read for this account, and HOME is not taken for it", ""
+	}
+	line := fmt.Sprintf("runner: %s, so %s.%s in %s is not read here, on purpose%s",
+		why, runnerKey, sandboxKey, layered.Config.MachineOrigin(), then)
+	if asked {
+		line += "; it asks for a fence, or cannot be told not to, and this run is held to that"
+	}
+	c.diagnose("", line)
+}
+
+// mayAsk reports whether a block that is not taken asks for the fence, or
+// cannot be told not to.
+func mayAsk(found []layered.Found) bool {
+	if len(found) == 0 {
+		return false
+	}
+	block, err := layered.Decode[map[string]json.RawMessage](found[0].Raw)
+	if err != nil {
+		return true
+	}
+	for k := range block {
+		if !slices.Contains(sandboxKeys, k) {
+			return true
+		}
+	}
+	raw, ok := block[offKey]
+	if !ok {
+		return false
+	}
+	off, err := layered.Decode[bool](raw)
+	return err != nil || !off
+}
+
+// takeSandbox reads the block of the account's own file into c.
+func (c *Config) takeSandbox(found []layered.Found) error {
 	if len(found) == 0 {
 		return nil
 	}
 	f := found[0]
-	if !gitutil.IsAccountHome(home) {
-		c.diagnose("", fmt.Sprintf("runner: HOME is not the home the account database names for this account, so %s.%s in %s "+
-			"is not read here, on purpose; run abcd with your own HOME to read it", runnerKey, sandboxKey, f.Origin))
-		return nil
-	}
 	refuse := func(key, takes string) error {
 		return fmt.Errorf("runner: %s (%s layer): %s %s (what is there is not repeated here)", f.Origin, f.Layer, key, takes)
 	}
 	at := runnerKey + "." + sandboxKey
-	keys := []string{offKey, backendKey, hostsKey}
 	block, err := layered.Decode[map[string]json.RawMessage](f.Raw)
 	if err != nil {
-		return refuse(at, "is not an object; it takes "+strings.Join(keys, ", "))
+		return refuse(at, "is not an object; it takes "+strings.Join(sandboxKeys, ", "))
 	}
 	for k := range block {
-		if !slices.Contains(keys, k) {
-			return refuse(at, "holds a key abcd does not know; it takes "+strings.Join(keys, ", ")+", spelt so")
+		if !slices.Contains(sandboxKeys, k) {
+			return refuse(at, "holds a key abcd does not know; it takes "+strings.Join(sandboxKeys, ", ")+", spelt so")
 		}
 	}
 	if len(block) > 0 {
