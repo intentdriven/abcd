@@ -3486,3 +3486,18 @@ The proposal: the plain listing of a project's checks, asked for as a command of
 Verdict: FILE-AS-IS. Typed links: none kept.
 
 Grade: the product thinker decided that the listing is a command of its own; no person has confirmed the rows. The filing match proposed three links, and all three were removed as wrong.
+
+## 2026-12-31: two ideas about working with Codex (the product thinker agreed to the drafts, routed by an agent)
+
+The proposal: have another vendor's model challenge a technical plan before the build, and have abcd prepare a task a person starts Codex on in its own window.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| another vendor's model challenges a plan, each point checked | capability | itd-2612310009080160, new draft |
+| what may leave the computer for a plan | trust rule | an ADR at that intent's planning |
+| a task prepared for Codex and started by the person | capability | itd-2612310009101966, new draft |
+| Codex builds under a guard that holds every call | capability | itd-2612261148287517, unchanged |
+
+Verdict: FILE-AS-IS for both. Typed links: the second refines itd-2612261148287517.
+
+Grade: not yet graded. The product thinker agreed to filing the two as drafts; no person has confirmed the table.
