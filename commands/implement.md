@@ -3113,10 +3113,13 @@ fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
 - abcd removes a gate directory when its command ends. One whose abcd was
   killed is removed by the next abcd that serves a gate directory. abcd removes
   through the folder it made, no deeper than 32 folders, and in at most 4096
-  folder listings and one minute: one it cannot remove it leaves, and no later
-  abcd walks it again. The abcd that leaves one, and every later one that
-  serves a gate directory, names it at the end of the launch's error text,
-  until it is removed by hand.
+  folder listings and one minute: one it cannot remove it leaves, marked as
+  left, to be removed by hand, and no later abcd walks it again. The abcd that
+  leaves one names it among its own lines of that launch. A later abcd that
+  serves a gate directory says in one line how many marked ones its sweep had
+  reached by the time the launch ended, and names the first three. A directory
+  whose lock is held is taken for one still served: it is neither removed nor
+  named.
 - A waiter whose hold cannot be written for want of permission, or on a
   read-only filesystem, and that is named no directory refuses, naming the
   fence, and opens nothing, at each of the three gates. Any other failed write
@@ -3140,7 +3143,15 @@ fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
   in the launch's. Where abcd runs in no checkout, or in the launch's own, a
   served run is not held for a release and carries no mark.
 - A served full run that is not held or not marked for a release is said once,
-  at the end of the launch's error text, which the run's record keeps.
+  among abcd's own lines of the launch. Where the releases cannot be read, the
+  waiter abcd starts says so there, at the first gate and the race gate.
+- abcd's own lines of a launch are kept apart from what the harness wrote: the
+  run's record keeps them after the harness's error text, under a line of their
+  own, and a pause or a limit record quotes none of them. Each is one line of
+  at most 1024 bytes, with the person's home and a password in an address
+  masked, and one on a directory abcd could not remove names no file in it. At
+  most 32 lines from the server and its waiters are kept, and the record says
+  when there were more.
 - Where a release's mark comes off the waiter abcd starts, that waiter starts
   its wait again, on the request's whole timeout. The asking waiter still ends
   at its own limit, and then says whether a waiter outside had started and not
