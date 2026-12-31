@@ -74,6 +74,7 @@ func deriveOn(m machine, l Launch) (Policy, error) {
 	d.read = append(d.read, system...)
 	d.fits()
 	d.own()
+	d.gate()
 	switch l.Kind {
 	case Lane:
 		d.lane()
@@ -199,6 +200,7 @@ func (d *deriver) fits() {
 		{"a git directory of its own", l.GitDir != "", []Kind{Lane, BringBack}, nil},
 		{"a hooks folder", l.HooksDir != "", nil, []Kind{Lane}},
 		{"a bundle's folder", l.BundleDir != "", []Kind{BringBack}, nil},
+		{"a gate folder", l.Gate != "", nil, agents},
 		{"a profile directory", l.Profile != "", []Kind{LoginStatus}, agents},
 		{"a stage's home", l.StageHome != "", nil, agents},
 		{"a configuration folder", l.ConfigDir != "", nil, opencode},

@@ -62,6 +62,9 @@ type Launch struct {
 	HooksDir string
 	// BundleDir is the folder BringBack writes to, beside GitDir.
 	BundleDir string
+	// Gate is the folder of the load gate the launch is served (gate.go), "" for
+	// none.
+	Gate string
 
 	// Profile and StageHome are a drive's profile directory and the home its
 	// stage's shell runs under.

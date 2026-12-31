@@ -410,6 +410,11 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte, e
 	if launch.wrap = behind.wrap(); launch.wrap != nil && req.Turn != nil {
 		launch.ended = req.Turn.Ended
 	}
+	// A fenced launch with a shell is served the load gate: a waiter it runs
+	// asks abcd, outside the fence (gatedir.go).
+	if launch.wrap != nil && grantsShell(req.Tools) {
+		launch.gateBin = c.approver
+	}
 	started = true
 	req.Spend.started()
 	res, err := launch.run(ctx, Claude, bin, c.args(req, synced), searchPathSealed(seal, req), req.Dir, req.timeout())

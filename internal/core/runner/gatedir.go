@@ -51,6 +51,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/fence"
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -69,8 +70,8 @@ const (
 )
 
 const (
-	gateAskDir     = "ask"
-	gateAnswerDir  = "answer"
+	gateAskDir     = fence.GateAsk
+	gateAnswerDir  = fence.GateAnswer
 	gateOrderFile  = "order.json"
 	gateAnswerFile = "answer.json"
 	gateClosedFile = "closed.json"
@@ -200,15 +201,17 @@ func PutGateRequest(dir, id string, raw []byte) error {
 // has closed, is answered by the closing word.
 func ReadGateAnswer(dir, id string) (GateAnswer, error) {
 	var a GateAnswer
-	root, err := os.OpenRoot(dir)
+	// Read through answer/ alone, which is all of the directory a waiter behind
+	// a fence is given to read.
+	root, err := os.OpenRoot(filepath.Join(dir, gateAnswerDir))
 	if err != nil {
 		return a, err
 	}
 	defer root.Close()
-	raw, err := fsutil.ReadGuardedInRoot(root, filepath.Join(gateAnswerDir, id, gateAnswerFile), 1<<20)
+	raw, err := fsutil.ReadGuardedInRoot(root, filepath.Join(id, gateAnswerFile), 1<<20)
 	if errors.Is(err, fs.ErrNotExist) {
-		if _, taken := root.Lstat(filepath.Join(gateAnswerDir, id)); errors.Is(taken, fs.ErrNotExist) {
-			raw, err = fsutil.ReadGuardedInRoot(root, filepath.Join(gateAnswerDir, gateClosedFile), gateMaxBytes)
+		if _, taken := root.Lstat(id); errors.Is(taken, fs.ErrNotExist) {
+			raw, err = fsutil.ReadGuardedInRoot(root, gateClosedFile, gateMaxBytes)
 		}
 	}
 	if err != nil {
@@ -371,28 +374,56 @@ func ownCheckout(launch string) (root, why string) {
 // cmdDir with the write folders stage, served by bin, which is the running
 // abcd or nothing.
 func NewGateServer(bin, cmdDir, stage string) (*GateServer, error) {
+	return newGateServerIn("", bin, cmdDir, stage)
+}
+
+// servesGates refuses a binary that is not the abcd that is running: the file
+// the process started from, or the copy of it a drive holds and starts
+// (RunFromCopy).
+func servesGates(bin string) error {
+	if held := selfCopy.Load(); held != nil && bin == *held {
+		return nil
+	}
 	own, err := ownExecutable()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	ownInfo, err := os.Stat(own)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if info, err := os.Stat(bin); err != nil || !os.SameFile(info, ownInfo) {
-		return nil, errors.New("a gate is served only by the abcd that is running")
+		return errors.New("a gate is served only by the abcd that is running")
+	}
+	return nil
+}
+
+// commandCheckout is the root of the checkout a command started in dir works
+// in, or dir where there is none.
+func commandCheckout(dir string) string {
+	if root, err := gitutil.CheckoutRoot(dir, "the gate"); err == nil {
+		return root
+	}
+	return dir
+}
+
+// newGateServerIn is NewGateServer with the folder the directory is made in,
+// "" for the system's temporary folder.
+func newGateServerIn(in, bin, cmdDir, stage string) (*GateServer, error) {
+	if err := servesGates(bin); err != nil {
+		return nil, err
 	}
 	// Read before the command starts, so nothing it writes has a say.
-	checkout := cmdDir
-	if root, err := gitutil.CheckoutRoot(cmdDir, "the gate"); err == nil {
-		checkout = root
-	}
+	checkout := commandCheckout(cmdDir)
 	releases, unheld := ownCheckout(checkout)
 	said := &gateLines{}
 	// What a killed abcd left is cleared beside the launch, which waits for
 	// none of it.
-	gateSweepBeside(os.TempDir(), said)
-	dir, err := os.MkdirTemp("", gateDirPrefix)
+	if in == "" {
+		in = os.TempDir()
+	}
+	gateSweepBeside(in, said)
+	dir, err := os.MkdirTemp(in, gateDirPrefix)
 	if err != nil {
 		return nil, err
 	}

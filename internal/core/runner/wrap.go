@@ -264,9 +264,15 @@ func (s start) wrap() wrapFunc {
 			// The person's key is for that address, and is given to no other.
 			return fence.Command{}, errors.New("ANTHROPIC_BASE_URL names another address than the harness's own, and abcd does not yet give a fenced launch one")
 		}
+		l.Gate, _ = envValue(env, GateDirEnv)
 		policy, err := fence.Derive(l)
 		if err != nil {
 			return fence.Command{}, err
+		}
+		if l.Gate != "" {
+			if err := keepOwnCheckout(policy.Write, s.dir); err != nil {
+				return fence.Command{}, err
+			}
 		}
 		// A refused wrap removes the folders itself.
 		taken = true
@@ -279,6 +285,44 @@ func (s start) wrap() wrapFunc {
 			}
 		}
 		return fenced, err
+	}
+}
+
+// keepOwnCheckout refuses the policy of a launch served a gate that may write
+// about the checkout abcd runs in: the waiter abcd starts reads the releases
+// being cut there. dir is the launch's working directory. Where abcd runs in no
+// checkout, or in the launch's own, none is read and nothing is refused.
+func keepOwnCheckout(writes []string, dir string) error {
+	own, _ := ownCheckout(commandCheckout(dir))
+	if own == "" {
+		return nil
+	}
+	store := filepath.Join(own, ".git")
+	if main, linked := gitutil.LinkedWorktree(own); linked && main != "" {
+		store = filepath.Join(main, ".git")
+	}
+	for _, w := range writes {
+		if holdsOnDisk(w, own) || holdsOnDisk(w, store) || holdsOnDisk(store, w) {
+			return fmt.Errorf("the launch may write %s, which holds the checkout abcd runs in or lies in its git store", w)
+		}
+	}
+	return nil
+}
+
+// holdsOnDisk reports whether inner is outer or lies in it, by what is on disk,
+// so a second spelling of a name is caught.
+func holdsOnDisk(outer, inner string) bool {
+	o, err := os.Stat(outer)
+	if err != nil {
+		return false
+	}
+	for at := inner; ; at = filepath.Dir(at) {
+		if i, err := os.Stat(at); err == nil && os.SameFile(o, i) {
+			return true
+		}
+		if at == filepath.Dir(at) {
+			return false
+		}
 	}
 }
 

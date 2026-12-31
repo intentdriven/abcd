@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/fence"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
@@ -23,8 +24,8 @@ const (
 	// file in it whose lock the serving abcd holds for its life. gateLeftLock is
 	// the name that lock is given when the directory could not be removed, so no
 	// later sweep walks it again.
-	gateDirPrefix = "abcd-gate-"
-	gateOwnerLock = "owner.lock"
+	gateDirPrefix = fence.GateFolderPrefix
+	gateOwnerLock = fence.GateOwner
 	gateLeftLock  = "owner.left"
 	// gateRemoveDepth is how many folders deep a removal goes. abcd's own files
 	// lie a few deep; a deeper tree is left.

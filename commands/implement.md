@@ -3111,6 +3111,12 @@ fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
   records-only preflight holds no place once its records goal shows. An abcd released before this reads
   the two apart: it counts such a preflight as running, so it waits longer, and
   where it started first the two can wait on each other until one times out.
+- A fenced launch with a shell is named one that abcd makes under
+  `~/.abcd.noindex/fence/gate/`: the fence lets it write `ask/` and read
+  `answer/`, and nothing else of the directory. Such a launch is not started
+  where a folder it may write holds the checkout abcd runs in, unless that is
+  the launch's own. No run reaches this while abcd refuses to start an agent
+  inside the fence.
 - A request that ends before abcd could answer it is answered as shut. A look
   reads the process table once, unlinks names and walks no folder, and a
   directory holding more than 64 names it cannot unlink is answered as shut

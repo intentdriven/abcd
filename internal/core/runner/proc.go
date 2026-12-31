@@ -61,6 +61,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/fence"
 	"github.com/intentdriven/abcd/internal/core/needs"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/procgroup"
@@ -238,9 +239,25 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 		env = fencedCarry(env, l.signsIn)
 	}
 	cmd.Env = sealedEnv(env, seal)
+	if l.wrap != nil {
+		// A fenced launch is named no gate directory but the one made for it.
+		cmd.Env = sealedEnv(cmd.Env, []string{GateDirEnv})
+	}
 	var gate *GateServer
 	if l.gateBin != "" {
-		g, err := NewGateServer(l.gateBin, dir, lastEnv(cmd.Env, StageWritesEnv))
+		// A fenced launch may write no shared temporary folder, so its gate
+		// directory is made below abcd's home.
+		in, err := "", error(nil)
+		if l.wrap != nil {
+			var home string
+			if home, err = gitutil.AccountHome(); err == nil {
+				in, err = fence.NewGateParent(home)
+			}
+		}
+		var g *GateServer
+		if err == nil {
+			g, err = newGateServerIn(in, l.gateBin, dir, lastEnv(cmd.Env, StageWritesEnv))
+		}
 		if err != nil {
 			return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s was not started, since its gate directory could not be made", filepath.Base(bin))
 		}
