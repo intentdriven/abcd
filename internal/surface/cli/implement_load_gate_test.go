@@ -348,11 +348,11 @@ func TestImplementLoadGateSaysReleasesItCannotRead(t *testing.T) {
 			}
 			var said []string
 			for _, line := range strings.Split(errOut.String(), "\n") {
-				if strings.HasPrefix(line, "abcd") && strings.Contains(line, "could not be read") {
+				if strings.HasPrefix(line, "abcd") && strings.Contains(line, "releases being cut") {
 					said = append(said, line)
 				}
 			}
-			if len(said) != 1 || !strings.Contains(said[0], "with a second line") {
+			if len(said) != 1 || !strings.Contains(said[0], "with a second line") || !strings.Contains(said[0], "while they cannot be read") {
 				t.Errorf("said %q of\n%s", said, errOut.String())
 			}
 		})
