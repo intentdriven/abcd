@@ -169,6 +169,8 @@ type Config struct {
 	localServers map[string]LocalServer
 	// sandbox is the machine's runner.sandbox (Sandbox).
 	sandbox Sandbox
+	// files is how a refusal for the fence names the files under another HOME.
+	files fenceFiles
 	// evidence is the fence's check that passed for this run, nil for none
 	// (WithFence).
 	evidence *fence.Evidence

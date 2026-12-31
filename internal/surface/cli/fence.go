@@ -198,7 +198,6 @@ type fenceRefusal struct{ reason, remedy string }
 // returns cfg carrying the check's evidence where the check passed, cfg as it
 // is where nothing is to be fenced, and otherwise the refusal.
 func fenceRun(cmd *cobra.Command, cfg *runner.Config, a fenceAsk) (*runner.Config, *fenceRefusal) {
-	file := abcdhome.Display("config.json")
 	w := cmd.ErrOrStderr()
 	switch cfg.Sandbox().Off {
 	case runner.OffUnset:
@@ -207,8 +206,8 @@ func fenceRun(cmd *cobra.Command, cfg *runner.Config, a fenceAsk) (*runner.Confi
 		fenceSayUnfenced(w, a.prefix)
 		return cfg, nil
 	}
-	asked := "runner.sandbox.off is false in " + file
-	off := "set runner.sandbox.off to true in " + file + " to run without a fence"
+	asked := cfg.FenceAsked()
+	off := cfg.FenceSwitchOff() + " to run without a fence"
 	if why := fenceNotYet(fenceGOOS); why != "" {
 		return nil, &fenceRefusal{asked + ", and " + why, off}
 	}

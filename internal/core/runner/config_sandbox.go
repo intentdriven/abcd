@@ -18,7 +18,8 @@ package runner
 // The one thing that stands from either file is an ask for the fence, since it
 // only tightens: runner.sandbox.off false, or a block abcd does not read there
 // and cannot tell not to ask. No refusal repeats a value or an unknown key of the
-// block, since either could hold a password.
+// block, since either could hold a password. A refusal under another HOME names
+// the files whole, since "~" then reads as a directory of that HOME.
 
 import (
 	"encoding/json"
@@ -26,6 +27,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/fence"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -91,7 +93,7 @@ func (c *Config) readSandbox(s *layered.Stack, home string) error {
 		return fmt.Errorf("runner: the account's own settings: %w", err)
 	}
 	if !gitutil.IsAccountHome(home) {
-		c.holdToAsk(given, own, known)
+		c.holdToAsk(home, given, own, known)
 		return nil
 	}
 	return c.takeSandbox(own)
@@ -138,10 +140,18 @@ func accountSandbox() (found []layered.Found, known bool, err error) {
 // holdToAsk is a command run under another HOME, or by an account whose home
 // cannot be told: it takes no value from either file, and keeps an ask for the
 // fence from either.
-func (c *Config) holdToAsk(given, own []layered.Found, known bool) {
+func (c *Config) holdToAsk(home string, given, own []layered.Found, known bool) {
 	asked := mayAsk(given) || mayAsk(own)
 	if asked {
 		c.sandbox.Off, c.sandbox.Origin = OffFalse, layered.Config.MachineOrigin()
+	}
+	if account, err := gitutil.AccountHome(); known && err == nil {
+		c.files.own = abcdhome.Path(account, layered.Config.MachineRel)
+		if mayAsk(own) {
+			c.files.asks = c.files.own
+		} else if home != "" {
+			c.files.asks = abcdhome.Path(home, layered.Config.MachineRel)
+		}
 	}
 	if known && len(given) == 0 && len(own) == 0 {
 		return
@@ -158,6 +168,37 @@ func (c *Config) holdToAsk(given, own []layered.Found, known bool) {
 	}
 	c.diagnose("", line)
 }
+
+// fenceFiles names the files a refusal for the fence speaks of, whole, where the
+// command ran under a HOME that is not the account's own: the one that asks for
+// the fence, and the account's. Both are "" otherwise.
+type fenceFiles struct{ asks, own string }
+
+// asked is what the machine says, with the file that says it.
+func (f fenceFiles) asked() string {
+	at := layered.Config.MachineOrigin()
+	if f.asks != "" {
+		at = f.asks
+	}
+	return runnerKey + "." + sandboxKey + "." + offKey + " is false in " + at
+}
+
+// switchOff is what the person does to run without a fence.
+func (f fenceFiles) switchOff() string {
+	set := "set " + runnerKey + "." + sandboxKey + "." + offKey + " to true in "
+	if f.own == "" {
+		return set + layered.Config.MachineOrigin()
+	}
+	return set + f.own + " and run abcd with your own HOME"
+}
+
+// FenceAsked is what this machine says where it asks for the fence, and the file
+// that says it, as a refusal words it.
+func (c *Config) FenceAsked() string { return c.files.asked() }
+
+// FenceSwitchOff is what the person does to run without a fence, as a refusal
+// words it.
+func (c *Config) FenceSwitchOff() string { return c.files.switchOff() }
 
 // mayAsk reports whether a block that is not taken asks for the fence, or
 // cannot be told not to.

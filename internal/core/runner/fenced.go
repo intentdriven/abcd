@@ -36,6 +36,8 @@ type fenceWord struct {
 	hosts []string
 	// say, where set, takes a line a launch has for the person running it.
 	say func(string)
+	// files is how a refusal names the files under another HOME.
+	files fenceFiles
 }
 
 // left tells the person of each launch's folder that could not be removed, one
@@ -89,14 +91,13 @@ func (w fenceWord) refuse(runner string) *Failure {
 	case !w.said:
 		why = "abcd was not told whether this launch is to be fenced"
 	case w.asked && (runner == Codex || runner == OpenCode):
-		why = "runner.sandbox.off is false in " + layered.Config.MachineOrigin() +
-			", and abcd does not yet start an agent of the " + runner + " runner inside the fence"
+		why = w.files.asked() + ", and abcd does not yet start an agent of the " + runner + " runner inside the fence"
 	case w.asked && (w.evidence == nil || w.by == nil):
-		why = "runner.sandbox.off is false in " + layered.Config.MachineOrigin() + " and no check of the fence passed for this run"
+		why = w.files.asked() + " and no check of the fence passed for this run"
 	default:
 		return nil
 	}
-	return failAt(ErrNotStarted, runner, ReasonFenced, "%s, so nothing was started; %s", why, fenceOff())
+	return failAt(ErrNotStarted, runner, ReasonFenced, "%s, so nothing was started; to run without a fence %s", why, w.files.switchOff())
 }
 
 // fenceOff is how a refusal says to run without a fence.
@@ -114,7 +115,7 @@ func FenceMoved(name string) *Failure {
 
 // word is what this configuration says to a launch.
 func (c *Config) word() fenceWord {
-	return fenceWord{said: true, asked: c.sandbox.Fenced(), evidence: c.evidence, by: c.fence, hosts: c.sandbox.Hosts, say: c.say}
+	return fenceWord{said: true, asked: c.sandbox.Fenced(), evidence: c.evidence, by: c.fence, hosts: c.sandbox.Hosts, say: c.say, files: c.files}
 }
 
 // Fenced reports whether this configuration's launches are to be fenced.
