@@ -230,15 +230,18 @@ func TestReleaseGateDetectorHandsBackAnIncompleteRun(t *testing.T) {
 func TestReleaseGateDetectorAcceptsAMisspelledNameByPosition(t *testing.T) {
 	requireNode(t)
 	names := checkerNames(t)
-	got := runCoverage(t, nil, coverageStub{Renamed: map[string]string{names[0]: "no-such-chapter.md"}})
-	if got.Error != "" || got.Result == nil || got.Result.Incomplete || got.Result.Checkers == nil {
-		t.Fatalf("want a complete result, got error %q and %+v", got.Error, got.Result)
-	}
-	if got.Result.Checkers.Returned != len(names) {
-		t.Errorf("returned %d, want %d", got.Result.Checkers.Returned, len(names))
-	}
-	if !strings.Contains(strings.Join(got.Logs, "\n"), "accepted by its position") {
-		t.Errorf("the acceptance is not logged: %v", got.Logs)
+	// The second ends another expected name, but not from a path boundary.
+	for _, answered := range []string{"no-such-chapter.md", path.Base(names[2])[3:]} {
+		got := runCoverage(t, nil, coverageStub{Renamed: map[string]string{names[0]: answered}})
+		if got.Error != "" || got.Result == nil || got.Result.Incomplete || got.Result.Checkers == nil {
+			t.Fatalf("%q: want a complete result, got error %q and %+v", answered, got.Error, got.Result)
+		}
+		if got.Result.Checkers.Returned != len(names) {
+			t.Errorf("%q: returned %d, want %d", answered, got.Result.Checkers.Returned, len(names))
+		}
+		if !strings.Contains(strings.Join(got.Logs, "\n"), "accepted by its position") {
+			t.Errorf("%q: the acceptance is not logged: %v", answered, got.Logs)
+		}
 	}
 }
 

@@ -373,8 +373,8 @@ matches each entry's `item` and refuses, naming every missing, repeated and
 unknown one, so an empty list is refused. A checker the script started is matched
 by its position. One that answered under a name no list holds is accepted under
 the name of its position, and the log says so. One that did not answer, or that
-answered as another expected item or under a name another one ends with, makes
-the run incomplete: the script returns
+answered as another expected item or under the end of another one's name from a
+`/` on, makes the run incomplete: the script returns
 `incomplete: true` with `problems`, `expected`, `accepted` and `answers`, the
 accepted answers in the shape `results` takes, and no count, finding list or
 `checkers`. To finish such a run, check the missing chapters and surfaces by
