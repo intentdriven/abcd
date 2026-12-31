@@ -1302,3 +1302,38 @@ func TestAGitThatDoesNotEndIsEndedWithWhatItStarted(t *testing.T) {
 	}
 	w.clean(tip)
 }
+
+// ownerReader is recorder, reading whose the temporary folder is while the
+// command is wrapped: the call removes the folder before it ends.
+type ownerReader struct {
+	recorder
+	owner *string
+}
+
+func (o ownerReader) Wrap(p Policy, argv, env []string) (Command, error) {
+	raw, _ := os.ReadFile(filepath.Join(filepath.Dir(p.Temp), ownerFile))
+	*o.owner = string(raw)
+	return o.recorder.Wrap(p, argv, env)
+}
+
+// TestTheBundlesTemporaryFolderSaysWhoseItIs: it is made as every wrap's
+// temporary folder is, so one a killed abcd leaves names its run and process.
+func TestTheBundlesTemporaryFolderSaysWhoseItIs(t *testing.T) {
+	w := newWorld(t)
+	folder := w.make()
+	w.commit("new.txt", "by the agent\n")
+	var p Policy
+	var env []string
+	var owner string
+	b := w.bringer()
+	b.Fence = ownerReader{recorder: recorder{policy: &p, env: &env}, owner: &owner}
+	if _, err := w.bring(b, folder); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"run":"` + filepath.Base(w.run) + `"`, fmt.Sprintf(`"pid":%d,`, os.Getpid())} {
+		if !strings.Contains(owner, want) {
+			t.Errorf("the folder's owner reads %q, which does not hold %s", owner, want)
+		}
+	}
+	gone(t, filepath.Dir(p.Temp))
+}

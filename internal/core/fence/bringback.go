@@ -410,26 +410,15 @@ func (b bringer) writeBundle(ctx context.Context, folder string, s laneState) (b
 	if err := os.Mkdir(out, abcdhome.DirMode); err != nil {
 		return false, err
 	}
-	all := abcdhome.Path(b.Home, fences, temps)
-	if err := os.MkdirAll(all, abcdhome.DirMode); err != nil {
-		return false, err
-	}
-	id, err := randomName()
+	run := filepath.Dir(filepath.Dir(folder))
+	temp, err := NewTempFolder(b.Home, filepath.Base(run))
 	if err != nil {
 		return false, err
 	}
-	around := filepath.Join(all, id)
-	temp := filepath.Join(around, "t")
-	if err := os.Mkdir(around, abcdhome.DirMode); err != nil {
-		return false, err
-	}
-	defer os.RemoveAll(around)
-	if err := os.Mkdir(temp, abcdhome.DirMode); err != nil {
-		return false, err
-	}
+	defer os.RemoveAll(filepath.Dir(temp))
 
 	dir := filepath.Join(folder, gitName)
-	policy, err := deriveOn(b.machine, Launch{Kind: BringBack, Home: b.Home, Folder: filepath.Dir(filepath.Dir(folder)), Temp: temp,
+	policy, err := deriveOn(b.machine, Launch{Kind: BringBack, Home: b.Home, Folder: run, Temp: temp,
 		Checkout: s.Checkout, MainCheckout: s.Main, GitDir: dir, BundleDir: out})
 	if err != nil {
 		return false, err
