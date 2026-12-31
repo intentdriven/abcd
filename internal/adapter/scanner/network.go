@@ -283,7 +283,7 @@ var sectionPartsRe = regexp.MustCompile(`^\d{1,2}(?:\.\d{1,2}){3}$`)
 
 // sectionEndRe is what may follow a section number: any closing punctuation, then
 // a space or the end of the line.
-var sectionEndRe = regexp.MustCompile("^[.,;:!?)\\]}\"'’”»`]*(?:[\\s\\x{00a0}]|$)")
+var sectionEndRe = regexp.MustCompile("^[.,;:!?)\\]}\"'\u2019\u201d\u00bb`]*(?:[\\s\\x{00a0}]|$)")
 
 // markedSectionNumber reports whether the dotted number at line[start:end] is a
 // section number the text itself marks as one: a section word or sign directly
