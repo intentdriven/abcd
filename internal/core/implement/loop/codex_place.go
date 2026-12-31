@@ -379,9 +379,13 @@ func (p *placeCall) fillCodex(out *ConnectedResult, st State, lane Lane, r Valid
 			out.WaitingUntil = &then
 			return out, nil
 		}
-		connectedBeforeRetire()
-		return p.codexToHost(out, v.Role, ConnectedSent, reasonInterrupted,
-			"the step that started codex stopped before it kept an answer", "", "")
+		return p.retire(send, func(c ConnectedPlace) bool {
+			_, ok := p.keptCodex(c, r.HeadSHA)
+			return ok
+		}, func() (*ConnectedResult, error) {
+			return p.codexToHost(out, v.Role, ConnectedSent, reasonInterrupted,
+				"the step that started codex stopped before it kept an answer", "", "")
+		})
 	case ConnectedWaiting:
 		if p.hostOnly {
 			return p.codexReturned(out, v.Role, ConnectedWaiting, unaskedDrive+", so the drive's own reviewer takes the place")

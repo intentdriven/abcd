@@ -2,6 +2,7 @@ package loop
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -69,6 +70,83 @@ func TestRetiringAnOldRequestLeavesANewerOneOut(t *testing.T) {
 		got := c.place(RoleRuthless, 0).Connected
 		if got.Status != ConnectedSent || got.ReplyKey != "newer" || len(c.fallbacks()) != 0 {
 			t.Fatalf("the newer launch was taken off the place: %+v %+v", got, c.fallbacks())
+		}
+	})
+}
+
+// heldBack moves the reply kept for the ruthless place's request out of sight
+// and returns what puts it back, as the sending step would have just then.
+func (c *connectedRun) heldBack() (putBack func()) {
+	c.t.Helper()
+	v := c.place(RoleRuthless, 0)
+	name := filepath.Join(c.repo.Root(), filepath.FromSlash((&placeCall{at: connectedAt{ret: v.Return}}).replyName(v.Connected.ReplyKey)))
+	move := func(from, to string) {
+		if err := os.Rename(from, to); err != nil {
+			c.t.Fatal(err)
+		}
+	}
+	move(name, name+".later")
+	return func() { move(name+".later", name) }
+}
+
+// TestAnAnswerKeptAsItsRequestIsRetiredIsFiled: a step that found no answer to
+// a request past its time, and whose answer is kept before it writes, files
+// that answer in place of retiring the request.
+func TestAnAnswerKeptAsItsRequestIsRetiredIsFiled(t *testing.T) {
+	// retire takes the step that would retire the request, its answer arriving
+	// just before the write, and wants the answer filed.
+	retire := func(t *testing.T, c *connectedRun, arrives func()) {
+		t.Helper()
+		came := false
+		beforeRetiring(t, func() { came = true; arrives() })
+		c.step()
+		if !came {
+			t.Fatal("premise: the step came to retire the request")
+		}
+		v := c.place(RoleRuthless, 0)
+		if v.Connected.Status != ConnectedFiled || v.Verdict != "SHIP" {
+			t.Fatalf("the kept answer was set aside: %+v %+v\n%s", v.Connected, v, c.record())
+		}
+	}
+	later := func(c *connectedRun) {
+		then := time.Now().Add(time.Hour)
+		c.o.Now = func() time.Time { return then }
+	}
+	t.Run("connected, on disk", func(t *testing.T) {
+		c := newConnectedRun(t, `["top"]`, "code", "")
+		c.killed(&connectedBeforeSettle)
+		arrives := c.heldBack()
+		later(c)
+		retire(t, c, arrives)
+		if n := len(c.in.requests()); n != 1 {
+			t.Fatalf("requests = %d", n)
+		}
+	})
+	t.Run("connected, recorded", func(t *testing.T) {
+		c := newConnectedRun(t, `["top"]`, "code", "")
+		c.killed(&connectedAfterKeep)
+		kept := *c.place(RoleRuthless, 0).Connected
+		putBack := c.heldBack()
+		c.onPlace(RoleRuthless, func(v *ValidatorRun) { v.Connected.Reply, v.Connected.ReplySHA256 = "", "" })
+		later(c)
+		retire(t, c, func() {
+			putBack()
+			c.onPlace(RoleRuthless, func(v *ValidatorRun) { v.Connected.Reply, v.Connected.ReplySHA256 = kept.Reply, kept.ReplySHA256 })
+		})
+	})
+	t.Run("codex", func(t *testing.T) {
+		c := newCodexRun(t, RoleRuthless)
+		codextest.Failed(t, c.fake, "You've hit your usage limit.")
+		now := c.clock()
+		c.step()
+		sent := *now
+		c.keep(RoleRuthless, sent, &codexKept{Body: "Reviewed head: " + c.head() + "\n\n" + ReviewerModelPrefix +
+			" gpt-5.1-codex\n\n" + c.says("SHIP")})
+		arrives := c.heldBack()
+		*now = sent.Add(3 * time.Hour)
+		retire(t, c.connectedRun, arrives)
+		if fbs := c.fallbacks(); len(fbs) != 0 {
+			t.Fatalf("fallbacks = %+v", fbs)
 		}
 	})
 }

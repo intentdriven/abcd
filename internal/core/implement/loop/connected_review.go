@@ -609,6 +609,10 @@ type placeCall struct {
 	// read it, "" for none, or of the one this call then marked it as out with:
 	// the place is written only while it still carries that request.
 	sentKey string
+	// unless, set while a request is retired (retire), reports an answer kept
+	// for it: the place is then not written, and stood says so.
+	unless func(ConnectedPlace) bool
+	stood  bool
 	// waitSince is when a codex place's wait began, as the call found the place.
 	waitSince *time.Time
 	// once has the next note kept as one entry (noteOnce), renew the next
@@ -622,7 +626,29 @@ type placeCall struct {
 // call read it with or has since sent (sentKey). The status alone does not say
 // so: another step may have retired, held or sent the place again since.
 func (p *placeCall) mine(c *ConnectedPlace, from string) bool {
-	return c.Status == from && c.ReplyKey == p.sentKey
+	if c.Status != from || c.ReplyKey != p.sentKey {
+		return false
+	}
+	if p.unless != nil && p.unless(*c) {
+		p.stood = true
+		return false
+	}
+	return true
+}
+
+// retire makes write, which sets aside a request read as past its time with no
+// answer. An answer kept by the time of the write, which kept reads under the
+// run's lock with no other lock taken, wins: this call takes it up instead.
+// The request's sender keeps it with no lock, after what this call read.
+func (p *placeCall) retire(send bool, kept func(ConnectedPlace) bool, write func() (*ConnectedResult, error)) (*ConnectedResult, error) {
+	connectedBeforeRetire()
+	p.unless, p.stood = kept, false
+	got, err := write()
+	p.unless = nil
+	if err == nil && p.stood {
+		return p.fill(send)
+	}
+	return got, err
 }
 
 // providerWords opens the part of a review's reason that a provider may have
@@ -731,9 +757,13 @@ func (p *placeCall) fill(send bool) (*ConnectedResult, error) {
 			return got, answerKept(err, rel)
 		}
 		if place.SentAt == nil || p.o.now().Sub(*place.SentAt) >= connectedSentStale {
-			connectedBeforeRetire()
-			return p.settle(out, ConnectedSent, ConnectedHeld,
-				"the step that sent the request stopped before it kept a reply, and none is coming now; it may have been billed"+stands)
+			return p.retire(send, func(c ConnectedPlace) bool {
+				_, data, _ := p.unrecorded(c)
+				return c.Reply != "" || data != nil
+			}, func() (*ConnectedResult, error) {
+				return p.settle(out, ConnectedSent, ConnectedHeld,
+					"the step that sent the request stopped before it kept a reply, and none is coming now; it may have been billed"+stands)
+			})
 		}
 		out.Why = "its request went out at " + place.SentAt.Format(time.RFC3339) + " and may still be answered" + stands
 		return out, nil
