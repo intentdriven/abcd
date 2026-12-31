@@ -10,6 +10,7 @@ package lifeboat
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -26,6 +27,9 @@ func (p EmbarkPlan) Render() string {
 	fmt.Fprintf(&b, "embark probe: %s%s\n", sanitize(p.SourceName), verified)
 	renderCoverageBlanks(&b, p.Coverage)
 	renderPlanSummary(&b, p.TargetDir, p.Planned, p.Marker)
+	if slices.ContainsFunc(p.Planned, func(e PlannedEmbark) bool { return e.Family == "decisions" }) {
+		fmt.Fprintf(&b, "  incoming decisions: %d carrying a review mark that nobody here made\n", p.ReviewedDecisions)
+	}
 	renderConflictList(&b, p.Conflicts, "embark from would refuse and write nothing")
 	renderIgnoredSummary(&b, p.Ignored)
 	if p.RecordManifestSHA256 != "" {

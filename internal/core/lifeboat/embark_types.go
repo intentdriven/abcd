@@ -249,6 +249,9 @@ type EmbarkPlan struct {
 	Conflicts            []Conflict       `json:"conflicts,omitempty"`
 	Ignored              []IgnoredFile    `json:"ignored,omitempty"`
 	Marker               MarkerResult     `json:"marker"`
+	// ReviewedDecisions counts the incoming decision records that arrive marked
+	// reviewed: a mark the lifeboat brings, which nobody here made.
+	ReviewedDecisions int `json:"reviewed_decisions"`
 }
 
 // EmbarkResult is the outcome of `embark from <lifeboat> [target]`. On success

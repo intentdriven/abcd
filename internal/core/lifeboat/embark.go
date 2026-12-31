@@ -28,6 +28,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/capture"
+	"github.com/intentdriven/abcd/internal/core/decisions"
 	"github.com/intentdriven/abcd/internal/core/intent"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -64,7 +65,24 @@ func EmbarkProbe(lifeboatDir, targetDir string) (EmbarkPlan, error) {
 		Conflicts:            pr.conflicts,
 		Ignored:              pr.ignored,
 		Marker:               marker,
+		ReviewedDecisions:    reviewedDecisions(pr.planned),
 	}, nil
+}
+
+// reviewedDecisions counts the decision records an embark would create that
+// carry a review mark.
+func reviewedDecisions(planned []PlannedEmbark) int {
+	n := 0
+	for _, p := range planned {
+		if p.Family != "decisions" || p.Action != ActionCreate {
+			continue
+		}
+		d, err := decisions.Parse(p.TargetPath, p.Content)
+		if err == nil && (d.ReviewedBy != "" || d.ReviewedAt != "" || d.Verdict != "") {
+			n++
+		}
+	}
+	return n
 }
 
 // EmbarkFrom performs the write. It runs the same planner as EmbarkProbe; if the
