@@ -163,3 +163,33 @@ func TestAGateIsClosedWhileALookIsHeld(t *testing.T) {
 	}
 	<-s.stopped
 }
+
+// A look between a request's write and its rename takes nothing from the asker,
+// and a request never renamed is not kept for ever.
+func TestALookLeavesARequestBeingWritten(t *testing.T) {
+	bin, _ := standInGate(t)
+	gateTable(t, func() []machineload.Proc { return nil }, nil)
+	s := served(t, bin)
+	written, grace := gatePartWritten, gatePartGrace
+	t.Cleanup(func() { gatePartWritten, gatePartGrace = written, grace })
+	gatePartWritten = s.look
+	id, err := NewGateID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := PutGateRequest(s.Dir(), id, []byte(waitRequest)); err != nil {
+		t.Fatalf("the request was not left to be renamed: %v", err)
+	}
+	if a := look(t, s, id); !strings.Contains(a.Refused, "no waiter at this gate") {
+		t.Errorf("answer %q", a.Refused)
+	}
+	part := filepath.Join(s.Dir(), "ask", "00000000000000aa.part")
+	if err := os.WriteFile(part, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gatePartGrace = 0
+	s.look()
+	if _, err := os.Stat(part); !os.IsNotExist(err) {
+		t.Errorf("an abandoned request stayed: %v", err)
+	}
+}

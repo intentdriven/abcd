@@ -74,7 +74,7 @@ func askGate(req WaitRequest, dir string, res WaitResult, now func() time.Time, 
 	if _, err := os.Stat(filepath.Dir(path)); err != nil {
 		return fail("is not one abcd made, so nothing was waited for: %v", err)
 	}
-	if err := fsutil.WriteFileAtomic(path, raw, 0o600); err != nil {
+	if err := runner.PutGateRequest(dir, id, raw); err != nil {
 		return fail("took no request, so nothing was waited for: %v", err)
 	}
 	done := sync.OnceFunc(func() { _ = os.WriteFile(runner.GateDonePath(dir, id), nil, 0o600) })

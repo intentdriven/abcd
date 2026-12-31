@@ -5,6 +5,7 @@ package runner
 // fence's view of the machine and cannot write its hold, so it asks through
 // this directory and whoever started the command answers from outside.
 //
+//	<dir>/ask/<id>.part        a request while it is written (PutGateRequest)
 //	<dir>/ask/<id>.request     the waiter's closed request (GateRequest)
 //	<dir>/ask/<id>.done        written when its command has ended
 //	<dir>/answer/<id>/         abcd's own, which a fence gives no write
@@ -88,6 +89,8 @@ const (
 	// reads before it is refused.
 	maxGateBlind = 20
 
+	gatePartSuffix = ".part"
+
 	gatePollEvery = 500 * time.Millisecond
 	// gateReleaseGrace is how long an outer waiter has to release its hold
 	// once told to, before it is killed.
@@ -170,6 +173,17 @@ func GateAnswerPath(dir, id string) string {
 	return filepath.Join(dir, gateAnswerDir, id, gateAnswerFile)
 }
 
+// PutGateRequest writes request id into the gate directory dir: under a name a
+// look leaves alone, then renamed, so no look takes half of one.
+func PutGateRequest(dir, id string, raw []byte) error {
+	part := filepath.Join(dir, gateAskDir, id+gatePartSuffix)
+	if err := os.WriteFile(part, raw, 0o600); err != nil {
+		return err
+	}
+	gatePartWritten()
+	return os.Rename(part, GateRequestPath(dir, id))
+}
+
 // ReadGateAnswer reads request id's answer; an error that is fs.ErrNotExist
 // means there is none yet. A request abcd has not taken up, in a directory it
 // has closed, is answered by the closing word.
@@ -223,11 +237,15 @@ func writeGateFile(path string, a GateAnswer) error {
 }
 
 // gateStopWait is how long Close waits for the serving goroutine once every
-// outer waiter is let go, and gateVetted runs between openUp's vetting of a
-// folder and its open; tests replace both.
+// outer waiter is let go, and gatePartGrace how long a look leaves a request
+// that is being written. gateVetted runs between openUp's vetting of a folder
+// and its open, and gatePartWritten between a request's write and its rename.
+// Tests replace all four.
 var (
-	gateStopWait = 5 * time.Second
-	gateVetted   = func(*os.Root, string) {}
+	gateStopWait    = 5 * time.Second
+	gatePartGrace   = 10 * time.Second
+	gateVetted      = func(*os.Root, string) {}
+	gatePartWritten = func() {}
 )
 
 // gateAlive reports whether pid is a process still, and ownExecutable is the
@@ -262,6 +280,8 @@ type GateServer struct {
 	closed bool
 	// table is the process table as the current look read it.
 	table *gateTableRead
+	// parts is when a look first saw each request still being written.
+	parts map[string]time.Time
 }
 
 // gateTableRead is one look's reading of the process table and of the
@@ -329,7 +349,7 @@ func NewGateServer(bin, cmdDir, stage string) (*GateServer, error) {
 		return nil, err
 	}
 	s := &GateServer{dir: dir, bin: bin, checkout: checkout, stage: stage,
-		seen: map[string]bool{}, blind: map[string]int{}, active: map[string]*gateChild{}}
+		seen: map[string]bool{}, blind: map[string]int{}, active: map[string]*gateChild{}, parts: map[string]time.Time{}}
 	for _, d := range []string{gateAskDir, gateAnswerDir} {
 		if err = os.Mkdir(filepath.Join(dir, d), 0o700); err != nil {
 			break
@@ -502,6 +522,11 @@ func (s *GateServer) look() {
 		names, _ := d.Readdirnames(maxGateListed)
 		_ = d.Close()
 		slices.Sort(names)
+		for name := range s.parts {
+			if _, listed := slices.BinarySearch(names, name); !listed {
+				delete(s.parts, name)
+			}
+		}
 		left := 0
 		for _, name := range names {
 			if !s.askName(name) {
@@ -536,6 +561,14 @@ func (s *GateServer) isClosing() bool {
 // askName takes the request name holds, or unlinks what is none of the
 // protocol's. It reports false when a name it meant to unlink is still there.
 func (s *GateServer) askName(name string) bool {
+	if id, ok := strings.CutSuffix(name, gatePartSuffix); ok && gateIDRe.MatchString(id) {
+		first, seen := s.parts[name]
+		if !seen {
+			first = time.Now()
+			s.parts[name] = first
+		}
+		return time.Since(first) < gatePartGrace || s.drop(name)
+	}
 	if id, ok := strings.CutSuffix(name, ".done"); ok && gateIDRe.MatchString(id) {
 		// Kept while its request waits to be taken or is being served.
 		_, asked := s.root.Lstat(filepath.Join(gateAskDir, id+".request"))
