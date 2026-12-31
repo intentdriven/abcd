@@ -8,11 +8,11 @@ source: "impl-review"
 found_during: "reviews of the session link package, 30 December 2026"
 origin: researcher-authored
 production_mode: hand-written
-found_at: "internal/core/sessionlink, not yet on the default branch"
+found_at: "internal/core/sessionlink"
 remedy: "Write these into the plan of step 7 as things the step does, with sessionlink among its packages and a test for each that the step owns."
 ---
 
-What step 7 of spc-2612261243535264 has to hold before it calls the session link package (internal/core/sessionlink, step 6), which is not on the default branch yet. The plan of step 7 does not list these.
+What step 7 of spc-2612261243535264 has to hold before it calls the session link package (internal/core/sessionlink, step 6). The plan of step 7 does not list these.
 
 1. A reply says what it answers and the client compares it, and a turn says when higher numbers wait behind a missing one.
 2. Close bounds the wait for a running handler and the removal of the folder, and can tell the handler to stop. A removal that fails is said and can be tried again. Some step sweeps the folder of an abcd that was killed.
