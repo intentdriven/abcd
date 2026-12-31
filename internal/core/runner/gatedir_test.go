@@ -49,7 +49,7 @@ echo released > "$GATE_OUT/released-$id"
 	// test reaches the account's temporary folder.
 	beside := gateSweepBeside
 	t.Cleanup(func() { gateSweepBeside = beside })
-	gateSweepBeside = func(string, func(string)) {}
+	gateSweepBeside = func(string, *gateLines) {}
 	t.Setenv("GATE_OUT", out)
 	for _, name := range []string{"GATE_SILENT", "GATE_AFTER", "GATE_CRASH", "GATE_SAY"} {
 		t.Setenv(name, "")

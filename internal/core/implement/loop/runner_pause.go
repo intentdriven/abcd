@@ -1027,7 +1027,7 @@ func (s *stderrTap) Store(name string, req runner.Request, ans runner.Answer, ra
 }
 
 // firstStderrLine is the first line that is not blank after the transcript's
-// stderr marker, "" when there is none. The event stream before the marker is
+// stderr marker and before abcd's own lines, "" when there is none. The event stream before the marker is
 // one JSON object per line, so the first marker line is the runner's own.
 func firstStderrLine(raw []byte) string {
 	lines := strings.Split(string(raw), "\n")
@@ -1036,6 +1036,9 @@ func firstStderrLine(raw []byte) string {
 		return ""
 	}
 	for _, l := range lines[at+1:] {
+		if l == runner.SaidMarker {
+			break
+		}
 		if t := strings.TrimSpace(l); t != "" {
 			return t
 		}

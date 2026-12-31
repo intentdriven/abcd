@@ -748,12 +748,12 @@ type claudeFacts struct {
 }
 
 // claudeLaunchFacts reads a stream line by line, leniently, and stops at the
-// harness's stderr, which is not its event stream.
+// harness's stderr and at abcd's own lines, which are not its event stream.
 func claudeLaunchFacts(transcript []byte) claudeFacts {
 	var f claudeFacts
 	for _, line := range bytes.Split(transcript, []byte("\n")) {
 		line = bytes.TrimSpace(line)
-		if string(line) == stderrMarker {
+		if s := string(line); s == stderrMarker || s == SaidMarker {
 			break
 		}
 		var ev struct {

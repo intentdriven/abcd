@@ -6,7 +6,6 @@ package runner
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -85,12 +84,8 @@ func (b *gateBudget) ownerLock(root *os.Root, path string) bool {
 // runs between a sweep's vetting of a directory and its open. Tests replace
 // both.
 var (
-	gateSweepBeside = func(tmp string, say func(string)) {
-		go func() {
-			for _, line := range sweepGateDirs(tmp) {
-				say(line)
-			}
-		}()
+	gateSweepBeside = func(tmp string, said *gateLines) {
+		go sweepGateDirs(tmp, said)
 	}
 	gateSweepVetted = func(string) {}
 )
@@ -103,14 +98,13 @@ func ownGateDir(dir string) (*os.File, error) {
 
 // sweepGateDirs removes the gate directories under tmp whose abcd ended
 // without removing them: this account's own, whose owner lock is there and
-// free. One with no lock is left: a directory being made, and one that could
-// not be removed before. It gives a line for each directory of this account's
-// that stays for good: one it could not remove, and one marked as left, which
-// is not walked again.
-func sweepGateDirs(tmp string) (stay []string) {
+// free. One with no lock is left: a directory being made. It tells said, as it
+// finds each, of this account's that stay for good: one it could not remove,
+// and one marked as left, which is not walked again.
+func sweepGateDirs(tmp string, said *gateLines) {
 	entries, err := os.ReadDir(tmp)
 	if err != nil {
-		return nil
+		return
 	}
 	for _, e := range entries {
 		if e.IsDir() && strings.HasPrefix(e.Name(), gateDirPrefix) {
@@ -121,12 +115,10 @@ func sweepGateDirs(tmp string) (stay []string) {
 			}
 			// One another sweep removed meanwhile is gone, whatever this one met.
 			if _, at := os.Lstat(dir); at == nil {
-				stay = append(stay, fmt.Sprintf("abcd: the gate directory %s stays until it is removed by hand: %v",
-					fsutil.RedactHome(dir), err))
+				said.leftover(dir, err)
 			}
 		}
 	}
-	return stay
 }
 
 // sweepGateDir removes dir where it is this account's and its owner lock is

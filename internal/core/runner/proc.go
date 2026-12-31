@@ -119,6 +119,8 @@ func defaultLauncher() launcher {
 // procResult is what one run produced.
 type procResult struct {
 	stdout, stderr []byte
+	// said is abcd's own lines of the launch's gate, no part of stderr.
+	said []string
 	// overflow names the stream that passed its bound, "" when neither did.
 	overflow string
 	// exit is the process's status, -1 when it was killed or did not exit.
@@ -387,10 +389,9 @@ wait:
 	case ew.overflowed:
 		res.overflow = "stderr"
 	}
-	// What abcd says of the gate follows what the harness wrote once its bound
-	// is judged, so it neither counts against the bound nor is lost to it.
-	gate.appendSaid(&errb, closed)
-	res.stderr = errb.Bytes()
+	// What abcd says of the gate is its own, apart from what the harness wrote
+	// and past its bound.
+	res.said = gate.saidLines(closed)
 	name := filepath.Base(bin)
 	switch {
 	case killed != "":
@@ -792,21 +793,52 @@ func (b *bounded) Write(p []byte) (int, error) {
 // stderrMarker is the line a transcript's stderr follows.
 const stderrMarker = "== abcd runner: the harness's stderr =="
 
+// SaidMarker is the line abcd's own lines of a launch follow in a transcript.
+// The harness's event stream and its stderr end before it.
+const SaidMarker = "== abcd runner: abcd's own lines =="
+
 // transcript is what a run's record keeps: the event stream, then the
-// harness's stderr under a marker line when it wrote any. The store redacts it
-// on write.
+// harness's stderr under a marker line when it wrote any, then abcd's own lines
+// under theirs when there are any. The store redacts it on write.
 func (r procResult) transcript() []byte {
-	if len(r.stderr) == 0 {
-		return r.stdout
+	out := belowSaidMarker(r.stdout)
+	if len(r.stderr) == 0 && len(r.said) == 0 {
+		return out
 	}
 	var b bytes.Buffer
-	b.Write(r.stdout)
-	if len(r.stdout) > 0 && r.stdout[len(r.stdout)-1] != '\n' {
-		b.WriteByte('\n')
-	}
-	// The marker opens with "==", never a "---" run, so no frontmatter reader
+	b.Write(out)
+	// Each marker opens with "==", never a "---" run, so no frontmatter reader
 	// takes it for a block delimiter.
-	b.WriteString(stderrMarker + "\n")
-	b.Write(r.stderr)
+	mark := func(marker string) {
+		if n := b.Len(); n > 0 && b.Bytes()[n-1] != '\n' {
+			b.WriteByte('\n')
+		}
+		b.WriteString(marker + "\n")
+	}
+	if len(r.stderr) > 0 {
+		mark(stderrMarker)
+		b.Write(belowSaidMarker(r.stderr))
+	}
+	if len(r.said) > 0 {
+		mark(SaidMarker)
+		for _, line := range r.said {
+			b.WriteString(line + "\n")
+		}
+	}
 	return b.Bytes()
+}
+
+// belowSaidMarker is text of the harness's with no line that reads as
+// SaidMarker: such a line is quoted.
+func belowSaidMarker(text []byte) []byte {
+	if !bytes.Contains(text, []byte(SaidMarker)) {
+		return text
+	}
+	lines := bytes.Split(text, []byte("\n"))
+	for i, line := range lines {
+		if string(bytes.TrimSpace(line)) == SaidMarker {
+			lines[i] = append([]byte("> "), line...)
+		}
+	}
+	return bytes.Join(lines, []byte("\n"))
 }

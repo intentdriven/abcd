@@ -41,8 +41,13 @@ cat "$ABCD_STAGE_GATE/answer/0123456789abcdef/answer.json"`
 	if err != nil || !strings.Contains(string(res.stdout), `"status":"open"`) {
 		t.Fatalf("run: %v\n%s%s", err, res.stdout, res.stderr)
 	}
-	if !strings.Contains(string(res.stderr), "could not mark this waiter") {
-		t.Errorf("the launch's error text does not say what its waiter could not do: %q", res.stderr)
+	// What abcd says of the gate is apart from what the harness wrote, which
+	// here is nothing on standard error.
+	if said := strings.Join(res.said, "\n"); !strings.Contains(said, "could not mark this waiter") {
+		t.Errorf("abcd's lines do not say what its waiter could not do: %q", said)
+	}
+	if seen := claudeSeen(res); len(res.stderr) != 0 || seen.Stderr != "" {
+		t.Errorf("the harness's error text is %q, seen as %q", res.stderr, seen.Stderr)
 	}
 	if _, err := os.Stat(filepath.Join(out, "released-0123456789abcdef")); err != nil {
 		t.Error("the outer waiter was not released when the launch ended")

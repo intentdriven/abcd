@@ -391,7 +391,7 @@ func NewGateServer(bin, cmdDir, stage string) (*GateServer, error) {
 	said := &gateLines{}
 	// What a killed abcd left is cleared beside the launch, which waits for
 	// none of it.
-	gateSweepBeside(os.TempDir(), said.say)
+	gateSweepBeside(os.TempDir(), said)
 	dir, err := os.MkdirTemp("", gateDirPrefix)
 	if err != nil {
 		return nil, err
@@ -474,7 +474,7 @@ func (s *GateServer) Close() error {
 		select {
 		case <-s.stopped:
 		case <-time.After(gateStopWait):
-			stuck = fmt.Errorf("the gate directory %s was still being read %s after its command ended", fsutil.RedactHome(s.dir), gateStopWait)
+			stuck = fmt.Errorf("the gate directory %q was still being read %s after its command ended", fsutil.RedactHome(s.dir), gateStopWait)
 		}
 	}
 	s.queued.Store(false)
@@ -488,11 +488,11 @@ func (s *GateServer) Close() error {
 	select {
 	case err := <-removed:
 		if err != nil {
-			return errors.Join(stuck, fmt.Errorf("the gate directory %s was not removed: %w", fsutil.RedactHome(s.dir), err))
+			return errors.Join(stuck, fmt.Errorf("the gate directory %q was not removed: %w", fsutil.RedactHome(s.dir), gateWhy(err)))
 		}
 		return stuck
 	case <-time.After(gateRemoveWait):
-		return errors.Join(stuck, fmt.Errorf("the gate directory %s was not removed within %s", fsutil.RedactHome(s.dir), gateRemoveWait))
+		return errors.Join(stuck, fmt.Errorf("the gate directory %q was not removed within %s", fsutil.RedactHome(s.dir), gateRemoveWait))
 	}
 }
 

@@ -72,7 +72,7 @@ func TestADeadServersGateDirectoryIsSwept(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = free.Close()
-	sweepGateDirs(tmp)
+	sweepGateDirs(tmp, nil)
 	if _, err := os.Lstat(dead); !os.IsNotExist(err) {
 		t.Errorf("the dead directory stayed: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestARemovalIsBounded(t *testing.T) {
 		levels++
 		most = max(most, openFolders(t))
 	}
-	sweepGateDirs(tmp)
+	sweepGateDirs(tmp, nil)
 	if _, err := os.Lstat(deepest); err != nil {
 		t.Errorf("the removal went past its bound: %v", err)
 	}
@@ -134,7 +134,7 @@ func TestADirectoryThatStaysIsNotWalkedAgain(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, gateAskDir, strings.Repeat("d/", gateRemoveDepth-1)), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	sweepGateDirs(tmp)
+	sweepGateDirs(tmp, nil)
 	if _, err := os.Lstat(filepath.Join(dir, gateLeftLock)); err != nil {
 		t.Fatalf("not marked as left: %v", err)
 	}
@@ -142,7 +142,7 @@ func TestADirectoryThatStaysIsNotWalkedAgain(t *testing.T) {
 	t.Cleanup(func() { gateVetted = vetted })
 	walked := 0
 	gateVetted = func(*os.Root, string) { walked++ }
-	sweepGateDirs(tmp)
+	sweepGateDirs(tmp, nil)
 	if walked != 0 {
 		t.Errorf("walked %d folders of it again", walked)
 	}
@@ -174,7 +174,7 @@ func TestARemovalStaysInTheFolderItVetted(t *testing.T) {
 			swap(t, dir, other)
 		}
 	}
-	sweepGateDirs(tmp)
+	sweepGateDirs(tmp, nil)
 	if _, err := os.Stat(file); err != nil {
 		t.Errorf("the sweep removed through the link: %v", err)
 	}
@@ -187,12 +187,12 @@ func TestAServedGateDirectoryIsHeld(t *testing.T) {
 	t.Setenv("TMPDIR", tmp)
 	bin, _ := standInGate(t)
 	var swept []string
-	gateSweepBeside = func(dir string, _ func(string)) { swept = append(swept, dir) }
+	gateSweepBeside = func(dir string, _ *gateLines) { swept = append(swept, dir) }
 	s := served(t, bin)
 	if len(swept) != 1 || swept[0] != os.TempDir() {
 		t.Errorf("swept %q", swept)
 	}
-	sweepGateDirs(tmp)
+	sweepGateDirs(tmp, nil)
 	if _, err := os.Lstat(filepath.Join(s.Dir(), gateOwnerLock)); err != nil {
 		t.Fatalf("swept while served: %v", err)
 	}
