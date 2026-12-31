@@ -121,3 +121,28 @@ func TestNoGateRequestEndsUnanswered(t *testing.T) {
 	s.look()
 	answer(s, nested, "given up")
 }
+
+// A waiter that died after answering a wait that gated no command leaves its
+// settle hold; one that died before it answered has its holds given up.
+func TestADeadOutersSettleHoldLasts(t *testing.T) {
+	for _, silent := range []string{"", "1"} {
+		bin, out := standInGate(t)
+		args := map[int][]string{7001: {"implement", "load", "--asking=wait"}}
+		gateTable(t, func() []machineload.Proc {
+			return []machineload.Proc{gateProc(gateRoot, 1, time.Hour), gateProc(7001, gateRoot, time.Minute)}
+		}, args)
+		t.Setenv("GATE_CRASH", "1")
+		t.Setenv("GATE_SILENT", silent)
+		s := served(t, bin)
+		askAs(t, s, args, 7001, waitRequest)
+		s.look()
+		for _, c := range s.active {
+			<-c.exited
+		}
+		s.look()
+		_, err := os.Stat(filepath.Join(out, "release"))
+		if given := err == nil; given != (silent != "") {
+			t.Errorf("silent %q: holds given up: %v", silent, given)
+		}
+	}
+}

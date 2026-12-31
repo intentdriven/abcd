@@ -463,7 +463,7 @@ func TestAGateIsServedByTheRunningAbcdAlone(t *testing.T) {
 // second run of abcd.
 func TestADeadOutersHoldsAreGivenUp(t *testing.T) {
 	bin, out := standInGate(t)
-	args := map[int][]string{7001: {"implement", "load", "--asking=wait"}}
+	args := map[int][]string{7001: {"implement", "load", "--asking=wait", "--", "make", "x"}}
 	gateTable(t, func() []machineload.Proc {
 		return []machineload.Proc{gateProc(gateRoot, 1, time.Hour), gateProc(7001, gateRoot, time.Minute)}
 	}, args)

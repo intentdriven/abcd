@@ -308,6 +308,8 @@ type gateChild struct {
 	release io.Closer
 	exited  chan struct{}
 	exitErr error
+	// hasCommand says the waiter it serves gates a command.
+	hasCommand bool
 	// asker is the asking waiter that wrote the request.
 	asker int
 	// places are the gates it takes a hold at, none for a nested one; under
@@ -807,7 +809,8 @@ func (s *GateServer) start(id string, order GateOrder, asker int) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	c := &gateChild{id: id, cmd: cmd, release: in, exited: make(chan struct{}), asker: asker, under: order.Under}
+	c := &gateChild{id: id, cmd: cmd, release: in, exited: make(chan struct{}), asker: asker, under: order.Under,
+		hasCommand: order.HasCommand}
 	if order.Under == 0 {
 		c.places = []string{order.Gate}
 		if order.Gate == gateTests && order.RaceCommand {
@@ -846,7 +849,9 @@ func (s *GateServer) end(id, why string) {
 // finish releases c and waits for it, once, killing one that does not go. It
 // touches nothing of the serving goroutine's, so Close runs it as well. A
 // waiter still queued holds nothing yet or is about to give it up, so it has
-// less time. The holds of one that did not leave cleanly are given up for it.
+// less time. The holds of one that did not leave cleanly are given up for it,
+// but for the settle hold of a wait that had answered and gated no command,
+// which lasts its settle.
 func (s *GateServer) finish(c *gateChild) {
 	c.once.Do(func() {
 		_ = c.release.Close()
@@ -863,7 +868,9 @@ func (s *GateServer) finish(c *gateChild) {
 			<-c.exited
 		}
 		if (killed || c.exitErr != nil) && c.under == 0 {
-			s.releaseFor(c.id, c.cmd.Process.Pid)
+			if _, err := os.Lstat(GateAnswerPath(s.dir, c.id)); c.hasCommand || err != nil {
+				s.releaseFor(c.id, c.cmd.Process.Pid)
+			}
 		}
 		s.mu.Lock()
 		s.live = slices.DeleteFunc(s.live, func(o *gateChild) bool { return o == c })

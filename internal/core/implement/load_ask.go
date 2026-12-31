@@ -208,9 +208,17 @@ func ServeGate(orderDir string, base WaitRequest, released <-chan struct{}) (err
 		case <-slept:
 		}
 	}
-	// A hold here is this waiter's own, of whatever form, and it gives it up
-	// on every way out.
-	defer func() { err = errors.Join(err, releaseHoldsOf(home, req.Self.PID)) }()
+	// A hold here is this waiter's own. It is given up where the wait ended in
+	// no answer, and where it gated a command, which is over once this waiter is
+	// released. A wait that gated none leaves its settle hold to last its
+	// settle, as one taken outside a fence does: what it admitted has not yet
+	// shown in the load or in the process table.
+	answered := false
+	defer func() {
+		if !answered || order.HasCommand {
+			err = errors.Join(err, releaseHoldsOf(home, req.Self.PID))
+		}
+	}()
 	res, err := WaitLoad(req)
 	// The mark shows this process as running the launch's command, for as long
 	// as it holds.
@@ -239,6 +247,7 @@ func ServeGate(orderDir string, base WaitRequest, released <-chan struct{}) (err
 	if err != nil {
 		return err
 	}
+	answered = true
 	if res.Status == WaitOpen {
 		<-released
 	}
