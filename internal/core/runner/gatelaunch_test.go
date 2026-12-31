@@ -34,11 +34,15 @@ printf '%s' '` + waitRequest + `' > "$ABCD_STAGE_GATE/ask/0123456789abcdef.reque
 n=0
 while [ ! -f "$ABCD_STAGE_GATE/answer/0123456789abcdef/answer.json" ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done
 cat "$ABCD_STAGE_GATE/answer/0123456789abcdef/answer.json"`
+	t.Setenv("GATE_SAY", "abcd implement load: could not mark this waiter")
 	l := defaultLauncher()
 	l.gateBin = bin
 	res, err := l.run(context.Background(), Claude, "/bin/sh", []string{"-c", script}, nil, t.TempDir(), 2*time.Minute)
 	if err != nil || !strings.Contains(string(res.stdout), `"status":"open"`) {
 		t.Fatalf("run: %v\n%s%s", err, res.stdout, res.stderr)
+	}
+	if !strings.Contains(string(res.stderr), "could not mark this waiter") {
+		t.Errorf("the launch's error text does not say what its waiter could not do: %q", res.stderr)
 	}
 	if _, err := os.Stat(filepath.Join(out, "released-0123456789abcdef")); err != nil {
 		t.Error("the outer waiter was not released when the launch ended")

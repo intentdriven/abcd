@@ -3112,8 +3112,11 @@ fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
   after a command's 256th.
 - abcd removes a gate directory when its command ends. One whose abcd was
   killed is removed by the next abcd that serves a gate directory. abcd removes
-  through the folder it made, and no deeper than 32 folders: one it cannot
-  remove it leaves, and no later abcd walks it again.
+  through the folder it made, no deeper than 32 folders, and in at most 4096
+  folder listings and one minute: one it cannot remove it leaves, and no later
+  abcd walks it again. The abcd that leaves one, and every later one that
+  serves a gate directory, names it at the end of the launch's error text,
+  until it is removed by hand.
 - A waiter whose hold cannot be written for want of permission, or on a
   read-only filesystem, and that is named no directory refuses, naming the
   fence, and opens nothing, at each of the three gates. Any other failed write
@@ -3136,6 +3139,12 @@ fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
   abcd starts reads the releases being cut in the checkout abcd runs in, never
   in the launch's. Where abcd runs in no checkout, or in the launch's own, a
   served run is not held for a release and carries no mark.
+- A served full run that is not held or not marked for a release is said once,
+  at the end of the launch's error text, which the run's record keeps.
+- Where a release's mark comes off the waiter abcd starts, that waiter starts
+  its wait again, on the request's whole timeout. The asking waiter still ends
+  at its own limit, and then says whether a waiter outside had started and not
+  opened its gate, or nothing outside answered.
 
 `--gate` is abcd's to run; a person or an agent has no reason to. It takes only
 the flag of the gate it serves and, for a narrow run, `--narrow` and the

@@ -76,7 +76,7 @@ func TestRemovingTheGateDirectoryWaitsForNoPipe(t *testing.T) {
 		}
 	}
 	returns(t, sub, func() {
-		if err := removeUnder(root, "sub", 1); err != nil {
+		if err := removeUnder(root, "sub", 1, newGateBudget()); err != nil {
 			t.Error(err)
 		}
 	})

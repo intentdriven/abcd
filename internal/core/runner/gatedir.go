@@ -268,9 +268,12 @@ var (
 
 // GateServer serves one command's gate directory from outside it.
 type GateServer struct {
-	dir, bin      string
-	checkout      string
-	own           string
+	dir, bin string
+	checkout string
+	own      string
+	// unheld is why no release is read, where own is "".
+	unheld        string
+	said          *gateLines
 	stage         string
 	root          *os.Root
 	owner         *os.File
@@ -322,6 +325,8 @@ type gateChild struct {
 	// is the outer waiter a nested one runs under.
 	places []string
 	under  int
+	// stderr is what the waiter wrote there, read once it has exited.
+	stderr *bytes.Buffer
 	// answered says its answer is written, and open that the answer opened a
 	// command's gate, which the launch then holds.
 	answered atomic.Bool
@@ -339,23 +344,27 @@ func lastEnv(env []string, key string) string {
 	return value
 }
 
-// ownCheckout is the root of the checkout abcd runs in, "" where it runs in
-// none or in launch, the checkout of the command it serves.
-func ownCheckout(launch string) string {
+// ownCheckout is the root of the checkout abcd runs in, or why there is none
+// whose releases it reads: it runs in no checkout, or in launch, the checkout
+// of the command it serves.
+func ownCheckout(launch string) (root, why string) {
+	const none = "abcd runs in no checkout, or git did not answer there"
 	wd, err := os.Getwd()
 	if err != nil {
-		return ""
+		return "", none
 	}
-	root, err := gitutil.CheckoutRoot(wd, "the gate")
+	root, err = gitutil.CheckoutRoot(wd, "the gate")
 	if err != nil {
-		return ""
+		return "", none
 	}
 	own, ownErr := os.Stat(root)
-	other, otherErr := os.Stat(launch)
-	if ownErr != nil || (otherErr == nil && os.SameFile(own, other)) {
-		return ""
+	if ownErr != nil {
+		return "", none
 	}
-	return root
+	if other, err := os.Stat(launch); err == nil && os.SameFile(own, other) {
+		return "", "abcd runs in the launch's own checkout"
+	}
+	return root, ""
 }
 
 // NewGateServer makes a gate directory for a command about to be started in
@@ -378,15 +387,16 @@ func NewGateServer(bin, cmdDir, stage string) (*GateServer, error) {
 	if root, err := gitutil.CheckoutRoot(cmdDir, "the gate"); err == nil {
 		checkout = root
 	}
-	releases := ownCheckout(checkout)
+	releases, unheld := ownCheckout(checkout)
+	said := &gateLines{}
 	// What a killed abcd left is cleared beside the launch, which waits for
 	// none of it.
-	gateSweepBeside(os.TempDir())
+	gateSweepBeside(os.TempDir(), said.say)
 	dir, err := os.MkdirTemp("", gateDirPrefix)
 	if err != nil {
 		return nil, err
 	}
-	s := &GateServer{dir: dir, bin: bin, checkout: checkout, own: releases, stage: stage,
+	s := &GateServer{dir: dir, bin: bin, checkout: checkout, own: releases, unheld: unheld, said: said, stage: stage,
 		seen: map[string]bool{}, blind: map[string]int{}, active: map[string]*gateChild{}, parts: map[string]time.Time{}}
 	for _, d := range []string{gateAskDir, gateAnswerDir} {
 		if err = os.Mkdir(filepath.Join(dir, d), 0o700); err != nil {
@@ -820,12 +830,16 @@ func (s *GateServer) start(id string, order GateOrder, asker int) error {
 	if err != nil {
 		return err
 	}
-	cmd.Stderr = &bounded{w: &bytes.Buffer{}, remaining: gateMaxBytes}
+	stderr := &bytes.Buffer{}
+	cmd.Stderr = &bounded{w: stderr, remaining: gateMaxBytes}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	if s.own == "" && order.Under == 0 && order.Gate != gateNarrow {
+		s.said.say("abcd: a served full run is not held for a release being cut, and carries no mark: " + s.unheld)
+	}
 	c := &gateChild{id: id, cmd: cmd, release: in, exited: make(chan struct{}), asker: asker, under: order.Under,
-		hasCommand: order.HasCommand}
+		hasCommand: order.HasCommand, stderr: stderr}
 	if order.Under == 0 {
 		c.places = []string{order.Gate}
 		if order.Gate == gateTests && order.RaceCommand {
@@ -882,6 +896,7 @@ func (s *GateServer) finish(c *gateChild) {
 			_ = c.cmd.Process.Kill()
 			<-c.exited
 		}
+		s.said.relay(c.stderr.String())
 		if (killed || c.exitErr != nil) && c.under == 0 {
 			if _, err := os.Lstat(GateAnswerPath(s.dir, c.id)); c.hasCommand || err != nil {
 				s.releaseFor(c.id, c.cmd.Process.Pid)

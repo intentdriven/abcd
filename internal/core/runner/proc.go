@@ -367,9 +367,7 @@ wait:
 		grace = pipeGrace
 	}
 	held := awaitEOF(read, grace, outR, errR, inW)
-	if err := gate.Close(); err != nil {
-		fmt.Fprintf(ew, "abcd: %v\n", err)
-	}
+	closed := gate.Close()
 	res := procResult{stdout: out.Bytes(), stderr: errb.Bytes(), exit: -1,
 		silent: time.Since(latest(forked, ow.last, ew.last)), outputHeld: held}
 	if held {
@@ -389,6 +387,10 @@ wait:
 	case ew.overflowed:
 		res.overflow = "stderr"
 	}
+	// What abcd says of the gate follows what the harness wrote once its bound
+	// is judged, so it neither counts against the bound nor is lost to it.
+	gate.appendSaid(&errb, closed)
+	res.stderr = errb.Bytes()
 	name := filepath.Base(bin)
 	switch {
 	case killed != "":

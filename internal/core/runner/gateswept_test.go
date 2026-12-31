@@ -187,7 +187,7 @@ func TestAServedGateDirectoryIsHeld(t *testing.T) {
 	t.Setenv("TMPDIR", tmp)
 	bin, _ := standInGate(t)
 	var swept []string
-	gateSweepBeside = func(dir string) { swept = append(swept, dir) }
+	gateSweepBeside = func(dir string, _ func(string)) { swept = append(swept, dir) }
 	s := served(t, bin)
 	if len(swept) != 1 || swept[0] != os.TempDir() {
 		t.Errorf("swept %q", swept)

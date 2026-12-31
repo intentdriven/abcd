@@ -19,7 +19,8 @@ import (
 // the running one. For each order it records its arguments and the order under
 // the request's name, then answers open and holds until its standard input
 // closes. GATE_SILENT withholds the answer, GATE_AFTER delays it by that many
-// seconds, and GATE_CRASH ends it with a failure once it has answered.
+// seconds, and GATE_CRASH ends it with a failure once it has answered. GATE_SAY
+// is a line it writes on standard error.
 func standInGate(t *testing.T) (bin, out string) {
 	t.Helper()
 	out = t.TempDir()
@@ -31,6 +32,7 @@ id="${d##*/}"
 if grep -q '"release"' "$d/order.json"; then cat "$d/order.json" > "$GATE_OUT/release"; exit 0; fi
 echo "$@" > "$GATE_OUT/argv-$id"
 cat "$d/order.json" > "$GATE_OUT/order-$id"
+[ -n "$GATE_SAY" ] && echo "$GATE_SAY" >&2
 [ -n "$GATE_AFTER" ] && sleep "$GATE_AFTER"
 [ -n "$GATE_SILENT" ] || echo '{"schema_version":1,"result":{"status":"open"}}' > "$d/answer.json"
 [ -n "$GATE_CRASH" ] && exit 1
@@ -47,9 +49,9 @@ echo released > "$GATE_OUT/released-$id"
 	// test reaches the account's temporary folder.
 	beside := gateSweepBeside
 	t.Cleanup(func() { gateSweepBeside = beside })
-	gateSweepBeside = func(string) {}
+	gateSweepBeside = func(string, func(string)) {}
 	t.Setenv("GATE_OUT", out)
-	for _, name := range []string{"GATE_SILENT", "GATE_AFTER", "GATE_CRASH"} {
+	for _, name := range []string{"GATE_SILENT", "GATE_AFTER", "GATE_CRASH", "GATE_SAY"} {
 		t.Setenv(name, "")
 	}
 	return bin, out

@@ -6,6 +6,7 @@ package runner
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
@@ -30,13 +32,54 @@ const (
 	gateRemoveDepth = 32
 )
 
-var errGateDeep = errors.New("it holds folders deeper than abcd removes")
+// gateRemovePasses is how many times one removal lists a folder, and
+// gateRemoveFor how long it goes on. abcd's own files need a small part of
+// either; a directory that needs more is left. Tests replace both.
+var (
+	gateRemovePasses = 4096
+	gateRemoveFor    = time.Minute
+)
+
+var (
+	errGateDeep = errors.New("it holds folders deeper than abcd removes")
+	errGateMuch = errors.New("it holds more than abcd removes")
+	errGateSlow = errors.New("removing it took longer than abcd gives one directory")
+	errGateLeft = errors.New("an earlier abcd could not remove it")
+)
+
+// gateBudget is what is left of one removal's passes and time.
+type gateBudget struct {
+	passes int
+	until  time.Time
+}
+
+func newGateBudget() *gateBudget {
+	return &gateBudget{passes: gateRemovePasses, until: time.Now().Add(gateRemoveFor)}
+}
+
+// pass takes one listing of a folder out of the budget.
+func (b *gateBudget) pass() error {
+	if b.passes <= 0 {
+		return errGateMuch
+	}
+	if !time.Now().Before(b.until) {
+		return errGateSlow
+	}
+	b.passes--
+	return nil
+}
 
 // gateSweepBeside starts a sweep that nothing waits for, and gateSweepVetted
 // runs between a sweep's vetting of a directory and its open. Tests replace
 // both.
 var (
-	gateSweepBeside = func(tmp string) { go sweepGateDirs(tmp) }
+	gateSweepBeside = func(tmp string, say func(string)) {
+		go func() {
+			for _, line := range sweepGateDirs(tmp) {
+				say(line)
+			}
+		}()
+	}
 	gateSweepVetted = func(string) {}
 )
 
@@ -62,48 +105,63 @@ func ownGateDir(dir string) (*os.File, error) {
 // sweepGateDirs removes the gate directories under tmp whose abcd ended
 // without removing them: this account's own, whose owner lock is there and
 // free. One with no lock is left: a directory being made, and one that could
-// not be removed before.
-func sweepGateDirs(tmp string) {
+// not be removed before. It gives a line for each directory of this account's
+// that stays for good: one it could not remove, and one marked as left, which
+// is not walked again.
+func sweepGateDirs(tmp string) (stay []string) {
 	entries, err := os.ReadDir(tmp)
 	if err != nil {
-		return
+		return nil
 	}
 	for _, e := range entries {
 		if e.IsDir() && strings.HasPrefix(e.Name(), gateDirPrefix) {
-			sweepGateDir(filepath.Join(tmp, e.Name()))
+			dir := filepath.Join(tmp, e.Name())
+			err := sweepGateDir(dir)
+			if err == nil {
+				continue
+			}
+			// One another sweep removed meanwhile is gone, whatever this one met.
+			if _, at := os.Lstat(dir); at == nil {
+				stay = append(stay, fmt.Sprintf("abcd: the gate directory %s stays until it is removed by hand: %v",
+					fsutil.RedactHome(dir), err))
+			}
 		}
 	}
+	return stay
 }
 
 // sweepGateDir removes dir where it is this account's and its owner lock is
 // free. Everything is done through the folder that was vetted, so what is put
-// at its name afterwards is not followed.
-func sweepGateDir(dir string) {
+// at its name afterwards is not followed. The error is why dir stays for good.
+func sweepGateDir(dir string) error {
 	info, err := os.Lstat(dir)
 	if err != nil || !info.IsDir() || !ownedHere(info) {
-		return
+		return nil
 	}
 	gateSweepVetted(dir)
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return
+		return nil
 	}
 	defer root.Close()
 	if opened, err := root.Stat("."); err != nil || !os.SameFile(info, opened) {
-		return
+		return nil
+	}
+	if marked, err := root.Lstat(gateLeftLock); err == nil && marked.Mode().IsRegular() {
+		return errGateLeft
 	}
 	if held, err := root.Lstat(gateOwnerLock); err != nil || !held.Mode().IsRegular() {
-		return
+		return nil
 	}
 	lock, err := root.OpenFile(gateOwnerLock, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return
+		return nil
 	}
 	defer lock.Close()
 	if fsutil.TryLockFile(lock) != nil {
-		return
+		return nil
 	}
-	_ = removeGateDir(root, dir)
+	return removeGateDir(root, dir)
 }
 
 // removeGateDir removes the gate directory dir, open as root. Its content is
@@ -118,7 +176,11 @@ func removeGateDir(root *os.Root, dir string) (err error) {
 		}
 	}()
 	_ = root.Chmod(".", 0o700)
+	budget := newGateBudget()
 	for {
+		if err := budget.pass(); err != nil {
+			return err
+		}
 		names, err := gateNames(root, ".")
 		if err != nil {
 			return err
@@ -128,7 +190,7 @@ func removeGateDir(root *os.Root, dir string) (err error) {
 			break
 		}
 		for _, n := range names {
-			if err := removeUnder(root, n, 1); err != nil {
+			if err := removeUnder(root, n, 1, budget); err != nil {
 				return err
 			}
 		}
@@ -150,8 +212,9 @@ func removeGateDir(root *os.Root, dir string) (err error) {
 // removeUnder removes what stands at name in root, depth folders down, and all
 // it holds, following no link out of root. No folder is held open while
 // another is walked, whatever the depth, and each is given back to its owner
-// first, so a mode the command set cannot keep it.
-func removeUnder(root *os.Root, name string, depth int) error {
+// first, so a mode the command set cannot keep it. Each listing comes out of
+// the removal's budget.
+func removeUnder(root *os.Root, name string, depth int, budget *gateBudget) error {
 	info, err := root.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -166,13 +229,16 @@ func removeUnder(root *os.Root, name string, depth int) error {
 		_ = root.Chmod(name, 0o700)
 		gateVetted(root, name)
 		for {
+			if err := budget.pass(); err != nil {
+				return err
+			}
 			// A name that is no longer a folder that opens is left to Remove.
 			names, err := gateNames(root, name)
 			if err != nil || len(names) == 0 {
 				break
 			}
 			for _, n := range names {
-				if err := removeUnder(root, filepath.Join(name, n), depth+1); err != nil {
+				if err := removeUnder(root, filepath.Join(name, n), depth+1, budget); err != nil {
 					return err
 				}
 			}
