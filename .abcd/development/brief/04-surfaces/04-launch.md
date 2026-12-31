@@ -227,6 +227,13 @@ release job enforces, so the checklist cannot ask for a gate the release does no
 require. A workflow that arms no semantic gate gets a checklist that says no
 receipt is required.
 
+**Every commit of a cut is made in the release's own worktree.** An agent is
+refused a commit in a repository's main checkout
+([`17-guard.md`](17-guard.md)), so each step of the checklist that asks for one
+says where, and the first names the command that makes the worktree, as do the
+next steps of the receipts check, its carry and its write that ask for a commit.
+A person's own terminal is not judged, and the text says that too.
+
 **What happens after the merge follows the workflows the repository has.** The
 scaffold gives the kinds of project different files, so the emit step's
 checklist, the practice run and the `release-in-flight` refusal each read which

@@ -91,6 +91,7 @@ var terminalWriterArgsAllowed = map[string]string{
 	"launch_deep.go renderParity: p.Changed":                                                            "a count",
 	"launch_deep.go renderParity: p.Removed":                                                            "a count",
 	"launch_deep.go renderParity: p.Unchanged":                                                          "a count",
+	"launch_receipts.go renderReceiptCarry: release.CommitPlace":                                        "a constant sentence of abcd's own on where a release commits",
 	"launch_reland.go relandList: p.Number":                                                             "a pull request number",
 	"launch_summary.go renderLaunchList: rep.Scan.HardFails":                                            "a count",
 	"launch_summary.go renderLaunchList: rep.WouldPublish":                                              "a yes or no",
