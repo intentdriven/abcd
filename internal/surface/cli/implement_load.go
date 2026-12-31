@@ -595,7 +595,7 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			if cmd.Flags().Changed("gate") {
 				other := false
 				cmd.Flags().Visit(func(f *pflag.Flag) {
-					other = other || !slices.Contains([]string{"gate", "wait", "race-gate", "narrow", forAsker, forRaceRun}, f.Name)
+					other = other || !slices.Contains([]string{"gate", "wait", "race-gate", "narrow", forAsker, forRaceRun, releaseRunFlag}, f.Name)
 				})
 				if other || (len(args) > 0 && !narrowMark) {
 					return &exitError{Code: 2, Msg: "abcd implement load: --gate serves one request: it takes only the flags of the gate it serves, and a command only for a narrow run (nothing waited for)"}
@@ -700,16 +700,30 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 // input closes, which abcd's end of it does when the asker's command is over,
 // and with abcd itself.
 func runLoadGate(cmd *cobra.Command, dir string) error {
+	req := implement.WaitRequest{
+		Read: loadReader, ReadArgs: loadArgsReader, Now: loadNow, Sleep: loadSleep, Jitter: loadJitter,
+		Mark: loadMark, ReadHead: loadReadHead, ReadReleases: loadReleases,
+	}
+	// This waiter is the one in the queue, so a whole run of the account
+	// cutting a release is marked here, and nowhere for a nested request. A
+	// mark that comes off leaves the words it was started with, and the wait
+	// starts again. An order that does not read is ServeGate's to say.
+	if o, err := runner.ReadGateOrder(dir); err == nil && o.Release == 0 && o.Under == 0 && o.Gate != implement.GateNarrow && o.Own != "" {
+		errOut := cmd.ErrOrStderr()
+		markReleaseRun(errOut, o.Own)
+		if req.ReleaseMark = machineload.MarkedRelease(loadArgv()); req.ReleaseMark != "" {
+			req.DropMark = func(time.Duration) {
+				err := loadReexec(withoutWaiterFlags(loadArgv(), machineload.ReleaseRunFlag))
+				fmt.Fprintf(errOut, "abcd implement load --gate: could not take release %s's mark off this waiter (%v); the wait goes on\n", req.ReleaseMark, err)
+			}
+		}
+	}
 	released := make(chan struct{})
 	in := cmd.InOrStdin()
 	go func() {
 		defer close(released)
 		_, _ = io.Copy(io.Discard, in)
 	}()
-	req := implement.WaitRequest{
-		Read: loadReader, ReadArgs: loadArgsReader, Now: loadNow, Sleep: loadSleep, Jitter: loadJitter,
-		Mark: loadMark, ReadHead: loadReadHead,
-	}
 	if err := implement.ServeGate(dir, req, released); err != nil {
 		return &exitError{Code: 1, Msg: "abcd implement load --gate: " + fsutil.RedactHome(err.Error())}
 	}

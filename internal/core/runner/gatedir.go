@@ -142,6 +142,10 @@ type GateOrder struct {
 	// launch's write folders, both as abcd set them.
 	Dir   string `json:"dir,omitempty"`
 	Stage string `json:"stage,omitempty"`
+	// Own is the root of the checkout abcd itself runs in, where the outer
+	// waiter reads the releases being cut. It is empty where abcd runs in no
+	// checkout, or in the launch's own, which is never read for it.
+	Own string `json:"own,omitempty"`
 	// Launch is the served launch.
 	Launch GateLaunch `json:"launch"`
 	// Under is the outer waiter of this launch whose held place a nested
@@ -266,6 +270,7 @@ var (
 type GateServer struct {
 	dir, bin      string
 	checkout      string
+	own           string
 	stage         string
 	root          *os.Root
 	owner         *os.File
@@ -334,6 +339,25 @@ func lastEnv(env []string, key string) string {
 	return value
 }
 
+// ownCheckout is the root of the checkout abcd runs in, "" where it runs in
+// none or in launch, the checkout of the command it serves.
+func ownCheckout(launch string) string {
+	wd, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	root, err := gitutil.CheckoutRoot(wd, "the gate")
+	if err != nil {
+		return ""
+	}
+	own, ownErr := os.Stat(root)
+	other, otherErr := os.Stat(launch)
+	if ownErr != nil || (otherErr == nil && os.SameFile(own, other)) {
+		return ""
+	}
+	return root
+}
+
 // NewGateServer makes a gate directory for a command about to be started in
 // cmdDir with the write folders stage, served by bin, which is the running
 // abcd or nothing.
@@ -354,6 +378,7 @@ func NewGateServer(bin, cmdDir, stage string) (*GateServer, error) {
 	if root, err := gitutil.CheckoutRoot(cmdDir, "the gate"); err == nil {
 		checkout = root
 	}
+	releases := ownCheckout(checkout)
 	// What a killed abcd left is cleared beside the launch, which waits for
 	// none of it.
 	gateSweepBeside(os.TempDir())
@@ -361,7 +386,7 @@ func NewGateServer(bin, cmdDir, stage string) (*GateServer, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &GateServer{dir: dir, bin: bin, checkout: checkout, stage: stage,
+	s := &GateServer{dir: dir, bin: bin, checkout: checkout, own: releases, stage: stage,
 		seen: map[string]bool{}, blind: map[string]int{}, active: map[string]*gateChild{}, parts: map[string]time.Time{}}
 	for _, d := range []string{gateAskDir, gateAnswerDir} {
 		if err = os.Mkdir(filepath.Join(dir, d), 0o700); err != nil {
@@ -661,7 +686,7 @@ func (s *GateServer) take(id string) (why string, later bool) {
 		}
 	}
 	order := GateOrder{SchemaVersion: gateSchema, Gate: r.Gate, TimeoutS: r.TimeoutS, Command: r.Command, Sequence: r.Sequence,
-		HasCommand: len(words) > 0, RaceCommand: machineload.IsRaceCommand(words), Dir: s.checkout, Stage: s.stage,
+		HasCommand: len(words) > 0, RaceCommand: machineload.IsRaceCommand(words), Dir: s.checkout, Own: s.own, Stage: s.stage,
 		Launch: s.launch, Under: under}
 	if err := s.start(id, order, asker); err != nil {
 		return "the waiter outside could not be started: " + fsutil.RedactHome(err.Error()), false

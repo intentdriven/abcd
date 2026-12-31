@@ -172,6 +172,11 @@ func ServeGate(orderDir string, base WaitRequest, released <-chan struct{}) (err
 	if order.Sequence != "" {
 		req.Sequence = fmt.Sprintf("served-%d-%d-%s", order.Launch.PID, order.Launch.StartUnix, order.Sequence)
 	}
+	// The releases being cut are read in the checkout abcd runs in.
+	req.ReadReleases = nil
+	if read := base.ReadReleases; read != nil && order.Own != "" {
+		req.ReadReleases = func(_ string, at time.Time) ([]ReleaseCut, error) { return read(order.Own, at) }
+	}
 	// The checkout is the launch's to write, so nothing here runs git in it.
 	req.PreflightState = ""
 	req.ReadHead = func(string) (string, error) { return "", errors.New("a served wait reads no checkout") }
@@ -359,6 +364,7 @@ func answerable(r WaitResult) WaitResult {
 		DiskNote: fsutil.RedactHome(r.DiskNote), DiskTrim: fsutil.RedactHome(r.DiskTrim),
 		Memory: r.Memory, MemoryNote: fsutil.RedactHome(r.MemoryNote),
 		Backoffs: r.Backoffs, Holders: r.Holders, Progress: r.Progress, AtCeiling: r.AtCeiling, PausedS: r.PausedS,
+		ReleaseCuts: slices.Clone(r.ReleaseCuts), ReleaseRuns: r.ReleaseRuns, ReleaseNote: fsutil.RedactHome(r.ReleaseNote),
 	}
 	if h := r.Holder; h != nil {
 		c := *h

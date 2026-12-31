@@ -3132,10 +3132,14 @@ fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
   it stands in no queue and takes no hold, and it is over when the hold is.
 - A served run writes no whole-run marker, so the away mode's check does not
   count it.
+- A served full run is held and marked for a release like any other. The waiter
+  abcd starts reads the releases being cut in the checkout abcd runs in, never
+  in the launch's. Where abcd runs in no checkout, or in the launch's own, a
+  served run is not held for a release and carries no mark.
 
 `--gate` is abcd's to run; a person or an agent has no reason to. It takes only
 the flag of the gate it serves and, for a narrow run, `--narrow` and the
-run's words.
+run's words, beside the release mark it adds to its own arguments.
 
 ### The write protection around a gated command
 

@@ -3,11 +3,13 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -205,4 +207,109 @@ func TestNoFlagSetsTheFenceSettings(t *testing.T) {
 		}
 	}
 	walk(NewRootCommand())
+}
+
+// The waiter outside marks itself where the account abcd runs as is cutting a
+// release, at the gate of whole runs and at the race gate, takes its own
+// re-executed spelling, and takes the mark off with no timeout typed once the
+// release is gone. A narrow and a nested request's waiter mark nothing.
+func TestImplementLoadGateMarksAReleaseRun(t *testing.T) {
+	own := t.TempDir()
+	for name, c := range map[string]struct {
+		gate            string
+		under           int
+		marked, dropped bool
+		want            string
+	}{
+		"tests":   {gate: implement.GateTests, want: "--release-run=v0.16.0"},
+		"race":    {gate: implement.GateRace, want: "--release-run=v0.16.0"},
+		"narrow":  {gate: implement.GateNarrow},
+		"nested":  {gate: implement.GateTests, under: 999998},
+		"dropped": {gate: implement.GateTests, marked: true, dropped: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			waitFixture(t, machine(1, 1, 1))
+			dir := t.TempDir()
+			order := runner.GateOrder{SchemaVersion: 1, Gate: c.gate, TimeoutS: 60, Dir: t.TempDir(), Own: own,
+				Under: c.under, Launch: runner.GateLaunch{PID: 999999, StartUnix: 1}}
+			if c.gate == implement.GateNarrow {
+				order.Command, order.HasCommand = []string{"go", "test", "./a"}, true
+			}
+			raw, err := json.Marshal(order)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "order.json"), raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			words := []string{"implement", "load", "--wait", "--gate", dir}
+			switch {
+			case c.gate == implement.GateRace:
+				words[2] = "--race-gate"
+			case c.gate == implement.GateNarrow:
+				words = []string{"implement", "load", "--wait", "--narrow", "--gate", dir, "--", "go", "test", "./a"}
+			}
+			spelt := words
+			if c.marked {
+				spelt = append(slices.Clone(words), "--release-run=v0.16.0")
+			}
+			prevArgv, prevRead, prevReexec := loadArgv, loadReleases, loadReexec
+			t.Cleanup(func() { loadArgv, loadReleases, loadReexec = prevArgv, prevRead, prevReexec })
+			loadArgv = func() []string { return append([]string{"abcd"}, spelt...) }
+			var mu sync.Mutex
+			var asked []string
+			var replaced [][]string
+			loadReleases = func(root string, _ time.Time) ([]implement.ReleaseCut, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				asked = append(asked, root)
+				if c.dropped && len(asked) > 1 {
+					return nil, nil
+				}
+				return []implement.ReleaseCut{{Release: "v0.16.0", Own: true}}, nil
+			}
+			loadReexec = func(argv []string) error {
+				mu.Lock()
+				defer mu.Unlock()
+				replaced = append(replaced, argv)
+				return errors.New("recorded")
+			}
+			stdin, release := io.Pipe()
+			var out, errOut bytes.Buffer
+			exit := make(chan int, 1)
+			go func() { exit <- run(spelt, stdin, &out, &errOut) }()
+			for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+				if _, err := os.Stat(filepath.Join(dir, "answer.json")); err == nil {
+					break
+				}
+				select {
+				case code := <-exit:
+					t.Fatalf("it left with no answer: exit %d\n%s%s", code, out.String(), errOut.String())
+				default:
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("no answer")
+				}
+			}
+			_ = release.Close()
+			if code := <-exit; code != 0 {
+				t.Fatalf("exit %d\n%s%s", code, out.String(), errOut.String())
+			}
+			for _, root := range asked {
+				if root != own {
+					t.Errorf("releases read in %q, want abcd's own checkout", root)
+				}
+			}
+			var want [][]string
+			if c.want != "" {
+				want = [][]string{append(append([]string{"abcd"}, words...), c.want)}
+			}
+			if c.dropped {
+				want = [][]string{append([]string{"abcd"}, words...)}
+			}
+			if !slices.EqualFunc(replaced, want, slices.Equal[[]string]) {
+				t.Errorf("the waiter replaced itself with %q, want %q", replaced, want)
+			}
+		})
+	}
 }

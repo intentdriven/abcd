@@ -19,4 +19,6 @@ The outer waiter's arguments name the asking waiter it stands in for, and every 
 
 A request from beneath an asker whose gate is open, at a gate that hold covers, runs under the place the launch already holds through its own outer waiter. It takes no further place: its outer waiter is in no queue and takes no hold, and it is over when the hold ends or the launch does. It changes no other launch's or person's place, order or count, whatever parent relation the inside shows. Without this the nested request waits on its own launch's hold until it times out.
 
+The outer waiter reads the releases being cut in the checkout abcd itself runs in, and marks itself for one there, as a waiter outside a fence does in its own. The launch's checkout is the launch's to write, so it is not read; where abcd runs in it, or in no checkout, a served run is not held for a release and carries no mark.
+
 Grounds: the outer waiter's place in the queue then rests on nothing the inside chooses. Reverse by having the outer waiter judge as the asker again, with the asker's process id in the order and the hold in its name.

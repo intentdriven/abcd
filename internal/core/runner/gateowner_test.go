@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/machineload"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // twoAskers is a launch with two waiters asking at the first gate, the one at
@@ -169,6 +170,31 @@ func TestTheOuterWaiterSaysARaceRun(t *testing.T) {
 		_, argv := orderOf(t, out, id)
 		if slices.Contains(argv, machineload.ForRaceRunFlag) != c.race || slices.Contains(argv, c.command[0]) {
 			t.Errorf("%q: argv = %q", c.command, argv)
+		}
+	}
+}
+
+// The order names the checkout abcd runs in, for the releases being cut, and
+// none where that is the launch's own.
+func TestTheGateServerNamesItsOwnCheckoutForReleases(t *testing.T) {
+	bin, _ := standInGate(t)
+	repo := gittest.NewRepo(t)
+	t.Chdir(repo.Root())
+	want, err := os.Stat(repo.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for launch, own := range map[string]bool{repo.Root(): false, t.TempDir(): true} {
+		s, err := NewGateServer(bin, launch, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, statErr := os.Stat(s.own)
+		if own && (statErr != nil || !os.SameFile(got, want)) || !own && s.own != "" {
+			t.Errorf("a launch in %s: own checkout %q", launch, s.own)
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
 		}
 	}
 }
