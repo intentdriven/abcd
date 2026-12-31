@@ -43,6 +43,8 @@ var blockSignalConstructors = map[string]string{
 	"bangAliasDepthBlockSignal": "fixed: the alias settings the line spells",
 	"personActSignals":          "fixed: the act's words the line spells",
 	"mergeSignals":              "fixed: the merge or review words the line spells",
+	"ghFlagOrderSignals":        "fixed: that a flag stands before a gh verb",
+	"githubSettingsSignals":     "fixed: the words of a GitHub settings change the line spells",
 	"localeRefusal":             "fixed: the locale variable the line names",
 	"hostUnreadableSignal":      "fixed: a shape of the written text",
 	"functionArgumentsSignal":   "fixed: a call of a function the typed line defines, never a script's",

@@ -5,7 +5,7 @@ push that erases a colleague's commits, an `rm -rf` with an unlucky glob, a
 `git clean` over uncommitted work. `/abcd:guard` catches those before they run
 and says what to run instead. It writes nothing but the fetch of origin's
 default branch it makes to read `facilitator.mode` for a line holding a merge
-command, the facts it keeps about a
+command or a GitHub settings change, the facts it keeps about a
 sub-agent whose write it judges, the record of a branch an agent creates, the one-shot allow a person records in their home folder with
 the guard's allow verb and, where the badge
 shows and the mode store reads, the waiting-on mode an admitted older-form chip sets and the marker saying a question is open, written for abcd's question it admits and, while the mode names somebody, for abcd's question it refuses and for another tool's question (all below),
@@ -561,13 +561,71 @@ operand, so a matrix report of a run named launch is refused too), and so is one
 stored approvals, its state and its model catalogue under them; the runner itself does
 not refuse the variables (dcn-2612100943315087). The
 five merge ids, the sixteen any-program ids, `implement-stop-store-write`,
-`facilitator-store-write`, `needs-store-write`, `spend-store-write`, `lab-matrix-store-write` and `forge-review-approve` are reserved, so a
+`facilitator-store-write`, `needs-store-write`, `spend-store-write`, `lab-matrix-store-write`, `forge-review-approve`, `github-settings-person` and `gh-flag-before-verb` are reserved, so a
 repository's `.abcd/guard.json` cannot declare an entry under them.
 
 The guard holds against an agent merging or approving by mistake, not against
 a determined one: an agent runs with the person's own credentials, can point
 origin at another repository, and can reach the forge by routes no command line
 shows.
+
+## The GitHub settings rule
+
+While `facilitator.mode` is `auto` no person watches a session, so the guard
+refuses, as `github-settings-person`, a command that can loosen a setting on
+GitHub (iss-2612251722010994). It reads the mode as the merge rule does, and
+only once a line holds one of its shapes, so other commands cost no fetch. The
+shapes are these:
+
+- a `gh api` call that deletes, replaces or patches a ruleset, of a repository
+  or an organisation, or a branch's protection or anything below it, a first
+  protection included;
+- a `gh api` `POST` below a protection's restrictions, which adds who may push;
+- a `gh api` `DELETE` of the vulnerability alerts or the automated security
+  fixes;
+- a `gh api` `PATCH` or `POST` to the repository itself (`POST` is what gh
+  sends when a body is given and no method is named) naming its visibility or
+  default branch, whatever the value, or setting any `security_and_analysis` field to
+  `disabled`, to a value the line does not fix, or to one read from a file, or
+  taking its body from gh's input option, wherever that body is typed;
+- a `gh api` `POST` that renames a branch, whichever branch it is;
+- a `gh api graphql` call with a mutation typed on the line that rewrites or
+  deletes a ruleset, or creates, rewrites or deletes a branch protection rule;
+- a `gh repo edit` that changes the visibility or the default branch, or turns
+  secret scanning, push protection or advanced security off;
+- the remote-configuration apply verb with its confirmation, under any program
+  name.
+
+A method the line does not fix counts as the refused one, and a script the line
+runs is read too. Everything else passes: a setting not named here is not
+judged, bypassing push protection for one secret among them.
+
+The rule cannot judge which way a change goes, so it refuses one that only
+tightens as well. The refusal says so and names what is left: the forms that
+only add (a new ruleset, or a required status check or required signatures by
+`POST`), asking the person, or queuing the step for their return; and it says
+not to send the refused change another way. Where the registry's entry for
+deleting a repository through the API matches the same line, this refusal
+speaks for both, and that entry refuses what it refused in every mode.
+
+A mode that cannot be read counts as `human` for a merge; here the same shapes
+are a warning, whether or not the person is away, and a script then gets none.
+
+It catches mistakes, not intent: like the merge rule, it cannot hold against an
+agent that runs with the person's own credentials. It does not see a change
+sent by anything but a `gh` command the guard can read, the apply verb aside; a
+command whose address, fields or program the line does not spell out; a change
+whose content is not on the line, a body for the repository itself aside; or a session in another checkout, on a host
+that runs no hook, or on a release older than the rule. It does not judge
+access, what Actions may do, the security settings it does not name, or harm
+that loosens nothing. The full check, which judges the direction of each
+change, is not built (iss-2612111802085221).
+
+gh's flags are read after the command. A `gh` line with a flag in front of its
+verb, other than the repository, help and version flags, is refused in every
+mode (`gh-flag-before-verb`) where a verb a rule reads follows: the guard does
+not work out how gh would read it, and the command written first, with its
+flags after it, is always open.
 
 ## The question gate
 

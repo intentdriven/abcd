@@ -1056,17 +1056,27 @@
         "arg_prefixes": [":"],
         "arg_prefixes_literal": true
       },
-      "why": "A refspec with nothing before its colon (`:feat/x`) pushes nothing onto the remote ref, which deletes it: a remote branch deletion spelled without the flag anyone reviews for.",
+      "why": "A refspec with nothing before its colon (`:feat/x`), or an object id of all zeros there, pushes nothing onto the remote ref, which deletes it: a remote branch deletion spelled without the flag anyone reviews for.",
       "successor": "Delete a remote branch only once it is merged (`git merge-base --is-ancestor origin/<branch> origin/main`), no pull request is open on it (`gh pr list --head <branch>`) and no reservation holds it (`abcd peers --list`), and spell it `git push origin --delete <branch>`.",
       "fixtures": {
         "known_bad": [
           "git push origin :feat/x",
           "git push origin :refs/heads/feat/x",
           "git -C /repo push origin :feat/x",
-          "git push origin main :feat/x"
+          "git push origin main :feat/x",
+          "git push origin 0000000000000000000000000000000000000000:feat/x",
+          "git push origin 0000000000000000000000000000000000000000000000000000000000000000:refs/heads/feat/x",
+          "git push origin 0000000000000000000000000000000000000000:refs/tags/v1",
+          "git -C /repo push origin main 0000000000000000000000000000000000000000:feat/x"
         ],
         "known_good": [
           "git push origin main:main",
+          "git push origin 0000000000000000000000000000000000000001:feat/x",
+          "git push origin 000000000000000000000000000000000000000:feat/x",
+          "git push origin 00000000000000000000000000000000000000000:feat/x",
+          "git push origin HEAD:refs/heads/0000000000000000000000000000000000000000",
+          "git push origin HEAD:x",
+          "git push origin 9f2c000000000000000000000000000000000000:feat/x",
           "git push origin HEAD:refs/heads/feat/x",
           "git push --porcelain origin 9f2c41d07be35a6c80e1f4b2a7d39c559f2c41d0:refs/heads/abcd/reserve/iss-2609020716570699",
           "git push --porcelain origin 9f2c41d07be35a6c80e1f4b2a7d39c559f2c41d0:refs/heads/abcd-reserved/iss-2609020716570699",

@@ -128,6 +128,146 @@ func boolFlagOn(word, name string) bool {
 	return ok && !strings.EqualFold(v, "false")
 }
 
+// ghFlagSet is one gh command's flags as far as a walk of its words needs
+// them: the short ones that take no value, the short ones that take one, and
+// the long ones that take the next word as theirs.
+type ghFlagSet struct {
+	bools, values string
+	long          []string
+}
+
+var (
+	ghReviewFlags = ghFlagSet{bools: "acr", values: "bFR", long: []string{"--body", "--body-file", "--repo"}}
+	ghMergeFlags  = ghFlagSet{bools: "dmrs", values: "AbFtR", long: []string{"--author-email", "--body", "--body-file", "--match-head-commit", "--subject", "--repo"}}
+)
+
+// cluster reads a single-dash word as gh's parser does: set holds the letters
+// of the flags it sets, ending with the first that takes a value, a boolean
+// written `=false` left out; takes is a flag that takes a value with none
+// joined, so the next word is its value. gh refuses a line holding any other
+// letter.
+func (f ghFlagSet) cluster(w string) (set string, takes bool) {
+	for i := 1; i < len(w); i++ {
+		c := w[i : i+1]
+		switch {
+		case strings.Contains(f.bools, c):
+			if v, joined := strings.CutPrefix(w[i+1:], "="); joined {
+				if !strings.EqualFold(v, "false") {
+					set += c
+				}
+				return set, false
+			}
+			set += c
+		case strings.Contains(f.values, c):
+			return set + c, i == len(w)-1
+		default:
+			return set, false
+		}
+	}
+	return set, false
+}
+
+// walkGhFlags walks the words of a gh command from `from` on as gh's flag
+// parser does: a flag that takes a value consumes the next word where none is
+// joined to it, and `--` ends the flags. read is called for every word that
+// may be read as a flag, by the start the line fixes (fixedLead), with fixed
+// true where that is the whole word, and sure true where no reading takes the
+// word as anything else. A word that is wholly a substitution or a variable is
+// not read as a flag, quoted or not, as elsewhere in the guard; after a flag
+// that takes a value it is that value. Where vanishes says such a value may be
+// gone by the time gh reads the words, the flag may take the word after it
+// instead, and both readings are walked.
+func walkGhFlags(s segment, from int, f ghFlagSet, vanishes func(int) bool, read func(w string, fixed, sure bool)) {
+	// free: word i may be read as a flag. held: it may be the value of the
+	// flag before it. ended: it may stand after `--`.
+	free, held, ended := true, false, false
+	for i := from; i < len(s.tokens); i++ {
+		w := fixedLead(s.tokens[i])
+		fixed := w == s.tokens[i]
+		nextFree, nextHeld := held, held && vanishes(i)
+		if free {
+			switch {
+			case w == "--" && fixed:
+				ended = true
+			case strings.HasPrefix(w, "--"):
+				read(w, fixed, !held && !ended)
+				if fixed && containsString(f.long, w) {
+					nextHeld = true
+				} else {
+					nextFree = true
+				}
+			case strings.HasPrefix(w, "-"):
+				read(w, fixed, !held && !ended)
+				_, takes := f.cluster(w)
+				nextHeld = nextHeld || (takes && fixed)
+				nextFree = nextFree || !takes || !fixed
+			default:
+				nextFree = true
+			}
+		}
+		free, held = nextFree, nextHeld
+	}
+}
+
+// approvalFlagged reports whether the words of a `gh pr review` call from
+// `from` on set its approve flag (walkGhFlags). A wholly unfixed value may be
+// gone, quoted or not (a `-c` string keeps no quoting of it), and either
+// reading approving counts.
+func approvalFlagged(s segment, from int) bool {
+	approve := false
+	vanishes := func(i int) bool { return whollyUnfixed(s.tokens[i]) }
+	walkGhFlags(s, from, ghReviewFlags, vanishes, func(w string, _, _ bool) {
+		if strings.HasPrefix(w, "--") {
+			approve = approve || boolFlagOn(w, "--approve")
+			return
+		}
+		set, _ := ghReviewFlags.cluster(w)
+		approve = approve || strings.Contains(set, "a")
+	})
+	return approve
+}
+
+// mergeFlagged reads the words of a `gh pr merge` call from `from` on
+// (walkGhFlags): auto is --auto in any reading; disable is --disable-auto in
+// every one, since it takes the call out of the rule, a value written so that
+// the shell may leave no word (canVanish) counting as gone; repo is -R in a
+// short cluster.
+func mergeFlagged(s segment, from int) (auto, disable, repo bool) {
+	// Where the call names its repository once, a value of that flag which the
+	// shell may leave out hands gh the flag after it as a repository's name,
+	// which gh refuses: no merge runs. A later repository flag would replace
+	// that name, so a call with one is read without this.
+	repositories := 0
+	for _, t := range s.tokens[from:] {
+		set, _ := ghMergeFlags.cluster(t)
+		long, _, _ := strings.Cut(t, "=")
+		if long == "--repo" || !strings.HasPrefix(t, "--") && strings.HasPrefix(t, "-") && strings.Contains(set, "R") {
+			repositories++
+		}
+	}
+	vanishes := func(i int) bool {
+		if repositories == 1 && i > from && i+1 < len(s.tokens) && strings.HasPrefix(s.tokens[i+1], "-") {
+			prev := s.tokens[i-1]
+			set, takes := ghMergeFlags.cluster(prev)
+			short := strings.HasPrefix(prev, "-") && !strings.HasPrefix(prev, "--")
+			if prev == "--repo" || short && takes && strings.HasSuffix(set, "R") {
+				return false
+			}
+		}
+		return canVanish(s, i)
+	}
+	walkGhFlags(s, from, ghMergeFlags, vanishes, func(w string, fixed, sure bool) {
+		if strings.HasPrefix(w, "--") {
+			auto = auto || boolFlagOn(w, "--auto")
+			disable = disable || (fixed && sure && boolFlagOn(w, "--disable-auto"))
+			return
+		}
+		set, _ := ghMergeFlags.cluster(w)
+		repo = repo || strings.Contains(set, "R")
+	})
+	return auto, disable, repo
+}
+
 // mergeSignals are the merge rule's refusals for the segments of one reading.
 func (r Registry) mergeSignals(segs []segment) []payloadSignal {
 	var out []payloadSignal
@@ -263,7 +403,6 @@ func mergeCommands(s segment) []mergeHit {
 			if !ok1 || !ok2 {
 				continue
 			}
-			rest := literalWords(s, a.idx+1+idx[1]+1)
 			named := envRepo
 			for _, tok := range s.tokens[a.idx+1:] {
 				w := fixedLead(tok)
@@ -271,11 +410,8 @@ func mergeCommands(s segment) []mergeHit {
 			}
 			switch {
 			case group == "pr" && verb == "merge":
-				auto, disable := false, false
-				for _, w := range rest {
-					auto = auto || boolFlagOn(w, "--auto")
-					disable = disable || boolFlagOn(w, "--disable-auto")
-				}
+				auto, disable, repo := mergeFlagged(s, a.idx+1+idx[1]+1)
+				named = named || repo
 				switch {
 				case auto:
 					out = append(out, mergeHit{id: mergeAutoEntryID, named: named})
@@ -348,6 +484,7 @@ func fieldValue(s segment, i int) (text string, vfixed, vok, isField bool) {
 	if !ok || !fixed {
 		return "", false, false, false
 	}
+	w = unclusteredFlag(w)
 	for _, f := range ghFieldFlags {
 		if w == f {
 			if i+1 >= len(s.tokens) {
@@ -393,10 +530,28 @@ var ghAPIValueFlags = []string{
 	"--input", "--hostname", "-q", "--jq", "-t", "--template", "--cache", "-p", "--preview",
 }
 
+// unclusteredFlag is w as gh api reads a short cluster led by -i, its one short
+// flag with no value: `-iX` is -X and `-iXPUT` is -XPUT, so a flag clustered
+// behind it takes its value as it does alone. Any other word is w.
+func unclusteredFlag(w string) string {
+	if !strings.HasPrefix(w, "-i") {
+		return w
+	}
+	rest := strings.TrimLeft(w[1:], "i")
+	if rest == "" || !containsString(ghAPIValueFlags, "-"+rest[:1]) {
+		return w
+	}
+	return "-" + rest
+}
+
 // apiEndpoints are the indexes of the words a `gh api` call's endpoint can
 // be, its first operand under each reading of the words from `from` on.
 func apiEndpoints(s segment, from int) []int {
-	readings, _ := operandReadings(s.tokens[from:], ghAPIValueFlags, 1)
+	args := make([]string, len(s.tokens)-from)
+	for i, tok := range s.tokens[from:] {
+		args[i] = unclusteredFlag(tok)
+	}
+	readings, _ := operandReadings(args, ghAPIValueFlags, 1)
 	var out []int
 	for _, idx := range readings {
 		if len(idx) == 1 {
@@ -464,7 +619,7 @@ func restMerge(s segment, from int, eps []int) (put, route, spelled bool) {
 		}
 	}
 	for i := from; i < len(s.tokens); i++ {
-		tok := s.tokens[i]
+		tok := unclusteredFlag(s.tokens[i])
 		var m string
 		switch {
 		case tok == "-X" || tok == "--method":
@@ -525,10 +680,8 @@ func forgeApproval(s segment) bool {
 			from := a.idx + 1 + idx[0] + 1
 			if group == "pr" && len(idx) >= 2 {
 				if verb, _, ok := forgeWord(s, a.idx+1+idx[1]); ok && verb == "review" {
-					for _, w := range literalWords(s, from) {
-						if w == "-a" || boolFlagOn(w, "--approve") {
-							return true
-						}
+					if approvalFlagged(s, from) {
+						return true
 					}
 				}
 			}

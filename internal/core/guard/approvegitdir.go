@@ -363,15 +363,6 @@ func wrappedState(rc *readCtx, s segment, st *shellState, end int) *shellState {
 	return st
 }
 
-// changesFolder reports whether a wrapper before the command at index end of s
-// runs it from another folder, one the line may or may not fix.
-func changesFolder(s segment, end int) bool {
-	if changes, stop := wrapperChdirs(s, end); stop == "" {
-		return len(changes) > 0
-	}
-	return envMoves(s, end)
-}
-
 // envMoves reports an env before index end of s that is given a folder.
 func envMoves(s segment, end int) bool {
 	for _, a := range arrivalsOf(s) {
@@ -400,7 +391,18 @@ func envMoves(s segment, end int) bool {
 // keep one value and change to it from where they start, not each in turn as
 // git's -C does, and the reading does not model which one each keeps.
 func wrapperChdirs(s segment, end int) ([]wrapperChdir, string) {
+	return readWrapperChain(s, end, nil)
+}
+
+// readWrapperChain is wrapperChdirs, calling visit, where one is given, with
+// each index the reading arrives at: each end wrapperChdirs reads up to.
+func readWrapperChain(s segment, end int, visit func(int)) ([]wrapperChdir, string) {
 	toks := s.tokens
+	arrive := func(i int) {
+		if visit != nil {
+			visit(i)
+		}
+	}
 	var out []wrapperChdir
 	const short = "a value the line does not reach"
 	value := func(flag string, i int) (wrapperChdir, bool) {
@@ -411,6 +413,8 @@ func wrapperChdirs(s segment, end int) ([]wrapperChdir, string) {
 	}
 	i, assigns := 0, false
 	for i < end {
+		tally(1)
+		arrive(i)
 		tok := toks[i]
 		if isAssignment(tok) || reserved[tok] || assigns && isWrapperAssignment(tok) {
 			i++
@@ -432,6 +436,10 @@ func wrapperChdirs(s segment, end int) ([]wrapperChdir, string) {
 		vf := wrapperValueFlags[w]
 		first := len(out)
 		for i++; i < end; i++ {
+			tally(1)
+			if wrapperOperands[w] == 0 && len(out)-first <= 1 {
+				arrive(i)
+			}
 			o := toks[i]
 			if o == "--" {
 				i++
@@ -469,6 +477,10 @@ func wrapperChdirs(s segment, end int) ([]wrapperChdir, string) {
 					}
 					out = append(out, c)
 				}
+				continue
+			}
+			// nice's adjustment written as a number (-10).
+			if w == "nice" && allDigits(o[1:]) {
 				continue
 			}
 			// A short option, or a cluster of them: the first that takes a
@@ -512,6 +524,7 @@ func wrapperChdirs(s segment, end int) ([]wrapperChdir, string) {
 	if i != end {
 		return nil, "a wrapper's words the approver cannot place"
 	}
+	arrive(end)
 	return out, ""
 }
 

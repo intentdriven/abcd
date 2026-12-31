@@ -8,7 +8,7 @@ import (
 )
 
 // TestGuardCheckSentenceNamesTheFetchAMergeLineMakes: for a line holding a
-// merge command the check reads facilitator.mode at origin's default branch as
+// merge command or a GitHub settings change the check reads facilitator.mode at origin's default branch as
 // just fetched (loadRepoGuard, landing.ReadFetchedFacilitator), so its sentence
 // may not say it writes nothing, and it names that fetch
 // (iss-2612020610271797).
@@ -20,7 +20,7 @@ func TestGuardCheckSentenceNamesTheFetchAMergeLineMakes(t *testing.T) {
 	if strings.Contains(cmd.Short, "Writes nothing") {
 		t.Errorf("the sentence says the check writes nothing: %q", cmd.Short)
 	}
-	if !strings.Contains(cmd.Short, "Writes only a fetch from origin for a merge;") {
+	if !strings.Contains(cmd.Short, "Writes only a fetch, for a merge or setting;") {
 		t.Errorf("the sentence does not name the fetch a merge line makes: %q", cmd.Short)
 	}
 	// Exit 2 is every line the guard could not judge (commands/guard.md: a

@@ -1920,9 +1920,11 @@ func operandAcceptance(tokens []string, spelled map[int][]string, varLead map[in
 		r := readWord(a, valueFlags)
 		hits, tagHit := 0, 0
 		if r.operand {
+			// A prefix is read from a refspec as git reads it (asEmptySource).
+			refspec := asEmptySource(a)
 			for j, prefix := range want.prefixes {
-				if want.prefixLiteral && strings.HasPrefix(knownLead(a), prefix) ||
-					!want.prefixLiteral && argPrefixMatches(prefix, []string{a}) {
+				if want.prefixLiteral && strings.HasPrefix(knownLead(refspec), prefix) ||
+					!want.prefixLiteral && argPrefixMatches(prefix, []string{refspec}) {
 					hits |= 1 << j
 				}
 			}

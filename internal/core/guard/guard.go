@@ -781,9 +781,6 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 	own := append([]segment(nil), segs...)
 	segs, signals := expandPayloads(segs, depth)
 	walkSegments(segs)
-	if r.mains != nil {
-		markElsewhere(segs)
-	}
 	// A string a guessed reading did not follow is asked once what it spells.
 	if run != nil {
 		asked := map[string]bool{}
@@ -895,6 +892,12 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 	fixed := newFixedReader(command, segs)
 	signals = append(signals, personActSignals(fixed, segs)...)
 	signals = append(signals, r.mergeSignals(segs)...)
+	// The GitHub settings rule (ghsettings.go): what can loosen a setting,
+	// while facilitator.mode is auto.
+	signals = append(signals, r.githubSettingsSignals(segs)...)
+	// A flag before a gh verb (ghorder.go), where the rules above do not
+	// read it.
+	signals = append(signals, ghFlagOrderSignals(segs)...)
 
 	// A brace group the tokenizer did not expand (past the cap) is folded in the same way,
 	// and AFTER the payload expansion so a group hidden inside an inspectable
@@ -1268,6 +1271,17 @@ func (r Registry) decide(v verdicts) Decision {
 		if len(unnamedBlockers) == 0 && r.leadsOver(blockers) {
 			for i := range signals {
 				if signals[i].id == shellCDeleteEntryID {
+					return syntheticDecision(VerdictBlock, signals[i], matches)
+				}
+			}
+		}
+		// A GitHub settings change speaks for gh-api-repo-delete where it is the
+		// one entry that fired: that entry reads a repository the line does not
+		// fix as any path below it, and its lesson calls a deeper DELETE ordinary
+		// work (ghsettings.go). It refuses what it refused, and stays in matches.
+		if len(unnamedBlockers) == 0 && len(blockers) == 1 && blockers[0] == repoDeleteRouteEntryID {
+			for i := range signals {
+				if signals[i].id == githubSettingsEntryID && signals[i].verdict == VerdictBlock {
 					return syntheticDecision(VerdictBlock, signals[i], matches)
 				}
 			}

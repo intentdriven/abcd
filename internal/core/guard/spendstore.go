@@ -84,7 +84,7 @@ func (r Registry) spendStoreSignal(command string, rc *readCtx, v verdicts) (pay
 		}
 		for _, st := range p.states {
 			home, _ := st.home(rc)
-			for _, u := range pathUses(rc, p.seg, st) {
+			for _, u := range usesAsRun(rc, p.seg, st) {
 				if ctx.use(u, home) || ctx.atHome && linksUnplacedFolder(u) {
 					return sig, true
 				}

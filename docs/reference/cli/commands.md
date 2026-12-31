@@ -2991,7 +2991,7 @@ abcd explain ideate record --input verdict-json
 
 ### `abcd guard`
 
-Judge a shell command, fetching origin only for merges: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb.
+Judge a command, fetching origin for merges or settings: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb.
 
 **Usage:** `abcd guard`
 
@@ -3160,7 +3160,7 @@ abcd guard approve --dir /work/example-repo --base 0123456789abcdef0123456789abc
 
 #### `abcd guard check`
 
-Judge one shell command against the hazard registry: Writes only a fetch from origin for a merge; refuses with exit 1 on a hazard, exit 2 when it cannot judge.
+Judge one shell command against the hazard registry: Writes only a fetch, for a merge or setting; refuses with exit 1 on a hazard, exit 2 when it cannot judge.
 
 **Usage:** `abcd guard check [flags]`
 
@@ -3319,7 +3319,7 @@ abcd guard check --command 'git push --force origin main'
 
 #### `abcd guard hook`
 
-Judge a tool use, fetching origin only for merges: Writes branch records, modes, facts, an allow's logged removal; refuses a hazard, bad question or held write.
+Judge a tool use, fetching origin for merges or settings: Writes branch records, modes, facts, an allow's removal; refuses a hazard, bad question or held write.
 
 **Usage:** `abcd guard hook`
 

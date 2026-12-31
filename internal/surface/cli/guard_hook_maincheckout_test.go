@@ -214,12 +214,38 @@ func TestGuardHookRefusesAgentChangesInAMainCheckout(t *testing.T) {
 		"echo x >> " + filepath.Join(f.main, "README.md"),
 		"env -C " + f.main + " git commit -m x",
 		"env --chdir=" + f.main + " git apply /tmp/nothing.patch",
+		"env -C " + f.main + " bash -c 'git commit -am x'",
+		"env -C " + f.main + " -S'git commit -am x'",
+		"env -C " + f.main + " --split-string='git commit -am x'",
+		"env -iC " + f.main + " tee README.md",
+		"env -C " + f.main + " sh -c \"sh -c 'echo x >> README.md'\"",
+		"sudo -s -D " + f.main + " bash -c 'git commit -am x'",
 	} {
 		if reason := verdictIn(t, f.wt, c); !mainDenied(reason) {
 			t.Errorf("%q from a worktree: reason = %q, want the main-checkout deny", c, reason)
 		}
 	}
-	for _, c := range []string{"env -C " + f.wt + " echo x > README.md", "env -C docs git commit -m x"} {
+	for _, c := range []string{
+		"env -C " + f.wt + " echo x > README.md",
+		"env -C docs git commit -m x",
+		// A part of the wrapper is not read: the line's own folder is judged.
+		"unshare --keep-caps -w . bash -c 'git commit -m x'",
+		"sudo -s -D . bash -c 'git commit -m x'",
+		"setsid sudo -D . bash -c 'git commit -m x'",
+		"xargs sudo -D . bash -c 'git commit -m x'",
+		"sudo -D . -D . bash -c 'git commit -m x'",
+		"env --uns FOO -C . git commit -m x",
+		"env --uns FOO -C . bash -c 'git commit -m x'",
+		"sudo -s -D " + f.wt + " bash -c 'git commit -m x'",
+		"sudo -D " + f.wt + " setsid bash -c 'git commit -m x'",
+		"nice -10 sudo -D " + f.wt + " bash -c 'git commit -m x'",
+		// An option no table names names no folder: the line's own folder.
+		"sudo -s bash -c 'git commit -m x'",
+		"sudo -s sh -c 'echo x > README.md'",
+		"unshare --keep-caps bash -c 'git commit -m x'",
+		"env --bogus git commit -m x",
+		"env --bogus bash -c 'git commit -m x'",
+	} {
 		if reason := verdictIn(t, f.main, c); !mainDenied(reason) {
 			t.Errorf("%q in a main checkout: reason = %q, want the main-checkout deny", c, reason)
 		}
@@ -307,8 +333,27 @@ func TestGuardHookLeavesEverydayCommandsAlone(t *testing.T) {
 		"env -C ../wt git checkout -b more",
 		"env -C " + f.wt + " tee README.md",
 		"env -C " + f.wt + " sed -i '' s/two/three/ README.md",
+		"env -C " + f.wt + " bash -c 'git commit -am x'",
+		"env --chdir=" + f.wt + " sh -c \"sh -c 'echo x > README.md'\"",
+		"env -C \"$SOMEWHERE\" bash -c 'git commit -m x'",
 		"env -C \"$SOMEWHERE\" git commit -m x",
+		"env -iC \"$SOMEWHERE\" git commit -m x",
+		"env -iC \"$SOMEWHERE\" tee README.md",
+		"env -C " + f.wt + " \"$SHELL\" -c 'git commit -am x'",
+		"$SUDO env -C " + f.wt + " bash -c 'git commit -am x'",
+		"env -C " + f.wt + " --split-string='git commit -am x'",
+		"sudo -D \"$SOMEWHERE\" bash -c 'git commit -m x'",
+		"sudo -i bash -c 'git commit -m x'",
+		"unshare -w \"$SOMEWHERE\" bash -c 'git commit -m x'",
 		"sudo -D " + f.wt + " sh -c 'git commit -am x'",
+		"sudo -n -D " + f.wt + " bash -c 'git commit -am x'",
+		"env --unset FOO -C " + f.wt + " git commit -am x",
+		"env --unset=FOO -C \"$SOMEWHERE\" git commit -m x",
+		"env --chd \"$SOMEWHERE\" git commit -m x",
+		"env --uns FOO -C . git status",
+		"sudo -s bash -c 'git status'",
+		"unshare --keep-caps -w . bash -c 'git status'",
+		"setsid sudo -D . bash -c 'git log --oneline | head -3'",
 		"git commit --dry-run",
 		"git tag v0.0.1",
 		"git push -u origin lane",
