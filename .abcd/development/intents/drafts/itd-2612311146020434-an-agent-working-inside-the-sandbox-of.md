@@ -45,8 +45,9 @@ Until this intent ships, the guide is to say that an agent inside the sandbox ca
 start a background service already installed on the person's account, and that
 what the service does is not held by the sandbox. It may say that the agent
 cannot install a new one for macOS, and not for Linux until that is shown. The
-sentence is owed by step 10 of
-[spc-2610161751056096](../../specs/open/spc-2610161751056096-a-person-who-leaves-abcd-to-run-on-its.md).
+sentence is a condition of step 25, which writes the guide, of
+[spc-2610161751056096](../../specs/open/spc-2610161751056096-a-person-who-leaves-abcd-to-run-on-its.md);
+step 10 of that plan says the limit with what a run already tells a person.
 
 It was not done at once because closing the limit today would stop some ordinary
 tools from working inside the sandbox.
@@ -138,7 +139,7 @@ interview.
 | a sandboxed agent cannot start an installed background service | capability | this intent |
 | nothing a sandboxed agent sets going runs outside the sandbox | trust rule | an ADR and a brief invariant, at planning |
 | the ordinary tools a build needs go on working | capability | this intent |
-| the guide states the limit while it is open | stated limit | the sandbox's guide, owed by step 10 of the sandbox plan |
+| the guide states the limit while it is open | stated limit | the sandbox's guide, owed by step 25 of the sandbox plan, and what a run tells a person, from step 10 |
 
 Verdict: FILE-AS-IS. Typed link: builds on itd-2610161621364075.
 
