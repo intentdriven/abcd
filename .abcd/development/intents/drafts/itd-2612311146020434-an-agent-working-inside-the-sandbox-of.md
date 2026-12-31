@@ -38,7 +38,10 @@ not held by the sandbox.
 On 31 December 2026 the product thinker ruled that the sandbox may go out with
 this one limit stated openly in its guide, and that closing the limit is filed as
 a follow-up intent. This is that intent. The ruling covers this limit and no
-other, and it qualifies the sandbox's promise on everything else on the computer.
+other. Of the sandbox's promise, that an agent can change its own work and
+nothing else on the computer, it qualifies this one point alone: what an
+installed background service does when an agent starts it. It loosens nothing
+else in that promise.
 On macOS the agent cannot install a new service; for Linux that is still to be
 shown. The limit concerns services that are already there.
 
