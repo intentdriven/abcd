@@ -214,7 +214,7 @@ func (x *CodexCLI) launchReview(ctx context.Context, rv CodexReview, r codexRead
 		reply.Text, reply.Usage = readCodexAnswer(r.dirs.answer), events.usage
 		reply.Broke, reply.Waits, reply.Said = codexBroke(events, runErr, string(res.stderr), r.profile, reply.Text)
 		if reply.Waits != "" {
-			reply.ResetsAt = codexResetsAt(events.failed, time.Now())
+			reply.ResetsAt = codexResetsAt(events.failure(), time.Now())
 		}
 		// A held output fails the run, so Broke says why already; this goes
 		// ahead of it, where the ledger's bound on a reason keeps it.
@@ -307,6 +307,16 @@ func codexResetsAt(said string, now time.Time) time.Time {
 // codexSaid bounds how much of codex's own error message a refusal repeats.
 const codexSaid = 400
 
+// failure is codex's own message on a failed run: the failed turn's, else the
+// last error event's, "" for neither. What names the cause and what names the
+// time it ends are read from this one message.
+func (ev codexEvents) failure() string {
+	if ev.failed == "" && len(ev.errors) > 0 {
+		return ev.errors[len(ev.errors)-1]
+	}
+	return ev.failed
+}
+
 // codexBroke is why a run is no run that answered, or "". A used-up allowance
 // is named with what codex printed, the reset time among it where codex prints
 // one, and a failed sign-in with the profile and the one sign-in command.
@@ -322,10 +332,7 @@ func codexBroke(ev codexEvents, runErr error, stderr, profile string, answer []b
 		}
 		return "", "", ""
 	}
-	said = ev.failed
-	if said == "" && len(ev.errors) > 0 {
-		said = ev.errors[len(ev.errors)-1]
-	}
+	said = ev.failure()
 	signIn := fmt.Sprintf("sign in once, in your own terminal, with `%s`", codexSignIn(profile))
 	if said == "" && strings.Contains(stderr, codexNotSignedIn) {
 		waits = fmt.Sprintf("codex says nobody is signed in on the codex profile %s; %s", profile, signIn)
