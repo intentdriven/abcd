@@ -1783,9 +1783,11 @@ Give one `--return-json` per gate the committed `release.yml` requires, each a
 file in the shape `"${CLAUDE_PLUGIN_ROOT}/abcd" explain launch receipts write
 --input return-json` prints: `schema_version` 1, the pinned `judge_model`
 (a rolling or bare family alias is refused), the `tier` the review ran at, an
-optional one-line `provenance`, an optional `checkers` (the `expected` and
-`returned` counts of the cross-check's result, which must be equal and are
-copied into the receipt), and `findings`, `[]` when the review raised
+optional one-line `provenance`, a `checkers` (the `expected` and `returned`
+counts of the cross-check's result, which must be equal and are copied into
+the receipt; required for the cross-check where the manifest names chapters or
+surfaces, and then the number it names for the tier: both for `full`, the
+surfaces alone for `shallow`), and `findings`, `[]` when the review raised
 none. Each finding carries a one-word `category`, `where`, a one-line
 `summary`, and its `disposition`: `fixed`, `invalid`, or `deferred` with the
 `record` it is captured as. A return is read strictly, within 1 MiB: a
@@ -1823,7 +1825,8 @@ Exit codes:
   would be). `receipts` lists each gate's path, findings and categories.
 - **1** — the gate would refuse: `problems` names each, among them a receipt
   already naming HEAD, a deferral to a record that is not open, a tier too
-  shallow for the release, and a commit after `--read` no reviewer read.
+  shallow for the release, a cross-check return whose `checkers` are missing
+  or not the manifest's number, and a commit after `--read` no reviewer read.
   Nothing was written.
 - **2** — a malformed return, a return for a gate the workflow does not
   require, HEAD not an untagged roll, a `--read` or `--fix` that is not a full
