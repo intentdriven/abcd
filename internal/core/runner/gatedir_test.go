@@ -86,7 +86,7 @@ func served(t *testing.T, bin string) *GateServer {
 	s.launch = GateLaunch{PID: gateRoot, StartUnix: 1000}
 	t.Cleanup(func() {
 		for id := range s.active {
-			s.end(id)
+			s.end(id, "the test ended")
 		}
 		if err := s.Close(); err != nil {
 			t.Error(err)
@@ -104,6 +104,25 @@ func putRequest(t *testing.T, s *GateServer, body string) string {
 	if err := os.WriteFile(GateRequestPath(s.Dir(), id), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	return id
+}
+
+// tie makes the arguments of the waiter at pid name request id, as an asking
+// waiter's do.
+func tie(args map[int][]string, pid int, id string) {
+	a := slices.DeleteFunc(slices.Clone(args[pid]), func(w string) bool { return strings.HasPrefix(w, machineload.AskIDFlag+"=") })
+	at := slices.Index(a, "--")
+	if at < 0 {
+		at = len(a)
+	}
+	args[pid] = slices.Insert(a, at, machineload.AskIDFlag+"="+id)
+}
+
+// askAs puts body as the request the waiter at pid writes.
+func askAs(t *testing.T, s *GateServer, args map[int][]string, pid int, body string) string {
+	t.Helper()
+	id := putRequest(t, s, body)
+	tie(args, pid, id)
 	return id
 }
 
@@ -159,27 +178,29 @@ const (
 // waiter spelt as a waiter of that gate, so it stands in the queue as itself.
 func TestTheGateServerStartsAWaiterForItsLaunch(t *testing.T) {
 	bin, out := standInGate(t)
-	gateTable(t, func() []machineload.Proc {
-		return []machineload.Proc{gateProc(gateRoot, 1, time.Hour), gateProc(7001, gateRoot, time.Minute),
-			gateProc(7002, gateRoot, 2*time.Minute), gateProc(7003, gateRoot, 3*time.Minute), gateProc(8001, 1, time.Hour)}
-	}, map[int][]string{
+	args := map[int][]string{
 		7001: {"implement", "load", "--asking=wait"},
 		7002: {"implement", "load", "--asking=wait", "--narrow", "--", "go", "test", "./a/b"},
 		// One that stayed in the queue is found as well: nothing rests on
 		// an asker taking itself out.
 		7003: {"implement", "load", "--race-gate"},
 		8001: {"implement", "load", "--asking=race"},
-	})
+	}
+	gateTable(t, func() []machineload.Proc {
+		return []machineload.Proc{gateProc(gateRoot, 1, time.Hour), gateProc(7001, gateRoot, time.Minute),
+			gateProc(7002, gateRoot, 2*time.Minute), gateProc(7003, gateRoot, 3*time.Minute), gateProc(8001, 1, time.Hour)}
+	}, args)
 	for body, want := range map[string]struct {
-		argv []string
-		gate string
+		argv  []string
+		gate  string
+		asker int
 	}{
-		waitRequest:   {[]string{"implement", "load", "--wait", "--gate"}, gateTests},
-		raceRequest:   {[]string{"implement", "load", "--race-gate", "--gate"}, gateRace},
-		narrowRequest: {[]string{"implement", "load", "--wait", "--narrow", "--gate"}, gateNarrow},
+		waitRequest:   {[]string{"implement", "load", "--wait", "--gate"}, gateTests, 7001},
+		raceRequest:   {[]string{"implement", "load", "--race-gate", "--gate"}, gateRace, 7003},
+		narrowRequest: {[]string{"implement", "load", "--wait", "--narrow", "--gate"}, gateNarrow, 7002},
 	} {
 		s := served(t, bin)
-		id := putRequest(t, s, body)
+		id := askAs(t, s, args, want.asker, body)
 		if a := look(t, s, id); a.Refused != "" {
 			t.Fatalf("%s: refused: %s", want.gate, a.Refused)
 		}
@@ -221,10 +242,11 @@ func TestTheGateServerStartsAWaiterForItsLaunch(t *testing.T) {
 
 func TestTheGateServerRefuses(t *testing.T) {
 	bin, _ := standInGate(t)
+	args := map[int][]string{7001: {"implement", "load", "--asking=wait"}, 7002: {"implement", "load", "--asking=wait"}}
 	gateTable(t, func() []machineload.Proc {
 		return []machineload.Proc{gateProc(gateRoot, 1, time.Hour), gateProc(7001, gateRoot, time.Minute),
 			gateProc(7002, gateRoot, time.Second)}
-	}, map[int][]string{7001: {"implement", "load", "--asking=wait"}, 7002: {"implement", "load", "--asking=wait"}})
+	}, args)
 	s := served(t, bin)
 	for body, why := range map[string]string{
 		`not json`: "does not parse",
@@ -246,12 +268,12 @@ func TestTheGateServerRefuses(t *testing.T) {
 	// One request at a time waits for a place: the first is still queued, so
 	// a second is shut.
 	t.Setenv("GATE_SILENT", "1")
-	first := putRequest(t, s, waitRequest)
+	first := askAs(t, s, args, 7001, waitRequest)
 	s.look()
 	if !s.Queued() {
 		t.Error("an unanswered outer waiter is not counted as queued")
 	}
-	second := putRequest(t, s, waitRequest)
+	second := askAs(t, s, args, 7002, waitRequest)
 	if a := look(t, s, second); !strings.Contains(a.Refused, "still waiting") {
 		t.Errorf("second request: %q", a.Refused)
 	}
@@ -279,10 +301,10 @@ func TestANestedRequestTakesNoPlace(t *testing.T) {
 
 	s := served(t, bin)
 	procs = outer
-	first := putRequest(t, s, waitRequest)
+	first := askAs(t, s, args, 7001, waitRequest)
 	openAt(t, s, first)
 	procs = append(slices.Clone(outer), inner...)
-	nested := putRequest(t, s, waitRequest)
+	nested := askAs(t, s, args, 7003, waitRequest)
 	openAt(t, s, nested)
 	o, argv := orderOf(t, out, nested)
 	var holder int
@@ -298,7 +320,7 @@ func TestANestedRequestTakesNoPlace(t *testing.T) {
 		t.Errorf("a nested outer waiter is spelt as a waiter: %q", argv)
 	}
 	// A gate the holder has no place at is asked for as any request is.
-	race := putRequest(t, s, raceRequest)
+	race := askAs(t, s, args, 7005, raceRequest)
 	openAt(t, s, race)
 	if o, argv := orderOf(t, out, race); o.Under != 0 || !slices.Contains(argv, "--race-gate") {
 		t.Errorf("a race request under a first gate's hold: under %d, argv %q", o.Under, argv)
@@ -317,10 +339,10 @@ func TestANestedRequestTakesNoPlace(t *testing.T) {
 	t.Setenv("GATE_SILENT", "1")
 	s = served(t, bin)
 	procs = outer
-	putRequest(t, s, waitRequest)
+	askAs(t, s, args, 7001, waitRequest)
 	s.look()
 	procs = append(slices.Clone(outer), inner...)
-	early := putRequest(t, s, waitRequest)
+	early := askAs(t, s, args, 7003, waitRequest)
 	if a := look(t, s, early); !strings.Contains(a.Refused, "still waiting") {
 		t.Errorf("a request beneath a queued asker: %q", a.Refused)
 	}
@@ -347,9 +369,10 @@ func TestTheGateServerClosesAfterItsBound(t *testing.T) {
 // does is named in the refusal.
 func TestTheGateServerLooksAgainAtAnUnreadableTable(t *testing.T) {
 	bin, _ := standInGate(t)
+	args := map[int][]string{7001: {"implement", "load", "--asking=wait"}}
 	gateTable(t, func() []machineload.Proc {
 		return []machineload.Proc{gateProc(gateRoot, 1, time.Hour), gateProc(7001, gateRoot, time.Minute)}
-	}, map[int][]string{7001: {"implement", "load", "--asking=wait"}})
+	}, args)
 	read := readTable
 	fails := 2
 	readTable = func() (machineload.Snapshot, error) {
@@ -360,13 +383,13 @@ func TestTheGateServerLooksAgainAtAnUnreadableTable(t *testing.T) {
 		return read()
 	}
 	s := served(t, bin)
-	id := putRequest(t, s, waitRequest)
+	id := askAs(t, s, args, 7001, waitRequest)
 	if a := look(t, s, id); a.Refused != "" {
 		t.Errorf("after two failed reads: %q", a.Refused)
 	}
 	fails = 1 << 30
 	s = served(t, bin)
-	id = putRequest(t, s, waitRequest)
+	id = askAs(t, s, args, 7001, waitRequest)
 	if a := look(t, s, id); !strings.Contains(a.Refused, "process table could not be read") {
 		t.Errorf("answer %q", a.Refused)
 	}
@@ -440,12 +463,13 @@ func TestAGateIsServedByTheRunningAbcdAlone(t *testing.T) {
 // second run of abcd.
 func TestADeadOutersHoldsAreGivenUp(t *testing.T) {
 	bin, out := standInGate(t)
+	args := map[int][]string{7001: {"implement", "load", "--asking=wait"}}
 	gateTable(t, func() []machineload.Proc {
 		return []machineload.Proc{gateProc(gateRoot, 1, time.Hour), gateProc(7001, gateRoot, time.Minute)}
-	}, map[int][]string{7001: {"implement", "load", "--asking=wait"}})
+	}, args)
 	t.Setenv("GATE_CRASH", "1")
 	s := served(t, bin)
-	putRequest(t, s, waitRequest)
+	askAs(t, s, args, 7001, waitRequest)
 	s.look()
 	var pid int
 	for _, c := range s.active {
@@ -466,13 +490,14 @@ func TestADeadOutersHoldsAreGivenUp(t *testing.T) {
 // An asker that is gone, having written no done marker, has its waiter released.
 func TestTheGateServerReleasesAGoneAsker(t *testing.T) {
 	bin, out := standInGate(t)
+	args := map[int][]string{7001: {"implement", "load", "--asking=wait"}}
 	gateTable(t, func() []machineload.Proc {
 		return []machineload.Proc{gateProc(gateRoot, 1, time.Hour), gateProc(7001, gateRoot, time.Minute)}
-	}, map[int][]string{7001: {"implement", "load", "--asking=wait"}})
+	}, args)
 	gone := false
 	gateAlive = func(pid int) bool { return !gone || pid != 7001 }
 	s := served(t, bin)
-	id := putRequest(t, s, waitRequest)
+	id := askAs(t, s, args, 7001, waitRequest)
 	openAt(t, s, id)
 	if _, err := os.Stat(filepath.Join(out, "released-"+id)); err == nil {
 		t.Fatal("released while the asker waited")

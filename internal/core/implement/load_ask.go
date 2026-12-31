@@ -58,9 +58,13 @@ func askGate(req WaitRequest, dir string, res WaitResult, now func() time.Time, 
 	fail := func(format string, a ...any) (WaitResult, error) {
 		return res, fmt.Errorf("the gate directory %s names "+format, append([]any{runner.GateDirEnv}, a...)...)
 	}
-	id, err := runner.NewGateID()
-	if err != nil {
-		return res, err
+	id := req.AskID
+	if id == "" {
+		drawn, err := runner.NewGateID()
+		if err != nil {
+			return res, err
+		}
+		id = drawn
 	}
 	ask := runner.GateRequest{SchemaVersion: 1, Gate: res.Gate, TimeoutS: req.Timeout.Seconds()}
 	if req.Narrow {

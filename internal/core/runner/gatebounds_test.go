@@ -119,7 +119,7 @@ func TestAGateIsClosedWhileALookIsHeld(t *testing.T) {
 			<-release
 		}
 		return []machineload.Proc{gateProc(gateRoot, 1, time.Hour), gateProc(7001, gateRoot, time.Minute)}
-	}, map[int][]string{7001: {"implement", "load", "--asking=wait"}})
+	}, map[int][]string{7001: {"implement", "load", "--asking=wait", "--ask-id=00000000000000aa"}})
 	stopWait := gateStopWait
 	t.Cleanup(func() { gateStopWait = stopWait })
 	gateStopWait = 100 * time.Millisecond
@@ -128,7 +128,10 @@ func TestAGateIsClosedWhileALookIsHeld(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Serve(gateRoot, time.Unix(1000, 0))
-	id := putRequest(t, s, waitRequest)
+	const id = "00000000000000aa"
+	if err := os.WriteFile(GateRequestPath(s.Dir(), id), []byte(waitRequest), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		if _, err := ReadGateAnswer(s.Dir(), id); err == nil {
 			break

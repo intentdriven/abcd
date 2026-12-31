@@ -480,6 +480,10 @@ type WaitRequest struct {
 	// Stop, once closed, ends the wait: no hold is taken after it, and the
 	// wait returns at its next look, unopened.
 	Stop <-chan struct{}
+	// AskID is the request id this asking waiter's own arguments carry
+	// (machineload.AskIDFlag), under which it writes its request; whoever
+	// serves the directory ties the request to it by that. Empty draws one.
+	AskID string
 	// OnAsk, when set, is called once when the wait is asked through a gate
 	// directory (runner.GateDirEnv) rather than judged here.
 	OnAsk func()

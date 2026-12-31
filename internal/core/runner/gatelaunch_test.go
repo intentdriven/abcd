@@ -26,7 +26,7 @@ func TestALaunchServesItsGateDirectory(t *testing.T) {
 		}
 		pid, _ := strconv.Atoi(strings.TrimSpace(string(raw)))
 		return []machineload.Proc{gateProc(pid, 1, time.Minute), gateProc(asker, pid, time.Second)}
-	}, map[int][]string{asker: {"implement", "load", "--asking=wait"}})
+	}, map[int][]string{asker: {"implement", "load", "--asking=wait", "--ask-id=0123456789abcdef"}})
 	script := `echo $$ > "$GATE_OUT/harness-pid"
 [ -n "$ABCD_STAGE_GATE" ] || { echo unnamed; exit 0; }
 echo "$ABCD_STAGE_GATE" > "$GATE_OUT/dir"
@@ -71,7 +71,7 @@ func TestALaunchClockStandsStillWhileItsOuterWaits(t *testing.T) {
 		}
 		pid, _ := strconv.Atoi(strings.TrimSpace(string(raw)))
 		return []machineload.Proc{gateProc(pid, 1, time.Minute), gateProc(asker, pid, time.Second)}
-	}, map[int][]string{asker: {"implement", "load", "--asking=wait"}})
+	}, map[int][]string{asker: {"implement", "load", "--asking=wait", "--ask-id=0123456789abcdef"}})
 	// The answer comes after the launch's own bound.
 	t.Setenv("GATE_AFTER", "4")
 	script := `echo $$ > "$GATE_OUT/harness-pid"

@@ -52,3 +52,20 @@ func TestAnAskingWaiterIsFoundAndItsTestsAreGated(t *testing.T) {
 		t.Errorf("an asking waiter's test is named ungated: %v", got)
 	}
 }
+
+// The request an asking waiter writes is named in its own arguments, before the
+// command it gates.
+func TestAskIDIsReadFromTheWaitersOwnArguments(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		id   string
+	}{
+		{[]string{"implement", "load", "--asking=wait", "--ask-id=ab"}, "ab"},
+		{[]string{"implement", "load", "--asking=wait"}, ""},
+		{[]string{"implement", "load", "--asking=wait", "--", "x", "--ask-id=ab"}, ""},
+	} {
+		if got := AskID(c.args); got != c.id {
+			t.Errorf("%q: %q, want %q", c.args, got, c.id)
+		}
+	}
+}

@@ -19,6 +19,10 @@ package runner
 // checked by start time) and from nothing the command writes or says of
 // itself.
 //
+// A request is its writer's alone: the asking waiter's arguments name it, so
+// the end of another asker ends neither it nor the place it was given. One
+// that ends before it was answered is answered as shut.
+//
 // One case takes no place of its own: a request whose asking waiter descends
 // from one already answered open, at a gate that answer's outer waiter holds.
 // That run is part of the work the launch holds the place for, as a nested
@@ -155,6 +159,9 @@ type GateAnswer struct {
 	Refused       string          `json:"refused,omitempty"`
 	Result        json.RawMessage `json:"result,omitempty"`
 }
+
+// IsGateID reports whether id has the shape of a request's name.
+func IsGateID(id string) bool { return gateIDRe.MatchString(id) }
 
 // NewGateID is a request's name.
 func NewGateID() (string, error) {
@@ -301,7 +308,7 @@ type gateChild struct {
 	release io.Closer
 	exited  chan struct{}
 	exitErr error
-	// asker is the asking waiter it was started for.
+	// asker is the asking waiter that wrote the request.
 	asker int
 	// places are the gates it takes a hold at, none for a nested one; under
 	// is the outer waiter a nested one runs under.
@@ -386,7 +393,7 @@ func (s *GateServer) Serve(pid int, started time.Time) {
 			select {
 			case <-stop:
 				for id := range s.active {
-					s.end(id)
+					s.end(id, "the command it was asked by has ended")
 				}
 				return
 			case <-tick.C:
@@ -505,14 +512,23 @@ func (s *GateServer) look() {
 					Status string `json:"status"`
 				}
 				c.open = json.Unmarshal(a.Result, &got) == nil && got.Status == "open"
-			} else if exited {
-				s.refuse(id, "the waiter abcd started outside ended with no answer")
 			}
 		}
 		_, err := s.root.Lstat(filepath.Join(gateAskDir, id+".done"))
-		// A nested run is over when the place it runs under is.
-		if err == nil || exited || !gateAlive(c.asker) || (c.under != 0 && !s.holds(c.under)) {
-			s.end(id)
+		why := ""
+		switch {
+		case err == nil:
+			why = "its waiter said it had ended before abcd answered"
+		case exited:
+			why = "the waiter abcd started outside ended with no answer"
+		case !gateAlive(c.asker):
+			why = "the process that asked is gone"
+		case c.under != 0 && !s.holds(c.under):
+			// A nested run is over when the place it runs under is.
+			why = "the place it ran under was given up before abcd answered"
+		}
+		if why != "" {
+			s.end(id, why)
 			s.drop(id + ".done")
 		}
 	}
@@ -644,7 +660,7 @@ func (s *GateServer) take(id string) (why string, later bool) {
 	if len(s.active) >= maxGateHeld {
 		return fmt.Sprintf("this command already has %d gates", maxGateHeld), false
 	}
-	asker, words, under, err := s.asker(r.Gate)
+	asker, words, under, err := s.asker(r.Gate, id)
 	if err != nil {
 		s.blind[id]++
 		if s.blind[id] < maxGateBlind {
@@ -653,7 +669,7 @@ func (s *GateServer) take(id string) (why string, later bool) {
 		return "the process table could not be read outside: " + err.Error(), false
 	}
 	if asker == 0 {
-		return "no waiter at this gate is asking in the command's own process tree", false
+		return "no waiter at this gate is writing this request in the command's own process tree", false
 	}
 	// One request at a time waits for a place; a nested one takes none.
 	if under == 0 {
@@ -672,10 +688,11 @@ func (s *GateServer) take(id string) (why string, later bool) {
 	return "", false
 }
 
-// asker is the oldest waiter asking at gate in the launch's tree that no outer
-// waiter serves yet, 0 when there is none, with the command after its "--" and
-// the outer waiter it is nested under. err means the table did not read.
-func (s *GateServer) asker(gate string) (pid int, command []string, under int, err error) {
+// asker is the waiter asking at gate in the launch's tree whose arguments name
+// request id, the oldest where more than one does, 0 when there is none, with
+// the command after its "--" and the outer waiter it is nested under. err means
+// the table did not read.
+func (s *GateServer) asker(gate, id string) (pid int, command []string, under int, err error) {
 	if s.table == nil {
 		t := &gateTableRead{}
 		t.snap, t.err = readTable()
@@ -695,13 +712,9 @@ func (s *GateServer) asker(gate string) (pid int, command []string, under int, e
 	for _, p := range snap.Procs {
 		age[p.PID] = p.Age
 	}
-	served := map[int]bool{}
-	for _, c := range s.active {
-		served[c.asker] = true
-	}
 	for _, q := range machineload.AskersUnder(snap, s.launch.PID, args) {
 		kind, _ := machineload.WaiterGate(args[q])
-		if kind != gate || served[q] || (pid != 0 && age[q] <= age[pid]) {
+		if kind != gate || machineload.AskID(args[q]) != id || (pid != 0 && age[q] <= age[pid]) {
 			continue
 		}
 		pid = q
@@ -819,11 +832,15 @@ func (s *GateServer) refuse(id, why string) {
 	_ = WriteGateAnswer(orderDir, GateAnswer{Refused: why})
 }
 
-// end lets request id's outer waiter go.
-func (s *GateServer) end(id string) {
+// end lets request id's outer waiter go, and answers as shut, for why, a
+// request that has no answer.
+func (s *GateServer) end(id, why string) {
 	c := s.active[id]
 	delete(s.active, id)
 	s.finish(c)
+	if _, err := os.Lstat(GateAnswerPath(s.dir, id)); errors.Is(err, fs.ErrNotExist) {
+		s.refuse(id, why)
+	}
 }
 
 // finish releases c and waits for it, once, killing one that does not go. It

@@ -2886,6 +2886,13 @@ fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
   budget and are never run, and its `--narrow-sequence` token. It says it is
   asking, and runs its command once the answer is open. It keeps its own
   `--preflight-state` watch.
+- The asking waiter's arguments also name the request it writes, and abcd
+  reads that name outside, so a request is tied to the waiter that wrote it:
+  the end of another waiter ends neither it nor the place it was given.
+- A request that ends before abcd could answer it is answered as shut. A look
+  reads the process table once, unlinks names and walks no folder, and a
+  directory holding more than 64 names it cannot unlink is answered as shut
+  from then on.
 - A request that does not parse, names no gate, carries a timeout past 24
   hours, or comes while another from the same command waits for its place is
   answered as shut, and the waiter exits 1 naming why. So is every request

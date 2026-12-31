@@ -13,6 +13,8 @@ on_auto: true
 
 The asking waiter takes --wait or --race-gate off its own arguments before it asks. Two served launches would otherwise each count the other's asker as an older queued waiter and never open. The inside may take itself out of a queue, never put itself forward. That it does so stays an honest asker's courtesy, and nothing outside relies on it: the launch's own outer waiter leaves the whole launch out either way, abcd finds an asker spelt either way, and the launch's clock is stopped by what abcd knows of its own outer waiter.
 
+A request is tied to the waiter that wrote it by its id, which that waiter's own arguments carry and abcd reads from its own process table. The request names no process, since the number a process has inside a fence need not be the one it has outside. So one waiter's end ends neither another's request nor the place it was given, and a request that ends before it was answered is answered as shut.
+
 A request from beneath an asker whose gate is open, at a gate that hold covers, runs under the place the launch already holds through its own outer waiter. It takes no further place: its outer waiter is in no queue and takes no hold, and it is over when the hold ends or the launch does. It changes no other launch's or person's place, order or count, whatever parent relation the inside shows. Without this the nested request waits on its own launch's hold until it times out.
 
 Grounds: the outer waiter's place in the queue then rests on nothing the inside chooses. Reverse by having the outer waiter judge as the asker again, with the asker's process id in the order and the hold in its name.

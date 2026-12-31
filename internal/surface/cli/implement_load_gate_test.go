@@ -35,8 +35,10 @@ func TestImplementLoadGateFlag(t *testing.T) {
 		if !strings.Contains(string(raw), "--gate") {
 			t.Errorf("%s does not name --gate", page)
 		}
-		if strings.Contains(string(raw), "--asking") {
-			t.Errorf("%s names --asking, which nobody types", page)
+		for _, flag := range []string{"--asking", "--ask-id"} {
+			if strings.Contains(string(raw), flag) {
+				t.Errorf("%s names %s, which nobody types", page, flag)
+			}
 		}
 	}
 	for _, args := range [][]string{{"--timeout", "1m"}, {"--site", "preflight"}, {"--wait", "--", "true"}} {
@@ -50,6 +52,10 @@ func TestImplementLoadGateFlag(t *testing.T) {
 	code, out, errOut = implementCLI(t, "implement", "load", "--asking=wait")
 	if code != 2 || !strings.Contains(out+errOut, "is not typed") {
 		t.Errorf("--asking with no gate directory: exit %d\n%s%s", code, out, errOut)
+	}
+	code, out, errOut = implementCLI(t, "implement", "load", "--wait", "--ask-id=0123456789abcdef")
+	if code != 2 || !strings.Contains(out+errOut, "is not typed") {
+		t.Errorf("--ask-id on a waiter that is not asking: exit %d\n%s%s", code, out, errOut)
 	}
 }
 
@@ -136,22 +142,35 @@ func TestImplementLoadWaitAsksThroughANamedGateDirectory(t *testing.T) {
 	if code == 0 || len(*reexec) == 0 {
 		t.Fatalf("exit %d, re-executed with %q\n%s%s", code, *reexec, out, errOut)
 	}
-	argv := askingArgv([]string{"abcd", "implement", "load", "--wait=true", "--narrow", "--", "go", "test", "--wait"}, false)
-	if !slices.Equal(argv, []string{"abcd", "implement", "load", "--narrow", "--asking=wait", "--", "go", "test", "--wait"}) {
+	if id := machineload.AskID((*reexec)[1:]); !runner.IsGateID(id) {
+		t.Errorf("re-executed without naming its request: %q", *reexec)
+	}
+	const id = "0123456789abcdef"
+	argv := askingArgv([]string{"abcd", "implement", "load", "--wait=true", "--narrow", "--", "go", "test", "--wait"}, false, id)
+	if !slices.Equal(argv, []string{"abcd", "implement", "load", "--narrow", "--asking=wait", "--ask-id=" + id, "--", "go", "test", "--wait"}) {
 		t.Errorf("askingArgv = %q", argv)
 	}
-	argv = askingArgv([]string{"abcd", "implement", "load", "--race-gate", "--timeout", "1h"}, true)
-	if !slices.Equal(argv, []string{"abcd", "implement", "load", "--timeout", "1h", "--asking=race"}) {
+	// A run that falls back to a whole one asks again under a request of its own.
+	argv = withoutNarrow(argv)
+	if !slices.Equal(argv, []string{"abcd", "implement", "load", "--asking=wait", "--", "go", "test", "--wait"}) {
+		t.Errorf("withoutNarrow = %q", argv)
+	}
+	argv = askingArgv(argv, false, "fedcba9876543210")
+	if !slices.Equal(argv, []string{"abcd", "implement", "load", "--asking=wait", "--ask-id=fedcba9876543210", "--", "go", "test", "--wait"}) {
+		t.Errorf("askingArgv again = %q", argv)
+	}
+	argv = askingArgv([]string{"abcd", "implement", "load", "--race-gate", "--timeout", "1h"}, true, id)
+	if !slices.Equal(argv, []string{"abcd", "implement", "load", "--timeout", "1h", "--asking=race", "--ask-id=" + id}) {
 		t.Errorf("askingArgv = %q", argv)
 	}
 	if machineload.IsLoadWaiter(argv[1:]) {
 		t.Errorf("an asking waiter reads as a queued one: %q", argv)
 	}
-	code, out, errOut = implementCLI(t, "implement", "load", "--asking=wait", "--unprotected", "--", "true")
+	code, out, errOut = implementCLI(t, "implement", "load", "--asking=wait", "--ask-id="+id, "--unprotected", "--", "true")
 	if code != 0 || !strings.Contains(errOut, "asking the gate outside the fence") {
 		t.Fatalf("exit %d\n%s%s", code, out, errOut)
 	}
-	if done, _ := filepath.Glob(filepath.Join(dir, "ask", "*.done")); len(done) != 1 {
+	if done, _ := filepath.Glob(filepath.Join(dir, "ask", "*.done")); len(done) != 1 || filepath.Base(done[0]) != id+".done" {
 		t.Errorf("done markers = %q", done)
 	}
 	home, _ := os.UserHomeDir()

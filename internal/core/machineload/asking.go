@@ -22,6 +22,25 @@ const (
 	AskRace = "race"
 )
 
+// AskIDFlag carries, on an asking waiter's own arguments, the id of the request
+// it writes. abcd outside reads it from the process table, so a request is tied
+// to the process that wrote it though the request itself names none.
+const AskIDFlag = "--ask-id"
+
+// AskID is the request id args carry, "" when they carry none.
+func AskID(args []string) string {
+	id := ""
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
+		if v, ok := strings.CutPrefix(a, AskIDFlag+"="); ok {
+			id = v
+		}
+	}
+	return id
+}
+
 // The gates a waiter's arguments put it at, as the load gate names them.
 const (
 	gateOfTests  = "tests"
