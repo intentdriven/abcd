@@ -74,7 +74,7 @@ We expect this to be safe enough to use because the person is present in the win
 5. Which way of limiting Codex should the line use, so that reading is limited as well as writing? See dcn-2612161513364218.
 6. Who renews the reservation while Codex works in its window? It lapses after two hours unless renewed.
 7. May a task with no issue or intent behind it be handed over? Only an issue or an intent can be reserved for it.
-8. A worktree can hold Codex settings of its own, under `.codex/` or `.agents/`, and this draft looks only at the options on the printed line. Brief invariant 30 already lists the launch tree among the levels Codex reads, and itd-2612261148287517 says that an untrusted tree loads no project configuration. Open is only this: does the worktree count as trusted when a person starts the line there? Not known.
+8. A worktree can hold Codex settings of its own, under `.codex/` or `.agents/`, and this draft looks only at the options on the printed line. Brief invariant 30 already lists the launch tree among the levels Codex reads, and itd-2612261148287517 says that an untrusted tree loads no project configuration. Trust decides whether the project configuration under `.codex/` loads, but no trust check was found for skills under `.agents/` (dcn-2612161513494061). Two things are therefore open: whether the worktree counts as trusted when a person starts the line there, and, whatever the answer on trust, whether skills under `.agents/` in it load. Neither is known.
 
 ## Decomposition
 

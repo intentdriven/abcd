@@ -9,7 +9,7 @@ found_during: "small checks after the v0.19.4 release"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/launch/bundle.go"
-remedy: "Keep the first error on each of the two paths and state it once in the refusal, saying to run again when nothing else is writing in the tree; test with a stubbed ignore check that fails and with a file that goes away during the walk, and see the cause named in each."
+remedy: "Keep the first error on each of the two paths and state it once in the refusal, naming every path in it relative to the repository, as DisplayResolvedPath does, because the errors from both hold absolute paths; say to run again when nothing else is writing in the tree. Test with a stubbed ignore check that fails and with a file that goes away during the walk, and see in each the cause named and no absolute path."
 ---
 
 launch ship can reject every payload file at once without saying why.
