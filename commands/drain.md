@@ -315,7 +315,9 @@ abcd does not yet start an agent inside the fence on macOS, and it has no Linux
 fence. With `true` the start says once that its agents are not fenced. A drive
 that started itself again reads the switch afresh and says what holds then; where
 it now says `false` the drive ends there, starting no further agent, and no older
-abcd is put back.
+abcd is put back. A drive that started itself again and finds that the runner
+configuration does not load ends the same way: the fault is in a setting, not in
+the release.
 
 Then the person types `abcd drain --drive --profile second`. The name is letters and digits, with `.`, `_` or `-` after the first, and the directory
 meets every check the one directory does, as does each folder above it: a link, or a

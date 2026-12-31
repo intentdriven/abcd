@@ -444,6 +444,11 @@ func drivePreconditions(ctx context.Context, cmd *cobra.Command, repoRoot string
 	}
 	cfg, err := loadRunners(cmd, roots)
 	if err != nil {
+		if f.resuming() {
+			// The person's settings stopped it, not the release, so it ends as
+			// the fence's refusal does and no older abcd is put back.
+			return nil, p, driveFenceRefusal(true, err.Error())
+		}
 		return nil, p, driveRefusal("%s", err.Error())
 	}
 	if _, ok := cfg.Runner(runner.Claude); !ok {

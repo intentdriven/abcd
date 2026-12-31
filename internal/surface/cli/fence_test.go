@@ -548,3 +548,29 @@ func TestTheStandingRefusalNamesTheSystem(t *testing.T) {
 		t.Errorf("darwin %q, linux %q, freebsd %q", fenceNotYet("darwin"), fenceNotYet("linux"), fenceNotYet("freebsd"))
 	}
 }
+
+// A drive that started itself again and finds the machine's file does not load
+// ends there: a fault in a setting is not the release's failure, so no start is
+// tried again and the kept copy stays where it is.
+func TestAResumedDriveWhoseMachineFileDoesNotLoadPutsNoOlderAbcdBack(t *testing.T) {
+	seamFence(t, "darwin")
+	w := goBackWorld(t)
+	t.Cleanup(gitutil.SwapAccountHomeForTest(func() (string, error) { return w.home, nil }))
+	w.machineConfig(t, `{"runner":{"claude":{},"sandbox":{"off":"yes"}}}`)
+	code, text := runText(resumeArgs()...)()
+	if code != 2 {
+		t.Fatalf("exit %d, want 2:\n%s", code, text)
+	}
+	w.restoredNothing(t, "new-bytes")
+	if _, err := os.Lstat(filepath.Join(filepath.Dir(w.target), ".abcd.previous")); err != nil {
+		t.Errorf("the kept copy was moved: %v", err)
+	}
+	if len(w.startWaits) != 0 || w.terminalCalls != 0 {
+		t.Errorf("%d waits to try again, %d runs:\n%s", len(w.startWaits), w.terminalCalls, text)
+	}
+	for _, want := range []string{"runner.sandbox.off takes true or false", "no older abcd is put back"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the refusal does not say %q:\n%s", want, text)
+		}
+	}
+}
