@@ -718,6 +718,59 @@ func TestAStaleSentCodexPlaceGoesToTheHost(t *testing.T) {
 	}
 }
 
+// How long a sent place waits for its answer is fixed by the time limit its
+// launch was started with: a role's timeout changed afterwards neither retires
+// a launch still within it nor puts off the recovery of one that stopped.
+func TestACodexLaunchKeepsTheTimeItWasStartedWith(t *testing.T) {
+	timed := func(c *codexRun, limit string) {
+		c.top = map[string]any{"roles": map[string]any{RoleRuthless: map[string]any{"runner": "codex", "timeout": limit}}}
+		c.configure()
+	}
+	t.Run("shortened while the launch runs", func(t *testing.T) {
+		c := newCodexRun(t, RoleRuthless)
+		timed(c, "3h")
+		codextest.Answered(t, c.fake, c.says("SHIP"))
+		now := c.clock()
+		sent := *now
+		then := sent.Add(6*time.Hour + 5*time.Minute).Format(time.RFC3339)
+		var next StepResult
+		var line string
+		underSlot(t, func() {
+			timed(c, "45m")
+			*now = sent.Add(100 * time.Minute)
+			next = c.step()
+			line = ConnectedLine(stateOnDisk(t, c.repo.Root(), c.id), currentLane(t, c.repo, c.id), c.config())
+		})
+		c.step()
+		if fbs := c.fallbacks(); len(fbs) != 0 {
+			t.Fatalf("a launch still within its time limit was retired: %+v", fbs)
+		}
+		c.wantFiled(RoleRuthless, "SHIP")
+		if next.Connected == nil || !strings.Contains(next.Connected.Why, "again at or after "+then) ||
+			!strings.Contains(line, "at or after "+then) {
+			t.Fatalf("want the time the launch was started with, %s: %+v %q", then, next.Connected, line)
+		}
+	})
+	t.Run("lengthened after the step stopped", func(t *testing.T) {
+		c := newCodexRun(t, RoleRuthless)
+		codextest.Failed(t, c.fake, "You've hit your usage limit.")
+		now := c.clock()
+		sent := *now
+		var out ConnectedPlace
+		underSlot(t, func() { out = *c.place(RoleRuthless, 0).Connected })
+		c.step()
+		// The place as the launch left it, as if its step had stopped there.
+		c.onPlace(RoleRuthless, func(v *ValidatorRun) { v.Connected = &out })
+		timed(c, "12h")
+		*now = sent.Add(3 * time.Hour)
+		c.step()
+		fbs := c.fallbacks()
+		if v := c.place(RoleRuthless, 0); v.Connected.Status != ConnectedHost || len(fbs) != 1 || fbs[0].Reason != reasonInterrupted {
+			t.Fatalf("the recovery was put off by the new setting: %+v %+v", v.Connected, fbs)
+		}
+	})
+}
+
 // Two builds on one profile: a launch that finds the profile held for as long
 // as it waits names that as why the host reviews, and a start does not call a
 // held profile unusable.

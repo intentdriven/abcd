@@ -349,6 +349,16 @@ func codexStale(cfg *runner.Config, role string) time.Duration {
 	return 2*max(landreview.CodexRunTimeout, cfg.TimeoutFor(role)) + 5*time.Minute
 }
 
+// codexStaleAt is when the sent place p, with no answer, goes to the host: the
+// time it was marked with, so a timeout set since its launch moves nothing. A
+// place marked with none is counted on the settings as they stand.
+func codexStaleAt(cfg *runner.Config, role string, p *ConnectedPlace) time.Time {
+	if p.StaleAt != nil {
+		return *p.StaleAt
+	}
+	return p.SentAt.Add(codexStale(cfg, role))
+}
+
 // fillCodex takes a codex place as far as this call may, as fill does a
 // connected one.
 func (p *placeCall) fillCodex(out *ConnectedResult, st State, lane Lane, r ValidationRound, vi int, send bool) (*ConnectedResult, error) {
@@ -361,9 +371,8 @@ func (p *placeCall) fillCodex(out *ConnectedResult, st State, lane Lane, r Valid
 		if k, ok := p.keptCodex(*v.Connected, r.HeadSHA); ok {
 			return p.codexSettle(out, v.Role, k)
 		}
-		at := v.Connected.SentAt
-		if at != nil && p.o.now().Sub(*at) < codexStale(p.cr.Runners, v.Role) {
-			then := at.Add(codexStale(p.cr.Runners, v.Role)).UTC().Truncate(time.Second)
+		if at := v.Connected.SentAt; at != nil && p.o.now().Before(codexStaleAt(p.cr.Runners, v.Role, v.Connected)) {
+			then := codexStaleAt(p.cr.Runners, v.Role, v.Connected).UTC().Truncate(time.Second)
 			out.Why = fmt.Sprintf("codex was started on it at %s and may still answer; run `abcd implement step --run %s` again at or after %s: "+
 				"with no answer by then, the host's reviewer takes the place; until then take one %s, which keeps the lane's reservation",
 				at.UTC().Format(time.RFC3339), p.runID, then.Format(time.RFC3339), heldEvery)
@@ -492,7 +501,7 @@ func (c codexView) turn(lane Lane, r ValidationRound, vi int) placeTurn {
 		// A kept answer is recorded by the next step; with none, a step gives
 		// the place to the host once no launch could still answer.
 		if !c.answerKept(v, r.HeadSHA) && p.SentAt != nil {
-			if then := p.SentAt.Add(codexStale(c.cfg, v.Role)).UTC().Truncate(time.Second); c.now.Before(then) {
+			if then := codexStaleAt(c.cfg, v.Role, p).UTC().Truncate(time.Second); c.now.Before(then) {
 				return placeTurn{from: &then, out: true}
 			}
 		}
@@ -815,6 +824,8 @@ func (p *placeCall) sendCodex(out *ConnectedResult, st State, lane Lane, r Valid
 			return
 		}
 		c.Model, c.Status, c.Why, c.SentAt, c.Kept = model, ConnectedSent, "", &sentAt, ""
+		stale := sentAt.Add(codexStale(cfg, v.Role))
+		c.StaleAt = &stale
 		c.ReplyKey, c.NotBefore, c.Profile = replyKey, nil, profile
 	}, note)
 	if err != nil || !marked {
@@ -1039,7 +1050,7 @@ func (p *placeCall) codexWaits(out *ConnectedResult, from, why string, until *ti
 		if next == nil && c.NotBefore != nil && p.o.now().Before(*c.NotBefore) {
 			next = c.NotBefore
 		}
-		c.Model, c.Status, c.Why, c.SentAt = out.Model, ConnectedWaiting, why, nil
+		c.Model, c.Status, c.Why, c.SentAt, c.StaleAt = out.Model, ConnectedWaiting, why, nil, nil
 		c.ReplyKey, c.NotBefore, c.WaitingSince = "", next, since
 	}, note)
 	if err != nil || !marked {
@@ -1096,7 +1107,7 @@ func (p *placeCall) codexToHost(out *ConnectedResult, role, from string, reason 
 		}
 		place := *v.Connected
 		place.Status, place.Why, place.Kept = ConnectedHost, why, kept
-		place.SentAt, place.ReplyKey, place.NotBefore = nil, "", nil
+		place.SentAt, place.StaleAt, place.ReplyKey, place.NotBefore = nil, nil, "", nil
 		place.Profile, place.WaitingSince = "", nil
 		v.Connected = &place
 		now := p.o.now()

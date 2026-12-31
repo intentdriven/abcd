@@ -448,8 +448,9 @@ const lockFileName = ".lock"
 // Version 38 let such a place be Codex's (itd-2612090324132384): the `codex`
 // mark on a validator's `connected`, `not_before`, when codex is started on
 // a waiting one again, the `profile` that wait is for and `waiting_since`, when
-// it began; and a fallback receipt's `place`, the return path of the one review
-// codex did not make. Version 37 is its strict subset, read as a
+// it began; `stale_at`, when a sent one with no answer goes to the host; and a
+// fallback receipt's `place`, the return path of the one review codex did not
+// make. Version 37 is its strict subset, read as a
 // run that gave no place to Codex, and written back at version 38; a file of
 // version 37 or lower carrying it is not one its version wrote, and is refused
 // naming it. Releases that write version 37 refuse a version-38 file as a newer
@@ -1444,7 +1445,7 @@ func (s State) codexPlaced() string {
 	for _, l := range s.Lanes {
 		for _, r := range l.Validation {
 			for i, v := range r.Validators {
-				if c := v.Connected; c != nil && (c.Codex || c.NotBefore != nil || c.Profile != "" || c.WaitingSince != nil) {
+				if c := v.Connected; c != nil && (c.Codex || c.StaleAt != nil || c.NotBefore != nil || c.Profile != "" || c.WaitingSince != nil) {
 					return fmt.Sprintf("`connected.codex` on %s's round %d validator %d", l.ID, r.Round, i+1)
 				}
 			}

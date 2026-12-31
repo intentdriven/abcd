@@ -83,6 +83,9 @@ type ConnectedPlace struct {
 	// SentAt is when the request was marked as on its way. A held place keeps it
 	// where that request went out or the try was charged (connected_held.go).
 	SentAt *time.Time `json:"sent_at,omitempty"`
+	// StaleAt is when a sent codex place with no answer goes to the host, fixed
+	// by the time limit its launch was started with (codexStaleAt).
+	StaleAt *time.Time `json:"stale_at,omitempty"`
 	// ReplyKey is the public half of the key the sending call signs the reply
 	// with, in hex.
 	ReplyKey string `json:"reply_key,omitempty"`

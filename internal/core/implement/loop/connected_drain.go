@@ -122,7 +122,7 @@ func (c codexView) codexOutSaid(p standingPlace) string {
 	at := v.Connected.SentAt.UTC()
 	return fmt.Sprintf("%s is out: codex was started on it at %s; %s records its answer, and with none gives the review to the host at or after %s; "+
 		"a step or a drain's move %s keeps the lane's reservation until then",
-		name, at.Format(time.RFC3339), step, at.Add(codexStale(c.cfg, v.Role)).Truncate(time.Second).Format(time.RFC3339), heldEvery)
+		name, at.Format(time.RFC3339), step, codexStaleAt(c.cfg, v.Role, v.Connected).UTC().Truncate(time.Second).Format(time.RFC3339), heldEvery)
 }
 
 // connectedStanding is the first of run's places that stands and holds its
