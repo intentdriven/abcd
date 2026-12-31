@@ -359,7 +359,6 @@ func (p *placeCall) fillCodex(out *ConnectedResult, st State, lane Lane, r Valid
 		// An outcome a step kept and could not record is settled, whatever
 		// holds this call.
 		if k, ok := p.keptCodex(*v.Connected, r.HeadSHA); ok {
-			p.sentKey = v.Connected.ReplyKey
 			return p.codexSettle(out, v.Role, k)
 		}
 		at := v.Connected.SentAt
@@ -371,6 +370,7 @@ func (p *placeCall) fillCodex(out *ConnectedResult, st State, lane Lane, r Valid
 			out.WaitingUntil = &then
 			return out, nil
 		}
+		connectedBeforeRetire()
 		return p.codexToHost(out, v.Role, ConnectedSent, reasonInterrupted,
 			"the step that started codex stopped before it kept an answer", "", "")
 	case ConnectedWaiting:

@@ -171,14 +171,17 @@ var connectedLockPatience = 5 * time.Minute
 // and the marking of its place, connectedAfterCall between the call's return and
 // the keeping of its reply, connectedBeforeSettle between the keeping of the
 // reply and the settling of its cost, connectedAfterKeep between the recording of
-// the reply and the judging, and connectedAfterLeaving between the marking of the
-// sum as released and the request; a test stops a step there.
+// the reply and the judging, connectedAfterLeaving between the marking of the
+// sum as released and the request, and connectedBeforeRetire between a request
+// being read as out past its time and the place being written; a test stops a
+// step there.
 var (
 	connectedAfterSetAside = func() {}
 	connectedAfterLeaving  = func() {}
 	connectedAfterCall     = func() {}
 	connectedBeforeSettle  = func() {}
 	connectedAfterKeep     = func() {}
+	connectedBeforeRetire  = func() {}
 )
 
 // connectedSettings is what a review's request asks of the call beside its text:
@@ -600,8 +603,8 @@ type placeCall struct {
 	// charged, "" for none, and askedCost what is said of its cost.
 	askedOf, askedCost string
 	// sentKey is the reply key of the request the place carried as this call
-	// read it held, or that this call marked it as out with: a held place or
-	// one that is out is written only while it still carries that request.
+	// read it, "" for none, or of the one this call then marked it as out with:
+	// the place is written only while it still carries that request.
 	sentKey string
 	// waitSince is when a codex place's wait began, as the call found the place.
 	waitSince *time.Time
@@ -612,21 +615,11 @@ type placeCall struct {
 	fell        *runner.FallbackReceipt
 }
 
-// mine reports whether c stands at from and is still the request's this call
-// read it held with or, once this call has a request out, that request's.
+// mine reports whether c stands at from and still carries the request this
+// call read it with or has since sent (sentKey). The status alone does not say
+// so: another step may have retired, held or sent the place again since.
 func (p *placeCall) mine(c *ConnectedPlace, from string) bool {
-	if c.Status != from {
-		return false
-	}
-	switch from {
-	case ConnectedHeld:
-		// The status alone does not say it is the hold this call judged:
-		// another step may have sent it and held it again since.
-		return c.ReplyKey == p.sentKey
-	case ConnectedSent:
-		return p.sentKey == "" || c.ReplyKey == p.sentKey
-	}
-	return true
+	return c.Status == from && c.ReplyKey == p.sentKey
 }
 
 // providerWords opens the part of a review's reason that a provider may have
@@ -712,7 +705,7 @@ func (p *placeCall) fill(send bool) (*ConnectedResult, error) {
 	if place.Status == ConnectedWaiting {
 		out.WaitingUntil = place.NotBefore
 	}
-	p.sent = place.SentAt != nil
+	p.sent, p.sentKey = place.SentAt != nil, place.ReplyKey
 	if place.Codex {
 		// A call that names a lane asks its held review again, and starts codex
 		// on nothing.
@@ -735,6 +728,7 @@ func (p *placeCall) fill(send bool) (*ConnectedResult, error) {
 			return got, answerKept(err, rel)
 		}
 		if place.SentAt == nil || p.o.now().Sub(*place.SentAt) >= connectedSentStale {
+			connectedBeforeRetire()
 			return p.settle(out, ConnectedSent, ConnectedHeld,
 				"the step that sent the request stopped before it kept a reply, and none is coming now; it may have been billed"+stands)
 		}
@@ -748,7 +742,6 @@ func (p *placeCall) fill(send bool) (*ConnectedResult, error) {
 		if !send || !p.again && !p.heldMoves(lane, r, vi, place) {
 			return out, nil
 		}
-		p.sentKey = place.ReplyKey
 	default:
 		return out, nil
 	}

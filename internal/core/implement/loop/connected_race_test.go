@@ -3,12 +3,75 @@ package loop
 import (
 	"os"
 	"testing"
+	"time"
 
+	"github.com/intentdriven/abcd/internal/codextest"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 )
 
 // Two steps of one run may hold the same reading of a place at once. A step
-// writes a held place only while it still carries the request that step read.
+// writes a held place, or one that is out, only while it still carries the
+// request that step read.
+
+// beforeRetiring runs change once, as a step is about to retire a request it
+// read as out past its time.
+func beforeRetiring(t *testing.T, change func()) {
+	t.Helper()
+	old := connectedBeforeRetire
+	t.Cleanup(func() { connectedBeforeRetire = old })
+	connectedBeforeRetire = func() {
+		connectedBeforeRetire = old
+		change()
+	}
+}
+
+// TestRetiringAnOldRequestLeavesANewerOneOut: a step that read a request out
+// past its time writes nothing once a newer request is out on the place.
+func TestRetiringAnOldRequestLeavesANewerOneOut(t *testing.T) {
+	t.Run("connected", func(t *testing.T) {
+		c := newConnectedRun(t, `["top"]`, "code", "")
+		c.killed(&connectedAfterCall)
+		later := time.Now().Add(time.Hour)
+		c.o.Now = func() time.Time { return later }
+		newer := ""
+		beforeRetiring(t, func() {
+			// Another step holds the place, and a step naming it asks again.
+			c.held()
+			c.route.Again = currentLane(t, c.repo, c.id).ID
+			c.killed(&connectedAfterCall)
+			c.route.Again = ""
+			newer = c.place(RoleRuthless, 0).Connected.ReplyKey
+		})
+		c.step()
+		got := c.place(RoleRuthless, 0).Connected
+		if newer == "" || len(c.in.requests()) != 2 {
+			t.Fatalf("premise: a newer request went out: %d requests", len(c.in.requests()))
+		}
+		if got.Status != ConnectedSent || got.ReplyKey != newer {
+			t.Fatalf("the newer request was taken off the place: %+v", got)
+		}
+	})
+	t.Run("codex", func(t *testing.T) {
+		c := newCodexRun(t, RoleRuthless)
+		codextest.Failed(t, c.fake, "You've hit your usage limit.")
+		now := c.clock()
+		c.step()
+		sent := *now
+		c.onPlace(RoleRuthless, func(v *ValidatorRun) {
+			v.Connected.Status, v.Connected.SentAt, v.Connected.ReplyKey, v.Connected.NotBefore = ConnectedSent, &sent, "gone", nil
+		})
+		*now = sent.Add(3 * time.Hour)
+		again := *now
+		beforeRetiring(t, func() {
+			c.onPlace(RoleRuthless, func(v *ValidatorRun) { v.Connected.SentAt, v.Connected.ReplyKey = &again, "newer" })
+		})
+		c.step()
+		got := c.place(RoleRuthless, 0).Connected
+		if got.Status != ConnectedSent || got.ReplyKey != "newer" || len(c.fallbacks()) != 0 {
+			t.Fatalf("the newer launch was taken off the place: %+v %+v", got, c.fallbacks())
+		}
+	})
+}
 
 // heldThenRenamed leaves the ruthless place held after one request that brought
 // back no verdict, and the person's setting naming another model.
