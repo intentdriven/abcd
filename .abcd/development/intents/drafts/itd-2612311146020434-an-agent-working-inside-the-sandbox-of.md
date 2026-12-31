@@ -17,13 +17,14 @@ production_mode: hand-written
 ## Press Release
 
 > **An agent working inside abcd's sandbox cannot start a background service that
-> is installed on your account, so nothing the agent sets going runs outside the
-> sandbox.** The ordinary tools your project needs to build and test go on
-> working.
+> is installed on your account and not already running.** A project that builds
+> and tests with ordinary tools still passes inside the sandbox, and where a tool
+> cannot work without such a service, abcd names the tool and says what you can
+> do.
 >
-> "I leave runs going overnight because each agent is held to its own work,"
-> said Maya, an autonomous-development practitioner. "Now I do not have to
-> remember what else on my account might carry that work outside."
+> "I leave runs going overnight," said Maya, an autonomous-development
+> practitioner. "Now I do not have to wonder whether an agent started one of my
+> idle background services while I was away."
 
 ## Why This Matters
 
