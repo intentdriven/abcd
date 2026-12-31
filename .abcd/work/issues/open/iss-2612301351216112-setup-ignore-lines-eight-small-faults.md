@@ -12,7 +12,7 @@ found_at: "internal/core/ahoy/gitignore.go:254"
 remedy: "Take each in turn with a test: say which re-included files a rewrite hides; name a second block and clear it; time the preview on a large ignored folder and bound or announce it; count only a line setup can tell is its own towards narrow; read the ignore answer through the bounded runner; say in the hint to run setup again; put a tracked ignore file that is not on disk into the throwaway tree from the index; end a lone carriage return with a line feed alone."
 ---
 
-Eight small faults in how setup writes and judges the ignore lines. They come with the change for iss-223; the first is also what the released version does.
+Eight small faults in how setup writes and judges the ignore lines. They came in with the change for iss-223, which v0.19.4 ships; the first is also what v0.19.3 does.
 
 1. A rewrite puts abcd's block after the person's ! lines, so files those lines had brought back are hidden again, and neither the question nor the report says so (internal/core/ahoy/gitignore.go, rewrittenIgnore).
 2. Two abcd blocks that hold the full line are reported as drift that an unattended run never clears, and nothing names the second block.
