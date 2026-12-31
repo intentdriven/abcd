@@ -235,6 +235,9 @@ func TestDisembarkPlanMasksEveryPath(t *testing.T) {
 		".abcd/development/decisions/adrs/0001-" + short + ".md": "# 1. A\n",
 		".abcd/development/decisions/adrs/0002-" + long + ".md":  "# 2. B\n",
 	})
+	if os.Geteuid() == 0 {
+		t.Skip("running as root: a mode-0 file is still readable")
+	}
 	unread := filepath.Join(repo, ".abcd", "development", "decisions", "adrs", "0003-"+long+".md")
 	if err := os.WriteFile(unread, []byte("# 3. C\n"), 0); err != nil {
 		t.Fatal(err)
@@ -254,6 +257,48 @@ func TestDisembarkPlanMasksEveryPath(t *testing.T) {
 	} {
 		if strings.Contains(got, short) || strings.Contains(got, "***3") {
 			t.Errorf("%s shows matched text:\n%s", name, got)
+		}
+	}
+}
+
+// The repository's folder name is part of what the plan prints.
+func TestDisembarkPlanMasksTheFolderName(t *testing.T) {
+	made := scanFixtureRepo(t, map[string]string{".abcd/development/decisions/adrs/0001-a.md": "# 1. A\n"})
+	repo := filepath.Join(filepath.Dir(made), scanFixtureAddr)
+	if err := os.Rename(made, repo); err != nil {
+		t.Fatal(err)
+	}
+	for name, got := range map[string]string{
+		"plan":        string(runCLI(t, "disembark", "plan", repo)),
+		"plan --json": string(runCLI(t, "disembark", "plan", repo, "--json")),
+	} {
+		if strings.Contains(got, scanFixtureAddr) {
+			t.Errorf("%s shows the folder's name:\n%s", name, got)
+		}
+	}
+}
+
+// An omitted file's name is masked as it is written, also where JSON would
+// write one of its characters another way.
+func TestDisembarkPlanMasksAnOmittedName(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("running as root: a mode-0 file is still readable")
+	}
+	repo := scanFixtureRepo(t, map[string]string{
+		".abcd/config/pii.json":                      `{"patterns": {"zz_custom": {"regex": "zq&[a-z]+", "severity": "hard_fail"}}}`,
+		".abcd/development/decisions/adrs/0001-a.md": "# 1. A\n",
+	})
+	unread := filepath.Join(repo, ".abcd", "development", "decisions", "adrs", "0002-zq&marmot.md")
+	if err := os.WriteFile(unread, []byte("# 2. B\n"), 0); err != nil {
+		t.Fatal(err)
+	}
+	plan := string(runCLI(t, "disembark", "plan", repo))
+	if !strings.Contains(plan, "record(s) omitted") {
+		t.Fatalf("the fixture omits nothing:\n%s", plan)
+	}
+	for name, got := range map[string]string{"plan": plan, "plan --json": string(runCLI(t, "disembark", "plan", repo, "--json"))} {
+		if strings.Contains(got, "marmot") {
+			t.Errorf("%s shows the omitted name:\n%s", name, got)
 		}
 	}
 }

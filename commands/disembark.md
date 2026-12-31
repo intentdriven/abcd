@@ -212,7 +212,8 @@ the matched text, and lists at most 50 of them with the total. A verbatim copy i
 named by its source file; a match in text the pack composes is named by its
 lifeboat path, and the message says where such text comes from. The planned file
 names are scanned too, and matched text is masked wherever a path is shown, the
-plan's file list and omissions among them. A line in a copy that lost abcd's
+plan's file list and omissions among them; where the scan did not run, names are
+shown as they are. A line in a copy that lost abcd's
 marker block is counted without the block, and the message says so.
 Relay the refusal message so the user knows what to fix.
 

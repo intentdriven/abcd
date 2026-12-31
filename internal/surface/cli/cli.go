@@ -1579,16 +1579,27 @@ func lifeboatSecretScan(root string) (lifeboat.SecretScan, error) {
 			}
 			refusal.Matches = append(refusal.Matches, m)
 		}
-		// A packed file's name travels as its text does. The names are scanned
-		// as one text, a line each, so a finding's line says whose it is.
-		names := make([]string, len(files))
-		for i, f := range files {
-			names[i] = f.Path
+		// A packed file's name travels as its text does. So does an omitted
+		// record's, which the provenance and the plan write. The names are
+		// scanned as one text, a line each, so a finding's line says whose it is.
+		named := slices.Clone(files)
+		for _, f := range files {
+			var p lifeboat.Provenance
+			// Provenance that does not parse is still scanned as content below.
+			if f.Path == lifeboat.ProvenanceName && json.Unmarshal(f.Content, &p) == nil {
+				for _, o := range p.Omissions {
+					named = append(named, lifeboat.PlannedFile{Path: o.Path})
+				}
+			}
+		}
+		names := make([]string, len(named))
+		for i, f := range named {
+			names[i] = strings.ReplaceAll(f.Path, "\n", " ")
 		}
 		for _, fnd := range sc.ScanText(strings.Join(names, "\n"), "planned file names") {
-			if fnd.Severity == scanner.SeverityHardFail && fnd.Line >= 1 && fnd.Line <= len(files) {
+			if fnd.Severity == scanner.SeverityHardFail && fnd.Line >= 1 && fnd.Line <= len(named) {
 				refusal.Named = true
-				note(fnd, files[fnd.Line-1], lifeboat.ScanMatch{InName: true})
+				note(fnd, named[fnd.Line-1], lifeboat.ScanMatch{InName: true})
 			}
 		}
 		for _, f := range files {
@@ -1610,8 +1621,9 @@ func lifeboatSecretScan(root string) (lifeboat.SecretScan, error) {
 			return nil
 		}
 		// A file named after what it holds must not print it through its path.
+		mask := lifeboat.Masker(matched)
 		for i := range refusal.Matches {
-			refusal.Matches[i].Path = lifeboat.MaskMatched(refusal.Matches[i].Path, matched)
+			refusal.Matches[i].Path = mask(refusal.Matches[i].Path)
 		}
 		refusal.Matched = matched
 		return refusal

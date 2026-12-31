@@ -472,15 +472,17 @@ func (lb Lifeboat) RenderManifest() string {
 }
 
 // Masked is the manifest with each matched text masked in every path it shows,
-// the omissions' reasons among them. The lifeboat's own files are not touched.
+// the omissions' reasons and the source's name among them. The lifeboat's own files are not touched.
 func (m PlanManifest) Masked(matched []string) PlanManifest {
+	mask := Masker(matched)
+	m.SourceName = mask(m.SourceName)
 	m.Files = slices.Clone(m.Files)
 	for i := range m.Files {
-		m.Files[i].Path = MaskMatched(m.Files[i].Path, matched)
+		m.Files[i].Path = mask(m.Files[i].Path)
 	}
 	m.Omissions = slices.Clone(m.Omissions)
 	for i, o := range m.Omissions {
-		m.Omissions[i] = Omission{Path: MaskMatched(o.Path, matched), Reason: MaskMatched(o.Reason, matched)}
+		m.Omissions[i] = Omission{Path: mask(o.Path), Reason: mask(o.Reason)}
 	}
 	return m
 }

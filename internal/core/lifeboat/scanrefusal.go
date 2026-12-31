@@ -39,17 +39,50 @@ type MatchError struct {
 	Matched []string
 }
 
-// MaskMatched replaces each matched text in s, the longest first, so that one
-// match beginning another leaves no part of it.
-func MaskMatched(s string, matched []string) string {
-	longest := slices.Clone(matched)
-	slices.SortStableFunc(longest, func(a, b string) int { return len(b) - len(a) })
-	for _, m := range longest {
-		if m != "" {
-			s = strings.ReplaceAll(s, m, "***")
+// Masker returns a function that masks every matched text in a path it is
+// given. The list is prepared once, for all the paths.
+func Masker(matched []string) func(string) string {
+	words := slices.Clone(matched)
+	slices.Sort(words)
+	words = slices.Compact(words)
+	return func(s string) string { return maskRuns(s, words) }
+}
+
+// maskRuns marks every byte some word covers, then replaces each covered run
+// once, so two words that overlap leave no part of either.
+func maskRuns(s string, words []string) string {
+	var covered []bool
+	for _, w := range words {
+		if w == "" {
+			continue
+		}
+		for from := 0; ; {
+			i := strings.Index(s[from:], w)
+			if i < 0 {
+				break
+			}
+			if covered == nil {
+				covered = make([]bool, len(s))
+			}
+			for k := from + i; k < from+i+len(w); k++ {
+				covered[k] = true
+			}
+			from += i + 1
 		}
 	}
-	return s
+	if covered == nil {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		switch {
+		case !covered[i]:
+			b.WriteByte(s[i])
+		case i == 0 || !covered[i-1]:
+			b.WriteString("***")
+		}
+	}
+	return b.String()
 }
 
 func (e *MatchError) Error() string {
