@@ -69,7 +69,7 @@ The writer (`test-writer`) is handed the accepted criteria, the spec and the cod
 
 The reader (`test-reader`) is one role launched twice. The first launch is handed the tests and nothing else and says of each what is done and what must come out; it judges the code, not any comment. The second is handed those answers and the criteria: it judges whether each test matches, adds what is not covered, agrees or not with each "for a person to judge", and says which criteria are safety promises or changes to existing behaviour, counting one it is unsure of. For those only it names each without a test and each plausible wrong program the tests would let pass. A flag is a contradiction, a requirement nobody stated or a named missing case, and quotes the criterion; abcd refuses one whose quoted words are not in it.
 
-There is one round. Each flag is answered by a test the writer adds or changes, or by a reason from an agent that is neither writer nor reader. A flag answered by neither lists its criterion as without a test, openly, with the flag, and the build goes on. Nothing waits for a person.
+There is one round. Each flag is answered by a test the writer adds or changes, or by a reason from an agent that is neither writer nor reader. Each answer is kept in the row and shown in the table. A flag answered by neither lists its criterion as without a test, openly, with the flag, and the build goes on. Nothing waits for a person.
 
 ### In a build
 
