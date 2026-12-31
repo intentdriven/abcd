@@ -2889,6 +2889,11 @@ fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
 - The asking waiter's arguments also name the request it writes, and abcd
   reads that name outside, so a request is tied to the waiter that wrote it:
   the end of another waiter ends neither it nor the place it was given.
+- The waiter abcd starts names the asking one, and every other waiter reads it
+  where the asking one stands: a preflight that asked is queued at its gate, and
+  the command it then runs is that waiter's. An abcd released before this reads
+  the two apart: it counts such a preflight as running, so it waits longer, and
+  where it started first the two can wait on each other until one times out.
 - A request that ends before abcd could answer it is answered as shut. A look
   reads the process table once, unlinks names and walks no folder, and a
   directory holding more than 64 names it cannot unlink is answered as shut

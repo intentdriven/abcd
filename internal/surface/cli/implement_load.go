@@ -213,6 +213,7 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 	var preflightState string
 	var timeout time.Duration
 	var gateDir, asking, askID string
+	var askerPID int
 	cmd := &cobra.Command{
 		Use: "load --site preflight|eval-harness | --wait [--narrow] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] | --gate <dir>",
 		Long: "Read the machine's load averages and process table once and warn when a program\n" +
@@ -568,10 +569,14 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			forAsker := strings.TrimPrefix(machineload.ForAskerFlag, "--")
+			if cmd.Flags().Changed(forAsker) && !cmd.Flags().Changed("gate") {
+				return &exitError{Code: 2, Msg: "abcd implement load: " + machineload.ForAskerFlag + " is set by abcd on the waiter it starts for a request, and is not typed (nothing waited for)"}
+			}
 			if cmd.Flags().Changed("gate") {
 				other := false
 				cmd.Flags().Visit(func(f *pflag.Flag) {
-					other = other || !slices.Contains([]string{"gate", "wait", "race-gate", "narrow"}, f.Name)
+					other = other || !slices.Contains([]string{"gate", "wait", "race-gate", "narrow", forAsker}, f.Name)
 				})
 				if other || (len(args) > 0 && !narrowMark) {
 					return &exitError{Code: 2, Msg: "abcd implement load: --gate serves one request: it takes only the flags of the gate it serves, and a command only for a narrow run (nothing waited for)"}
@@ -655,6 +660,9 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().Bool(unprotectedFlag, false, "with --wait and a command, put no write protection of this gate's around it, and say so; a preflight's stages run as the command mint no receipt, while a gate the command starts itself protects and mints by its own flags")
 	cmd.Flags().String(beforeWallFlag, "", "with --wait and a command, first run make on this `target` outside the write protection, in the same place at the gate; the command runs only if it passes")
 	cmd.Flags().StringVar(&gateDir, "gate", "", "serve one request of a fenced command's gate, from the `dir` abcd made for it, holding the gate until standard input closes; abcd starts this itself")
+	// Read from the process table by every other waiter, never by this one.
+	cmd.Flags().IntVar(&askerPID, strings.TrimPrefix(machineload.ForAskerFlag, "--"), 0, "the waiter a served request's waiter stands in for; abcd sets it itself")
+	_ = cmd.Flags().MarkHidden(strings.TrimPrefix(machineload.ForAskerFlag, "--"))
 	cmd.Flags().StringVar(&asking, strings.TrimPrefix(machineload.AskFlag, "--"), "", "how a waiter named a gate directory spells its own gate; abcd sets it itself")
 	_ = cmd.Flags().MarkHidden(strings.TrimPrefix(machineload.AskFlag, "--"))
 	cmd.Flags().StringVar(&askID, strings.TrimPrefix(machineload.AskIDFlag, "--"), "", "the request a waiter named a gate directory writes; abcd sets it itself")

@@ -1217,6 +1217,7 @@ func openLook(req WaitRequest, sleep func(time.Duration)) ([]int, func()) {
 	if err != nil {
 		return nil, stopOnce
 	}
+	snap = machineload.StandIns(snap, args)
 	window := WaitOpenPause + machineload.StartTolerance*time.Second
 	opened := machineload.JustOpened(snap, req.Self, args, window, req.Race)
 	return machineload.StandBackFrom(snap, req.Self, opened), stopOnce
@@ -1289,6 +1290,9 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 			procsOK = false
 			res.Reason = termsafe.Sanitize(err.Error())
 		} else {
+			// Every reading below, the holds' included, takes a served waiter
+			// where the waiter it stands in for is.
+			snap = machineload.StandIns(snap, args)
 			runs = machineload.RaceRuns(snap, req.Self, args)
 			racing = runs
 			if req.Race || raceCmd {

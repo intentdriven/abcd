@@ -753,21 +753,29 @@ func (s *GateServer) placesOf(pid int) []string {
 // outerArgs are the outer waiter's arguments: spelt as the waiter it is, which
 // is what puts it in the queue every other waiter reads. A nested one is
 // spelt as none.
-func outerArgs(orderDir string, o GateOrder) []string {
+func outerArgs(orderDir string, o GateOrder, asker int) []string {
 	args := []string{"implement", "load"}
-	switch {
-	case o.Under != 0 || o.Release != 0:
+	if o.Under != 0 || o.Release != 0 {
 		return append(args, "--gate", orderDir)
-	case o.Gate == gateRace:
-		return append(args, "--race-gate", "--gate", orderDir)
-	case o.Gate == gateNarrow:
-		return append(append(args, "--wait", machineload.NarrowMark, "--gate", orderDir, "--"), o.Command...)
 	}
-	return append(args, "--wait", "--gate", orderDir)
+	switch o.Gate {
+	case gateRace:
+		args = append(args, "--race-gate")
+	case gateNarrow:
+		args = append(args, "--wait", machineload.NarrowMark)
+	default:
+		args = append(args, "--wait")
+	}
+	args = append(args, machineload.ForAskerFlag+"="+strconv.Itoa(asker), "--gate", orderDir)
+	if o.Gate == gateNarrow {
+		args = append(append(args, "--"), o.Command...)
+	}
+	return args
 }
 
-// outer is the command of the outer waiter serving the order written into dir.
-func (s *GateServer) outer(ctx context.Context, dir string, order GateOrder) (*exec.Cmd, error) {
+// outer is the command of the outer waiter serving the order written into dir,
+// for the asking waiter at asker.
+func (s *GateServer) outer(ctx context.Context, dir string, order GateOrder, asker int) (*exec.Cmd, error) {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -780,7 +788,7 @@ func (s *GateServer) outer(ctx context.Context, dir string, order GateOrder) (*e
 	}
 	// #nosec G204 -- bin is the running abcd (NewGateServer); the directory is
 	// one abcd made, and a narrow run's words follow "--" and are never run.
-	cmd := exec.CommandContext(ctx, s.bin, outerArgs(dir, order)...)
+	cmd := exec.CommandContext(ctx, s.bin, outerArgs(dir, order, asker)...)
 	// Outside every checkout: the outer waiter runs no git in the command's.
 	cmd.Dir = dir
 	cmd.WaitDelay = gateReleaseGrace
@@ -797,7 +805,7 @@ func (s *GateServer) start(id string, order GateOrder, asker int) error {
 	if s.closing {
 		return errors.New("the command it was asked by has ended")
 	}
-	cmd, err := s.outer(context.Background(), filepath.Join(s.dir, gateAnswerDir, id), order)
+	cmd, err := s.outer(context.Background(), filepath.Join(s.dir, gateAnswerDir, id), order, asker)
 	if err != nil {
 		return err
 	}
@@ -883,7 +891,7 @@ func (s *GateServer) releaseFor(id string, pid int) {
 	ctx, cancel := context.WithTimeout(context.Background(), gateReleaseGrace)
 	defer cancel()
 	dir := filepath.Join(s.dir, gateAnswerDir, id, "release-"+strconv.Itoa(pid))
-	cmd, err := s.outer(ctx, dir, GateOrder{SchemaVersion: gateSchema, Release: pid})
+	cmd, err := s.outer(ctx, dir, GateOrder{SchemaVersion: gateSchema, Release: pid}, 0)
 	if err == nil {
 		_ = cmd.Run()
 	}

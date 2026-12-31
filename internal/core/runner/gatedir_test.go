@@ -208,6 +208,8 @@ func TestTheGateServerStartsAWaiterForItsLaunch(t *testing.T) {
 		if o.Gate != want.gate || o.Launch != s.launch || o.Dir != "/lane" || o.Stage != "/lane/writes" || o.Under != 0 {
 			t.Errorf("%s: order = %+v", want.gate, o)
 		}
+		// It names the waiter it stands in for.
+		want.argv = slices.Insert(want.argv, len(want.argv)-1, machineload.ForAskerFlag+"="+strconv.Itoa(want.asker))
 		if len(argv) < len(want.argv) || !slices.Equal(argv[:len(want.argv)], want.argv) {
 			t.Errorf("%s: argv = %q", want.gate, argv)
 		}

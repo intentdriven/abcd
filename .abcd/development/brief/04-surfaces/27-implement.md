@@ -1407,6 +1407,7 @@ Sub-verbs: `abcd implement load limit`.
 | `--ask-id` (hidden) | string |
 | `--asking` (hidden) | string |
 | `--before-the-wall` | string |
+| `--for-asker` (hidden) | int |
 | `--gate` | string |
 | `--narrow` | bool |
 | `--narrow-sequence` | string |
