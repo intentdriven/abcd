@@ -1,0 +1,16 @@
+{
+  "highlight": "Your intents beside your code",
+  "color": "#2f56a6",
+  "background": ["#f0c052", "#4a6fb5"],
+  "footer": [
+    { "label": "Who it’s for", "file": "docs/explanation/rationale.md" },
+    { "label": "How it works", "file": "docs/explanation/process.md" },
+    { "label": "Commands", "file": "docs/reference/cli/commands.md" },
+    { "label": "Security", "file": ".github/SECURITY.md" }
+  ],
+  "alternatives": [
+    { "name": "Spec Kit", "link": "https://github.github.com/spec-kit/", "why": "GitHub’s toolkit for coding agents. It carries a written specification through planning and building.", "github": "github/spec-kit" },
+    { "name": "OpenSpec", "link": "https://openspec.dev/", "why": "Plans each change as a proposal, specs, a design and a task list, all in plain Markdown.", "github": "Fission-AI/OpenSpec" },
+    { "name": "Backlog.md", "link": "https://backlog.md", "why": "A task board for any Git repository, kept as Markdown files. You can use it in a browser, and without AI.", "github": "MrLesk/Backlog.md" }
+  ]
+}

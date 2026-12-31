@@ -124,8 +124,9 @@ commitments, not options.
   key to keep. It becomes relevant, and is deliberately deferred.
 - **One bundle, less `docs/assets/**`.** The plugin zip is the release payload
   `launch-payload.json` already declares, rather than a second manifest to keep in
-  step. But two PNGs — `intro.png` at 1.07 MB and `logo.png` at 182 KB — are
-  1.25 MB of a 1.6 MB payload, against 42 KB for all eight markdown files, and
+  step. But three PNGs — `intro.png` at 1.07 MB, `logo.png` at 120 KB and
+  `logo-dark.png` at 96 KB — are
+  1.29 MB of a 1.6 MB payload, against 42 KB for all eight markdown files, and
   nothing the harness loads reads the shipped `docs/` at all (the `docs/` paths in
   `commands/` and `agents/` address a lifeboat's internal record or a target
   repo's pages, never this one's). Excluding the assets takes the payload to
