@@ -645,7 +645,7 @@ func holdSlot(t *testing.T, rig codexRig) (release func()) {
 	held, done := make(chan struct{}), make(chan struct{})
 	first := make(chan error, 1)
 	go func() {
-		first <- rig.codex.onProfile(context.Background(), "reviewer", rig.req, time.Hour, time.Hour, func() error {
+		first <- rig.codex.onProfile(context.Background(), "reviewer", rig.req, time.Hour, time.Hour, func(time.Time) error {
 			close(held)
 			<-done
 			return nil

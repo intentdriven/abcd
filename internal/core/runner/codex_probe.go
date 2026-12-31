@@ -136,7 +136,7 @@ func (x *CodexCLI) probe(ctx context.Context, p CodexProbe, tools probeTools) (C
 	}
 	req := Request{Role: "probe", Dir: p.Repo}
 	// The slot is held for every launch, and its record says so.
-	err := x.onProfile(ctx, profile, req, codexProbeTimeout, 5*codexProbeTimeout+5*time.Minute, func() error {
+	err := x.onProfile(ctx, profile, req, codexProbeTimeout, 5*codexProbeTimeout+5*time.Minute, func(time.Time) error {
 		dir, err := renderCodexProfile(x.config.home, profile)
 		if err != nil {
 			return err

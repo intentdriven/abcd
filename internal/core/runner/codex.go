@@ -175,8 +175,10 @@ const codexSlotLook = 200 * time.Millisecond
 // onProfile runs fn holding profile's one slot (dcn-2612161504056801), its
 // record saying the slot is held for at most holds. A live launch is waited for
 // as long as wait, then the refusal names it, how long was waited and its
-// deadline. The wait ends with ctx.
-func (x *CodexCLI) onProfile(ctx context.Context, profile string, req Request, wait, holds time.Duration, fn func() error) error {
+// deadline. The wait ends with ctx. fn is given the deadline the record states,
+// so that what it launches is held to that moment and to no later reading of
+// the clock.
+func (x *CodexCLI) onProfile(ctx context.Context, profile string, req Request, wait, holds time.Duration, fn func(deadline time.Time) error) error {
 	home := x.config.home
 	scope, err := fsutil.EnsureHomeScope(home, abcdhome.Rel(codexLeaf, codexLocksLeaf), abcdhome.DirMode)
 	if err != nil {
@@ -190,7 +192,8 @@ func (x *CodexCLI) onProfile(ctx context.Context, profile string, req Request, w
 	held := func() error {
 		ran = true
 		now := time.Now().UTC().Truncate(time.Second)
-		data, err := json.Marshal(codexHolder{Role: req.Role, Dir: req.Dir, Started: now, Deadline: now.Add(holds)})
+		deadline := now.Add(holds)
+		data, err := json.Marshal(codexHolder{Role: req.Role, Dir: req.Dir, Started: now, Deadline: deadline})
 		if err != nil {
 			return err
 		}
@@ -199,7 +202,7 @@ func (x *CodexCLI) onProfile(ctx context.Context, profile string, req Request, w
 		}
 		defer func() { _ = os.Remove(note) }()
 		removeLeftCodexDirs(home, profile)
-		return fn()
+		return fn(deadline)
 	}
 	for {
 		if ctx.Err() != nil {
@@ -252,9 +255,7 @@ func (x *CodexCLI) readyWithin(ctx context.Context, req Request, wait time.Durat
 	if timeout <= 0 {
 		timeout = DefaultTimeout
 	}
-	err = x.onProfile(ctx, profile, req, wait, timeout, func() error {
-		// As the record has it: from this second, for timeout.
-		deadline := time.Now().Truncate(time.Second).Add(timeout)
+	err = x.onProfile(ctx, profile, req, wait, timeout, func(deadline time.Time) error {
 		home := x.config.home
 		now, err := Load(layered.Roots{Repo: req.Dir, Home: home})
 		if err != nil {

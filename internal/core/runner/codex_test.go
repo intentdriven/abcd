@@ -509,7 +509,7 @@ func TestOneCodexLaunchOnAProfile(t *testing.T) {
 	held, release := make(chan struct{}), make(chan struct{})
 	first := make(chan error, 1)
 	go func() {
-		first <- rig.codex.onProfile(context.Background(), "reviewer", rig.req, time.Hour, time.Hour, func() error {
+		first <- rig.codex.onProfile(context.Background(), "reviewer", rig.req, time.Hour, time.Hour, func(time.Time) error {
 			close(held)
 			<-release
 			return nil
@@ -518,7 +518,7 @@ func TestOneCodexLaunchOnAProfile(t *testing.T) {
 	<-held
 	ran := false
 	err := rig.codex.onProfile(context.Background(), "reviewer", rig.req, 200*time.Millisecond, time.Hour,
-		func() error { ran = true; return nil })
+		func(time.Time) error { ran = true; return nil })
 	close(release)
 	if ferr := <-first; ferr != nil {
 		t.Fatal(ferr)

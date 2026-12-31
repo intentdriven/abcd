@@ -21,7 +21,7 @@ const inputHolderArg = "input-holder"
 
 // inputHeldFor is how long the process that left the group keeps the input open
 // before it ends by itself.
-const inputHeldFor = 8 * time.Second
+const inputHeldFor = 30 * time.Second
 
 // TestInputHolderHelperProcess is the program the test below runs, not a test of
 // its own. Its arguments after "--" are the marker, the folder to write in and

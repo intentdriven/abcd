@@ -29,7 +29,7 @@ func TestWhatABuildAsksOfTheCodexAdapter(t *testing.T) {
 	if err := usable(); err != nil {
 		t.Fatalf("a signed-in profile reads as unusable: %v", err)
 	}
-	if err := rig.codex.onProfile(context.Background(), "reviewer", rig.req, time.Minute, time.Minute, usable); err != nil {
+	if err := rig.codex.onProfile(context.Background(), "reviewer", rig.req, time.Minute, time.Minute, func(time.Time) error { return usable() }); err != nil {
 		t.Fatalf("a profile in use reads as unusable: %v", err)
 	}
 	for _, call := range calls(rig.record) {
