@@ -196,6 +196,10 @@ var heldRunners = map[string]heldRunner{
 		_, _, err := gitutil.RunCappedExitOneAsStoredContext(context.Background(), d, 1<<10, "log")
 		return err
 	}),
+	"RunCappedBytesAsStoredGroupContext": runs(func(d string) error {
+		_, err := gitutil.RunCappedBytesAsStoredGroupContext(context.Background(), d, "", 1<<10, "log")
+		return err
+	}),
 	"RunCappedBytesAsStoredContext": runs(func(d string) error {
 		_, err := gitutil.RunCappedBytesAsStoredContext(context.Background(), d, "", 1<<10, "log")
 		return err
