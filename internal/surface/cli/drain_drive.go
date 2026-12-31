@@ -2314,7 +2314,11 @@ func renderDriveEnd(w io.Writer, res loop.TerminalResult) {
 		fmt.Fprintf(w, "  passed over: %s: %s\n", termsafe.Sanitize(p.ID), termsafe.Sanitize(p.Reason))
 	}
 	for _, p := range res.PassedLanes {
-		fmt.Fprintf(w, "  passed over, since this drive may not save it: %s, run %s: %s\n", termsafe.Sanitize(p.Issue), termsafe.Sanitize(p.Run), termsafe.Sanitize(p.Reason))
+		since := "since this drive may not save it"
+		if p.Session {
+			since = "since a session sends its connected review"
+		}
+		fmt.Fprintf(w, "  passed over, %s: %s, run %s: %s\n", since, termsafe.Sanitize(p.Issue), termsafe.Sanitize(p.Run), termsafe.Sanitize(p.Reason))
 	}
 	// A lane set aside is named in its own words, with how long it waited and its own
 	// reason: it is no lane the drive may not save, and a later drive tries it again. Its
@@ -2380,8 +2384,8 @@ func driveEndWords(ended string) string {
 		loop.TerminalRefused:    "a move was refused",
 		loop.TerminalKilled:     "killed",
 		loop.TerminalAfterLane:  "stopped after its lane",
-		loop.TerminalPassedLanes: "the only lanes left in progress are ones this drive passed over, since it may not save them; " +
-			"the drain stays open for a drive that may",
+		loop.TerminalPassedLanes: "the only lanes left in progress are ones this drive passed over, since it may not save them " +
+			"or a session sends their connected review; the drain stays open for a drive or a session that may",
 	}[ended]
 	if why == "" {
 		return ended

@@ -114,13 +114,30 @@ func Drive(ctx context.Context, repoRoot, runID string, steps Stages, o Options,
 			return StepResult{}, refuse(StageRoute, "", "", "--route routes a role to a runner, and an auto-plan run's plan reviews run on the host's agents",
 				"step again without --route; nothing was written")
 		}
+		o.codexRoute = codexRouted(rs.Config, unaskedAutoPlan)
 		rs.Config = nil
 	}
 	var routed func(string) bool
 	var overrides map[string]string
+	// asked is the configuration as it was read, codex's roles in it.
+	asked := rs.Config
 	if rs.Config != nil {
+		// Codex is asked by abcd's own pass after the step (codex_place.go)
+		// and is never dispatched: to everything below, its roles are the
+		// host's. A drive and a trial ask it nothing, and say so of each review
+		// they hand out that the person routes to it.
+		unasked := ""
+		switch {
+		case o.driverIsSelf || drivenBy(o):
+			unasked = unaskedDrive
+		case o.Trial:
+			unasked = unaskedTrial
+		}
+		o.codexRoute = codexRouted(rs.Config, unasked)
+		o.asked = asked
+		rs.Config = rs.Config.Unrouted(runner.Codex)
 		routed = func(role string) bool { return rs.Config.RouteFor(role).Runner != runner.Host }
-		overrides = rs.Config.FlagRoutes()
+		overrides = asked.FlagRoutes()
 		if len(overrides) > 0 {
 			// A stop starts nothing, a retried role included (stop.go).
 			if _, err := stopCheck(repoRoot, runID, steps, o); err != nil {
@@ -151,7 +168,7 @@ func Drive(ctx context.Context, repoRoot, runID string, steps Stages, o Options,
 		// routed to the host is the host's now; otherwise a held role,
 		// paused or with the host with nothing received, is retried once
 		// on its runner.
-		if r, took, err := releaseToHost(repoRoot, runID, o, rs, res); took || err != nil {
+		if r, took, err := releaseToHost(repoRoot, runID, o, Runners{Config: asked}, res); took || err != nil {
 			return carryStanding(r, res), err
 		}
 		// A receipt the step found standing and consumed that brings the lane
@@ -177,6 +194,7 @@ func Drive(ctx context.Context, repoRoot, runID string, steps Stages, o Options,
 		res.Next = fmt.Sprintf("another `abcd implement step` started the runner for %s's %s; run `abcd implement step` once it has finished", res.Lane, aw.Role)
 		return res, nil
 	}
+	r.unmade = res.unmade
 	return carryStanding(r, res), err
 }
 
@@ -205,12 +223,17 @@ func stuckAfterConsumed(repoRoot, runID string, o Options, res StepResult) strin
 	return stuckReason(st, b)
 }
 
+// leftToHost reports whether a role handed out on the route to name is the
+// host's: its own, or codex's, which takes a place only through abcd's pass
+// (codex_place.go), so a role handed out is never one codex was given.
+func leftToHost(name string) bool { return name == runner.Host || name == runner.Codex }
+
 // ListHostRole writes the launch ledger's placeholder for the role res leaves
 // with the host, once DriveReview has had its turn, so the ledger never names a
 // host that did not see the role. A route's answer comes back with the route
 // named on it, and a fallback as the result Drive handed out, with none.
 func ListHostRole(ctx context.Context, repoRoot, runID string, res StepResult, cfg *runner.Config) {
-	if cfg != nil && res.handed && res.Route == nil && res.Awaiting != nil && cfg.RouteFor(res.Awaiting.Role).Runner == runner.Host {
+	if cfg != nil && res.handed && res.Route == nil && res.Awaiting != nil && leftToHost(cfg.RouteFor(res.Awaiting.Role).Runner) {
 		listWithHost(ctx, cfg, res.Awaiting.Role, repoRoot, runner.LaunchWork{Run: runID, Lane: res.Lane, Await: res.Awaiting.Receipt})
 	}
 }

@@ -37,6 +37,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/runner"
 )
 
 // maxGateOutputBytes bounds the failing gate output a round's route records.
@@ -94,15 +95,51 @@ type roundRouter struct {
 	// runner names the runner the step hands role to and the --route text
 	// that put it there; "" for the host.
 	runner func(role string) (name, override string)
+	// connected is the person's connected review where it is in use
+	// (connected_review.go).
+	connected *oracle.Connected
+	// codex says which review roles codex is asked for (codex_place.go).
+	codex func(role string) *codexAsk
+	// asked is the runner configuration the step read (Options.asked).
+	asked *runner.Config
+}
+
+// handed is who is handed a place of role that codex does not take (handedTo).
+func (rt *roundRouter) handed(role string) string {
+	if rt == nil {
+		return runner.Host
+	}
+	return handedTo(rt.asked, role)
+}
+
+// connectedSetting is the connected review in use, nil for none.
+func (rt *roundRouter) connectedSetting() *oracle.Connected {
+	if rt == nil {
+		return nil
+	}
+	return rt.connected
+}
+
+// codexAsked is what codex is asked for role with, nil where it is not asked.
+func (rt *roundRouter) codexAsked(role string) *codexAsk {
+	if rt == nil || rt.codex == nil {
+		return nil
+	}
+	return rt.codex(role)
 }
 
 // newRoundRouter is the router a step with o hands its stages; nil when the
-// step read no routing, so it records nothing.
+// step read no routing, so it records nothing, and uses no connected review.
 func newRoundRouter(o Options) *roundRouter {
-	if o.Tiers == nil || o.Tiers.Table == nil {
+	routed := o.Tiers != nil && o.Tiers.Table != nil
+	if !routed && o.Connected == nil && o.codexRoute == nil && o.asked == nil {
 		return nil
 	}
-	return &roundRouter{tiers: o.Tiers, runner: o.runnerRoute}
+	rt := &roundRouter{connected: o.Connected, codex: o.codexRoute, asked: o.asked}
+	if routed {
+		rt.tiers, rt.runner = o.Tiers, o.runnerRoute
+	}
+	return rt
 }
 
 // route is role's route in round n of lane: after is the failed round it
@@ -230,7 +267,7 @@ func recordRoute(r *ValidationRound, route Round) {
 // step reads routing (c.router), and returns the resolved route when it runs
 // at a tier, for its brief, and the record's words for it.
 func routeRound(c Context, lane Lane, r *ValidationRound, role string, after *ValidationRound) (*oracle.Route, string, error) {
-	if c.router == nil {
+	if c.router == nil || c.router.tiers == nil {
 		return nil, "", nil
 	}
 	rr, route, err := c.router.route(lane, r.Round, role, after)

@@ -719,11 +719,14 @@ const retiredFourthConditionSentence = "Items come back unordered and unweighted
 // All four moved PATCH twice together with iss-2612011407194598, once for each
 // change to the guard lesson their generated block carries (the unattended
 // exception for a delete of a variable path, then its shorter wording).
+//
+// All four moved PATCH together with iss-2612170710530084: the generated probe
+// rule, outside the blindness core, names the shell guard's probe command.
 var promptVersions = map[Position]string{
-	PositionWidening:    "0.2.7",
-	PositionEntailment:  "0.1.7",
-	PositionComparative: "0.1.8",
-	PositionDetection:   "0.1.8",
+	PositionWidening:    "0.2.8",
+	PositionEntailment:  "0.1.8",
+	PositionComparative: "0.1.9",
+	PositionDetection:   "0.1.9",
 }
 
 // TestComparativeItemShapeAsksForTheCriterionNameAlone is iss-2609022226104492.

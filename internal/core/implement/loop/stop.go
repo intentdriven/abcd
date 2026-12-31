@@ -24,6 +24,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/lease"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/core/runstop"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -260,6 +261,8 @@ func retellKept(st *State, prefix string, now time.Time) []string {
 				a.Since, a.Kept, a.Answered, a.Paused, a.Running = now, "", nil, nil, nil
 				lane.Awaits[k] = a
 				retold = true
+				// The host holds it until a runner is claimed for it.
+				st.handTo(now, lane.ID, a.Receipt, runner.Host)
 			}
 		}
 		if retold {

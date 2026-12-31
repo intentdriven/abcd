@@ -1016,7 +1016,8 @@ func droppedReport(c Context, lane Lane, def string, v queueView, extra, armBy s
 		for i, id := range g.reruns {
 			cmds[i] = "`gh run rerun " + id + " --failed`"
 		}
-		remedy = named + "re-run it with " + strings.Join(cmds, " and ") + ", then arm it again pinned to the pushed head " + rearm
+		remedy = named + "read the failed run's log first: a check that judges the tree ends the same at the same head, and then the change needs repair, not another run; otherwise " +
+			"re-run it with " + strings.Join(cmds, " and ") + ", then arm it again pinned to the pushed head " + rearm
 	}
 	r := refuse(string(StageLand), "", lane.ID, reason,
 		remedy+", then run `abcd implement step` again, or leave it to `abcd drain --drive`, whose next move reads it again")

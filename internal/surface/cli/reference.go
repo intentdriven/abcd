@@ -57,6 +57,27 @@ func GenerateReference() string {
 	return strings.TrimRight(blankRuns.ReplaceAllString(b.String(), "\n\n"), "\n") + "\n"
 }
 
+// referenceNamesKey is the annotation naming the one harness a command's help
+// cannot leave out, its own argument being that name.
+const referenceNamesKey = "abcd.reference-names"
+
+// allowNamed marks each line of long that names name with the docs lint's
+// escape, unseen on the rendered page, so the published reference stays
+// host-agnostic everywhere the command does not require the name.
+func allowNamed(long, name string) string {
+	if name == "" {
+		return long
+	}
+	named := regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(name) + `\b`)
+	lines := strings.Split(long, "\n")
+	for i, line := range lines {
+		if named.MatchString(line) {
+			lines[i] = line + " <!-- docs-lint: allow -->"
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 // writeCommandRef emits one command's section and recurses into its non-hidden
 // children in alphabetical order. Heading depth tracks the command's depth in the
 // tree (capped at Markdown's h6), so the page mirrors the command hierarchy.
@@ -79,7 +100,7 @@ func writeCommandRef(b *strings.Builder, cmd *cobra.Command) {
 	fmt.Fprintf(b, "**Usage:** `%s`\n\n", cmd.UseLine())
 
 	if long := strings.TrimSpace(cmd.Long); long != "" && long != strings.TrimSpace(cmd.Short) {
-		fmt.Fprintf(b, "%s\n\n", long)
+		fmt.Fprintf(b, "%s\n\n", allowNamed(long, cmd.Annotations[referenceNamesKey]))
 	}
 	if flags := strings.TrimRight(cmd.LocalFlags().FlagUsages(), "\n"); flags != "" {
 		b.WriteString("**Flags:**\n\n```\n")

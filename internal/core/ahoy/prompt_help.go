@@ -254,7 +254,7 @@ var statusLineElementAbout = map[statusline.ElementKey]string{
 }
 
 // visibilityTrackedCaveat ends public's meaning where .abcd/ already holds
-// tracked files: git cannot hide a file it tracks, so there the public block
+// tracked records: git cannot hide a file it tracks, so there the public block
 // keeps out only the per-machine scratch space under .abcd/, and the memory/
 // fence at the top stays (effectiveVisibilityEntries narrows the /.abcd/
 // entry alone). Where nothing under .abcd/ is tracked it would describe a
@@ -281,7 +281,7 @@ func visibilityHelp(tracked bool) PromptHelp {
 // HelpIn returns the help for the value question keyed key as the install asks
 // it in the repository at cwd. It is helpFor, except where a fact holds only in
 // some repositories: public visibility's caveat is shown only where .abcd/
-// holds tracked files, the same evidence the install narrows the public block
+// holds tracked records, the same evidence the install narrows the public block
 // on. The words stay core's; a front door passes the repository and renders
 // what comes back (iss-2610031236155833). An empty cwd gives the help that is
 // the same in every repository (helpFor).
@@ -289,7 +289,7 @@ func HelpIn(cwd, key string) (PromptHelp, bool) {
 	if key != "visibility" || cwd == "" {
 		return helpFor(key)
 	}
-	_, narrowed := effectiveVisibilityEntries(cwd, "public")
+	narrowed := planIgnoreBlock(cwd, "public", "public").narrowsPublic("public")
 	return visibilityHelp(narrowed), true
 }
 

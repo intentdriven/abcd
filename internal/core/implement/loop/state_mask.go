@@ -67,6 +67,7 @@ func (st State) masked() State {
 	st.Transcripts = maskEach(st.Transcripts, redacting(home, Transcript.masked))
 	st.Fallbacks = maskEach(st.Fallbacks, func(f runner.FallbackReceipt) runner.FallbackReceipt {
 		f.Role, f.Asked, f.Detail, f.Ran = line(f.Role), line(f.Asked), home.free(f.Detail), line(f.Ran)
+		f.Place = line(f.Place)
 		f.Reason = runner.Reason(line(string(f.Reason)))
 		f.Spent = maskPtr(f.Spent, func(s runner.Spend) runner.Spend {
 			s.Cost = maskPtr(s.Cost, func(c oracle.Cost) oracle.Cost {
@@ -177,6 +178,12 @@ func (r ValidationRound) masked(home *homeRedaction) ValidationRound {
 			return a
 		})
 		v.Route = maskPtr(v.Route, maskRoute)
+		v.Connected = maskPtr(v.Connected, func(c ConnectedPlace) ConnectedPlace {
+			c.Provider, c.Model, c.Status, c.Kept = line(c.Provider), line(c.Model), line(c.Status), line(c.Kept)
+			c.ReplyKey, c.Reply, c.ReplySHA256 = line(c.ReplyKey), line(c.Reply), line(c.ReplySHA256)
+			c.Why, c.Profile = home.free(c.Why), line(c.Profile)
+			return c
+		})
 		v.Findings = maskEach(v.Findings, func(f Finding) Finding {
 			f.File, f.Status, f.Reason = line(f.File), line(f.Status), line(f.Reason)
 			f.CitedBy = maskEach(f.CitedBy, func(c Citer) Citer {

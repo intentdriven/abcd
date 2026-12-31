@@ -51,6 +51,11 @@ func bypassIn(re *regexp.Regexp, line string) bool {
 // file and the line, while one written to slip past it (an aliased or dot
 // import, a variable's name held in a variable, os.Environ, an argv built by
 // concatenation) does not, and only cmd/ and internal/ are walked.
+//
+// The one exception to the keychain rule is the runner's Codex probe, which
+// starts the security program with ProbeItem's words. The grep does not see it,
+// since those words are spelt here; the item holds a word the probe made, under
+// the probe's own account.
 func TestEveryReaderGoesThroughTheStore(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
 	if err != nil {

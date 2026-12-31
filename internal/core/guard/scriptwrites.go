@@ -17,9 +17,32 @@ import (
 // named in commands/guard.md — beside every redirection, which is read
 // whatever the command.
 
-// writesOf is every file s writes: its redirections that open a file for
-// writing, and the targets of a listed writer.
+// writesOf is every file s writes in state st: its redirections that open a
+// file for writing, and the targets of a listed writer.
 func writesOf(rc *readCtx, s segment, st *shellState) []writeTarget {
+	return writesIn(rc, s, st, func(int) []*shellState { return []*shellState{st} })
+}
+
+// writesAsRun is writesOf with each writer's targets placed where it opens
+// them (openedStates).
+func writesAsRun(rc *readCtx, s segment, st *shellState) []writeTarget {
+	return writesIn(rc, s, st, func(site int) []*shellState { return openedStates(rc, s, st, site) })
+}
+
+// writesIn is the redirections' targets in shell, and the targets of each
+// listed writer in the states open gives for its site.
+func writesIn(rc *readCtx, s segment, shell *shellState, open func(site int) []*shellState) []writeTarget {
+	out := redirectWrites(rc, s, shell)
+	for _, a := range commandSites(s) {
+		for _, st := range open(a.idx) {
+			out = append(out, siteTargets(rc, s, st, a)...)
+		}
+	}
+	return out
+}
+
+// redirectWrites is every file s's redirections open for writing.
+func redirectWrites(rc *readCtx, s segment, st *shellState) []writeTarget {
 	var out []writeTarget
 	for _, r := range s.redirects {
 		switch r.op {
@@ -42,7 +65,7 @@ func writesOf(rc *readCtx, s segment, st *shellState) []writeTarget {
 		}
 		out = append(out, writeAt(rc, st, r.target.text, r.target.tilde))
 	}
-	return append(out, writerTargets(rc, s, st)...)
+	return out
 }
 
 // unplacedWrite is a write the guard does not place: base is its path's last

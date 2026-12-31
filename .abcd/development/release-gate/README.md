@@ -15,7 +15,8 @@ Design of record: [`../plans/2026-07-11-iss35-semantic-release-gate.md`](../plan
 The [`release.yml`](../../../.github/workflows/release.yml) `verify` job runs
 these, in order, on Linux (`ubuntu-latest`). `release.yml` is authoritative;
 this list is the human-readable mirror. The macOS suite runs beside `verify` on
-the same commit (see *The macOS gate* below).
+the same commit, and a passed run of that commit stands in for a shard of it that
+could not run (see *The macOS gate* below).
 
 1. Merge queue check passed on the released commit (fail-closed)
 2. Record-lint (design-record drift gate)
@@ -98,11 +99,11 @@ together — the mirror cannot silently drift.
 
 ## The macOS gate
 
-Each release cut runs its own macOS suite on the commit it is about to tag,
-whatever the nightly run said
-([dcn-2611042202509334](../../work/decisions/dcn-2611042202509334-the-product-thinker-ruled-on-2026-11-04.md)).
+Nothing is released until the macOS suite has passed on exactly the commit being
+released
+([dcn-2612282203107814](../../work/decisions/dcn-2612282203107814-a-release-accepts-a-macos-suite-that.md)).
 The merge queue tests on Linux, so nothing else tests that commit on macOS before
-it ships. `release.yml` runs five jobs, `macos-suite-1` to `macos-suite-5`, beside
+it ships. `release.yml` has five jobs, `macos-suite-1` to `macos-suite-5`, beside
 `verify`. Each calls `macos-suite.yml`, the workflow `ci.yml`'s nightly suite calls,
 so a shard runs the same steps, over what `cmd/ci-shard` assigns it (the last
 three each a part of `internal/core/implement/loop`'s tests), under the same
@@ -112,14 +113,89 @@ A shard still running past an hour is a slow runner, not a stuck one, until that
 ceiling ends it. The
 jobs hold `contents: read` and no secret.
 
-The `macos-gate` job reads each shard's result, and `tag`, `release` and `site` all
-need it. A shard that failed, was cancelled or never got a runner (result
-`abandoned`, the job's annotation reading "not acquired by Runner") fails the gate,
-which names the shard and what became of it. The run has tagged nothing at that
-point, and on a fresh cut the version stays free. **Re-run the failed jobs of that run** (`gh run rerun
-<run-id> --failed`): the green jobs keep their results, and the tag and publish jobs
-run once the gate passes. If a test fails again, land its fix; the push that lands
-it starts the release again.
+The `macos-gate` job passes when each of the five shards either succeeded in the
+release's own run, or could not run there while another run stands in for it.
+`tag`, `release` and `site` all need it.
+
+- **The run that may stand in** is a finished `ci.yml` run of this repository on
+  the default branch, started by the schedule or by a dispatch, on the released
+  commit, in which all five shards and `check (macos-latest)` succeeded at their
+  latest attempt, and which ran that commit's `macos-suite.yml` on that branch.
+- **It stands in only for a shard that could not run**: one this run stood down,
+  one that never got a runner, or one cancelled before its tests began. A shard
+  cancelled after its tests began has to run. The shard's own result has to fit
+  what the run's list of jobs says of it, and any other pairing refuses.
+- **It stands in only where the released commit is the run's own.** The forge
+  lists a run under its own commit, so a failure in a run that tested the released
+  commit from a later one would not be found. Where the two differ, every shard
+  has to pass in the run itself, and the notice says why.
+- **A failure stays.** A macOS shard that failed in a run of this repository that
+  the forge lists under the released commit, a rehearsal or a dispatch from
+  another branch included, refuses the release until that shard passes in a later
+  attempt of the run that failed, or in the release's own run. A pass in a third
+  run does not settle it, and no person's explanation does. A failed macOS job
+  that is none of the five shards, in the release's own run or another, holds
+  every shard that would be stood in for until a later attempt of its own run
+  passes it.
+- **What the gate does not see.** A shard of another run cancelled while its tests
+  ran is no failure, although it may have printed one. A run that was deleted, by
+  a person or by retention, hides its failure. A failure that arrives after the
+  gate has read is not seen.
+
+Two jobs ask: `macos-stand-in` before the shards, so that a shard another run
+stands in for takes no macOS runner, and `macos-gate` again, so that a re-run of
+the failed jobs can take a nightly run that finished meanwhile. Both build
+`cmd/ci-macos-standin` from the released commit and hold `actions: read` and
+`contents: read`. What the command cannot read, parse, page through to its end or
+recognise refuses, and an asking job that cannot read the forge stands no shard
+down. The gate's notice names the run it accepted, the commit and the shards it
+stood in for. A released commit older than the command (a heal of an earlier tag)
+has none to build, so every shard runs and the gate needs all five.
+
+**The write proof.** Every step that runs Go tests, in each shard and in the
+merge queue's Linux jobs that Gate 1 reads, but the one that tests the sandbox
+itself, which runs outside it, is started through `cmd/write-proof`. That puts
+the step under a write refusal (for the listed settings on macOS; on Linux for
+the home folder, but the folders a step writes), proves it from inside and only
+then runs the step
+([`27-implement.md`](../brief/04-surfaces/27-implement.md)).
+A step that cannot be protected, or whose proof does not pass, fails, so a
+shard or a check that passed carries the proof, a stood-in shard's run
+included. A heal of a tag whose commit is older than this cannot pass its
+shards: the workflow starts each step through a program that commit does not
+have in that form, so nothing is tagged or published.
+
+**The build cache.** The release's own shards restore no Go cache; the nightly
+run's do. Only a run on the default branch, started by a trusted event, writes the
+cache that such a run restores
+([GitHub: restrictions for accessing a cache](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)),
+and no workflow here declares `cache-mode`
+(`TestWorkflowsKeepTheForgesCacheWriteRules`). What stays exposed is code already on the
+default branch, a pinned action or a dependency included, writing a cache that
+changes what a later nightly run tests. The released binaries are built without
+one.
+
+**When the gate refuses**, it names each shard that stopped it, why, and the
+command to run. The refused attempt tags and publishes nothing, and on a fresh
+cut's first attempt the version stays free. **Re-run the failed jobs of that
+run** (`gh run rerun <run-id> --failed`): the green jobs keep their results, and
+the tag and publish jobs run once the gate passes. A later attempt may meet the
+tag an earlier one made: the `tag` job takes its own annotated tag of the
+released commit as done, pushing nothing, and refuses any other, moving and
+deleting none. A shard that stood down stays skipped in such a re-run, so where
+the refusal names one, re-run all jobs (`gh run rerun <run-id>`). If a test
+fails again, land its fix; where no tag was made yet, the push that lands it
+starts the release again. To take a
+nightly run that finished while a shard still waits for a runner, cancel the
+release run and re-run all its jobs, only while nothing is tagged.
+
+A release that published with a stood-in shard that was cancelled or never got a
+runner still ends as a failed run, because GitHub counts that job.
+`runner-retry.yml` does not re-run it, the gate having passed, and re-running its
+failed jobs by hand only ends at the `release` job, which refuses a published
+tag. `project-site.yml` follows only a successful release run, so the project
+site stays on the previous release until the next successful run on `main`, or a
+dispatch: `gh workflow run project-site.yml --ref main`.
 
 The five shards take every macOS runner the account has, so shard n of a cut and
 shard n of the nightly suite take turns in the concurrency group `macos-shard-<n>`,
@@ -151,7 +227,7 @@ cases), the site-render gate, secret scanning, the workflow audit, dependency
 review, `govulncheck`, the attribution gate and the external review. The macOS
 suite is not among them: `ci.yml` runs it nightly on the default branch and on
 demand, `check (macos-latest)` on a queue entry says that none ran, and the release
-path runs its own (above). The
+path needs its own pass on the released commit (above). The
 normal release path (`auto-release` tagging the main tip) re-checks
 nothing those gates have not already passed on the exact tagged commit; a
 hand-pushed tag on a commit outside `main` forgoes them, which is one more
@@ -173,7 +249,9 @@ every asset again by its id and checks it against `checksums.txt`, against the
 archive the render attached and against the release provenance policy; it
 marks the Release latest only when no published release carries a higher
 version, and fails if the assets differ afterwards from the ones it checked. A run that stops before that leaves a draft and nothing
-public: re-run the failed jobs of that run. A later push to `main` does not
+public: re-run the failed jobs of that run. Where another run had stood in for a
+cancelled macOS shard, that runs the shard again, and `tag` takes the tag it
+made. A later push to `main` does not
 re-cut it, because a run started by that push releases a different commit:
 `auto-release`'s `detect` fails and names this remedy instead.
 
@@ -630,13 +708,21 @@ still leaves its receipt behind.
 7. **Run `abcd launch receipts`** on the release branch: the release job's
    receipt gate, run locally, which also refuses a gate whose reads changed
    between the commit its receipt names and HEAD. Merge only when it exits 0.
-8. **Open the pull request and enter the merge queue.** `ci.yml`'s required
+8. **Take the sign-off**, now and not before (step 2a of
+   `commands/launch.md`): only once step 7 exits 0 on the head to be merged, so
+   that no correction follows the yes (iss-2612281624101979). A commit after
+   that point sends you back to step 6 or 7 first. The product thinker's
+   standing permission lets the cutting session take this step for abcd's own
+   releases on auto: the `RELEASE` rule in `.abcd/rules.json` says where it
+   holds, how it is read, what the person is told and what stays theirs
+   (dcn-2612300159189836). Without it the cut waits for the person.
+9. **Open the pull request and enter the merge queue.** `ci.yml`'s required
    checks gate the merge.
-9. **Auto-release tags after `verify` passes.** On the merge, `auto-release.yml`
-   reads the new dated heading and calls `release.yml`, whose `verify` job arms
-   `receipt_gate` fail-closed against R, derived from the receipts directory,
-   alongside the deterministic gates, **before the tag** (adr-52). Its `tag`
-   job needs `verify`, so a refused gate leaves no tag and the version stays
-   free; the tag is never moved (anti-tag-move), which is what stops a semantic
-   refusal from wedging a version the way a gate in the publish path did
-   (iss-2608231226347380, iss-326).
+10. **Auto-release tags after `verify` passes.** On the merge, `auto-release.yml`
+    reads the new dated heading and calls `release.yml`, whose `verify` job arms
+    `receipt_gate` fail-closed against R, derived from the receipts directory,
+    alongside the deterministic gates, **before the tag** (adr-52). Its `tag`
+    job needs `verify`, so a refused gate leaves no tag and the version stays
+    free; the tag is never moved (anti-tag-move), which is what stops a semantic
+    refusal from wedging a version the way a gate in the publish path did
+    (iss-2608231226347380, iss-326).

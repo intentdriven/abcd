@@ -25,7 +25,7 @@ the reservation sweep's workflow only for a spent reservation the bare form
 showed, and that workflow judges every spent reservation under its own gate.
 A half that cannot be judged holds the whole applying form to nothing.
 The sweep abcd runs on its own after a landing or a drain is not held to it,
-since no person reads a dry run there.
+since no person reads a dry run there: it draws its own, as that section says.
 
 ## Sub-verbs
 
@@ -155,6 +155,15 @@ path, so the bound never cuts the warning off. It starts no reservation workflow
 inbox report: those stay with the applying form a person runs. The worktree
 the running process is in, and any a live session holds, are kept by the same
 liveness proof.
+
+Each worktree it removes also stands on the sweep's own dry run of the removal
+(iss-2611281623098395), the row a landed lane's removal draws
+([`34-build.md`](34-build.md)): every path no commit holds, the local tier
+among them, drawn before the store's prune and again at that last check. A
+worktree that differs, or whose row cannot be drawn, is kept, its row says so
+and the report counts it; a removed one's row names what was listed. A branch
+needs no such draw, since each delete, local or on origin, is made only at the
+tip that was judged.
 
 It is bounded at two minutes as a whole, well inside a lane's ten-minute
 command bound: its fetch, its fetch of the reservations and each delete on

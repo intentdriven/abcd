@@ -15,6 +15,7 @@ package loop
 // owed; this decode is the same discipline inline.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -589,6 +590,9 @@ type handBackSaved struct {
 	// kept is why the lane's worktree and branch were kept, "" when they were
 	// removed.
 	kept string
+	// went is the dry run of a removed worktree, which the hand-in's failure
+	// names where the run's state is not saved after it.
+	went removalRow
 }
 
 // discardLane discards a handed-back lane's work. The lane's commits are saved
@@ -603,9 +607,13 @@ type handBackSaved struct {
 // outside the loop's prefix or checked out elsewhere, a worktree git lists on
 // another branch, since the loop discards only what it made, and a worktree
 // with anything uncommitted, which may be a person's own
-// (dcn-2612231532416359); then a save that fails. Files git ignores go with the worktree, as with any discard. Already
-// discarded, it returns "" and names the bundle an earlier hand-in saved. What
-// the hand-in is to report goes to c.saved.
+// (dcn-2612231532416359); then a save that fails. Files git ignores go with
+// the worktree, so the removal stands on the drive's own dry run of it
+// (landremoval.go): drawn before the commits are saved and again just before
+// git is asked, a worktree that differs is kept with its branch, and what the
+// dry run listed is named where one is removed. Already discarded, it returns
+// "" and names the bundle an earlier hand-in saved. What the hand-in is to
+// report goes to c.saved.
 func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string, error) {
 	if !strings.HasPrefix(lane.Branch, BranchPrefix) {
 		return "", refuse("receipt", "", lane.ID, "the lane's branch is not one the loop made, so its work is not the loop's to discard",
@@ -649,12 +657,18 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 	if len(worktrees) > 0 && !gone {
 		left, err := statusPaths(lane.Worktree)
 		if err != nil {
-			return "", refuse("receipt", "", lane.ID, "git could not say whether the lane's worktree holds anything uncommitted: "+gitSaid(err),
-				"settle what git reports, then "+again+"; this hand-in removed nothing")
+			return "", unreadStatusRefusal(lane, err, again)
 		}
 		if len(left) > 0 {
-			return "", refuse("receipt", "", lane.ID, "the lane's worktree holds what is not committed, so it is not discarded: "+uncommittedNamed(left),
-				"commit what is worth keeping on "+lane.Branch+", where the hand-back saves it, remove the rest, then "+again+"; this hand-in removed nothing")
+			return "", uncommittedRefusal(lane, left, again)
+		}
+	}
+	ctx := context.Background()
+	shown := map[string]removalRow{}
+	if !gone {
+		for _, path := range worktrees {
+			shown[path] = showRemoval(ctx, c.RepoRoot, path)
+			afterRemovalShown(ctx, path)
 		}
 	}
 	clearLeftBundle(root, c.RepoRoot, c.State.RunID, lane)
@@ -663,23 +677,57 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 		return "", refuse("receipt", "", lane.ID, "the lane's commits could not be saved before its branch is deleted: "+gitSaid(err),
 			"settle what git reports, then "+again+"; this hand-in removed nothing")
 	}
-	kept := ""
+	kept, went := "", removalRow{}
+	// The hand-back is taken where its worktree is kept, so no step tries the
+	// removal again: the record names the lane's discard.
+	discard := discardCommand(c.State.RunID, lane.ID)
 	for _, path := range worktrees {
 		if gone && !laneWorktreeGone(c.RepoRoot, c.State.RunID, lane) {
 			unsaveBundle(c, root, lane, bundle, tip)
 			return "", refuse("receipt", "", lane.ID, "the lane's worktree was not there when the run's configuration was to be checked and stands there now, so it was not read and is not removed",
 				"hand the receipt in again: "+again+"; this hand-in removed nothing")
 		}
-		err := removeLaneTree(c.RepoRoot, path)
+		was, drawn := shown[path]
+		if drawn {
+			now := showRemoval(ctx, c.RepoRoot, path)
+			if changed := now.changedSince(was); changed != "" {
+				// What arrived uncommitted since the first read refuses the
+				// hand-in, as it would have there (dcn-2612231532416359).
+				left, err := statusPaths(path)
+				if err != nil {
+					unsaveBundle(c, root, lane, bundle, tip)
+					return "", unreadStatusRefusal(lane, err, again)
+				}
+				if len(left) > 0 {
+					unsaveBundle(c, root, lane, bundle, tip)
+					return "", uncommittedRefusal(lane, left, again)
+				}
+				kept = keptRemoval(changed) + "; "
+				if was.TooLarge || now.TooLarge {
+					kept += tooLargeDiscard(discard)
+				} else {
+					kept += keptDiscard(discard)
+				}
+				continue
+			}
+		}
+		partly, err := removeLaneTree(c.RepoRoot, path, was)
+		if err == nil {
+			went = was
+		}
 		var clean *cleanRefusal
 		if errors.As(err, &clean) {
-			kept = clean.Error()
+			kept = clean.Error() + "; " + cleanRemedy(path) + "; then, as the last step, run `" + discard + "`, " + discardSaves
 			continue
 		}
 		if err != nil {
 			unsaveBundle(c, root, lane, bundle, tip)
-			return "", refuse("receipt", "", lane.ID, "git could not discard the lane's worktree: "+gitSaid(err),
+			r := refuse("receipt", "", lane.ID, "git could not discard the lane's worktree: "+gitSaid(err)+partly,
 				"settle what git reports, then "+again)
+			if partly != "" {
+				r.Wrote = wrotePartGone
+			}
+			return "", r
 		}
 	}
 	// A kept worktree has the branch checked out, so the branch stays with it
@@ -698,8 +746,8 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 	if tip != "" {
 		if _, err := gitutil.Run(c.RepoRoot, "update-ref", "-d", "refs/heads/"+lane.Branch, tip); err != nil {
 			unsaveBundle(c, root, lane, bundle, tip)
-			return "", refuse("receipt", "", lane.ID, "git could not delete the lane's branch at "+shortSHA(tip)+": "+gitSaid(err),
-				"settle what git reports, then "+again)
+			return "", errAfterRemoval(refuse("receipt", "", lane.ID, "git could not delete the lane's branch at "+shortSHA(tip)+": "+gitSaid(err),
+				"settle what git reports, then "+again), went)
 		}
 	}
 	saved := handBackSaved{bundle: bundle}
@@ -720,10 +768,29 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 			saved.said = joinNext(saved.said, "the reviewers passed "+shortSHA(head)+", which is not on the branch discarded at "+shortSHA(tip)+", so this discard saved no copy of it")
 		}
 	}
+	saved.went = went
+	if listed := went.listed(); listed != "" {
+		saved.said = joinNext(saved.said, listed)
+	}
 	if c.saved != nil {
 		*c.saved = saved
 	}
 	return tip, nil
+}
+
+// unreadStatusRefusal refuses a hand-back where git cannot say whether the
+// lane's worktree holds anything uncommitted; again is the command that hands
+// it in once more.
+func unreadStatusRefusal(lane Lane, err error, again string) error {
+	return refuse("receipt", "", lane.ID, "git could not say whether the lane's worktree holds anything uncommitted: "+gitSaid(err),
+		"settle what git reports, then "+again+"; this hand-in removed nothing")
+}
+
+// uncommittedRefusal refuses a hand-back whose lane's worktree holds left,
+// which is not committed; again is the command that hands it in once more.
+func uncommittedRefusal(lane Lane, left []string, again string) error {
+	return refuse("receipt", "", lane.ID, "the lane's worktree holds what is not committed, so it is not discarded: "+uncommittedNamed(left),
+		"commit what is worth keeping on "+lane.Branch+", where the hand-back saves it, remove the rest, then "+again+"; this hand-in removed nothing")
 }
 
 // maxUncommittedNamed bounds the uncommitted paths a refusal names.

@@ -86,6 +86,9 @@ type PassedLane struct {
 	Issue  string `json:"issue"`
 	Run    string `json:"run"`
 	Reason string `json:"reason"`
+	// Session says the lane was passed over for its connected review, which a
+	// session sends (connected_drive.go).
+	Session bool `json:"session,omitempty"`
 }
 
 // SetAsideLane is a lane a drive set aside (itd-2611141610197753 step 3; decisions 3, 4,
@@ -154,7 +157,36 @@ const (
 	blockTakeUp = "take-up"
 	// blockRecord: the landing's issue record, in no status folder (Refusal.recordAbsent).
 	blockRecord = "record"
+	// blockGive: the run's lock at the write that gives a connected review's
+	// place to the host (sessionsAfterClaim, driveLane).
+	blockGive = "give"
 )
+
+// busyRun reports whether err is another invocation holding the run's lock,
+// which passes.
+func busyRun(err error) bool {
+	r, ok := AsRefusal(err)
+	return ok && r.Contention && r.Stage == "state"
+}
+
+// waitOnRun is the drive's rule for a run whose lock another invocation holds:
+// it is no answer about the issue, so it is waited out like a driver's, past
+// the stuck bound's minutes the lane is set aside (blocked), and the drive goes
+// back to its next move. It returns why the run ends, "" to go on.
+func (t *terminal) waitOnRun(ctx context.Context, runID, site string, busy error) string {
+	why := busy.Error()
+	if r, ok := AsRefusal(busy); ok {
+		why = r.Reason
+	}
+	if t.blocked(runID, site, why) {
+		return ""
+	}
+	t.waitFor(t.laneKey(runID)+"'s run, which another invocation holds", time.Time{}, driveAct{})
+	if t.idle(ctx, TerminalWaitFloor, why) {
+		return TerminalWaited
+	}
+	return ""
+}
 
 // terminalSetAsideRetry is how often a drive whose every lane left is set aside tries them
 // again (itd-2611141610197753 decision 9): a look costs seconds, and a lane that stays
@@ -449,6 +481,9 @@ type terminal struct {
 	// unmarked names the runs whose profile markProfile said it could not mark, so it says
 	// so once a drive.
 	unmarked []string
+	// owedClaims are the runs this drive still has to take its claim off, a busy
+	// run lock having refused it (letDriverGo).
+	owedClaims []string
 	// idleSince is when the run last stopped moving, zero while it moves.
 	idleSince time.Time
 	// ranClean names the lane and head a preflight last exited 0 on, and
@@ -1183,15 +1218,17 @@ func (t *terminal) sayWait(d time.Duration, why string, w driveWait) {
 // let go, as it ended or for a limit, and of a lane parked at its pull request, and says
 // what failed. A lane this drive passed over is renewed by neither, whatever its file
 // says (DrainOptions.PassedLanes): a drive's waits leave a passed lane's reservation and
-// record alone.
+// record alone. The one exception is a lane left to a session for its connected review,
+// which waits on that session rather than on anything wrong with it (unrenewed).
 func (t *terminal) renewHeld() {
 	now := t.now()
-	for _, r := range renewRunsAt(t.repoRoot, "", func(st State) bool { return !letGoByDrive(st) && !t.passedLane(st.RunID) }, now) {
+	unrenewed := t.o.Drain.unrenewed()
+	for _, r := range renewRunsAt(t.repoRoot, "", func(st State) bool { return !letGoByDrive(st) && !slices.Contains(unrenewed, st.RunID) }, now) {
 		if !r.Renewed {
 			t.say("%s: %s", r.Key, r.Note)
 		}
 	}
-	for _, note := range renewParkedDue(t.repoRoot, now, t.o.Drain.PassedLanes) {
+	for _, note := range renewParkedDue(t.repoRoot, now, unrenewed) {
 		t.say("%s", note)
 	}
 }
@@ -1668,6 +1705,7 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		if ended := t.boundEnded(ctx); ended != "" {
 			return t.ended(ended), nil
 		}
+		t.letGoOwed(false)
 		// Each pass compares what the drive holds (holdAtPass): a hooks
 		// entry changed to what origin's tip holds there is taken in, and
 		// any other difference keeps the drive waiting, with no git step
@@ -3241,6 +3279,20 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		t.reached, t.stalled, t.spentUnanswered = nil, 0, nil
 		t.netKey, t.netSince = "", time.Time{}
 	}
+	// A lane standing on a connected review is a session's, and is not claimed
+	// (connected_drive.go). A place the drive may give to the host only once it
+	// holds the run is asked about again after the claim.
+	run, why, lerr := t.leftToSession(ctx, runID)
+	_, unclaimed := leftAtVersion(lerr)
+	switch {
+	case unclaimed:
+	case busyRun(lerr):
+		return t.waitOnRun(ctx, runID, blockGive, lerr), nil
+	case lerr != nil:
+		return "", lerr
+	case why != "":
+		return "", t.passConnected(run, why)
+	}
 	if err := ClaimDriver(t.repoRoot, runID, t.o.Options); err != nil {
 		r, ok := AsRefusal(err)
 		if !ok || !r.Contention {
@@ -3260,6 +3312,14 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		return "", nil
 	}
 	t.cleared(runID, blockClaim)
+	t.owedClaims = slices.DeleteFunc(t.owedClaims, func(id string) bool { return id == runID })
+	if unclaimed {
+		if done, ended, err := t.sessionsAfterClaim(ctx, runID); done {
+			return ended, err
+		}
+	} else {
+		t.cleared(runID, blockGive)
+	}
 	if done, ended := t.takeUp(ctx, runID); done {
 		return ended, nil
 	}
@@ -3357,10 +3417,17 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		}
 		var res StepResult
 		t.startedAgent = false
+		stepOptions, why := t.driveStepOptions(run)
+		if why != "" {
+			return "", t.passConnected(run, why)
+		}
 		t.renewing(func() {
-			res, err = Drive(ctx, t.repoRoot, runID, t.o.Stages, t.o.Options, t.o.Runners)
+			res, err = Drive(ctx, t.repoRoot, runID, t.o.Stages, stepOptions, t.o.Runners)
 			if err == nil {
 				res, err = DriveReview(ctx, t.repoRoot, runID, res, t.o.Stages, t.o.Options, t.o.Review)
+			}
+			if err == nil {
+				res.sayUnmade()
 			}
 		})
 		if ctx.Err() != nil {
@@ -3385,6 +3452,13 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		}
 		if t.poisoned(ctx, runID) {
 			return "", nil
+		}
+		// A review that first fell due in this step was marked as the connected
+		// model's, so the lane is now a session's (connected_drive.go).
+		if err == nil {
+			if done, ended, lerr := t.sessionsAfterClaim(ctx, runID); done {
+				return ended, lerr
+			}
 		}
 		if err != nil {
 			// The terminal's interrupt reaches the git a step was running.
@@ -5070,8 +5144,13 @@ func (t *terminal) passLane(run State, r *Refusal) {
 	if t.passedLane(run.RunID) {
 		return
 	}
-	p := PassedLane{Issue: termsafe.Sanitize(run.Key), Run: run.RunID,
-		Reason: termsafe.Sanitize(fsutil.RedactHome(r.Reason + "; " + r.Remedy))}
+	t.passWith(run, PassedLane{Reason: termsafe.Sanitize(fsutil.RedactHome(r.Reason + "; " + r.Remedy))})
+}
+
+// passWith names the lane of run as passed over, as p says why, and keeps it out
+// of every later move.
+func (t *terminal) passWith(run State, p PassedLane) {
+	p.Issue, p.Run = termsafe.Sanitize(run.Key), run.RunID
 	t.passedLanes = append(t.passedLanes, p)
 	t.o.Drain.PassedLanes = append(t.o.Drain.PassedLanes, run.RunID)
 	t.say("passed over %s's lane, run %s, and going on with the drain's other work: %s", p.Issue, p.Run, p.Reason)
@@ -5519,14 +5598,7 @@ func (t *terminal) tookUp(ctx context.Context, run State, err error) (bool, stri
 	// Another invocation holding the run lock passes, so it is waited out like a driver's
 	// and is no answer about the issue.
 	if r.Contention && r.Stage == "state" {
-		if t.blocked(runID, blockTakeUp, r.Reason) {
-			return true, ""
-		}
-		t.waitFor(run.Key+"'s run, which another invocation holds", time.Time{}, driveAct{})
-		if t.idle(ctx, TerminalWaitFloor, r.Reason) {
-			return true, TerminalWaited
-		}
-		return true, ""
+		return true, t.waitOnRun(ctx, runID, blockTakeUp, r)
 	}
 	if r.final == "" && r.Contention {
 		r.final = notThisLanes("another drive took the issue up after this lane stopped")
@@ -6223,6 +6295,7 @@ func (t *terminal) ended(why string) (res TerminalResult) {
 	// The ask to stop after the lane ends with the drive: no ask or withdrawal
 	// is taken from here on, and what came before is handed on and written.
 	t.endAfterLane()
+	t.letGoOwed(why != TerminalKilled && why != TerminalStopped)
 	defer t.leaveSharedRun()
 	defer func() { t.showEnded(res) }()
 	if why == TerminalWall && t.wallEnded != "" {

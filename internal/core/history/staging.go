@@ -464,11 +464,16 @@ func stagedLockKey(path string) string {
 // lock path); fn's own error passes through unchanged. The locks directory is
 // created 0o700 on demand and refused if it is anything but a real directory.
 func withStagingLock(sdir, key string, fn func() error) error {
+	return withStagingLockWithin(sdir, key, stagingLockTimeout, fn)
+}
+
+// withStagingLockWithin is withStagingLock waiting at most timeout.
+func withStagingLockWithin(sdir, key string, timeout time.Duration, fn func() error) error {
 	locks := filepath.Join(sdir, stagingLocksDirName)
 	if err := fsutil.EnsureRealDir(locks, storeDirPerm); err != nil {
 		return fmt.Errorf("history: staging lock: %w", storeDirFault(locks, err))
 	}
-	err := fsutil.WithFileLock(stagingLockPath(sdir, key), stagingLockTimeout, fn)
+	err := fsutil.WithFileLock(stagingLockPath(sdir, key), timeout, fn)
 	if errors.Is(err, fsutil.ErrLockContention) || errors.Is(err, fsutil.ErrLockPathUnsafe) {
 		return fmt.Errorf("history: staging lock: %w", err)
 	}

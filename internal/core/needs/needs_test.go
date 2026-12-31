@@ -130,7 +130,7 @@ func TestANameFollowsTheStrictGrammar(t *testing.T) {
 // make are not reserved: abcd runs them, but a repository may need them.
 func TestReservedNamesAreRefusedAndGoAndMakeAreNot(t *testing.T) {
 	for _, name := range []string{"sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh", "pwsh", "busybox", "toybox", "osh", "ysh",
-		"git", "abcd", "node", "claude", "opencode"} {
+		"git", "abcd", "node", "claude", "codex", "opencode"} {
 		if !isReserved(name) {
 			t.Errorf("%s is not reserved", name)
 		}

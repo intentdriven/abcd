@@ -257,15 +257,15 @@ func deleteRefusal(failed, settle []string) payloadSignal {
 func (r Registry) DeleteLesson() string {
 	lead := "Refused by the guard"
 	if r.Disabled {
-		return guardOffLead + " (" + deleteEntryID + "): `git push --delete`, a `:<branch>` refspec, `git branch -D` " +
-			"(or `-d --force`) and `git worktree remove` take with them whatever only that branch or worktree held. " +
+		return guardOffLead + " (" + deleteEntryID + "): `git push --delete`, a `:<branch>` refspec (its source " +
+			"empty or all zeros), `git branch -D` (or `-d --force`) and `git worktree remove` take with them whatever only that branch or worktree held. " +
 			"Instead: Merge the branch, close its pull request, fetch, or clean and release the worktree first."
 	}
 	sig := deleteRefusal([]string{"its target is not proven safe"}, []string{
 		"Merge the branch, close its pull request, fetch, or clean and release the worktree first.",
 	})
-	return lead + " (" + deleteEntryID + "), in a repository: `git push --delete`, a `:<branch>` refspec, " +
-		"`git branch -D` (or `-d --force`) and `git worktree remove`, unless the target is proven merged into " +
+	return lead + " (" + deleteEntryID + "), in a repository: `git push --delete`, a `:<branch>` refspec " +
+		"(its source empty or all zeros), `git branch -D` (or `-d --force`) and `git worktree remove`, unless the target is proven merged into " +
 		"origin's default branch, with no open pull request, in no worktree and held by no reservation, and a " +
 		"worktree clean. " + sig.reason + " Instead: " + sig.successor
 }
@@ -497,11 +497,30 @@ func longOption(sub, arg string) string {
 // their value when written without `=`.
 var pushValueOptions = map[string]bool{"--repo": true, "--receive-pack": true, "--exec": true, "--push-option": true}
 
+// asEmptySource is a push's refspec as git reads it: a source that is an
+// object id of zeros only, in either of git's lengths (40 and 64), names no
+// object, so git reads the refspec as one with no source, a delete of the
+// destination. Such a word is returned written that way, its leading `+` kept,
+// and any other word as it is; one with no destination is left alone, since
+// git refuses it. The entries' operand prefixes (operandAcceptance) and the
+// delete proof (pushDeletes) both read a refspec through it, so the two agree.
+func asEmptySource(word string) string {
+	refspec := strings.TrimPrefix(word, "+")
+	rest := strings.TrimLeft(refspec, "0")
+	if n := len(refspec) - len(rest); n != 40 && n != 64 {
+		return word
+	}
+	if len(rest) < 2 || rest[0] != ':' {
+		return word
+	}
+	return word[:len(word)-len(refspec)] + rest
+}
+
 // pushDeletes reads `git push`'s arguments: the remote, then the refspecs, each
-// deleted under --delete and each written `:<branch>` deleted without it. A
-// push with --prune or --mirror also deletes each branch of the remote's that
-// this copy lacks, which only the remote can list, so it is refused rather
-// than read as deleting only what it names.
+// deleted under --delete and each written `:<branch>` deleted without it
+// (asEmptySource). A push with --prune or --mirror also deletes each branch of
+// the remote's that this copy lacks, which only the remote can list, so it is
+// refused rather than read as deleting only what it names.
 func pushDeletes(args []string, dir string) ([]DeleteTarget, string) {
 	del, dry, prune, mirror := false, false, false, false
 	var ops []string
@@ -598,7 +617,7 @@ func pushDeletes(args []string, dir string) ([]DeleteTarget, string) {
 	for _, rs := range refspecs {
 		name := rs
 		if !del {
-			src, dst, ok := strings.Cut(strings.TrimPrefix(rs, "+"), ":")
+			src, dst, ok := strings.Cut(strings.TrimPrefix(asEmptySource(rs), "+"), ":")
 			if !ok || src != "" || dst == "" {
 				// A bare `:` pushes the matching branches and deletes none.
 				continue

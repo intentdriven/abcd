@@ -224,6 +224,12 @@ func TestAFourthRemovalAtOneHeadIsRefusedAfterThreeArmings(t *testing.T) {
 	if check < 0 || rerun < check || arm < rerun || step < arm || drive < arm {
 		t.Fatalf("the remedy names the check, the re-run, the arming, then the step: %s", r.Remedy)
 	}
+	// Before the re-run, the failed run's log: a check that judges the tree
+	// ends the same at the same head, so a re-run alone would spend another.
+	log := strings.Index(r.Remedy, "read the failed run's log first")
+	if log < 0 || log > rerun || !strings.Contains(r.Remedy[log:rerun], "judges the tree ends the same at the same head") {
+		t.Fatalf("the remedy says to read the log before the re-run: %s", r.Remedy)
+	}
 	// The older group's run id as a whole number, never inside the pushed
 	// head, which is a fresh hash each run and can hold "1111" itself.
 	if regexp.MustCompile(`\b1111\b`).MatchString(r.Remedy) {

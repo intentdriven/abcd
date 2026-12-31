@@ -32,7 +32,10 @@ Every livery mark has a surface and earns it: the duckling, the lifeboat, and th
 
 ## Open Questions
 
-_None recorded yet._
+- dcn-2612301616311423 settles the forge and web logo: it is the new abcd icon
+  set, at `docs/assets/img/logo.png`. The sentence above that makes the
+  two-by-two signal-flag icon the website and app icon, and has this draft settle
+  the forge and web logo question, is to be reread at planning.
 
 ## Audit Notes
 

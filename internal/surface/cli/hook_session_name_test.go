@@ -33,6 +33,8 @@ func newNameFixture(t *testing.T) *nameFixture {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	// A project folder the run inherits would name the title's repository.
+	t.Setenv("CLAUDE_PROJECT_DIR", "")
 	t.Setenv("ABCD_RULES_STATE_DIR", t.TempDir())
 	noAmbientPluginRoot(t)
 	inbox := abcdhome.Path(home, "inbox")

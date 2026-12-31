@@ -384,7 +384,7 @@ func laneWant(st State, i int) want {
 			if v.Verdict != "" {
 				continue
 			}
-			if !l.awaited(v.Return) {
+			if !l.awaited(v.Return) && !v.connectedModels() {
 				w.kind, w.role = wantAgent, v.Role
 				return w
 			}
@@ -548,7 +548,10 @@ func move(repoRoot string, st *State, steps Stages, now time.Time, g *outageGate
 		if r, ok := AsRefusal(err); ok && waitErr != nil && r.pathHeld && r.Stage == string(StageWorktree) {
 			// Only openings moveAgent passed over waited there: the binary
 			// moves' first wait is the call's answer.
-			return StepResult{}, began, waitErr
+			return StepResult{}, began, besideConnected(g, waitErr)
+		}
+		if r, ok := AsRefusal(err); ok && r.Contention && r.pathHeld && r.Stage == string(StageWorktree) {
+			err = besideConnected(g, err)
 		}
 		return StepResult{}, began, err
 	}
@@ -556,12 +559,22 @@ func move(repoRoot string, st *State, steps Stages, now time.Time, g *outageGate
 		return moved(res), true, nil
 	}
 	if waitErr != nil {
-		return StepResult{}, began, waitErr
+		return StepResult{}, began, besideConnected(g, waitErr)
 	}
 	if st.slotsInUse() == 0 && st.handedBack() {
-		return StepResult{}, false, handedBackRefusal(*st)
+		return StepResult{}, false, besideConnected(g, handedBackRefusal(*st))
 	}
 	return res, false, nil
+}
+
+// besideConnected marks err, a wait for one lane or a hand-back's refusal, as
+// an answer the connected review's pass runs beside; an outage, open or met by
+// this call, marks nothing.
+func besideConnected(g *outageGate, err error) error {
+	if r, ok := AsRefusal(err); ok && r.Outage == nil && r.outage == nil && (g == nil || g.info() == nil) {
+		r.connectedBeside = true
+	}
+	return err
 }
 
 // binaryMoves lists, in lane order, the moves the binary performs itself that
@@ -844,6 +857,13 @@ func performMove(repoRoot string, st *State, steps Stages, w want, now time.Time
 			note = "awaiting the " + out.Await.Role + "'s receipt at " + out.Await.Receipt
 		}
 		st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: stage, Note: note})
+		if out.unmade != nil {
+			st.nameUnmade(lane.ID, *out.unmade)
+		} else if _, reviewer := reviewerVerdicts[out.Await.Role]; reviewer {
+			// A place handed out afresh may have its receipt already, one
+			// codex gave back among them.
+			st.handTo(now, lane.ID, out.Await.Receipt, rt.handed(out.Await.Role))
+		}
 	default:
 		performed = lane.Stage
 		st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: stage, Note: out.Note})
@@ -862,6 +882,9 @@ func performMove(repoRoot string, st *State, steps Stages, w want, now time.Time
 	st.UpdatedAt = now
 	res := laneResult(*st, lane, performed, handed)
 	res.release = release
+	if handed != nil && out.unmade != nil {
+		res.unmade = &out.unmade.receipt
+	}
 	// The landing's last step saw the pull request merged: the step sweeps
 	// once its save has written (autosweep.go).
 	res.landed = performed == StageLand

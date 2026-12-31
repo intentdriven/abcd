@@ -180,6 +180,12 @@
       "code": "explain/unrecognized-input"
     },
     {
+      "code": "guard/probe-not-read"
+    },
+    {
+      "code": "guard/probe-unproven"
+    },
+    {
       "code": "guard/settings-person"
     },
     {

@@ -2,9 +2,12 @@ package ahoy
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -44,41 +47,66 @@ var visibilityEntries = map[string][]string{
 	"public":  {"/.abcd/", "/memory/"},
 }
 
-// effectiveVisibilityEntries resolves the entry set actually written for a
-// repo, and whether it was narrowed. The table's public set fences the whole
-// .abcd/ namespace — but an ignore rule cannot untrack committed files, so on
-// a repo that COMMITS the record tiers (the documented three-tier layout, and
-// this repository itself) the wholesale fence only hides every NEW record from
-// git status and makes `git add` refuse them (iss-255). When .abcd/ holds
-// tracked files, the /.abcd/ entry — and ONLY that entry — narrows to the
-// local-ephemeral tier; every other declared entry (the /memory/ snapshot
-// fence) is kept, because its justification is untouched by the tracked-tier
-// argument. Narrowing needs positive evidence: a repo whose git cannot be
-// asked keeps the declared set — the fence is the public setting's whole
-// purpose, and a repair applied on no evidence would remove it. A directory
-// that is not a git repository at all likewise keeps the declared set: no git
-// means no ignore semantics to break.
-func effectiveVisibilityEntries(cwd, visibility string) (entries []string, narrowed bool) {
+// effectiveVisibilityEntries resolves the entry set the visibility's rules give
+// for a repo, whether public's set was narrowed, and whether git tracks a record
+// below .abcd/. The table's public set
+// fences the whole .abcd/ namespace — but an ignore rule cannot untrack
+// committed files, so on a repo that COMMITS the record tiers (the documented
+// three-tier layout, and this repository itself) the wholesale fence only hides
+// every NEW record from git status and makes `git add` refuse them (iss-255).
+// Where git tracks a file in a record tier, the /.abcd/ entry — and ONLY that
+// entry — narrows to the local-ephemeral tier; every other declared entry (the
+// /memory/ snapshot fence) is kept, because its justification is untouched by
+// the tracked-tier argument. A tracked settings file narrows nothing, but a
+// block already narrow (it holds no full line, the local tier's line stands in
+// it or above it, and /memory/ in it or outside it) stays narrow while git tracks any file below .abcd/, unless was, the visibility saved before the
+// run, is private: a change to public writes the declared set. Narrowing needs
+// positive evidence: a repo whose git cannot be asked keeps the declared set —
+// the fence is the public setting's whole purpose — and so does a directory
+// that is not a git repository.
+//
+// A run writes this set less one change: a block that holds /.abcd/ keeps it
+// until the person says yes (planIgnoreBlock, ignore_line.go).
+func effectiveVisibilityEntries(cwd, visibility, was string) (entries []string, narrowed, records bool) {
 	declared, ok := visibilityEntries[visibility]
 	if !ok || visibility != "public" {
-		return declared, false
+		return declared, false, false
 	}
 	if !gitutil.InRepo(cwd) {
-		return declared, false
+		return declared, false, false
 	}
-	out, err := gitutil.RunLimited(cwd, 4096, "ls-files", "--", ".abcd")
-	if err != nil || strings.TrimSpace(out) == "" {
-		return declared, false
+	out, err := gitutil.RunLimited(cwd, ignoreListMax, "ls-files", "-z", "--", ".abcd")
+	if err != nil || out == "" {
+		return declared, false, false
+	}
+	tracked := strings.Split(out, "\x00")
+	records = slices.ContainsFunc(tracked, inRecordTier)
+	// Only the block's own lines say what abcd wrote there, less a narrow line
+	// the file lists outside it, which a rewrite does not write again. The
+	// local tier's line counts outside only above the block: one below it may
+	// be keepLocalTier's, which says nothing of what the block was.
+	block, inside, outside := readIgnoreFile(cwd)
+	raw, _ := fsutil.ReadGuarded(filepath.Join(cwd, ".gitignore"), gitignoreMaxBytes)
+	above, _, _ := bytes.Cut(raw, []byte(gitignoreBegin))
+	listed := append(fencedGitignoreEntries([]string{visibilityEntries["private"][0]}, string(above)),
+		fencedGitignoreEntries([]string{"/memory/"}, outside)...)
+	lacking := func(e string) bool {
+		return !slices.ContainsFunc(inside, func(p string) bool { return bare(p) == bare(e) })
+	}
+	alreadyNarrow := was != "private" && block && !slices.ContainsFunc(inside, isFullLine) &&
+		!slices.ContainsFunc(listed, lacking)
+	if !records && !alreadyNarrow {
+		return declared, false, false
 	}
 	narrowedSet := make([]string, 0, len(declared))
 	for _, e := range declared {
-		if e == "/.abcd/" {
+		if isFullLine(e) {
 			narrowedSet = append(narrowedSet, visibilityEntries["private"]...)
 			continue
 		}
 		narrowedSet = append(narrowedSet, e)
 	}
-	return narrowedSet, true
+	return narrowedSet, true, records
 }
 
 // canonicalGitignoreBlock returns the block lines (EOL-naive) for an entry set.
@@ -109,7 +137,7 @@ func gitignoreBlockDrifts(cwd, visibility string) bool {
 	if _, ok := visibilityEntries[visibility]; !ok {
 		return false
 	}
-	entries, _ := effectiveVisibilityEntries(cwd, visibility)
+	plan := planIgnoreBlock(cwd, visibility, visibility)
 	path := filepath.Join(cwd, ".gitignore")
 	// ReadGuarded folds the absent / symlink / non-regular / oversize / unreadable
 	// cases into one guarded open (iss-109): every one is drift here (fail-closed),
@@ -125,16 +153,26 @@ func gitignoreBlockDrifts(cwd, visibility string) bool {
 	if count > 1 {
 		return true // duplicate blocks — collapse on apply
 	}
+	outside := removeGitignoreBlocks(string(raw), gitignoreEOL(raw))
+	// A block that waits for the yes is only ever given the lines it lacks
+	// (addMissing), so only those are drift.
+	if plan.replace != nil {
+		return len(missingLines(plan, outside)) > 0
+	}
 	current := parseGitignoreEntries(inner)
 	// The fence is expected to carry only what the lines outside it do not
 	// already list (iss-2610020704152047), so a fence an earlier install filled
 	// with a copy of the repository's own line reads as drift and apply drops
 	// the copy.
-	outside := removeGitignoreBlocks(string(raw), gitignoreEOL(raw))
-	fenced := fencedGitignoreEntries(entries, outside)
+	fenced := fencedGitignoreEntries(plan.entries, outside)
 	expected := make(map[string]bool, len(fenced))
 	for _, e := range fenced {
 		expected[e] = true
+	}
+	// Beside a ! line, the block may hold a line for the local tier that the
+	// rules do not ask of it: keepLocalTier puts one where git needs it.
+	if slices.ContainsFunc(ignorePatterns(outside), isNegation) {
+		maps.DeleteFunc(current, func(e string, _ bool) bool { return isLocalTierLine(e) && !expected[e] })
 	}
 	if len(current) != len(expected) {
 		return true
@@ -174,16 +212,12 @@ func extractGitignoreBlock(raw []byte) (inner []byte, count int) {
 	return raw[lineEnd+1 : ei], 1
 }
 
-// parseGitignoreEntries returns the entry set inside a block body, stripping
-// comments and blank lines and preserving a trailing slash.
+// parseGitignoreEntries returns the entry set inside a block body, each line
+// read as git reads it (ignorePatterns), as the plan's own lines are.
 func parseGitignoreEntries(block []byte) map[string]bool {
 	entries := map[string]bool{}
-	for _, line := range strings.Split(string(block), "\n") {
-		s := strings.TrimSpace(line)
-		if s == "" || strings.HasPrefix(s, "#") {
-			continue
-		}
-		entries[s] = true
+	for _, p := range ignorePatterns(string(block)) {
+		entries[p] = true
 	}
 	return entries
 }
@@ -193,21 +227,118 @@ func parseGitignoreEntries(block []byte) map[string]bool {
 // unbalanced fragments and stray END lines) then appends one canonical block,
 // preserving non-block content. The block omits every entry the non-block
 // content already lists (fencedGitignoreEntries), and is written even when
-// that leaves it empty. Returns (wrote, err). Fail-closed on unsafe
-// files: an error is returned and the user's file is preserved.
+// that leaves it empty. A block that holds /.abcd/ and waits for the yes is not
+// rewritten (addMissing). Returns (wrote, err). Fail-closed on unsafe files: an
+// error is returned and the user's file is preserved.
 func applyVisibilityBlock(cwd, visibility string) (bool, error) {
+	done, err := writeVisibilityBlock(cwd, visibility, visibility, nil)
+	return done.wrote, err
+}
+
+// blockWrite is what one write of abcd's block did.
+type blockWrite struct {
+	wrote bool
+	// waits: the block holds the /.abcd/ line and no yes was given, so git
+	// ignores what it did.
+	waits bool
+	// lacks are the lines a waiting block could not be given.
+	lacks []string
+	// changed: the yes was given for another block than the file holds now,
+	// and nothing was written.
+	changed bool
+}
+
+// writeVisibilityBlock is applyVisibilityBlock for a run whose saved visibility
+// was was: it takes the /.abcd/ line away only where yes is what the person
+// said yes to and the file still holds that block.
+func writeVisibilityBlock(cwd, visibility, was string, yes *ignorePlan) (done blockWrite, err error) {
 	if _, ok := visibilityEntries[visibility]; !ok {
-		return false, &ahoyError{"unknown visibility: " + visibility}
+		return done, &ahoyError{"unknown visibility: " + visibility}
 	}
-	entries, _ := effectiveVisibilityEntries(cwd, visibility)
 	path := filepath.Join(cwd, ".gitignore")
-	var wrote bool
-	err := withRewriteLock(path, func() error {
+	err = withRewriteLock(path, func() error {
+		plan := planIgnoreBlock(cwd, visibility, was)
 		var err error
-		wrote, err = rewriteVisibilityBlock(path, entries)
+		switch {
+		case yes != nil && !(slices.Equal(plan.held, yes.held) && slices.Equal(plan.replace, yes.replace)):
+			done.changed = true
+		case yes != nil:
+			done.wrote, err = rewriteVisibilityBlock(path, plan.replace)
+		case plan.replace != nil:
+			done.waits = true
+			done.wrote, done.lacks, err = addMissing(cwd, path, plan)
+		default:
+			done.wrote, err = rewriteVisibilityBlock(path, plan.entries)
+		}
 		return err
 	})
-	return wrote, err
+	return done, err
+}
+
+// missingLines is the lines a waiting block is to hold and does not, less those
+// the lines outside it already list.
+func missingLines(plan ignorePlan, outside string) []string {
+	held := map[string]bool{}
+	for _, p := range plan.held {
+		held[p] = true
+	}
+	var lacks []string
+	for _, e := range plan.entries {
+		if !held[e] {
+			lacks = append(lacks, e)
+		}
+	}
+	return fencedGitignoreEntries(lacks, outside)
+}
+
+// addMissing gives a block that waits for the yes the lines it lacks, before
+// its end marker, so that the block stays where it stands. It writes nothing,
+// and returns those lines, where one would change what git ignores for a file
+// there now, where git does not say, or where there is not one block to add to.
+func addMissing(cwd, path string, plan ignorePlan) (wrote bool, lacks []string, err error) {
+	raw, err := fsutil.ReadGuarded(path, gitignoreMaxBytes)
+	if err != nil {
+		return false, nil, err
+	}
+	eol := gitignoreEOL(raw)
+	missing := missingLines(plan, removeGitignoreBlocks(string(raw), eol))
+	if len(missing) == 0 {
+		return false, nil, nil
+	}
+	at := bytes.Index(raw, []byte(gitignoreEnd))
+	if _, count := extractGitignoreBlock(raw); count != 1 || at < 1 || raw[at-1] != '\n' {
+		return false, missing, nil
+	}
+	next := slices.Concat(raw[:at], []byte(strings.Join(missing, eol)+eol), raw[at:])
+	// A line that ignores can only take files out of what git lists.
+	listed, ok := untrackedBelow(cwd, missing, "--exclude-standard")
+	if !ok {
+		return false, missing, nil
+	}
+	ignored, err := ignoredWith(context.Background(), cwd, next, listed)
+	if err != nil || len(ignored) > 0 {
+		return false, missing, nil
+	}
+	if err := fsutil.WriteFileAtomicPreserveMode(path, next); err != nil {
+		return false, nil, err
+	}
+	return true, nil, nil
+}
+
+// rewrittenIgnore is the .gitignore a rewrite of raw with entries leaves: every
+// block of abcd's taken out and one appended.
+func rewrittenIgnore(raw []byte, entries []string) []byte {
+	eol := gitignoreEOL(raw)
+	withoutBlocks := removeGitignoreBlocks(string(raw), eol)
+	trimmedLeft := strings.TrimRight(withoutBlocks, "\r\n")
+	// An entry the file already lists outside the fence is not written again
+	// inside it (iss-2610020704152047); the fence itself is always written, even
+	// empty, so detection still finds abcd's block.
+	canonical := strings.Join(canonicalGitignoreBlock(fencedGitignoreEntries(entries, withoutBlocks)), eol) + eol
+	if trimmedLeft != "" {
+		return []byte(trimmedLeft + eol + eol + canonical)
+	}
+	return []byte(canonical)
 }
 
 // rewriteVisibilityBlock is applyVisibilityBlock's read, change and write of
@@ -242,21 +373,7 @@ func rewriteVisibilityBlock(path string, entries []string) (bool, error) {
 		return false, err
 	}
 
-	eol := gitignoreEOL(raw)
-	withoutBlocks := removeGitignoreBlocks(string(raw), eol)
-	trimmedLeft := strings.TrimRight(withoutBlocks, "\r\n")
-	// An entry the file already lists outside the fence is not written again
-	// inside it (iss-2610020704152047); the fence itself is always written, even
-	// empty, so detection still finds abcd's block.
-	canonical := strings.Join(canonicalGitignoreBlock(fencedGitignoreEntries(entries, withoutBlocks)), eol) + eol
-
-	var newText string
-	if trimmedLeft != "" {
-		newText = trimmedLeft + eol + eol + canonical
-	} else {
-		newText = canonical
-	}
-	newBytes := []byte(newText)
+	newBytes := rewrittenIgnore(raw, entries)
 	if bytes.Equal(newBytes, raw) {
 		return false, nil // byte-identical — preserve mtime
 	}

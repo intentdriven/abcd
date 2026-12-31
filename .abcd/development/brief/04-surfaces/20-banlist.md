@@ -294,16 +294,19 @@ that claim depends on the config being tracked. `.abcd/docs-lint.json` sits insi
 the namespace `visibility: public` fences, so the question is a live one.
 
 On a repo that commits the documented three-tier layout the fence settles it: an
-anchored `/.abcd/` ignore entry is narrowed to the local tier whenever git reports
-any tracked file under `.abcd/`, because an ignore rule cannot untrack committed
-records and a wholesale fence there would only hide new ones. So in a normal
+anchored `/.abcd/` ignore entry is narrowed to the local tier where git reports
+a tracked record under `.abcd/`, because an ignore rule cannot untrack committed
+records and a wholesale fence there would only hide new ones (a block that
+already holds the line changes only on the person's own yes). So in a normal
 abcd-managed public repo, this repository included, the config is tracked, CI reads
 it, and the public layer reaches every clone.
 
-The reach that remains unmet is the repo that commits nothing under `.abcd/`, and
-the repo whose git cannot be asked. Narrowing needs positive evidence, so both keep
-the wholesale fence, and a public family written there would reach no CI run. abcd
-does not write one: the scaffold withholds the config in exactly those two cases,
+The reach that remains unmet is a repo that keeps the wholesale fence: one where
+git reports no tracked record under `.abcd/` and the block is not already narrow
+(a tracked settings file narrows nothing), one whose block holds `/.abcd/` because
+the person has not said yes, and one whose git cannot be asked. A public family
+written there would reach no CI run. abcd does not write one: the scaffold
+withholds the config wherever git ignores its path or cannot say,
 and where a config is already sitting in an ignored path, detection reports it and
 the status board reads "public family NOT ENFORCEABLE". Not claiming enforcement is
 the whole remedy, and it is the shipped one.

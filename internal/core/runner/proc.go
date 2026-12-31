@@ -32,11 +32,12 @@ package runner
 //     abcd once abcd is gone, however it ended, or once the longest the run
 //     can last has passed;
 //   - once the child has gone, what is left of its group is killed, and the
-//     output is read to its end for a bounded grace: a process the child
-//     started that still holds the output then has left the group, and lives
-//     on, so the run says so (procResult.outputHeld, OnOutputHeld). That is
-//     the known limit of killing a group: a process that leaves it, and closes
-//     its output, is neither reached nor seen;
+//     output is read, and any input still being written, for a bounded grace: a
+//     process the child started that still holds either then has left the
+//     group, and lives on, so the run says so (procResult.outputHeld,
+//     OnOutputHeld). That is the known limit of killing a group: a process that
+//     leaves it, and closes its output and its input, is neither reached nor
+//     seen;
 //   - an error is written by abcd and never carries the harness's output.
 
 import (
@@ -104,6 +105,8 @@ type launcher struct {
 	// directory and it is served while the launch runs (gatedir.go). ""
 	// serves none.
 	gateBin string
+	// stdin is what the program reads; nil is the null device.
+	stdin io.Reader
 }
 
 // defaultLauncher is a harness's launcher: its clock stops while the role
@@ -123,8 +126,9 @@ type procResult struct {
 	// silent is how long it had written nothing when it ended.
 	silent time.Duration
 	// outputHeld says a process the run started still held stdout or stderr
-	// open once the group was killed and the grace had passed: it left the
-	// group, so the kill did not reach it, and it may still be running.
+	// open, or the input unread, once the group was killed and the grace had
+	// passed: it left the group, so the kill did not reach it, and it may still
+	// be running.
 	outputHeld bool
 }
 
@@ -226,12 +230,11 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 		defer func() { _ = g.Close() }()
 		gate, cmd.Env = g, sealedEnv(cmd.Env, []string{GateDirEnv + "=" + g.Dir()})
 	}
-	cmd.Stdin = nil
 	var out, errb bytes.Buffer
 	ow := &bounded{w: &out, remaining: l.maxStdout}
 	ew := &bounded{w: &errb, remaining: l.maxStderr}
-	// The pipes are this run's own, read here, so Wait returns when the child
-	// does and the read is timed from the group's kill (awaitEOF).
+	// The pipes are this run's own, read and written here, so Wait returns when
+	// the child does and both are timed from the group's kill (awaitEOF).
 	outR, outW, err := os.Pipe()
 	if err != nil {
 		return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s could not be started", filepath.Base(bin))
@@ -241,12 +244,22 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 		closeAll(outR, outW)
 		return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s could not be started", filepath.Base(bin))
 	}
+	// Stdin is the null device for every harness but codex, whose launch line
+	// takes its request there. A nil file is left nil, and closes as nothing.
+	var inR, inW *os.File
+	if l.stdin != nil {
+		if inR, inW, err = os.Pipe(); err != nil {
+			closeAll(outR, outW, errR, errW)
+			return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s could not be started", filepath.Base(bin))
+		}
+		cmd.Stdin = inR
+	}
 	cmd.Stdout = outW
 	cmd.Stderr = errW
 	group := ownGroup(cmd)
 	if l.supervised {
 		if group, err = supervisedGroup(ctx, cmd, timeout); err != nil {
-			closeAll(outR, outW, errR, errW)
+			closeAll(outR, outW, errR, errW, inR, inW)
 			return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s was not started, since its process group could not be held to abcd: %s",
 				filepath.Base(bin), err)
 		}
@@ -256,10 +269,10 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 	forked := time.Now()
 	err = cmd.Start()
 	// The child holds its own copies; the parent's would keep the pipes open.
-	closeAll(outW, errW)
+	closeAll(outW, errW, inR)
 	if err != nil {
 		group.end()
-		closeAll(outR, errR)
+		closeAll(outR, errR, inW)
 		return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s could not be started", filepath.Base(bin))
 	}
 	var outSink io.Writer = ow
@@ -269,6 +282,14 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 	var reads sync.WaitGroup
 	reads.Go(func() { _, _ = io.Copy(outSink, outR) })
 	reads.Go(func() { _, _ = io.Copy(ew, errR) })
+	if inW != nil {
+		// A program that ends without reading it all breaks the pipe, which is
+		// no fault of the run's.
+		reads.Go(func() {
+			_, _ = io.Copy(inW, l.stdin)
+			_ = inW.Close()
+		})
+	}
 	read := make(chan struct{})
 	go func() { reads.Wait(); close(read) }()
 	// The group is tracked until its leader is waited for, so a pause of the
@@ -345,7 +366,7 @@ wait:
 	if grace <= 0 {
 		grace = pipeGrace
 	}
-	held := awaitEOF(read, grace, outR, errR)
+	held := awaitEOF(read, grace, outR, errR, inW)
 	if err := gate.Close(); err != nil {
 		fmt.Fprintf(ew, "abcd: %v\n", err)
 	}
@@ -382,7 +403,7 @@ wait:
 		fl.Cut = res.overflow == "stdout"
 		return res, fl
 	case held && werr == nil:
-		return res, fail(runner, ReasonFailed, "%s exited, but a process it started left its group and held its output", name)
+		return res, fail(runner, ReasonFailed, "%s exited, but a process it started left its group and held its output or its input", name)
 	case werr != nil:
 		if errors.As(werr, &ee) {
 			return res, fail(runner, ReasonFailed, "%s exited with status %d", name, ee.ExitCode())
@@ -445,11 +466,11 @@ func supervisedGroup(ctx context.Context, cmd *exec.Cmd, timeout time.Duration) 
 	}, nil
 }
 
-// awaitEOF waits up to grace for a run's output pipes to reach their end, which
-// they do once every process holding them has gone, and reports whether one was
-// still open then. read is closed when both reads have ended. The pipes are
-// closed and the reads finished either way, so nothing writes the run's
-// buffers after it returns.
+// awaitEOF waits up to grace for a run's pipes to reach their end, which they
+// do once every process holding them has gone, and reports whether one was
+// still open then. read is closed when both reads, and the write of the input
+// where there is one, have ended. The pipes are closed and all of them finished
+// either way, so nothing writes the run's buffers after it returns.
 func awaitEOF(read <-chan struct{}, grace time.Duration, pipes ...*os.File) bool {
 	timer := time.NewTimer(grace)
 	defer timer.Stop()
@@ -463,7 +484,8 @@ func awaitEOF(read <-chan struct{}, grace time.Duration, pipes ...*os.File) bool
 			held = true
 		}
 	}
-	// A pipe of os.Pipe is pollable, so its close ends a read waiting on it.
+	// A pipe of os.Pipe is pollable, so its close ends a read or a write waiting
+	// on it.
 	closeAll(pipes...)
 	<-read
 	return held

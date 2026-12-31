@@ -597,6 +597,46 @@ account owns, or does not parse, carries nothing and stops no wait. An entry lap
 of its first try's timeouts after the last try gave up, a try that opens drops it, and
 a whole-run waiter carries nothing, since its place is its start in the process table.
 
+A release that is being cut is not crowded by another account's full run
+(iss-2612170911526854). The gate of whole runs reads the release reservations from
+origin's refs as the checkout last fetched them, the view the merge hold judges from,
+so it uses no network. While it finds, queued or running at the gates, a run of
+another account marked as a release's, a full run of an account that holds none waits
+there; while it finds none, that run starts and says that no such run was found. Both
+lines name the release, the holder and when the reservation ends. The wait keys on
+marked runs, never on the reservation alone, which can stand for a day while the cut
+waits on the forge. The holder is the account, from any checkout of it, and a gate
+that cannot read another account's home has to tell the holder's runs apart from the
+process table: the holder's waiter replaces itself with the same command carrying the
+release's name, which keeps its process id and start time, and so its place.
+
+What the holder's full run passes and whom it holds are both wider than the cut. It
+does not queue behind any queued waiter that carries no release mark, a run of another
+repository or of a checkout that has not fetched included, though the release holds
+only those that can see the reservation. And every full run of the holder's account is
+marked, one that has nothing to do with the release included, so each holds the full
+runs of other accounts that see the reservation. The mark is put on as a run starts to
+wait and looked at only while it waits, so a run queued before the reservation carries
+none, and one that already runs its command keeps its mark until it ends.
+
+Two runs do not wait for each other on a release. The mark lives in a waiter's
+arguments and the holding can change under it, so a marked waiter takes the mark off,
+by replacing itself again with the time it has left, at the first look at which its
+checkout no longer reads that release as its account's: ended, lapsed, taken over or
+unreadable. And a reader that holds no release is never held by a marked run of its
+own account. As a stop, a wait is held by marked runs for two hours at most, added
+up, after which it says so and goes on in the ordinary order. The mark is a word that
+any local account can write on its own waiter, and it is believed: the accounts that
+share a computer trust each other with this gate, and the two hours bound what one
+wait loses to it. A mark written by hand does not keep the holder's waiter from
+setting the right one.
+
+A run already under way, the race gate, a waiter inside a turn already won and a
+narrow run are not held. An abcd that does not know the mark reads a marked waiter as
+any other, marks nothing and waits for no release. Where the releases cannot be read,
+none holds the wait, and that is said once; one whose reservation alone cannot be read
+is still listed, with no holder.
+
 A wait gives up after six hours by default, the figure sessions came to
 pass by hand once thirty minutes ended every gated test on a busy machine. It exits
 1 as ever, and its last line starts `LOAD GATE TIMED OUT`, naming how long it waited
@@ -650,7 +690,8 @@ by the operating system (`internal/core/writewall`). The mechanism is behind one
 seam, so the list and the gate do not depend on it: macOS's is a Seatbelt
 profile run by `/usr/bin/sandbox-exec`, which replaces itself with the command,
 so the process id, the arguments the gate and every other run read, the signals
-and the exit status are the command's. Linux has none yet. The list is fixed and
+and the exit status are the command's. On a person's computer Linux has none;
+the forge's runners have walls of their own, below. The list is fixed and
 abcd's own, and the command page gives it name by name, held to the code's by a
 test, with the places looked up on the computer and what stays writable. It
 holds the settings, sign-ins, start-up code and instructions of the tools it
@@ -673,9 +714,11 @@ file moved any other way is not covered. A test holds the list to abcd's own
 source: each place below a home, and each variable, that it names of a tool abcd
 starts is refused, or is named in that test with why not. git's system settings
 file is asked of git, and it and what it names are listed whoever owns them. A
-folder listed whole or named by a variable, or a place looked up, that lies
-inside a checkout the run works in, or holds one, is left writable and said, and
-a lookup that fails is said and keeps the proof from passing. A file git
+listed place that lies inside a checkout the run works in, or holds one, is not
+always refused: some are left writable and said, a folder refused whole for an
+agent tool for example, and others stay refused even there, the folders git's
+settings name for example. A lookup
+that fails is said and keeps the proof from passing. A file git
 includes only under a condition is read on its own, so that what it names is
 listed too. git's global files, the two in a home or the one `GIT_CONFIG_GLOBAL`
 names, are read, and of the settings that name a path only the keys the command
@@ -748,8 +791,8 @@ did not try or could not show refused, a link to something that is not there
 among the latter, the lab store and each place left off for meeting a checkout
 among the former. The gate tells its command what it let through, so that the
 proof leaves off what the gate did. The proof does not pass over a list it could
-not read whole. A path that is not there does not count against the verdict. One
-that is there and is not shown refused does, whether it cannot be looked at, is
+not read whole. A path that is not there does not count against the verdict, and
+neither does the lab store. Any other that is there and is not shown refused does, whether it cannot be looked at, is
 of another kind than listed or its try fails for a reason other than a refusal,
 so the run is not recorded as proven. Each run has a record of its own, named as
 its clock is, and the receipt `make preflight` mints needs it:
@@ -790,8 +833,43 @@ second hard link a listed file already had, a link standing inside a listed
 folder, a folder or a link put where a folder on the way to a listed file or
 folder was missing,
 what a program already running outside the run writes when asked,
-writes a system service makes for the command, and everything off the list. Owed: the release run's proof, Linux,
-a settings key for more paths, and `abcd guard try`.
+writes a system service makes for the command, and everything off the list. Owed: protection on a person's own Linux computer
+and a settings key for more paths. A shell line tried with the guard's probe
+runs under a refusal of its own ([`17-guard.md`](17-guard.md)).
+
+### On the forge's runners
+
+A release rests on tests run on the forge: the merge queue's Linux check and
+smoke lane, and the macOS suite's five shards. No load gate runs there, so each
+step of those jobs that runs Go tests, but the one named below, and the cold-reading
+lane beside them, starts
+its shell through `cmd/write-proof`, which raises the runner's wall, proves it
+from inside and only then becomes the shell (iss-2612241040255608). Where no
+wall can be raised, or the proof does not pass, the step fails and no test
+starts. The jobs that tag and publish need those successes, so no release goes
+out without the proof.
+
+On macOS the wall is the preflight's own, with its list. On Linux it is
+Landlock, raised on a runner only: it refuses making, writing, cutting short,
+removing and moving files below every home but in the checkout and its git
+folders, the runner's temporary folder and command files, the step's temporary
+and cache folders and Go's folders, and leaves the rest of the machine as it is.
+It does not refuse a change of a file's mode, owner, attributes or times.
+A kernel without Landlock, or with one older than its third version, fails the
+step. Landlock's refusal reads as a file's own permissions do, so the proof
+counts it only where ordinary permissions would have let the write through, and
+it tries a new file of its own name in each home as well.
+
+The two kinds of machine differ in one try. A runner the forge provides is
+thrown away after its job, so there the proof also makes each listed file that
+is missing below a home, with any folder above it, and removes what it made; on macOS an empty folder made
+on the way can stay. On
+a person's computer such a file is named as not tried, since one left behind by
+a stopped proof could change how a program behaves. The proof makes them nowhere
+but on such a runner. One step of the macOS suite runs the tests of the true
+sandbox outside the wall, since macOS starts none inside another. The workflows
+abcd writes for other repositories have none of this. A person's own preflight
+on Linux is not protected, and its proof says so.
 
 ## The implement loop
 
@@ -1414,6 +1492,7 @@ Sub-verbs: `abcd implement load limit`.
 | `--narrow-sequence` | string |
 | `--preflight-state` | string |
 | `--race-gate` | bool |
+| `--release-run` (hidden) | string |
 | `--site` | string |
 | `--timeout` | duration |
 | `--unprotected` | bool |
@@ -1547,6 +1626,7 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--accept-config-change` | bool |
+| `--ask-again` | string |
 | `--discard` | string |
 | `--full` | bool |
 | `--preflight-failed` | string |

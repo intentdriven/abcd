@@ -538,6 +538,20 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"The load, memory, waiters held by them and a quiet holder count against the timeout.\n" +
 			"Each waiting line says whether the clock is paused or runs, and the\n" +
 			"pause stops at " + strconv.Itoa(implement.WaitRaceCeilingFactor) + " times --timeout from the start, so nothing waits for ever.\n\n" +
+			"While a release is being cut (a `rel-vX.Y.Z` reservation, read from origin's refs as\n" +
+			"this checkout last fetched them, so with no network), a whole run of an account that\n" +
+			"holds no release waits at the first gate while a run of another account marked as a\n" +
+			"release's is queued or running at the gates on this computer, for " + strconv.Itoa(int(implement.WaitReleaseBound/time.Hour)) + " hours at most;\n" +
+			"with none it starts and prints that none was found. Either line names the release, the\n" +
+			"holder and when the reservation ends. The holder is the account, from any checkout of\n" +
+			"it: each of its full runs, related to the release or not, marks itself in its own\n" +
+			"arguments, which every gate reads, is never held by the release and does not queue\n" +
+			"behind any waiter that carries no mark. A marked waiter whose account no longer holds\n" +
+			"the release takes its mark off. A run queued before the reservation carries no mark,\n" +
+			"and one already running its command keeps its mark until it ends. The mark is a word\n" +
+			"any local account can write, and it is believed. The race gate, a waiter inside a turn\n" +
+			"already won, a run already under way and a narrow run are not held, and a lapsed,\n" +
+			"released or tagged release changes nothing.\n\n" +
 			"A wait that gives up exits 1 and ends with a line starting `LOAD GATE TIMED OUT`,\n" +
 			"naming how long it waited and that nothing ran, so a pipe that loses the exit\n" +
 			"code still shows it; with --json that line is the last on stderr.",
@@ -674,6 +688,9 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 	_ = cmd.Flags().MarkHidden(strings.TrimPrefix(machineload.AskFlag, "--"))
 	cmd.Flags().StringVar(&askID, strings.TrimPrefix(machineload.AskIDFlag, "--"), "", "the request a waiter named a gate directory writes; abcd sets it itself")
 	_ = cmd.Flags().MarkHidden(strings.TrimPrefix(machineload.AskIDFlag, "--"))
+	// Set by the waiter itself (markReleaseRun), so not offered in the help.
+	cmd.Flags().String(releaseRunFlag, "", "the release this waiter is a run of, set by the waiter of the account cutting it")
+	_ = cmd.Flags().MarkHidden(releaseRunFlag)
 	cmd.AddCommand(newImplementLoadLimitCommand(asJSON))
 	return cmd
 }
@@ -753,6 +770,16 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 		req.Dir = cwd
 		if root, err := gitutil.CheckoutRoot(cwd, "the hold"); err == nil {
 			req.Dir = root
+			// Only a checkout has reservations to read. A whole run of the
+			// account cutting a release marks itself before it waits
+			// (implement_load_release.go). A waiter named a gate directory is
+			// in no queue, so it marks nothing: the waiter outside does
+			// (runLoadGate).
+			req.ReadReleases = loadReleases
+			if !narrow && os.Getenv(runner.GateDirEnv) == "" {
+				markReleaseRun(cmd.ErrOrStderr(), root)
+				req.ReleaseMark = machineload.MarkedRelease(loadArgv())
+			}
 		}
 	}
 	if !asJSON {
@@ -780,17 +807,41 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 	errOut := sharedStderr(cmd.ErrOrStderr())
 	// A waiter named a gate directory renews nothing: inside a fence it can
 	// reach no remote, and whoever serves the directory renews its own holds.
-	stopRenewal := func() {}
-	if os.Getenv(runner.GateDirEnv) == "" {
-		stopRenewal = startHoldRenewal(errOut)
+	renew := func() func() {
+		if os.Getenv(runner.GateDirEnv) != "" {
+			return func() {}
+		}
+		return startHoldRenewal(errOut)
 	}
-	defer stopRenewal()
+	stopRenewal := renew()
+	defer func() { stopRenewal() }()
 	req.OnAsk = func() {
 		fmt.Fprintf(errOut, "abcd implement load %s: asking the gate outside the fence, and waiting for its answer\n", flag)
 	}
 	// The marker's note is said at the look that could not write it, not when
 	// the wait returns: a preflight can stay queued for hours.
 	req.OnMarkNote = func(note string) { fmt.Fprintf(errOut, "abcd implement load %s: %s\n", flag, note) }
+	drop := dropReleaseMark(errOut, req.ReleaseMark)
+	req.DropMark = func(left time.Duration) {
+		// A replaced process drops the renewal wherever it stands, and a push
+		// not yet noted would read as not this copy's, so it is stopped first.
+		// The stop waits five seconds at most (loadRenewStopWait). A round
+		// whose push takes longer can still be cut off before its note: the
+		// new process then reads that reservation as not this copy's and renews
+		// it no further, so it lapses at the end of its lease.
+		// Only a failed replacement comes back, and the wait goes on.
+		stopRenewal()
+		drop(left)
+		stopRenewal = renew()
+	}
+	req.OnReleaseBound = func(r implement.WaitResult) {
+		// On standard error under --json, so that stays one document.
+		w := out
+		if asJSON {
+			w = errOut
+		}
+		fmt.Fprintln(w, releaseBoundText(r))
+	}
 	// The trim at the disk floor says each step as it goes, since walking a
 	// large cache takes minutes.
 	req.OnDiskTrim = func(line string) { fmt.Fprintf(errOut, "abcd implement load %s: %s\n", flag, line) }
@@ -806,6 +857,9 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 	}
 	if res.MemoryNote != "" {
 		fmt.Fprintf(errOut, "abcd implement load %s: %s\n", flag, res.MemoryNote)
+	}
+	if res.ReleaseNote != "" {
+		fmt.Fprintf(errOut, "abcd implement load %s: %s\n", flag, res.ReleaseNote)
 	}
 	// A timeout's closing line is the last the wait says, so a renewal's message
 	// on a standard error sent to the same pipe cannot land after it.
@@ -838,6 +892,13 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 			fmt.Fprintln(errOut, gaveUpLine(res))
 		}
 		return &exitError{Code: 1}
+	}
+	// Said on standard output beside the open line, and on standard error
+	// under --json, so that stays one document.
+	if asJSON {
+		sayReleaseSlowed(errOut, res)
+	} else {
+		sayReleaseSlowed(out, res)
 	}
 	if len(command) == 0 {
 		return nil
@@ -1388,6 +1449,8 @@ func waitConditions(res implement.WaitResult) string {
 			} else {
 				parts = append(parts, "another waiter is taking the gate")
 			}
+		case implement.WaitOnRelease:
+			parts = append(parts, releaseWaitText(res))
 		case implement.WaitOnMemory:
 			if m := res.Memory; m != nil {
 				parts = append(parts, m.WaitText())

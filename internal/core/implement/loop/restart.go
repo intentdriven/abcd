@@ -825,7 +825,7 @@ func RestartDrive(ctx context.Context, repoRoot, runID, laneID, yielded string, 
 	}
 	for _, aw := range told {
 		route := rs.Config.RouteFor(aw.Role)
-		if route.Runner == runner.Host || toolsFor(aw.Role) == nil {
+		if leftToHost(route.Runner) || toolsFor(aw.Role) == nil {
 			continue
 		}
 		if st.NextEligibleAt != nil && o.now().Before(*st.NextEligibleAt) {
@@ -961,6 +961,8 @@ func restart(repoRoot, runID, laneID, yielded string, o Options) (RestartResult,
 			st.Record = append(st.Record, Entry{At: now, Lane: laneID, Stage: stageRestart,
 				Note: fmt.Sprintf("restarted %s's %s from its last commit %s (%s): %s (aside %s); a fresh %s takes the brief again",
 					laneID, aw.Role, shortSHA(aside.Head), why, saved, aside.Path, aw.Role)})
+			// The host holds it until a runner is claimed for it.
+			st.handTo(now, laneID, aw.Receipt, runner.Host)
 		}
 		st.Lanes[i] = lane
 		st.UpdatedAt = now

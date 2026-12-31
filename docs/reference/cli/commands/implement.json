@@ -252,6 +252,11 @@
           "type": "bool"
         },
         {
+          "name": "release-run",
+          "type": "string",
+          "hidden": true
+        },
+        {
           "name": "site",
           "type": "string",
           "allowed": [
@@ -615,6 +620,10 @@
         {
           "name": "accept-config-change",
           "type": "bool"
+        },
+        {
+          "name": "ask-again",
+          "type": "string"
         },
         {
           "name": "discard",

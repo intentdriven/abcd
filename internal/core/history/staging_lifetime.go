@@ -428,7 +428,7 @@ func forgetDiscarded(sessionID string) ([]string, error) {
 	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
-	if err := ForgetBegun(sessionID); err != nil {
+	if _, err := ForgetBegun(sessionID); err != nil {
 		return nil, fmt.Errorf("the session's start marker could not be cleared, so a later start would store the transcript again; nothing was discarded: %w", err)
 	}
 	return []string{path}, nil

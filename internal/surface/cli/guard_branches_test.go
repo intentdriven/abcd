@@ -51,7 +51,9 @@ func hookAllows(t *testing.T, root, command string) (stderr string) {
 // key, whether or not the person is away, only when no branch of that name
 // exists, and `git checkout -b main` on an existing main records nothing.
 func TestBranchRecorderOnCreate(t *testing.T) {
-	root := awayCheckout(t)
+	// A linked worktree: a main checkout refuses an agent's switch (itd-148).
+	root := laneOf(t, awayCheckout(t))
+	t.Chdir(root)
 	hookAllows(t, root, "git worktree add -b feat/x ../x")
 	if got := createdBranches(t, root); !slices.Equal(got, []string{"feat/x"}) {
 		t.Fatalf("not away: recorded %v, want [feat/x]", got)
@@ -75,7 +77,9 @@ func TestBranchRecorderOnCreate(t *testing.T) {
 // not matched inside feat/x2; a tag checked out is no branch; the file stays
 // within its cap.
 func TestBranchRecorderOtherForms(t *testing.T) {
-	root := awayCheckout(t)
+	// A linked worktree: a main checkout refuses an agent's switch (itd-148).
+	root := laneOf(t, awayCheckout(t))
+	t.Chdir(root)
 	gitAt(t, root, "branch", "feat/u")
 	gitAt(t, root, "branch", "feat/x")
 	hookAllows(t, root, "git branch feat/w")
@@ -111,7 +115,9 @@ func TestBranchRecorderOtherForms(t *testing.T) {
 // TestBranchRecorderNeverRefuses: the command is allowed whatever the
 // recorder does, and a store it cannot write leaves a stderr line.
 func TestBranchRecorderNeverRefuses(t *testing.T) {
-	root := awayCheckout(t)
+	// A linked worktree: a main checkout refuses an agent's switch (itd-148).
+	root := laneOf(t, awayCheckout(t))
+	t.Chdir(root)
 	st := awayStore(t, root)
 	// A plain file where the store's folder goes: nothing can be written.
 	parent := filepath.Dir(st.Dir())

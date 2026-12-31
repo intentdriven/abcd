@@ -126,6 +126,9 @@ func TestADiscardRefusesALaneWorktreeThatChangedAfterItsRemovalsDryRun(t *testin
 	if !ok || !strings.Contains(r.Reason, "dry run") || !strings.Contains(r.Reason, ".abcd/.work.local/") {
 		t.Fatalf("the discard is refused, naming what changed since the removal's dry run: %v", err)
 	}
+	if named, lane := printedDiscard(t, r.Remedy); named != runID || lane != l.ID {
+		t.Fatalf("the way out names this run's lane: %q %q", named, lane)
+	}
 	if _, err := os.Stat(late); err != nil {
 		t.Fatalf("the lane's worktree and the file written after the dry run stay: %v", err)
 	}
@@ -199,9 +202,15 @@ func TestALaneWorktreeTooLargeForItsRemovalsDryRunIsKeptSayingWhatToDo(t *testin
 	}
 	if !slices.ContainsFunc(st.Record, func(e Entry) bool {
 		return e.Lane == l.ID && strings.Contains(e.Note, "kept its worktree and branch") &&
-			strings.Contains(e.Note, "more than 1 files and directories") && strings.Contains(e.Note, "by its own path")
+			strings.Contains(e.Note, "more than 1 files and directories") && strings.Contains(e.Note, "by its own path") &&
+			strings.Contains(e.Note, "running the step again does not try this lane's removal again") &&
+			strings.Contains(e.Note, "`abcd sweep` lists the worktree once it can be cleared")
 	}) {
 		t.Fatalf("the record says the row was too large and what to do: %+v", st.Record)
+	}
+	// The lane has ended, so running the step again removes nothing of it.
+	if slices.ContainsFunc(st.Record, func(e Entry) bool { return strings.Contains(e.Note, "run the step again") }) {
+		t.Fatalf("the record sends nobody to a step that removes nothing: %+v", st.Record)
 	}
 }
 

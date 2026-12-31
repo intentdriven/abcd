@@ -155,8 +155,9 @@ func TestAnIntentTheCloseRefusesIsSettledUncommitted(t *testing.T) {
 	}
 }
 
-// TestAnIssueTheResolutionCannotFindIsSettledUncommitted: the close has run by the
-// time the resolution refuses, so the retry goes on over the closed spec.
+// TestAnIssueTheResolutionCannotFindIsSettledUncommitted: the record leaves open/
+// after its resolution's dry run is drawn, so the close has run by the time the
+// resolution refuses, and the retry goes on over the closed spec.
 func TestAnIssueTheResolutionCannotFindIsSettledUncommitted(t *testing.T) {
 	f := newLandFixture(t, queueRuleset("MERGE"))
 	f.validatedOnce(t)
@@ -171,13 +172,16 @@ func TestAnIssueTheResolutionCannotFindIsSettledUncommitted(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(aside), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Rename(open, aside); err != nil {
-		t.Fatal(err)
-	}
+	onLandingMoveShown(t, "resolve", func(string) {
+		if err := os.Rename(open, aside); err != nil {
+			t.Fatal(err)
+		}
+	})
 	r := f.wantsRefusedStep(t)
 	if !strings.Contains(r.Reason, "`capture resolve "+f.issue+"` refused") {
 		t.Fatalf("the resolution refuses: %+v", r)
 	}
+	assertStandsOnce(t, l.Worktree, ".abcd/development/specs/closed/spc-1-*.md")
 	wantsUncommittedRoute(t, r)
 
 	if err := os.Rename(aside, open); err != nil {

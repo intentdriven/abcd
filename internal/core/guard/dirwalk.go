@@ -704,24 +704,24 @@ func (w *lineWalk) readingsOf(k int) []segment {
 	return out
 }
 
-// runsIn is where the command at k runs from p: the directory an env -C or
-// env --chdir in any reading of it names, where it names one, and p
-// otherwise.
+// runsIn is where the command at k runs from p: the directory a wrapper's
+// folder option in any reading of it names (readFolders), where one names one,
+// and p otherwise. p stays read beside the folder named behind sudo and
+// unshare, which may be refused the change, and behind options that name no
+// folder the line spells.
 func (w *lineWalk) runsIn(k int, p dirPlace) dirPlace {
 	var out *dirPlace
 	for _, s := range w.readingsOf(k) {
-		for _, a := range arrivalsOf(s) {
-			if !a.wrapper {
-				continue
+		for _, f := range readFolders(s).given {
+			dirs, fixed := w.target(s, f.val, false, p)
+			q := dirPlace{dirs: dirs, fixed: fixed && p.fixed, anywhere: p.anywhere}
+			if !f.env || !f.spelled {
+				q = p.merge(q)
 			}
-			if at, found := envChdir(s, a.idx); found {
-				dirs, fixed := w.target(s, at, false, p)
-				q := dirPlace{dirs: dirs, fixed: fixed && p.fixed, anywhere: p.anywhere}
-				if out != nil {
-					q = out.merge(q)
-				}
-				out = &q
+			if out != nil {
+				q = out.merge(q)
 			}
+			out = &q
 		}
 	}
 	if out == nil {

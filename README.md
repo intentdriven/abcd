@@ -1,12 +1,17 @@
 <div align="center">
 
-  <img src="docs/assets/img/logo.png" alt="abcd logo" width="150">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/img/logo-dark.png"> <!-- docs-lint: allow -->
+    <img src="docs/assets/img/logo.png" alt="abcd logo" width="150">
+  </picture>
 
   <h1>Agent-Based Configuration for Development</h1>
 
+<!-- web:tagline -->
   <p><strong>abcd — the open way to build your idea, one working prototype at a time.</strong><br>
   Your idea evolves. The record keeps up.<br>
   <em>For people who know what they want to build, and want every prototype to match it.</em></p>
+<!-- /web:tagline -->
 
   <p>
 <!-- BEGIN ABCD:release-badge sha256=7094948651644ba7ca3cd0b237c40538e04bf2975e257cac31caf992ca8652e3 -->
@@ -47,7 +52,9 @@
 
 ## What it is for
 
+<!-- web:intro -->
 AI agents are very good at coding but not always at remembering *human intentions* for why the code was written. `abcd` is a host-agnostic configuration layer for intent-driven development, there to help you actually ship what you set out to build, including *what was decided*, *what was rejected*, and on *what evidence*.
+<!-- /web:intro -->
 
 In AI-assisted development, this (human) reasoning typically lives in transcripts that are hard to decipher after the fact. `abcd` keeps it as structured records the [product thinker](https://x.com/signulll/status/2030404483897815089), the facilitator, and their agents *do* read: The *intent* that says what shipping looks like, the *decision* that says what was chosen and what was refused, the *specification* that says how to build it, and the *issue ledger* that says what must be revisited. In `abcd`, these structured records are plain files that live *inside* the repository, and they are checked by gates, most of which *refuse* rather than warn, so a record that drifts from the repository is caught rather than noted. Whether what a record claims about the *product* holds is a second judgement: An audit reads a shipped intent's acceptance criteria against the code that shipped and states a verdict on each one. That verdict is recorded rather than gating the intent: a criterion judged not met leaves the intent shipped and files a major issue, which the next release cut does not pass while it stays open.
 
@@ -105,15 +112,19 @@ The easiest route to get started is to install `abcd` as a [Claude Code](https:/
 
 Run these two from a session within it. The first registers this repository as a plugin marketplace; the second installs `abcd` from it.
 
+<!-- web:marketplace -->
 ```
 /plugin marketplace add intentdriven/abcd
 ```
+<!-- /web:marketplace -->
 
 Wait for the confirmation that the marketplace was added, then:
 
+<!-- web:plugin -->
 ```
 /plugin install abcd@abcd-marketplace
 ```
+<!-- /web:plugin -->
 
 Choose user scope if you are asked: abcd keeps one copy of its plugin per computer.
 
@@ -130,12 +141,14 @@ Later, `/plugin update abcd` takes the latest cut release: the marketplace names
 
 Outside a plugin session, `abcd` runs from a terminal in any repository, with no harness involved. One command provisions it, no administrator rights required. It runs the installer published with the latest release, which checks the download against the release's `checksums.txt` and, when the GitHub CLI `gh` is installed and signed in, against the signed build record with `gh attestation verify`, held to this repository's release workflow on `main` and to the commit the latest release's tag names, installing nothing if either check fails:
 
+<!-- web:install -->
 <!-- BEGIN GENERATED: install-command -->
 <!-- Written by `go test ./internal/core/site -run TestReadmeInstallBlockIsRendered -update` from site-src/install.sh.tmpl; edit the template, never this block. -->
 ```sh
 curl -fsSL https://github.com/intentdriven/abcd/releases/latest/download/install.sh | sh
 ```
 <!-- END GENERATED: install-command -->
+<!-- /web:install -->
 
 Without `gh`, the download is checked only against the `checksums.txt` published beside it on the same release page, not against the signed build record, and the installer prints a warning saying so, with the `gh attestation verify` command that checks the installed binary by hand. With or without `gh`, the installer runs the downloaded binary's `--version` before it installs it, and installs nothing if that names another release than the latest.
 
