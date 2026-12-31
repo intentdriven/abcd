@@ -286,13 +286,12 @@ with `*CONCURRENCY` to force it).
 - **The checkout is the unit of isolation, not the branch.** A second
   concurrent agent session works in its own `git worktree`: a branch switch
   swaps the working tree, HEAD and index under whoever else is using them.
-  The record writers enforce it: every write through `capture`, `intent`,
-  `decide` and `spec close`, and the index generator (`go generate
-  ./internal/surface/cli`), refuses (exit 3 for a verb) an agent session in
-  any main checkout, and anyone in one two or more live sessions started in;
-  the guard hook denies the host's file tools a record there (the planning
-  interviewer's edit of the record it was launched on apart), and any write
-  in a shared one outside `.abcd/.work.local/`.
+  The record writers enforce it: `capture`, `intent`, `decide`, `spec close`
+  and `go generate ./internal/surface/cli` refuse (a verb exits 3) an agent
+  session in any main checkout, and anyone in one that two or more live
+  sessions started in; the guard hook denies the host's file tools a record
+  there (the planning interviewer's own apart), and any write in a shared one
+  outside `.abcd/.work.local/`.
 - **That worktree goes in the machine-scoped store, and nowhere else:**
   `~/.abcd.noindex/worktrees/<root-sha>/<name>/`, keyed on the full object name
   of the repository's root commit. Never beside the checkout, in the directory
