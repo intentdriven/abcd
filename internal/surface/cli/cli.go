@@ -1265,11 +1265,11 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return &exitError{Code: 2, Msg: fmt.Sprintf("disembark plan: %s", scrubPaths(err))}
 			}
-			manifest := lb.Manifest()
 			scanned := planScan(abs, lb.Files)
+			manifest := lb.Manifest().Masked(scanned.Matched)
 			manifest.Scan = &scanned
 			return render(cmd.OutOrStdout(), *asJSON, manifest, func(w io.Writer) {
-				fmt.Fprint(w, lb.RenderManifest())
+				fmt.Fprint(w, manifest.Render())
 				fmt.Fprint(w, scanned.Render())
 			})
 		},
@@ -1611,12 +1611,9 @@ func lifeboatSecretScan(root string) (lifeboat.SecretScan, error) {
 		}
 		// A file named after what it holds must not print it through its path.
 		for i := range refusal.Matches {
-			for _, m := range matched {
-				if m != "" {
-					refusal.Matches[i].Path = strings.ReplaceAll(refusal.Matches[i].Path, m, "***")
-				}
-			}
+			refusal.Matches[i].Path = lifeboat.MaskMatched(refusal.Matches[i].Path, matched)
 		}
+		refusal.Matched = matched
 		return refusal
 	}, nil
 }
@@ -1631,7 +1628,7 @@ func planScan(root string, files []lifeboat.PlannedFile) lifeboat.PlanScan {
 	var found *lifeboat.MatchError
 	switch {
 	case errors.As(err, &found):
-		return lifeboat.PlanScan{Ran: true, Total: found.Total, Matches: found.Matches, Advice: found.Advice()}
+		return lifeboat.PlanScan{Ran: true, Total: found.Total, Matches: found.Matches, Advice: found.Advice(), Matched: found.Matched}
 	case err != nil:
 		return lifeboat.PlanScan{Reason: scrubPaths(err)}
 	}

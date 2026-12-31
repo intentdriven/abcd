@@ -207,14 +207,15 @@ func TestDisembarkScansPlannedFileNames(t *testing.T) {
 
 // Text matched only past the listed matches is masked in a listed path too.
 // The issue's copy sorts before everything the pack composes, so its own matches
-// fill the list and every match of the other text comes after it.
+// fill the list and every match of the other text comes after it. The underscore
+// keeps the scan from matching the text in the name itself.
 func TestDisembarkRefusalMasksEveryMatchInAPath(t *testing.T) {
 	var b strings.Builder
 	for i := range 60 {
 		fmt.Fprintf(&b, "host %d is %s\n", i, scanFixtureAddr)
 	}
 	repo := scanFixtureRepo(t, map[string]string{
-		".abcd/work/issues/open/iss-1-a-" + scanFixtureOther + ".md": b.String(),
+		".abcd/work/issues/open/iss-1-a_" + scanFixtureOther + ".md": b.String(),
 		".abcd/development/decisions/adrs/0002-b.md":                 "# B\n\n" + scanFixtureOther + "\n",
 	})
 	_, err := runCLIErr(t, "disembark", "pack", repo, filepath.Join(t.TempDir(), "lifeboat"))
@@ -223,5 +224,36 @@ func TestDisembarkRefusalMasksEveryMatchInAPath(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), scanFixtureOther) {
 		t.Errorf("a later match is printed through a listed path:\n%s", err)
+	}
+}
+
+// The plan and the refusal show no matched text in any path: not where one match
+// begins another, and not in the file list or the omissions.
+func TestDisembarkPlanMasksEveryPath(t *testing.T) {
+	const short, long = "10.11.12.1", "10.11.12.13" // abcd-lint:allow
+	repo := scanFixtureRepo(t, map[string]string{
+		".abcd/development/decisions/adrs/0001-" + short + ".md": "# 1. A\n",
+		".abcd/development/decisions/adrs/0002-" + long + ".md":  "# 2. B\n",
+	})
+	unread := filepath.Join(repo, ".abcd", "development", "decisions", "adrs", "0003-"+long+".md")
+	if err := os.WriteFile(unread, []byte("# 3. C\n"), 0); err != nil {
+		t.Fatal(err)
+	}
+	_, err := runCLIErr(t, "disembark", "pack", repo, filepath.Join(t.TempDir(), "lifeboat"))
+	if err == nil {
+		t.Fatal("pack accepted file names holding addresses")
+	}
+	plan := string(runCLI(t, "disembark", "plan", repo))
+	if !strings.Contains(plan, "record(s) omitted") {
+		t.Fatalf("the fixture omits nothing:\n%s", plan)
+	}
+	for name, got := range map[string]string{
+		"pack":        err.Error(),
+		"plan":        plan,
+		"plan --json": string(runCLI(t, "disembark", "plan", repo, "--json")),
+	} {
+		if strings.Contains(got, short) || strings.Contains(got, "***3") {
+			t.Errorf("%s shows matched text:\n%s", name, got)
+		}
 	}
 }

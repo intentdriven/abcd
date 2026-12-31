@@ -3,6 +3,7 @@ package lifeboat
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -98,5 +99,26 @@ func TestCopyRecordKeepsThePackedSource(t *testing.T) {
 	pb.copyRecord(ctx, "b/r.md", "docs/r.md")
 	if len(pb.files) != 1 || pb.files[0].Source != "a/r.md" {
 		t.Errorf("files = %+v, want the one copied from a/r.md", pb.files)
+	}
+}
+
+// A copy that loses a marker block says so, for a match in it is named by a line
+// counted without the block.
+func TestCopyRecordMarksAStrippedCopy(t *testing.T) {
+	repo := t.TempDir()
+	mustWrite(t, filepath.Join(repo, "a", "r.md"), []byte("<!-- BEGIN ABCD -->\nx\n<!-- END ABCD -->\nafter\n"))
+	ctx, err := newSourceContext(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ctx.Close()
+	pb := newPlanBuilder()
+	pb.copyRecord(ctx, "a/r.md", "docs/r.md")
+	if len(pb.files) != 1 || !pb.files[0].Unmarked {
+		t.Fatalf("files = %+v, want one marked as stripped", pb.files)
+	}
+	got := (&MatchError{Total: 1, Matches: []ScanMatch{{Path: "a/r.md", Line: 1, Kind: "k", Unmarked: true}}}).Error()
+	if !strings.Contains(got, "a/r.md:1 (k; the line is counted without abcd's marker block)") {
+		t.Errorf("refusal = %s", got)
 	}
 }

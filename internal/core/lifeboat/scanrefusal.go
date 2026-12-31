@@ -2,6 +2,7 @@ package lifeboat
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -33,6 +34,22 @@ type MatchError struct {
 	Composed bool
 	// Named says that at least one match is in a file's name.
 	Named bool
+	// Matched is the text of every match, held only to keep it out of the paths
+	// a message shows.
+	Matched []string
+}
+
+// MaskMatched replaces each matched text in s, the longest first, so that one
+// match beginning another leaves no part of it.
+func MaskMatched(s string, matched []string) string {
+	longest := slices.Clone(matched)
+	slices.SortStableFunc(longest, func(a, b string) int { return len(b) - len(a) })
+	for _, m := range longest {
+		if m != "" {
+			s = strings.ReplaceAll(s, m, "***")
+		}
+	}
+	return s
 }
 
 func (e *MatchError) Error() string {
@@ -91,6 +108,8 @@ type PlanScan struct {
 	Matches []ScanMatch `json:"matches,omitempty"`
 	// Advice is what to do about the matches, as the pack's refusal says it.
 	Advice string `json:"advice,omitempty"`
+	// Matched is the text to mask in the plan's own paths, never printed.
+	Matched []string `json:"-"`
 }
 
 // Render is the plan's closing lines on the scan.

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -467,7 +468,25 @@ func (lb Lifeboat) Manifest() PlanManifest {
 // then the totals, any omissions, and the pinned hash. It writes nothing — it
 // only describes what a pack would write.
 func (lb Lifeboat) RenderManifest() string {
-	m := lb.Manifest()
+	return lb.Manifest().Render()
+}
+
+// Masked is the manifest with each matched text masked in every path it shows,
+// the omissions' reasons among them. The lifeboat's own files are not touched.
+func (m PlanManifest) Masked(matched []string) PlanManifest {
+	m.Files = slices.Clone(m.Files)
+	for i := range m.Files {
+		m.Files[i].Path = MaskMatched(m.Files[i].Path, matched)
+	}
+	m.Omissions = slices.Clone(m.Omissions)
+	for i, o := range m.Omissions {
+		m.Omissions[i] = Omission{Path: MaskMatched(o.Path, matched), Reason: MaskMatched(o.Reason, matched)}
+	}
+	return m
+}
+
+// Render is RenderManifest over a manifest already reduced.
+func (m PlanManifest) Render() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "lifeboat plan for %s (dry run — nothing written)\n\n", sanitize(m.SourceName))
 	for _, f := range m.Files {
