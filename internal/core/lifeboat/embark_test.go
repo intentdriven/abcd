@@ -59,7 +59,7 @@ func embarkableSourceFixture(t *testing.T) string {
 
 	write(".abcd/work/decisions/dcn-2609150000000001-no-wiki.md",
 		"---\nid: dcn-2609150000000001\nslug: no-wiki\ndate: 2026-09-15\n---\nWe rejected a wiki.\n")
-	write(".abcd/work/DECISIONS.md", "# Decisions\n\n- 2026-09-01: rejected a spreadsheet.\n")
+	write(".abcd/work/DECISIONS.md", "# Decisions\n\n- 2026-09-01: rejected a spreadsheet.\n") // frozen log
 
 	// Issues — all three states, schema-valid frontmatter.
 	write(".abcd/work/issues/open/iss-1-open-thing.md",
@@ -520,7 +520,7 @@ func TestEmbarkProbeMapsFamilies(t *testing.T) {
 		".abcd/work/issues/open/iss-1-open-thing.md":                             false,
 		".abcd/work/issues/resolved/iss-2-resolved-thing.md":                     false,
 		".abcd/work/decisions/dcn-2609150000000001-no-wiki.md":                   false,
-		".abcd/work/DECISIONS.md":                                                false,
+		".abcd/work/DECISIONS.md":                                                false, // the frozen log
 		".abcd/work/issues/wontfix/iss-3-wont-thing.md":                          false,
 		".abcd/development/intents/drafts/itd-1-alpha.md":                        false,
 		".abcd/development/intents/planned/itd-2-beta.md":                        false,
