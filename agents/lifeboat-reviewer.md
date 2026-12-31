@@ -21,8 +21,8 @@ The packed lifeboat corpus:
 
 - `coverage.json` / `coverage.md` — how many sections the record grounded, partly
   grounded, or left blank.
-- `docs/adrs/**`, `rescue/intents/**`, `activity/issues/**`, `rescue/specs/**` —
-  the packed record.
+- `docs/adrs/**`, `rescue/intents/**`, `activity/issues/**`, `rescue/specs/**`,
+  `rescue/decisions/**`, `rescue/decision-log/**` — the packed record.
 - `rescue/spine.md`, `brief/**` — the through-line and product framing.
 - `graveyard/**` — what was tried and abandoned.
 - `_provenance.json` — the pack's source name and pinned manifest hash.

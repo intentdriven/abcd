@@ -22,6 +22,9 @@ You read an already-packed lifeboat directory. The material you distil from:
   and Consequences section: the project's own stated rulings).
 - `rescue/intents/**` — the intent corpus (frontmatter `id` like `itd-5`).
 - `activity/issues/**` — resolved/closed issues (frontmatter `id` like `iss-12`).
+- `rescue/decisions/**` — the decision records (frontmatter `id` like
+  `dcn-2609150000000001`), and `rescue/decision-log/DECISIONS.md`, the frozen log
+  that preceded them, where there is one.
 - `graveyard/archaeology.json`, `graveyard/abandoned.json` — finding ids the record
   can rest a principle on (what was tried and left behind).
 
@@ -106,7 +109,8 @@ A principle survives only if **at least one** of its `evidence` refs is valid fo
 this agent. A valid ref is one of:
 
 - a **record id** present in the packed lifeboat: `adr-N` (from `docs/adrs/`),
-  `itd-N` (from `rescue/intents/**`), or `iss-N` (from `activity/issues/**`);
+  `itd-N` (from `rescue/intents/**`), `iss-N` (from `activity/issues/**`), or
+  `dcn-N` (from `rescue/decisions/**`);
 - a **finding id** from `graveyard/archaeology.json` or `graveyard/abandoned.json`
   (e.g. `rev-9f2a…`, `adr-12-alt`, `dec-L48`);
 - a **packed lifeboat path** — a real relative path in the lifeboat
