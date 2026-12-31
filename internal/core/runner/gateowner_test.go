@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -143,6 +144,31 @@ func TestADeadOutersSettleHoldLasts(t *testing.T) {
 		_, err := os.Stat(filepath.Join(out, "release"))
 		if given := err == nil; given != (silent != "") {
 			t.Errorf("silent %q: holds given up: %v", silent, given)
+		}
+	}
+}
+
+// The outer waiter says when what it stands for is a race run, from the asking
+// waiter's command as abcd read it, and passes none of its words on.
+func TestTheOuterWaiterSaysARaceRun(t *testing.T) {
+	for _, c := range []struct {
+		command []string
+		race    bool
+	}{
+		{[]string{"go", "test", "-race", "./..."}, true},
+		{[]string{"make", "preflight"}, false},
+	} {
+		bin, out := standInGate(t)
+		args := map[int][]string{7001: append([]string{"implement", "load", "--asking=wait", "--"}, c.command...)}
+		gateTable(t, func() []machineload.Proc {
+			return []machineload.Proc{gateProc(gateRoot, 1, time.Hour), gateProc(7001, gateRoot, time.Minute)}
+		}, args)
+		s := served(t, bin)
+		id := askAs(t, s, args, 7001, waitRequest)
+		openAt(t, s, id)
+		_, argv := orderOf(t, out, id)
+		if slices.Contains(argv, machineload.ForRaceRunFlag) != c.race || slices.Contains(argv, c.command[0]) {
+			t.Errorf("%q: argv = %q", c.command, argv)
 		}
 	}
 }

@@ -745,6 +745,9 @@ func outerArgs(orderDir string, o GateOrder, asker int) []string {
 	default:
 		args = append(args, "--wait")
 	}
+	if o.RaceCommand {
+		args = append(args, machineload.ForRaceRunFlag)
+	}
 	args = append(args, machineload.ForAskerFlag+"="+strconv.Itoa(asker), "--gate", orderDir)
 	if o.Gate == gateNarrow {
 		args = append(append(args, "--"), o.Command...)

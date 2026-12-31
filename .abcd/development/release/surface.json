@@ -3150,6 +3150,13 @@
           "hidden": true
         },
         {
+          "name": "for-race-run",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": true
+        },
+        {
           "name": "gate",
           "shorthand": "",
           "type": "string",

@@ -19,6 +19,24 @@ import (
 // asking waiter it stands in for.
 const ForAskerFlag = "--for-asker"
 
+// ForRaceRunFlag marks an outer waiter whose asking waiter gates a race run.
+// Its own arguments hold no command, so it says what kind it stands for, as
+// abcd read it outside.
+const ForRaceRunFlag = "--for-race-run"
+
+// standsForRace reports whether args carry ForRaceRunFlag.
+func standsForRace(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
+		if a == ForRaceRunFlag {
+			return true
+		}
+	}
+	return false
+}
+
 // forAsker is the process id args carry in ForAskerFlag, 0 when they carry
 // none.
 func forAsker(args []string) int {
@@ -37,8 +55,10 @@ func forAsker(args []string) int {
 
 // StandIns is snap with each outer waiter read where its asking waiter stands:
 // under that waiter's parent, with that waiter's children as its own. The
-// asking waiter stays, as a process that runs nothing. Only parents change,
-// and only in a copy.
+// asking waiter stays, as a process that runs nothing. Once the asking waiter
+// runs its command, the outer waiter's own children, its mark among them, are
+// read as no one's, so what the two run reads as that command alone. Only
+// parents change, and only in a copy.
 //
 // An outer waiter speaks only for a process in its own parent abcd's tree:
 // both are abcd, the parent is abcd, the asking waiter asks, descends from that
@@ -80,12 +100,21 @@ func StandIns(snap Snapshot, args map[int][]string) Snapshot {
 		}
 		place[o] = parent
 	}
+	// The outer waiters whose asking waiter now runs its command.
+	running := map[int]bool{}
+	for _, p := range snap.Procs {
+		if o, ok := stands[p.PPID]; ok && !IsErrand(p, args) {
+			running[o] = true
+		}
+	}
 	procs := slices.Clone(snap.Procs)
 	for i := range procs {
 		if parent, ok := place[procs[i].PID]; ok {
 			procs[i].PPID = parent
 		} else if o, ok := stands[procs[i].PPID]; ok {
 			procs[i].PPID = o
+		} else if running[procs[i].PPID] {
+			procs[i].PPID = 1
 		}
 	}
 	snap.Procs = procs

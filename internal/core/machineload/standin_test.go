@@ -104,3 +104,47 @@ func TestStandInsReadsAnotherTreeAsItSits(t *testing.T) {
 		t.Errorf("another launch's waiter was stood in for: %+v", got.Procs)
 	}
 }
+
+// commandOf is a served `--wait -- <command>` after its gate opened: the shell
+// runs the asking waiter, the outer waiter holds with its mark, a cat.
+func commandOf(args map[int][]string, command []string, flags ...string) []Proc {
+	p := func(pid, ppid int, age time.Duration, name string) Proc {
+		return Proc{PID: pid, PPID: ppid, PGID: 100, UID: 501, Age: age, Name: name}
+	}
+	args[103] = append([]string{"implement", "load", "--asking=wait", "--"}, command...)
+	args[104] = append(append([]string{"implement", "load", "--wait"}, flags...), ForAskerFlag+"=103", "--gate", "d")
+	return []Proc{p(100, 1, time.Hour, "abcd"), p(101, 100, time.Hour, "sh"), p(103, 101, 2*time.Minute, "abcd"),
+		p(104, 100, time.Minute, "abcd"), p(107, 104, time.Second, "cat")}
+}
+
+// A served records-only preflight keeps no place, as one outside a fence does.
+func TestAServedRecordsOnlyPreflightKeepsNoPlace(t *testing.T) {
+	args := map[int][]string{105: {"preflight"}, 106: {"preflight-records"}}
+	procs := append(commandOf(args, []string{"make", "preflight"}),
+		Proc{PID: 105, PPID: 103, PGID: 100, UID: 501, Age: time.Second, Name: "make"},
+		Proc{PID: 106, PPID: 105, PGID: 100, UID: 501, Age: time.Second, Name: "make"})
+	view := StandIns(Snapshot{Procs: procs, HasProcs: true}, args)
+	if !RecordsOnlyWaiter(view, args, 104) {
+		t.Errorf("not read as records-only: %+v", view.Procs)
+	}
+	if a := seen(procs, 0, args); len(a.Waiters) != 0 || len(a.Preflights) != 0 || len(a.Busy) != 0 {
+		t.Errorf("%+v", a)
+	}
+}
+
+// A served race run is one from the moment its gate opens, before its go test
+// is in the table.
+func TestAServedRaceRunIsSeenFromItsMark(t *testing.T) {
+	args := map[int][]string{}
+	race := []string{"go", "test", "-race", "./..."}
+	procs := commandOf(args, race, ForRaceRunFlag)
+	snap := StandIns(Snapshot{Procs: procs, HasProcs: true}, args)
+	if got := RaceCommandWaiters(snap, Self{}, args); !slices.Equal(got, []int{104}) {
+		t.Errorf("race command waiters: %v", got)
+	}
+	procs = commandOf(args, []string{"make", "x"})
+	snap = StandIns(Snapshot{Procs: procs, HasProcs: true}, args)
+	if got := RaceCommandWaiters(snap, Self{}, args); len(got) != 0 {
+		t.Errorf("a command that is no race run: %v", got)
+	}
+}

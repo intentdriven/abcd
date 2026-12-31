@@ -35,7 +35,7 @@ func TestImplementLoadGateFlag(t *testing.T) {
 		if !strings.Contains(string(raw), "--gate") {
 			t.Errorf("%s does not name --gate", page)
 		}
-		for _, flag := range []string{"--asking", "--ask-id", "--for-asker"} {
+		for _, flag := range []string{"--asking", "--ask-id", "--for-asker", "--for-race-run"} {
 			if strings.Contains(string(raw), flag) {
 				t.Errorf("%s names %s, which nobody types", page, flag)
 			}
@@ -56,6 +56,10 @@ func TestImplementLoadGateFlag(t *testing.T) {
 	code, out, errOut = implementCLI(t, "implement", "load", "--wait", "--for-asker=42")
 	if code != 2 || !strings.Contains(out+errOut, "is not typed") {
 		t.Errorf("--for-asker with no --gate: exit %d\n%s%s", code, out, errOut)
+	}
+	code, out, errOut = implementCLI(t, "implement", "load", "--wait", "--for-race-run")
+	if code != 2 || !strings.Contains(out+errOut, "is not typed") {
+		t.Errorf("--for-race-run with no --gate: exit %d\n%s%s", code, out, errOut)
 	}
 	code, out, errOut = implementCLI(t, "implement", "load", "--wait", "--ask-id=0123456789abcdef")
 	if code != 2 || !strings.Contains(out+errOut, "is not typed") {
