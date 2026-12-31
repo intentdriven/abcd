@@ -714,10 +714,10 @@ file moved any other way is not covered. A test holds the list to abcd's own
 source: each place below a home, and each variable, that it names of a tool abcd
 starts is refused, or is named in that test with why not. git's system settings
 file is asked of git, and it and what it names are listed whoever owns them. A
-place looked up, a folder refused whole for an agent tool, an editor, a build
-tool or a home's `.git`, and most folders a variable names (the command page
-gives the exceptions), that lies inside a checkout the run works in, or holds
-one, is left writable and said; any other listed folder stays refused. A lookup
+listed place that lies inside a checkout the run works in, or holds one, is not
+always refused: some are left writable and said, a folder refused whole for an
+agent tool for example, and others stay refused even there, the folders git's
+settings name for example. A lookup
 that fails is said and keeps the proof from passing. A file git
 includes only under a condition is read on its own, so that what it names is
 listed too. git's global files, the two in a home or the one `GIT_CONFIG_GLOBAL`

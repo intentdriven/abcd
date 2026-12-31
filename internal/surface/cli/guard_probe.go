@@ -42,9 +42,10 @@ func newGuardProbeCommand(asJSON *bool) *cobra.Command {
 			"when the argument is -, one command to a line; blank lines and comment lines\n" +
 			"are passed over. Every line is judged before any starts. A line that holds a\n" +
 			"delete's name anywhere, quoted or echoed, or that the shell guard blocks or\n" +
-			"cannot read, refuses the whole run, and nothing runs. A merge command the\n" +
-			"repository's guard judges is judged as the person's to approve, so judging\n" +
-			"reads no remote.\n" +
+			"cannot read, refuses the whole run, and nothing runs. A line the repository's\n" +
+			"guard would block under either facilitator.mode is refused: a merge command\n" +
+			"is judged as the person's to approve and a change to a GitHub setting as\n" +
+			"under auto, so judging reads no remote.\n" +
 			"\n" +
 			"Whatever the repository's guard file says, its off switch included, these\n" +
 			"are refused: a line that holds a delete's name, a line the bundled entries\n" +

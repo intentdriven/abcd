@@ -986,7 +986,8 @@ every verb that reads a runner. The probe of a version needs none of them
   installed abcd makes it; the profile signed in once by the person, with
   `CODEX_HOME=~/.abcd.noindex/codex/profiles/<profile> codex login`; the script
   again, which writes the probe log for the installed Codex version; and that
-  log built into the installed abcd.
+  log built into the installed abcd. The script does not read these keys, so a
+  profile not named `reviewer` is given to it with `--profile <name>`.
 - **What a hand run's answer is worth** (dcn-2612300709597724). The request's
   material carries the section to fill in: the heading `### Files read` and one
   line for each path the change touches, each once, as `What was read in file
@@ -2396,7 +2397,7 @@ tool registrations in `needs.json`, the
 person's commit identity in `identity/<root-sha>.json` for one repository and
 `identity.json` everywhere else, the copies of abcd a drive runs from in
 `run/drive-bin/` and one record a running drive in `run/drives/`, the ledger of
-what each provider account has spent in `spend/`, a release a gate downloads
+the money a build's connected review books in `spend/`, a release a gate downloads
 where the computer lacks the pinned one in `gate-tools/<tool>/<version>/`, the
 folders of fenced launches in `fence/` (no command makes such a launch yet),
 the Codex reviewer's profiles, launch folders and slots in `codex/` ([the Codex
@@ -3035,8 +3036,8 @@ private to public. Where such a fence stands and no record is tracked, the recei
 says instead that git does not ignore new records there, and how to have the line
 back, unless a line outside the fence ignores `.abcd/`.
 
-Where abcd's fence already holds `/.abcd/` (or `/.abcd/*` or `/.abcd/**`, with or
-without the leading slash), replacing that line, by this narrowing or by a change
+Where abcd's fence already holds `/.abcd/` (or `/.abcd`, `/.abcd/*` or
+`/.abcd/**`, with or without the leading slash), replacing that line, by this narrowing or by a change
 to private visibility, needs the person's own yes. It is its own question, asked
 only at a terminal, naming every line a yes takes out of the fence, one the person
 wrote there included, and counting and naming the files git would stop ignoring

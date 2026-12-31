@@ -593,7 +593,8 @@ when it is a record, under a record family's folder (`.abcd/work/issues/`,
 or `.abcd/development/decisions/adrs/`), new or tracked, in a main checkout,
 whatever the count of live sessions there: only an agent writes through these
 tools, and an agent writes records only in a linked worktree, so the deny names
-`abcd ahoy worktree add <name>` (iss-2612111035265445); and when it lands in a
+`abcd ahoy worktree add <name>` (iss-2612111035265445), though the planning
+interviewer's edit of the record it was launched on is let through; and when it lands in a
 main checkout two or more live sessions started in, with the refusal the record
 verbs give, naming the worktree store (iss-2610280051498465). A file git tracks
 in a main checkout of a repository abcd manages is denied too (below). A working copy's

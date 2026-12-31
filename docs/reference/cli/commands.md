@@ -3509,9 +3509,10 @@ line in a real shell. The lines are read from the file named, or from stdin
 when the argument is -, one command to a line; blank lines and comment lines
 are passed over. Every line is judged before any starts. A line that holds a
 delete's name anywhere, quoted or echoed, or that the shell guard blocks or
-cannot read, refuses the whole run, and nothing runs. A merge command the
-repository's guard judges is judged as the person's to approve, so judging
-reads no remote.
+cannot read, refuses the whole run, and nothing runs. A line the repository's
+guard would block under either facilitator.mode is refused: a merge command
+is judged as the person's to approve and a change to a GitHub setting as
+under auto, so judging reads no remote.
 
 Whatever the repository's guard file says, its off switch included, these
 are refused: a line that holds a delete's name, a line the bundled entries

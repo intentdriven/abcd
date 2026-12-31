@@ -3271,11 +3271,10 @@ shells: `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`, `GIT_TEMPLATE_DIR`, `GOENV`,
 `VSCODE_APPDATA`, `VSCODE_EXTENSIONS`, `VSCODE_PORTABLE`, `IDEA_PROPERTIES` and
 `IDEA_VM_OPTIONS`. The folder `CLAUDE_CONFIG_DIR` or `CODEX_HOME` names is
 refused whole, as the one in a home is. Such a folder, or another a variable
-names, that holds the checkout the run works in, or lies inside it, is left
-writable and said, save these, which stay refused even then: one that
-`ANTHROPIC_CONFIG_DIR`, `GH_CONFIG_DIR`, `GNUPGHOME`, `CLOUDSDK_CONFIG`,
-`AWS_LOGIN_CACHE_DIRECTORY` or `DIRENV_CONFIG` names, and the folders listed
-under what `DOCKER_CONFIG`, `GRADLE_USER_HOME` and `VSCODE_APPDATA` name. A file
+names, that holds the checkout the run works in, or lies inside it, may be left
+writable, and the gate then says so. Some stay refused even there, for example
+the folder `GNUPGHOME` names, `git` below `XDG_CONFIG_HOME` and `hooks` below
+`CLAUDE_CONFIG_DIR`. A file
 moved any other way is not covered: by another variable, by a tool's flag or its own settings, or by a variable a start file
 sets without exporting it to the run.
 

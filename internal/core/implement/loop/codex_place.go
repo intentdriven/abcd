@@ -66,8 +66,8 @@ const codexRetry = drainWaitMinutes * time.Minute
 
 // heldLookAgain is the longest a session is told to stay away from a lane
 // that waits on codex: a quarter of the reservation's lease. A renewal is due
-// from half the lease and only a move makes one, so a session that comes when
-// it is told renews with about a quarter of the lease still to run.
+// from half the lease, so a session that moves when it is told renews with
+// about a quarter of the lease still to run.
 const heldLookAgain = lease.Default / 4
 
 // timeTold is the time a session is told for a wait that ends at t: t itself,
@@ -87,7 +87,7 @@ func timeTold(t *time.Time, now time.Time) *time.Time {
 // due: how often a session is to move, and why it is asked sooner.
 var (
 	heldEvery   = fmt.Sprintf("at least every %d minutes", int(heldLookAgain/time.Minute))
-	askedSooner = fmt.Sprintf("you are asked back sooner because only a move renews the lane's reservation, which lapses %d hours after its last renewal",
+	askedSooner = fmt.Sprintf("you are asked back sooner because a move renews the lane's reservation, which lapses %d hours after its last renewal",
 		int(lease.Default/time.Hour))
 )
 

@@ -624,8 +624,8 @@ The **hard-fail** gates refuse the release:
   The release workflow judges its own commit separately: its `macos-gate` job
   needs each shard of the suite to have passed there, and accepts a passed
   nightly or dispatched run of exactly that commit on the default branch only for
-  a shard that could not run, never over a failure that shard has not passed
-  since
+  a shard whose tests never began here, one stood down before it was tried
+  included, never over a failure that shard has not passed since
   ([dcn-2612282203107814](../../../work/decisions/dcn-2612282203107814-a-release-accepts-a-macos-suite-that.md)).
 - **The installability smoke** at its light tier, and at its deep tier on the
   cut and on a preview that asks for it (below).

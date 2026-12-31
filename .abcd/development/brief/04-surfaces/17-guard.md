@@ -1329,7 +1329,7 @@ iss-2612111035265445); a file git tracks in the main checkout of a repository
 abcd manages is denied too, as is a shell command that writes one or moves
 history or the branch there (`main-checkout`, `guard.MainCheckouts`; itd-148,
 dcn-2612300323471291), where neither of these two rules stops the planning
-interviewer editing the intent record it was launched on
+interviewer's file-tool edit of the intent record it was launched on
 (`interviewerOwnRecord`); in a main checkout two or more live sessions started in,
 outside that checkout's own local tier (`.abcd/.work.local/`, which git
 ignores), it is denied with the record verbs' refusal (`occupancy.CheckPath`,

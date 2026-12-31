@@ -8,11 +8,10 @@ import (
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
-// The weekly spend of each provider account is kept in ~/.abcd.noindex/spend/,
-// one file per account (iss-2612181504252516), and a launch on an account is
-// refused once its week's spend reaches the limit the person set. A line that
-// edits, moves or removes the ledger would let a launch past that limit, so it
-// is refused here, as the settings file is (facilitatorstore.go), and a file
+// The money a build's connected review books is kept in
+// ~/.abcd.noindex/spend/ (iss-2612181504252516), and that review is held to the
+// person's spending limits by it. A line that edits, moves or removes the ledger
+// would let a call past a limit, so it is refused here, as the settings file is (facilitatorstore.go), and a file
 // tool through SpendStorePath. A read is not refused: the abcd processes that
 // write the ledger are not shell lines this guard reads.
 
@@ -26,7 +25,7 @@ const spendStoreEntryID = "spend-store-write"
 const spendHomeDir = "spend"
 
 const (
-	spendStoreReason    = "This writes, moves or removes the ledger of what each provider account has spent this week, which a launch will be checked against once a route calls it (none does yet): the ledger is kept as it is so that figure stays true."
+	spendStoreReason    = "This writes, moves or removes the ledger of the money a build's connected review books, which holds that review to the person's spending limits: the ledger is kept as it is so that its figures stay true."
 	spendStoreSuccessor = "Leave the ledger to abcd: if a figure in it looks wrong, tell the person which account and why, and let them look at it; the limit itself is theirs to change with `abcd ahoy connect <provider> --weekly-limit <usd>`."
 )
 
