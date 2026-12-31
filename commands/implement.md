@@ -2892,7 +2892,8 @@ fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
 - The waiter abcd starts names the asking one, and every other waiter reads it
   where the asking one stands: a preflight that asked is queued at its gate, and
   the command it then runs is that waiter's. It also says when that command is a
-  race run, so it counts as one from the moment the gate opens, and a
+  race run, so it counts as one from the moment the gate opens (a request from
+  inside the launch's own open gate counts once its `go test` shows), and a
   records-only preflight holds no place once its records goal shows. An abcd released before this reads
   the two apart: it counts such a preflight as running, so it waits longer, and
   where it started first the two can wait on each other until one times out.
