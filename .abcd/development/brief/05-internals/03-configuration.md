@@ -986,8 +986,9 @@ every verb that reads a runner. The probe of a version needs none of them
   installed abcd makes it; the profile signed in once by the person, with
   `CODEX_HOME=~/.abcd.noindex/codex/profiles/<profile> codex login`; the script
   again, which writes the probe log for the installed Codex version; and that
-  log built into the installed abcd. The script does not read these keys, so a
-  profile not named `reviewer` is given to it with `--profile <name>`.
+  log built into the installed abcd. The script takes neither the profile nor the
+  model name from these keys, so a profile not named `reviewer` is given to it
+  with `--profile <name>`.
 - **What a hand run's answer is worth** (dcn-2612300709597724). The request's
   material carries the section to fill in: the heading `### Files read` and one
   line for each path the change touches, each once, as `What was read in file
@@ -1930,7 +1931,8 @@ that differs from HEAD runs in the worktree reusing
 nothing, since its edits are what to test, and so does a directory refused or a list
 unread. `make preflight PREFLIGHT_FRESH=1` reuses nothing, for a person who wants that:
 the full rule whatever the change, a records-only one included, with `tests cut` on
-the receipt. No cut requires it; the hosted release run reuses nothing.
+the receipt. No cut requires it: no test the hosted release run runs itself reuses
+an earlier result.
 
 ## The dogfood store
 

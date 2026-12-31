@@ -21,7 +21,8 @@ savings remove the same safety.
 **Bounds.**
 
 - The rule is about where a result is trusted, not about running less. A
-  release runs every check on every platform with nothing reused.
+  release needs every check on every platform, and a test suite's pass counts
+  only where it was made on exactly the released commit (dcn-2612311110442275).
 - A result is cheap to trust only where the party that produced the change
   could not have produced the result. A contributor's own machine is cheap and
   is the contributor's word (adr-2611011327164895); it can warn early and

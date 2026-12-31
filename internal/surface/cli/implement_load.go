@@ -186,7 +186,7 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 	var preflightState string
 	var timeout time.Duration
 	cmd := &cobra.Command{
-		Use: "load --site preflight|eval-harness | --wait [--narrow] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>]",
+		Use: "load --site preflight|eval-harness | --wait [--narrow | --before-the-wall <target>] [--unprotected] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>]",
 		Long: "Read the machine's load averages and process table once and warn when a program\n" +
 			"outside the running work has used nearly all the CPU it could get for longer than\n" +
 			"the stray limit, or when the one-minute load average is above the extreme limit.\n" +
@@ -500,7 +500,8 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"holds no release waits at the first gate while a run of another account marked as a\n" +
 			"release's is queued or running at the gates on this computer, for " + strconv.Itoa(int(implement.WaitReleaseBound/time.Hour)) + " hours at most;\n" +
 			"with none it starts and prints that none was found. Either line names the release, the\n" +
-			"holder and when the reservation ends. The holder is the account, from any checkout of\n" +
+			"holder and when the reservation ends (an unreadable reservation names no holder).\n" +
+			"The holder is the account, from any checkout of\n" +
 			"it: each of its full runs, related to the release or not, marks itself in its own\n" +
 			"arguments, which every gate reads, is never held by the release and does not queue\n" +
 			"behind any waiter that carries no mark. A marked waiter whose account no longer holds\n" +

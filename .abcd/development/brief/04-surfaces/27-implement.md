@@ -603,7 +603,8 @@ origin's refs as the checkout last fetched them, the view the merge hold judges 
 so it uses no network. While it finds, queued or running at the gates, a run of
 another account marked as a release's, a full run of an account that holds none waits
 there; while it finds none, that run starts and says that no such run was found. Both
-lines name the release, the holder and when the reservation ends. The wait keys on
+lines name the release, the holder and when the reservation ends (an unreadable
+reservation names no holder). The wait keys on
 marked runs, never on the reservation alone, which can stand for a day while the cut
 waits on the forge. The holder is the account, from any checkout of it, and a gate
 that cannot read another account's home has to tell the holder's runs apart from the

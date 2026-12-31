@@ -3358,8 +3358,9 @@ count of live sessions there, since only an agent writes through these
 tools and an agent writes records only in a linked worktree, naming the
 worktree command, when it is a file git tracks in the main checkout of a
 repository abcd manages (main-checkout, which a shell command that writes
-such a file or moves history or the branch there is denied with too), and
-when it lands in a main checkout two or more live
+such a file or moves history or the branch there is denied with too),
+neither of which stops the planning interviewer's edit of the record it was
+launched on, and when it lands in a main checkout two or more live
 sessions started in, with the refusal the record verbs give, naming the
 worktree store. The file's working tree is found by walking up to its .git,
 so a linked worktree, an untracked file in a checkout one session or none
@@ -4287,7 +4288,7 @@ abcd implement leave --session s-example
 
 Check the load before abcd's tests start, or wait for capacity: Writes a run-log event, the wait's hold and reservation renewals; refuses an unknown --site.
 
-**Usage:** `abcd implement load --site preflight|eval-harness | --wait [--narrow] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] [flags]`
+**Usage:** `abcd implement load --site preflight|eval-harness | --wait [--narrow | --before-the-wall <target>] [--unprotected] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] [flags]`
 
 Read the machine's load averages and process table once and warn when a program
 outside the running work has used nearly all the CPU it could get for longer than
@@ -4618,7 +4619,8 @@ this checkout last fetched them, so with no network), a whole run of an account 
 holds no release waits at the first gate while a run of another account marked as a
 release's is queued or running at the gates on this computer, for 2 hours at most;
 with none it starts and prints that none was found. Either line names the release, the
-holder and when the reservation ends. The holder is the account, from any checkout of
+holder and when the reservation ends (an unreadable reservation names no holder).
+The holder is the account, from any checkout of
 it: each of its full runs, related to the release or not, marks itself in its own
 arguments, which every gate reads, is never held by the release and does not queue
 behind any waiter that carries no mark. A marked waiter whose account no longer holds

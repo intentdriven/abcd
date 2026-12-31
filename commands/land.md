@@ -763,9 +763,10 @@ session.
    chapter, `.abcd/development/brief/05-internals/03-configuration.md`, under
    "The Codex reviewer's keys".
 2. In your own terminal, run `scripts/probe-codex.sh`, in a source checkout of
-   abcd, for your installed version. It does not read your settings, so add
-   `--profile <name>` where your profile is not `reviewer`. On a new profile it
-   makes the profile and prints the line that signs it in.
+   abcd, for your installed version. It loads your settings but takes neither
+   the profile nor the model name from them, so add `--profile <name>` where
+   your profile is not `reviewer`. On a new profile it makes the profile and
+   prints the line that signs it in.
 3. Run that line once, in your own terminal.
 4. Run the script again, the same way. A log with every item passed has to be
    reviewed, committed and built into the abcd you run; until it is, every launch

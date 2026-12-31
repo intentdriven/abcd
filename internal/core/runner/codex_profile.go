@@ -16,6 +16,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/shellquote"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -81,8 +82,16 @@ func codexProfileShown(name string) string {
 // run.
 func codexSignIn(name string) string { return "CODEX_HOME=" + codexProfileShown(name) + " codex login" }
 
-// codexProbeCommand is how a version is admitted and a profile rendered.
-const codexProbeCommand = "scripts/probe-codex.sh, in a source checkout of abcd"
+// codexProbeCommand is how a version is admitted and the profile name
+// rendered. The script takes DefaultCodexProfile where it is given no name, so
+// any other is named to it.
+func codexProbeCommand(name string) string {
+	script := "scripts/probe-codex.sh"
+	if name != DefaultCodexProfile {
+		script += " --profile " + shellquote.Single(name)
+	}
+	return script + ", in a source checkout of abcd"
+}
 
 // ownFolder holds dir to a real folder of this account that nobody else can
 // write.
@@ -125,7 +134,7 @@ func walkCodexProfile(home, name, version string, listed []CodexProfileEntry, cl
 	shown := codexProfileShown(name)
 	scope, err := fsutil.OpenHomeDeclarationScope(home, abcdhome.Rel(codexLeaf, codexProfilesLeaf))
 	if errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("there is no codex profile %s: make it with %s", shown, codexProbeCommand)
+		return fmt.Errorf("there is no codex profile %s: make it with %s", shown, codexProbeCommand(name))
 	}
 	if err != nil {
 		return err
@@ -133,7 +142,7 @@ func walkCodexProfile(home, name, version string, listed []CodexProfileEntry, cl
 	scope.Close()
 	dir := codexProfileDir(home, name)
 	if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("there is no codex profile %s: make it with %s", shown, codexProbeCommand)
+		return fmt.Errorf("there is no codex profile %s: make it with %s", shown, codexProbeCommand(name))
 	}
 	if err := ownFolder(dir, shown); err != nil {
 		return err
@@ -165,7 +174,7 @@ func walkCodexProfile(home, name, version string, listed []CodexProfileEntry, cl
 			case fi.Mode()&os.ModeSymlink != 0:
 				return fmt.Errorf("%s is a link", named)
 			case at == codexConfigName:
-				if err := checkCodexConfig(filepath.Join(dir, at), fi, named); err != nil {
+				if err := checkCodexConfig(filepath.Join(dir, at), fi, named, name); err != nil {
 					return err
 				}
 				configured = true
@@ -186,7 +195,7 @@ func walkCodexProfile(home, name, version string, listed []CodexProfileEntry, cl
 		return err
 	}
 	if !configured {
-		return fmt.Errorf("%s/%s is missing: write it with %s", shown, codexConfigName, codexProbeCommand)
+		return fmt.Errorf("%s/%s is missing: write it with %s", shown, codexConfigName, codexProbeCommand(name))
 	}
 	if _, err := os.Lstat(filepath.Join(dir, codexSignInName)); err != nil {
 		return fmt.Errorf("the codex profile %s holds no sign-in: sign in once, in your own terminal, with `%s`", shown, codexSignIn(name))
@@ -194,10 +203,10 @@ func walkCodexProfile(home, name, version string, listed []CodexProfileEntry, cl
 	return nil
 }
 
-// checkCodexConfig holds a profile's config.toml to abcd's baseline, byte for
-// byte.
-func checkCodexConfig(at string, fi os.FileInfo, shown string) error {
-	refusal := fmt.Errorf("%s is not the config.toml abcd writes: write it again with %s", shown, codexProbeCommand)
+// checkCodexConfig holds the config.toml of the profile name to abcd's
+// baseline, byte for byte.
+func checkCodexConfig(at string, fi os.FileInfo, shown, name string) error {
+	refusal := fmt.Errorf("%s is not the config.toml abcd writes: write it again with %s", shown, codexProbeCommand(name))
 	if !fi.Mode().IsRegular() || fi.Size() != int64(len(codexBaseline)) {
 		return refusal
 	}
