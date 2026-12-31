@@ -152,3 +152,49 @@ func TestTheLockPollNeverSleepsPastItsCeiling(t *testing.T) {
 		t.Errorf("the poll never reaches its ceiling of %s", LockPollCeiling)
 	}
 }
+
+// A path that is in use is refused, and stands as it was.
+func TestCreateLockedFileRefusesAPathThatExists(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lock")
+	if err := os.WriteFile(path, []byte("theirs"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := CreateLockedFile(path, 0o600); err == nil {
+		_ = f.Close()
+		t.Error("a file that exists was replaced")
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "theirs" {
+		t.Errorf("the file now reads %q: %v", got, err)
+	}
+}
+
+// A call that fails leaves nothing of its own, so a later one can succeed.
+func TestCreateLockedFileLeavesNothingWhereItFails(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lock")
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := CreateLockedFile(path, 0o600); err == nil {
+		_ = f.Close()
+		t.Fatal("a folder was taken for a file")
+	}
+	if _, err := os.Lstat(path + ".part"); !os.IsNotExist(err) {
+		t.Errorf("the call left its own file: %v", err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	f, err := CreateLockedFile(path, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	other, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	if TryLockFile(other) == nil {
+		t.Error("the file was made without its lock")
+	}
+}

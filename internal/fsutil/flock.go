@@ -217,8 +217,11 @@ func TryLockFile(f *os.File) error {
 }
 
 // CreateLockedFile makes the file at path with its exclusive lock already held
-// (TryLockFile): it is created and locked under path+".part", then moved into
-// place, so path is never seen free while its owner lives.
+// (TryLockFile), so path is never seen free while its owner lives: the file is
+// created and locked at path+".part" and only then given its name, by a hard
+// link, which takes no name that is in use. So path must not exist, and its
+// folder must be the caller's alone and on a filesystem that makes hard links.
+// A failure leaves nothing of the call's behind.
 func CreateLockedFile(path string, perm os.FileMode) (*os.File, error) {
 	part := path + ".part"
 	f, err := os.OpenFile(part, os.O_CREATE|os.O_EXCL|os.O_WRONLY, perm)
@@ -226,8 +229,10 @@ func CreateLockedFile(path string, perm os.FileMode) (*os.File, error) {
 		return nil, err
 	}
 	if err = TryLockFile(f); err == nil {
-		err = os.Rename(part, path)
+		err = os.Link(part, path)
 	}
+	// The name the file was made at goes either way.
+	_ = os.Remove(part)
 	if err != nil {
 		_ = f.Close()
 		return nil, err
