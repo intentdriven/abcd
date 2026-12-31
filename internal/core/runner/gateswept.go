@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 const (
@@ -47,7 +49,7 @@ func ownGateDir(dir string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
+	if err = fsutil.TryLockFile(f); err == nil {
 		err = os.Rename(part, filepath.Join(dir, gateOwnerLock))
 	}
 	if err != nil {
@@ -98,7 +100,7 @@ func sweepGateDir(dir string) {
 		return
 	}
 	defer lock.Close()
-	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+	if fsutil.TryLockFile(lock) != nil {
 		return
 	}
 	_ = removeGateDir(root, dir)

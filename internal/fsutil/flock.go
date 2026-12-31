@@ -24,9 +24,10 @@ var (
 // returned unwrapped.
 //
 // It is the single inter-process load-modify-write lock primitive for a lock
-// file, as WithDirLock is for a lock on a directory: every flock in the tree
-// goes through one of the two rather than a divergent loop of its own (the
-// one-canonical-primitive invariant, iss-129).
+// file, as WithDirLock is for a lock on a directory and TryLockFile for a lock
+// that marks a live owner: every flock in the tree goes through one of them
+// rather than a divergent loop of its own (the one-canonical-primitive
+// invariant, iss-129).
 // The lock is advisory — every writer of the guarded state must take it — and its
 // scope is one lock file; callers that must not deadlock keep their acquisitions
 // unnested.
@@ -206,6 +207,13 @@ func WithDirLock(dir string, timeout time.Duration, fn func() error) error {
 	}
 	defer syscall.Flock(fd, syscall.LOCK_UN)
 	return fn()
+}
+
+// TryLockFile takes the exclusive lock on the file f holds open without
+// waiting, and fails where another descriptor holds it. It lasts until f is
+// closed or the process ends, so it says to others that its owner lives.
+func TryLockFile(f *os.File) error {
+	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 }
 
 // openDirLockFd opens dir read-only as a directory, refusing to follow a
