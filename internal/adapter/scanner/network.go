@@ -276,21 +276,21 @@ func NetworkPatterns() []Pattern {
 
 // sectionMarkRe is a section sign, or a section word and one space, ending
 // where the number begins.
-var sectionMarkRe = regexp.MustCompile(`(?i)(?:§[ \x{00a0}]?|\b(?:(?:sub)?sections?|sec\.|sect\.)[ \x{00a0}])$`)
+var sectionMarkRe = regexp.MustCompile(`(?i)(?:§[ \x{00a0}]?|\b(?:(?:sub)?sections?|sect\.)[ \x{00a0}])$`)
 
 // sectionPartsRe holds a section number to parts of one or two digits.
 var sectionPartsRe = regexp.MustCompile(`^\d{1,2}(?:\.\d{1,2}){3}$`)
 
 // markedSectionNumber reports whether the dotted number at line[start:end] is a
 // section number the text itself marks as one: a section word or sign directly
-// before it, short parts, and no port after it. Every other quad stays an
-// address. The exception is this narrow because every consumer of the network
+// before it, short parts, and no port, slash or further part with a digit after
+// it. Every other quad stays an address. The exception is this narrow because every consumer of the network
 // patterns shares it, redaction included.
 func markedSectionNumber(line string, start, end int) bool {
 	if !sectionPartsRe.MatchString(line[start:end]) {
 		return false
 	}
-	if end+1 < len(line) && line[end] == ':' && isASCIIDigit(line[end+1]) {
+	if end+1 < len(line) && strings.IndexByte(":/.", line[end]) >= 0 && isASCIIDigit(line[end+1]) {
 		return false
 	}
 	// The mark is read from a short tail, so a long line costs no more per match.
