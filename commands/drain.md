@@ -310,7 +310,7 @@ subscription account, then `/exit`.
 
 Every role of a drive runs on a runner. With `runner.sandbox.off: false` in the
 person's own `~/.abcd.noindex/config.json` the start is refused, exit 2, before
-the profile is read and before the question, with nothing started or reserved:
+the login is read and before the question, with nothing started or reserved:
 abcd does not yet start an agent inside the fence on macOS, and it has no Linux
 fence. With `true` the start says once that its agents are not fenced. A drive
 that started itself again reads the switch afresh and says what holds then; where
