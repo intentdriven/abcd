@@ -84,8 +84,18 @@ type ReceiptReturn struct {
 	// Provenance says how the review ran, in a sentence or two; it becomes
 	// the receipt's _reviewProvenance.
 	Provenance string `json:"provenance,omitempty"`
+	// Checkers is how many checkers the review expected and how many
+	// returned, when the review counts them; the two must be equal.
+	Checkers *CheckerCount `json:"checkers,omitempty"`
 	// Findings is every finding the review raised, [] when it raised none.
 	Findings []ReturnFinding `json:"findings"`
+}
+
+// CheckerCount is a review's coverage: the brief and surface cross-check's
+// result carries it.
+type CheckerCount struct {
+	Expected int `json:"expected"`
+	Returned int `json:"returned"`
 }
 
 // ReturnFinding is one finding of a return.
@@ -156,6 +166,9 @@ func decodeReceiptReturn(raw []byte) (ReceiptReturn, error) {
 	}
 	if err := returnText("provenance", r.Provenance, maxProvenanceBytes); err != nil {
 		return r, err
+	}
+	if c := r.Checkers; c != nil && (c.Expected < 1 || c.Returned != c.Expected) {
+		return r, fmt.Errorf("checkers expected %d and returned %d; a review whose checkers did not all return is not complete", c.Expected, c.Returned)
 	}
 	if r.Findings == nil {
 		return r, errors.New(`findings is missing; a review that raised nothing returns "findings": []`)
@@ -358,7 +371,9 @@ type receiptOut struct {
 	JudgeModel         string `json:"judgeModel"`
 	Tier               string `json:"tier"`
 	ManifestHash       string `json:"manifestHash,omitempty"`
-	Policy             struct {
+	// Checkers is absent from a receipt whose return gave no counts.
+	Checkers *CheckerCount `json:"checkers,omitempty"`
+	Policy   struct {
 		Detector     string `json:"detector"`
 		Version      string `json:"version"`
 		PromptHash   string `json:"promptHash"`
@@ -600,6 +615,7 @@ func composeReceipt(gate, head, version, manifestHash, promptHash, carriedFrom s
 	out.JudgeModel = ret.JudgeModel
 	out.Tier = ret.Tier
 	out.ManifestHash = manifestHash
+	out.Checkers = ret.Checkers
 	out.Policy.Detector = gate
 	out.Policy.Version = "1"
 	out.Policy.PromptHash = promptHash
