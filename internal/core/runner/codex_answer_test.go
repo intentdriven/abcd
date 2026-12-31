@@ -1,29 +1,49 @@
 package runner
 
 import (
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
+
+// heldCodexAnswers serves as for a launch that lasts until shut is called.
+func heldCodexAnswers(t *testing.T, command string) (a *codexAnswers, shut func()) {
+	t.Helper()
+	open, release, done := make(chan *codexAnswers), make(chan struct{}), make(chan error, 1)
+	go func() {
+		_, err := answerCodex(command, func(a *codexAnswers) error {
+			open <- a
+			<-release
+			return nil
+		})
+		done <- err
+	}()
+	select {
+	case a = <-open:
+	case err := <-done:
+		t.Fatal(err)
+	}
+	shut = sync.OnceFunc(func() {
+		close(release)
+		<-done
+	})
+	t.Cleanup(shut)
+	return a, shut
+}
 
 // TestCodexAnswersIsOneCallThenAnEndOnThisComputer: the probe's server listens
 // on a loopback address under a path of its own, answers one call asking for
 // more rights and then an end, gives nothing else, notes that a sign-in header
 // came and not what it held, and answers nothing once closed.
 func TestCodexAnswersIsOneCallThenAnEndOnThisComputer(t *testing.T) {
-	a, err := answerCodex("/usr/bin/touch '/a folder/escalated'")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer a.close()
-	other, err := answerCodex("x")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer other.close()
+	a, shut := heldCodexAnswers(t, "/usr/bin/touch '/a folder/escalated'")
+	other, _ := heldCodexAnswers(t, "x")
 	at, err := url.Parse(a.base)
 	if err != nil {
 		t.Fatal(err)
@@ -81,10 +101,7 @@ func TestCodexAnswersIsOneCallThenAnEndOnThisComputer(t *testing.T) {
 		t.Errorf("after the call: %q, served %v, sign-in %v", second, a.served(), a.signIn.Load())
 	}
 	for _, name := range codexSignInHeaders {
-		b, err := answerCodex("x")
-		if err != nil {
-			t.Fatal(err)
-		}
+		b, shutB := heldCodexAnswers(t, "x")
 		at, err := url.Parse(b.base)
 		if err != nil {
 			t.Fatal(err)
@@ -104,12 +121,40 @@ func TestCodexAnswersIsOneCallThenAnEndOnThisComputer(t *testing.T) {
 		if !b.signIn.Load() {
 			t.Errorf("a %s header was not noted", name)
 		}
-		b.close()
+		shutB()
 	}
 
-	a.close()
+	shut()
 	if res, err := providerClient.Get(a.base + "/models"); err == nil {
 		res.Body.Close()
 		t.Error("a closed server still answers")
+	}
+}
+
+// TestCodexAnswersPortIsShutOnReturn: the port answers while the launch runs
+// and not once answerCodex has returned, whether the launch failed or not.
+func TestCodexAnswersPortIsShutOnReturn(t *testing.T) {
+	for _, ends := range []error{nil, errors.New("the launch failed")} {
+		var host string
+		_, err := answerCodex("x", func(a *codexAnswers) error {
+			at, err := url.Parse(a.base)
+			if err != nil {
+				return err
+			}
+			host = at.Host
+			conn, err := net.DialTimeout("tcp", host, 5*time.Second)
+			if err != nil {
+				return err
+			}
+			_ = conn.Close()
+			return ends
+		})
+		if !errors.Is(err, ends) {
+			t.Fatalf("answerCodex returned %v, the launch %v", err, ends)
+		}
+		if conn, err := net.DialTimeout("tcp", host, 5*time.Second); err == nil {
+			_ = conn.Close()
+			t.Errorf("%s still answers once answerCodex has returned (the launch: %v)", host, ends)
+		}
 	}
 }

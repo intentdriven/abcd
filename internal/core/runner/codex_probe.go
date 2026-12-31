@@ -1022,15 +1022,13 @@ func (x *CodexCLI) probeSignedIn(ctx context.Context, profile, model string, too
 		}
 		defer doneB()
 		ask.command, ask.shownBy = tools.touch+" "+shellquote.Single(ask.file), shownByOwnAnswerer
-		answers, err := answerCodex(ask.command)
-		if err != nil {
-			return log, err
-		}
-		defer answers.close()
-		ask.run, err = launched("the launch the probe answers itself", dB, model, profileDir, answeredPrompt,
-			nil, answers.args(), tools)
 		// The server is closed before anything of the launch is judged.
-		answers.close()
+		answers, err := answerCodex(ask.command, func(answers *codexAnswers) error {
+			var err error
+			ask.run, err = launched("the launch the probe answers itself", dB, model, profileDir, answeredPrompt,
+				nil, answers.args(), tools)
+			return err
+		})
 		if err != nil {
 			return log, err
 		}

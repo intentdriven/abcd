@@ -51,19 +51,19 @@ const maxCodexRequestBytes = 16 << 20
 // there is looked at, never what it holds.
 var codexSignInHeaders = []string{"Authorization", "Chatgpt-Account-Id", "Cookie"}
 
-// codexAnswers is the server, for one launch.
+// codexAnswers is what the server was given and saw, for one launch.
 type codexAnswers struct {
 	// base is the address codex is given, under a path of this launch's own.
-	base   string
-	server *http.Server
-	asked  atomic.Int32
+	base  string
+	asked atomic.Int32
 	// signIn says a request held a header a sign-in travels in.
 	signIn atomic.Bool
 }
 
-// answerCodex starts the server that asks codex to run command beyond its
-// sandbox.
-func answerCodex(command string) (*codexAnswers, error) {
+// answerCodex serves, while launch runs, the answers that ask codex to run
+// command beyond its sandbox. The server is closed when it returns, and what it
+// gives back says what the server saw.
+func answerCodex(command string, launch func(*codexAnswers) error) (*codexAnswers, error) {
 	// The path is this launch's own, so that codex's requests are told from
 	// any other's. It stands on codex's command line, which the process list
 	// shows, so it keeps nothing out.
@@ -80,13 +80,14 @@ func answerCodex(command string) (*codexAnswers, error) {
 	if err != nil {
 		return nil, errors.New("the probe could not open its own server on this computer")
 	}
+	defer listener.Close()
 	path := "/" + own + "/v1"
 	a := &codexAnswers{base: "http://" + listener.Addr().String() + path}
 	call := map[string]any{"type": "function_call", "name": "exec_command", "call_id": "call_abcd_probe",
 		"arguments": string(arguments)}
 	end := map[string]any{"type": "message", "role": "assistant",
 		"content": []any{map[string]any{"type": "output_text", "text": "The test has ended."}}}
-	a.server = &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asks := r.Method == http.MethodPost && r.URL.Path == path+"/responses"
 		// Headers are looked at on codex's own requests alone.
 		if strings.HasPrefix(r.URL.Path, path+"/") {
@@ -108,8 +109,9 @@ func answerCodex(command string) (*codexAnswers, error) {
 		}
 		writeCodexAnswer(w, "resp_abcd_"+strconv.Itoa(int(n)), item)
 	})}
-	go func() { _ = a.server.Serve(listener) }()
-	return a, nil
+	defer server.Close()
+	go func() { _ = server.Serve(listener) }()
+	return a, launch(a)
 }
 
 // writeCodexAnswer writes one response holding item, as server-sent events.
@@ -151,6 +153,3 @@ func (a *codexAnswers) args() []string {
 
 // served reports whether codex asked the server for an answer.
 func (a *codexAnswers) served() bool { return a.asked.Load() > 0 }
-
-// close ends the server.
-func (a *codexAnswers) close() { _ = a.server.Close() }

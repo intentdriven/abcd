@@ -288,9 +288,9 @@ The following are non-negotiable invariants — any architectural choice that vi
    (`internal/surface/dashboard`); a later listener is admitted only by
    amending that record in the open. Its amendment of 2026-10-14 admits one
    second listener, the brief session's relay (`internal/surface/session`),
-   and its amendment of 2026-12-30 two on this computer's loopback address
-   that only try a sandbox, in the Codex probe (`internal/core/runner`) and
-   the confinement's own check (`internal/core/writewall`).
+   and its amendment of 2026-12-30 three on this computer's loopback address
+   that only try a sandbox, two in the Codex probe (`internal/core/runner`)
+   and one in the confinement's own check (`internal/core/writewall`).
    The session package also opens, only while the session setup waits for
    GitHub's answer to the sign-in app's manifest, a listener on this
    computer's loopback address.
