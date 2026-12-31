@@ -20,4 +20,4 @@ Four places where the main-checkout rule and its texts disagree with what a pers
 
 3. commands/guard.md says that where git cannot answer in full, the call is denied on a drive's stage. A delete the person allowed once runs in a stage as well, with a note that the check was not made, so the sentence says more than the code does.
 
-4. The help of abcd guard hook (internal/surface/cli/guard.go line 305, and the reference page made from it) says that nothing is refused where git cannot say, and leaves out that a drive's stage denies the call.
+4. The help of abcd guard hook (internal/surface/cli/guard.go line 306, and the reference page made from it) says that nothing is refused where git cannot say, and leaves out that a drive's stage denies the call.
