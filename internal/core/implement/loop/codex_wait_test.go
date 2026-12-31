@@ -759,7 +759,9 @@ func TestACodexLaunchKeepsTheTimeItWasStartedWith(t *testing.T) {
 		var out ConnectedPlace
 		underSlot(t, func() { out = *c.place(RoleRuthless, 0).Connected })
 		c.step()
-		// The place as the launch left it, as if its step had stopped there.
+		// The place as the launch had it, under a key nothing is kept for, as if
+		// its step had stopped there.
+		out.ReplyKey = "gone"
 		c.onPlace(RoleRuthless, func(v *ValidatorRun) { v.Connected = &out })
 		timed(c, "12h")
 		*now = sent.Add(3 * time.Hour)
