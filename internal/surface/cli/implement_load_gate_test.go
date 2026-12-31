@@ -322,3 +322,62 @@ func TestImplementLoadAskTimedOutLineSaysWhatWasSeen(t *testing.T) {
 		t.Errorf("line = %q", line)
 	}
 }
+
+// The waiter outside says on its standard error that the releases cannot be
+// read, once, at the race gate too.
+func TestImplementLoadGateSaysReleasesItCannotRead(t *testing.T) {
+	for name, gate := range map[string]string{"tests": implement.GateTests, "race": implement.GateRace} {
+		t.Run(name, func(t *testing.T) {
+			waitFixture(t, machine(1, 1, 1))
+			dir := t.TempDir()
+			raw, err := json.Marshal(runner.GateOrder{SchemaVersion: 1, Gate: gate, TimeoutS: 60, Dir: t.TempDir(), Own: t.TempDir(),
+				Launch: runner.GateLaunch{PID: 999999, StartUnix: 1}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "order.json"), raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			words := []string{"implement", "load", "--wait", "--gate", dir}
+			if gate == implement.GateRace {
+				words[2] = "--race-gate"
+			}
+			prevArgv, prevRead := loadArgv, loadReleases
+			t.Cleanup(func() { loadArgv, loadReleases = prevArgv, prevRead })
+			loadArgv = func() []string { return append([]string{"abcd"}, words...) }
+			loadReleases = func(string, time.Time) ([]implement.ReleaseCut, error) {
+				return nil, errors.New("the fetch failed\nwith a second line")
+			}
+			stdin, release := io.Pipe()
+			var out, errOut bytes.Buffer
+			exit := make(chan int, 1)
+			go func() { exit <- run(words, stdin, &out, &errOut) }()
+			for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+				if _, err := os.Stat(filepath.Join(dir, "answer.json")); err == nil {
+					break
+				}
+				select {
+				case code := <-exit:
+					t.Fatalf("it left with no answer: exit %d\n%s%s", code, out.String(), errOut.String())
+				default:
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("no answer")
+				}
+			}
+			_ = release.Close()
+			if code := <-exit; code != 0 {
+				t.Fatalf("exit %d\n%s%s", code, out.String(), errOut.String())
+			}
+			var said []string
+			for _, line := range strings.Split(errOut.String(), "\n") {
+				if strings.HasPrefix(line, "abcd") && strings.Contains(line, "could not be read") {
+					said = append(said, line)
+				}
+			}
+			if len(said) != 1 || !strings.Contains(said[0], "with a second line") {
+				t.Errorf("said %q of\n%s", said, errOut.String())
+			}
+		})
+	}
+}

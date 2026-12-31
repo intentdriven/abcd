@@ -711,7 +711,23 @@ func runLoadGate(cmd *cobra.Command, dir string) error {
 	// starts again. An order that does not read is ServeGate's to say.
 	if o, err := runner.ReadGateOrder(dir); err == nil && o.Release == 0 && o.Under == 0 && o.Gate != implement.GateNarrow && o.Own != "" {
 		errOut := cmd.ErrOrStderr()
-		markReleaseRun(errOut, o.Own)
+		// Releases that cannot be read are said here as well as in the answer:
+		// the serving abcd keeps what this waiter says, and at the race gate
+		// the answer may say nothing of them.
+		told := false
+		unread := func(err error) {
+			if err != nil && !told {
+				told = true
+				fmt.Fprintf(errOut, "abcd implement load --gate: the releases being cut could not be read, so none holds or marks this run: %s\n",
+					termsafe.CleanProseLine(fsutil.RedactHome(err.Error()), 256))
+			}
+		}
+		unread(markReleaseRun(errOut, o.Own))
+		req.ReadReleases = func(root string, at time.Time) ([]implement.ReleaseCut, error) {
+			cuts, err := loadReleases(root, at)
+			unread(err)
+			return cuts, err
+		}
 		if req.ReleaseMark = machineload.MarkedRelease(loadArgv()); req.ReleaseMark != "" {
 			req.DropMark = func(time.Duration) {
 				err := loadReexec(withoutWaiterFlags(loadArgv(), machineload.ReleaseRunFlag))
@@ -792,7 +808,7 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 			// (runLoadGate).
 			req.ReadReleases = loadReleases
 			if !narrow && os.Getenv(runner.GateDirEnv) == "" {
-				markReleaseRun(cmd.ErrOrStderr(), root)
+				_ = markReleaseRun(cmd.ErrOrStderr(), root)
 				req.ReleaseMark = machineload.MarkedRelease(loadArgv())
 			}
 		}
