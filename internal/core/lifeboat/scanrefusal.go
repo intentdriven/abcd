@@ -34,7 +34,8 @@ func (e *MatchError) Error() string {
 	b.WriteString("\nFix each at its source, never in the lifeboat.")
 	if e.Composed {
 		b.WriteString(" A match under brief/, graveyard/, coverage.* or rescue/spine.md is in text the pack composes: fix the record it quotes." +
-			" Text it takes from git history (a commit subject, a branch name, a path) changes only when the history does, which abcd does not rewrite; a branch can be renamed or deleted.")
+			" A branch name there is one of this checkout's local branches: rename or delete the branch, or pack from a fresh clone, which carries only the branch it checks out." +
+			" A commit subject or a path there comes from git history, which abcd does not rewrite.")
 	}
 	return b.String()
 }

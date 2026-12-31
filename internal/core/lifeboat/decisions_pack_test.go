@@ -60,3 +60,25 @@ func TestEmbarkAdmitsOnlyDecisionNames(t *testing.T) {
 		}
 	}
 }
+
+// A decisions folder listed only in part is declared, naming the folder.
+func TestPlanDeclaresAPartlyListedDecisionsFolder(t *testing.T) {
+	repo := t.TempDir()
+	for _, n := range []string{"1-a", "2-b", "3-c"} {
+		mustWrite(t, filepath.Join(repo, ".abcd", "work", "decisions", "dcn-"+n+".md"), []byte("# x\n"))
+	}
+	ctx, err := newSourceContext(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ctx.Close()
+	ctx.listCap = 2
+	pb := newPlanBuilder()
+	planDecisions(ctx, pb)
+	if len(pb.files) != 2 {
+		t.Fatalf("packed %d records, want the 2 listed", len(pb.files))
+	}
+	if len(pb.omissions) != 1 || pb.omissions[0].Path != nativeDecisionsDir {
+		t.Errorf("omissions = %+v, want one naming %s", pb.omissions, nativeDecisionsDir)
+	}
+}

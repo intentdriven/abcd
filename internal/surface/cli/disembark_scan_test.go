@@ -121,3 +121,54 @@ func TestDisembarkPlanSaysItScanned(t *testing.T) {
 		t.Errorf("plan does not say it scanned:\n%s", plan)
 	}
 }
+
+// A file named after what it holds does not print it through its path.
+func TestDisembarkRefusalMasksTheMatchInAPath(t *testing.T) {
+	repo := scanFixtureRepo(t, map[string]string{
+		".abcd/development/decisions/adrs/0001-" + scanFixtureAddr + ".md": "# 1. A\n\nThe host is " + scanFixtureAddr + ".\n",
+	})
+	_, err := runCLIErr(t, "disembark", "pack", repo, filepath.Join(t.TempDir(), "lifeboat"))
+	if err == nil {
+		t.Fatal("pack accepted the tree")
+	}
+	msg := err.Error()
+	if strings.Contains(msg, scanFixtureAddr) {
+		t.Errorf("the matched text is printed through the path:\n%s", msg)
+	}
+	if !strings.Contains(msg, "adrs/0001-***.md:3 (net:ipv4)") {
+		t.Errorf("the match is not named:\n%s", msg)
+	}
+}
+
+// A match the pack composed from a local branch says what the person can do,
+// and doing it packs.
+func TestDisembarkRefusalSaysWhatToDoAboutABranchName(t *testing.T) {
+	repo := scanFixtureRepo(t, map[string]string{"README.md": "# x\n"})
+	const account = "zqfixtureacct"
+	home := filepath.Join(t.TempDir(), account)
+	if err := os.Mkdir(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	gitCmd(t, repo, "branch", "-M", "main")
+	gitCmd(t, repo, "checkout", "-q", "-b", "wip-"+account)
+	gitCommit(t, repo, "commit", "-q", "--allow-empty", "-m", "more")
+	gitCmd(t, repo, "checkout", "-q", "main")
+
+	_, err := runCLIErr(t, "disembark", "pack", repo, filepath.Join(t.TempDir(), "lifeboat"))
+	if err == nil {
+		t.Fatal("pack accepted a branch naming the account")
+	}
+	msg := err.Error()
+	for _, want := range []string{"graveyard/archaeology.json:", "rename or delete the branch", "fresh clone"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("refusal does not say %q:\n%s", want, msg)
+		}
+	}
+	if strings.Contains(msg, account) {
+		t.Errorf("the matched text is printed:\n%s", msg)
+	}
+	clone := filepath.Join(t.TempDir(), "clone")
+	gitCmd(t, repo, "clone", "-q", repo, clone)
+	runCLI(t, "disembark", "pack", clone, filepath.Join(t.TempDir(), "lifeboat"))
+}
