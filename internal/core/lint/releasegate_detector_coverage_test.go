@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -195,6 +196,8 @@ func TestReleaseGateDetectorHandsBackAnIncompleteRun(t *testing.T) {
 		{"all dead", coverageStub{Dead: names}, "no answer from: " + first, 0},
 		{"answered as another item", coverageStub{Renamed: map[string]string{first: last}},
 			"checker for " + first + ` answered as "` + last + `"`, len(names) - 1},
+		{"answered as the end of another item", coverageStub{Renamed: map[string]string{first: path.Base(names[2])}},
+			"checker for " + first + ` answered as "` + path.Base(names[2]) + `"`, len(names) - 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
