@@ -1,6 +1,7 @@
 package implement
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -26,5 +27,43 @@ func TestAServedPreflightDoesNotShutTheGate(t *testing.T) {
 	res, err := WaitLoad(req)
 	if err != nil || res.Status != WaitOpen {
 		t.Fatalf("%+v, %v", res, err)
+	}
+}
+
+// A waiter that runs beneath a served waiter's command does not stand back from
+// the waiter outside at its last look: that one holds its own turn.
+func TestAServedTurnIsNotStoodBackFrom(t *testing.T) {
+	p := func(pid, ppid int, age time.Duration, name string) machineload.Proc {
+		return machineload.Proc{PID: pid, PPID: ppid, PGID: 100, UID: 501, Age: age, Name: name}
+	}
+	// The asking waiter at 103 runs make, which runs this waiter at 90; the
+	// waiter outside, at 200, opened a moment ago, as its mark shows.
+	procs := []machineload.Proc{p(100, 1, time.Hour, "abcd"), p(101, 100, time.Hour, "sh"), p(103, 101, 2*time.Minute, "abcd"),
+		p(104, 103, time.Minute, "make"), p(90, 104, time.Second, "abcd"),
+		p(200, 100, time.Minute, "abcd"), p(201, 200, time.Second, "cat")}
+	args := map[int][]string{
+		90:  {"implement", "load", "--wait", "--", "make", "x"},
+		100: {"build"},
+		103: {"implement", "load", "--asking=wait", "--", "make", "x"},
+		200: {"implement", "load", "--wait", "--for-asker=103", "--gate", "d"},
+	}
+	req := waitReq(t.TempDir(), 90, &fakeClock{now: waitT0}, poll{load: 1})
+	req.Read = func() (machineload.Snapshot, error) {
+		return machineload.Snapshot{Load1: 1, Load5: 1, Load15: 1, HasLoad: true, Cores: 16, Procs: slices.Clone(procs), HasProcs: true}, nil
+	}
+	req.ReadArgs = func(pids []int) (map[int][]string, error) {
+		out := map[int][]string{}
+		for _, pid := range pids {
+			if a, ok := args[pid]; ok {
+				out[pid] = a
+			}
+		}
+		return out, nil
+	}
+	req.Command = true
+	req.Mark = func() (func(), error) { return func() {}, nil }
+	res, err := WaitLoad(req)
+	if err != nil || res.Status != WaitOpen || res.Backoffs != 0 {
+		t.Fatalf("status %q, stood back %d times, %v", res.Status, res.Backoffs, err)
 	}
 }
