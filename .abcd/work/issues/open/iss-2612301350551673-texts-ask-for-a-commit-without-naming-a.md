@@ -21,7 +21,6 @@ Where, by line as the default branch has them at 14e8fdf555:
 - internal/core/sweep/deleteproof.go 639
 - internal/core/landing/land.go 336, 483, 501 and 507, mergecheck.go 82 and withdraw.go 379
 - internal/core/landreview/landreview.go 185 and 197
-- internal/core/ahoy/conventions.go 514, banlist_scaffold.go 761 and host_reach.go 132
-- commands/ahoy.md 325
+- internal/core/ahoy/conventions.go 514 and banlist_scaffold.go 761
 
 The release's own texts (the release protocol, the receipts commands and the launch command page) name the release's worktree since 859fd9029c.
