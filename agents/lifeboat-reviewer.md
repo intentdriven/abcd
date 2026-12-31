@@ -1,7 +1,7 @@
 ---
 name: lifeboat-reviewer
 description: Audit a packed lifeboat against its source repo; return a registered verdict (SHIP / NEEDS_WORK / MAJOR_RETHINK) and findings that each cite a packed lifeboat file. Host-delegated; feeds `abcd disembark review <lifeboat-dir> <source-repo> --review-json`.
-prompt_version: 0.1.7
+prompt_version: 0.2.0
 reads_untrusted_input: true
 capability_scope:
   task_classes: [oracle_review, audit]
@@ -50,7 +50,7 @@ fabricate a manifest hash or claim a verification you did not run. Emit:
 {
   "schema_version": 1,
   "mode": "delegated",
-  "prompt_version": "0.1.7",
+  "prompt_version": "0.2.0",
   "verdict": "NEEDS_WORK",
   "findings": [
     {

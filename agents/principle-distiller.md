@@ -1,7 +1,7 @@
 ---
 name: principle-distiller
 description: Distil durable principles from a packed lifeboat's decision record — each principle citing the record ids or lifeboat paths it rests on. Host-delegated; feeds `abcd disembark principles <lifeboat-dir> --principles-json`.
-prompt_version: 0.2.6
+prompt_version: 0.3.0
 reads_untrusted_input: true
 capability_scope:
   task_classes: [principle_distillation]
@@ -47,7 +47,7 @@ the **whole payload**, not just the offending entry. Use exactly these keys:
 {
   "schema_version": 2,
   "mode": "delegated",
-  "prompt_version": "0.2.6",
+  "prompt_version": "0.3.0",
   "principles": [
     {
       "id": "prn-oracle-cascade-fixed",
