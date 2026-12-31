@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -27,9 +28,10 @@ var sessionStartRecoverBound = 5 * time.Second
 // capture runs where this session started.
 //
 // line is for stdout and holds counts alone, so nothing a repository or a
-// transcript wrote reaches the session's context; notices name each session
-// that could not be saved and why, on stderr. Both are empty when there was
-// nothing to save.
+// transcript wrote reaches the session's context; notices, for stderr, name
+// each session that could not be saved and why, each marker that could not be
+// worked on, and a marker of this session that was removed. Both are empty
+// when there is nothing to say.
 func recoverUnsavedSessions(cmd *cobra.Command, in hookInput, cwd string, host sessionname.Host, hosted bool, hookStart time.Time, captures bool) (line string, notices []string) {
 	if in.AgentID != "" {
 		return "", nil
@@ -43,7 +45,7 @@ func recoverUnsavedSessions(cmd *cobra.Command, in hookInput, cwd string, host s
 				termsafe.Sanitize(fsutil.RedactHome(err.Error()))))
 		}
 		if res.Saved+len(res.Failures) > 0 {
-			line = fmt.Sprintf("abcd history: saved %d session transcript(s) that ended without being stored; %d could not be saved.",
+			line = fmt.Sprintf("abcd history: saved %d session transcript(s) whose end had not been recorded; %d could not be saved.",
 				res.Saved, len(res.Failures))
 			if res.Waiting > 0 {
 				line += fmt.Sprintf(" %d more wait for a later session start.", res.Waiting)
@@ -51,15 +53,27 @@ func recoverUnsavedSessions(cmd *cobra.Command, in hookInput, cwd string, host s
 		}
 		for _, f := range res.Failures {
 			next := "a later session start tries again"
-			if f.GivenUp {
+			switch {
+			case !f.GivenUp:
+			case errors.Is(f.Cause, history.ErrTranscriptOverCap):
+				next = "it is not tried again, and abcd cannot store it, since `abcd history capture` has the same cap"
+			case errors.Is(f.Cause, history.ErrTranscriptNotRegular):
+				next = fmt.Sprintf("it is not tried again, and `abcd history capture --session %s` stores it only when given the regular file that holds it, not a link",
+					termsafe.Sanitize(f.SessionID))
+			default:
 				next = "it is not tried again, and `abcd history capture` takes its transcript by hand"
 			}
-			notices = append(notices, fmt.Sprintf("abcd history: session %s ended without being stored and could not be saved: %s; %s.",
+			notices = append(notices, fmt.Sprintf("abcd history: the end of session %s was not recorded and its transcript could not be saved: %s; %s.",
 				termsafe.Sanitize(f.SessionID), termsafe.Sanitize(fsutil.RedactHome(f.Reason)), next))
+		}
+		for _, u := range res.Unexamined {
+			notices = append(notices, fmt.Sprintf("abcd history: the start marker of session %s could not be worked on (%s); a later session start tries again.",
+				termsafe.Sanitize(u.SessionID), termsafe.Sanitize(fsutil.RedactHome(u.Reason))))
 		}
 	}
 	// Without a host process there is no telling later whether this session
-	// still runs, so it gets no marker. noteOccupancy has already said why.
+	// still runs, so it gets no marker.
+	said := false
 	if captures && hosted && in.TranscriptPath != "" {
 		if cwd == "" {
 			cwd, _ = os.Getwd()
@@ -70,12 +84,17 @@ func recoverUnsavedSessions(cmd *cobra.Command, in hookInput, cwd string, host s
 		}
 		notices = append(notices, fmt.Sprintf("abcd history: this session's start was not recorded (%s), so if its end hook does not run its transcript is not saved.",
 			termsafe.Sanitize(fsutil.RedactHome(err.Error()))))
+		said = true
 	}
 	// This run is not in any marker, so one an earlier run left must go: a
 	// later start would otherwise take the session for ended while it runs.
-	if err := history.ForgetBegun(in.SessionID); err != nil {
+	removed, err := history.ForgetBegun(in.SessionID)
+	switch {
+	case err != nil:
 		notices = append(notices, fmt.Sprintf("abcd history: this session's earlier start marker was not cleared (%s).",
 			termsafe.Sanitize(fsutil.RedactHome(err.Error()))))
+	case removed && !said:
+		notices = append(notices, "abcd history: this session's start was not recorded and the marker an earlier run left was removed, so if its end hook does not run its transcript is not saved.")
 	}
 	return line, notices
 }
