@@ -10,15 +10,17 @@ related_rfcs: []
 related_adrs: [adr-22, adr-2610161621415708]
 ---
 
-# ADR-2612311222136255: A test an agent wrote runs only through the sandbox seam
+# ADR-2612311222136255: A test the feature's writer wrote runs only through the sandbox seam
 
 ## Context
 
-[itd-2612302121453261](../../intents/planned/itd-2612302121453261-abcd-offers-a-test-for-each-thing-the.md) has abcd run tests an agent wrote, on two versions of a project and with a behaviour broken on purpose. Such a test is code nobody has read, run on the person's computer. The product thinker ruled that it runs only inside abcd's sandbox, for new behaviour too, and that the feature waits until the sandbox holds it. The sandbox's seam, `fence.Fence`, already takes any command. The policies it derives today are for agents, and a lane's reaches the model's hosts.
+[itd-2612302121453261](../../intents/planned/itd-2612302121453261-abcd-offers-a-test-for-each-thing-the.md) has abcd run tests that its writer agent wrote, on two versions of a project and with a behaviour broken on purpose. Such a test is code nobody has read, run on the person's computer. The product thinker ruled that it runs only inside abcd's sandbox, for new behaviour too, and that the feature waits until the sandbox holds it. The sandbox's seam, `fence.Fence`, already takes any command. The policies it derives today are for agents, and a lane's reaches the model's hosts.
 
 ## Decision
 
-We will start a test an agent wrote only as the command `Fence.Wrap` returns, from one package, under a launch kind of its own: no host, no port, no network, no credential, no git directory, an empty home folder, a time limit, and writes to a throwaway copy, its cache and its temporary folder alone. It needs a fence that passed its check, whatever the person's setting for agent launches says. Where there is none, nothing runs and the result reads "not proven here". The test stays outside the project's tree until the change that carries it has passed its two reviews. Once it has, it is part of the project and runs outside the sandbox, as all the project's other tests do.
+We will start a test this feature's writer wrote only as the command `Fence.Wrap` returns, from one package, under a launch kind of its own: no host, no port, no network, no credential, no git directory, an empty home folder, a time limit, and writes to a throwaway copy, its cache and its temporary folder alone. It needs a fence that passed its check, whatever the person's setting for agent launches says. Where there is none, nothing runs and the result reads "not proven here". The test stays outside the project's tree until the change that carries it has passed its two reviews. One that then joins the project runs outside the sandbox, as all the project's other tests do.
+
+The rule covers that writer's tests. Outside it are two places that run tests an agent wrote: the model comparison's run of a project's check on a copy a model wrote (`internal/core/matrix`), which is no sandbox, and an implementer's own tests, which run under its lane's policy.
 
 ## Alternatives Considered
 
@@ -30,6 +32,6 @@ We will start a test an agent wrote only as the command `Fence.Wrap` returns, fr
 
 ## Consequences
 
-The feature does nothing on a computer with no sandbox. A test that needs a port, the network or a sandbox of its own reads "not proven here". The sandbox's one openly stated limit holds here too (dcn-2612311146337555): what runs inside can start a background service already installed on the account, which the sandbox does not hold. The launch kind, the package and the copy get a design review and a security review before they are built, and the brief states the rule as an invariant in the same change.
+The feature does nothing on a computer with no sandbox. A test that needs a port or a sandbox of its own reads "not proven here". One limit of the sandbox bears on this (dcn-2612311146337555): what runs inside can start a background service already installed on the account, which the sandbox does not hold. The sandbox's spec, spc-2610161751056096, lists its other known limits. The launch kind, the package and the copy get a design review and a security review before they are built, and the brief states the rule as an invariant in the same change.
 
-The product thinker ruled on 2027-01-01 that a reviewed test that has joined the project runs outside the sandbox, and that a new, unreviewed one runs only in it. A new test therefore cannot show anything that needs the internet, a sign-in or the person's own files, and such a promise reads "not proven". Whether all tests are to be held to the sandbox is an open question, to be looked at again on experience; this record undertakes no such change.
+The product thinker ruled on 2027-01-01 that a reviewed test that has joined the project runs outside the sandbox, and that a new, unreviewed one runs only in it. A new test therefore cannot show anything that needs the internet, a sign-in or the person's own files, and such a promise reads "not proven". Whether all tests are to be held to the sandbox is an open question, to be looked at again later; this record undertakes no such change.

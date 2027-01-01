@@ -3463,7 +3463,7 @@ The proposal: abcd tells a person what checks a change and connects the checks t
 | the declaration's format and the workflow templates | plumbing | itd-2611241456272313 and itd-106 |
 | running criteria as checks and handing the rest to a person | capability | itd-109; settled at planning: both records stay |
 | showing that a new test fails on the code without the behaviour | plumbing | iss-2611101319479162 |
-| a rule about trust | trust rule | none routed at filing; settled at planning for the tests: a test an agent wrote runs only inside the sandbox (adr-2612311222136255) |
+| a rule about trust | trust rule | none routed at filing; settled at planning for the tests: a test written for a promise runs only inside the sandbox until the change that carries it has passed its two reviews (adr-2612311222136255) |
 
 Verdict: SPLIT. Typed links: itd-2612302121430634 refines itd-106, and itd-92 (added after review, not yet confirmed); itd-2612302121453261 refined itd-109 as filed, and that link was removed at planning.
 

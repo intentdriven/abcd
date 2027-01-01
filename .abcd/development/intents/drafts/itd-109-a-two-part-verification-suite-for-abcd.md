@@ -138,8 +138,7 @@ independent adversarial fit-challenge of this declaration runs at plan time
 ## Acceptance Criteria
 
 - Given a record whose criteria carry auto assertions, when `abcd verify
-  <record-id>` runs, then each repo- and scratch-class assertion (a linked test
-  is none) executes only
+  <record-id>` runs, then each repo- and scratch-class assertion executes only
   after a guard-registry pass and a receipt records per-criterion outcomes
   keyed to the criteria content-sha.
 - Given a record with at least one manual criterion, when `abcd verify
@@ -161,6 +160,8 @@ independent adversarial fit-challenge of this declaration runs at plan time
 - Given the phase-1 calibration corpus, when verify runs across it, then every
   record yields a receipt and every failure carries a triage label
   (regression | criteria-drift | harness-defect) before phase 2 arms.
+
+_Beside the first criterion (2026-12-31, the technical facilitator, for itd-2612302121453261): a linked test is not an assertion; see decision 8 as amended._
 
 ## Open Questions
 

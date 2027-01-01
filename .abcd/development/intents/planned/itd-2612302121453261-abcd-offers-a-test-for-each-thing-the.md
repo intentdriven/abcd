@@ -12,7 +12,7 @@ origin: researcher-authored
 production_mode: hand-written
 related_issues: [iss-2611101319479162]
 related_adrs: [adr-2612311222136255]
-blocked_by: [itd-2610161621364075, itd-2612302121430634]
+blocked_by: [itd-2610161621364075, itd-2612302121430634, itd-2612310852141162]
 ---
 
 # abcd offers a test for each thing the person asked for
@@ -23,7 +23,7 @@ blocked_by: [itd-2610161621364075, itd-2612302121430634]
 >
 > New and existing behaviour are treated alike. For behaviour a change adds, the test must fail on the version before the change and pass on the one after. For behaviour that already exists, abcd breaks it to see the test fail, and only in a throwaway copy that reaches neither the person's files nor the network. Where the computer offers no such place, abcd breaks nothing and reports the criterion as not proven here.
 >
-> A test an agent wrote runs only inside abcd's sandbox until the change that carries it has passed its two reviews; then it is part of the project. The first release covers projects in Go. In a project in another language abcd lists each promise as not proven, because the language is not yet supported.
+> A test abcd had written for a promise runs only inside abcd's sandbox until the change that carries it has passed its two reviews; then it is part of the project. In a build done by the agent in the person's own open session abcd writes no tests, and the list says so. The first release covers projects in Go. In a project in another language abcd lists each promise as not proven, because the language is not yet supported.
 >
 > The tests are written before building starts. A machine then checks that every accepted criterion has a test, or is listed as having none, and that each new test fails on an assertion and not on a build error. Where the old version cannot build with a test, the test runs against a stub that builds and does nothing. As a trial, for a safety promise or a change to existing behaviour, an agent that did not write the tests also reads them before the build and names each promise without a test and each wrong program they would let pass. A test may change during the build for a stated reason, and only that change is read again. The later code and security reviews stay as strict as before.
 >
@@ -59,7 +59,7 @@ What the repository's own public notes support, and what exists here to build on
 
 ## What's In Scope
 
-- A test for each accepted criterion that a program can check, for new and existing behaviour alike, with one plain sentence that says what is done, what must come out and what is not covered.
+- A test for each accepted criterion that a program can check, for new and existing behaviour alike, with one plain sentence that says what is done, what must come out and what is not covered. None is written in a build done by the agent in the person's own open session, and the list says so.
 - A demonstration that the test can fail. For behaviour a change adds, it fails on the version before the change and passes on the one after. For behaviour that already exists, abcd breaks the behaviour.
 - The throwaway copy in which existing behaviour is broken. It is part of this intent, and it needs its own design review and security review before it is built.
 - A list of every promise with its state: a test shown to fail, not proven, without a test, for a person to judge, or out of date. Only the first kind counts.
@@ -68,7 +68,7 @@ What the repository's own public notes support, and what exists here to build on
 - On trial: for safety promises and changes to existing behaviour, a fresh agent that did not write the tests reads each one before the build, without its author's explanation. It says what the test proves and answers which promise has no test and which plausible wrong program would still pass. It may flag only a contradiction, a requirement nobody stated or a named missing case, and it quotes the criterion. There is one round, and an unresolved flag goes back to the spec.
 - A test may change during the build with a stated reason, and only that change is read again.
 - The trial of the reader: with and without it, counting cost, wrong flags and faults that escape. It stays only if fewer faults escape.
-- Tests an agent wrote run only inside abcd's sandbox, for new behaviour too. This feature does not start until the sandbox holds them (blocked by itd-2610161621364075).
+- A test written for a promise runs only inside abcd's sandbox, for new behaviour too, until the change that carries it has passed its two reviews. This feature does not start until the sandbox holds them (blocked by itd-2610161621364075).
 - Such tests are kept outside the project's tree and join it only with the landing of a change that has passed its two reviews.
 - A test run has a time limit, no port and no network, and takes its dependencies only from what the machine already holds.
 - Go alone in the first release; other languages are named as not yet supported.
@@ -86,7 +86,7 @@ What the repository's own public notes support, and what exists here to build on
 - Asking the person to approve a test before it counts.
 - Holding a feature back because a promise has no test.
 - Relaxing the later code and security reviews.
-- Running a test an agent wrote outside abcd's sandbox before the change that carries it has passed its two reviews.
+- Running a test written for a promise outside abcd's sandbox before the change that carries it has passed its two reviews.
 - Languages other than Go, in the first release.
 - Writing tests in a build done by the agent in the person's own open session: abcd writes none there, and the list says so.
 - Listing older features the person did not name.
@@ -108,11 +108,11 @@ _Each criterion confirmed by the product thinker, as worded here, at the plannin
 
 _Beside criterion 2: abcd writes this test where it launches the build's agents inside its sandbox. In a build done by the agent in the person's own open session abcd writes no test, and the list says so (the product thinker, 2027-01-01)._
 
-_Beside criterion 7: the sandbox has one limit stated openly (dcn-2612311146337555). What runs inside it can start a background service already installed on the account of the person, and the sandbox does not hold what that service does._
+_Beside criterion 7: one limit of the sandbox bears on this (dcn-2612311146337555). What runs inside it can start a background service already installed on the account of the person, and the sandbox does not hold what that service does. The sandbox's spec, spc-2610161751056096, lists its other known limits._
 
 ## Prior Art
 
-- [itd-109](../drafts/itd-109-a-two-part-verification-suite-for-abcd.md), a draft: runs a record's criteria as checks and hands the rest to a person. Its design rules that the checks are rendered from the record's own criteria and never written separately, that an assertion sits inline under its criterion, and that a result is a receipt and never state on the record. Both records stay: this one writes a test and shows that it can fail, and itd-109 runs the checks. Its design decisions 1 and 2 were amended on 2026-12-31 to admit a test kept in the project (see Decisions). It also rules that running an assertion is a trust boundary: each passes the guard registry first, and no network is used unless declared.
+- [itd-109](../drafts/itd-109-a-two-part-verification-suite-for-abcd.md), a draft: runs a record's criteria as checks and hands the rest to a person. Its design rules that the checks are rendered from the record's own criteria and never written separately, that an assertion sits inline under its criterion, and that a result is a receipt and never state on the record. Both records stay: this one writes a test and shows that it can fail, and itd-109 runs the checks. Its design decisions 1, 2 and 8 were amended on 2026-12-31 to admit a test kept in the project (see Decisions). It also rules that running an assertion is a trust boundary: each passes the guard registry first, and no network is used unless declared.
 - [itd-1](../disciplines/itd-1-acceptance-gates.md): requires the criteria this intent draws from. It leaves generating tests from criteria out of its scope and says that could become an intent of its own, so that line changes when this is delivered.
 - [Guards prove themselves](../../principles/guards-prove-themselves.md): a refusal is tested by watching it refuse; showing a test fail applies the same idea to each criterion. The principle also holds that the proof runs both ways, because a guard proven one way only may simply refuse everything.
 - [itd-193](../disciplines/itd-193-a-verifier-works-on-a-copy-no-agent.md): an agent that changes code to see whether a test catches it does so on a copy, never on the live worktree.
@@ -134,7 +134,7 @@ _Beside criterion 7: the sandbox has one limit stated openly (dcn-26123111463375
 - resolved: Are intents that shipped before this covered? (answered 2026-12-31; see Decisions)
 - resolved: What happens to a test when its criterion is reworded? (answered 2026-12-31; see Decisions)
 - resolved: Is the agent that reads the tests before the build the same one that writes the plain sentences? (answered 2026-12-31 in spc-2612311214499928: one reader role, launched twice)
-- **Deferred** to a later look, on experience: should every test, a reviewed one too, run only in the sandbox? The product thinker left it open (2027-01-01); nothing here undertakes it.
+- **Deferred** to a later look: should every test, a reviewed one too, run only in the sandbox? The product thinker left it open (2027-01-01); nothing here undertakes it.
 
 ## Decisions
 
@@ -151,8 +151,8 @@ _Beside criterion 7: the sandbox has one limit stated openly (dcn-26123111463375
 - 2026-12-31, the technical facilitator under facilitator.mode auto: the same holds for a promise listed as one for a person to judge.
 - 2026-12-31, the product thinker: tests an agent wrote run only inside abcd's sandbox, for new behaviour too, and until the sandbox holds them this feature does not start.
 - 2026-12-31, the technical facilitator under facilitator.mode auto: this intent is therefore blocked by itd-2610161621364075, which delivers the sandbox. The runner that starts the tests gets reviews of its own. That sandbox is planned for the agents abcd's runner launches, so the spec has to show that it holds these tests.
-- 2026-12-31, the product thinker: the order is three things: the `abcd checks` command first, then itd-2612302121430634, then this feature, once the sandbox is delivered. The command has an intent of its own, not yet on the default branch, so it is not yet named among this intent's blockers.
-- 2026-12-31, the technical facilitator under facilitator.mode auto: this intent and itd-109 both stay. This one writes a test and shows that it can fail; itd-109 runs the checks, keeps the results and walks the person through the rest. The product thinker was told of this division and raised no objection. itd-109's design decisions 1 (the testing script is a view of the criteria, never written separately) and 2 (assertions sit inline) need amending to admit a linked test in the project; they were amended when the spec was written. The `refines` link to it is removed.
+- 2026-12-31, the product thinker: the order is three things: the `abcd checks` command first, then itd-2612302121430634, then this feature, once the sandbox is delivered. The command is itd-2612310852141162.
+- 2026-12-31, the technical facilitator under facilitator.mode auto: this intent and itd-109 both stay. This one writes a test and shows that it can fail; itd-109 runs the checks, keeps the results and walks the person through the rest. The product thinker was told of this division and raised no objection. itd-109's design decisions 1 (the testing script is a view of the criteria, never written separately), 2 (assertions sit inline) and 8 (running an assertion is a trust boundary) need amending to admit a linked test in the project; they were amended when the spec was written. The `refines` link to it is removed.
 - 2026-12-31, the technical facilitator under facilitator.mode auto: the author of a change may write its test and never decides that it counts. abcd runs the test itself, on the versions before and after or against the broken behaviour, and a fresh reader judges whether it matches the promise ([evaluator outside the loop](../../principles/evaluator-outside-the-loop.md)). This costs about one more agent for each feature.
 - 2026-12-31, the technical facilitator under facilitator.mode auto: a test that fails because the product does not do what was asked stays as it is. The promise is reported as not met and takes the way an unmet criterion takes today. Neither test nor promise is bent to fit.
 - 2026-12-31, the technical facilitator under facilitator.mode auto: behaviour is broken only in a throwaway copy with an empty home folder, no network and no credentials, held by the operating system and not by instructions. Where the computer offers no such fence, nothing is broken and the row reads "not proven here".
@@ -177,8 +177,8 @@ _Beside criterion 7: the sandbox has one limit stated openly (dcn-26123111463375
 - 2026-12-31, the technical facilitator under facilitator.mode auto: the design and security reviews of the runner and of the copy come before they are built.
 - 2026-12-31, the technical facilitator under facilitator.mode auto: the first deliverable is the runner, the copy and one command for a named Go test.
 - 2026-12-31, the technical facilitator under facilitator.mode auto: "not proven here" is one form of "not proven", used where the computer cannot run the test, and not a further state.
-- 2027-01-01, the product thinker: in a build done by the agent in the person's own open session abcd writes no tests, and the list says so. The plan stands as written.
-- 2027-01-01, the product thinker: a test that was reviewed and is part of the project runs outside the sandbox, as all the project's other tests do. A new test not yet reviewed runs only in the sandbox. Whether all tests are to be held to the sandbox is looked at again later, on experience.
+- 2027-01-01, the product thinker: in a build done by the agent in the person's own open session abcd writes no tests, and the list says so.
+- 2027-01-01, the product thinker: a test that was reviewed and is part of the project runs outside the sandbox, as all the project's other tests do. A new test not yet reviewed runs only in the sandbox. Whether all tests are to be held to the sandbox is looked at again later.
 
 ## Decomposition
 
@@ -189,7 +189,7 @@ _Beside criterion 7: the sandbox has one limit stated openly (dcn-26123111463375
 | behaviour is broken only on a copy that reaches neither the person's files nor the network | trust rule | itd-193 rules the copy; what a run may reach is [adr-2612311222136255](../../decisions/adrs/2612311222136255-a-test-an-agent-wrote-runs-only-through.md) (proposed), and a brief invariant is owed from that review |
 | the machine check before the build, against a stub where needed | capability | this intent |
 | a fresh agent reads the tests before the build | capability | this intent, on trial; it stays only if fewer faults escape (see Decisions) |
-| a test an agent wrote runs only inside abcd's sandbox | trust rule | itd-2610161621364075 delivers the sandbox and blocks this intent; the runner gets a security review of its own |
+| a test written for a promise runs only inside abcd's sandbox until the change that carries it has passed its two reviews | trust rule | itd-2610161621364075 delivers the sandbox and blocks this intent; the runner gets a security review of its own |
 | saying what checks a change and connecting the named commands | capability | itd-2612302121430634 |
 | running criteria as checks and handing the rest to a person | capability | itd-109; both records stay (see Decisions) |
 | running a named test on the code before and after a change | plumbing | iss-2611101319479162; the runner is shared with itd-2612302121430634 |
