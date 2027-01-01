@@ -74,3 +74,44 @@ func TestAnAnswerIsCutUntilItFitsOrIsRefused(t *testing.T) {
 		t.Fatalf("fit %v, read %q: %.200s", fit, f.FilesRead(), raw)
 	}
 }
+
+// endsAfter is a context that is stopped from its n+1-th look on, so a stop
+// falls in the middle of a call with no clock.
+type endsAfter struct {
+	context.Context
+	n *int
+}
+
+func (e endsAfter) Err() error {
+	if *e.n--; *e.n < 0 {
+		return context.Canceled
+	}
+	return nil
+}
+
+// A search ends soon after a stop, inside one long line and over many short
+// ones: nothing it matched by then is handed over.
+func TestASearchEndsAtAStopWhateverTheLine(t *testing.T) {
+	dir := t.TempDir()
+	// One line, a pattern of many states, and a match only at its end.
+	write(t, filepath.Join(dir, "long.txt"), strings.Repeat("x", 64<<10)+"y\n")
+	write(t, filepath.Join(dir, "many.txt"), strings.Repeat("y\n", 100))
+	for _, path := range []string{"long.txt", "many.txt"} {
+		f := open(t, dir, Limits{})
+		looks := 2
+		raw := f.Answer(endsAfter{context.Background(), &looks}, ToolSearch,
+			json.RawMessage(`{"pattern":"x{0,100}y","path":"`+path+`"}`))
+		var a answer
+		if err := json.Unmarshal(raw, &a); err != nil || !strings.Contains(a.Error, "stopped") || len(a.Matches) != 0 {
+			t.Errorf("%s: %v %.200s", path, err, raw)
+		}
+		if len(f.FilesRead()) != 0 {
+			t.Errorf("%s: read %q", path, f.FilesRead())
+		}
+	}
+	// With no stop the long line is matched all the same.
+	f := open(t, dir, Limits{})
+	if a, raw := ask(t, f, ToolSearch, `{"pattern":"x{0,100}y$","path":"long.txt"}`); len(a.Matches) != 1 || !strings.HasSuffix(a.Matches[0].Text, "xy") {
+		t.Errorf("the long line: %.200s", raw)
+	}
+}

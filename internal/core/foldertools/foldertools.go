@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"math"
 	"os"
@@ -539,6 +540,43 @@ func around(line string, found int) (string, bool) {
 	return upTo(line[start:], maxMatchText), true
 }
 
+// longLine is the longest line matched in one piece. A longer one is read rune
+// by rune, so that a stop ends the match inside it: a pattern of many states
+// over a long line runs for as long as their product.
+const longLine = 1 << 10
+
+// stoppedLine reads a line rune by rune and ends it early once ctx is done,
+// which is looked at every 256 runes.
+type stoppedLine struct {
+	ctx  context.Context
+	rest string
+	n    int
+}
+
+func (l *stoppedLine) ReadRune() (rune, int, error) {
+	if l.n++; l.n%256 == 0 && l.ctx.Err() != nil {
+		return 0, 0, io.EOF
+	}
+	if l.rest == "" {
+		return 0, 0, io.EOF
+	}
+	r, size := utf8.DecodeRuneInString(l.rest)
+	l.rest = l.rest[size:]
+	return r, size, nil
+}
+
+// matchLine is where re first matches line. It ends with ctx, whose error the
+// caller asks for: what it returns then is no answer.
+func matchLine(ctx context.Context, re *regexp.Regexp, line string) []int {
+	if len(line) <= longLine {
+		return re.FindStringIndex(line)
+	}
+	return re.FindReaderIndex(&stoppedLine{ctx: ctx, rest: line})
+}
+
+// errSearchStopped answers a search a stop or the review's time ended.
+var errSearchStopped = errors.New("the search was stopped, by the person or because its time was up")
+
 // search matches the files' text line by line.
 func (f *Folder) search(ctx context.Context, given map[string]json.RawMessage, limit int) (answered, error) {
 	var none answered
@@ -562,7 +600,7 @@ func (f *Folder) search(ctx context.Context, given map[string]json.RawMessage, l
 	size := 0
 	for _, p := range paths {
 		if ctx.Err() != nil {
-			return none, errors.New("the search was stopped, its time being up")
+			return none, errSearchStopped
 		}
 		whole, err := f.whole(p)
 		if err != nil {
@@ -570,8 +608,15 @@ func (f *Folder) search(ctx context.Context, given map[string]json.RawMessage, l
 			continue
 		}
 		for i, line := range lines(whole) {
+			if ctx.Err() != nil {
+				return none, errSearchStopped
+			}
 			line = strings.TrimRight(line, "\r\n")
-			found := re.FindStringIndex(line)
+			found := matchLine(ctx, re, line)
+			// A line cut off by the stop says nothing of what it holds.
+			if ctx.Err() != nil {
+				return none, errSearchStopped
+			}
 			if found == nil {
 				continue
 			}
