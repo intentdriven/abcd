@@ -2,8 +2,12 @@ package runner
 
 import (
 	"context"
+	"crypto/sha1"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -18,8 +22,9 @@ import (
 )
 
 // codex_project.go is what a Review may be given beyond the request: the
-// project's files as one commit holds them, and an effort and a model named for
-// one launch (itd-2612090324132384).
+// project's files as one commit holds them with files laid over them, and an
+// effort and a model named for one launch (itd-2612090324132384). A caller that
+// launches no Codex writes the same folder with PlanProject.
 
 // CodexProjectFolder is the folder below the launch's working folder that a
 // review given the project finds it in. Codex loads AGENTS.md, its own
@@ -27,6 +32,19 @@ import (
 // to the git root, and that folder is the working folder, so nothing of the
 // project's below it is loaded as instructions.
 const CodexProjectFolder = "project"
+
+// ProjectOverlay is what a folder of a project holds over the commit it is laid
+// from.
+type ProjectOverlay struct {
+	// Gone are paths of the commit that are not laid.
+	Gone []string
+	// Files are written as given, each in place of whatever the commit holds at
+	// its path.
+	Files []ProjectFile
+}
+
+// ProjectFile is one file of an overlay: its path and its text.
+type ProjectFile struct{ Path, Content string }
 
 // CodexEfforts are the reasoning efforts a review may ask for, least first:
 // the named levels of ReasoningEffort in codex's source at tag rust-v0.180.0
@@ -105,15 +123,130 @@ type codexFile struct {
 // before codex was started.
 var errCodexProjectStopped = errors.New("the launch with the project was stopped before codex was started")
 
-// layCodexProject writes the files commit of repo holds into dir, a folder it
-// makes: the bytes git stores, read as stored, so that no filter, hook or
-// setting of the repository runs and no replacement stands in. A symbolic link
-// is written as a plain file holding its target: nothing of the folder leads
-// out of it, and the reader sees what the tree holds. A submodule is left out
-// and never fetched. A tree over the bounds is refused before a file is
+// Project is the folder a review is given: the files of one commit with an
+// overlay laid on them, listed and within the bounds, and not yet written.
+type Project struct {
+	repo string
+	// files are the commit's files that are laid, and over the overlay's.
+	files []codexFile
+	over  []ProjectFile
+	// sha256Names says the repository names its objects with SHA-256.
+	sha256Names bool
+}
+
+// PlanProject lists the folder of commit of repo with over laid on it, refusing
+// a path that would lie outside the folder and a folder over the bounds.
+func PlanProject(ctx context.Context, repo, commit string, over ProjectOverlay) (*Project, error) {
+	return planProject(ctx, repo, commit, over, maxCodexProjectFiles, maxCodexProjectBytes)
+}
+
+// planProject is PlanProject within most files and mostBytes bytes, the
+// overlay's counted with the commit's.
+func planProject(ctx context.Context, repo, commit string, over ProjectOverlay, most int, mostBytes int64) (*Project, error) {
+	replaced := map[string]bool{}
+	for _, path := range over.Gone {
+		replaced[path] = true
+	}
+	var bytes int64
+	for _, f := range over.Files {
+		if !codexPath(f.Path) {
+			return nil, fmt.Errorf("the change holds the path %s, which git would not check out, so the project is not given",
+				termsafe.SanitizeLine(f.Path))
+		}
+		replaced[f.Path] = true
+		bytes += int64(len(f.Content))
+	}
+	if len(over.Files) > most {
+		return nil, fmt.Errorf("the project with the change holds more than %d files", most)
+	}
+	if bytes > mostBytes {
+		return nil, fmt.Errorf("the project with the change holds more than %d bytes", mostBytes)
+	}
+	files, err := codexTree(ctx, repo, commit, replaced, most, most-len(over.Files), mostBytes, mostBytes-bytes)
+	if err != nil {
+		return nil, err
+	}
+	return &Project{repo: repo, files: files, over: over.Files, sha256Names: len(commit) == 2*sha256.Size}, nil
+}
+
+// Digest names what the folder holds: every path and the name git gives the
+// bytes laid there, in the paths' order. Two folders with one digest hold the
+// same files.
+func (p *Project) Digest() string {
+	lines := make([]string, 0, len(p.files)+len(p.over))
+	for _, f := range p.files {
+		lines = append(lines, f.path+"\x00"+f.object+"\x00")
+	}
+	for _, f := range p.over {
+		var h hash.Hash
+		if p.sha256Names {
+			h = sha256.New()
+		} else {
+			h = sha1.New() // #nosec G401 -- git's own name for a blob in a SHA-1 repository
+		}
+		fmt.Fprintf(h, "blob %d\x00%s", len(f.Content), f.Content)
+		lines = append(lines, f.Path+"\x00"+hex.EncodeToString(h.Sum(nil))+"\x00")
+	}
+	slices.Sort(lines)
+	sum := sha256.Sum256([]byte(strings.Join(lines, "")))
+	return hex.EncodeToString(sum[:])
+}
+
+// Lay writes the folder into dir, which it makes: the commit's bytes as git
+// stores them, read as stored, so that no filter, hook or setting of the
+// repository runs and no replacement stands in, and then the overlay's. A
+// symbolic link is written as a plain file holding its target: nothing of the
+// folder leads out of it, and the reader sees what the tree holds. A submodule
+// is left out and never fetched.
+func (p *Project) Lay(ctx context.Context, dir string) error {
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return errors.New("the folder of the project's files could not be made")
+	}
+	files := p.files
+	for len(files) > 0 {
+		n, bytes := 1, files[0].size
+		for n < len(files) && bytes+files[n].size <= codexProjectBatch {
+			bytes += files[n].size
+			n++
+		}
+		objects := make([]string, n)
+		for i, f := range files[:n] {
+			objects[i] = f.object
+		}
+		// Each answer of the batch adds its header line and a line break.
+		got, err := gitutil.CatFileBatchContext(ctx, p.repo, objects, int(bytes)+128*n)
+		if err != nil {
+			return errors.New("the project's files could not be read from git")
+		}
+		for i, o := range got {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if o.Missing || o.Type != "blob" || int64(len(o.Content)) != files[i].size {
+				return fmt.Errorf("git did not give the file %s as its tree lists it", termsafe.SanitizeLine(files[i].path))
+			}
+			if err := writeCodexFile(dir, files[i].path, o.Content); err != nil {
+				return err
+			}
+		}
+		files = files[n:]
+	}
+	for _, f := range p.over {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := writeCodexFile(dir, f.Path, f.Content); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// layCodexProject lays the folder of commit of repo with over on it into dir,
+// and returns its digest. A tree over the bounds is refused before a file is
 // written. It ends with ctx, whose deadline is the one the launch holds the
 // profile to.
-func (x *CodexCLI) layCodexProject(ctx context.Context, repo, commit, dir string) (err error) {
+func (x *CodexCLI) layCodexProject(ctx context.Context, repo, commit string, over ProjectOverlay, dir string) (digest string, err error) {
 	// A git that ctx ended fails as a broken one does, so where ctx has ended
 	// that is what is said, whichever step saw it.
 	defer func() {
@@ -134,47 +267,21 @@ func (x *CodexCLI) layCodexProject(ctx context.Context, repo, commit, dir string
 	if mostBytes == 0 {
 		mostBytes = maxCodexProjectBytes
 	}
-	files, err := codexTree(ctx, repo, commit, most, mostBytes)
+	p, err := planProject(ctx, repo, commit, over, most, mostBytes)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		return errors.New("the folder of the project's files could not be made")
+	if err := p.Lay(ctx, dir); err != nil {
+		return "", err
 	}
-	for len(files) > 0 {
-		n, bytes := 1, files[0].size
-		for n < len(files) && bytes+files[n].size <= codexProjectBatch {
-			bytes += files[n].size
-			n++
-		}
-		objects := make([]string, n)
-		for i, f := range files[:n] {
-			objects[i] = f.object
-		}
-		// Each answer of the batch adds its header line and a line break.
-		got, err := gitutil.CatFileBatchContext(ctx, repo, objects, int(bytes)+128*n)
-		if err != nil {
-			return errors.New("the project's files could not be read from git")
-		}
-		for i, o := range got {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if o.Missing || o.Type != "blob" || int64(len(o.Content)) != files[i].size {
-				return fmt.Errorf("git did not give the file %s as its tree lists it", termsafe.SanitizeLine(files[i].path))
-			}
-			if err := writeCodexFile(dir, files[i].path, o.Content); err != nil {
-				return err
-			}
-		}
-		files = files[n:]
-	}
-	return nil
+	return p.Digest(), nil
 }
 
-// codexTree lists the files of commit's tree, refusing a path that would lie
-// outside the folder or in a git folder, and a tree over the bounds.
-func codexTree(ctx context.Context, repo, commit string, most int, mostBytes int64) ([]codexFile, error) {
+// codexTree lists the files of commit's tree that are not replaced, refusing a
+// path that would lie outside the folder or in a git folder, and a tree with
+// more of them than room files or roomBytes bytes; most and mostBytes are the
+// bounds a refusal names.
+func codexTree(ctx context.Context, repo, commit string, replaced map[string]bool, most, room int, mostBytes, roomBytes int64) ([]codexFile, error) {
 	// A small tree can expand to a listing far longer than its objects: the
 	// bound refuses it, and ctx's deadline is what ends a git still writing one.
 	out, err := gitutil.RunCappedBytesAsStoredContext(ctx, repo, "", maxCodexProjectListing,
@@ -205,10 +312,13 @@ func codexTree(ctx context.Context, repo, commit string, most int, mostBytes int
 			return nil, fmt.Errorf("the tree holds the path %s, which git would not check out, so the project is not given",
 				termsafe.SanitizeLine(path))
 		}
-		if len(files) == most {
+		if replaced[path] {
+			continue
+		}
+		if len(files) == room {
 			return nil, fmt.Errorf("the project at %s holds more than %d files", commit, most)
 		}
-		if bytes += size; bytes > mostBytes || bytes < 0 {
+		if bytes += size; bytes > roomBytes || bytes < 0 {
 			return nil, fmt.Errorf("the project at %s holds more than %d bytes", commit, mostBytes)
 		}
 		files = append(files, codexFile{path: path, object: fields[2], size: size})

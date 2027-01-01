@@ -75,7 +75,7 @@ func TestACodexProjectPathStaysInTheFolder(t *testing.T) {
 			if err := os.Mkdir(filepath.Dir(dir), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			err := rig.codex.layCodexProject(context.Background(), repo, commit, dir)
+			_, err := rig.codex.layCodexProject(context.Background(), repo, commit, ProjectOverlay{}, dir)
 			if err == nil {
 				// A volume that tells the two cases apart holds both.
 				if held, readErr := os.ReadDir(dir); name == "two paths, one file" && readErr == nil && len(held) == 2 {
@@ -219,7 +219,7 @@ func TestACodexProjectListingOverItsBoundIsRefused(t *testing.T) {
 	commit := projectGit(t, repo, "commit-tree", "-m", "wide", tree)
 	rig := newCodexRig(t, codexMachine)
 	dir := filepath.Join(t.TempDir(), "project")
-	err := rig.codex.layCodexProject(context.Background(), repo, commit, dir)
+	_, err := rig.codex.layCodexProject(context.Background(), repo, commit, ProjectOverlay{}, dir)
 	if err == nil || !strings.Contains(err.Error(), "its listing is over the bound") {
 		t.Errorf("a listing past its bound: %v", err)
 	}
