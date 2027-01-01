@@ -305,7 +305,7 @@ func TestCodexDeclineLineIsDeclinedWhateverElseTheAnswerHolds(t *testing.T) {
 // decline line.
 func TestCodexRequestAsksForTheFilesReadSection(t *testing.T) {
 	for role, says := range map[string]string{RoleCode: "code review", RoleSecurity: "security review"} {
-		asked := codexInstructions(role)("h", "tok")
+		asked := codexInstructions(role, "")("h", "tok")
 		holds(t, asked, "defensive "+says, "sender's own project", "the one line DECLINED h and no verdict",
 			"marks THE SECTION TO FILL IN", "its heading `### Files read`", "one for each path the change touches",
 			"in words of your own, what you checked or found there")

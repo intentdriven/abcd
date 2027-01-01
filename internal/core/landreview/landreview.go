@@ -135,6 +135,11 @@ type Options struct {
 	Role string
 	// Codex makes the Codex reviewer; nil is the one on this computer.
 	Codex func(*runner.Config) *runner.CodexCLI
+	// Project also gives Codex the project's files as they stood at the
+	// change's base, and Effort is the reasoning effort asked of it, "" for the
+	// profile's own. A provider block takes neither.
+	Project bool
+	Effort  string
 }
 
 // Result is what a run did.
@@ -148,6 +153,10 @@ type Result struct {
 	Redacted      int    `json:"redacted"`
 	// Role is which review Codex made, "" for a provider's.
 	Role string `json:"role,omitempty"`
+	// Effort is the effort asked of Codex, and Project the commit whose files
+	// it could read; each "" where the run named none.
+	Effort  string `json:"effort,omitempty"`
+	Project string `json:"project,omitempty"`
 	// reviewer is who the return's header names, "" for provider <Provider>,
 	// and facts the further lines of it.
 	reviewer string
@@ -214,6 +223,13 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	}
 	if o.Role != "" {
 		return res, refuse(2, "--role selects the review codex is asked for; a provider block takes none; nothing was sent")
+	}
+	if o.Project || o.Effort != "" {
+		flag := "--effort"
+		if o.Project {
+			flag = "--project"
+		}
+		return res, refuse(2, "%s is for the review codex is asked for; a provider block takes none; nothing was sent", flag)
 	}
 	cfg, target, err := pickTarget(o, root)
 	if err != nil {
