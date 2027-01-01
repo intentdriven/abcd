@@ -11,6 +11,7 @@ impact: additive
 origin: researcher-authored
 production_mode: hand-written
 related_intents: [itd-140, itd-2609061543533170, itd-2610091010348892, itd-2611011151475128]
+related_issues: [iss-2701011921493150]
 ---
 
 # A project keeps its landing-page material in one standard form
