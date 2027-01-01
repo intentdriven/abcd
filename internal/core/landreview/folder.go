@@ -79,6 +79,8 @@ func folderInstructions(role, base, digest string) func(head, tok string) string
 			"reads at commit " + head + ". A deleted file is not there, a moved one is at its new path, a symbolic link is " +
 			"a plain file holding its target, and a submodule is not there. A touched file that could not be handed over " +
 			"is not there either, and is named under LEFT OUT OF THE PROJECT FOLDER.\n" +
+			"- A touched file of which the diff shows no line as it now reads (one only moved or given another mode, " +
+			"or one that was binary before) is printed whole under " + unshownMark + ", and an empty one is named there.\n" +
 			"- The commit messages and the whole diff are printed below, so no git command is needed to learn what " +
 			"changed.\n" +
 			"- This text carries no output of a build, test or lint run. Where whoever started you gave none either, say " +

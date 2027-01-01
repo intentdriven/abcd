@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -35,9 +36,28 @@ const unchanged = "held-in-an-untouched-file"
 
 func newProviderSetup(t *testing.T) *providerSetup {
 	t.Helper()
-	root, base, head := changeRepo(t, map[string]string{".gitignore": ".abcd/.work.local/\n",
-		"docs/rules.txt": "the project's " + unchanged + " rule\n"}, map[string]string{"b.txt": "the change's line\n"})
+	return newProviderSetupOn(t, nil, func(string) {})
+}
+
+// newProviderSetupOn is newProviderSetup whose base holds before besides, and
+// whose branch also holds what change makes of it.
+func newProviderSetupOn(t *testing.T, before map[string]string, change func(root string)) *providerSetup {
+	t.Helper()
+	held := map[string]string{".gitignore": ".abcd/.work.local/\n", "docs/rules.txt": "the project's " + unchanged + " rule\n"}
+	maps.Copy(held, before)
+	root := t.TempDir()
+	gitAt(t, root, "init", "-q")
+	writeFiles(t, root, map[string]string{"a.txt": "a\n"})
+	writeFiles(t, root, held)
+	gitAt(t, root, "add", "-A", "-f")
+	gitAt(t, root, "commit", "-q", "-m", "base")
+	base := gitAt(t, root, "rev-parse", "HEAD")
 	gitAt(t, root, "checkout", "-q", "-b", "feat/x")
+	change(root)
+	writeFiles(t, root, map[string]string{"b.txt": "the change's line\n"})
+	gitAt(t, root, "add", "-A", "-f")
+	gitAt(t, root, "commit", "-q", "-m", "change")
+	head := gitAt(t, root, "rev-parse", "HEAD")
 	gitAt(t, root, "remote", "add", "origin", codexRemote)
 	gitAt(t, root, "update-ref", "refs/remotes/origin/main", base)
 	gitAt(t, root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")

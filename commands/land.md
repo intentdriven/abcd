@@ -825,7 +825,12 @@ no checkout, and writes three things into it:
   that is the same for every model, then the role's page (`agents/`, as the
   host's own reviewer of that role runs on it) without its frontmatter, then the
   commit messages, the diff and the section to fill in. Large files are whole in
-  `project/`, so nothing is excerpted.
+  `project/`, so nothing is excerpted. One kind of text is printed in the request
+  too: a touched file of which the diff shows no line as the head has it (one
+  only moved or given another mode, or binary before) stands whole under `FILES
+  THE DIFF SHOWS NO LINE OF`, screened as the diff is, and an empty one is named
+  there. A reader has it whatever tools it has and whatever the file is named,
+  and it counts towards the request's size limit.
 
 It prints the digest of `project/`. A return names the folder it read in a line
 `Folder read: <digest>`, which the request asks for, and ends on one of the

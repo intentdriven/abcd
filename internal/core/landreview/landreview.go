@@ -902,6 +902,8 @@ func headings(material, tok string, matched map[int]bool) []heading {
 			if matched[i+1] {
 				section = strings.TrimSpace(addedName) + ", whose name matches too"
 			}
+		case strings.HasPrefix(rest, unshownMark), strings.HasPrefix(rest, emptyMark):
+			section = "the files the diff shows no line of"
 		case strings.HasPrefix(rest, "LEFT OUT BY ABCD"):
 			section = "the list of what was left out"
 		case strings.HasPrefix(rest, "CONTEXT: "):

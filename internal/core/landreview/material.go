@@ -114,6 +114,19 @@ type section struct {
 	part *filePart
 }
 
+// unshownMark opens the section of the files the diff shows no line of as the
+// head has them, and emptyMark names one of them that holds no text.
+const (
+	unshownMark = "FILES THE DIFF SHOWS NO LINE OF"
+	emptyMark   = "EMPTY FILE "
+)
+
+// unshownHead is the opening of that section.
+func unshownHead(tok string) string {
+	return "=== " + tok + " " + unshownMark + " ===\n" +
+		"The DIFF above shows no line of these files as they read at the head, so each is printed here whole.\n"
+}
+
 func whole(tok string, f *touched) section {
 	return section{text: fmt.Sprintf("=== %s FILE %s ===\n%s\n=== %s END FILE %s ===\n", tok, f.shown, f.text, tok, f.shown)}
 }
@@ -568,9 +581,35 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	// Where a folder holds the touched files, whole, none is printed here. Each
 	// is still read, scanned and checked as a printed one is.
 	if fr.apart {
+		// The text of a file the diff shows no line of is printed, so that no
+		// reader needs the folder, a tool or a name it can be asked by to have
+		// it.
+		line = strings.Count(b.String(), "\n") + 1
+		headed := false
 		for _, f := range files {
 			m.files = append(m.files, fileWhole{path: f.path, shown: f.shown, text: f.text,
 				unshown: f.text != "" && !f.change.headShown()})
+			if f.change.headShown() {
+				continue
+			}
+			if !headed {
+				headed = true
+				head := unshownHead(tok)
+				b.WriteString(head)
+				line += strings.Count(head, "\n")
+			}
+			s := whole(tok, f).text
+			if f.text == "" {
+				s = fmt.Sprintf("=== %s %s%s ===\n", tok, emptyMark, f.shown)
+			}
+			m.places = append(m.places, placed{line: line, name: strconv.Quote(f.path)})
+			line += strings.Count(s, "\n")
+			b.WriteString(s)
+		}
+		if headed && b.Len() > limit {
+			if err := fr.pass(over(b.Len())); err != nil {
+				return m, err
+			}
 		}
 		for _, c := range changes {
 			m.gone = append(m.gone, c.path)
