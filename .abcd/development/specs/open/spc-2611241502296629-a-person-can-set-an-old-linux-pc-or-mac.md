@@ -29,8 +29,6 @@ Nothing of the checker is built. The pieces it stands on are: the declaration of
 
 A project with no declaration, or whose declaration gives no check the independent point, makes `checker setup` and `checker run` say what is missing and install or run nothing. The tests the checker runs are still the change's own: independence proves the run happened elsewhere with that result, not that the tests are good.
 
-Open point of step 1: how the checker knows a bot's branches in a project that uses another bot, or has changed the separator its bot puts into branch names. The one rule set here is the `dependabot/` prefix; step 1 is not finished until the other cases are settled.
-
 ### The identity and the report (step 2)
 
 On the largest forge only an application may create a check, so the identity is one. `abcd checker setup` runs on the checker and walks the one browser step in which the person registers it (dcn-2610180720389628) with the least permission that lets it report a check and nothing that lets it read or write contents; a public repository needs no fetch key, a private one gets a read-only one. Each machine holds its own key for the identity, so one machine can be withdrawn without the others. Tokens are signed with the standard library (RS256), so there is no new dependency. The signer posts each stored result as a check on its commit, naming the machine, its operating system, the commit, the time and any definition file the change had edited. No conclusion that a forge counts as passing is ever posted for a run that did not pass or did not happen: a superseded commit and a withdrawn claim are posted as cancelled. After an absence the signer posts every result it owes, oldest first. Behind the forge seam, a forge that cannot show which identity reported a check gets the same report labelled unpinned, and `setup` says so before anything is installed. Whether the other forges abcd reads can show a reporting identity is established in this step from their documentation and recorded in the brief chapter; the fallback needs no answer.
@@ -68,7 +66,7 @@ On a Mac, with abcd's own repository as the project: twenty consecutive landings
 9. The newest commit is checked and the older one marked superseded: step 1.
 10. Every owed result is reported after an absence: the store (step 1) and the catch-up (step 2).
 11. An unpinned forge is said before installing and labelled on every verdict: step 2.
-12. An outside change that is not merged yet is neither fetched nor run: the ref rule leaves out a fork's refs, the forge's queue branches and a dependency bot's branches (step 1, with its open point on other bots). Which changes are the project's own is decided by where a branch lives (the decision of 2026-11-24), so commits written outside the project, once someone with write access has pushed them to one of its branches, count as the project's own from that push, and the checker runs them, merged or not.
+12. An outside change that is not merged yet is neither fetched nor run: the ref rule leaves out a fork's refs, the forge's queue branches and a dependency bot's branches (step 1; other bots are open question 7). Which changes are the project's own is decided by where a branch lives (the decision of 2026-11-24), so commits written outside the project, once someone with write access has pushed them to one of its branches, count as the project's own from that push, and the checker runs them, merged or not.
 13. No declared check installs nothing and says what is missing: step 1.
 14. Every report of a landing names the machine, its system, the commit and the time, apart from a hosted check and the lander's own word: step 5.
 15. A forge with no Mac to give: the checker already takes every push to the project's own branches, its queue branches and a bot's apart, so an owner's Mac runs the declared checks with nothing needing to notice the lack (step 1), and the result it posts names that Mac (step 2). No outside change that is not merged yet runs there and no release is built there (step 1). abcd and the checker never hold a change for the want, since nothing in `land` reads the verdict as a gate (step 5). A rule the project set at its forge, one requiring a hosted Mac result included, stays in force, the posted result never stands in for it, and a forge check of the merged tree keeps the final word (dcn-2701011348501104).
@@ -81,6 +79,7 @@ On a Mac, with abcd's own repository as the project: twenty consecutive landings
 4. resolved: hosts are declared in the person's own configuration and never in a repository; discovery is opt-in and uses the operating system's own tool, so no dependency is added.
 5. resolved: one identity with a key per machine.
 6. resolved: the proof is on a Mac; the Linux service is built and tested but not a condition of closing.
+7. **Open, before step 1:** how does the checker know a bot's branches in a project that uses another bot than the forge's own, or has changed the separator its bot puts into branch names? The one rule set so far is the `dependabot/` prefix, and step 1 does not start until the other cases have an answer.
 
 ## Footprint
 
