@@ -603,7 +603,8 @@ func collectLiveFindingIDs(abs string) (map[string]bool, error) {
 
 // collectLiveRecordIDs builds the live record-id set R: adr-N from the packed ADRs
 // (gvEachADR + gvADRID), itd-N from rescue/intents/**, iss-N from
-// activity/issues/** (each a frontmatter id of the expected shape). It reads only
+// activity/issues/**, dcn-N from rescue/decisions/** (each a frontmatter id of
+// the expected shape). It reads only
 // through the contained SourceContext. Membership is a set, so map-iteration order
 // does not affect the result.
 func collectLiveRecordIDs(abs string, paths map[string]bool) (map[string]bool, error) {
@@ -626,6 +627,12 @@ func collectLiveRecordIDs(abs string, paths map[string]bool) (map[string]bool, e
 		case strings.HasPrefix(p, "rescue/intents/"):
 			if fields, ok := gvFields(ctx, p); ok {
 				if id := gvUnquote(fields["id"].Value); gvIntentIDRe.MatchString(id) {
+					ids[id] = true
+				}
+			}
+		case strings.HasPrefix(p, decisionsLifeboatDir+"/"):
+			if fields, ok := gvFields(ctx, p); ok {
+				if id := gvUnquote(fields["id"].Value); gvDecisionIDRe.MatchString(id) {
 					ids[id] = true
 				}
 			}

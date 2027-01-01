@@ -84,8 +84,18 @@ type ReceiptReturn struct {
 	// Provenance says how the review ran, in a sentence or two; it becomes
 	// the receipt's _reviewProvenance.
 	Provenance string `json:"provenance,omitempty"`
+	// Checkers is how many checkers the review expected and how many
+	// returned, when the review counts them; the two must be equal.
+	Checkers *CheckerCount `json:"checkers,omitempty"`
 	// Findings is every finding the review raised, [] when it raised none.
 	Findings []ReturnFinding `json:"findings"`
+}
+
+// CheckerCount is a review's coverage: the brief and surface cross-check's
+// result carries it.
+type CheckerCount struct {
+	Expected int `json:"expected"`
+	Returned int `json:"returned"`
 }
 
 // ReturnFinding is one finding of a return.
@@ -156,6 +166,9 @@ func decodeReceiptReturn(raw []byte) (ReceiptReturn, error) {
 	}
 	if err := returnText("provenance", r.Provenance, maxProvenanceBytes); err != nil {
 		return r, err
+	}
+	if c := r.Checkers; c != nil && (c.Expected < 1 || c.Returned != c.Expected) {
+		return r, fmt.Errorf("checkers expected %d and returned %d; a review whose checkers did not all return is not complete", c.Expected, c.Returned)
 	}
 	if r.Findings == nil {
 		return r, errors.New(`findings is missing; a review that raised nothing returns "findings": []`)
@@ -358,7 +371,9 @@ type receiptOut struct {
 	JudgeModel         string `json:"judgeModel"`
 	Tier               string `json:"tier"`
 	ManifestHash       string `json:"manifestHash,omitempty"`
-	Policy             struct {
+	// Checkers is absent from a receipt whose return gave no counts.
+	Checkers *CheckerCount `json:"checkers,omitempty"`
+	Policy   struct {
 		Detector     string `json:"detector"`
 		Version      string `json:"version"`
 		PromptHash   string `json:"promptHash"`
@@ -518,6 +533,11 @@ func PlanReceiptWrite(root string, req ReceiptWriteRequest, cutOutputs CutOutput
 			w.Problems = append(w.Problems, ReceiptProblem{Gate: g, Path: rel,
 				Message: "the return's tier '" + ret.Tier + "' is insufficient for a " + required + "-tier release; run the review at " + required + " depth"})
 		}
+		if inEra && g == BriefCrosscheckGate {
+			if msg := checkerCountProblem(manifest, ret); msg != "" {
+				w.Problems = append(w.Problems, ReceiptProblem{Gate: g, Path: rel, Message: msg})
+			}
+		}
 		if closed {
 			for i, f := range ret.Findings {
 				if msg := deferrals.judge(g, rel, i, ReceiptFinding{Disposition: f.Disposition, Record: f.Record}); msg != "" {
@@ -565,6 +585,33 @@ func matchReturns(gates []string, returns map[string][]byte) error {
 	return nil
 }
 
+// checkerCountProblem holds the cross-check's return to the number of checkers
+// the manifest names for its tier: every brief doc and surface for a full run,
+// the surfaces alone for a shallow one. A manifest naming none has no number to
+// hold a return to.
+func checkerCountProblem(manifest []byte, ret ReceiptReturn) string {
+	var m struct {
+		BriefDocs []json.RawMessage `json:"briefDocs"`
+		Surfaces  []json.RawMessage `json:"surfaces"`
+	}
+	if err := json.Unmarshal(manifest, &m); err != nil {
+		return "the manifest's briefDocs and surfaces cannot be read, so the return's checkers cannot be held to them"
+	}
+	want := len(m.Surfaces)
+	if ret.Tier == releaseTierFull {
+		want += len(m.BriefDocs)
+	}
+	switch {
+	case want == 0:
+		return ""
+	case ret.Checkers == nil:
+		return fmt.Sprintf("the return gives no checkers; a %s cross-check expects %d, and its result's checkers object goes in the return", ret.Tier, want)
+	case ret.Checkers.Expected != want:
+		return fmt.Sprintf("checkers expected %d; the manifest names %d for a %s cross-check", ret.Checkers.Expected, want, ret.Tier)
+	}
+	return ""
+}
+
 // manifestPromptHash is the prompt hash the manifest pins, computed by its
 // definition and refused when the committed value says otherwise. A manifest
 // with no prompt pins none.
@@ -600,6 +647,7 @@ func composeReceipt(gate, head, version, manifestHash, promptHash, carriedFrom s
 	out.JudgeModel = ret.JudgeModel
 	out.Tier = ret.Tier
 	out.ManifestHash = manifestHash
+	out.Checkers = ret.Checkers
 	out.Policy.Detector = gate
 	out.Policy.Version = "1"
 	out.Policy.PromptHash = promptHash

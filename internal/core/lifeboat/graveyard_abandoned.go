@@ -34,8 +34,9 @@ import (
 // issues spell their id one way, so the shape gate is the whole check; ADRs go
 // through gvCanonADRID below, which gates AND canonicalises.
 var (
-	gvIntentIDRe = regexp.MustCompile(`^itd-[0-9]+$`)
-	gvIssueIDRe  = regexp.MustCompile(`^iss-[0-9]+$`)
+	gvIntentIDRe   = regexp.MustCompile(`^itd-[0-9]+$`)
+	gvIssueIDRe    = regexp.MustCompile(`^iss-[0-9]+$`)
+	gvDecisionIDRe = regexp.MustCompile(`^dcn-[0-9]+$`)
 )
 
 // gvADRHandleRe captures an ADR id's ordinal digits. ADRs are the one family

@@ -12,6 +12,17 @@ over the brief's earlier `1.0.0`-at-close expectation). The four M6 synthesis
 agents below entered at `0.1.0`, wired to their `abcd disembark` verbs and
 unmeasured; `lifeboat-oracle` has since become `lifeboat-reviewer` at `0.1.1`.
 
+## 2026-12-31 (iss-2612311744418962 - a lifeboat carries the decision records)
+
+MINOR, both entries below: the two roles that read a packed lifeboat now
+read the decision records and the frozen log that preceded them, and the
+distiller may cite a decision's id as evidence. Output contracts unchanged.
+Unmeasured, in the `0.x` band.
+
+### lifeboat-reviewer 0.2.0
+
+### principle-distiller 0.3.0
+
 ## 2026-12-30 (iss-2612170710530084 - a real shell is reached through the probe command)
 
 PATCH, every entry below: the generated probe rule names the shell guard's probe

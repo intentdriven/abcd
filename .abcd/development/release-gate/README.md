@@ -367,6 +367,27 @@ script refuses a `concurrency` that is present but not a positive integer, and
 a result without a `discrepancies` array, naming the value or the entry, rather
 than running unbounded or reading the entry as a clean checker.
 
+The script also holds the answers to the chapter and surface names in
+`briefDocs` and `surfaces`, exactly once each. For hand-gathered `results` it
+matches each entry's `item` and refuses, naming every missing, repeated and
+unknown one, so an empty list is refused. A checker the script started is matched
+by its position. One that answered under a name no list holds is accepted under
+the name of its position, and the log says so. One that did not answer, or that
+answered as another expected item or under the end of another one's name from a
+`/` on, makes the run incomplete: the script returns
+`incomplete: true` with `problems`, `expected`, `accepted` and `answers`, the
+accepted answers in the shape `results` takes, and no count, finding list or
+`checkers`. To finish such a run, check the missing chapters and surfaces by
+hand, add their answers to `answers`, and run the script again with the whole set
+as `results`.
+
+The expected names are those of the lists in the arguments, so a `shallow` run
+passes an empty `briefDocs` beside the rest. The log and a complete result's
+`checkers` field say how many checkers were `expected` and how many `returned`.
+Put that object in the cross-check's return as `checkers`: `abcd launch receipts
+write` requires it, holds `expected` to the manifest's number for the tier (every
+brief doc and surface for `full`, the surfaces for `shallow`), and records it.
+
 Pinning fixes the inputs, not the findings. The checkers are LLM agents, so two
 runs of one tier over byte-identical inputs return different findings: three
 full-tier runs on 2026-08-23 against one manifest returned 125, 126 and 147,

@@ -227,7 +227,8 @@ func NetworkPatterns() []Pattern {
 			Re: ipv4Re, Severity: SeverityHardFail,
 			Skip: func(m string) bool { return allowedIPv4(m) },
 			SkipAt: func(line string, start, end int) bool {
-				return insideLongerDottedRun(line, start, end) || cidrPrefixDeclaration(line, start, end)
+				return insideLongerDottedRun(line, start, end) || cidrPrefixDeclaration(line, start, end) ||
+					markedSectionNumber(line, start, end)
 			},
 			Suggestion: "replace with an RFC 5737 documentation address (192.0.2.x, 198.51.100.x, 203.0.113.x)",
 		},
@@ -271,6 +272,33 @@ func NetworkPatterns() []Pattern {
 			Suggestion: "replace with a persona fixture host spelled <persona>-<noun> in lower case (alice-laptop, bob-macbook; no possessive, no capitals)",
 		},
 	}
+}
+
+// sectionMarkRe is a section sign, or a section word and one space, ending
+// where the number begins.
+var sectionMarkRe = regexp.MustCompile(`(?i)(?:§[ \x{00a0}]?|\b(?:(?:sub)?sections?|sect\.)[ \x{00a0}])$`)
+
+// sectionPartsRe holds a section number to parts of one or two digits.
+var sectionPartsRe = regexp.MustCompile(`^\d{1,2}(?:\.\d{1,2}){3}$`)
+
+// sectionEndRe is what may follow a section number: any closing punctuation, then
+// a space or the end of the line.
+var sectionEndRe = regexp.MustCompile("^[.,;:!?)\\]}\"'\u2019\u201d\u00bb`]*(?:[\\s\\x{00a0}]|$)")
+
+// markedSectionNumber reports whether the dotted number at line[start:end] is a
+// section number the text itself marks as one: a section word or sign directly
+// before it, short parts, and nothing after it but what sectionEndRe allows.
+// Every other quad stays an address. The exception is this narrow because every consumer of the network
+// patterns shares it, redaction included.
+func markedSectionNumber(line string, start, end int) bool {
+	if !sectionPartsRe.MatchString(line[start:end]) {
+		return false
+	}
+	if !sectionEndRe.MatchString(line[end:]) {
+		return false
+	}
+	// The mark is read from a short tail, so a long line costs no more per match.
+	return sectionMarkRe.MatchString(line[max(0, start-24):start])
 }
 
 // allowedIPv4 reports whether a dotted quad may appear in committed content: a

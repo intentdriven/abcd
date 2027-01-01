@@ -37,7 +37,7 @@ Three things were already locked:
 
 The outside practice is the lease break. In SMB2 and SMB3 the server sends the
 holder a lease break notification and the holder itself chooses a new, narrower
-lease state and acknowledges it ([MS-SMB2] 2.2.23.2 and 2.2.24.2); in NFSv4.1
+lease state and acknowledges it ([MS-SMB2] § 2.2.23.2 and § 2.2.24.2); in NFSv4.1
 the server recalls a delegation and the client returns it (RFC 8881 § 20.2
 CB_RECALL, § 18.6 DELEGRETURN). Both have a server that can revoke a holder that
 does not answer. Git LFS's locking API has none of this: another user's lock is

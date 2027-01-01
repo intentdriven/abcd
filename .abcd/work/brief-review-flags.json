@@ -20,7 +20,7 @@
     {
       "chapter": "03-embark.md",
       "sentence": "(the target defaulting to the working directory), **then** the four record",
-      "replacement": "(the target defaulting to the working directory), **then** the five record",
+      "replacement": "(the target defaulting to the working directory), **then** the record",
       "evidence": "internal/core/lifeboat/embark_types.go:322",
       "commit": "6538ab4a6ec349b800ef4b7f8b03819d84c055c4",
       "applied": "2026-10-04T23:45:50Z"
