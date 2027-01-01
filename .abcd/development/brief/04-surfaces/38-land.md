@@ -513,9 +513,9 @@ The review is then a conversation of several requests, bounded in requests, in
 the bytes its tools hand over, in time and in cost. abcd reckons the cost from
 its stored price before each request, counting the most that request could cost,
 and sends none that could pass the bound, which the person may set for one run. A
-model with no stored price is refused. At a bound the model is asked once for its
-review with what it has read, and the return says that the reading was cut and
-why. The figures a person keeps for a provider do not hold this call yet.
+model with no stored price is refused. When a bound is near, the model's tools are
+turned off and it answers from what it holds by then; the return records that the
+reading was cut short, and why. The figures a person keeps for a provider do not hold this call yet.
 
 The answer is judged as Codex's answer to the same request is (above): by the
 section to fill in, the decline line and the role's own verdict words. The return

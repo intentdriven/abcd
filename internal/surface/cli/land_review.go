@@ -96,10 +96,10 @@ var landReviewRoleHelp = "With --role code or --role security, a vertex block re
 	"### Files read section, the DECLINED line and the checks described below for Codex.\n" +
 	"The conversation is bounded: 30 requests, 1 MiB of tool answers, 30 minutes, and a cost,\n" +
 	"--max-cost <usd> (default " + spendlimit.USD(landreview.DefaultMostCost) + "), reckoned from abcd's stored price before each request,\n" +
-	"so that none is sent that could pass it; a model abcd has no price for is refused. At a bound\n" +
-	"the model is asked once for its review with what it has read, and the return says Cut: with the\n" +
-	"reason. The return states the Folder read: digest, Rounds, Tool calls, Files read and Cost over\n" +
-	"all rounds, abcd's own reckoning and not a bill; the record of a broken or stopped call under\n" +
+	"so that none is sent that could pass it; a model abcd has no price for is refused. When a\n" +
+	"bound is near, its tools are turned off and it answers from what it holds by then, and the return\n" +
+	"says Cut: with the reason. The return states the Folder read: digest, Rounds, Tool calls, Files\n" +
+	"read and Cost over all rounds, abcd's own reckoning and not a bill; the record of a broken or stopped call under\n" +
 	"the local tier keeps them too. The figures ahoy connect keeps for a provider do not hold this\n" +
 	"call. The block must be one of \"api\": \"vertex\"; another is refused.\n\n"
 

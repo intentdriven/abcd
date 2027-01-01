@@ -314,8 +314,8 @@ func TestARoleReviewThatCannotBeHadIsRefusedBeforeAnything(t *testing.T) {
 	}
 }
 
-// At each bound the model is asked once for its review with what it has read,
-// and the return says it was cut.
+// Near each bound the model's tools go off and it answers once, from what it
+// holds, and the return says Cut.
 func TestAtABoundTheModelIsAskedOnceForItsReview(t *testing.T) {
 	read := calls(callPart("read_file", `{"path":"b.txt"}`))
 	// Dear enough that a third request would not fit.

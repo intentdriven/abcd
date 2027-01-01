@@ -6778,10 +6778,10 @@ BLOCK or NEEDS-INPUT, the code review on SHIP or FIX FIRST, and the answer is he
 ### Files read section, the DECLINED line and the checks described below for Codex. <!-- docs-lint: allow -->
 The conversation is bounded: 30 requests, 1 MiB of tool answers, 30 minutes, and a cost,
 --max-cost <usd> (default $10.00), reckoned from abcd's stored price before each request,
-so that none is sent that could pass it; a model abcd has no price for is refused. At a bound
-the model is asked once for its review with what it has read, and the return says Cut: with the
-reason. The return states the Folder read: digest, Rounds, Tool calls, Files read and Cost over
-all rounds, abcd's own reckoning and not a bill; the record of a broken or stopped call under
+so that none is sent that could pass it; a model abcd has no price for is refused. When a
+bound is near, its tools are turned off and it answers from what it holds by then, and the return
+says Cut: with the reason. The return states the Folder read: digest, Rounds, Tool calls, Files
+read and Cost over all rounds, abcd's own reckoning and not a bill; the record of a broken or stopped call under
 the local tier keeps them too. The figures ahoy connect keeps for a provider do not hold this
 call. The block must be one of "api": "vertex"; another is refused.
 

@@ -764,8 +764,8 @@ is screened, refused and kept as unusable still applies, and three things differ
   one review may cost, 10 US dollars where not given. abcd reckons it from its
   stored price before each request, counting the most that request could cost,
   and sends none that could pass it; a model it has no price for is refused.
-  At a bound the model is asked once for its review with what it has read, and
-  the return says `Cut:` with the reason. The figures `ahoy connect` keeps for a
+  When a bound is near, abcd turns tool calls off and has the model answer from
+  what it holds by then; the return carries a `Cut:` line giving the reason. The figures `ahoy connect` keeps for a
   provider do not hold this call.
 
 The answer is judged as a Codex answer to the same request is (below): the
