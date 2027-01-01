@@ -20,7 +20,7 @@ related_adrs: [adr-22, adr-2610161621415708]
 
 We will start a test this feature's writer wrote only as the command `Fence.Wrap` returns, from one package, under a launch kind of its own: no host, no port, no network, no credential, no git directory, an empty home folder, a time limit, and writes to a throwaway copy, its cache and its temporary folder alone. It needs a fence that passed its check, whatever the person's setting for agent launches says. Where there is none, nothing runs and the result reads "not proven here". The test stays outside the project's tree until the change that carries it has passed its two reviews. One that then joins the project runs outside the sandbox, as all the project's other tests do.
 
-The rule covers that writer's tests. Outside it are two places that run tests an agent wrote: the model comparison's run of a project's check on a copy a model wrote (`internal/core/matrix`), which is no sandbox, and an implementer's own tests, which run under its lane's policy where the lane is fenced, and under none where it is not.
+The rule covers that writer's tests. Outside it are two places that run tests an agent wrote: the model comparison's run of a project's check on a copy a model wrote (`internal/core/matrix`), which is no sandbox, and an implementer's own tests, which run under its lane's policy where the lane is fenced, and under none where it is not. The rule of no network and no credential is true of abcd's own runs; an implementer that holds a test's text works in its lane's sandbox, which reaches the model's hosts.
 
 ## Alternatives Considered
 

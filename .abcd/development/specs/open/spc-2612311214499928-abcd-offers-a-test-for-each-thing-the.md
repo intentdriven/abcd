@@ -35,7 +35,7 @@ One limit of the sandbox bears on this (dcn-2612311146337555): what runs inside 
 
 ### Copies and dependencies
 
-A copy is written from a commit's tree objects, not by `git archive`, so no attribute drops a file; no git runs in the copy and no link is followed. One feature has one folder of its own under abcd's home, outside every launch's folders, which the fence removes: the copies, the build cache and the tests not yet landed live there, and the cache lasts from one run to the next.
+A copy is written from a commit's tree objects, not by `git archive`, so no attribute drops a file; no git runs in the copy and no link is followed. One feature has one folder of its own under abcd's home, outside every launch's folders, which the fence removes: the copies, the build cache and the tests not yet landed live there, and the cache lasts from one run to the next. Each run gets a fresh copy, and every write of abcd into a copy, a stub or a break among them, stays beneath it and follows no link.
 
 Dependencies come only from what the machine already holds, read-only, with `GOPROXY=off`. A module that is not there makes the row "not proven", naming it.
 
@@ -49,7 +49,7 @@ A failure counts as shown only when the test built, `go test -json` reports the 
 
 ### The project's test command
 
-One setting in `.abcd/config.json`, `tests.go`: a list of words that begins `go`, `test`, with any tags or flags, never a shell line. abcd adds `-json`, the pattern naming the test and the folder. It is read from the tip of the default branch. abcd proposes the line and writes no setting; the person adds it in a change they merge. With no setting, no build writes tests, and the list says why.
+One setting in `.abcd/config.json`, `tests.go`: a list of words that begins `go`, `test`, with any tags or flags, never a shell line. abcd adds `-json`, the pattern naming the test and the folder. It is read from the default branch's tip as the declared remote reports it. abcd proposes the line and writes no setting; the person adds it in a change they merge. With no setting, no build writes tests, and the list says why.
 
 ### Kept outside the tree until reviewed
 
@@ -64,6 +64,8 @@ The test commit adds exactly the tests that join and the link file, and nothing 
 | The implementer | Fenced. abcd refuses a receipt whose head holds a written test that has not joined, one that no test commit in the head's history added: its file, or its function name in the test's own package. The brief says so |
 | The two reviewers, the judge, the auditor | Fenced, or no test is written for that build |
 | The session's or the drive's full check | Never meets it |
+
+The rule of no network and no credential is true of abcd's own runs; an implementer that holds a test's text works in its lane's sandbox, which reaches the model's hosts.
 
 ### The link and the list
 
@@ -85,7 +87,7 @@ A judged test that fails reports its promise as not met and goes to the fix roun
 
 ### What the person sees
 
-`abcd intent tests <itd-N>` prints the list and writes nothing. At delivery the same table is in the pull request's body. Nothing waits. `abcd intent tests refuse <itd-N> <row>` takes that test's file out and lists the criterion as without a test. `abcd intent tests write <itd-N>` does the same work for a feature finished earlier, by name; the list says that features not named are not listed. With `--change` it opens a change of its own that adds the tests that join and the link file, with the two reviews; no lane is made for it. In a project with no written promises, the writer proposes behaviours as one draft intent, and the person confirms them at a terminal with a typed yes before any test counts.
+`abcd intent tests <itd-N>` prints the list and writes nothing. At delivery the same table is in the pull request's body. Nothing waits. `abcd intent tests refuse <itd-N> <row>` takes that test's file out and lists the criterion as without a test. It takes out only a file inside the project, reached through no link, ending in `_test.go`, whose digest is the row's. `abcd intent tests write <itd-N>` does the same work for a feature finished earlier, by name; the list says that features not named are not listed. With `--change` it opens a change of its own that adds the tests that join and the link file, with the two reviews; no lane is made for it. In a project with no written promises, the writer proposes behaviours as one draft intent, and the person confirms them at a terminal with a typed yes before any test counts.
 
 ## What the product thinker ruled
 
@@ -153,9 +155,9 @@ _Before any step: find the landed line of each sandbox step it waits on, and lea
    - owed: a design review and a security review before it is built; acceptance of adr-2612311222136255 and the brief invariant it states
 2. Make the copies and say what a named Go test did (criteria 3, 7)
    - needs: 1
-   - builds: the feature's folder, the export from tree objects, stubs and break, the build cache, `go test -json`, the six outcomes
+   - builds: the feature's folder, a fresh copy for each run exported from tree objects, stubs and break written beneath it, the build cache, `go test -json`, the six outcomes
    - packages: internal/core/testrun
-   - tests: testrun: `TestPromiseCountsOnlyWhenItFailsBeforeAndPassesAfter` (passes both ways, fails both ways, fails without the declared line and prints it when passing each read "not proven" with the reason); `TestAPanicOrABuildErrorIsNotAFailedAssertion` (a test that logs the declared message and then panics among them); `TestStubMakesTheOldVersionBuild`; `TestBreakHappensOnlyInAFencedCopyOrNotAtAll`; `TestBreakThatTouchesATestOrACommandFileIsRefused`; `TestExportKeepsFilesAnAttributeWouldDropAndFollowsNoLink`; `TestCopyAndCacheOutliveEachRun`; `TestMissingModuleIsNamedAndNotFetched`; `TestOtherLanguageIsListedNotProven`
+   - tests: testrun: `TestPromiseCountsOnlyWhenItFailsBeforeAndPassesAfter` (passes both ways, fails both ways, fails without the declared line and prints it when passing each read "not proven" with the reason); `TestAPanicOrABuildErrorIsNotAFailedAssertion` (a test that logs the declared message and then panics among them); `TestStubMakesTheOldVersionBuild`; `TestBreakHappensOnlyInAFencedCopyOrNotAtAll`; `TestBreakThatTouchesATestOrACommandFileIsRefused`; `TestExportKeepsFilesAnAttributeWouldDropAndFollowsNoLink`; `TestEachRunGetsAFreshCopyAndKeepsTheCache`; `TestALinkPlantedInOneRunIsNotFollowedByTheNextRunsBreak`; `TestMissingModuleIsNamedAndNotFetched`; `TestOtherLanguageIsListedNotProven`
    - owed: a design review and a security review before it is built
 3. Prove one named Go test, the first deliverable (criteria 3, 7)
    - needs: 2
@@ -165,9 +167,9 @@ _Before any step: find the landed line of each sandbox step it waits on, and lea
    - owed: iss-2611101319479162 is resolved here if the command answers all it asks; otherwise it stays open with what is left
 4. Read the project's test command
    - needs: 2
-   - builds: `tests.go`, read from the default branch's tip, and the proposal abcd prints
+   - builds: `tests.go`, read from the default branch's tip as the declared remote reports it, and the proposal abcd prints
    - packages: internal/core/promisetest, internal/surface/cli, .abcd/development/brief
-   - tests: promisetest: `TestTestCommandIsReadFromTheDefaultBranchAlone`; `TestAShellLineOrAnotherProgramIsRefused`; `TestNoCommandMeansNoTestAndSaysSo`
+   - tests: promisetest: `TestTestCommandIsReadFromTheDefaultBranchAlone` (a local branch moved past what the remote reports is not read); `TestAShellLineOrAnotherProgramIsRefused`; `TestNoCommandMeansNoTestAndSaysSo`
 5. Keep the link and list every promise (criteria 1, 6)
    - needs: 4
    - builds: the link file's shape and strict reader, the states, `abcd intent tests <itd-N>` on the command line and the command page
@@ -221,7 +223,7 @@ _Before any step: find the landed line of each sandbox step it waits on, and lea
    - needs: 13
    - builds: the table in the pull request's body and in the command, and `abcd intent tests refuse`
    - packages: internal/core/implement/loop, internal/core/promisetest, internal/surface/cli, commands
-   - tests: loop and cli: `TestDeliveryTellsOneTableAndARefusedTestIsTakenOut` (the landing arms with no answer; refusing removes the one file, keeps the others and lists the criterion as without a test; an unknown row removes nothing)
+   - tests: loop and cli: `TestDeliveryTellsOneTableAndARefusedTestIsTakenOut` (the landing arms with no answer; refusing removes the one file, keeps the others and lists the criterion as without a test; an unknown row removes nothing); `TestRefuseTakesOutOnlyTheRowsOwnTestFile` (a path outside the project, a path through a link, a file not ending `_test.go` and a changed digest each remove nothing)
 15. Confirm a list for a project with no written promises (criterion 8)
    - needs: 7, 13
    - builds: the writer's proposed behaviours as one draft intent, and `abcd intent tests confirm`, which needs a terminal and a typed yes
