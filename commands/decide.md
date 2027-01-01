@@ -63,7 +63,9 @@ sub-verb rather than a decision; one a letter or two from `accept` is answered
 with a did-you-mean. The text passes the secret scanner
 before anything is written.
 
-Report the `id` and the `path` from the JSON. A record is never edited, short
+Report the `id` and the `path` from the JSON, and `redacted` whenever it is
+non-zero: words were replaced before the record was written, so send the user
+to read it at `path`. A record is never edited, short
 of the person's review mark below and what record-lint's `ruling_texts` rule
 asks of its frontmatter (a declaration of rule texts added or corrected, or the
 id and date of one dated after today): a correction is a new decision that says
@@ -329,7 +331,9 @@ branches — allocating an id that cannot collide, and putting the file in the
 right place with the right shape. The Context, the Decision, the Alternatives
 Considered and the Consequences are yours to write, and the record lands with
 `status: proposed` until it is accepted with `decide accept` (below). Report the `id` and the `path` from
-the JSON, then open the record and write the four sections with the user.
+the JSON, and `redacted` whenever it is non-zero (words of the title were
+replaced before it was written), then open the record and write the four
+sections with the user.
 
 The id is `adr-<yymmddHHMMSS><rrrr>`: a UTC second stamp and four random digits,
 drawn through the same seam captures, intents and specs mint through. It reads no

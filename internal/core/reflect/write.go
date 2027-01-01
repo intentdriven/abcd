@@ -77,6 +77,9 @@ type WriteRequest struct {
 type WriteResult struct {
 	Path string `json:"path"`
 	Seed Seed   `json:"seed"`
+	// Redacted counts the spans the redactor replaced in the answers before
+	// the file was written.
+	Redacted int `json:"redacted,omitempty"`
 }
 
 // Write writes the retrospective for req.Tag. It rebuilds the seed, so every
@@ -111,7 +114,7 @@ func Write(root string, req WriteRequest) (WriteResult, error) {
 		return WriteResult{}, &ThinAnswersError{Thin: thin}
 	}
 
-	answers, err := redactAnswers(root, req.Answers)
+	answers, spans, err := redactAnswers(root, req.Answers)
 	if err != nil {
 		return WriteResult{}, err
 	}
@@ -123,7 +126,7 @@ func Write(root string, req WriteRequest) (WriteResult, error) {
 	if err := intent.WithMintLock(root, func() error { return createRetrospective(root, req.Tag, seed.Output, doc) }); err != nil {
 		return WriteResult{}, err
 	}
-	return WriteResult{Path: seed.Output, Seed: seed}, nil
+	return WriteResult{Path: seed.Output, Seed: seed, Redacted: spans}, nil
 }
 
 // createRetrospective creates the file at rel exclusively, every level of its
@@ -151,21 +154,24 @@ func createRetrospective(root, tag, rel, doc string) error {
 // (internal/core/decide): it fails closed on an unavailable or degraded scanner,
 // because a retrospective is durable committed prose and a broken detector must
 // never let a pasted credential reach it under a false "clean" signal.
-func redactAnswers(root string, a Answers) (Answers, error) {
+func redactAnswers(root string, a Answers) (Answers, int, error) {
 	sc, err := scanner.New(root)
 	if err != nil {
-		return Answers{}, fmt.Errorf("reflect: refusing to write answers with an unavailable scanner: %w (nothing written)", err)
+		return Answers{}, 0, fmt.Errorf("reflect: refusing to write answers with an unavailable scanner: %w (nothing written)", err)
 	}
 	if unavail, reason := sc.Unavailable(); unavail {
-		return Answers{}, fmt.Errorf("reflect: refusing to write answers with a degraded scanner: %s (nothing written)", reason)
+		return Answers{}, 0, fmt.Errorf("reflect: refusing to write answers with a degraded scanner: %s (nothing written)", reason)
 	}
+	spans := 0
 	// After the redaction, every control and bidi byte is masked, line by line,
 	// so the committed record reads as its bytes say: an answer comes from a
 	// host-run composer, and an ESC or a U+202E in it would otherwise reach the
 	// record raw.
 	clean := func(text string) string {
 		if findings := sc.ScanText(text, "reflect"); len(findings) > 0 {
-			text, _ = scanner.Redact(text, findings)
+			var n int
+			text, n = scanner.Redact(text, findings)
+			spans += n
 		}
 		return termsafe.SanitizeBlock(text)
 	}
@@ -173,7 +179,7 @@ func redactAnswers(root string, a Answers) (Answers, error) {
 		p.Text = clean(p.Text)
 		p.FollowUp = clean(p.FollowUp)
 	}
-	return a, nil
+	return a, spans, nil
 }
 
 // render is the retrospective's text: frontmatter naming the release, the

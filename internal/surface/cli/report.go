@@ -358,7 +358,7 @@ func newInboxCommand(asJSON *bool) *cobra.Command {
 				renderMatch(w, p.Match)
 				fmt.Fprintln(w, "  the report is kept in the inbox, marked promoted")
 				if p.Redacted > 0 {
-					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed)\n", p.Redacted)
+					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed); read what was written to see where words were replaced\n", p.Redacted)
 				}
 				if p.Degraded != "" {
 					fmt.Fprintf(w, "  WARNING: %s\n", wholeField(wf, p.Degraded))

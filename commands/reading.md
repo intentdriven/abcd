@@ -512,6 +512,8 @@ Report from the JSON: `run_id`, `records`, `matches`, `refused_items`,
 `cleared_stages`, `rolled_back_records`, `pending_stages`, and `run_record` —
 or, on a refusal that recorded one, `refusal_record`. A refusal renders the
 JSON whenever it has one of these to disclose, so read it on exit 2 as well.
+Report `redacted` too whenever it is non-zero: words of the reading were
+replaced before its records were written, so send the user to them.
 
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install
 provisions the binary into the plugin root, so this is the rung that fires for a

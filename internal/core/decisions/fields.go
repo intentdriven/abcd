@@ -139,6 +139,9 @@ type Meta struct {
 	// HeldFor is HeldForFacilitator for a one-way door taken on auto, which
 	// waits for the facilitator rather than being acted on.
 	HeldFor string
+
+	// redacted counts the spans normalise had the redactor replace.
+	redacted int
 }
 
 // ValidFile is p as a decision names a file: a path relative to the
@@ -227,11 +230,11 @@ func (m Meta) normalise(root string) (Meta, error) {
 		if len(out.Reverse) > maxReverseBytes {
 			return Meta{}, fmt.Errorf("%w: the steps that reverse it are past %d bytes; name them in one line", ErrInvalidField, maxReverseBytes)
 		}
-		red, err := redactText(root, out.Reverse)
+		red, spans, err := redactText(root, out.Reverse)
 		if err != nil {
 			return Meta{}, err
 		}
-		out.Reverse = red
+		out.Reverse, out.redacted = red, spans
 	}
 	var err error
 	if out.Files, err = committedPaths(root, m.Files, "files"); err != nil {
@@ -264,7 +267,7 @@ func committedPaths(root string, paths []string, noun string) ([]string, error) 
 		// A path is committed prose as the line is, so it passes the same
 		// scanner; one it flags is refused, since a redacted path names
 		// nothing.
-		red, err := redactText(root, c)
+		red, _, err := redactText(root, c)
 		if err != nil {
 			return nil, err
 		}

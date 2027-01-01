@@ -277,4 +277,5 @@ func renderScribeIngest(w io.Writer, res scribe.IngestResult) {
 	if res.Manifest != "" {
 		fmt.Fprintf(w, "  manifest promoted: %s\n", res.Manifest)
 	}
+	emitRedactionNote(w, res.Redacted, "")
 }

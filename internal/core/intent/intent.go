@@ -120,6 +120,9 @@ type Intent struct {
 	// when it names none. The build's blocked check follows it (ruling BZ2 of
 	// 2026-09-29).
 	SupersededBy string `json:"superseded_by,omitempty"`
+	// Redacted counts the spans the redactor replaced before a draft was
+	// written. Only a create sets it: a record read back leaves it 0.
+	Redacted int `json:"redacted,omitempty"`
 }
 
 // Corpus is the in-memory set of intent records discovered across every bucket.

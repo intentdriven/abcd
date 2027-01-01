@@ -20,6 +20,8 @@ package lifeboat
 import (
 	"errors"
 	"path"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/decisions"
@@ -384,18 +386,33 @@ var embarkFamilies = []embarkFamily{
 		IDPrefix: decisions.Family, Reads: readsDecisionName},
 	{Name: "decision-log", LifeboatPrefix: decisionLogLifeboatDir + "/", TargetPrefix: path.Dir(nativeFrozenLog) + "/",
 		LeafValid: func(leaf string) bool { return leaf == path.Base(nativeFrozenLog) }},
+	// The principles, each under the name its file may carry here, so no other
+	// file is steered into the folder.
+	{Name: "principles", LifeboatPrefix: principlesLifeboatDir + "/", TargetPrefix: nativePrinciplesDir + "/", LeafValid: isPrincipleLeaf},
 }
 
-// decisionsLifeboatDir and decisionLogLifeboatDir are where a lifeboat carries
-// the decision records and the frozen decision log.
+// decisionsLifeboatDir, decisionLogLifeboatDir and principlesLifeboatDir are
+// where a lifeboat carries the decision records, the frozen decision log and the
+// principles.
 const (
 	decisionsLifeboatDir   = "rescue/decisions"
 	decisionLogLifeboatDir = "rescue/decision-log"
+	principlesLifeboatDir  = "rescue/principles"
 )
 
 // isDecisionLeaf reports whether a file name is a decision record's.
 func isDecisionLeaf(name string) bool {
 	return strings.HasPrefix(name, decisions.Family+"-") && strings.HasSuffix(name, ".md") && safeLeaf(name) != ""
+}
+
+var principleName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*\.md$`)
+
+// isPrincipleLeaf reports whether a file name is a principle's: a lower-case
+// hyphenated .md name that is neither the folder's index nor a name an agent
+// host reads as instructions.
+func isPrincipleLeaf(name string) bool {
+	return principleName.MatchString(name) && name != "readme.md" &&
+		!slices.ContainsFunc(hostInstructionNames, func(n string) bool { return strings.EqualFold(n, name) })
 }
 
 // retrospectivesLifeboatDir is where a lifeboat carries the retrospectives, and
@@ -428,6 +445,7 @@ var recordDerivedPrefixes = []string{
 	"rescue/specs/",
 	decisionsLifeboatDir + "/",
 	decisionLogLifeboatDir + "/",
+	principlesLifeboatDir + "/",
 	retrospectivesLifeboatDir + "/",
 	"graveyard/abandoned.json",
 }

@@ -519,6 +519,7 @@ func ingestConsistency(cmd *cobra.Command, verb, repoRoot string, payloads [][]b
 				renderMatch(w, r.Match)
 			}
 		}
+		emitRedactionNote(w, res.Redacted, "")
 		receiptLine(w)
 	})
 }

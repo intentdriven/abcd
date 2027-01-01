@@ -121,6 +121,10 @@ notes. It refuses, exiting 1 and writing nothing, with a structured refusal:
 
 A malformed answers file (an unknown or repeated key) exits 2.
 
+On a write, here or from the Terminal interview below, report `redacted`
+whenever it is non-zero: words of the answers were replaced before they were
+written, so send the user to the README at `path`.
+
 The retrospective is committed as part of the durable record, like any other
 change: write it from a worktree of its own, since an agent may not commit in
 the main checkout. It is the release cut's closing step (`commands/launch.md`,

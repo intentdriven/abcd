@@ -165,7 +165,7 @@ func fileAuditOwed(ctx context.Context, o intent.AuditOwed) (intent.AuditFiling,
 		if err != nil {
 			return err
 		}
-		filing = intent.AuditFiling{IssueID: res.ID}
+		filing = intent.AuditFiling{IssueID: res.ID, Redacted: res.Redacted}
 		done.filed, done.filedID = res.Path, res.ID
 		return nil
 	})

@@ -137,6 +137,8 @@ type IngestResult struct {
 	// Manifest is the promoted manifest's repository-relative path, set only
 	// once every write has landed, and only when at least one record did.
 	Manifest string `json:"manifest,omitempty"`
+	// Redacted counts the spans replaced across every record this ingest wrote.
+	Redacted int `json:"redacted,omitempty"`
 }
 
 // Landed names every record this ingest wrote, in order.
@@ -259,6 +261,7 @@ func writeIngest(req IngestRequest, out Output, m Manifest, res IngestResult) (I
 			return res, stopped(res, fmt.Sprintf("dispositions[%d] (%s)", i, d.Item), err)
 		}
 		res.Dispositions = append(res.Dispositions, r)
+		res.Redacted += r.Redacted
 	}
 	for i, a := range out.Admissions {
 		r, err := capture.Admit(capture.AdmitRequest{RepoRoot: req.RepoRoot, Item: a.Item, Grounds: fold(a.Grounds)})
@@ -266,6 +269,7 @@ func writeIngest(req IngestRequest, out Output, m Manifest, res IngestResult) (I
 			return res, stopped(res, fmt.Sprintf("admissions[%d] (%s)", i, a.Item), err)
 		}
 		res.Admissions = append(res.Admissions, r)
+		res.Redacted += r.Redacted
 	}
 	for i, s := range out.Surprises {
 		r, err := capture.Surprise(capture.SurpriseRequest{RepoRoot: req.RepoRoot, OccasionedBy: s.OccasionedBy, Text: s.Text})
@@ -273,6 +277,7 @@ func writeIngest(req IngestRequest, out Output, m Manifest, res IngestResult) (I
 			return res, stopped(res, entryLabel("surprises", i, s.OccasionedBy), err)
 		}
 		res.Surprises = append(res.Surprises, r)
+		res.Redacted += r.Redacted
 	}
 
 	// Promotion comes LAST, so a refused ingest leaves the manifest parked and a

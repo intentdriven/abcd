@@ -58,7 +58,7 @@ type payloadField func(string) string
 // any pattern, so payload text holding it would be committed in clear; the
 // ingest stops with nothing written and names the setting to re-save, never
 // the value.
-func newPayloadField(repoRoot string) (payloadField, func() string, error) {
+func newPayloadField(repoRoot string, spans *int) (payloadField, func() string, error) {
 	sc, err := scanner.New(repoRoot)
 	if err != nil {
 		// A scanner that cannot be constructed leaves the text neutralised but
@@ -86,7 +86,8 @@ func newPayloadField(repoRoot string) (payloadField, func() string, error) {
 		if len(findings) == 0 {
 			return echo(s)
 		}
-		redacted, _ := scanner.Redact(s, findings)
+		redacted, n := scanner.Redact(s, findings)
+		*spans += n
 		return echo(redacted)
 	}, degraded, nil
 }

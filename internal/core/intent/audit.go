@@ -265,6 +265,9 @@ type IngestVerdictResult struct {
 	// FlagCleared is the issue a passing re-audit resolved as it cleared the
 	// flag.
 	FlagCleared string `json:"flag_cleared,omitempty"`
+	// Redacted counts the spans the redactor replaced in what the ingest wrote:
+	// the record's block, and an issue it filed for the owed check.
+	Redacted int `json:"redacted,omitempty"`
 }
 
 // MarshalJSON writes the result the way its outcome reads (iss-2609190337545165).
@@ -304,12 +307,14 @@ func (r IngestVerdictResult) MarshalJSON() ([]byte, error) {
 		OwedIssue                 string                  `json:"owed_issue,omitempty"`
 		OwedIssueLinked           bool                    `json:"owed_issue_linked,omitempty"`
 		FlagCleared               string                  `json:"flag_cleared,omitempty"`
+		Redacted                  int                     `json:"redacted,omitempty"`
 	}{
 		Status: r.Status, ReceiptID: r.ReceiptID, IntentID: r.IntentID,
 		DeadLetterPath: r.DeadLetterPath, Reason: r.Reason, Replaced: r.Replaced,
 		ReadingOccasionedStanding: r.ReadingOccasionedStanding,
 		AuditOwed:                 r.AuditOwed, OwedIssue: r.OwedIssue,
 		OwedIssueLinked: r.OwedIssueLinked, FlagCleared: r.FlagCleared,
+		Redacted: r.Redacted,
 	}
 	switch r.Status {
 	case "ingested":
@@ -1328,7 +1333,7 @@ func askAuditLedger(ctx context.Context, pv owedPreview) (auditLedgerOutcome, er
 				fmt.Errorf("intent: the audit of %s leaves a check owed and the ledger could not file it: %w", pv.owed.IntentID, err),
 				"; nothing was written, and ingesting the verdict again retries")
 		}
-		return auditLedgerOutcome{issue: f.IssueID, linked: f.Linked, undo: f.Undo}, nil
+		return auditLedgerOutcome{issue: f.IssueID, linked: f.Linked, redacted: f.Redacted, undo: f.Undo}, nil
 	case pv.clearRcp != "" && auditOwedClearer != nil:
 		undo, err := auditOwedClearer(pv.cleared())
 		if err != nil {
@@ -1393,7 +1398,8 @@ func planLocked(repoRoot string, raw []byte, rcp string, lg auditLedgerOutcome) 
 	// composed. Both paths below persist agent-produced prose into a committed
 	// record, so a degraded detector has to stop the write here rather than
 	// halfway through the block it was about to render.
-	free, degraded, err := newVerdictProse(repoRoot)
+	var spans int
+	free, degraded, err := newVerdictProse(repoRoot, &spans)
 	if err != nil {
 		return IngestVerdictResult{}, nil, err
 	}
@@ -1402,7 +1408,7 @@ func planLocked(repoRoot string, raw []byte, rcp string, lg auditLedgerOutcome) 
 	// quarantines the payload rather than corrupting the record.
 	v, verr := validateVerdict(raw, rcp, content)
 	if verr != nil {
-		return deadLetter(repoRoot, it, content, rcp, raw, verr.Error(), free, degraded)
+		return deadLetter(repoRoot, it, content, rcp, raw, verr.Error(), free, &spans, degraded)
 	}
 
 	rollup := countVerdicts(v)
@@ -1421,7 +1427,7 @@ func planLocked(repoRoot string, raw []byte, rcp string, lg auditLedgerOutcome) 
 	writes := []auditWrite{{rel: it.Path, data: []byte(updated), intent: true}}
 	split := countDispositions(v)
 	return withOwed(IngestVerdictResult{
-		Status: "ingested", ReceiptID: rcp, IntentID: it.ID, Criteria: len(v.Criteria),
+		Status: "ingested", Redacted: spans, ReceiptID: rcp, IntentID: it.ID, Criteria: len(v.Criteria),
 		Met: rollup["MET"], MetWithConcern: rollup["MET_WITH_CONCERNS"],
 		NotMet: rollup["NOT_MET"], Inconclusive: rollup["INCONCLUSIVE"],
 		Conditions: len(v.ScopeConditions), Survived: split["survived"],
@@ -1442,7 +1448,8 @@ func planLocked(repoRoot string, raw []byte, rcp string, lg auditLedgerOutcome) 
 // owed a verdict, and a bad re-ingest must never replace a good one. It runs
 // under the store lock ingestLocked holds.
 func reingestVerdict(repoRoot string, raw []byte, it Intent, rcp, content string, lg auditLedgerOutcome) (IngestVerdictResult, []auditWrite, error) {
-	free, degraded, err := newVerdictProse(repoRoot)
+	var spans int
+	free, degraded, err := newVerdictProse(repoRoot, &spans)
 	if err != nil {
 		return IngestVerdictResult{}, nil, err
 	}
@@ -1484,7 +1491,7 @@ func reingestVerdict(repoRoot string, raw []byte, it Intent, rcp, content string
 	writes := []auditWrite{{rel: it.Path, data: []byte(updated), intent: true}}
 	split := countDispositions(v)
 	return withOwed(IngestVerdictResult{
-		Status: "ingested", Replaced: true, ReceiptID: rcp, IntentID: it.ID, Criteria: len(v.Criteria),
+		Status: "ingested", Replaced: true, Redacted: spans, ReceiptID: rcp, IntentID: it.ID, Criteria: len(v.Criteria),
 		Met: rollup["MET"], MetWithConcern: rollup["MET_WITH_CONCERNS"],
 		NotMet: rollup["NOT_MET"], Inconclusive: rollup["INCONCLUSIVE"],
 		Conditions: len(v.ScopeConditions), Survived: split["survived"],
@@ -1512,6 +1519,7 @@ func withOwed(r IngestVerdictResult, owed *AuditOwed, lg auditLedgerOutcome) Ing
 			r.AuditOwed = append(r.AuditOwed, c.ID+" "+c.Verdict)
 		}
 		r.OwedIssue, r.OwedIssueLinked = lg.issue, lg.linked
+		r.Redacted += lg.redacted
 		return r
 	}
 	r.FlagCleared = lg.cleared
@@ -1813,13 +1821,14 @@ func validateConditionDispositions(v verdict, intentContent string) error {
 // DEAD_LETTER block recording all criteria INCONCLUSIVE. Never partial. It runs
 // under the store lock ingestLocked holds, so its two writes — the retained
 // payload and the record — land in one hold.
-func deadLetter(repoRoot string, it Intent, content, rcp string, raw []byte, reason string, free proseField, degraded func() error) (IngestVerdictResult, []auditWrite, error) {
+func deadLetter(repoRoot string, it Intent, content, rcp string, raw []byte, reason string, free proseField, spans *int, degraded func() error) (IngestVerdictResult, []auditWrite, error) {
 	if !rcpIDRe.MatchString(rcp) {
 		return IngestVerdictResult{}, nil, fmt.Errorf("intent: receipt id %q is malformed; refusing to dead-letter", rcp)
 	}
 	dlRel := filepath.Join(reviewsRelDir, rcp+".deadletter.json")
 	untested := untestedDispositions(content)
 	block := deadLetterBlock(rcp, reason, dlRel, untested, free)
+	replaced := *spans
 	if err := degraded(); err != nil {
 		return IngestVerdictResult{}, nil, err
 	}
@@ -1840,7 +1849,7 @@ func deadLetter(repoRoot string, it Intent, content, rcp string, raw []byte, rea
 	// record, so they must agree with what was just written there: the quarantine
 	// records every condition untested, and says so here too.
 	return IngestVerdictResult{
-		Status: "dead_letter", ReceiptID: rcp, IntentID: it.ID,
+		Status: "dead_letter", Redacted: replaced, ReceiptID: rcp, IntentID: it.ID,
 		Conditions: len(untested), Untested: len(untested),
 		// The reason quotes the payload, and it reaches the terminal and the
 		// transcript from here, so it is redacted exactly as the record's copy
@@ -2173,7 +2182,7 @@ func VerdictOnRecord(repoRoot, intentID, content string, raw []byte) (bool, erro
 	if state, ok := markerState(content, rcp); !ok || state != "INGESTED" {
 		return false, nil
 	}
-	free, degraded, err := newVerdictProse(repoRoot)
+	free, degraded, err := newVerdictProse(repoRoot, new(int))
 	if err != nil {
 		return false, err
 	}
@@ -2583,13 +2592,17 @@ type proseField func(string) string
 // redaction, and a run that failed degrades the scanner during them, which
 // refuses the write as a scanner degraded from the start does
 // (iss-2608291814575788).
-func newVerdictProse(repoRoot string) (proseField, func() error, error) {
+//
+// spans is added to by every span a rendering replaces, so a caller reads it
+// after rendering the block once; a second rendering counts its spans again.
+func newVerdictProse(repoRoot string, spans *int) (proseField, func() error, error) {
 	redact, err := newIntentRedactor(repoRoot)
 	if err != nil {
 		return nil, nil, err
 	}
 	return func(s string) string {
-		redacted, _ := redact.redact(s)
+		redacted, n := redact.redact(s)
+		*spans += n
 		return oneLine(redacted)
 	}, redact.degraded, nil
 }

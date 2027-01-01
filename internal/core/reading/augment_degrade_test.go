@@ -17,7 +17,7 @@ func TestPayloadFieldNotesAFailedAugmenterRun(t *testing.T) {
 	augmenttest.Install(t, &augmenttest.Func{F: func(string, string) ([]scanner.Finding, error) {
 		return nil, errors.New("run failed")
 	}})
-	field, note, err := newPayloadField(t.TempDir())
+	field, note, err := newPayloadField(t.TempDir(), new(int))
 	if err != nil {
 		t.Fatal(err)
 	}

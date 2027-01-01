@@ -70,6 +70,8 @@ func (o AuditOwed) Remedy() string {
 type AuditFiling struct {
 	IssueID string
 	Linked  bool
+	// Redacted counts the spans replaced in an issue filed now.
+	Redacted int
 	// Undo puts back every record the filing wrote or moved; nil when it
 	// changed nothing. A filer that fails part of the way sets it too.
 	Undo func() error
@@ -249,6 +251,8 @@ type auditLedgerOutcome struct {
 	linked  bool
 	cleared string
 	undo    func() error
+	// redacted counts the spans replaced in an issue filed for the check.
+	redacted int
 }
 
 // refuseAfterLedger puts back what the ledger moved for a verdict that is not
