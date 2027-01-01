@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,9 +36,21 @@ func TestDrainDryRunRefusesARunnerConfigurationThatDoesNotLoad(t *testing.T) {
 			if err := os.WriteFile(file, []byte(`{"runner":{"claud":{}}}`), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			code, text := runText("drain", "--dry-run", "--json")()
-			if code == 0 || !strings.Contains(text, "claud") {
-				t.Errorf("exit %d, want a refusal that names the setting:\n%s", code, text)
+			var out, said strings.Builder
+			code := Run([]string{"drain", "--dry-run", "--json"}, &out, &said)
+			if code == 0 || !strings.Contains(out.String(), "claud") || said.Len() != 0 {
+				t.Fatalf("exit %d, want a refusal on standard output that names the setting:\n%s%s", code, &out, &said)
+			}
+			// A release that answers so is not taken, and the drive says why.
+			answer := filepath.Join(t.TempDir(), "answer")
+			if err := os.WriteFile(answer, []byte(out.String()), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			body := `case "$*" in *--help*) exit 0 ;; esac; cat '` + answer + `'; exit 2`
+			err := driveRehearse(context.Background(), candidateFor(t, t.TempDir(), rehearsalScript(t, body)),
+				[]string{"abcd", "drain", "--drive", "--yes"})
+			if err == nil || !strings.Contains(err.Error(), "claud") {
+				t.Errorf("got %v, want it to name the setting", err)
 			}
 		})
 	}
