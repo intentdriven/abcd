@@ -509,7 +509,7 @@ Raised by the rework of 2026-11-14. Question (f) comes from something built afte
 Step 8 refuses every fenced run on macOS until a commit of its own lifts it (dcn-2612311425092979). This is the one list of what that commit needs. Each line says whether it is met.
 
 - Met in code: the front door's check is handed the read list and the denials the launches are given. Not met: that check seen to pass on a real Mac with sandbox-runtime 0.0.84.
-- Met: a fence that does not go up is refused with reason `fenced` and takes no other route.
+- Met: a fence that does not go up is refused with reason `fenced` and takes no other route, and so is a fenced launch whose gate folder cannot be made.
 - Met: every fenced run and interview is told the ruled limit on installed background services.
 - Met: the trial's try of the network is seen working outside the fence in the same check.
 - Met: a fenced launch takes the environment by an allow-list, and the run names what was left out.

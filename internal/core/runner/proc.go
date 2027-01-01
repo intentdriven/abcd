@@ -259,6 +259,11 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 			g, err = newGateServerIn(in, l.gateBin, dir, lastEnv(cmd.Env, StageWritesEnv))
 		}
 		if err != nil {
+			if l.wrap != nil {
+				// A fenced launch's gate is part of its fence, so it is fenced and
+				// takes no other route.
+				return procResult{}, notFenced(runner, fmt.Errorf("the gate directory of %s could not be made: %w", filepath.Base(bin), err))
+			}
 			return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s was not started, since its gate directory could not be made", filepath.Base(bin))
 		}
 		// Closed on every way out; a run that ends says when the directory
