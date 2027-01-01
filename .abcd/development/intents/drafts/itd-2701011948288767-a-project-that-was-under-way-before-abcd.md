@@ -37,7 +37,7 @@ What abcd lacks today, as checked on 2027-01-01:
 
 Four smaller gaps bear on it:
 
-- No verb writes a principle, although the family is a declared store (adr-2609021016270132).
+- No verb writes a new principle, although the family is a declared store (adr-2609021016270132). `abcd embark from` only copies across the ones a packed lifeboat carries.
 - No verb drafts the brief. itd-142 and itd-90 are drafts, and both get their answers from a person.
 - `abcd decide --adr` and `abcd intent` leave their sections for someone to fill, one record at a time.
 - `abcd capture` refuses a text that quotes code with an unpaired code mark, and writes nothing. That refusal was chosen (iss-2610261616580903), but anything filing in bulk has to notice it or lose the finding.
