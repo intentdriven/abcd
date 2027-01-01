@@ -275,6 +275,14 @@ func TestDisembarkPlanMasksTheFolderName(t *testing.T) {
 		if strings.Contains(got, scanFixtureAddr) {
 			t.Errorf("%s shows the folder's name:\n%s", name, got)
 		}
+		// The name is masked, so the advice says which name it is, where it
+		// stands and what to do.
+		for _, want := range []string{"_provenance.json", "source name", "the checkout's folder name",
+			"rename the folder, or pack from a clone under another name"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s does not say %q:\n%s", name, want, got)
+			}
+		}
 	}
 }
 

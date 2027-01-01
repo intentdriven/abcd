@@ -11,6 +11,8 @@ production_mode: hand-written
 found_at: "abcd ahoy install, abcd ahoy --remote, abcd land and the merge guard"
 remedy: "Held in parts: itd-2612310852141162 lists the checks, their gaps and an unreadable workflow file in abcd checks; itd-2612302121430634 offers the named commands, notes an automatic landing that no check ran on, and holds, not yet confirmed, the board and abcd ahoy statement and the limits on an offered workflow; itd-106 writes workflows."
 related_intents: [itd-2612302121430634, itd-2612310852141162]
+deferred_after: v0.19.4
+deferral_reason: "The parts that close it belong to two intents. itd-2612310852141162 is planned and waits for no other work; it is not built and will not be in time for this release. itd-2612302121430634 is a draft, blocked by itd-2611241456272313, itd-106 and itd-2612310852141162, none of them built. Until then abcd land already notes a landing that no check ran on: it arms on an empty check list with a note that no check was seen. The deferral holds for this one release."
 ---
 
 A managed repository with no tests on GitHub can merge on auto untested, and setup never offers to add them
@@ -41,3 +43,7 @@ Which record holds which part:
 itd-2612310852141162 waits for no other work. itd-2612302121430634 is blocked by three intents: itd-2612310852141162, itd-2611241456272313 and itd-106. The older issue iss-2610290748300390 asks for a starter workflow for a repository that has none.
 
 Filed through the abcd inbox as an enhancement; the report is kept there.
+
+## Deferral 2027-01-01
+
+Deferred past v0.19.4: The parts that close it belong to two intents. itd-2612310852141162 is planned and waits for no other work; it is not built and will not be in time for this release. itd-2612302121430634 is a draft, blocked by itd-2611241456272313, itd-106 and itd-2612310852141162, none of them built. Until then abcd land already notes a landing that no check ran on: it arms on an empty check list with a note that no check was seen. The deferral holds for this one release.

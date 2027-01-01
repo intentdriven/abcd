@@ -1234,7 +1234,9 @@ still the base's: the intent and the spec whole, the conventions of `AGENTS.md` 
 section between `<!-- working-conventions … -->` and
 `<!-- /working-conventions -->` when it marks one, the whole file when it does
 not), and the decisions the intent cites (each ADR id in the intent, with its
-title, its path, its status and the record that replaced it; every decision record in `.abcd/work/decisions/` whose text
+title, its path, its status and the record that replaced it; where several files are
+named with one number, in the store or one folder down, up to five of their paths,
+how many more, and none as its text; every decision record in `.abcd/work/decisions/` whose text
 names the intent or its spec, in id order, with any such file the record reader
 refuses named rather than quoted; and, in a managed repository that kept its
 frozen single log, every entry of it naming either). Under each decision record

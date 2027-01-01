@@ -82,10 +82,10 @@ var (
 	brittleRefRe = regexp.MustCompile(`[A-Za-z0-9_./-]+\.md:\d+`)
 	// Intent id embedded in a filename or a superseded_by value.
 	intentIDRe   = regexp.MustCompile(`itd-\d+`)
-	intentFileRe = regexp.MustCompile(`^itd-\d+.*\.md$`)
+	intentFileRe = recordid.NameClaimRe("itd")
 	// Issue id embedded in a ledger filename (issue_id_unique).
 	issueIDRe   = regexp.MustCompile(`iss-\d+`)
-	issueFileRe = regexp.MustCompile(`^iss-\d+.*\.md$`)
+	issueFileRe = recordid.NameClaimRe("iss")
 	// Splits a matched record id into its prefix and numeric part, so the
 	// uniqueness backstop keys on the canonical id rather than the raw spelling.
 	recordIDRe = regexp.MustCompile(`^([a-z]+)-0*([0-9]+)$`)
@@ -129,7 +129,7 @@ var (
 	// recordid.ValidIntentID / recordid.ValidSpecID, the same call the intent and
 	// spec loaders make, so this gate refuses exactly the set they refuse
 	// (iss-2608270500198764).
-	specFileRe = regexp.MustCompile(`^spc-\d+.*\.md$`)
+	specFileRe = recordid.NameClaimRe("spc")
 	// The lifecycle directories each store declares. They are spelled ONCE, as
 	// ordered slices, because record_schema enumerates them to catch an undeclared
 	// bucket — a second, divergent copy would let a bucket be "known" to one rule

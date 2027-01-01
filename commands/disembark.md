@@ -210,7 +210,10 @@ gitleaks whose binary is not installed refuses the pack (exit 2), as it refuses
 a launch. The refusal names each hard-fail match by file, line and kind, never
 the matched text, and lists at most 50 of them with the total. A verbatim copy is
 named by its source file; a match in text the pack composes is named by its
-lifeboat path, and the message says where such text comes from. The planned file
+lifeboat path, and the message says where such text comes from. The source name
+in `_provenance.json` and `coverage.*` is the checkout's folder name, so for a
+match in it the message says to rename the folder or pack from a clone under
+another name. The planned file
 names are scanned too, and matched text is masked wherever a path is shown, the
 plan's file list and omissions among them; where the scan did not run, names are
 shown as they are. A line in a copy that lost abcd's
