@@ -265,10 +265,7 @@ type Client struct {
 	scrubber modelapi.Scrubber
 	// errs is scrubber for the text of an error: it also withholds the
 	// project (withoutProject). An answer's own text never goes through it.
-	errs modelapi.Scrubber
-	// project matches the project the base address names, nil where it names
-	// none.
-	project *regexp.Regexp
+	errs    modelapi.Scrubber
 	timeout time.Duration // the total cap
 	// firstByte bounds the wait for the answer's first byte, idle the
 	// silence between two reads of it, events the time between two events
@@ -304,7 +301,6 @@ func New(baseURL, key string, opts ...modelapi.Option) (*Client, error) {
 		key:       key,
 		scrubber:  modelapi.NewScrubber(key),
 		errs:      modelapi.NewScrubber(key).WithText(func(t string) string { return withoutProject(t, u.Path) }),
-		project:   ownProject(u.Path),
 		timeout:   DefaultTotalTimeout,
 		firstByte: DefaultFirstByteTimeout,
 		idle:      DefaultIdleTimeout,

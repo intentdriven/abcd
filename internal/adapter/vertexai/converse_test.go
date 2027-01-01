@@ -329,9 +329,9 @@ func TestALaterRequestsFailureIsNotACallThatNeverLeft(t *testing.T) {
 }
 
 // What the model sends in a call is scrubbed of the key before the caller sees
-// it, and a call's name of this connection's project too. The arguments keep
-// the project's name: a tool looks files up by them.
-func TestAToolCallCarriesNoKeyAndItsArgumentsKeepTheProject(t *testing.T) {
+// it. The name and the arguments keep this connection's project: a tool is
+// called by the one and looks files up by the others.
+func TestAToolCallCarriesNoKeyAndKeepsTheProject(t *testing.T) {
 	escaped, _ := json.Marshal(vertexKey)
 	call := `{"functionCall":{"name":"read_file","args":{"path":` + string(escaped) + `,"also":"services/MY-PROJ/run"}}}`
 	named := `{"functionCall":{"name":"x-` + keyCore + `-my-proj","args":{"path":"vk-` + keyCore + `/+é"}}}`
@@ -348,11 +348,8 @@ func TestAToolCallCarriesNoKeyAndItsArgumentsKeepTheProject(t *testing.T) {
 	if !strings.Contains(k.calls[0], "services/MY-PROJ/run") {
 		t.Fatalf("the arguments were changed: %q", k.calls[0])
 	}
-	for _, call := range k.calls {
-		name, _, _ := strings.Cut(call, " ")
-		if strings.Contains(strings.ToLower(name), "my-proj") {
-			t.Fatalf("the caller was handed the name %q", name)
-		}
+	if name, _, _ := strings.Cut(k.calls[1], " "); !strings.HasSuffix(name, "-my-proj") {
+		t.Fatalf("the name was changed: %q", name)
 	}
 	// What goes back to the provider is what it sent.
 	if !strings.Contains(s.sent()[1], "x-"+keyCore+"-my-proj") {

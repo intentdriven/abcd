@@ -232,7 +232,7 @@ func (c *Client) Converse(ctx context.Context, req modelapi.Request, talk modela
 				// The arguments keep this connection's project, which a
 				// file's name or a word searched for may hold; they are
 				// looked up, never recorded.
-				r.FunctionResponse.Response = talk.Answer(ctx, c.ownWordsOnly(call.Name), json.RawMessage(c.scrubber.Answer(string(call.Args))),
+				r.FunctionResponse.Response = talk.Answer(ctx, c.scrubber.Answer(call.Name), json.RawMessage(c.scrubber.Answer(string(call.Args))),
 					func(answer json.RawMessage) int {
 						return sizeWith(body, history, answers, declared, a.calls[i:], answer)
 					})
@@ -245,16 +245,6 @@ func (c *Client) Converse(ctx context.Context, req modelapi.Request, talk modela
 			answers = append(answers, r)
 		}
 	}
-}
-
-// ownWordsOnly is a tool's name as a model sent it with the key and this
-// connection's own project removed, since it may be recorded.
-func (c *Client) ownWordsOnly(text string) string {
-	text = c.scrubber.Answer(text)
-	if c.project != nil {
-		text = c.project.ReplaceAllString(text, "<redacted>")
-	}
-	return text
 }
 
 // WithoutOwnProject is text with the project base names removed, for text of
