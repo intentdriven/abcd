@@ -237,6 +237,14 @@ func (c *change) silent() bool {
 	return c.oldID != c.newID && !strings.Contains(c.diff, "\n@@ ")
 }
 
+// headShown reports whether the diff shows lines of the file as the head has
+// it. A change of type is patched twice, and the second patch is the head's; the
+// first, which removes what stood there, says nothing of it.
+func (c *change) headShown() bool {
+	parts := sectionsOf(c.diff)
+	return len(parts) > 0 && strings.Contains(parts[len(parts)-1], "\n@@ ")
+}
+
 // binarySniff is how many of a blob's first bytes git reads to call it binary:
 // a NUL among them.
 const binarySniff = 8000
