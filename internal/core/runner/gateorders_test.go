@@ -15,9 +15,10 @@ import (
 	"github.com/intentdriven/abcd/internal/core/machineload"
 )
 
-// Nothing a served launch may read names the checkout abcd runs in: the order
-// to the waiter abcd starts for it lies in a folder no launch is given.
-func TestNothingALaunchReadsNamesAbcdsCheckout(t *testing.T) {
+// Nothing in the gate directory that a served launch may read names the
+// checkout abcd runs in: the order to the waiter abcd starts for it lies in a
+// folder no launch is given.
+func TestNothingInTheGateFolderALaunchReadsNamesAbcdsCheckout(t *testing.T) {
 	bin, _ := standInGate(t)
 	args := map[int][]string{7001: {"implement", "load", "--asking=wait"}}
 	gateTable(t, func() []machineload.Proc {

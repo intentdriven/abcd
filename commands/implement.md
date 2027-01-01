@@ -3144,11 +3144,11 @@ fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
   itself, with its own start, and holds in its own name. From its view it
   leaves out the processes of the launch it serves (the process abcd started,
   its descendants and its group) and no others. The answer it writes is built
-  field by field, and nothing the asking command may read names the checkout
-  abcd runs in: abcd's order to that waiter lies in a folder of the gate
-  directory the command may neither read nor write. It is released when the
-  asker says its command has ended, when the asker is gone, or when the fenced
-  command ends, and gives up the holds it took. A wait that gated no command, a race gate's among them, keeps
+  field by field, and nothing in the gate directory that the asking command may
+  read names the checkout abcd runs in: abcd's order to that waiter lies in a
+  folder of that directory the command may neither read nor write. It is
+  released when the asker says its command has ended, when the asker is gone, or
+  when the fenced command ends, and gives up the holds it took. A wait that gated no command, a race gate's among them, keeps
   its settle hold for the settle, as one outside a fence does.
 - A request from a command that the launch's own open gate is running, at a
   gate that hold covers, takes no place of its own: the waiter abcd starts for
@@ -3157,8 +3157,8 @@ fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
   count it.
 - A served full run is held and marked for a release like any other. The waiter
   abcd starts reads the releases being cut in the checkout abcd runs in, never
-  in the launch's. Where abcd runs in no checkout, or in the launch's own, a
-  served run is not held for a release and carries no mark.
+  in the launch's. Where abcd runs in the launch's own checkout, a served run
+  is not held for a release and carries no mark.
 - A served full run that is not held or not marked for a release is said once,
   among abcd's own lines of the launch. Where the releases cannot be read, the
   waiter abcd starts says so there, at the first gate and the race gate.
