@@ -98,6 +98,10 @@
           "default": "10m0s"
         },
         {
+          "name": "max-cost",
+          "type": "string"
+        },
+        {
           "name": "model",
           "type": "string"
         },

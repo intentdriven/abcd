@@ -268,11 +268,22 @@ func TestLandReviewWithARoleReadsTheProjectWithTools(t *testing.T) {
 			"### Verdict\n\n**APPROVE** " + head + "\n"
 	})
 	reviewHome(t, f, false)
+	// The block lists first a model abcd's rate table prices; the other has no
+	// price there.
+	cfg := abcdhome.Path(os.Getenv("HOME"), "config.json")
+	block, err := os.ReadFile(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg, []byte(strings.Replace(string(block), "gemini-2.5-flash", "gemini-3.5-flash", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	for _, c := range []struct {
 		args []string
 		says string
 	}{
+		{[]string{"--role", "security", "--model", "gemini-2.5-pro"}, "cannot price"},
 		{[]string{"--role", ""}, "--role is empty"},
 		{[]string{"--role", "security", "--max-cost", "much"}, "--max-cost"},
 		{[]string{"--role", "security", "--max-cost", "0.000001"}, "--max-cost"},

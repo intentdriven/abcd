@@ -122,7 +122,7 @@ func TestLandReviewCodexRefusals(t *testing.T) {
 		want string
 	}{
 		"a first-byte wait":     {[]string{"codex", "--first-byte-wait", "5m"}, "--first-byte-wait"},
-		"a role for a provider": {[]string{"work-gemini", "--role", "security"}, "--role"},
+		"a role, no such block": {[]string{"work-gemini", "--role", "security"}, "no provider block"},
 		"an empty model":        {[]string{"codex", "--model", ""}, "--model is empty"},
 		"an empty effort":       {[]string{"codex", "--effort="}, "--effort is empty"},
 		"an unknown effort":     {[]string{"codex", "--effort", "enormous"}, "is not an effort"},

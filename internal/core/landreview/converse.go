@@ -61,8 +61,34 @@ const (
 	maxFilesNamed = 200
 )
 
-// errReviewerDeclined is an answer that is the decline line.
-var errReviewerDeclined = errors.New("the model declined to make this review")
+// modelDeclined is the decline line from a connected model: the decline Codex's
+// answer is (errDeclined), in words that name who gave it.
+type modelDeclined struct{}
+
+func (modelDeclined) Error() string        { return "the model declined to make this review" }
+func (modelDeclined) Is(target error) bool { return target == errDeclined }
+
+// judgeConnected holds a connected model's answer to the checks a Codex answer
+// to the same request passes (judgeCodex): how many of the form's paths its
+// section speaks of, and why it is no review whatever its verdict, nil where
+// nothing says so. moved is asked here, so that it is not worded as Codex's.
+func judgeConnected(head string, form []formLine, answer string, verdict func(string) (bool, error),
+	moved func() error,
+) (spoken int, fault error) {
+	spoken = filesSpokenOf(answer, form)
+	w := judgeCodex(head, form, runner.CodexReply{Text: []byte(answer)}, verdict, func() error { return nil })
+	switch {
+	case errors.Is(w.Fault, errDeclined):
+		return spoken, modelDeclined{}
+	case w.Declined:
+		return spoken, w.Fault
+	}
+	// The material came from the commits, so an edited tree discards nothing.
+	if err := moved(); err != nil {
+		return spoken, fmt.Errorf("%w while the model reviewed it, so the answer is discarded", err)
+	}
+	return spoken, w.Fault
+}
 
 // reviewTalk is abcd's side of a role review's conversation: the folder's
 // tools, and what the conversation has come to against its bounds.
@@ -337,7 +363,7 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 	res.ModelReported, res.Tokens = rec.ModelReported, rec.Usage
 
 	answer := strings.TrimSpace(termsafe.SanitizeBlock(string(payload)))
-	spoken, fault := judgeAnswer(res.Head, res.form, answer, errReviewerDeclined, "while the model reviewed it",
+	spoken, fault := judgeConnected(res.Head, res.form, answer,
 		func(answer string) (bool, error) {
 			verdict, err := checkReturn(returnText(res, "", answer), res.Head, res.words...)
 			return verdict == res.words[0], err
