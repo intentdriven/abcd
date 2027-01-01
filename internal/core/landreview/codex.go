@@ -353,7 +353,7 @@ func publishedBase(ctx context.Context, root, base, what string) error {
 		return refuse(2, "the review was stopped while git was asked whether a branch of %s holds %s, the change's base; "+
 			"nothing was sent", landing.Remote, base)
 	case context.DeadlineExceeded:
-		return refuse(2, "the time this run has ended before git said whether a branch of %s holds %s, the change's base; "+
+		return refuse(2, "this run's time ran out before git said whether a branch of %s holds %s, the change's base; "+
 			"nothing was sent", landing.Remote, base)
 	}
 	if err != nil || len(held) == 0 {
