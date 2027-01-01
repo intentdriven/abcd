@@ -627,7 +627,9 @@ rather than skipped:
   where a file abcd reads holds the block one line says so. One thing stands from either file, since it only tightens: an
   ask for the fence, `off: false`, or a block not read there that cannot be told
   not to ask. So neither a repository's files nor a command line switches the
-  fence off or adds a host to it. A `sandbox` block at the top level of the
+  fence off or adds a host to it, save for an account whose home cannot be
+  looked up: abcd cannot find that account's own file, so under another `HOME`
+  an ask written there is not seen. A `sandbox` block at the top level of the
   file, beside `runner` instead of inside it, is refused, saying where it
   belongs. No refusal repeats a value or an unknown key of the block
   (`internal/core/runner/config_sandbox.go`).

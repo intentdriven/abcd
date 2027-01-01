@@ -229,6 +229,11 @@ func ReadGateAnswer(dir, id string) (GateAnswer, error) {
 // whose parent is the process server. An order counts only where abcd puts one,
 // under order/ of a gate directory of this account's whose owner lock server
 // holds. It is read as an answer is: bounded, and through no link.
+//
+// That is a small limit: it does not show that abcd made the directory. A
+// program of the same account can only serve itself by an order, since what one
+// leaves out of the load reading, and the holds it gives up, are the starting
+// process's own.
 func ReadGateOrder(orderDir string, server int) (GateOrder, error) {
 	var o GateOrder
 	dir, rel, ok := gateOfOrder(orderDir)

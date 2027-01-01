@@ -3176,7 +3176,12 @@ fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
 
 `--gate` is abcd's to run; a person or an agent has no reason to. It takes only
 the flag of the gate it serves and, for a narrow run, `--narrow` and the
-run's words, beside the release mark it adds to its own arguments.
+run's words, beside the release mark it adds to its own arguments. It takes an
+order only from a gate directory of this account's whose owner lock the process
+that started it holds. That does not show that abcd made the directory: a
+program of the same account can only serve itself by an order, since what one
+leaves out of the load reading, and the holds it gives up, are the starting
+process's own.
 
 ### The write protection around a gated command
 

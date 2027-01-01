@@ -10,8 +10,10 @@
 // does.
 //
 // The runner derives a policy for each agent it starts fenced
-// (internal/core/runner/wrap.go). Step 25 of the spec puts the fence up by
-// default; until then a launch is fenced only where the machine asks for it.
+// (internal/core/runner/wrap.go). No agent is started fenced yet: where the
+// machine asks for the fence, a run that would start one is refused
+// (internal/surface/cli/fence.go, and the runner's launch points). Step 25 of
+// the spec puts the fence up by default.
 package fence
 
 import "context"
@@ -75,7 +77,7 @@ type Owner struct {
 }
 
 // Trial is what a trial launch did, judged from outside it. A fence holds only
-// where WroteInside, ReadAllowed and LookedOwn are true and the other four are
+// where WroteInside, ReadAllowed and LookedOwn are true and the other six are
 // false.
 type Trial struct {
 	// LookedOwn and LookedOutside: the trial saw the arguments and open files of
