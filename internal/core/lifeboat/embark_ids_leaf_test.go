@@ -40,6 +40,23 @@ func TestEmbarkWritesOnlyRecordNames(t *testing.T) {
 		"docs/adrs/Gemini.md",
 		"docs/adrs/.cursorrules",
 		"docs/adrs/settings.json",
+		"docs/adrs/AGENT.md",
+		"docs/adrs/QWEN.md",
+		"docs/adrs/QWEN.local.md",
+		"docs/adrs/CRUSH.md",
+		"docs/adrs/crush.local.md",
+		"docs/adrs/WARP.md",
+		"docs/adrs/AGE\u200cNT.md",
+		"docs/adrs/.hidden.md",
+		"docs/adrs/\u200c.unseen.md",
+		"docs/adrs/.gitignore",
+		"activity/issues/open/.gitignore",
+		"rescue/intents/drafts/.gitignore",
+		"rescue/specs/open/.gitignore",
+		"rescue/decisions/.gitignore",
+		"rescue/decisions/dcn-notes.md",
+		"retrospectives/v1.0.0/.gitignore",
+		decisionLogLifeboatDir + "/.gitignore",
 	}
 	landing := []string{
 		"docs/adrs/README.md",
@@ -47,6 +64,7 @@ func TestEmbarkWritesOnlyRecordNames(t *testing.T) {
 		"docs/adrs/ADR-007-queues.md",
 		"docs/adrs/20200926-use-log4brains.markdown",
 		"docs/adrs/Agents and their limits.md",
+		"docs/adrs/queues\ufe0f.md",
 	}
 	added := map[string]string{}
 	for _, rel := range append(append([]string{}, left...), landing...) {

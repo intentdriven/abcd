@@ -377,7 +377,7 @@ var embarkFamilies = []embarkFamily{
 	// The decision records, and the frozen decision log that preceded them.
 	// Each family admits only its own names, so no other file is steered into
 	// the work tier.
-	{Name: "decisions", LifeboatPrefix: decisionsLifeboatDir + "/", TargetPrefix: nativeDecisionsDir + "/", LeafValid: isDecisionLeaf,
+	{Name: "decisions", LifeboatPrefix: decisionsLifeboatDir + "/", TargetPrefix: nativeDecisionsDir + "/", LeafValid: isNumberedDecisionLeaf,
 		IDPrefix: decisions.Family, Reads: readsDecisionName},
 	{Name: "decision-log", LifeboatPrefix: decisionLogLifeboatDir + "/", TargetPrefix: path.Dir(nativeFrozenLog) + "/",
 		LeafValid: func(leaf string) bool { return leaf == path.Base(nativeFrozenLog) }},

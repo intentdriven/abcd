@@ -21,12 +21,14 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"unicode"
 
 	"github.com/intentdriven/abcd/internal/core/decisions"
 	"github.com/intentdriven/abcd/internal/core/drainrule"
 	"github.com/intentdriven/abcd/internal/core/frontmatter"
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // The names a reader of each family takes a record from.
@@ -39,16 +41,32 @@ var (
 
 func readsADRName(name string) bool { return recordid.ADRFileID(name) != "" }
 
-// hostInstructionNames are the names an agent host reads as instructions in the
-// folder it works in; a file under one is no record.
-var hostInstructionNames = []string{"AGENTS.md", "AGENTS.override.md", "CLAUDE.md", "CLAUDE.local.md", "GEMINI.md"}
+// hostInstructionNames are the Markdown names an agent host reads as
+// instructions in the folder it works in; a file under one is no record.
+var hostInstructionNames = []string{
+	"AGENT.md", "AGENTS.md", "AGENTS.override.md", "CLAUDE.md", "CLAUDE.local.md", "CRUSH.md",
+	"CRUSH.local.md", "GEMINI.md", "QWEN.md", "QWEN.local.md", "WARP.md",
+}
 
 // isADRLeaf admits a decision under any Markdown name a pack writes one under.
+// The name is judged without the characters that show as nothing, which a
+// filesystem may pass over when it looks a name up, and one that opens with a
+// dot is a hidden file, no record.
 func isADRLeaf(leaf string) bool {
-	ext := strings.ToLower(path.Ext(leaf))
-	return (ext == ".md" || ext == ".markdown") &&
-		!slices.ContainsFunc(hostInstructionNames, func(n string) bool { return strings.EqualFold(n, leaf) })
+	seen := strings.Map(func(r rune) rune {
+		if termsafe.IsHidden(r) || unicode.In(r, unicode.Cf, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point) {
+			return -1
+		}
+		return r
+	}, leaf)
+	ext := strings.ToLower(path.Ext(seen))
+	return !strings.HasPrefix(seen, ".") && (ext == ".md" || ext == ".markdown") &&
+		!slices.ContainsFunc(hostInstructionNames, func(n string) bool { return strings.EqualFold(n, seen) })
 }
+
+// isNumberedDecisionLeaf admits a decision record under a name that carries its
+// number.
+func isNumberedDecisionLeaf(leaf string) bool { return isDecisionLeaf(leaf) && readsDecisionName(leaf) }
 
 // drainRuleRecords are the decisions among planned that would be new to the
 // target and carry the drain's rule fields under a name a drain reads.

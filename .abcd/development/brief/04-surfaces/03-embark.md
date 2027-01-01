@@ -222,7 +222,7 @@ scaffolder and no model sit in the write path.
    `itd-N`, `spc-N` Markdown names, the one pattern the release cut and the
    record lint read), and an ADR under any Markdown name a record can have; any
    other file is reported unmapped. A decision record lands
-   only under a `dcn-` record's name, and the log only as
+   only under a `dcn-N` Markdown name, and the log only as
    `.abcd/work/DECISIONS.md`, the frozen log. An embarked record stands in the target as an
    ADR does, so read the probe's list before unpacking a lifeboat from someone
    else.

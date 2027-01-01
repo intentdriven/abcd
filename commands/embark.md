@@ -63,9 +63,10 @@ behind, is passed over. Then it reports:
   rule from it. Nothing is refused for it; `from` carries them too.
 - `ignored` — lifeboat files not embarked (`report-only`, `unmapped`, `unknown`).
   A file under a record family is written only under a name that family's readers
-  take for a record (`iss-N`, `itd-N`, `spc-N` or `dcn-N` Markdown names, and for
-  ADRs a Markdown file under any name a record can have). Any other is `unmapped`,
-  and both `probe` and `from` name it.
+  take for a record: `iss-N`, `itd-N`, `spc-N` or `dcn-N` Markdown names; for
+  ADRs a Markdown file under any name a record can have; a retrospective as
+  `README.md` under its release tag; and the decision log as `DECISIONS.md`. Any
+  other is `unmapped`, and both `probe` and `from` name it.
 - `reviewed_decisions` — how many incoming decision records carry a review
   mark, which nobody in the target made. An embarked record stands in the target
   as an ADR does, so read the probe's list before unpacking a lifeboat from
