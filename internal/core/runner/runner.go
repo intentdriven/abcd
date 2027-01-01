@@ -129,6 +129,9 @@ type Request struct {
 	// cannot pass an effort says so and runs, and one that cannot pass this is
 	// not started.
 	Thinking string
+	// Turn, when set, lays out a fenced interview turn's files for one start
+	// (wrap.go); an unfenced launch never calls it.
+	Turn *TurnFiles
 	// SessionID names the run's transcript record when the harness reports no
 	// session of its own.
 	SessionID string
@@ -241,6 +244,10 @@ const (
 	// can log in again, so a drive never waits it out as an outage
 	// (iss-2612071552382466).
 	ReasonLogin Reason = "login"
+	// ReasonFenced: the run is to be fenced and nothing here shows the fence
+	// was checked, so nothing was started (fenced.go). No other route is given
+	// the role: it is the machine that is not ready, not the runner.
+	ReasonFenced Reason = "fenced"
 )
 
 // Quota is what a runner reports of its budget before a run starts

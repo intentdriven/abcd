@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/core/fence"
 	"github.com/intentdriven/abcd/internal/core/guard"
 )
 
@@ -54,7 +55,7 @@ func flagValue(argv []string, name string) (string, bool) {
 // guard; the other tools stay granted.
 func TestAShellLaunchCarriesTheGuardApprover(t *testing.T) {
 	f := newFake(t, "ok", Claude)
-	c := newClaude("")
+	c := unfencedClaude("")
 	c.approver = "/opt/abcd/bin/abcd"
 	req := f.shellRequest("implementer")
 	if _, _, err := c.Run(context.Background(), req); err != nil {
@@ -104,7 +105,7 @@ func TestAShellLaunchCarriesTheGuardApprover(t *testing.T) {
 // every prompt refused unasked, and no server started.
 func TestALaunchWithoutTheShellIsUnchanged(t *testing.T) {
 	f := newFake(t, "ok", Claude)
-	c := newClaude("")
+	c := unfencedClaude("")
 	c.approver = "/opt/abcd/bin/abcd"
 	if _, _, err := c.Run(context.Background(), f.request("ruthless-reviewer")); err != nil {
 		t.Fatalf("run: %v", err)
@@ -126,7 +127,7 @@ func TestALaunchWithoutTheShellIsUnchanged(t *testing.T) {
 // refused.
 func TestAShellLaunchWithNoApproverIsNotStarted(t *testing.T) {
 	f := newFake(t, "ok", Claude)
-	c := newClaude("")
+	c := unfencedClaude("")
 	c.approver = ""
 	_, _, err := c.Run(context.Background(), f.shellRequest("implementer"))
 	var fl *Failure
@@ -145,7 +146,7 @@ func TestAShellLaunchWithNoApproverIsNotStarted(t *testing.T) {
 func TestAShellLaunchWithNoBaseIsNotStarted(t *testing.T) {
 	for _, base := range []string{"", "HEAD", "0123456", "--all"} {
 		f := newFake(t, "ok", Claude)
-		c := newClaude("")
+		c := unfencedClaude("")
 		c.approver = "/opt/abcd/bin/abcd"
 		req := f.shellRequest("implementer")
 		req.Base = base
@@ -232,7 +233,7 @@ func TestARunnerLaunchsPromptsAreAnsweredByTheGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", f.bin+string(os.PathListSeparator)+filepath.Dir(git))
-	c := newClaude("")
+	c := unfencedClaude("")
 	c.approver = abcd
 	req := f.shellRequest("implementer")
 	req.Base = strings.TrimSpace(string(head))
@@ -269,5 +270,53 @@ func TestARunnerLaunchsPromptsAreAnsweredByTheGuard(t *testing.T) {
 	// It runs from the working tree it was judged for, under bash.
 	if clean.Behavior != "allow" || clean.UpdatedInput["command"] != "cd -- '"+f.repo+"' && /bin/bash --noprofile --norc -p -c 'go test ./...'" {
 		t.Errorf("the clean command was answered %+v; want allow with the command judged, run from the working tree", clean)
+	}
+}
+
+// A fenced launch with a shell where abcd cannot name its own binary can be
+// served no load gate, so it is refused as fenced and takes no other route.
+func TestAFencedShellLaunchWithNoApproverIsRefusedAsFenced(t *testing.T) {
+	fencedHere(t)
+	none := ""
+	prev := selfCopy.Swap(&none)
+	t.Cleanup(func() { selfCopy.Store(prev) })
+	f := newFake(t, "ok", Claude)
+	req, _ := workRequest(t, f, "implementer")
+	stand := &standFence{}
+	_, err := fencedDispatch(t, stand, shelled(req))
+	wantFenced(t, err, "no approver")
+	if stand.asked != 0 || f.launched(Claude) {
+		t.Errorf("%d wraps were asked for", stand.asked)
+	}
+}
+
+// A fenced launch on a profile is refused as fenced where abcd cannot name its
+// own binary, before the profile's settings are compared with settings that
+// name none.
+func TestAFencedWalledLaunchWithNoApproverIsRefusedAsFenced(t *testing.T) {
+	fencedHere(t)
+	w := newReproveWorld(t, "")
+	home := standHome(t, w.p.PersonHome)
+	if _, err := WriteWallSettings(w.p, selfBinary()); err != nil {
+		t.Fatal(err)
+	}
+	none := ""
+	prev := selfCopy.Swap(&none)
+	t.Cleanup(func() { selfCopy.Store(prev) })
+	dir, err := fence.NewWorkFolder(home, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "brief.md"), []byte("# brief\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	req := shellRequest(w.f)
+	req.Dir, req.Brief, req.Receipt = dir, filepath.Join(dir, "brief.md"), filepath.Join(dir, "receipt.json")
+	stand := &standFence{}
+	h := newHarness(t, fencedOwn(t).WithFence(stand, fence.Evidence{}).Walled(w.p), true)
+	_, err = h.d.Dispatch(context.Background(), req)
+	wantFenced(t, err, "no approver on a profile")
+	if stand.asked != 0 {
+		t.Errorf("%d wraps were asked for", stand.asked)
 	}
 }

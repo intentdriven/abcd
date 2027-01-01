@@ -599,15 +599,24 @@ func jsonAt(raw json.RawMessage, path ...string) json.RawMessage {
 
 // CellReady asks what role's cell would be refused for as the run's error when
 // it is dispatched from checkout, so a caller can ask it before it gives up
-// anything to the launch: the variables that move the person's settings, the
-// cell's thinking level (thinking, "" for none), the route's key and the address
-// it would go to. It starts no run; opencode is asked its address in a folder of
-// its own. A harness that is not there is the dispatch's to say, and the
+// anything to the launch: the fence, the variables that move the person's
+// settings, the cell's thinking level (thinking, "" for none), the route's key and
+// the address it would go to. A run that asks for a fence it cannot have is
+// refused before a harness is asked anything. It starts no run; opencode is asked
+// its address in a folder of its own. A harness that is not there is the dispatch's to say, and the
 // dispatch asks all this again.
 func (c *Config) CellReady(ctx context.Context, role, checkout, thinking string) error {
 	rc, _, ok := c.runnerFor(c.RouteFor(role).Runner, role)
 	if !ok {
 		return nil
+	}
+	// A copy works in a clone with a git directory of its own, which no launch
+	// abcd fences describes, so no copy is claimed for one.
+	if c.Fenced() {
+		return notFenced(c.files, rc.Name, errors.New("abcd does not yet start a model-matrix run's agent inside the fence, since its copy is a clone"))
+	}
+	if fl := c.word().refuse(rc.Name); fl != nil {
+		return fl
 	}
 	adapter, key, err := c.cellAdapter(rc)
 	if err != nil {

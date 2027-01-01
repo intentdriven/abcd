@@ -21,8 +21,8 @@ runner route: a fence has no native default to degrade to, so a machine
 without one refuses a runner launch, and the person's per-machine off switch
 in `~/.abcd.noindex/config.json` takes the place of degradation. Where `srt` is
 missing, abcd offers to install it and installs only after the person's
-explicit yes (dcn-2610222041424027). Nothing of it is built yet, and every
-other route still needs no external tool.
+explicit yes (dcn-2610222041424027). Parts of it are built and no run uses them
+yet; every other route still needs no external tool.
 
 ## Adapters over native defaults
 

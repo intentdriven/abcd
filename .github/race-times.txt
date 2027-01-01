@@ -73,6 +73,7 @@ ubuntu-suite internal/core/experiment 391.562
 ubuntu-suite internal/core/extent 1.075
 ubuntu-suite internal/core/fence 114.388
 ubuntu-suite internal/core/fence/fencetest 1.024
+ubuntu-suite internal/core/fence/srt 11.679
 ubuntu-suite internal/core/findings 10.808
 ubuntu-suite internal/core/forgerepo 1.531
 ubuntu-suite internal/core/frontmatter 4.212
@@ -145,6 +146,7 @@ ubuntu-suite internal/core/runstop 1.120
 ubuntu-suite internal/core/scribe 9.291
 ubuntu-suite internal/core/session 1.217
 ubuntu-suite internal/core/sessionkind 1.019
+ubuntu-suite internal/core/sessionlink 40.000
 ubuntu-suite internal/core/sessionname 2.648
 ubuntu-suite internal/core/settingsdir 1.028
 ubuntu-suite internal/core/shellpath 1.069

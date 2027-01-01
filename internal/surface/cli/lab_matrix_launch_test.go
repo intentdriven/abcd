@@ -13,6 +13,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/testsecret"
 )
 
@@ -145,6 +146,32 @@ func TestLabMatrixLaunchMakesARunnerCellsCopyFromTheCLI(t *testing.T) {
 	}
 	if code, out, _ := runLab(t, "lab", "matrix", "copy", id, run, "doc-a/or-cheap/1"); code != 0 || !strings.Contains(out, "launched") {
 		t.Errorf("the copy's hand-off shows it launched: exit %d, %s", code, out)
+	}
+}
+
+// A matrix launch says once that its agents are not fenced, where the machine
+// switched the fence off, and nothing of it where the switch is unset.
+func TestLabMatrixLaunchSaysItsCopiesAreNotFenced(t *testing.T) {
+	home, id, run := startedMatrixRun(t)
+	t.Cleanup(gitutil.SwapAccountHomeForTest(func() (string, error) { return home, nil }))
+	p := abcdhome.Path(home, "config.json")
+	body, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		sandbox string
+		want    int
+	}{{`,"sandbox":{"off":true}`, 1}, {"", 0}} {
+		set := strings.Replace(string(body), `"claude":{}`, `"claude":{}`+tc.sandbox, 1)
+		if err := os.WriteFile(p, []byte(set), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		// No such copy: the launch is refused with nothing started.
+		code, out, errOut := runLab(t, "lab", "matrix", "launch", id, run, "feature-a/or-cheap/9")
+		if got := strings.Count(out+errOut, fenceNotFencedLine); code != 2 || got != tc.want {
+			t.Errorf("sandbox %q: exit %d, said %d times, want %d:\n%s%s", tc.sandbox, code, got, tc.want, out, errOut)
+		}
 	}
 }
 

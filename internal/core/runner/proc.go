@@ -43,6 +43,7 @@ package runner
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -50,16 +51,22 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/fence"
 	"github.com/intentdriven/abcd/internal/core/needs"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/procgroup"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // Output bounds. A transcript is the whole event stream of one role's run;
@@ -100,8 +107,23 @@ type launcher struct {
 	// stdoutTap, when set, is handed stdout as it is read, beside the bounded
 	// buffer; it must never fail or wait (activityTap).
 	stdoutTap io.Writer
+	// gateBin is abcd's own admitted binary, set for a launch whose waiters
+	// cannot judge the load gate themselves: the launch is named a gate
+	// directory and it is served while the launch runs (gatedir.go). ""
+	// serves none.
+	gateBin string
 	// stdin is what the program reads; nil is the null device.
 	stdin io.Reader
+	// wrap, when set, puts the launch behind the fence (wrap.go).
+	wrap wrapFunc
+	// files are what a refusal for the fence names (fenceFiles).
+	files fenceFiles
+	// signsIn is a launch that signs in with the person's key, so a fenced one
+	// is given that variable.
+	signsIn bool
+	// ended, when set, is called once a fenced launch has ended, before the
+	// fence removes the launch's folders.
+	ended func() error
 }
 
 // defaultLauncher is a harness's launcher: its clock stops while the role
@@ -114,6 +136,8 @@ func defaultLauncher() launcher {
 // procResult is what one run produced.
 type procResult struct {
 	stdout, stderr []byte
+	// said is abcd's own lines of the launch's gate, no part of stderr.
+	said []string
 	// overflow names the stream that passed its bound, "" when neither did.
 	overflow string
 	// exit is the process's status, -1 when it was killed or did not exit.
@@ -200,7 +224,7 @@ var fileGroup = func(fi os.FileInfo) (uint32, bool) {
 // run starts bin with args in dir and waits for it, at most timeout. seal is
 // the adapter's KEY=value switches, set over the parent's. Nothing is started
 // once ctx was ended over what the launch spends (SpendStop).
-func (l launcher) run(ctx context.Context, runner, bin string, args, seal []string, dir string, timeout time.Duration) (procResult, error) {
+func (l launcher) run(ctx context.Context, runner, bin string, args, seal []string, dir string, timeout time.Duration) (_ procResult, err error) {
 	if over := spendStopped(ctx); over != nil {
 		return procResult{}, failAt(errors.Join(ErrNotStarted, ErrSpendCap), runner, ReasonFailed, "%s was not started: %s", filepath.Base(bin), over.Why)
 	}
@@ -210,10 +234,77 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = dir
 	env := gitutil.ScrubbedEnv()
-	if l.carry != nil {
+	switch {
+	case l.carry != nil:
 		env = l.carry(env)
+	case l.wrap != nil:
+		// A fenced launch takes the person's environment by the walled list.
+		env = fencedCarry(env, l.signsIn)
 	}
 	cmd.Env = sealedEnv(env, seal)
+	if l.wrap != nil {
+		// A fenced launch is named no gate directory but the one made for it.
+		cmd.Env = sealedEnv(cmd.Env, []string{GateDirEnv})
+	}
+	var gate *GateServer
+	if l.gateBin != "" {
+		// A fenced launch may write no shared temporary folder, so its gate
+		// directory is made below abcd's home.
+		in, err := "", error(nil)
+		if l.wrap != nil {
+			var home string
+			if home, err = gitutil.AccountHome(); err == nil {
+				in, err = fence.NewGateParent(home)
+			}
+		}
+		var g *GateServer
+		if err == nil {
+			g, err = newGateServerIn(in, l.gateBin, dir, lastEnv(cmd.Env, StageWritesEnv))
+		}
+		if err != nil {
+			if l.wrap != nil {
+				// A fenced launch's gate is part of its fence, so it is fenced and
+				// takes no other route.
+				return procResult{}, notFenced(l.files, runner, fmt.Errorf("the gate directory of %s could not be made: %w", filepath.Base(bin), err))
+			}
+			return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s was not started, since its gate directory could not be made", filepath.Base(bin))
+		}
+		// Closed on every way out; a run that ends says when the directory
+		// stayed.
+		defer func() { _ = g.Close() }()
+		gate, cmd.Env = g, sealedEnv(cmd.Env, []string{GateDirEnv + "=" + g.Dir()})
+	}
+	// wrapped and up say whether this launch is fenced, and whether its fence
+	// went up (fence.Command.Up).
+	wrapped, up := false, func() bool { return false }
+	if l.wrap != nil {
+		fenced, werr := l.wrap(append([]string{bin}, args...), cmd.Env, gate)
+		if werr != nil {
+			return procResult{}, notFenced(l.files, runner, fmt.Errorf("%s could not be fenced: %w", filepath.Base(bin), werr))
+		}
+		wrapped = true
+		if fenced.Up != nil {
+			up = fenced.Up
+		}
+		// However the launch ends, what it left is taken first and the fence's
+		// folders are removed after. Where the fence did not go up there is
+		// nothing to take: nothing was started, or what had started was ended
+		// as it did.
+		defer func() {
+			if l.ended != nil && up() {
+				if eerr := l.ended(); eerr != nil {
+					err = errors.Join(fail(runner, ReasonInvalid, "%s", termsafeError(eerr)), err)
+				}
+			}
+			if fenced.Cleanup != nil {
+				// A folder it could not remove is said to the person (wrap.go),
+				// names its owner and is step 23's to sweep.
+				_ = fenced.Cleanup()
+			}
+		}()
+		cmd = exec.Command(fenced.Argv[0], fenced.Argv[1:]...)
+		cmd.Dir, cmd.Env = dir, fenced.Env
+	}
 	var out, errb bytes.Buffer
 	ow := &bounded{w: &out, remaining: l.maxStdout}
 	ew := &bounded{w: &errb, remaining: l.maxStderr}
@@ -257,6 +348,9 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 	if err != nil {
 		group.end()
 		closeAll(outR, errR, inW)
+		if wrapped {
+			return procResult{}, notFenced(l.files, runner, fmt.Errorf("the fence's own program could not be started for %s", filepath.Base(bin)))
+		}
 		return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s could not be started", filepath.Base(bin))
 	}
 	var outSink io.Writer = ow
@@ -280,6 +374,9 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 	// drive stops it too (procgroup.SignalLed, iss-2612080850202953).
 	forget := group.track()
 	launchStarted(ctx, cmd.Process.Pid, forked)
+	if gate != nil {
+		gate.Serve(cmd.Process.Pid, forked)
+	}
 	// The clock stands still while the harness's tree waits at the load gate
 	// (gatewait.go): each look that finds a waiter queued moves the deadline
 	// by the time since the last look, up to gateCredit.
@@ -316,7 +413,7 @@ wait:
 		case at := <-looks:
 			d := at.Sub(lastLook)
 			lastLook = at
-			if left := gateCredit(timeout) - waited; left > 0 && l.gateWaiting(cmd.Process.Pid) {
+			if left := gateCredit(timeout) - waited; left > 0 && (l.gateWaiting(cmd.Process.Pid) || gate.Queued()) {
 				d = min(d, left)
 				waited += d
 				deadline = deadline.Add(d)
@@ -348,6 +445,7 @@ wait:
 		grace = pipeGrace
 	}
 	held := awaitEOF(read, grace, outR, errR, inW)
+	closed := gate.Close()
 	res := procResult{stdout: out.Bytes(), stderr: errb.Bytes(), exit: -1,
 		silent: time.Since(latest(forked, ow.last, ew.last)), outputHeld: held}
 	if held {
@@ -367,7 +465,16 @@ wait:
 	case ew.overflowed:
 		res.overflow = "stderr"
 	}
+	// What abcd says of the gate is its own, apart from what the harness wrote
+	// and past its bound.
+	res.said = gate.saidLines(closed)
 	name := filepath.Base(bin)
+	// A fence that did not report itself up is a refusal of its own, which takes
+	// no other route, whatever the wrapper's exit and whatever was printed. A
+	// run that is ending keeps its own reason.
+	if wrapped && ctx.Err() == nil && !up() {
+		return res, fenceDown(l.files, runner, name, res.stderr)
+	}
 	switch {
 	case killed != "":
 		what := "its process group was killed"
@@ -508,6 +615,9 @@ type Command struct {
 	// lexically or through a link: repository content is never run. A caller
 	// running in or for a project passes it here; Exec cannot know it.
 	Guards []string
+	// Env changes the environment the program is given: a KEY=value entry sets
+	// the key, a bare name takes it out.
+	Env []string
 	// Timeout bounds the run; past it the program's group is killed. A
 	// command without one is never run.
 	Timeout time.Duration
@@ -551,7 +661,7 @@ func Exec(ctx context.Context, c Command) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
-	res, err := l.run(ctx, c.Name, bin, c.Args, nil, dir, c.Timeout)
+	res, err := l.run(ctx, c.Name, bin, c.Args, c.Env, dir, c.Timeout)
 	return Output{Stdout: res.stdout, Stderr: res.stderr}, err
 }
 
@@ -768,21 +878,144 @@ func (b *bounded) Write(p []byte) (int, error) {
 // stderrMarker is the line a transcript's stderr follows.
 const stderrMarker = "== abcd runner: the harness's stderr =="
 
+// SaidMarker is the line abcd's own lines of a launch follow in a transcript.
+// The harness's event stream and its stderr end before it.
+const SaidMarker = "== abcd runner: abcd's own lines =="
+
 // transcript is what a run's record keeps: the event stream, then the
-// harness's stderr under a marker line when it wrote any. The store redacts it
-// on write.
+// harness's stderr under a marker line when it wrote any, then abcd's own lines
+// under theirs when there are any. The store redacts it on write.
 func (r procResult) transcript() []byte {
-	if len(r.stderr) == 0 {
-		return r.stdout
+	out := belowSaidMarker(r.stdout)
+	if len(r.stderr) == 0 && len(r.said) == 0 {
+		return out
 	}
 	var b bytes.Buffer
-	b.Write(r.stdout)
-	if len(r.stdout) > 0 && r.stdout[len(r.stdout)-1] != '\n' {
-		b.WriteByte('\n')
-	}
-	// The marker opens with "==", never a "---" run, so no frontmatter reader
+	b.Write(out)
+	// Each marker opens with "==", never a "---" run, so no frontmatter reader
 	// takes it for a block delimiter.
-	b.WriteString(stderrMarker + "\n")
-	b.Write(r.stderr)
+	mark := func(marker string) {
+		if n := b.Len(); n > 0 && b.Bytes()[n-1] != '\n' {
+			b.WriteByte('\n')
+		}
+		b.WriteString(marker + "\n")
+	}
+	if len(r.stderr) > 0 {
+		mark(stderrMarker)
+		b.Write(belowSaidMarker(r.stderr))
+	}
+	if len(r.said) > 0 {
+		mark(SaidMarker)
+		for _, line := range r.said {
+			b.WriteString(line + "\n")
+		}
+	}
 	return b.Bytes()
+}
+
+// belowSaidMarker is text of the harness's in which nothing reads as
+// SaidMarker to a person. No character a terminal or an editor may act on
+// stands in it as it is (actedOn), a line's end and a tab aside, and a line
+// that holds the marker once its terminal codes and hidden characters are
+// dropped is quoted. A line that is one JSON object, as the event stream's
+// are, keeps its meaning (eventLine): what it holds stands within its own
+// quotes, and the stream's readers take it whole.
+func belowSaidMarker(text []byte) []byte {
+	var out bytes.Buffer
+	for len(text) > 0 {
+		line := text
+		if i := bytes.IndexByte(text, '\n'); i >= 0 {
+			line = text[:i+1]
+		}
+		text = text[len(line):]
+		if event, ok := eventLine(line); ok {
+			out.Write(event)
+			continue
+		}
+		said, end := line, ""
+		for _, e := range []string{"\r\n", "\n"} {
+			if cut, ok := bytes.CutSuffix(line, []byte(e)); ok {
+				said, end = cut, e
+				break
+			}
+		}
+		if readsAsSaidMarker(said) {
+			out.WriteString("> ")
+		}
+		out.Write(escaped(said))
+		out.WriteString(end)
+	}
+	return out.Bytes()
+}
+
+// escapeCode is a terminal's control sequence: a CSI or an OSC one, or a short
+// escape.
+var escapeCode = regexp.MustCompile("\x1b(\\[[0-?]*[ -/]*[@-~]|\\][^\x07\x1b]*(\x07|\x1b\\\\)?|[ -/]*[0-~])|\u009b[0-?]*[ -/]*[@-~]")
+
+// eventLine reports whether line is one JSON object, as the event stream's are,
+// and gives it as the transcript keeps it: a character of one of its strings a
+// terminal or an editor may act on is written as its escape, and a carriage
+// return between its values as a space, which mean the same.
+func eventLine(line []byte) ([]byte, bool) {
+	// JSON's own whitespace alone stands aside: a line holding another beside
+	// the object is not one object, and is escaped whole.
+	object := bytes.Trim(line, " \t\r\n")
+	if len(object) <= 1 || object[0] != '{' || !json.Valid(object) {
+		return nil, false
+	}
+	at := bytes.Index(line, object)
+	kept := append(slices.Clone(line[:at]), escaped(bytes.ReplaceAll(object, []byte("\r"), []byte(" ")))...)
+	return append(kept, line[at+len(object):]...), true
+}
+
+// actedOn reports whether a terminal or an editor may act on r rather than show
+// it: a control character, a Unicode line or paragraph separator, or one
+// termsafe calls hidden.
+func actedOn(r rune) bool {
+	return unicode.IsControl(r) || r == '\u2028' || r == '\u2029' || termsafe.IsHidden(r)
+}
+
+// escaped is text with each character actedOn names written as its JSON escape,
+// a tab and a newline aside. Every other byte stays as it is.
+func escaped(text []byte) []byte {
+	out := make([]byte, 0, len(text))
+	for len(text) > 0 {
+		r, n := utf8.DecodeRune(text)
+		switch {
+		case r == '\t' || r == '\n' || !actedOn(r):
+			out = append(out, text[:n]...)
+		case r > 0xffff:
+			high, low := utf16.EncodeRune(r)
+			out = fmt.Appendf(out, `\u%04x\u%04x`, high, low)
+		default:
+			out = fmt.Appendf(out, `\u%04x`, r)
+		}
+		text = text[n:]
+	}
+	return out
+}
+
+// readsAsSaidMarker reports whether a person would find SaidMarker in line,
+// with its escape sequences read as a terminal reads them or shown as text.
+func readsAsSaidMarker(line []byte) bool {
+	// The marker has four of these, and no dropping of characters adds one.
+	if bytes.Count(line, []byte("=")) < strings.Count(SaidMarker, "=") {
+		return false
+	}
+	marker := []byte(SaidMarker)
+	return bytes.Contains(seen(escapeCode.ReplaceAll(line, nil)), marker) || bytes.Contains(seen(line), marker)
+}
+
+// seen is line without its control, format and hidden characters, every space
+// in it a plain one.
+func seen(line []byte) []byte {
+	return bytes.Map(func(r rune) rune {
+		switch {
+		case unicode.IsSpace(r):
+			return ' '
+		case unicode.IsControl(r), unicode.Is(unicode.Cf, r), unicode.Is(unicode.Variation_Selector, r), termsafe.IsHidden(r):
+			return -1
+		}
+		return r
+	}, line)
 }

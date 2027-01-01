@@ -250,31 +250,32 @@ func readMode(r layered.Roots) (Facilitator, error) {
 // readModeContext reads the layers r names and resolves them, with the git
 // questions bounded by ctx (layered.LoadContext).
 func readModeContext(ctx context.Context, r layered.Roots) (Facilitator, error) {
-	vals, _, err := modeLayers(ctx, r)
+	vals, in, _, err := modeLayers(ctx, r)
 	if err != nil {
 		return Facilitator{}, err
 	}
-	vals, in := inputFor(r, vals)
 	return resolveMode(vals, in), nil
 }
 
 // modeLayers loads r's layers, claims the facilitator namespace and decodes
 // facilitator.mode in every layer that holds it, highest first; a value that
 // is neither mode, and a misspelt key, are refused. repoFile says whether the
-// repository layer's file is there at all.
-func modeLayers(ctx context.Context, r layered.Roots) (vals []layerValue[string], repoFile bool, err error) {
+// repository layer's file is there at all. The machine layer is read as
+// machineOf says, and in is what the resolver takes beside vals.
+func modeLayers(ctx context.Context, r layered.Roots) (vals []layerValue[string], in modeInput, repoFile bool, err error) {
+	r, in = machineOf(r)
 	s, err := layered.LoadContext(ctx, layered.Config, r)
 	if err != nil {
-		return nil, false, err
+		return nil, in, false, err
 	}
 	if err := s.Claim("facilitator", "mode"); err != nil {
-		return nil, false, err
+		return nil, in, false, err
 	}
 	vals, err = decodeLayers([]stack{{s: s}}, KeyFacilitatorMode, checkMode, "human or auto")
 	if err != nil {
-		return nil, false, err
+		return nil, in, false, err
 	}
-	return vals, s.Present(layered.Repo), nil
+	return vals, in, s.Present(layered.Repo), nil
 }
 
 // repoLayerMode is the repository layer's value among vals, "" when that
@@ -374,7 +375,7 @@ func committedModeLine(ctx context.Context, repoRoot, commit string) (line strin
 	if !gitutil.IsFullSHA(commit) {
 		return "", false, fmt.Errorf("%s is not a commit's full object name", clip(commit))
 	}
-	vals, found, err := modeLayers(ctx, layered.Roots{Repo: repoRoot, RepoAt: commit, RepoAtName: short(commit), RepoAtAsStored: true, HomeRefused: true})
+	vals, _, found, err := modeLayers(ctx, layered.Roots{Repo: repoRoot, RepoAt: commit, RepoAtName: short(commit), RepoAtAsStored: true, HomeRefused: true})
 	if err != nil {
 		return "", false, err
 	}
@@ -626,12 +627,11 @@ func AutoForSessions(ctx context.Context, root string) (Facilitator, error) {
 	case err != nil:
 		return Facilitator{}, err
 	}
-	vals, _, err := modeLayers(ctx, r)
+	vals, in, _, err := modeLayers(ctx, r)
 	keepMode(ctx, r, ref, vals, err)
 	if err != nil {
 		return Facilitator{}, err
 	}
-	vals, in := inputFor(r, vals)
 	return resolveMode(vals, in), nil
 }
 

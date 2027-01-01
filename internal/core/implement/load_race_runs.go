@@ -113,6 +113,9 @@ func PreflightRaceParallelism(getenv func(string) string, read func() (machinelo
 	if err != nil {
 		return p
 	}
+	// A served waiter is read where the waiter it stands in for is, as the
+	// gate reads it, so its race run counts once.
+	snap = machineload.StandIns(snap, args)
 	runs := machineload.RaceRuns(snap, self, args)
 	racing := append(runs, machineload.RaceCommandWaiters(snap, self, args)...)
 	live := len(machineload.RaceUnits(snap, self, args, racing))

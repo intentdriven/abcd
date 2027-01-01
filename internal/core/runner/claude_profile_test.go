@@ -21,7 +21,8 @@ func walledFake(t *testing.T, mode string) (fakeEnv, *ClaudeCLI, Profile) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := newClaude("")
+	p = p.Unfenced()
+	c := unfencedClaude("")
 	c.profile = &p
 	c.approver = "/opt/abcd/bin/abcd"
 	if _, err := WriteWallSettings(p, c.approver); err != nil {
@@ -165,7 +166,9 @@ func TestTheWalledLaunchsEnvironmentNamesTheDirectoryAndHoldsNoCredential(t *tes
 		}
 	}
 	if strings.Contains(string(raw), "a-value-never-passed") {
-		t.Fatalf("a credential reached the harness:\n%s", raw)
+		// The variables are named below, and the whole environment is never
+		// printed: it may be the developer's own.
+		t.Error("a credential reached the harness")
 	}
 	for _, k := range credentialVars {
 		for _, kv := range env {
@@ -182,7 +185,7 @@ func TestTheWalledLaunchsEnvironmentNamesTheDirectoryAndHoldsNoCredential(t *tes
 // TestTheBareLaunchIsUnchanged: a runner with no profile launches as it did.
 func TestTheBareLaunchIsUnchanged(t *testing.T) {
 	f := newFake(t, "ok", Claude)
-	if _, _, err := newClaude("").Run(context.Background(), f.request("ruthless-reviewer")); err != nil {
+	if _, _, err := unfencedClaude("").Run(context.Background(), f.request("ruthless-reviewer")); err != nil {
 		t.Fatal(err)
 	}
 	argv := f.argv(t, Claude)
@@ -197,7 +200,7 @@ func TestTheBareLaunchIsUnchanged(t *testing.T) {
 func TestTheBareLaunchReadsOnlyThePersonsOwnSettings(t *testing.T) {
 	for _, shell := range []bool{false, true} {
 		f := newFake(t, "ok", Claude)
-		c, req := newClaude(""), f.request("ruthless-reviewer")
+		c, req := unfencedClaude(""), f.request("ruthless-reviewer")
 		if shell {
 			c.approver, req = "/opt/abcd/bin/abcd", f.shellRequest("implementer")
 		}
@@ -265,6 +268,7 @@ func TestEveryCheckAndLaunchOnANamedProfileIsOnItsDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	p = p.Unfenced()
 	const bin = "/opt/abcd/bin/abcd"
 	if _, err := WriteWallSettings(p, bin); err != nil {
 		t.Fatal(err)

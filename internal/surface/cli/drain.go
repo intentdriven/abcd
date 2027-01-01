@@ -541,6 +541,11 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("abcd drain: %w", err)
 			}
+			if dryRun {
+				if err := drivesRunners(cmd, repoRoot); err != nil {
+					return loopFail(cmd.OutOrStdout(), *asJSON, "abcd drain", err)
+				}
+			}
 			warnLoosened(cmd, pv.Record, pv.Loosened)
 			pv.OriginUnread = fsutil.RedactHome(pv.OriginUnread)
 			out := drainOutput{DryRun: true, DrainPreview: pv}
@@ -608,6 +613,23 @@ type drainSkips struct {
 	unskip []string
 }
 
+// drivesRunners loads the runner configuration a drive would start from, and
+// says why where it does not load. The dry run reads it because a drive
+// rehearses a staged release with that verb: a release that refuses a settings
+// file is not taken. The rehearsal runs in a stage's environment, where HOME is
+// the stage's, so the machine layer is read under the person's own home.
+func drivesRunners(cmd *cobra.Command, repoRoot string) error {
+	roots, notes := layered.RootsFor(repoRoot)
+	for _, n := range notes {
+		fmt.Fprintln(cmd.ErrOrStderr(), noteLine(n))
+	}
+	if home, err := abcdhome.MachineHome(); err == nil && home != os.Getenv("HOME") {
+		roots.Home, roots.HomeRefused = home, false
+	}
+	_, err := loop.LoadRunners(roots)
+	return err
+}
+
 // runDrain is the bare verb: one move of the drain run.
 func runDrain(cmd *cobra.Command, asJSON, full bool, repoRoot string, maxLanes, inWork int, pace, subAgents, fixRounds, judgement string, takeOver bool, sk drainSkips) error {
 	const prefix = "abcd drain"
@@ -642,6 +664,10 @@ func runDrain(cmd *cobra.Command, asJSON, full bool, repoRoot string, maxLanes, 
 	}
 	if cmd.Flags().Changed("judgement") && strings.TrimSpace(judgement) == "" {
 		return &exitError{Code: 2, Msg: "abcd drain: --judgement names no file; give the answer's path the judgement request names (nothing written)"}
+	}
+	// Before the move opens a lane or asks for a judgement.
+	if o.Runners, err = fenceLoop(cmd, cfg, prefix, repoRoot, drainRoles); err != nil {
+		return loopFail(cmd.OutOrStdout(), asJSON, prefix, err)
 	}
 	// An interrupt or a termination ends the context, and the runner kills
 	// the process group of a routed judge it started through its own handle:
@@ -826,7 +852,10 @@ func renderDrainMove(w io.Writer, v drainMoveView) {
 	if len(res.Judgements) > 0 {
 		fmt.Fprintf(w, "  host judgements: %d taken, each over the remedy as it stood\n", len(res.Judgements))
 	}
-	if res.Judging != nil {
+	if j := res.Judging; j != nil && j.FencedEnd {
+		fmt.Fprintf(w, "  a fenced run ended the judgement on %s with no answer taken: `abcd drain` asks the judge again\n",
+			wholeField(summaryFrame(w, false), j.Issue))
+	} else if j != nil {
 		fmt.Fprintf(w, "  awaiting the host judgement on %s: request %s, answer %s\n",
 			termsafe.Sanitize(res.Judging.Issue), termsafe.Sanitize(res.Judging.Request), termsafe.Sanitize(res.Judging.Answer))
 	}

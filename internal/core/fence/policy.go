@@ -28,6 +28,15 @@ type Policy struct {
 	Read []string
 	// ReadDeny are the paths it may not read, there or not.
 	ReadDeny []string
+	// RunsTests says the launch may listen on this computer's ports and connect
+	// to them, but to none that something listens on or has bound when the
+	// fence goes up, in the protocol it is held in, and it may listen on none
+	// of ListenDeny. Without it the launch opens no port of its own.
+	RunsTests  bool
+	ListenDeny []int
+	// OwnProcessesOnly says the launch may look into its own processes and no
+	// other: not at their arguments, their environment or their open files.
+	OwnProcessesOnly bool
 	// Hosts are the hosts it may reach: a name or an address with an optional
 	// port, or "*." before a name for every host below it.
 	Hosts []string
@@ -43,7 +52,7 @@ type Policy struct {
 // machine is the system a policy is for.
 type machine struct{ os, arch string }
 
-// derive is the policy of one launch on this machine, or the reason it has
+// Derive is the policy of one launch on this machine, or the reason it has
 // none. It reads no settings file, no environment variable and no process's
 // home, so nothing but the Launch and what lies on disk at its paths decides.
 //
@@ -52,10 +61,7 @@ type machine struct{ os, arch string }
 // holds a quote, a pattern or a control character; a folder that is not where
 // abcd keeps that launch's own; a credential store, or a folder in or around
 // one; a store that cannot be resolved. It makes and changes nothing.
-//
-// No launch uses it yet, and step 10 of spc-2610161751056096 exports it with
-// the launch point's call (itd-2610161621364075).
-func derive(l Launch) (Policy, error) {
+func Derive(l Launch) (Policy, error) {
 	return deriveOn(machine{os: runtime.GOOS, arch: runtime.GOARCH}, l)
 }
 
@@ -68,6 +74,7 @@ func deriveOn(m machine, l Launch) (Policy, error) {
 	d.read = append(d.read, system...)
 	d.fits()
 	d.own()
+	d.gate()
 	switch l.Kind {
 	case Lane:
 		d.lane()
@@ -86,10 +93,40 @@ func deriveOn(m machine, l Launch) (Policy, error) {
 	if d.err != nil {
 		return Policy{}, d.err
 	}
-	return Policy{
+	p := Policy{
 		Write: list(d.write), WriteDeny: list(d.writeDeny), Read: list(d.read), ReadDeny: list(d.readDeny),
+		RunsTests: l.RunsTests, OwnProcessesOnly: true,
 		Hosts: list(d.host), LeftOut: list(d.leftOut), Folder: l.Folder, Temp: l.Temp,
-	}, nil
+	}
+	if l.RunsTests {
+		p.ListenDeny = slices.Clone(shippedPorts)
+	}
+	return p, nil
+}
+
+// CheckPolicy is what a fence is checked with on this machine, so that the
+// check's trial judges what a launch gets: the reads Derive gives every launch,
+// the credential stores it refuses every launch with stores among them, hosts,
+// and where tests run the ports it keeps shut. home is the person's. The trial
+// adds its own folders.
+func CheckPolicy(home string, stores, hosts []string, runsTests bool) (Policy, error) {
+	m := machine{os: runtime.GOOS, arch: runtime.GOARCH}
+	d := &deriver{l: Launch{Home: home, Stores: stores}, abcd: abcdhome.Path(home),
+		fold: m.os == "darwin" || fsutil.CaseFoldingFS(), listed: map[string][]string{}, looked: map[string]looked{}}
+	system := systemReads(m)
+	if system == nil {
+		return Policy{}, errors.New("fence: no list of the folders a launch may read is written for " + m.os)
+	}
+	d.read = append(d.read, system...)
+	d.stores(m)
+	if d.err != nil {
+		return Policy{}, d.err
+	}
+	p := Policy{Read: list(d.read), ReadDeny: list(d.readDeny), Hosts: list(hosts), RunsTests: runsTests, OwnProcessesOnly: true}
+	if runsTests {
+		p.ListenDeny = slices.Clone(shippedPorts)
+	}
+	return p, nil
 }
 
 // list is in in one order, each entry once.
@@ -153,6 +190,7 @@ func (d *deriver) fits() {
 		{"a home directory", l.Home != "", every, nil},
 		{"a folder for abcd's own files", l.Folder != "", every, nil},
 		{"a temporary folder", l.Temp != "", every, nil},
+		{"tests to run", l.RunsTests, nil, []Kind{Lane}},
 		{"a working directory", l.Dir != "", agents, nil},
 		{"a checkout", l.Checkout != "", inRepo, agents},
 		{"a main checkout", l.MainCheckout != "", inRepo, agents},
@@ -162,6 +200,7 @@ func (d *deriver) fits() {
 		{"a git directory of its own", l.GitDir != "", []Kind{Lane, BringBack}, nil},
 		{"a hooks folder", l.HooksDir != "", nil, []Kind{Lane}},
 		{"a bundle's folder", l.BundleDir != "", []Kind{BringBack}, nil},
+		{"a gate folder", l.Gate != "", nil, agents},
 		{"a profile directory", l.Profile != "", []Kind{LoginStatus}, agents},
 		{"a stage's home", l.StageHome != "", nil, agents},
 		{"a configuration folder", l.ConfigDir != "", nil, opencode},
@@ -341,7 +380,10 @@ func (d *deriver) alone() {
 	} else if fi != nil {
 		d.refuse("the working directory", l.Dir, "holds a repository, and the one abcd makes for this launch holds none")
 	}
-	d.allow(grant{what: "the working directory", path: l.Dir, write: true}, false)
+	if p := d.below(l.Dir); len(p) != 4 || p[0] != fences || p[1] != works || p[3] != works {
+		d.refuse("the working directory", l.Dir, "is not one abcd makes for this launch")
+	}
+	d.allow(grant{what: "the working directory", path: l.Dir, write: true}, true)
 }
 
 // interview gives one turn its folder and its declared records to write and the
@@ -446,6 +488,11 @@ func (d *deriver) login() {
 			d.folder("the stage's home", l.StageHome)
 			d.allow(grant{what: "the stage's home", path: l.StageHome, write: true}, true)
 			d.writeDeny = append(d.writeDeny, filepath.Join(l.StageHome, ".gitconfig"))
+			for _, n := range stageReads {
+				at := filepath.Join(filepath.Dir(l.StageHome), n)
+				d.walk("the stage's "+n, at, true)
+				d.read = append(d.read, at)
+			}
 		}
 	}
 	if l.SignInDir != "" {

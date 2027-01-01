@@ -612,7 +612,7 @@ var driveVerifyRetries = []time.Duration{5 * time.Second, 15 * time.Second, 30 *
 // drive's hold, a stop or a limit, which end a resuming drive as they end any.
 func driveStartFailed(err error) bool {
 	var coded *exitError
-	return !errors.As(err, &coded) || (coded.Code == 2 && !coded.wall)
+	return !errors.As(err, &coded) || (coded.Code == 2 && !coded.wall && !coded.fence)
 }
 
 // driveStoppedStarting is the end of a resuming start a stop was asked for during: nothing
@@ -719,16 +719,40 @@ func driveRunCandidate(ctx context.Context, c driveCandidate, args ...string) ([
 	case ctx.Err() != nil:
 		return nil, fmt.Errorf("it did not finish within %s", driveRehearsalTimeout)
 	case err != nil:
-		last := strings.TrimSpace(stderr.String())
-		if i := strings.LastIndexByte(last, '\n'); i >= 0 {
-			last = last[i+1:]
-		}
-		if len(last) > 200 {
-			last = last[:200]
-		}
-		return nil, fmt.Errorf("%v: %s", err, last)
+		return nil, fmt.Errorf("%v: %s", err, driveCandidateReason(stderr.String(), stdout.Bytes()))
 	}
 	return stdout.Bytes(), nil
+}
+
+// driveCandidateReason is why a staged binary's run failed, as the drive says
+// it: the error its --json refusal holds on standard output or, where it holds
+// none, the last line of its standard error, which beside a refusal may be a
+// note. It is another release's text, so it is cleaned and cut.
+func driveCandidateReason(said string, out []byte) string {
+	why := ""
+	for dec := json.NewDecoder(bytes.NewReader(out)); ; {
+		var doc struct {
+			Abcd  string `json:"abcd"`
+			Error string `json:"error"`
+		}
+		if dec.Decode(&doc) != nil {
+			break
+		}
+		if doc.Abcd == "error" {
+			why = doc.Error
+		}
+	}
+	if why == "" {
+		why = strings.TrimSpace(said)
+		if i := strings.LastIndexByte(why, '\n'); i >= 0 {
+			why = why[i+1:]
+		}
+	}
+	why = termsafe.SanitizeLine(fsutil.RedactHome(why))
+	if len(why) > 200 {
+		why = strings.ToValidUTF8(why[:200], "")
+	}
+	return why
 }
 
 // driveCandidateCmd is a staged binary's run as it is started: in the

@@ -85,7 +85,7 @@ func TestClaudeRecordsBothSidesFromARealStream(t *testing.T) {
 	f := newFake(t, "stream", Claude)
 	streamFixture(t, "claude-stream-2.1.302.jsonl")
 	req := f.request("ruthless-reviewer")
-	ans, _, err := newClaude("anthropic/haiku").Run(context.Background(), req)
+	ans, _, err := unfencedClaude("anthropic/haiku").Run(context.Background(), req)
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
@@ -125,7 +125,7 @@ func TestClaudeRecordsBothSidesFromARealStream(t *testing.T) {
 // model as not configured.
 func TestClaudeWithoutUsageListsEachMissing(t *testing.T) {
 	f := newFake(t, "ok", Claude)
-	ans, _, err := newClaude("").Run(context.Background(), f.request("ruthless-reviewer"))
+	ans, _, err := unfencedClaude("").Run(context.Background(), f.request("ruthless-reviewer"))
 	if err != nil {
 		t.Fatal(err)
 	}

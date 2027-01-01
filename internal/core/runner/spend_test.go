@@ -118,7 +118,7 @@ exit 1
 		}
 		return slices.Contains(strings.Split(string(raw), "\n"), "--max-budget-usd=4.5")
 	}
-	if _, _, err := newClaude("").Run(context.Background(), req); err == nil || errors.Is(err, ErrSpendCap) {
+	if _, _, err := unfencedClaude("").Run(context.Background(), req); err == nil || errors.Is(err, ErrSpendCap) {
 		t.Errorf("a run handed no limit = %v", err)
 	}
 	if limited() {
@@ -126,7 +126,7 @@ exit 1
 	}
 	began, spent := false, 0.0
 	req.Spend = &SpendMeter{Budget: 4.5, Started: func() { began = true }, Report: func(r SpendReport) { spent = r.Cost }}
-	_, _, err := newClaude("").Run(context.Background(), req)
+	_, _, err := unfencedClaude("").Run(context.Background(), req)
 	var fl *Failure
 	if !errors.As(err, &fl) || !errors.Is(err, ErrSpendCap) || fl.NotRun() != NotRunCap || !fl.Began() {
 		t.Fatalf("a run that stopped at its limit = %v; want it ended by the cap and not its model's failure", err)
@@ -134,7 +134,7 @@ exit 1
 	// A limit of the launch's own, less than what was left of the run's cap, is
 	// one the model was tried against and did not finish within.
 	req.Spend.Own, req.Spend.BudgetIs = true, "its own limit, five times its declared price"
-	_, _, err = newClaude("").Run(context.Background(), req)
+	_, _, err = unfencedClaude("").Run(context.Background(), req)
 	var own *Failure
 	if !errors.As(err, &own) || errors.Is(err, ErrSpendCap) || own.NotRun() != "" || !strings.Contains(own.Detail, "its own limit") {
 		t.Errorf("a run that stopped at its own limit = %v; want the model's failure, saying whose limit", err)
@@ -223,7 +223,7 @@ func TestALaunchEndedOverItsSpendingHadBegunOnlyWhereItsModelWasAtWork(t *testin
 		req.Spend = &SpendMeter{Report: func(SpendReport) {}}
 		var r Runner = newOpenCode("")
 		if tc.harness == Claude {
-			r = newClaude("")
+			r = unfencedClaude("")
 		}
 		_, _, err := r.Run(ctx, req)
 		end(nil)

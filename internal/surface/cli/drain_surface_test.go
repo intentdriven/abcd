@@ -523,6 +523,7 @@ func TestDrainRefusesControlRunesInItsStoredText(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", t.TempDir())
+	homeIsTheAccounts(t)
 	id := captureWithRemedy(t, "a nil map is written before it is made", "--category", "bug", "--remedy", "make the map first")
 	var judging struct {
 		Judging struct {
@@ -642,6 +643,7 @@ func TestARunsForgedHandBackTextIsRefusedOnEveryStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", t.TempDir())
+	homeIsTheAccounts(t)
 	id := captureWithRemedy(t, "a nil map is written before it is made", "--category", "bug", "--remedy", "make the map first")
 	var judging struct {
 		Judging struct {

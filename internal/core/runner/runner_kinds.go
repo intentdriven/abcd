@@ -52,7 +52,7 @@ func (c *Config) refuses(provider, model string) error {
 func buildClaude(c *Config, rc RunnerConfig) Runner {
 	cl := newClaude(rc.Model)
 	cl.local, cl.pinned = rc.Local, rc.Pin != nil || rc.LocalPin != nil
-	cl.profile = c.profile
+	cl.profile, cl.fencing = c.profile, c.word()
 	return cl
 }
 

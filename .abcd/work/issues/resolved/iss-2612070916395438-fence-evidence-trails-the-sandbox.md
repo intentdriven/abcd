@@ -10,6 +10,8 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: ".abcd/development/specs/open/spc-2610161751056096-a-person-who-leaves-abcd-to-run-on-its.md"
 remedy: "Before step 7 of spc-2610161751056096 builds the srt adapter, read every report open against the sandbox runtime at that time, those listed here among them, against the fence's policy, and close this issue with the change that records it. Commit nothing of its result beyond the fact and date of the reading, and take any finding that bears on abcd to a private advisory."
+resolution: "The reports open against the sandbox runtime were read against the fence's policy on 29 December 2026."
+impact: internal
 ---
 
 The fence spec's evidence for the sandbox runtime trails it by four releases and does not read five reports open upstream since 20 October 2026 of denies being passed (keychain items, a symlink write deny, a deny pattern with a folder rename, a denied program run by path, a Linux mandatory deny) against the fence's own policy.

@@ -756,6 +756,13 @@ is asked; `--role security` asks for a security review. `--model` and
 run, 45 minutes where unset. It runs on your own Mac, never in CI or a hosted
 session.
 
+**The fence.** Codex is an agent abcd starts, so this reads
+`runner.sandbox.off` in the person's own `~/.abcd.noindex/config.json`. `false`
+asks for a fence, which abcd cannot put around Codex yet: the command exits 2
+with nothing sent and names the switch. `true` starts Codex unfenced, and the
+command says so once, on stderr. Unset, nothing is said. The switch is the
+person's own setting, never one to write for them.
+
 **It refuses until you have done your part**, with exit 2 and nothing sent:
 
 1. In `~/.abcd.noindex/config.json`, set `runner.codex` (`profile`, `model` and

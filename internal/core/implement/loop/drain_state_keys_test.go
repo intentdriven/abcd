@@ -51,8 +51,10 @@ Usage: cache_read_tokens cache_write_tokens completion_tokens prompt_tokens reas
 // and that no drain stores there. FallbackReceipt.place is a lane's review's
 // (codex_place.go), never a drain's judgement's, and a drain state holding one
 // is refused on write and on read
-// (TestADrainNeverStoresAFallbackReceiptsPlace).
-var unstoredDrainKeys = []string{"FallbackReceipt.place"}
+// (TestADrainNeverStoresAFallbackReceiptsPlace). DrainJudging.fenced_end is
+// kept beside the state and taken out of what is stored
+// (TestADrainKeepsAFencedEndBesideItsState).
+var unstoredDrainKeys = []string{"FallbackReceipt.place", "DrainJudging.fenced_end"}
 
 // TestTheDrainStateStoresOnlyKeysTheReleaseReads: the hooks run the installed
 // release, which reads drain.json strictly and up to schema version 5, the
@@ -131,6 +133,56 @@ func TestADrainNeverStoresAFallbackReceiptsPlace(t *testing.T) {
 	}
 	if got, _, err := readDrain(root); err != nil || len(got.JudgeFallbacks) != 1 {
 		t.Fatalf("and it reads: %+v %v", got.JudgeFallbacks, err)
+	}
+}
+
+// TestADrainKeepsAFencedEndBesideItsState: the mark of a request a fenced run
+// ended is read back with the state, for that request alone, and drain.json
+// never holds its key.
+func TestADrainKeepsAFencedEndBesideItsState(t *testing.T) {
+	repo := loopRepo(t, readyIntent("", settledQuestions), specWithSteps(""))
+	root := repo.Root()
+	if err := fsutil.EnsureRealDirAll(root, RunRelDir, dirPerm); err != nil {
+		t.Fatal(err)
+	}
+	marked := func() bool {
+		t.Helper()
+		got, _, err := readDrain(root)
+		if err != nil || got.Judging == nil {
+			t.Fatalf("the state reads: %+v %v", got.Judging, err)
+		}
+		return got.Judging.FencedEnd
+	}
+
+	st := writtenDrain()
+	st.Judging.FencedEnd = true
+	if err := writeDrain(root, st); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(DrainStateRel)))
+	if err != nil || strings.Contains(string(data), "fenced_end") {
+		t.Errorf("drain.json holds the mark: %v\n%s", err, data)
+	}
+	if !st.Judging.FencedEnd || !marked() {
+		t.Error("the mark is not kept with the request")
+	}
+
+	changed := writtenDrain()
+	changed.Judging.RemedySHA256 = strings.Repeat("ef", 32)
+	writeDrainAt(t, root, changed, drainSchemaVersionUnreviewed)
+	if marked() {
+		t.Error("the mark of one request is read over another")
+	}
+
+	st.Judging.FencedEnd = false
+	if err := writeDrain(root, st); err != nil {
+		t.Fatal(err)
+	}
+	if marked() {
+		t.Error("a request no longer marked reads as marked")
+	}
+	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(drainFencedJudgeRel))); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the mark's file stays: %v", err)
 	}
 }
 

@@ -199,6 +199,13 @@ func (d *deriver) allow(g grant, mine bool) {
 	if d.holds(g.path, d.abcd) || (!mine && d.overlap(g.path, d.abcd)) {
 		d.refuse(g.what, g.path, "is in or around abcd's home, and none of the launch's own folders")
 	}
+	if g.write && !d.holds(d.l.Home, g.path) {
+		for _, t := range sharedTemps {
+			if d.holds(t, g.path) {
+				d.refuse(g.what, g.path, "is in "+t+", which every program of the machine writes in")
+			}
+		}
+	}
 	d.given = append(d.given, g)
 	if g.write {
 		d.write = append(d.write, g.path)

@@ -66,6 +66,10 @@ func TestMain(m *testing.M) {
 	if record := os.Getenv(fakeCodexEnv); record != "" {
 		os.Exit(fakeCodexRun(record))
 	}
+	// A launch served a gate starts a sweep of the temporary folder that
+	// nothing waits for and that reads what tests replace, so no test starts
+	// one.
+	gateSweepBeside = func(string, *gateLines) {}
 	gittest.NoExitSleep()
 	os.Exit(m.Run())
 }

@@ -328,6 +328,11 @@ func (w *Written) Run(ctx context.Context) (WrittenResult, error) {
 		now = time.Now
 	}
 	start := now().UTC()
+	if w.Config.Fenced() {
+		if err := refuseLinkedPrivateNames(w.Repo); err != nil {
+			return WrittenResult{}, err
+		}
+	}
 	// The run's turn directory stands before the tree is first read, so its
 	// making is not laid at the role's door; it is the one place in the
 	// local tier the reading leaves out.
@@ -380,7 +385,16 @@ func (w *Written) Run(ctx context.Context) (WrittenResult, error) {
 	for turn := 1; turn <= max; turn++ {
 		// Ahead of the tree's reading, which stops at a file it cannot open
 		// without saying what the file is for.
-		seed, err := w.turnSeed(root, dirRel, turn, len(res.Answers))
+		var fenced *fencedTurn
+		seedRoot, seedDir := root, dirRel
+		if w.Config.Fenced() {
+			if fenced, err = newFencedTurn(fmt.Sprintf("%s-%s", w.Name, start.Format(stampLayout))); err != nil {
+				return end(err)
+			}
+			defer func() { w.Config.Left(fenced.remove()) }()
+			seedRoot, seedDir = fenced.root, filepath.ToSlash(fenced.dir)
+		}
+		seed, err := w.turnSeed(seedRoot, seedDir, turn, len(res.Answers))
 		if err != nil {
 			return end(err)
 		}
@@ -392,8 +406,16 @@ func (w *Written) Run(ctx context.Context) (WrittenResult, error) {
 			base, _ = gitutil.ResolveCommit(w.Repo, "HEAD")
 		}
 		briefRel, receiptRel := fmt.Sprintf("turn-%d.brief.md", turn), fmt.Sprintf("turn-%d.receipt.json", turn)
-		if err := fsutil.CreateExclusiveIn(root, briefRel, []byte(w.brief(turn, asked, seed, res.Answers, carry)), 0o600); err != nil {
+		text := []byte(w.brief(turn, asked, seed, res.Answers, carry))
+		if err := fsutil.CreateExclusiveIn(root, briefRel, text, 0o600); err != nil {
 			return end(fmt.Errorf("interview: the turn's brief was not written: %w", err))
+		}
+		var files *runner.TurnFiles
+		if fenced != nil {
+			if err := fsutil.CreateExclusiveIn(fenced.root, briefRel, text, 0o600); err != nil {
+				return end(fmt.Errorf("interview: the turn's brief was not written: %w", err))
+			}
+			files = fenced.files(briefRel, receiptRel, root)
 		}
 		dir := filepath.Join(w.Repo, filepath.FromSlash(dirRel))
 		var got receipt
@@ -436,6 +458,7 @@ func (w *Written) Run(ctx context.Context) (WrittenResult, error) {
 			Brief:   filepath.Join(dir, briefRel),
 			Receipt: filepath.Join(dir, receiptRel),
 			Dir:     w.Repo,
+			Turn:    files,
 			// The paths the role may change are its work's declared paths, so a
 			// walled launch names them to its stage (runner.StageDeclaredEnv):
 			// the guard lets the planning interviewer edit the one intent record
@@ -452,6 +475,9 @@ func (w *Written) Run(ctx context.Context) (WrittenResult, error) {
 		stop()
 		if cerr := w.heldToContract(pre, dirRel, pin, &res); cerr != nil {
 			return end(errors.Join(cerr, err))
+		}
+		if fenced != nil && fenced.broken != nil {
+			return end(errors.Join(fenced.broken, err))
 		}
 		if stopped {
 			return end(errors.Join(ErrInterrupted, err))

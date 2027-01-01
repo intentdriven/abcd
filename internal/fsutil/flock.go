@@ -24,9 +24,10 @@ var (
 // returned unwrapped.
 //
 // It is the single inter-process load-modify-write lock primitive for a lock
-// file, as WithDirLock is for a lock on a directory: every flock in the tree
-// goes through one of the two rather than a divergent loop of its own (the
-// one-canonical-primitive invariant, iss-129).
+// file, as WithDirLock is for a lock on a directory and TryLockFile for a lock
+// that marks a live owner: every flock in the tree goes through one of them
+// rather than a divergent loop of its own (the one-canonical-primitive
+// invariant, iss-129).
 // The lock is advisory — every writer of the guarded state must take it — and its
 // scope is one lock file; callers that must not deadlock keep their acquisitions
 // unnested.
@@ -206,6 +207,37 @@ func WithDirLock(dir string, timeout time.Duration, fn func() error) error {
 	}
 	defer syscall.Flock(fd, syscall.LOCK_UN)
 	return fn()
+}
+
+// TryLockFile takes the exclusive lock on the file f holds open without
+// waiting, and fails where another descriptor holds it. It lasts until f is
+// closed or the process ends, so it says to others that its owner lives.
+func TryLockFile(f *os.File) error {
+	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+}
+
+// CreateLockedFile makes the file at path with its exclusive lock already held
+// (TryLockFile), so path is never seen free while its owner lives: the file is
+// created and locked at path+".part" and only then given its name, by a hard
+// link, which takes no name that is in use. So path must not exist, and its
+// folder must be the caller's alone and on a filesystem that makes hard links.
+// A failure leaves nothing of the call's behind.
+func CreateLockedFile(path string, perm os.FileMode) (*os.File, error) {
+	part := path + ".part"
+	f, err := os.OpenFile(part, os.O_CREATE|os.O_EXCL|os.O_WRONLY, perm)
+	if err != nil {
+		return nil, err
+	}
+	if err = TryLockFile(f); err == nil {
+		err = os.Link(part, path)
+	}
+	// The name the file was made at goes either way.
+	_ = os.Remove(part)
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return f, nil
 }
 
 // openDirLockFd opens dir read-only as a directory, refusing to follow a

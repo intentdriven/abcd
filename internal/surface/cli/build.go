@@ -295,6 +295,11 @@ func newBuildCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, err)
 			}
+			if cfg, err = fenceBuild(cmd, cfg, prefix, root, func() (bool, error) {
+				return loop.StartPlansOnly(root, args[0], loop.Options{AutoPlan: autoPlan})
+			}); err != nil {
+				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, err)
+			}
 			o := loop.Options{Session: session, Roots: &roots, Runners: cfg, TakeOver: takeOver, AutoPlan: autoPlan}
 			if cmd.Flags().Changed("pace") {
 				o.Pace = &pace
@@ -461,6 +466,10 @@ func newBuildNextCommand(asJSON *bool) *cobra.Command {
 				// NextOptions.Max reads 0 as no --max at all; an explicit
 				// --max 0 is no run count either, so it is refused here.
 				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, loop.RunCountRefusal(maxPicks))
+			}
+			// Before the pick starts its run.
+			if o.Runners, err = fenceLoop(cmd, cfg, prefix, root, loopRoles); err != nil {
+				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, err)
 			}
 			res, err := loop.Next(root, o, loop.NextOptions{Max: maxPicks, UntilEmpty: untilEmpty})
 			if err != nil {
@@ -1534,7 +1543,8 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			yielded = strings.TrimSpace(yielded)
 			// A --route is applied to the runner configuration before anything
 			// is decided or written, so its refusal leaves the run as it was.
-			var routed *runner.Config
+			// stepCfg is the configuration the step drives on, once loaded.
+			var stepCfg *runner.Config
 			if len(stepRoute.texts) > 0 {
 				// A --restart takes it: the restarted role starts on its
 				// route at once (iss-2611012047534449).
@@ -1563,7 +1573,29 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 				// Said once the --route is in place, so no line reports a
 				// route it replaced as the one that runs.
 				printRunnerDiagnostics(cmd, cfg)
-				routed = cfg
+				stepCfg = cfg
+			}
+			// The fence is judged before anything is written, the driver's
+			// claim included, on the one configuration the step then drives on:
+			// a file that does not load is refused here, so no step runs on one
+			// nothing judged. --release and --discard hand no agent.
+			if release == "" && discard == "" {
+				roots, notes := layered.RootsFor(root)
+				for _, n := range notes {
+					fmt.Fprintln(cmd.ErrOrStderr(), noteLine(n))
+				}
+				if stepCfg == nil {
+					var lerr error
+					if stepCfg, lerr = loadRunners(cmd, roots); lerr != nil {
+						return loopFail(cmd.OutOrStdout(), *asJSON, prefix, lerr)
+					}
+				}
+				if stepCfg, err = fenceBuild(cmd, stepCfg, prefix, root, func() (bool, error) {
+					st, err := loop.ReadState(root, id)
+					return st.PlansOnly(), err
+				}); err != nil {
+					return loopFail(cmd.OutOrStdout(), *asJSON, prefix, err)
+				}
 			}
 			if askAgain != "" {
 				if release != "" || discard != "" || restart != "" || preflightFailed != "" {
@@ -1603,21 +1635,10 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			case restart != "":
 				// A restart consults the routes in force, as a step does: a
 				// role routed to a runner starts there at once.
-				cfg := routed
-				if cfg == nil {
-					roots, notes := layered.RootsFor(root)
-					for _, n := range notes {
-						fmt.Fprintln(cmd.ErrOrStderr(), noteLine(n))
-					}
-					var lerr error
-					if cfg, lerr = loadRunners(cmd, roots); lerr != nil {
-						return loopFail(cmd.OutOrStdout(), *asJSON, prefix, lerr)
-					}
-				}
 				ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 				defer stop()
 				return runRestart(ctx, cmd, *asJSON, root, id, restart, yielded, acceptConfig,
-					loop.Runners{Config: cfg, Transcripts: &lazyHistoryStore{cmd: cmd}})
+					loop.Runners{Config: stepCfg, Transcripts: &lazyHistoryStore{cmd: cmd}})
 			case release != "":
 				res, err = loop.Release(root, id, release, loop.Options{AcceptConfig: acceptConfig})
 				accepted = acceptedBy(cmd, res, err)
@@ -1635,17 +1656,8 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 						return loopFail(cmd.OutOrStdout(), *asJSON, prefix, lerr)
 					}
 				}
-				roots, notes := layered.RootsFor(root)
-				for _, n := range notes {
-					fmt.Fprintln(cmd.ErrOrStderr(), noteLine(n))
-				}
-				cfg := routed
-				if cfg == nil {
-					var lerr error
-					if cfg, lerr = loadRunners(cmd, roots); lerr != nil {
-						return loopFail(cmd.OutOrStdout(), *asJSON, prefix, lerr)
-					}
-				}
+				roots, _ := layered.RootsFor(root)
+				cfg := stepCfg
 				review, lerr := loop.LoadReviewRoute(roots, agentPrompt)
 				if lerr != nil {
 					return loopFail(cmd.OutOrStdout(), *asJSON, prefix, lerr)

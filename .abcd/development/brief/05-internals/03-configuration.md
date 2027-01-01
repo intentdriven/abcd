@@ -603,6 +603,66 @@ rather than skipped:
   `runner` namespace it is read from `~/.abcd.noindex/config.json` alone and
   refused in `.abcd/config.json`, and a run's declaration cannot name one
   (`internal/core/runner/config.go`, `internal/core/matrix/localserver.go`).
+- **The fence's settings are the person's alone**
+  (itd-2610161621364075, spc-2610161751056096 step 6). Three keys under
+  `runner.sandbox` say what a fence around a launched agent is to be:
+  - `off`: `true` runs launches without a fence, `false` asks for one. Unset is
+    a third value of its own, read as neither.
+  - `backend`: the program that makes the fence. It is `srt` when unset, and a
+    name abcd does not know is refused, naming the known ones.
+  - `hosts`: a list of hosts added to those a fenced launch may reach, each
+    `host[:port]`, or `*.` before a name of two parts or more. `*`, a bare
+    top-level domain, an address with a scheme, a letter outside ASCII, a name
+    whose last part is a number and every other shape are refused by the
+    entry's place in the list, its value not repeated, since it could hold a
+    password. The rule is the one the fence's policy applies to the list
+    (`fence.AddedHost`).
+
+  Like the rest of the `runner` namespace they are read from
+  `~/.abcd.noindex/config.json` alone and refused in `.abcd/config.json`, naming
+  the machine's file, and no flag sets them. Their values are read from the
+  account's own home, by the name the account database gives, and only by a
+  command run with that home: under any other `HOME`,
+  or where the database names no home abcd can read, no value is taken, and
+  where a file abcd reads holds the block one line says so. One thing stands from either file, since it only tightens: an
+  ask for the fence, `off: false`, or a block not read there that cannot be told
+  not to ask. So neither a repository's files nor a command line switches the
+  fence off or adds a host to it, save for an account whose home cannot be
+  looked up: abcd cannot find that account's own file, so under another `HOME`
+  an ask written there is not seen. A `sandbox` block at the top level of the
+  file, beside `runner` instead of inside it, is refused, saying where it
+  belongs. No refusal repeats a value or an unknown key of the block
+  (`internal/core/runner/config_sandbox.go`).
+
+  abcd does not yet start an agent inside the fence: the refusal is lifted on
+  top of spc-2610161751056096 step 11 (dcn-2612311425092979), and until then a
+  run that would start an agent and asks for one is refused before anything is
+  created: by `build`, `implement step`, `drain`, `drain --drive`,
+  `intent interview` and `reflect interview` with their own words for macOS and
+  Linux (`internal/surface/cli/fence.go`), and again where the agent, a login
+  status or a wall proof would start, which refuses any configuration or profile
+  told to fence that carries no check's evidence, with reason `fenced`
+  (`internal/core/runner/fenced.go`). The launch point gives that reason no other
+  route and writes no fallback receipt. A matrix run and an experiment are
+  refused for each cell a runner would start, before a copy is claimed, even
+  where a check passed, since a copy is a clone abcd does not yet fence; and
+  `land review codex` is refused where Codex would start. A run whose roles all stay with the host session is not
+  judged, nor is one that only plans a draft. With `off: true` a run that starts
+  agents says once that they are not fenced and names the file; unset, nothing is
+  checked or said. A drive that started itself again says what holds then, and
+  one the fence refuses ends there: it is not tried again and no older abcd is put
+  back. A test reads the source for every caller of a launch point
+  (`internal/core/runner/launchpoints_test.go`). The check of the fence and the offer to install its program stand behind
+  the refusal and no run reaches them yet. The offer is made only to a person at
+  a terminal with no host session, and installs only on a typed yes, with a
+  short list of the environment. Behind the refusal, a fenced launch is given the
+  person's environment by the walled launch's list, with `ANTHROPIC_API_KEY`
+  where it signs in with that key, and is refused where `ANTHROPIC_BASE_URL`
+  names another address; a fenced run says once which variables its agents are
+  not given (dcn-2612311455490690), and that an agent inside the fence can start
+  a background service already installed on the person's account, whose work the
+  fence does not hold. A fence that does not go up is reason `fenced`, told by a
+  mark the launch cannot write.
 - **A local pin names a model on this machine down to its weights**
   (iss-2610161734428291, itd-2610161733316518's local cells). On a block whose
   `base_url` is on this machine, `oracle.api.<provider>.pins.<model>` declares
@@ -2274,8 +2334,8 @@ then the repository's working-tree file, `visible: false` from either layer
 hiding an element; the
 provider blocks, `oracle.rp`, `oracle.connected_review` and `oracle.bundles` (a
 repository's skipped with a notice), `oracle.bundled_context_providers`, the whole
-`runner` namespace (`runner.fallback_host`, every `runner.<name>` and
-`runner.local_servers`),
+`runner` namespace (`runner.fallback_host`, every `runner.<name>`,
+`runner.local_servers` and `runner.sandbox`),
 `interview.list`, `matrix.spend_cap` (a repository's figure refused),
 `matrix.cost_per_copy` (a repository's ignored and named),
 `review.max_reviewers`, `models.classes` and `models.effort` (a repository's skipped with a warning),

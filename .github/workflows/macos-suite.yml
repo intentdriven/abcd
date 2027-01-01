@@ -195,7 +195,11 @@ jobs:
 
       # The tests of the true sandbox start one of their own, which macOS
       # refuses inside another, so under the wall they skip. This step runs them
-      # outside it, as the preflight does, and each must start its sandbox.
+      # outside it, as the preflight does, and each must start its sandbox. The
+      # target runs the fenced lane (make fence) as well. No sandbox runtime is
+      # installed here yet, so the lane says it was skipped, and passes. Step 7
+      # of spc-2610161751056096 owes the shard that installs one and runs the
+      # lane with ABCD_FENCE_REQUIRE set, so that a skip fails there.
       - name: Test (real wall, macOS)
         if: inputs.shard == 1
         shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}

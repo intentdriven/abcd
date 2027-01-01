@@ -313,7 +313,7 @@ func TestActivityReachesOnActivityFromAClaudeRun(t *testing.T) {
 	req.OnActivity = rec.on
 	lost := ActivityLoss{Panicked: -1} // overwritten as Run returns
 	req.ActivityLost = &lost
-	ans, transcript, err := newClaude("").Run(context.Background(), req)
+	ans, transcript, err := unfencedClaude("").Run(context.Background(), req)
 	if lost != (ActivityLoss{}) {
 		t.Errorf("ActivityLost %+v, want it written with nothing lost", lost)
 	}

@@ -343,6 +343,13 @@ to run it in a plain terminal.
 "${CLAUDE_PLUGIN_ROOT}/abcd" lab matrix launch --json <lab-id> <run-id> [<task>/<cell>/<repeat>]
 ```
 
+A launch starts agents, so it reads `runner.sandbox.off` in the person's own
+`~/.abcd.noindex/config.json`. `false` asks for a fence, which abcd cannot give
+yet: the launch exits 2 before any copy is claimed, every copy still awaiting its
+runner, and names the switch. `true` runs the copies and judges unfenced, and the
+launch says so once, on stderr. The switch is the person's own setting, never one
+to write for them.
+
 It launches every `awaiting_runner` copy, or with a key that copy alone. The
 local models' copies are made one at a time, and beside them each remote
 provider's, one at a time too, the remote ones together at most as many at once

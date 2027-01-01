@@ -139,6 +139,25 @@ func (s State) autoPlanning() bool {
 	return false
 }
 
+// PlansOnly reports whether the run plans a draft and builds nothing: its
+// reviews stay with the host session, so no step of it hands a role to a
+// runner (Drive).
+func (s State) PlansOnly() bool { return s.autoPlanning() }
+
+// StartPlansOnly reports whether a start of key in this checkout would resume
+// such a run or open one, so that nothing it leads to starts a runner. It
+// writes nothing.
+func StartPlansOnly(repoRoot, key string, o Options) (bool, error) {
+	runs, err := Runs(repoRoot)
+	if err != nil {
+		return false, err
+	}
+	if st, ok := liveRun(runs, key, false, o.Trial); ok {
+		return st.autoPlanning(), nil
+	}
+	return autoPlans(repoRoot, key, o)
+}
+
 // autoPlanned reports the first lane, in a state, that carries `auto_plan`,
 // which only version 17 and later write, or "".
 func (s State) autoPlanned() string {

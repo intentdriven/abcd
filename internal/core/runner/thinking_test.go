@@ -336,7 +336,7 @@ func TestAChosenLevelIsNotAClasss(t *testing.T) {
 	f := newFake(t, "exit1", Claude)
 	req := f.request("implementer")
 	req.Class, req.Effort, req.Thinking = "default", "high", "low"
-	cl := newClaude("anthropic/claude-opus-5-5")
+	cl := unfencedClaude("anthropic/claude-opus-5-5")
 	if _, _, err := cl.Run(context.Background(), req); err == nil || f.launched(Claude) {
 		t.Errorf("a request at two levels = %v, started %v; want it refused", err, f.launched(Claude))
 	}

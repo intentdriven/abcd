@@ -25,7 +25,7 @@ func TestARateLimitIsItsOwnFailure(t *testing.T) {
 	for _, mode := range []string{"ratelimit-exit", "ratelimit-result", "ratelimit-assistant"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newFake(t, mode, Claude)
-			_, transcript, err := newClaude("").Run(context.Background(), f.request("implementer"))
+			_, transcript, err := unfencedClaude("").Run(context.Background(), f.request("implementer"))
 			var fl *Failure
 			if !errors.As(err, &fl) || fl.Reason != ReasonRateLimited {
 				t.Fatalf("err = %v, want a %s failure", err, ReasonRateLimited)
@@ -40,7 +40,7 @@ func TestARateLimitIsItsOwnFailure(t *testing.T) {
 	}
 	t.Run("ratelimit-warning", func(t *testing.T) {
 		f := newFake(t, "ratelimit-warning", Claude)
-		ans, _, err := newClaude("").Run(context.Background(), f.request("implementer"))
+		ans, _, err := unfencedClaude("").Run(context.Background(), f.request("implementer"))
 		if err != nil || ans.Text != "done" {
 			t.Fatalf("a run past a rate-limit warning answers: %+v %v", ans, err)
 		}
@@ -100,7 +100,7 @@ func TestQuotaIsAskedOfTheRunnerThatReportsIt(t *testing.T) {
 	if _, ok, err := quotaOf(context.Background(), fakeQuota{err: errors.New("down")}); !ok || err == nil {
 		t.Fatalf("a reporting runner's failure is returned: %v %v", ok, err)
 	}
-	if _, ok, err := quotaOf(context.Background(), newClaude("")); ok || err != nil {
+	if _, ok, err := quotaOf(context.Background(), unfencedClaude("")); ok || err != nil {
 		t.Fatalf("the claude CLI reports no quota: %v %v", ok, err)
 	}
 }
