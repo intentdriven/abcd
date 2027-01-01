@@ -139,10 +139,10 @@ const checkHandResults = results => {
   return refuseIncomplete(results.length, problems)
 }
 // A checker this script started is known by its position. The item it returns is
-// the model's own text: one naming another expected item, in full or by its end from a '/' on,
-// says the answer may be about that other one, so it is left out; one naming nothing expected is a
-// misspelling, and the answer is accepted under the expected name. A dead
-// checker's answer is null.
+// the model's own text: one naming another expected item, in full, by its end from a '/' on, or
+// whole at the end of a longer path, says the answer may be about that other one, so it is left
+// out; one naming nothing expected is a misspelling, and the answer is accepted under the expected
+// name. A dead checker's answer is null.
 const checkStarted = answers => {
   const dead = []
   const mixed = []
@@ -151,7 +151,7 @@ const checkStarted = answers => {
     const a = answers[i]
     if (!a) {
       dead.push(name)
-    } else if (a.item !== name && expected.some(n => n !== name && (n === a.item || n.endsWith(`/${a.item}`)))) {
+    } else if (a.item !== name && expected.some(n => n !== name && (n === a.item || n.endsWith(`/${a.item}`) || String(a.item).endsWith(`/${n}`)))) {
       mixed.push(`checker for ${name} answered as ${JSON.stringify(a.item)}`)
     } else {
       if (a.item !== name) log(`checker for ${name} answered as ${JSON.stringify(a.item)}; accepted by its position`)
