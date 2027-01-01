@@ -32,7 +32,6 @@ func idConflictOf(t *testing.T, plan EmbarkPlan) Conflict {
 // the id and both files.
 func TestEmbarkRefusesAnIDTheTargetHolds(t *testing.T) {
 	const (
-		adrs      = ".abcd/development/decisions/adrs/"
 		issues    = ".abcd/work/issues/"
 		intents   = ".abcd/development/intents/"
 		specs     = ".abcd/development/specs/"
@@ -42,9 +41,6 @@ func TestEmbarkRefusesAnIDTheTargetHolds(t *testing.T) {
 	for _, row := range []struct {
 		name, id, held, declares, incoming string
 	}{
-		{"adr", "adr-1", adrs + "0001-other.md", "", adrs + "0001-record-architecture-decisions.md"},
-		{"adr in a subfolder", "adr-2", adrs + "old/0002-other.md", "", adrs + "0002-single-binary.md"},
-		{"adr by its frontmatter", "adr-2", adrs + "0099-other.md", "adr-2", adrs + "0002-single-binary.md"},
 		{"issue now resolved", "iss-1", issues + "resolved/iss-1-open-thing.md", "", issues + "open/iss-1-open-thing.md"},
 		{"issue now wontfix", "iss-2", issues + "wontfix/iss-2-other.md", "", issues + "resolved/iss-2-resolved-thing.md"},
 		{"issue now open", "iss-3", issues + "open/iss-3-other.md", "", issues + "wontfix/iss-3-wont-thing.md"},
@@ -101,7 +97,6 @@ func TestEmbarkRefusesAnIDTheLifeboatCarriesTwice(t *testing.T) {
 	for _, row := range []struct {
 		name, id, second, declares, first string
 	}{
-		{"adr", "adr-1", "docs/adrs/0001-zz.md", "", "docs/adrs/0001-record-architecture-decisions.md"},
 		{"issue in two folders", "iss-1", "activity/issues/resolved/iss-1-open-thing.md", "", "activity/issues/open/iss-1-open-thing.md"},
 		{"intent in two buckets", "itd-1", "rescue/intents/planned/itd-1-zz.md", "itd-1", "rescue/intents/drafts/itd-1-alpha.md"},
 		{"intent by its frontmatter", "itd-2", "rescue/intents/superseded/itd-900-zz.md", "itd-2", "rescue/intents/planned/itd-2-beta.md"},

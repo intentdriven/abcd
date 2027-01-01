@@ -63,6 +63,7 @@ func EmbarkProbe(lifeboatDir, targetDir string) (EmbarkPlan, error) {
 		Coverage:             pr.coverage,
 		Planned:              pr.planned,
 		Conflicts:            pr.conflicts,
+		SharedIDs:            pr.shared,
 		Ignored:              pr.ignored,
 		Marker:               marker,
 		ReviewedDecisions:    reviewedDecisions(pr.planned),
@@ -93,8 +94,8 @@ func reviewedDecisions(planned []PlannedEmbark) int {
 // it writes each ActionCreate file through
 // os.Root containment + independent lexical validation + an exclusive create,
 // skips ActionUnchanged files, ensures the marker last, and returns the summary.
-// A record that would be created under an id already held is a conflict too
-// (refuseHeldIDs).
+// A record that would be created under an id already held is a conflict too, or
+// a shared decision number it reports (refuseHeldIDs).
 func EmbarkFrom(lifeboatDir, targetDir string) (EmbarkResult, error) {
 	pr, err := runPlanner(lifeboatDir, targetDir)
 	if err != nil {
@@ -113,6 +114,7 @@ func EmbarkFrom(lifeboatDir, targetDir string) (EmbarkResult, error) {
 		// bulk report. The marker is only PREDICTED (dry run — no write), so the
 		// "nothing was written" promise holds.
 		res.Conflicts = pr.conflicts
+		res.SharedIDs = pr.shared
 		res.Marker = embarkMarker(pr.targetAbs, true)
 		return res, ErrEmbarkConflicts
 	}
@@ -131,15 +133,17 @@ func EmbarkFrom(lifeboatDir, targetDir string) (EmbarkResult, error) {
 		written, unchanged, bytesW int
 		families                   map[string]int
 		late                       []Conflict
+		shared                     []SharedID
 	)
 	err = intent.WithLedgerThenMintLock(pr.targetAbs, embarkLedgerLock(pr.targetAbs, pr.planned), func() error {
 		if duringEmbarkWrite != nil {
 			duringEmbarkWrite()
 		}
-		planned, conflicts, werr := rejudgeEmbark(pr.targetAbs, pr.planned)
+		planned, conflicts, ids, werr := rejudgeEmbark(pr.targetAbs, pr.planned)
 		if werr != nil {
 			return werr
 		}
+		shared = ids
 		if late = conflicts; len(late) > 0 {
 			return nil
 		}
@@ -149,6 +153,7 @@ func EmbarkFrom(lifeboatDir, targetDir string) (EmbarkResult, error) {
 	if err != nil {
 		return EmbarkResult{}, fmt.Errorf("embark: %w", err)
 	}
+	res.SharedIDs = shared
 	if len(late) > 0 {
 		res.Conflicts = late
 		res.Marker = embarkMarker(pr.targetAbs, true)
@@ -184,7 +189,7 @@ func embarkLedgerLock(targetAbs string, planned []PlannedEmbark) func(func() err
 
 // rejudgeEmbark classifies every planned write again against the target as it
 // is now, returning the writes to perform or the conflicts that refuse them.
-func rejudgeEmbark(targetAbs string, planned []PlannedEmbark) ([]PlannedEmbark, []Conflict, error) {
+func rejudgeEmbark(targetAbs string, planned []PlannedEmbark) ([]PlannedEmbark, []Conflict, []SharedID, error) {
 	var (
 		out       []PlannedEmbark
 		conflicts []Conflict
@@ -197,11 +202,11 @@ func rejudgeEmbark(targetAbs string, planned []PlannedEmbark) ([]PlannedEmbark, 
 		}
 		out = append(out, pe)
 	}
-	out, held, err := refuseHeldIDs(targetAbs, out)
+	out, held, shared, err := refuseHeldIDs(targetAbs, out)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return out, append(conflicts, held...), nil
+	return out, append(conflicts, held...), shared, nil
 }
 
 // verifyManifest re-hashes every non-excluded file in the lifeboat and compares
@@ -276,6 +281,7 @@ type plannerResult struct {
 	prov        Provenance
 	planned     []PlannedEmbark
 	conflicts   []Conflict
+	shared      []SharedID
 	ignored     []IgnoredFile
 	coverage    *CoverageHandoff
 }
@@ -401,7 +407,7 @@ func runPlanner(lifeboatDir, targetDir string) (plannerResult, error) {
 		}
 	}
 
-	planned, held, err := refuseHeldIDs(targetAbs, planned)
+	planned, held, shared, err := refuseHeldIDs(targetAbs, planned)
 	if err != nil {
 		return plannerResult{}, fmt.Errorf("embark: %w", err)
 	}
@@ -414,6 +420,7 @@ func runPlanner(lifeboatDir, targetDir string) (plannerResult, error) {
 		prov:        prov,
 		planned:     planned,
 		conflicts:   conflicts,
+		shared:      shared,
 		ignored:     ignored,
 		coverage:    readCoverageHandoff(lifeboatAbs, prov.PassBExemption),
 	}, nil

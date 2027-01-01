@@ -31,6 +31,7 @@ func (p EmbarkPlan) Render() string {
 		fmt.Fprintf(&b, "  incoming decisions: %d carrying a review mark that nobody here made\n", p.ReviewedDecisions)
 	}
 	renderConflictList(&b, p.Conflicts, "embark from would refuse and write nothing")
+	renderSharedIDs(&b, p.SharedIDs)
 	renderIgnoredSummary(&b, p.Ignored)
 	if p.RecordManifestSHA256 != "" {
 		// Verbatim from the untrusted provenance (which manifest verification
@@ -49,6 +50,7 @@ func (r EmbarkResult) Render() string {
 	if len(r.Conflicts) > 0 {
 		renderCoverageBlanks(&b, r.Coverage)
 		renderConflictList(&b, r.Conflicts, "nothing was written")
+		renderSharedIDs(&b, r.SharedIDs)
 		gap(&b)
 		b.WriteString("nothing was written — resolve the conflicts and re-run\n")
 		return b.String()
@@ -66,7 +68,21 @@ func (r EmbarkResult) Render() string {
 	if r.Marker.Note != "" {
 		fmt.Fprintf(&b, "  marker note: %s\n", sanitize(r.Marker.Note))
 	}
+	renderSharedIDs(&b, r.SharedIDs)
 	return b.String()
+}
+
+// renderSharedIDs writes the decision numbers that land beside another record's:
+// where each lands, and under it the number and the other file.
+func renderSharedIDs(b *strings.Builder, shared []SharedID) {
+	if len(shared) == 0 {
+		return
+	}
+	gap(b)
+	fmt.Fprintf(b, "%d shared decision number(s) (reported; nothing is refused for them):\n", len(shared))
+	for _, s := range shared {
+		fmt.Fprintf(b, "  • %s\n      %s\n", sanitize(s.Path), sanitize(s.Detail))
+	}
 }
 
 // gap writes a single blank-line separator, but only once content has begun — so

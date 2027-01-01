@@ -113,6 +113,15 @@ type Conflict struct {
 // Planned writes.
 // ---------------------------------------------------------------------------
 
+// SharedID is a record that lands under a decision's number another record
+// holds: reported, never a refusal. Path is where it lands, LifeboatPath the
+// file it comes from, and Detail names the number and the other file.
+type SharedID struct {
+	Path         string `json:"path"`
+	LifeboatPath string `json:"lifeboat_path"`
+	Detail       string `json:"detail"`
+}
+
 // EmbarkAction is the disposition of a mapped, non-conflicting file against the
 // current target. A conflicting file never appears in Planned — it is recorded
 // in Conflicts instead.
@@ -253,6 +262,7 @@ type EmbarkPlan struct {
 	Coverage             *CoverageHandoff `json:"coverage,omitempty"`
 	Planned              []PlannedEmbark  `json:"planned,omitempty"`
 	Conflicts            []Conflict       `json:"conflicts,omitempty"`
+	SharedIDs            []SharedID       `json:"shared_ids,omitempty"`
 	Ignored              []IgnoredFile    `json:"ignored,omitempty"`
 	Marker               MarkerResult     `json:"marker"`
 	// ReviewedDecisions counts the incoming decision records that arrive marked
@@ -277,6 +287,7 @@ type EmbarkResult struct {
 	Coverage      *CoverageHandoff `json:"coverage,omitempty"`
 	Ignored       []IgnoredFile    `json:"ignored,omitempty"`
 	Conflicts     []Conflict       `json:"conflicts,omitempty"`
+	SharedIDs     []SharedID       `json:"shared_ids,omitempty"`
 }
 
 // ---------------------------------------------------------------------------
@@ -321,6 +332,9 @@ type embarkFamily struct {
 	// DeclaresID says the family's readers take the id from the frontmatter's
 	// id field as well.
 	DeclaresID bool
+	// Shares says whether a record may land under id while another holds it,
+	// the number being reported; nil: never.
+	Shares func(id string) bool
 }
 
 // intentEmbarkBuckets mirrors intent.Buckets; specEmbarkBuckets mirrors the spec
@@ -342,7 +356,7 @@ var (
 // from the embarked ADRs/intents/issues.
 var embarkFamilies = []embarkFamily{
 	{Name: "adrs", LifeboatPrefix: "docs/adrs/", TargetPrefix: nativeADRDir + "/", Buckets: nil, DefaultBucket: "",
-		NameID: recordid.ADRFileID, DeclaresID: true},
+		NameID: recordid.ADRFileID, DeclaresID: true, Shares: handNumberedADR},
 	{Name: "issues", LifeboatPrefix: "activity/issues/", TargetPrefix: nativeIssuesDir + "/", Buckets: nativeIssueStates, DefaultBucket: "",
 		NameID: issueNameID},
 	{Name: "intents", LifeboatPrefix: "rescue/intents/", TargetPrefix: nativeIntentsDir + "/", Buckets: intentEmbarkBuckets, DefaultBucket: "drafts",

@@ -1,10 +1,10 @@
 package lifeboat
 
-// embark_ids.go holds the one rule that an embark never gives one id to two
-// records. A record whose family names its records by id is not created while
-// that id is held under another path: by a file of the family in the target, in
-// any of its status folders, or by another record of the same lifeboat. Each
-// family reads an id the way its own readers do.
+// embark_ids.go holds the one rule for an id an embark would give to two
+// records: held under another path by a file of the family in the target, in
+// any of its status folders, or by another record of the same lifeboat. Such a
+// record is not created, except under a decision's hand-given number, which is
+// reported and lands. Each family reads an id the way its own readers do.
 
 import (
 	"errors"
@@ -52,6 +52,18 @@ var (
 		return ok
 	})
 )
+
+// handNumberedADR reports whether a decision id is a number somebody chose, an
+// ordinal or a day's date, which projects share as a matter of course. An id
+// abcd minted is a twelve-digit stamp and four random digits, which two records
+// never share by chance.
+func handNumberedADR(id string) bool {
+	n := strings.TrimPrefix(id, "adr-")
+	return len(n) != mintedIDDigits || recordid.DateFromStamp(n) == ""
+}
+
+// mintedIDDigits is the length of a minted id's number, yymmddHHMMSS and four.
+const mintedIDDigits = 16
 
 // recordIDs are the ids the record leaf, holding content, answers to: the one
 // its name gives and, where the family's readers take the frontmatter's id, that
@@ -132,14 +144,15 @@ func (f embarkFamily) heldIDs(targetAbs string) (map[string][]string, error) {
 	return held, nil
 }
 
-// refuseHeldIDs takes out of planned every record that would be created under
-// an id already held, returning each as a conflict naming the id and the other
-// file. A record the target already holds byte for byte creates nothing and is
-// left as it is.
-func refuseHeldIDs(targetAbs string, planned []PlannedEmbark) ([]PlannedEmbark, []Conflict, error) {
+// refuseHeldIDs judges every record that would be created under an id already
+// held: a conflict, taken out of planned, or a shared number that is reported
+// and lands, each naming the id and the other file. A record the target already
+// holds byte for byte creates nothing and is left as it is.
+func refuseHeldIDs(targetAbs string, planned []PlannedEmbark) ([]PlannedEmbark, []Conflict, []SharedID, error) {
 	var (
 		out       []PlannedEmbark
 		conflicts []Conflict
+		shared    []SharedID
 	)
 	held := map[string]map[string][]string{} // family name -> id -> target files
 	incoming := map[string]string{}          // id -> the lifeboat file creating it
@@ -154,22 +167,27 @@ func refuseHeldIDs(targetAbs string, planned []PlannedEmbark) ([]PlannedEmbark, 
 		if len(ids) > 0 && held[f.Name] == nil {
 			h, err := f.heldIDs(targetAbs)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			held[f.Name] = h
 		}
-		detail := ""
+		detail, stops := "", false
 		for _, id := range ids {
+			found := ""
 			if paths := held[f.Name][id]; len(paths) > 0 {
-				detail = id + " already stands in the target as " + strings.Join(paths, " and ")
-				break
+				found = id + " already stands in the target as " + strings.Join(paths, " and ")
+			} else if first, ok := incoming[id]; ok {
+				found = id + " comes twice in the lifeboat, also as " + first
+			} else {
+				incoming[id] = p.LifeboatPath
+				continue
 			}
-			if first, ok := incoming[id]; ok {
-				detail = id + " comes twice in the lifeboat, also as " + first
-				break
-			}
+			detail = found
+			stops = f.Shares == nil || !f.Shares(id)
+			break
 		}
-		if detail != "" {
+		switch {
+		case stops:
 			conflicts = append(conflicts, Conflict{
 				Path:         p.TargetPath,
 				LifeboatPath: p.LifeboatPath,
@@ -177,11 +195,10 @@ func refuseHeldIDs(targetAbs string, planned []PlannedEmbark) ([]PlannedEmbark, 
 				Detail:       sanitize(detail),
 			})
 			continue
-		}
-		for _, id := range ids {
-			incoming[id] = p.LifeboatPath
+		case detail != "":
+			shared = append(shared, SharedID{Path: p.TargetPath, LifeboatPath: p.LifeboatPath, Detail: sanitize(detail)})
 		}
 		out = append(out, p)
 	}
-	return out, conflicts, nil
+	return out, conflicts, shared, nil
 }
