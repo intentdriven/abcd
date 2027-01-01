@@ -23,7 +23,6 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/decisions"
-	"github.com/intentdriven/abcd/internal/core/intent"
 	corereflect "github.com/intentdriven/abcd/internal/core/reflect"
 )
 
@@ -263,8 +262,10 @@ type EmbarkPlan struct {
 	Planned              []PlannedEmbark  `json:"planned,omitempty"`
 	Conflicts            []Conflict       `json:"conflicts,omitempty"`
 	SharedIDs            []SharedID       `json:"shared_ids,omitempty"`
-	Ignored              []IgnoredFile    `json:"ignored,omitempty"`
-	Marker               MarkerResult     `json:"marker"`
+	// DrainRules are the incoming decisions that carry the drain's rule fields.
+	DrainRules []string      `json:"drain_rules,omitempty"`
+	Ignored    []IgnoredFile `json:"ignored,omitempty"`
+	Marker     MarkerResult  `json:"marker"`
 	// ReviewedDecisions counts the incoming decision records that arrive marked
 	// reviewed: a mark the lifeboat brings, which nobody here made.
 	ReviewedDecisions int `json:"reviewed_decisions"`
@@ -288,6 +289,7 @@ type EmbarkResult struct {
 	Ignored       []IgnoredFile    `json:"ignored,omitempty"`
 	Conflicts     []Conflict       `json:"conflicts,omitempty"`
 	SharedIDs     []SharedID       `json:"shared_ids,omitempty"`
+	DrainRules    []string         `json:"drain_rules,omitempty"`
 }
 
 // ---------------------------------------------------------------------------
@@ -323,7 +325,8 @@ type embarkFamily struct {
 	BucketValid func(string) bool
 	// Leaf, when set, is the one leaf name the family admits in a bucket.
 	Leaf string
-	// LeafValid, when set, admits a flat family's leaf by its name.
+	// LeafValid, when set, admits a record's leaf by its name; any other file
+	// is unmapped.
 	LeafValid func(string) bool
 	// IDPrefix is the tag of the ids the family's records are named by, "" for
 	// a family with none. No record is created under an id already held
@@ -359,13 +362,13 @@ var (
 // from the embarked ADRs/intents/issues.
 var embarkFamilies = []embarkFamily{
 	{Name: "adrs", LifeboatPrefix: "docs/adrs/", TargetPrefix: nativeADRDir + "/", Buckets: nil, DefaultBucket: "",
-		IDPrefix: "adr", Reads: readsADRName, DeclaresID: true, Shares: handNumberedADR},
+		LeafValid: isADRLeaf, IDPrefix: "adr", Reads: readsADRName, DeclaresID: true, Shares: handNumberedADR},
 	{Name: "issues", LifeboatPrefix: "activity/issues/", TargetPrefix: nativeIssuesDir + "/", Buckets: nativeIssueStates, DefaultBucket: "",
-		IDPrefix: "iss", Reads: readsIssueName},
+		LeafValid: readsIssueName, IDPrefix: "iss", Reads: readsIssueName},
 	{Name: "intents", LifeboatPrefix: "rescue/intents/", TargetPrefix: nativeIntentsDir + "/", Buckets: intentEmbarkBuckets, DefaultBucket: "drafts",
-		IDPrefix: "itd", Reads: intent.IsRecordFile, DeclaresID: true},
+		LeafValid: readsIntentName, IDPrefix: "itd", Reads: readsIntentName, DeclaresID: true},
 	{Name: "specs", LifeboatPrefix: "rescue/specs/", TargetPrefix: nativeSpecsDir + "/", Buckets: specEmbarkBuckets, DefaultBucket: "",
-		IDPrefix: "spc", Reads: readsSpecName, DeclaresID: true},
+		LeafValid: readsSpecName, IDPrefix: "spc", Reads: readsSpecName, DeclaresID: true},
 	// The release retrospectives (itd-24): retrospectives/<release-tag>/README.md,
 	// one per release, the tag held to the release-tag shape and the leaf to
 	// README.md, so a hostile name can steer no write out of the store.

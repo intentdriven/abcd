@@ -11,6 +11,7 @@ package lifeboat
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -32,7 +33,9 @@ func (p EmbarkPlan) Render() string {
 	}
 	renderConflictList(&b, p.Conflicts, "embark from would refuse and write nothing")
 	renderSharedIDs(&b, p.SharedIDs)
+	renderDrainRules(&b, p.DrainRules)
 	renderIgnoredSummary(&b, p.Ignored)
+	renderUnmapped(&b, p.Ignored)
 	if p.RecordManifestSHA256 != "" {
 		// Verbatim from the untrusted provenance (which manifest verification
 		// deliberately excludes) — sanitise like every lifeboat-derived string.
@@ -69,7 +72,27 @@ func (r EmbarkResult) Render() string {
 		fmt.Fprintf(&b, "  marker note: %s\n", sanitize(r.Marker.Note))
 	}
 	renderSharedIDs(&b, r.SharedIDs)
+	renderDrainRules(&b, r.DrainRules)
+	renderUnmapped(&b, r.Ignored)
 	return b.String()
+}
+
+// renderDrainRules writes one line for each incoming decision a drain would
+// take its rule from.
+func renderDrainRules(b *strings.Builder, paths []string) {
+	for _, p := range paths {
+		fmt.Fprintf(b, "drain rule: %s carries the drain's rule fields; once it is committed and accepted, a drain reads its rule from it\n", strconv.Quote(p))
+	}
+}
+
+// renderUnmapped names each lifeboat file under a record family that is not
+// written.
+func renderUnmapped(b *strings.Builder, ignored []IgnoredFile) {
+	for _, ig := range ignored {
+		if ig.Reason == IgnoredUnmapped {
+			fmt.Fprintf(b, "not embarked, unmapped: %s\n", strconv.Quote(ig.LifeboatPath))
+		}
+	}
 }
 
 // renderSharedIDs writes the decision numbers that land beside another record's:

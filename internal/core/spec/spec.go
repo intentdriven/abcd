@@ -61,10 +61,6 @@ var (
 	specFileRe = regexp.MustCompile(`^(spc-[0-9]+)-.*\.md$`)
 )
 
-// IsRecordFile reports whether a file of this name in a status folder is read
-// as a spec.
-func IsRecordFile(name string) bool { return specFileRe.MatchString(name) }
-
 // Spec is one spec record. Status is the bucket it was found in; Path is
 // repo-relative (never an absolute local path).
 type Spec struct {

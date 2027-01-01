@@ -309,6 +309,11 @@ func orNone(s string) string {
 	return s
 }
 
+// Carries reports whether a record's content states any part of the drain rule.
+func Carries(content []byte) bool {
+	return carriesDrainFields(frontmatter.Fields(strings.Split(string(content), "\n")))
+}
+
 // carriesDrainFields reports whether a record's frontmatter states any part of
 // the drain rule.
 func carriesDrainFields(fields map[string]frontmatter.Field) bool {

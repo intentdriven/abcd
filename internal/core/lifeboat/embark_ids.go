@@ -18,27 +18,65 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 
 	"github.com/intentdriven/abcd/internal/core/decisions"
+	"github.com/intentdriven/abcd/internal/core/drainrule"
 	"github.com/intentdriven/abcd/internal/core/frontmatter"
 	"github.com/intentdriven/abcd/internal/core/recordid"
-	"github.com/intentdriven/abcd/internal/core/spec"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
-// The names each family's store or the record resolver reads a record from.
-// The intent store's own test covers the resolver's; a spec's does not.
+// The names a reader of each family takes a record from.
 var (
-	readsIssueName    = recordid.FilenameNumRe("iss").MatchString
-	readsDecisionName = recordid.FilenameNumRe(decisions.Family).MatchString
-	resolvesSpecName  = recordid.FilenameNumRe("spc").MatchString
+	readsIssueName    = recordid.NameClaimRe("iss").MatchString
+	readsIntentName   = recordid.NameClaimRe("itd").MatchString
+	readsSpecName     = recordid.NameClaimRe("spc").MatchString
+	readsDecisionName = recordid.NameClaimRe(decisions.Family).MatchString
 )
 
-func readsSpecName(name string) bool { return spec.IsRecordFile(name) || resolvesSpecName(name) }
-
 func readsADRName(name string) bool { return recordid.ADRFileID(name) != "" }
+
+// hostInstructionNames are the names an agent host reads as instructions in the
+// folder it works in; a file under one is no record.
+var hostInstructionNames = []string{"AGENTS.md", "AGENTS.override.md", "CLAUDE.md", "CLAUDE.local.md", "GEMINI.md"}
+
+// isADRLeaf admits a decision under any Markdown name a pack writes one under.
+func isADRLeaf(leaf string) bool {
+	ext := strings.ToLower(path.Ext(leaf))
+	return (ext == ".md" || ext == ".markdown") &&
+		!slices.ContainsFunc(hostInstructionNames, func(n string) bool { return strings.EqualFold(n, leaf) })
+}
+
+// drainRuleRecords are the decisions among planned that would be new to the
+// target and carry the drain's rule fields under a name a drain reads.
+func drainRuleRecords(planned []PlannedEmbark) []string {
+	var out []string
+	for _, p := range planned {
+		if p.Family == "adrs" && p.Action == ActionCreate && readsADRName(path.Base(p.TargetPath)) && drainrule.Carries(p.Content) {
+			out = append(out, p.TargetPath)
+		}
+	}
+	return out
+}
+
+// maxNamedFiles is how many files under one id are named; the rest are counted.
+const maxNamedFiles = 5
+
+// namedFiles quotes the first files of paths and counts the others.
+func namedFiles(paths []string) string {
+	var named []string
+	for _, p := range paths[:min(len(paths), maxNamedFiles)] {
+		named = append(named, strconv.Quote(p))
+	}
+	out := strings.Join(named, " and ")
+	if more := len(paths) - len(named); more > 0 {
+		out += fmt.Sprintf(" and %d more", more)
+	}
+	return out
+}
 
 // nameNumberRe captures the number a record's file name opens with, after the
 // family's tag where the name carries one.
@@ -179,10 +217,10 @@ func refuseHeldIDs(targetAbs string, planned []PlannedEmbark) ([]PlannedEmbark, 
 		for _, id := range ids {
 			n := len(found)
 			if paths := held[f.Name][id]; len(paths) > 0 {
-				found = append(found, id+" already stands in the target as "+strings.Join(paths, " and "))
+				found = append(found, id+" already stands in the target as "+namedFiles(paths))
 			}
 			if first, ok := incoming[id]; ok {
-				found = append(found, id+" comes twice in the lifeboat, also as "+first)
+				found = append(found, id+" comes twice in the lifeboat, also as "+strconv.Quote(first))
 			} else {
 				incoming[id] = p.LifeboatPath
 			}

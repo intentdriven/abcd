@@ -1090,7 +1090,7 @@ func TestEmbarkCaseVariantTargetIsConflict(t *testing.T) {
 		// differ only in case.
 		mustWrite(t, filepath.Join(lifeboat, "rescue/intents/itd-77-dup.md"),
 			[]byte("---\nid: itd-77\nslug: dup\nkind: feature\n---\n# bucket-less copy\n"))
-		mustWrite(t, filepath.Join(lifeboat, "rescue/intents/drafts/ITD-77-DUP.md"),
+		mustWrite(t, filepath.Join(lifeboat, "rescue/intents/drafts/itd-77-DUP.md"),
 			[]byte("---\nid: itd-77\nslug: dup\nkind: feature\n---\n# re-cased copy\n"))
 		reseal(t, lifeboat)
 		return lifeboat

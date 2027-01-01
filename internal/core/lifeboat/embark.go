@@ -64,6 +64,7 @@ func EmbarkProbe(lifeboatDir, targetDir string) (EmbarkPlan, error) {
 		Planned:              pr.planned,
 		Conflicts:            pr.conflicts,
 		SharedIDs:            pr.shared,
+		DrainRules:           drainRuleRecords(pr.planned),
 		Ignored:              pr.ignored,
 		Marker:               marker,
 		ReviewedDecisions:    reviewedDecisions(pr.planned),
@@ -159,6 +160,9 @@ func EmbarkFrom(lifeboatDir, targetDir string) (EmbarkResult, error) {
 		return EmbarkResult{}, fmt.Errorf("embark: %w", err)
 	}
 	res.SharedIDs = shared
+	if len(late) == 0 {
+		res.DrainRules = drainRuleRecords(pr.planned)
+	}
 	if len(late) > 0 {
 		res.Conflicts = late
 		res.Marker = embarkMarker(pr.targetAbs, true)
@@ -481,6 +485,9 @@ func resolveTarget(rel string) (family, targetRel string, disp disposition, deta
 			if safeLeaf(leaf) == "" {
 				return f.Name, "", dispUnmapped, "unsafe leaf under " + f.Name
 			}
+			if f.LeafValid != nil && !f.LeafValid(leaf) {
+				return f.Name, "", dispUnmapped, "not a record name under " + f.Name
+			}
 			return f.Name, f.TargetPrefix + f.DefaultBucket + "/" + leaf, dispPlanned, ""
 		}
 		bucket, leaf := seg[0], seg[1]
@@ -493,6 +500,9 @@ func resolveTarget(rel string) (family, targetRel string, disp disposition, deta
 		}
 		if strings.Contains(leaf, "/") || safeLeaf(leaf) == "" {
 			return f.Name, "", dispUnmapped, "unsafe leaf under " + f.Name
+		}
+		if f.LeafValid != nil && !f.LeafValid(leaf) {
+			return f.Name, "", dispUnmapped, "not a record name under " + f.Name
 		}
 		if f.Leaf != "" && leaf != f.Leaf {
 			return f.Name, "", dispUnmapped, "only " + f.Leaf + " is embarked under " + f.Name

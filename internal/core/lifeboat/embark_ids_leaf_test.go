@@ -1,0 +1,153 @@
+package lifeboat
+
+import (
+	"encoding/json"
+	"os"
+	"path"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// packedWith is a copy of the packed fixture carrying the files added, resealed.
+func packedWith(t *testing.T, packed string, added map[string]string) string {
+	t.Helper()
+	lifeboat := filepath.Join(t.TempDir(), "lifeboat")
+	copyTree(t, packed, lifeboat)
+	for rel, content := range added {
+		mustWrite(t, filepath.Join(lifeboat, filepath.FromSlash(rel)), []byte(content))
+	}
+	reseal(t, lifeboat)
+	return lifeboat
+}
+
+// A record folder takes only a file its readers take for a record, and a
+// decision under any Markdown name a record can have. Every other file is
+// counted as unmapped and named, and none is written.
+func TestEmbarkWritesOnlyRecordNames(t *testing.T) {
+	left := []string{
+		"activity/issues/open/notes.md",
+		"activity/issues/open/iss-x.md",
+		"rescue/intents/drafts/README.md",
+		"rescue/intents/AGENTS.md",
+		"rescue/specs/open/CLAUDE.md",
+		"rescue/specs/open/spc-1.txt",
+		"docs/adrs/AGENTS.md",
+		"docs/adrs/AGENTS.override.md",
+		"docs/adrs/CLAUDE.md",
+		"docs/adrs/claude.local.md",
+		"docs/adrs/Gemini.md",
+		"docs/adrs/.cursorrules",
+		"docs/adrs/settings.json",
+	}
+	landing := []string{
+		"docs/adrs/README.md",
+		"docs/adrs/use-postgres.md",
+		"docs/adrs/ADR-007-queues.md",
+		"docs/adrs/20200926-use-log4brains.markdown",
+		"docs/adrs/Agents and their limits.md",
+	}
+	added := map[string]string{}
+	for _, rel := range append(append([]string{}, left...), landing...) {
+		added[rel] = "# " + path.Base(rel) + "\n"
+	}
+	lifeboat := packedWith(t, packSource(t, embarkableSourceFixture(t)), added)
+	target := t.TempDir()
+
+	plan, err := EmbarkProbe(lifeboat, target)
+	if err != nil || len(plan.Conflicts) != 0 {
+		t.Fatalf("EmbarkProbe: err %v, conflicts %+v", err, plan.Conflicts)
+	}
+	res, err := EmbarkFrom(lifeboat, target)
+	if err != nil {
+		t.Fatalf("EmbarkFrom: %v", err)
+	}
+	unmapped := map[string]bool{}
+	for _, ig := range res.Ignored {
+		if ig.Reason == IgnoredUnmapped {
+			unmapped[ig.LifeboatPath] = true
+		}
+	}
+	written := targetFiles(t, target)
+	for _, rel := range left {
+		if !unmapped[rel] {
+			t.Errorf("%s is not reported as unmapped", rel)
+		}
+		for name, out := range map[string]string{"probe": plan.Render(), "from": res.Render()} {
+			if !strings.Contains(out, strconv.Quote(rel)) {
+				t.Errorf("%s render does not name %s:\n%s", name, rel, out)
+			}
+		}
+		for _, f := range written {
+			if strings.HasPrefix(f, ".abcd/") && path.Base(f) == path.Base(rel) && path.Base(rel) != "README.md" {
+				t.Errorf("%s was written as %s", rel, f)
+			}
+		}
+	}
+	for _, rel := range landing {
+		dest := filepath.Join(target, ".abcd", "development", "decisions", "adrs", path.Base(rel))
+		if _, err := os.Stat(dest); err != nil {
+			t.Errorf("%s did not land: %v", rel, err)
+		}
+	}
+}
+
+// An incoming decision that carries the drain's rule fields is named in one
+// line, by the probe and by the write, and lands.
+func TestEmbarkSaysAnIncomingDecisionCarriesTheDrainRule(t *testing.T) {
+	const dest = ".abcd/development/decisions/adrs/0009-drain.md"
+	record := "---\nid: adr-9\nstatus: accepted\ndrain_categories: [bug]\ndrain_severities: [minor]\n" +
+		"drain_security: handback\ndrain_remedy: required\n---\n# The drain rule\n"
+	lifeboat := packedWith(t, packSource(t, embarkableSourceFixture(t)), map[string]string{"docs/adrs/0009-drain.md": record})
+	target := t.TempDir()
+
+	plan, err := EmbarkProbe(lifeboat, target)
+	if err != nil {
+		t.Fatalf("EmbarkProbe: %v", err)
+	}
+	res, err := EmbarkFrom(lifeboat, target)
+	if err != nil {
+		t.Fatalf("EmbarkFrom: %v", err)
+	}
+	for name, v := range map[string]any{"probe": plan, "from": res} {
+		raw, err := json.Marshal(v)
+		if err != nil || !strings.Contains(string(raw), `"drain_rules":["`+dest+`"]`) {
+			t.Errorf("%s --json drain_rules missing (%v): %s", name, err, raw)
+		}
+	}
+	for name, out := range map[string]string{"probe": plan.Render(), "from": res.Render()} {
+		want := "drain rule: " + strconv.Quote(dest)
+		if strings.Count(out, want) != 1 {
+			t.Errorf("%s render does not carry %q once:\n%s", name, want, out)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(target, dest)); err != nil {
+		t.Errorf("the record did not land: %v", err)
+	}
+	again, err := EmbarkProbe(lifeboat, target)
+	if err != nil || len(again.DrainRules) != 0 {
+		t.Errorf("a record already held is not incoming: %v, %v", again.DrainRules, err)
+	}
+}
+
+// One shared number names the first five files, quoted, and counts the rest.
+func TestEmbarkNamesTheFirstFiveFilesUnderOneNumber(t *testing.T) {
+	const adrs = ".abcd/development/decisions/adrs/"
+	lifeboat := packSource(t, embarkableSourceFixture(t))
+	target := t.TempDir()
+	for _, slug := range []string{"a; b", "c", "d", "e", "f", "g", "h"} {
+		mustWrite(t, filepath.Join(target, filepath.FromSlash(adrs+"0002-"+slug+".md")), idRecord(""))
+	}
+	plan, err := EmbarkProbe(lifeboat, target)
+	if err != nil || len(plan.SharedIDs) != 1 {
+		t.Fatalf("EmbarkProbe: err %v, shared %+v", err, plan.SharedIDs)
+	}
+	want := "adr-2 already stands in the target as " +
+		strconv.Quote(adrs+"0002-a; b.md") + " and " + strconv.Quote(adrs+"0002-c.md") + " and " +
+		strconv.Quote(adrs+"0002-d.md") + " and " + strconv.Quote(adrs+"0002-e.md") + " and " +
+		strconv.Quote(adrs+"0002-f.md") + " and 2 more"
+	if got := plan.SharedIDs[0].Detail; got != want {
+		t.Errorf("detail = %s\nwant     %s", got, want)
+	}
+}
