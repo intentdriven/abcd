@@ -10,10 +10,12 @@ what the pack could not ground.
 
 It is safe to aim at a repository that already has content. A file the lifeboat
 would write and the target already holds with different bytes is a conflict, and
-so is a record whose id is already held under another file name.
+so is an intent, spec, issue or decision record whose id is already held under
+another file name. A shared ADR number is reported and unpacks.
 **Any** conflict refuses the whole write: nothing is written, and one bulk
 report names every conflicting path so you can resolve them and re-run. A file
-whose bytes already match is an idempotent skip, so a re-run is a clean no-op.
+whose bytes already match is an idempotent skip, so a re-run is a clean no-op
+while no embarked record has changed its folder or name.
 
 > **What ships is the unpack, the probe and the lessons ranking, and the unpack
 > takes no modifiers of its own.** The richer surface this chapter designs — a `scan` discovery
@@ -117,19 +119,38 @@ There is no emptiness gate. A target that merely carries unrelated files is not
 a conflict. Embark refuses only when a planned target path already holds
 differing bytes, is a non-regular target, is a duplicate target, or sits under a
 non-directory parent, or when a record it would create carries an id already
-held. On any such conflict the core **writes nothing**: it
+held that stops the write (below). On any such conflict the core **writes nothing**: it
 returns the conflict set it found with a string render of it, and the surface
 prints that render or emits the set as JSON. A refusal that
 writes a file would be a transport-agnostic-core violation.
 
-**An id names one record.** ADRs, issues, intents, specs and decision records
-are named by id, so a record is not created while its id stands in the target
-under another file name, in any status folder of the family, or while the
-lifeboat carries the id twice. Each family's id is read as its own readers read
-it: from the file name, and for ADRs, intents and specs from the frontmatter
-`id` as well. A retrospective is named by its release tag and the decision log
-by its one file name, so for those the path rule is enough. A record the target
-already holds byte for byte creates nothing and is no conflict.
+**Two records under one id.** A record to be created under an id that stands in
+the target under another file name, in any status folder of the family, or that
+the lifeboat carries twice, is judged by family:
+
+| Family | What the unpack does |
+|---|---|
+| intents, specs, issues, decision records | stops: a `duplicate-id` conflict |
+| ADRs whose id abcd minted (the long timestamp form) | stops: a `duplicate-id` conflict |
+| any other ADR number | reports it (`shared_ids`) and goes on |
+
+A hand-given ADR number is shared as a matter of course: nearly every project has
+a `0001`, and two ADRs of one day's date read as one number
+(iss-2612230855436029). A minted id carries the moment and four random digits, so
+two records under one are the same decision twice. Every id a family's readers
+take from a file counts: the file name's, and for ADRs, intents and specs the
+frontmatter `id`. A retrospective is named by its release tag and the decision
+log by its one file name, so for those the path rule is enough. A record the
+target already holds byte for byte creates nothing and is judged by neither.
+
+The way out of a `duplicate-id`: in the target, renumber or remove the record
+that gives way, or do not unpack into that target; in the lifeboat, renumber or
+remove one of the two in the source project and pack again, since a lifeboat
+edited by hand fails verification.
+
+A record of the target that cannot be read may carry any id, so a folder of a
+family that cannot be listed, or an ADR, intent or spec that cannot be read,
+stops the probe and the unpack with an error naming it.
 
 The write runs under the target's issue-ledger lock (when it writes an issue),
 then its intent store's lock, then its spec store's lock (each only when that
@@ -137,7 +158,9 @@ store exists), the order every writer holding more than one takes, and every
 planned write is judged again under them. A record created at a planned target
 between the plan and the write — a capture, an intent or a spec minted in the
 target meanwhile — is a conflict like any other, so it refuses the whole
-write rather than being replaced. A retrospective the reflect verb writes
+write rather than being replaced. A lock is taken only for a store the target
+has, so two unpacks at once into a target without one are not guarded against
+each other. A retrospective the reflect verb writes
 takes the intent store's lock too, so it cannot land inside that window, and
 every planned write is an exclusive create: a file that lands at its target
 after the rejudge from a writer holding none of the locks fails the embark
@@ -212,7 +235,8 @@ scaffolder and no model sit in the write path.
 The core returns the conflict set and renders it, as a string it never prints,
 into a **single bulk report**: one line per conflicting target path with its
 conflict kind, and under a `duplicate-id` line the id and the other file, never
-a per-file barrage and never a file written by the core.
+a per-file barrage and never a file written by the core. Shared ADR numbers are
+listed after it, and after a successful unpack, and do not change the exit.
 The surface prints that report, or emits the set as JSON. The shipped unpack writes
 nothing on any conflict and exits non-zero.
 
@@ -275,10 +299,13 @@ there is nothing to answer.
   **when** the unpack runs, **then** the command refuses, the core returns
   the conflict list **without writing any file**, and the surface prints the
   core's render of it as one bulk report. A target that merely holds unrelated files is not a conflict.
-- **Given** a record the unpack would create whose id the target holds under
-  another file name, or that the lifeboat carries twice, **when** the probe or
-  the unpack runs, **then** the conflict names the id and both files, and the
-  unpack writes nothing.
+- **Given** an intent, spec, issue, decision record or minted-id ADR the unpack
+  would create whose id the target holds under another file name, or that the
+  lifeboat carries twice, **when** the probe or the unpack runs, **then** the
+  conflict names the id and both files, and the unpack writes nothing.
+- **Given** an ADR with a hand-given number that another file already has,
+  **when** the unpack runs, **then** it lands, and the report names the number
+  and both files.
 - **Given** the user runs the probe, **when** it completes, **then** the
   lifeboat is inspected against the target (file tree, schema validation,
   would-be writes), no target mutation occurs, and the user sees a report ready
