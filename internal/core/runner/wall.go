@@ -1607,7 +1607,7 @@ func CheckLogin(ctx context.Context, p Profile) error {
 		return &WallError{WallLogin, "the harness could not be run"}
 	}
 	// The login status names its profile and no working tree.
-	l.wrap = start{word: p.fencing, kind: fence.LoginStatus, profile: p.Dir, harness: bin}.wrap()
+	l.wrap, l.files = start{word: p.fencing, kind: fence.LoginStatus, profile: p.Dir, harness: bin}.wrap(), p.fencing.files
 	res, runErr := l.run(ctx, Claude, bin, []string{"auth", "status", "--json"}, p.Env, p.Dir, wallLoginTimeout)
 	// A fence that could not be put up asked nothing: that is its own refusal,
 	// never a launch that did not answer.
@@ -1715,6 +1715,7 @@ func ProveWall(ctx context.Context, p Profile, bin string) error {
 		return &WallError{WallLaunch, "the harness could not be run"}
 	}
 	named := []string{"Read", "Bash"}
+	c.launch.files = p.fencing.files
 	c.launch.wrap = start{word: p.fencing, kind: fence.WallProof, dir: dir, abcd: bin, harness: claudeBin,
 		profile: p.Dir, stage: p.ShellHome}.wrap()
 	req := Request{Role: "wall-proof", Brief: filepath.Join(dir, "brief.md"), Receipt: filepath.Join(dir, "receipt.json"),

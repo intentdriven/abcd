@@ -76,6 +76,7 @@ func (c *ClaudeCLI) probeLimit(ctx context.Context, ledger *Ledger, model string
 		return false, fail(Claude, ReasonRefused, "%s", serr.Error())
 	}
 	args := append(c.walledFlags(req, synced), "--", limitProbePrompt)
+	c.launch.files = p.fencing.files
 	c.launch.wrap = start{word: p.fencing, kind: fence.LimitProbe, dir: dir, abcd: c.approver, harness: bin,
 		profile: p.Dir, stage: p.ShellHome}.wrap()
 	// The probe spends the same subscription as a stage, so its launch is written

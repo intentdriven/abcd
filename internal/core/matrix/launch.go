@@ -340,7 +340,7 @@ func heldToOneWord(cell func(CellPin) (*runner.Config, error), told *bool) func(
 			first = &fenced
 		}
 		if fenced != *first {
-			return nil, runner.FenceMoved(pin.Runner)
+			return nil, cfg.FenceMoved(pin.Runner)
 		}
 		return cfg, nil
 	}

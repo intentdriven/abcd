@@ -337,7 +337,7 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte, e
 	var kind fence.Kind
 	if word.asked {
 		if kind, err = fencedKind(req); err != nil {
-			return Answer{}, nil, notFenced(Claude, err)
+			return Answer{}, nil, notFenced(word.files, Claude, err)
 		}
 		if req.Turn != nil {
 			req.Brief, req.Receipt = req.Turn.Brief, req.Turn.Receipt
@@ -407,6 +407,7 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte, e
 	}
 	// A launch on no profile signs in with the person's key.
 	launch.signsIn = c.profile == nil
+	launch.files = behind.word.files
 	if launch.wrap = behind.wrap(); launch.wrap != nil && req.Turn != nil {
 		launch.ended = req.Turn.Ended
 	}

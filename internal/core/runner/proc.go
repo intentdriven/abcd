@@ -115,6 +115,8 @@ type launcher struct {
 	stdin io.Reader
 	// wrap, when set, puts the launch behind the fence (wrap.go).
 	wrap wrapFunc
+	// files are what a refusal for the fence names (fenceFiles).
+	files fenceFiles
 	// signsIn is a launch that signs in with the person's key, so a fenced one
 	// is given that variable.
 	signsIn bool
@@ -262,7 +264,7 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 			if l.wrap != nil {
 				// A fenced launch's gate is part of its fence, so it is fenced and
 				// takes no other route.
-				return procResult{}, notFenced(runner, fmt.Errorf("the gate directory of %s could not be made: %w", filepath.Base(bin), err))
+				return procResult{}, notFenced(l.files, runner, fmt.Errorf("the gate directory of %s could not be made: %w", filepath.Base(bin), err))
 			}
 			return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s was not started, since its gate directory could not be made", filepath.Base(bin))
 		}
@@ -277,7 +279,7 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 	if l.wrap != nil {
 		fenced, werr := l.wrap(append([]string{bin}, args...), cmd.Env, gate)
 		if werr != nil {
-			return procResult{}, notFenced(runner, fmt.Errorf("%s could not be fenced: %w", filepath.Base(bin), werr))
+			return procResult{}, notFenced(l.files, runner, fmt.Errorf("%s could not be fenced: %w", filepath.Base(bin), werr))
 		}
 		wrapped = true
 		if fenced.Up != nil {
@@ -346,7 +348,7 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 		group.end()
 		closeAll(outR, errR, inW)
 		if wrapped {
-			return procResult{}, notFenced(runner, fmt.Errorf("the fence's own program could not be started for %s", filepath.Base(bin)))
+			return procResult{}, notFenced(l.files, runner, fmt.Errorf("the fence's own program could not be started for %s", filepath.Base(bin)))
 		}
 		return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s could not be started", filepath.Base(bin))
 	}
@@ -470,7 +472,7 @@ wait:
 	// no other route, whatever the wrapper's exit and whatever was printed. A
 	// run that is ending keeps its own reason.
 	if wrapped && ctx.Err() == nil && !up() {
-		return res, fenceDown(runner, name, res.stderr)
+		return res, fenceDown(l.files, runner, name, res.stderr)
 	}
 	switch {
 	case killed != "":

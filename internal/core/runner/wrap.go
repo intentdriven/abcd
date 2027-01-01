@@ -91,21 +91,21 @@ func fenceSaid(stderr []byte) string {
 // fenceDown is the failure of a launch of name whose fence did not report
 // itself up: nothing of it was started, or, where the mark that reports it could
 // not be written, what had started was ended.
-func fenceDown(runner, name string, stderr []byte) *Failure {
+func fenceDown(files fenceFiles, runner, name string, stderr []byte) *Failure {
 	said := fenceSaid(stderr)
 	if _, why, ok := strings.Cut(said, fence.MarkUnwritten); ok {
 		return failAt(ErrNotStarted, runner, ReasonFenced,
 			"%s was ended as it started, since abcd could not write the mark that says its fence is up%s; %s",
-			name, termsafe.Sanitize(fsutil.RedactHome(why)), fenceOff())
+			name, termsafe.Sanitize(fsutil.RedactHome(why)), files.off())
 	}
-	return notFenced(runner, fmt.Errorf("the fence did not go up for %s%s", name, said))
+	return notFenced(files, runner, fmt.Errorf("the fence did not go up for %s%s", name, said))
 }
 
 // notFenced is the failure of a launch that asked for the fence and cannot have
 // it.
-func notFenced(runner string, why error) *Failure {
+func notFenced(files fenceFiles, runner string, why error) *Failure {
 	return failAt(ErrNotStarted, runner, ReasonFenced, "%s, so nothing was started; %s",
-		termsafeError(why), fenceOff())
+		termsafeError(why), files.off())
 }
 
 // termsafeError is err as it may be printed.

@@ -613,7 +613,7 @@ func (c *Config) CellReady(ctx context.Context, role, checkout, thinking string)
 	// A copy works in a clone with a git directory of its own, which no launch
 	// abcd fences describes, so no copy is claimed for one.
 	if c.Fenced() {
-		return notFenced(rc.Name, errors.New("abcd does not yet start a model-matrix run's agent inside the fence, since its copy is a clone"))
+		return notFenced(c.files, rc.Name, errors.New("abcd does not yet start a model-matrix run's agent inside the fence, since its copy is a clone"))
 	}
 	if fl := c.word().refuse(rc.Name); fl != nil {
 		return fl

@@ -183,6 +183,20 @@ func (f fenceFiles) asked() string {
 	return runnerKey + "." + sandboxKey + "." + offKey + " is false in " + at
 }
 
+// off is how a refusal says to run without a fence.
+func (f fenceFiles) off() string { return "to run without a fence " + f.switchOff() }
+
+// switched names the file or files that hold the switch.
+func (f fenceFiles) switched() string {
+	switch {
+	case f.own == "":
+		return layered.Config.MachineOrigin()
+	case f.asks != "" && f.asks != f.own:
+		return f.own + " or " + f.asks
+	}
+	return f.own
+}
+
 // switchOff is what the person does to run without a fence.
 func (f fenceFiles) switchOff() string {
 	set := "set " + runnerKey + "." + sandboxKey + "." + offKey + " to true in "

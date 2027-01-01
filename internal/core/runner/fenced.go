@@ -16,7 +16,6 @@ import (
 	"sync"
 
 	"github.com/intentdriven/abcd/internal/core/fence"
-	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -97,20 +96,15 @@ func (w fenceWord) refuse(runner string) *Failure {
 	default:
 		return nil
 	}
-	return failAt(ErrNotStarted, runner, ReasonFenced, "%s, so nothing was started; to run without a fence %s", why, w.files.switchOff())
+	return failAt(ErrNotStarted, runner, ReasonFenced, "%s, so nothing was started; %s", why, w.files.off())
 }
 
-// fenceOff is how a refusal says to run without a fence.
-func fenceOff() string {
-	return "to run without a fence set runner.sandbox.off to true in " + layered.Config.MachineOrigin()
-}
-
-// FenceMoved is why a run of the runner name stops where the switch no longer
+// FenceMoved is why a run of the runner name stops where c's switch no longer
 // says what it said when the run began.
-func FenceMoved(name string) *Failure {
+func (c *Config) FenceMoved(name string) *Failure {
 	return failAt(ErrNotStarted, name, ReasonFenced, "runner.sandbox.off in %s changed while this run was under way, "+
 		"and a run holds to what it said at the start, so nothing was started; run it again to take the setting as it is now",
-		layered.Config.MachineOrigin())
+		c.files.switched())
 }
 
 // word is what this configuration says to a launch.
