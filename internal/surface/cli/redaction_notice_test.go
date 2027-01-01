@@ -159,7 +159,7 @@ func redactingCases() []redactingCase {
 	}
 }
 
-func TestEveryRedactingWriterSaysItReplacedWords(t *testing.T) {
+func TestARedactingWriterSaysItReplacedWords(t *testing.T) {
 	for _, tc := range redactingCases() {
 		t.Run(tc.name+"/text", func(t *testing.T) {
 			out := string(runCLI(t, tc.setup(t)...))
