@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"unicode"
 )
 
 var colourCode = regexp.MustCompile("\x1b\\[[0-9;]*m")
@@ -65,7 +66,7 @@ func TestAnEventThatQuotesTheMarkerStaysAnEvent(t *testing.T) {
 // reads as the marker.
 func TestAnEventThatHoldsALineBreakingCharacterStaysOneEvent(t *testing.T) {
 	var held [][2]string
-	for _, brk := range []string{"\u007f", "\u0085", "\u009b", "\u2028", "\u2029"} {
+	for _, brk := range []string{"\u007f", "\u0085", "\u009b", "\u2028", "\u2029", "\u200b", "\u202e", "\U000e0041"} {
 		held = append(held, [2]string{brk, "done" + brk + SaidMarker + brk}, [2]string{brk, "done " + SaidMarker + brk})
 	}
 	for _, h := range held {
@@ -94,5 +95,36 @@ func TestAnEventThatHoldsALineBreakingCharacterStaysOneEvent(t *testing.T) {
 		if err := json.Unmarshal([]byte(kept), &means); err != nil || !reflect.DeepEqual(wrote, means) {
 			t.Errorf("%U: the kept line does not mean what was written: %q %v", []rune(brk)[0], kept, err)
 		}
+	}
+}
+
+// A line that is no whole event, an event cut short or a line of the harness's
+// errors, holds no character a terminal acts on, a line's end and a tab aside,
+// so nothing in it starts a line that reads as the marker. A whole event holds
+// no carriage return either.
+func TestALineThatIsNoWholeEventHoldsNoControlCharacter(t *testing.T) {
+	for name, brk := range map[string]string{
+		"U+0084": "\u0084", "U+008D": "\u008d", "ESC E": "\x1bE", "CSI E": "\u009bE", "a carriage return": "\r",
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := procResult{
+				stdout: []byte("{\"type\":\"user\",\r\"n\":1}\n" + `{"type":"user","text":"done` + brk + SaidMarker + brk),
+				stderr: []byte("failed\tat" + brk + SaidMarker + "\r\nmore\n"),
+				said:   []string{"abcd: one line"},
+			}
+			got := string(res.transcript())
+			plain := strings.ReplaceAll(got, "\r\n", "\n")
+			if i := strings.IndexFunc(plain, func(r rune) bool { return r != '\n' && r != '\t' && unicode.IsControl(r) }); i >= 0 {
+				t.Errorf("a control character stands in %q", got)
+			}
+			if n := markerLines(got); n != 1 {
+				t.Errorf("%d lines read as the marker in %q", n, got)
+			}
+			first, _, _ := strings.Cut(got, "\n")
+			var event map[string]any
+			if err := json.Unmarshal([]byte(first), &event); err != nil || event["n"] != 1.0 {
+				t.Errorf("the whole event is kept as %q: %v", first, err)
+			}
+		})
 	}
 }

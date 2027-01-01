@@ -58,6 +58,7 @@ import (
 	"syscall"
 	"time"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -913,11 +914,12 @@ func (r procResult) transcript() []byte {
 }
 
 // belowSaidMarker is text of the harness's in which nothing reads as
-// SaidMarker to a person. It is broken wherever a terminal or an editor would
-// break a line, and a line that holds the marker once its terminal codes and
-// hidden characters are dropped is quoted. A line that is one JSON object, as
-// the event stream's are, stays one line (eventLine): what it holds stands
-// within its own quotes, and the stream's readers take it whole.
+// SaidMarker to a person. No character a terminal or an editor may act on
+// stands in it as it is (actedOn), a line's end and a tab aside, and a line
+// that holds the marker once its terminal codes and hidden characters are
+// dropped is quoted. A line that is one JSON object, as the event stream's
+// are, keeps its meaning (eventLine): what it holds stands within its own
+// quotes, and the stream's readers take it whole.
 func belowSaidMarker(text []byte) []byte {
 	var out bytes.Buffer
 	for len(text) > 0 {
@@ -930,26 +932,21 @@ func belowSaidMarker(text []byte) []byte {
 			out.Write(event)
 			continue
 		}
-		for len(line) > 0 {
-			end := bytes.IndexAny(line, lineBreaks)
-			if end < 0 {
-				end = len(line)
-			} else {
-				_, n := utf8.DecodeRune(line[end:])
-				end += n
+		said, end := line, ""
+		for _, e := range []string{"\r\n", "\n"} {
+			if cut, ok := bytes.CutSuffix(line, []byte(e)); ok {
+				said, end = cut, e
+				break
 			}
-			if readsAsSaidMarker(line[:end]) {
-				out.WriteString("> ")
-			}
-			out.Write(line[:end])
-			line = line[end:]
 		}
+		if readsAsSaidMarker(said) {
+			out.WriteString("> ")
+		}
+		out.Write(escaped(said))
+		out.WriteString(end)
 	}
 	return out.Bytes()
 }
-
-// lineBreaks are the runes a terminal or an editor may start a new line at.
-const lineBreaks = "\n\r\v\f\u0085\u2028\u2029"
 
 // escapeCode is a terminal's control sequence: a CSI or an OSC one, or a short
 // escape.
@@ -957,28 +954,46 @@ var escapeCode = regexp.MustCompile("\x1b(\\[[0-?]*[ -/]*[@-~]|\\][^\x07\x1b]*(\
 
 // eventLine reports whether line is one JSON object, as the event stream's are,
 // and gives it as the transcript keeps it: a character of one of its strings a
-// terminal or an editor may act on is written as its escape, which means the
-// same.
+// terminal or an editor may act on is written as its escape, and a carriage
+// return between its values as a space, which mean the same.
 func eventLine(line []byte) ([]byte, bool) {
-	object := bytes.TrimSpace(line)
+	// JSON's own whitespace alone stands aside: a line holding another beside
+	// the object is not one object, and is escaped whole.
+	object := bytes.Trim(line, " \t\r\n")
 	if len(object) <= 1 || object[0] != '{' || !json.Valid(object) {
 		return nil, false
 	}
 	at := bytes.Index(line, object)
-	kept := append(slices.Clone(line[:at]), controlEscapes.Replace(string(object))...)
+	kept := append(slices.Clone(line[:at]), escaped(bytes.ReplaceAll(object, []byte("\r"), []byte(" ")))...)
 	return append(kept, line[at+len(object):]...), true
 }
 
-// controlEscapes writes as its escape each character a terminal or an editor may
-// act on and JSON lets a string hold as it is: DEL, the C1 controls and the two
-// Unicode separators. Valid JSON holds them in a string alone.
-var controlEscapes = func() *strings.Replacer {
-	pairs := []string{"\u2028", `\u2028`, "\u2029", `\u2029`}
-	for c := rune(0x7f); c <= 0x9f; c++ {
-		pairs = append(pairs, string(c), fmt.Sprintf(`\u%04x`, c))
+// actedOn reports whether a terminal or an editor may act on r rather than show
+// it: a control character, a Unicode line or paragraph separator, or one
+// termsafe calls hidden.
+func actedOn(r rune) bool {
+	return unicode.IsControl(r) || r == '\u2028' || r == '\u2029' || termsafe.IsHidden(r)
+}
+
+// escaped is text with each character actedOn names written as its JSON escape,
+// a tab and a newline aside. Every other byte stays as it is.
+func escaped(text []byte) []byte {
+	out := make([]byte, 0, len(text))
+	for len(text) > 0 {
+		r, n := utf8.DecodeRune(text)
+		switch {
+		case r == '\t' || r == '\n' || !actedOn(r):
+			out = append(out, text[:n]...)
+		case r > 0xffff:
+			high, low := utf16.EncodeRune(r)
+			out = fmt.Appendf(out, `\u%04x\u%04x`, high, low)
+		default:
+			out = fmt.Appendf(out, `\u%04x`, r)
+		}
+		text = text[n:]
 	}
-	return strings.NewReplacer(pairs...)
-}()
+	return out
+}
 
 // readsAsSaidMarker reports whether a person would find SaidMarker in line,
 // with its escape sequences read as a terminal reads them or shown as text.
