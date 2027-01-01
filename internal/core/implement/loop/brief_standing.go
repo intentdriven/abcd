@@ -243,6 +243,13 @@ func (a citedADR) line() string {
 		return fmt.Sprintf("- %s — not found at the lane's base\n", a.ID)
 	}
 	s := fmt.Sprintf("- %s — %q (%s): %s", a.ID, clipBytes(termsafe.SanitizeLine(a.Title), maxBriefPath), briefPath(a.Path), a.standing)
+	if len(a.claimants) > 0 {
+		var paths []string
+		for _, p := range a.claimants {
+			paths = append(paths, briefPath(p))
+		}
+		s = fmt.Sprintf("- %s — %d files claim this number, so none of them is taken as its text: %s", a.ID, len(paths), strings.Join(paths, " and "))
+	}
 	for _, c := range a.changed {
 		s += "; " + c.String() + " it"
 	}

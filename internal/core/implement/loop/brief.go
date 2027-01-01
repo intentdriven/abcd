@@ -111,6 +111,9 @@ type citedADR struct {
 	Found           bool
 	standing        string
 	changed         []adrChange
+	// claimants are the files that claim the number where more than one does;
+	// Title, Path and standing are then empty.
+	claimants []string
 }
 
 // briefStage is the brief stage's body: it renders the brief from the lane's
@@ -414,34 +417,45 @@ func (b baseTree) readable(e baseEntry, limit int64) error {
 //
 // A file whose name claims the id and that cannot be read, or whose frontmatter
 // gives another id, is listed with that said, since the base does hold it.
+// Where two files claim the number, neither is taken as its text.
 func (b baseTree) describeADR(entries []baseEntry, id string) citedADR {
-	canonical, out := recordid.CanonADRID(id), citedADR{ID: id}
+	canonical := recordid.CanonADRID(id)
+	var claimants []baseEntry
 	for _, e := range entries {
 		name := strings.TrimPrefix(e.path, decide.ADRsRelDir+"/")
-		if canonical == "" || strings.Contains(name, "/") || !strings.HasSuffix(name, ".md") || recordid.ADRFileID(name) != canonical {
-			continue
+		if canonical != "" && !strings.Contains(name, "/") && strings.HasSuffix(name, ".md") && recordid.ADRFileID(name) == canonical {
+			claimants = append(claimants, e)
 		}
-		data, err := b.blob(e, maxRecordBytes)
-		if err != nil {
-			out = citedADR{ID: canonical, Title: strings.TrimSuffix(name, ".md"), Path: e.path, Found: true,
-				standing: "its record could not be read, so its status is unknown"}
-			continue
-		}
-		lines := strings.Split(string(data), "\n")
-		if recordid.CanonADRID(strings.Trim(strings.TrimSpace(frontmatter.Fields(lines)["id"].Value), `"'`)) != canonical {
-			out = citedADR{ID: canonical, Title: strings.TrimSuffix(name, ".md"), Path: e.path, Found: true,
-				standing: "its frontmatter does not give this id, so its status is unknown"}
-			continue
-		}
-		title := strings.TrimSuffix(name, ".md")
-		for _, ln := range lines {
-			if t, ok := strings.CutPrefix(ln, "# "); ok {
-				title = strings.TrimSpace(t)
-				break
-			}
-		}
-		return citedADR{ID: canonical, Title: title, Path: e.path, Found: true, standing: adrStanding(frontmatter.Fields(lines))}
 	}
+	if len(claimants) == 0 {
+		return citedADR{ID: id}
+	}
+	if len(claimants) > 1 {
+		out := citedADR{ID: canonical, Found: true}
+		for _, e := range claimants {
+			out.claimants = append(out.claimants, e.path)
+		}
+		return out
+	}
+	e := claimants[0]
+	out := citedADR{ID: canonical, Title: strings.TrimSuffix(strings.TrimPrefix(e.path, decide.ADRsRelDir+"/"), ".md"), Path: e.path, Found: true}
+	data, err := b.blob(e, maxRecordBytes)
+	if err != nil {
+		out.standing = "its record could not be read, so its status is unknown"
+		return out
+	}
+	lines := strings.Split(string(data), "\n")
+	if recordid.CanonADRID(strings.Trim(strings.TrimSpace(frontmatter.Fields(lines)["id"].Value), `"'`)) != canonical {
+		out.standing = "its frontmatter does not give this id, so its status is unknown"
+		return out
+	}
+	for _, ln := range lines {
+		if t, ok := strings.CutPrefix(ln, "# "); ok {
+			out.Title = strings.TrimSpace(t)
+			break
+		}
+	}
+	out.standing = adrStanding(frontmatter.Fields(lines))
 	return out
 }
 

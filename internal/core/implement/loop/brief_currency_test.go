@@ -299,6 +299,27 @@ func TestABriefListsACitedADROnce(t *testing.T) {
 	}
 }
 
+// TestABriefTakesNeitherOfTwoADRsUnderOneNumber: a cited number two files
+// claim gives neither of them as the decision's text, and names both.
+func TestABriefTakesNeitherOfTwoADRsUnderOneNumber(t *testing.T) {
+	const second = ".abcd/development/decisions/adrs/0027-another-seam.md"
+	repo := loopRepo(t, readyIntent("", settledQuestions+"Refines adr-27.\n\n"), specWithSteps(""))
+	repo.Write(adrRel, adrBody)
+	repo.Write(second, "---\nid: adr-27\nstatus: superseded\n---\n# Another seam\n")
+	repo.Write("AGENTS.md", agentsMarked)
+	repo.Commit("two ADRs under one number")
+	brief := firstLaneBrief(t, repo, "itd-10")
+	want := "- adr-27 — 2 files claim this number, so none of them is taken as its text: `" + second + "` and `" + adrRel + "`\n"
+	if !strings.Contains(brief, want) {
+		t.Errorf("the brief must carry %q:\n%s", want, brief)
+	}
+	for _, title := range []string{"The autonomous run is a seam", "Another seam"} {
+		if strings.Contains(brief, title) {
+			t.Errorf("the brief takes %q as the decision:\n%s", title, brief)
+		}
+	}
+}
+
 // TestBaseReadRemedyForContentTheCheckoutIsMissing (iss-2612222313424910): a brief
 // refused over a file this checkout holds no content for never says to restore
 // it on the default branch, where it is.
