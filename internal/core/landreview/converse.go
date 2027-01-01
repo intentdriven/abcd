@@ -118,6 +118,8 @@ type reviewTalk struct {
 	// over: the model's own turn and a refusal of each call, as measured, and
 	// capMargin until one was.
 	keep int
+	// measured is the last round whose turn keep was measured on.
+	measured int
 	// offered says a request offered the tools.
 	offered bool
 	// tokens sums what the requests counted, counted says any did, uncounted
@@ -190,7 +192,7 @@ func (t *reviewTalk) Next(n, size int) (modelapi.Step, string) {
 	switch {
 	case n >= reviewRounds:
 		why = fmt.Sprintf("the review reached its %d requests", reviewRounds)
-	case t.sizeCap > 0 && (t.Spent() || size-t.overhead+t.keep > t.sizeCap):
+	case t.sizeCap > 0 && size-t.overhead+t.keep > t.sizeCap:
 		why = sizeCut
 	case t.Spent():
 		why = "the model was handed the most bytes a review reads"
@@ -214,7 +216,10 @@ func (t *reviewTalk) Next(n, size int) (modelapi.Step, string) {
 // cost, and refused to the model, with the reason, where no cut is.
 func (t *reviewTalk) Answer(ctx context.Context, name string, args json.RawMessage, size func(json.RawMessage) int) json.RawMessage {
 	t.calls++
-	t.keep = max(t.keep, size(nil)-t.sent)
+	// Measured on a turn's first call, before any of its answers stands.
+	if t.measured != t.rounds {
+		t.keep, t.measured = max(t.keep, size(nil)-t.sent), t.rounds
+	}
 	why := ""
 	out, ok := t.Folder.AnswerWithin(ctx, name, args, func(answer json.RawMessage) bool {
 		switch n := size(answer); {
@@ -430,13 +435,12 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 	if err := folder.project.Lay(ctx, dir); err != nil {
 		return res, refuse(2, "%s; nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
-	// A size cap holds what the tools hand over to the room the request itself
-	// leaves; each answer is then also measured as it will be sent.
+	// Under a size cap one result takes no more than a quarter of the room the
+	// request itself leaves; each answer is then also measured as it will be
+	// sent.
 	limits := foldertools.Limits{Total: reviewBytes, Files: maxProjectFiles}
 	if list.Cap > 0 {
-		room := max(2, list.Cap-len(instructions)-len(material)-capMargin)
-		limits.Result = min(64<<10, max(1, room/4))
-		limits.Total = min(reviewBytes, max(1, room-limits.Result))
+		limits.Result = min(64<<10, max(1, (list.Cap-len(instructions)-len(material)-capMargin)/4))
 	}
 	tools, err := foldertools.Open(dir, limits)
 	if err != nil {

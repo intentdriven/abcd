@@ -129,9 +129,9 @@ func TestNoRequestOfARoleReviewPassesTheCap(t *testing.T) {
 	limit := size + 40_000
 	before := len(p.s.requests())
 	p.bundles(t, `{"cap_bytes":`+strconv.Itoa(limit)+`}`)
-	read := calls(callPart("read_file", `{"path":"big.txt"}`))
-	// Three results spend what the cap leaves the tools.
-	p.turns(read, read, read, p.passes("SHIP"))
+	read := callPart("read_file", `{"path":"big.txt"}`)
+	// Two rounds of three reads ask for more than the cap leaves room for.
+	p.turns(calls(read, read, read), calls(read, read, read), p.passes("SHIP"))
 	o := p.options(t, RoleCode)
 	o.Out = t.TempDir() + "/second.md"
 	res, err = Run(context.Background(), o)
