@@ -198,6 +198,10 @@ name. So is every file in the principles folder that is not a principle, which
 is a lowercase hyphenated `<slug>.md` under no name an agent host reads as
 instructions. The folder's own README is its index and is left without a line.
 
+A record folder that stands in the source and will not list, whole or to the
+end, is named too, whichever record family it holds, and the pack goes on with
+the rest. A folder the source does not have is no omission.
+
 The synthesis sub-verbs add the rest afterwards: the press release writes
 `press-release.{json,md}`, the principles write `principles.{json,md}` (schema
 version 2: each principle carries `claim_type`, `reference` and `comparison`

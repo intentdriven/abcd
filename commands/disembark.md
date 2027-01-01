@@ -71,7 +71,8 @@ Show the exact file set a pack would write, without writing anything:
 
 Report `file_count`, `total_bytes`, `manifest_sha256`, and any `omissions` (what is
 left out: records too large or unreadable to carry, the hand-written brief
-chapters, and files in the principles folder that are not principles).
+chapters, files in the principles folder that are not principles, and any record
+folder that is present but would not open for listing).
 
 The plan runs the secret scan pack runs and reports it as `secret_scan`: `ran`,
 `total`, `matches`, each a `path`, `line` and `kind`, never the matched text, and

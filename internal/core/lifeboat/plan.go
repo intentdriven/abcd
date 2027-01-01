@@ -244,7 +244,7 @@ func Plan(repoRoot string, opts ...ProbeOption) (Lifeboat, error) {
 	//    same basename (a migrated ADR left in both docs/adr and docs/adrs); the
 	//    first in sorted-source order wins the dest path, the rest are dropped by
 	//    the builder — the plan never lists one dest twice.
-	for _, src := range planADRSources(ctx) {
+	for _, src := range planADRSources(ctx, pb) {
 		leaf := safeLeaf(path.Base(src))
 		if leaf == "" {
 			continue
@@ -255,7 +255,7 @@ func Plan(repoRoot string, opts ...ProbeOption) (Lifeboat, error) {
 	// 4. The issue ledger, verbatim, under its state subdirectories.
 	for _, state := range nativeIssueStates {
 		dir := path.Join(nativeIssuesDir, state)
-		for _, name := range ctx.ListDir(dir) {
+		for _, name := range listRecords(ctx, pb, dir, "issues") {
 			if !strings.HasPrefix(name, "iss-") || !strings.HasSuffix(name, ".md") {
 				continue
 			}
@@ -277,10 +277,7 @@ func Plan(repoRoot string, opts ...ProbeOption) (Lifeboat, error) {
 	//     deterministic. A fresh target embarks these back into the spec store.
 	for _, bucket := range specEmbarkBuckets {
 		dir := path.Join(nativeSpecsDir, bucket)
-		if !ctx.IsDir(dir) {
-			continue
-		}
-		for _, name := range ctx.ListDir(dir) {
+		for _, name := range listRecords(ctx, pb, dir, "specs") {
 			if !strings.HasPrefix(name, "spc-") || !strings.HasSuffix(name, ".md") {
 				continue
 			}
@@ -306,19 +303,15 @@ func Plan(repoRoot string, opts ...ProbeOption) (Lifeboat, error) {
 	//     <release-tag>/README.md in the store, the tag held to the release-tag
 	//     shape, so the whole reflection arc travels and nothing else under the
 	//     store does. Sorted, so the plan is deterministic.
-	if ctx.IsDir(corereflect.RetrospectivesRelDir) {
-		tags := ctx.ListDir(corereflect.RetrospectivesRelDir)
-		sort.Strings(tags)
-		for _, tag := range tags {
-			if !corereflect.IsReleaseTag(tag) || safeLeaf(tag) == "" {
-				continue
-			}
-			src := path.Join(corereflect.RetrospectivesRelDir, tag, retrospectiveLeaf)
-			if !ctx.Exists(src) {
-				continue
-			}
-			pb.copyRecord(ctx, src, path.Join(retrospectivesLifeboatDir, tag, retrospectiveLeaf))
+	for _, tag := range listRecords(ctx, pb, corereflect.RetrospectivesRelDir, "retrospectives") {
+		if !corereflect.IsReleaseTag(tag) || safeLeaf(tag) == "" {
+			continue
 		}
+		src := path.Join(corereflect.RetrospectivesRelDir, tag, retrospectiveLeaf)
+		if !ctx.isThere(src) {
+			continue
+		}
+		pb.copyRecord(ctx, src, path.Join(retrospectivesLifeboatDir, tag, retrospectiveLeaf))
 	}
 
 	// 5c. The graveyard, layers 1 and 2 — deterministic, evidence only. Layer 3
@@ -358,36 +351,40 @@ func Plan(repoRoot string, opts ...ProbeOption) (Lifeboat, error) {
 	return Lifeboat{Coverage: cov, Files: files, Omissions: pb.omissions}, nil
 }
 
-// planDecisions copies the decision records and the frozen decision log. A
-// folder listed only in part is declared: the records past the listing's cap
-// have no names here to declare one by one.
+// listRecords lists a folder the pack takes records from, and declares what
+// the listing missed: a folder that stands there unread, and the entries past
+// the listing's cap, which have no names here to declare one by one. A folder
+// that does not exist declares nothing.
+func listRecords(ctx *SourceContext, pb *planBuilder, dir, records string) []string {
+	names, truncated, failed := ctx.listDirChecked(dir)
+	if failed != nil && ctx.isThere(dir) {
+		pb.omissions = append(pb.omissions, Omission{Path: dir,
+			Reason: "listing this folder failed, so any of its " + records + " not seen by then stayed out of the pack"})
+	}
+	if truncated {
+		pb.omissions = append(pb.omissions, Omission{Path: dir,
+			Reason: "the folder holds more entries than one listing reads, so the " + records + " past that count are not packed"})
+	}
+	return names
+}
+
+// planDecisions copies the decision records and the frozen decision log.
 func planDecisions(ctx *SourceContext, pb *planBuilder) {
-	names, truncated := ctx.listDirNoted(nativeDecisionsDir)
-	for _, name := range names {
+	for _, name := range listRecords(ctx, pb, nativeDecisionsDir, "records") {
 		if isDecisionLeaf(name) {
 			pb.copyRecord(ctx, path.Join(nativeDecisionsDir, name), path.Join(decisionsLifeboatDir, name))
 		}
 	}
-	if truncated {
-		pb.omissions = append(pb.omissions, Omission{Path: nativeDecisionsDir, Reason: "the folder holds more entries than one listing reads, so the records past that count are not packed"})
-	}
-	if ctx.Exists(nativeFrozenLog) {
+	if ctx.isThere(nativeFrozenLog) {
 		pb.copyRecord(ctx, nativeFrozenLog, path.Join(decisionLogLifeboatDir, path.Base(nativeFrozenLog)))
 	}
 }
 
 // planPrinciples copies the principle files. The folder is written by hand, so
 // an entry that is no principle is named as left out rather than passed over;
-// the README, the folder's own index, and hidden files are neither. A folder
-// that is there and cannot be listed is named as left out, as one listed in
-// part is; no folder at all is no fault.
+// the README, the folder's own index, and hidden files are neither.
 func planPrinciples(ctx *SourceContext, pb *planBuilder) {
-	names, truncated, failed := ctx.listDirChecked(nativePrinciplesDir)
-	if failed != nil && ctx.isThere(nativePrinciplesDir) {
-		pb.omissions = append(pb.omissions, Omission{Path: nativePrinciplesDir,
-			Reason: "the folder could not be listed, whole or in part, so principles the listing did not reach are not packed"})
-	}
-	for _, name := range names {
+	for _, name := range listRecords(ctx, pb, nativePrinciplesDir, "principles") {
 		switch src := path.Join(nativePrinciplesDir, name); {
 		case isPrincipleLeaf(name):
 			pb.copyRecord(ctx, src, path.Join(principlesLifeboatDir, name))
@@ -397,15 +394,13 @@ func planPrinciples(ctx *SourceContext, pb *planBuilder) {
 				Reason: "not a principle file: a principle is a .md file named in lower-case words joined by hyphens"})
 		}
 	}
-	if truncated {
-		pb.omissions = append(pb.omissions, Omission{Path: nativePrinciplesDir, Reason: "the folder holds more entries than one listing reads, so the principles past that count are not packed"})
-	}
 }
 
 // declareBriefLeftOut names the hand-written brief as left out where the source
 // has one.
 func declareBriefLeftOut(ctx *SourceContext, pb *planBuilder) {
-	if len(ctx.ListDir(nativeBriefDir)) == 0 {
+	names, _, failed := ctx.listDirChecked(nativeBriefDir)
+	if len(names) == 0 && (failed == nil || !ctx.isThere(nativeBriefDir)) {
 		return
 	}
 	pb.omissions = append(pb.omissions, Omission{Path: nativeBriefDir,
@@ -614,14 +609,15 @@ func briefSectionDoc(s SectionCoverage) []byte {
 // planADRSources returns the repo-relative ADR files to copy verbatim, from the
 // abcd-native decisions directory and every conventional ADR home, unique and
 // sorted. It reuses the ADR-location knowledge the probe's adapters already hold.
-func planADRSources(ctx *SourceContext) []string {
+func planADRSources(ctx *SourceContext, pb *planBuilder) []string {
 	var out []string
 	dirs := append([]string{nativeADRDir}, convADRDirs...)
 	for _, dir := range dirs {
-		if !ctx.IsDir(dir) {
+		// A repository may give a conventional name to a file.
+		if dir != nativeADRDir && ctx.Exists(dir) && !ctx.IsDir(dir) {
 			continue
 		}
-		for _, name := range ctx.ListDir(dir) {
+		for _, name := range listRecords(ctx, pb, dir, "ADRs") {
 			low := strings.ToLower(name)
 			if strings.HasSuffix(low, ".md") || strings.HasSuffix(low, ".markdown") {
 				out = append(out, path.Join(dir, name))
@@ -636,8 +632,9 @@ func planADRSources(ctx *SourceContext) []string {
 // repo with neither yields no spine file.
 func planRescueSpine(ctx *SourceContext, pb *planBuilder) {
 	intents := 0
-	for _, sub := range append([]string{""}, ctx.ListDir(nativeIntentsDir)...) {
-		dir := nativeIntentsDir
+	root := listRecords(ctx, pb, nativeIntentsDir, "intents")
+	for _, sub := range append([]string{""}, root...) {
+		dir, names := nativeIntentsDir, root
 		safeSub := ""
 		if sub != "" {
 			// A rejected subdirectory name must DROP its files, not relocate them
@@ -648,11 +645,14 @@ func planRescueSpine(ctx *SourceContext, pb *planBuilder) {
 				continue
 			}
 			dir = path.Join(nativeIntentsDir, sub)
+			// A file beside the buckets is no folder of them; one standing
+			// at a bucket's own name is a bucket that cannot be read.
+			if ctx.Exists(dir) && !ctx.IsDir(dir) && !slices.Contains(intentEmbarkBuckets, sub) {
+				continue
+			}
+			names = listRecords(ctx, pb, dir, "intents")
 		}
-		if !ctx.IsDir(dir) {
-			continue
-		}
-		for _, name := range ctx.ListDir(dir) {
+		for _, name := range names {
 			if !strings.HasPrefix(name, "itd-") || !strings.HasSuffix(name, ".md") {
 				continue
 			}

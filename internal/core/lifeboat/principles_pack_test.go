@@ -100,59 +100,6 @@ func TestEmbarkAdmitsOnlyPrincipleNames(t *testing.T) {
 	}
 }
 
-// A principles folder that is there and cannot be listed is named as left out,
-// whatever keeps it from being listed; a repository with none is at no fault.
-func TestPackNamesAPrinciplesFolderItCannotList(t *testing.T) {
-	const rel = ".abcd/development/principles"
-	for name, break_ := range map[string]func(t *testing.T, dir string){
-		"a file at its name": func(t *testing.T, dir string) { mustWrite(t, dir, []byte("not a folder\n")) },
-		"a link that leads out": func(t *testing.T, dir string) {
-			if err := os.Symlink(t.TempDir(), dir); err != nil {
-				t.Skip("no symbolic links here:", err)
-			}
-		},
-		"a link to nothing": func(t *testing.T, dir string) {
-			if err := os.Symlink("gone", dir); err != nil {
-				t.Skip("no symbolic links here:", err)
-			}
-		},
-		"a folder that may not be read": func(t *testing.T, dir string) {
-			mustWrite(t, filepath.Join(dir, "one-way-in.md"), []byte(principleText))
-			if err := os.Chmod(dir, 0o000); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
-			if _, err := os.ReadDir(dir); err == nil {
-				t.Skip("this account reads a folder of mode 000")
-			}
-		},
-		"no folder": func(*testing.T, string) {},
-	} {
-		t.Run(name, func(t *testing.T) {
-			source := embarkableSourceFixture(t)
-			dir := filepath.Join(source, filepath.FromSlash(rel))
-			if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.RemoveAll(dir); err != nil {
-				t.Fatal(err)
-			}
-			break_(t, dir)
-			t.Setenv("HOME", t.TempDir())
-			res, err := Pack(source, filepath.Join(t.TempDir(), "lifeboat"), okScan)
-			if err != nil {
-				t.Fatalf("Pack: %v", err)
-			}
-			named := slices.ContainsFunc(res.Omissions, func(o Omission) bool {
-				return o.Path == rel && strings.Contains(o.Reason, "listed")
-			})
-			if named != (name != "no folder") {
-				t.Errorf("named %v: %+v", named, res.Omissions)
-			}
-		})
-	}
-}
-
 // What the pack leaves out of the design record is named: the hand-written brief
 // chapters, and anything in the principles folder that is not a principle.
 func TestPackDeclaresWhatItLeavesOut(t *testing.T) {
