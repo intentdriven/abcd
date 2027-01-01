@@ -21,3 +21,7 @@ At 01:50 GMT on 24 December the build cache held 23 GB of finished programs in 4
 ## Note, 25 December 2026, twenty-fourth round
 
 By creation date, about 4 GB of the 22.3 GB that one build cache gained in an hour were programs that `go run` in the repository's own gates left behind, a new set for each state of the tree. Those gates could build into the tree's ignored folder for built programs, as `scripts/abcd.sh` does.
+
+## Figures 2027-01-01
+
+On 1 January a build cache held 1,448 folders named `<hex>-d`, 52 GiB in all, beside 99 GiB that `abcd ahoy worktree trim-cache` did count (measured). Together that is about 151 GiB where the trim saw 99, against the limit of 100 GiB named above. The earlier figures here were 4.67 GiB and, on 24 December, 23 GB. Proposed: repair this early, ahead of the other minor findings.
