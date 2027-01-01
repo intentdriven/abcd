@@ -12,8 +12,8 @@ func TestOnlyTheModelAskedOrAVersionOfItIsPricedAsIt(t *testing.T) {
 		asked + "-preview-05-20": false, asked + "-exp": false, asked + "-lite": false, asked + "-8b": false,
 		asked + "1": false, "gemini-2.5-pro": false, "": false,
 	} {
-		if got := PricedAs(asked, reported); got != want {
-			t.Errorf("PricedAs(%q, %q) = %v, want %v", asked, reported, got, want)
+		if got := pricedAs(asked, reported); got != want {
+			t.Errorf("pricedAs(%q, %q) = %v, want %v", asked, reported, got, want)
 		}
 	}
 }

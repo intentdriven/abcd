@@ -14,11 +14,11 @@ import (
 // versionTail is one dated or numbered version after a model's name.
 var versionTail = regexp.MustCompile(`^(?:[-@][0-9]{3,}|-[0-9]{2}-[0-9]{2}|-[0-9]{2}-[0-9]{4}|-[0-9]{4}-[0-9]{2}(?:-[0-9]{2})?)$`)
 
-// PricedAs reports whether an answer from reported is priced as asked: that
+// pricedAs reports whether an answer from reported is priced as asked: that
 // name, or that name followed only by a dated or numbered version. It is
 // narrower than the comparison that accepts a review, which also folds a
 // preview into its model: another name may have another price.
-func PricedAs(asked, reported string) bool {
+func pricedAs(asked, reported string) bool {
 	rest, ok := strings.CutPrefix(reported, asked)
 	return ok && (rest == "" || versionTail.MatchString(rest))
 }
@@ -28,7 +28,7 @@ func PricedAs(asked, reported string) bool {
 // so a count of none in is no count, and so is a count of none out for an
 // answer that holds output.
 func Priceable(asked, reported string, usage *modelapi.Usage, output bool) bool {
-	if usage == nil || usage.PromptTokens != nil && *usage.PromptTokens == 0 || !PricedAs(asked, reported) {
+	if usage == nil || usage.PromptTokens != nil && *usage.PromptTokens == 0 || !pricedAs(asked, reported) {
 		return false
 	}
 	return !output || outputCounted(*usage) > 0
