@@ -105,6 +105,13 @@ type turn struct {
 	parts  []string
 	prompt int
 	status int
+	// model is the version reported, "" the usual one; noUsage reports no
+	// counts; cut ends the answer with no finish reason; counted puts counts
+	// into a status's body.
+	model   string
+	noUsage bool
+	cut     bool
+	counted bool
 }
 
 func calls(parts ...string) turn { return turn{parts: parts, prompt: 1000} }
@@ -120,14 +127,30 @@ func (p *providerSetup) turns(turns ...turn) {
 		next := turns[min(n, len(turns)-1)]
 		n++
 		p.s.mu.Unlock()
+		usage := `,"usageMetadata":{"promptTokenCount":` + strconv.Itoa(next.prompt) +
+			`,"candidatesTokenCount":100,"thoughtsTokenCount":0,"totalTokenCount":` + strconv.Itoa(next.prompt+100) + `}`
 		if next.status != 0 {
 			w.WriteHeader(next.status)
-			_, _ = io.WriteString(w, `{"error":{"message":"the stand-in says no"}}`)
+			extra := ""
+			if next.counted {
+				extra = usage
+			}
+			_, _ = io.WriteString(w, `{"error":{"message":"the stand-in says no"}`+extra+`}`)
 			return
 		}
-		ev := `{"candidates":[{"content":{"role":"model","parts":[` + strings.Join(next.parts, ",") + `]},"finishReason":"STOP"}],` +
-			`"modelVersion":"gemini-2.5-flash-001","usageMetadata":{"promptTokenCount":` + strconv.Itoa(next.prompt) +
-			`,"candidatesTokenCount":100,"thoughtsTokenCount":0,"totalTokenCount":` + strconv.Itoa(next.prompt+100) + `}}`
+		if next.noUsage {
+			usage = ""
+		}
+		finish := `,"finishReason":"STOP"`
+		if next.cut {
+			finish = ""
+		}
+		model := next.model
+		if model == "" {
+			model = "gemini-2.5-flash-001"
+		}
+		ev := `{"candidates":[{"content":{"role":"model","parts":[` + strings.Join(next.parts, ",") + `]}` + finish + `}],` +
+			`"modelVersion":"` + model + `"` + usage + `}`
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = io.WriteString(w, "data: "+ev+"\r\n\r\n")
 	}
@@ -348,7 +371,7 @@ func TestAtABoundTheModelIsAskedOnceForItsReview(t *testing.T) {
 		// at is which request is the last one.
 		at int
 	}{
-		"cost":     {func(t *testing.T, o *Options) { o.Price, o.MostCost = madeUpRates(t, "10.00"), 4_000_000 }, dear, costCut, 1},
+		"cost":     {func(t *testing.T, o *Options) { o.Price, o.MostCost = madeUpRates(t, "10.00"), 3_500_000 }, dear, costCut, 1},
 		"requests": {func(t *testing.T, _ *Options) { lower(t, &reviewRounds, 2) }, read, "2 requests", 1},
 		"bytes":    {func(t *testing.T, _ *Options) { lower(t, &reviewBytes, 1) }, read, "bytes", 1},
 		"time":     {func(t *testing.T, _ *Options) { lower(t, &wrapAfter, time.Duration(0)) }, read, "time", 0},

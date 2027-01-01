@@ -62,6 +62,10 @@ const (
 	maxCodexProjectBytes = 512 << 20
 )
 
+// MaxCodexProjectFiles is the most files a laid project folder holds, for a
+// reader that lists one.
+const MaxCodexProjectFiles = maxCodexProjectFiles
+
 const (
 	// maxCodexProjectListing bounds git's listing of the tree.
 	maxCodexProjectListing = 16 << 20

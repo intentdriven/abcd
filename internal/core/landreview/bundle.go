@@ -80,9 +80,10 @@ func listFor(o Options, root, role, base string) (oracle.Bundle, error) {
 // listAllows refuses a written list that does not let every file the reviewer
 // would be given be sent: each file the change touches, and, since the reading
 // tools open any file of the folder, each file it leaves alone. files is what
-// the tools can open, over what the folder holds over the base, and left the
-// touched files it does not hold.
-func listAllows(b oracle.Bundle, files []string, over runner.ProjectOverlay, left []string) error {
+// the tools can open, and over what the folder holds over the base. Only real
+// paths are compared: over.Gone holds every touched one, those left out of the
+// folder too. A refusal shows a path as show has it.
+func listAllows(b oracle.Bundle, files []string, over runner.ProjectOverlay, show func(string) string) error {
 	if b.ListKey == "" {
 		return nil
 	}
@@ -94,10 +95,10 @@ func listAllows(b oracle.Bundle, files []string, over runner.ProjectOverlay, lef
 	}
 	refused := func(path, what, entry string) error {
 		return refuse(2, "your list %s does not let %s be sent, %s; add %q to that list, in %s; nothing was sent",
-			b.ListKey, termsafe.Sanitize(path), what, entry, where)
+			b.ListKey, termsafe.SanitizeLine(show(path)), what, entry, where)
 	}
 	if !changes {
-		for _, path := range append(slices.Clone(touched), left...) {
+		for _, path := range touched {
 			if !b.Named(path) {
 				return refused(path, "a file the change touches", oracle.PartChangedFiles)
 			}

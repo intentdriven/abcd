@@ -24,7 +24,7 @@ func (k *oneTalk) Tools() []modelapi.Tool {
 	return []modelapi.Tool{{Name: "read_file", Description: "read one", Parameters: json.RawMessage(`{"type":"OBJECT"}`)}}
 }
 
-func (k *oneTalk) Answer(context.Context, string, json.RawMessage) json.RawMessage {
+func (k *oneTalk) Answer(context.Context, string, json.RawMessage, func(json.RawMessage) int) json.RawMessage {
 	k.answered++
 	return json.RawMessage(`{}`)
 }

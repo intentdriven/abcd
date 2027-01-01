@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/adapter/modelapi"
+	"github.com/intentdriven/abcd/internal/adapter/vertexai"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/foldertools"
 	"github.com/intentdriven/abcd/internal/core/landing"
@@ -48,18 +49,18 @@ var (
 	// the time after which the model is asked for its review.
 	reviewTime = 30 * time.Minute
 	wrapAfter  = 20 * time.Minute
+	// maxProjectFiles is the most files of the folder the tools list, the most
+	// the folder is laid with.
+	maxProjectFiles = runner.MaxCodexProjectFiles
 )
 
 const (
 	// roleOutputLimit is the output limit of each request, lowered to the
 	// model's largest.
 	roleOutputLimit = 65536
-	// capMargin is what is kept back under a size cap for the model's own
-	// turns.
+	// capMargin is what a round is taken to add to a request besides its
+	// answers, until one is measured.
 	capMargin = 8 << 10
-	// roundGrowth is what one round of calls is taken to add to a request,
-	// kept back so that the last request still fits the cost.
-	roundGrowth = 64 << 10
 	// maxFilesNamed is the most files read that a return names.
 	maxFilesNamed = 200
 )
@@ -98,18 +99,36 @@ func judgeConnected(head string, form []formLine, answer string, verdict func(st
 type reviewTalk struct {
 	*foldertools.Folder
 	rate    spendlimit.Rate
+	asked   string
 	limit   int
 	most    int64
 	gateway bool
 	wrapAt  time.Time
+	// base is the block's base address, whose project no record names.
+	base string
 
-	// spent is the reckoned cost of the requests sent, sent the size of the
-	// last, and added the bytes answered to its calls.
-	spent       int64
-	sent, added int
-	rounds      int
-	calls       int
-	cut         string
+	// spent is the reckoned cost of the requests sent, and sent the size of the
+	// last.
+	spent  int64
+	sent   int
+	rounds int
+	calls  int
+	cut    string
+	// keep is what a round adds to a request besides the answers it hands
+	// over: the model's own turn and a refusal of each call, as measured, and
+	// capMargin until one was.
+	keep int
+	// offered says a request offered the tools.
+	offered bool
+	// tokens sums what the requests counted, counted says any did, uncounted
+	// how many reported no whole count, and atMost how many were charged the
+	// most they could cost.
+	tokens    oracle.Usage
+	counted   bool
+	uncounted int
+	atMost    int
+	// unopenable counts what of the folder the tools cannot open.
+	unopenable int
 
 	// sizeCap is the most bytes of the person's one request may hold, 0 for
 	// none; content is what the first holds, and overhead what its encoding
@@ -171,16 +190,17 @@ func (t *reviewTalk) Next(n, size int) (modelapi.Step, string) {
 	switch {
 	case n >= reviewRounds:
 		why = fmt.Sprintf("the review reached its %d requests", reviewRounds)
-	case t.sizeCap > 0 && (t.Spent() || size-t.overhead+capMargin > t.sizeCap):
+	case t.sizeCap > 0 && (t.Spent() || size-t.overhead+t.keep > t.sizeCap):
 		why = sizeCut
 	case t.Spent():
 		why = "the model was handed the most bytes a review reads"
 	case !time.Now().Before(t.wrapAt):
 		why = "the review's time was nearly up"
-	case !t.fits(size, size+roundGrowth):
+	case !t.fits(size, size+t.keep):
 		why = costCut
 	}
 	if why == "" {
+		t.offered = true
 		return modelapi.StepTools, ""
 	}
 	if t.cut == "" {
@@ -189,37 +209,89 @@ func (t *reviewTalk) Next(n, size int) (modelapi.Step, string) {
 	return modelapi.StepLast, why
 }
 
-// Answer serves a call from the folder, unless what it hands over would leave
-// no room in the cost for the request that carries it.
-func (t *reviewTalk) Answer(ctx context.Context, name string, args json.RawMessage) json.RawMessage {
+// Answer serves a call from the folder, its result cut until the request that
+// carries it, measured as it will be sent, is within the size cap and the
+// cost, and refused to the model, with the reason, where no cut is.
+func (t *reviewTalk) Answer(ctx context.Context, name string, args json.RawMessage, size func(json.RawMessage) int) json.RawMessage {
 	t.calls++
-	if !t.fits(t.sent + t.added + roundGrowth) {
-		t.cut = costCut
-		return json.RawMessage(`{"error":"this review's cost bound leaves no room for more; answer with what you have read"}`)
+	t.keep = max(t.keep, size(nil)-t.sent)
+	why := ""
+	out, ok := t.Folder.AnswerWithin(ctx, name, args, func(answer json.RawMessage) bool {
+		switch n := size(answer); {
+		case t.sizeCap > 0 && n-t.overhead > t.sizeCap:
+			why = sizeCut
+		case !t.fits(n):
+			why = costCut
+		default:
+			return true
+		}
+		return false
+	})
+	if t.cut == "" {
+		t.cut = why
 	}
-	out := t.Folder.Answer(ctx, name, args)
-	t.added += len(out)
-	return out
+	if ok {
+		return out
+	}
+	bound := "cost bound"
+	if why == sizeCut {
+		bound = "size cap"
+	}
+	return json.RawMessage(`{"error":"this review's ` + bound + ` leaves no room for that answer; answer with what you have read"}`)
 }
 
-// Done counts one request. A request that drew no count is charged the most it
-// could cost, unless the provider turned it down or it never arrived.
+// Done counts one request. It is charged its own counts where they can price it
+// at the model asked, nothing where the provider turned it down whole or it
+// never arrived, and otherwise the most it could cost.
 func (t *reviewTalk) Done(r modelapi.Round) error {
-	t.rounds, t.sent, t.added = r.N, r.Bytes, 0
-	if r.Usage != nil {
-		n, err := t.rate.Cost(spendlimit.Reply{Usage: *r.Usage, OutputLimit: int64(t.limit), Gateway: t.gateway}, time.Now())
-		if err == nil {
-			t.spent += n
-			return nil
+	t.rounds, t.sent = r.N, r.Bytes
+	var cost int64
+	priced := false
+	if u := r.Usage; u != nil {
+		t.count(*u)
+		if spendlimit.Priceable(t.asked, r.Model, u, true) {
+			n, err := t.rate.Cost(spendlimit.Reply{Usage: *u, OutputLimit: int64(t.limit), Gateway: t.gateway}, time.Now())
+			cost, priced = n, err == nil
 		}
 	}
 	st, answered := modelapi.Status(r.Err)
-	if (answered && st.Code >= 400 && st.Code < 500) || errors.Is(r.Err, modelapi.ErrNoAnswer) ||
-		errors.Is(r.Err, modelapi.ErrRefusedBeforeCall) {
+	free := errors.Is(r.Err, modelapi.ErrNoAnswer) || errors.Is(r.Err, modelapi.ErrRefusedBeforeCall) ||
+		answered && st.Code >= 400 && st.Code < 500 && st.Whole && !st.Usage
+	if !free && (r.Usage == nil || r.Err != nil) {
+		t.uncounted++
+	}
+	switch {
+	case r.Err == nil && priced:
+		t.spent += cost
+	case !free:
+		t.spent += max(cost, t.ceiling(r.Bytes))
+		t.atMost++
+	}
+	return nil
+}
+
+// count adds what one request counted.
+func (t *reviewTalk) count(u modelapi.Usage) {
+	n := func(p *int) int {
+		if p == nil {
+			return 0
+		}
+		return *p
+	}
+	t.counted = true
+	t.tokens.PromptTokens += n(u.PromptTokens)
+	t.tokens.CompletionTokens += n(u.CompletionTokens)
+	t.tokens.ReasoningTokens += n(u.ReasoningTokens)
+	t.tokens.CacheReadTokens += n(u.CachedTokens)
+}
+
+// usage is what the requests counted in all, nil where none did.
+func (t *reviewTalk) usage() *oracle.Usage {
+	if !t.counted {
 		return nil
 	}
-	t.spent += t.ceiling(r.Bytes)
-	return nil
+	u := t.tokens
+	return &u
 }
 
 // conversation is what the review has come to so far, nil before a request
@@ -228,7 +300,13 @@ func (t *reviewTalk) conversation() *Conversation {
 	if t.rounds == 0 {
 		return nil
 	}
-	return &Conversation{Rounds: t.rounds, ToolCalls: t.calls, FilesRead: t.FilesRead(), CostMicroUSD: t.spent, Cut: t.cut}
+	read := t.FilesRead()
+	for i, path := range read {
+		read[i] = vertexai.WithoutOwnProject(path, t.base)
+	}
+	return &Conversation{Rounds: t.rounds, ToolCalls: t.calls, FilesRead: read, CostMicroUSD: t.spent, Cut: t.cut,
+		ToolsOffered: t.offered, CutAnswers: t.CutAnswers(), NotOpenable: t.unopenable,
+		CountedAtMost: t.atMost, NotCounted: t.uncounted}
 }
 
 // lines are the lines a return, or the record of a broken call, states of the
@@ -245,17 +323,30 @@ func (c *Conversation) lines() []string {
 	if files == "" {
 		files = "none"
 	}
+	cost := "abcd's reckoning from its stored price, not a bill"
+	if c.CountedAtMost > 0 {
+		cost += fmt.Sprintf("; %d request(s) counted at the most they could cost", c.CountedAtMost)
+	}
 	out := []string{
 		fmt.Sprintf("Rounds: %d", c.Rounds),
 		fmt.Sprintf("Tool calls: %d", c.ToolCalls),
 		"Files read: " + files,
-		"Cost over all rounds: " + spendlimit.USD(c.CostMicroUSD) + " (abcd's reckoning from its stored price, not a bill)",
+		"Cost over all rounds: " + spendlimit.USD(c.CostMicroUSD) + " (" + cost + ")",
 	}
 	if c.Cut != "" {
 		out = append(out, "Cut: "+c.Cut)
 	}
+	if c.CutAnswers > 0 {
+		out = append(out, fmt.Sprintf("Tool answers cut at a bound: %d", c.CutAnswers))
+	}
+	if c.NotOpenable > 0 {
+		out = append(out, fmt.Sprintf("Files of the folder the tools cannot open: %d (%s)", c.NotOpenable, notOpenableWhy))
+	}
 	return out
 }
+
+// notOpenableWhy says what keeps a file from the tools.
+const notOpenableWhy = "not UTF-8 text, over 2 MiB, or a name that is not UTF-8"
 
 // priceOf is model's price.
 func priceOf(o Options, root, model string) (spendlimit.Rate, error) {
@@ -309,37 +400,41 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 		return res, err
 	}
 
-	folder, err := prepareFolder(ctx, o)
+	// own is text of abcd's with this connection's project removed: a path the
+	// change touches may hold its name.
+	own := func(text string) string { return vertexai.WithoutOwnProject(text, p.BaseURL) }
+	ownRefusal := func(err error) error {
+		var r *Refusal
+		if errors.As(err, &r) {
+			r.Msg = own(r.Msg)
+		}
+		return err
+	}
+	folder, err := prepareFolder(ctx, o, root, res)
 	if err != nil {
-		return res, err
+		return res, ownRefusal(err)
 	}
 	res = folder.res
 	res.Provider, res.Model, res.Role = target.Provider, target.Model, o.Role
 	res.reviewer = "provider " + target.Provider + ", " + o.Role + " review"
 	res.words = roleVerdicts[o.Role]
 	instructions, material := folder.Request(o.Role)
-	res.instr, res.clean = instructions, material
 
 	// The folder stands only while the review runs, outside every checkout.
-	tmp, err := os.MkdirTemp("", "abcd-review-")
+	tmp, done, err := makeReviewDir()
 	if err != nil {
-		return res, refuse(2, "the project folder has nowhere to stand (%s); nothing was sent",
-			termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		return res, err
 	}
-	defer func() { _ = os.RemoveAll(tmp) }()
+	defer done()
 	dir := filepath.Join(tmp, runner.CodexProjectFolder)
 	if err := folder.project.Lay(ctx, dir); err != nil {
 		return res, refuse(2, "%s; nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
 	// A size cap holds what the tools hand over to the room the request itself
-	// leaves.
-	limits := foldertools.Limits{Total: reviewBytes}
-	size := len(instructions) + len(material)
-	if err := underCap(list, size); err != nil {
-		return res, err
-	}
+	// leaves; each answer is then also measured as it will be sent.
+	limits := foldertools.Limits{Total: reviewBytes, Files: maxProjectFiles}
 	if list.Cap > 0 {
-		room := max(2, list.Cap-size-capMargin)
+		room := max(2, list.Cap-len(instructions)-len(material)-capMargin)
 		limits.Result = min(64<<10, max(1, room/4))
 		limits.Total = min(reviewBytes, max(1, room-limits.Result))
 	}
@@ -349,9 +444,31 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 			termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
 	defer tools.Close()
-	if err := listAllows(list, tools.Files(), res.over, res.LeftOut); err != nil {
+	if tools.Partial() {
+		return res, refuse(2, "the project folder holds more than %d files, or a part of it cannot be listed, so the "+
+			"reviewer could not be shown all of it; nothing was sent", maxProjectFiles)
+	}
+	unopenable, err := tools.Unopenable(ctx)
+	if err != nil {
+		return res, stopped(err)
+	}
+	if unopenable > 0 {
+		material += fmt.Sprintf("=== %s NOT OPENABLE WITH THE TOOLS ===\nThe folder holds %d file(s) the reading tools cannot open (%s).\n",
+			folder.tok, unopenable, notOpenableWhy)
+	}
+	res.instr, res.clean = instructions, material
+	size := len(instructions) + len(material)
+	if err := underCap(list, size); err != nil {
 		return res, err
 	}
+	if err := listAllows(list, tools.Files(), res.over, res.shownName); err != nil {
+		return res, ownRefusal(err)
+	}
+	// What the record says of the change's paths from here names no project.
+	for i, path := range res.LeftOut {
+		res.LeftOut[i] = own(path)
+	}
+	res.maskedIn = own(res.maskedIn)
 
 	limit := roleOutputLimit
 	if rate.LargestOutput > 0 && rate.LargestOutput < int64(limit) {
@@ -361,17 +478,23 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 	if most == 0 {
 		most = DefaultMostCost
 	}
-	talk := &reviewTalk{Folder: tools, rate: rate, limit: limit, most: most, gateway: !p.AtGoogle(), wrapAt: time.Now().Add(wrapAfter),
-		sizeCap: list.Cap, content: size}
+	talk := &reviewTalk{Folder: tools, rate: rate, asked: target.Model, base: p.BaseURL, limit: limit, most: most,
+		gateway: !p.AtGoogle(), wrapAt: time.Now().Add(wrapAfter), sizeCap: list.Cap, content: size, keep: capMargin,
+		unopenable: unopenable}
 
 	creds := o.Creds
 	if creds == nil {
 		creds = credential.UserStore()
 	}
-	trace, err := openTrace(mainCheckout(root), res, len(instructions)+len(material))
+	trace, err := openTrace(mainCheckout(root), res, size)
 	if err != nil {
 		return res, refuse(2, "the record a given-up call leaves cannot be written (%s); nothing was sent",
 			termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
+	// The head is looked at again just before the first request leaves.
+	if err := Unmoved(root, branch, res.Head); err != nil {
+		trace.close(err, false, false)
+		return res, refuse(2, "%s before anything was sent; nothing was sent", err)
 	}
 	bounded, cancel := context.WithTimeout(ctx, reviewTime)
 	defer cancel()
@@ -386,8 +509,13 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 		if errors.Is(err, modelapi.ErrFirstByteLimit) {
 			why += fmt.Sprintf("; --first-byte-wait <duration> sets how long an answer is waited for, at most %s", MaxFirstByteWait)
 		}
-		if res.Conversation != nil {
-			trace.note(res.Conversation.lines())
+		if c := res.Conversation; c != nil {
+			res.Tokens = talk.usage()
+			lines := []string{"Folder read: " + res.Folder}
+			if tokens := tokensLine(res.Tokens, c.NotCounted); tokens != "" {
+				lines = append(lines, tokens)
+			}
+			trace.note(append(lines, c.lines()...))
 		}
 		if !trace.close(err, wentOut(), errors.Is(ctx.Err(), context.Canceled)) {
 			code := 1
@@ -415,12 +543,21 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 		fault = errors.New(cut)
 	}
 	res.unspoken = spoken == 0
+	// What the model could read is said as it was: tools that were never
+	// offered read nothing.
+	read := "The model was offered no reading tool, so it judged from the request alone"
+	if res.Conversation != nil && res.Conversation.ToolsOffered {
+		read = "The model could read the project with the change in it through abcd's three reading tools: the files of commit " +
+			res.Project + " as git stores them, neither screened nor masked, with the files the change touches laid over them " +
+			"as cleared, save any named as left out"
+	}
 	res.facts = []string{
 		"Role: " + o.Role + ", on the page the host's own " + agent + " runs on",
-		"The model could read the project with the change in it through abcd's three reading tools: the files of commit " +
-			res.Project + " as git stores them, neither screened nor masked, with the files the change touches laid over them " +
-			"as cleared",
+		read,
 		"Folder read: " + res.Folder,
+	}
+	if len(res.LeftOut) > 0 {
+		res.facts = append(res.facts, "Left out of the folder: "+strings.Join(res.LeftOut, ", "))
 	}
 	if list.ListKey != "" || list.CapKey != "" {
 		res.facts = append(res.facts, "List and cap: sent "+list.Applied())

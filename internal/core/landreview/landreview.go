@@ -184,7 +184,9 @@ type Result struct {
 	// maskedIn is where the request was masked, for the return's header, and
 	// added the bytes masking put onto the request.
 	maskedIn string
-	added    int
+	// shownName is a path as this run may show it.
+	shownName func(path string) string
+	added     int
 	// instr and clean are the request as screened: the instructions and the
 	// material with its secrets blanked.
 	instr, clean string
@@ -211,6 +213,34 @@ type Conversation struct {
 	CostMicroUSD int64 `json:"cost_micro_usd"`
 	// Cut says which bound ended the reading, or is "".
 	Cut string `json:"cut,omitempty"`
+	// ToolsOffered says a request offered the reading tools.
+	ToolsOffered bool `json:"tools_offered"`
+	// CutAnswers counts the tool answers cut at a bound, and NotOpenable the
+	// files of the folder the tools cannot open.
+	CutAnswers  int `json:"cut_answers,omitempty"`
+	NotOpenable int `json:"files_not_openable,omitempty"`
+	// CountedAtMost counts the requests charged the most they could cost, and
+	// NotCounted those that reported no whole count of their tokens.
+	CountedAtMost int `json:"counted_at_most,omitempty"`
+	NotCounted    int `json:"requests_not_counted,omitempty"`
+}
+
+// tokensLine is the return's line of the tokens u, the sum of requests of which
+// notCounted reported no whole count, or "" where there is nothing to say.
+func tokensLine(u *oracle.Usage, notCounted int) string {
+	line := ""
+	switch {
+	case u != nil:
+		line = fmt.Sprintf("Tokens: %d prompt, %d completion, %d reasoning", u.PromptTokens, u.CompletionTokens, u.ReasoningTokens)
+	case notCounted > 0:
+		line = "Tokens: none reported"
+	default:
+		return ""
+	}
+	if notCounted > 0 {
+		line += fmt.Sprintf(" (not complete: %d request(s) reported no whole count)", notCounted)
+	}
+	return line
 }
 
 // changeUnder is the change a review is of: the checkout of cwd, its branch,
@@ -517,6 +547,13 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 	if err != nil {
 		return res, unclearable(err)
 	}
+	// A place naming a file takes the name as a message may show it.
+	for i, p := range mat.places {
+		if p.path != "" {
+			mat.places[i].name = strconv.Quote(maskedName(red, p.path))
+		}
+	}
+	res.shownName = func(path string) string { return maskedName(red, path) }
 	res.Redacted, res.maskedIn = n, maskedPlaces(mat.places, request.Found)
 	plain := len(instr) + len(mat.sent)
 	if f.instructions != nil {
@@ -1235,7 +1272,41 @@ func named(root, path string) string {
 	case len(hits) > 0:
 		return "a touched file whose name the private names list matches"
 	}
-	return termsafe.Sanitize(strconv.Quote(path))
+	red, err := capture.NewTextRedactor(context.Background(), root)
+	if err != nil {
+		return "a touched file"
+	}
+	red.IgnoreExemptions()
+	return termsafe.Sanitize(strconv.Quote(maskedName(red, path)))
+}
+
+// hiddenName stands for a name that masking hides and cannot blank in place.
+const hiddenName = "a touched file whose name masking hides"
+
+// maskedName is path as a message, a record or a section of the request may
+// show it: masked as it reads alone and as the line of the section to fill in
+// has it, since a finding can need the words around a name. A path neither
+// masking changes comes back as it is.
+func maskedName(red *capture.TextRedactor, path string) string {
+	name, n, err := red.RedactCounted(path)
+	if err != nil {
+		return hiddenName
+	}
+	line, err := red.Redact(linePrefix + termsafe.SanitizeLine(markName(name)) + ":")
+	if err != nil {
+		return hiddenName
+	}
+	rest, ok := strings.CutPrefix(line, linePrefix)
+	rest, ended := strings.CutSuffix(rest, ":")
+	switch {
+	case !ok || !ended:
+		return hiddenName
+	case rest != termsafe.SanitizeLine(markName(name)):
+		return rest
+	case n == 0:
+		return path
+	}
+	return name
 }
 
 // stopped is the refusal of a run whose time ran out, or that was cancelled,
@@ -1284,8 +1355,12 @@ func returnText(res Result, unusable, answer string) string {
 	if res.ModelReported != "" {
 		fmt.Fprintf(&b, "%s%s\n", landing.ReportedLabel, termsafe.SanitizeLine(clip(res.ModelReported)))
 	}
-	if t := res.Tokens; t != nil {
-		fmt.Fprintf(&b, "Tokens: %d prompt, %d completion, %d reasoning\n", t.PromptTokens, t.CompletionTokens, t.ReasoningTokens)
+	notCounted := 0
+	if res.Conversation != nil {
+		notCounted = res.Conversation.NotCounted
+	}
+	if line := tokensLine(res.Tokens, notCounted); line != "" {
+		b.WriteString(line + "\n")
 	}
 	fmt.Fprintf(&b, "Range: %s..%s\n", res.Base, res.Head)
 	fmt.Fprintf(&b, "Redacted spans: %d\n", res.Redacted)

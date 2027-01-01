@@ -140,6 +140,10 @@ func screenFolder(ctx context.Context, res *Result, red *capture.TextRedactor, f
 		shown := termsafe.SanitizeLine(f.shown)
 		if inPath > 0 || !strings.Contains(*request, linePrefix+shown+":") {
 			res.Redacted += inPath
+			// A name the request masks only by its line is not shown as it is.
+			if path = maskedName(red, f.path); inPath == 0 && path == f.path {
+				path = hiddenName
+			}
 			left = append(left, termsafe.SanitizeLine(markName(path)))
 			if f.unshown {
 				unseen = append(unseen, path)
@@ -186,13 +190,11 @@ type Folder struct {
 	project *runner.Project
 }
 
-// prepareFolder gathers and clears the change of o.Cwd's branch for a folder:
-// the refusals of a review, and that a branch of origin holds the base.
-func prepareFolder(ctx context.Context, o Options) (*Folder, error) {
-	root, _, res, err := changeUnder(o.Cwd)
-	if err != nil {
-		return nil, err
-	}
+// prepareFolder gathers and clears, for a folder, the change res names in the
+// checkout at root: the refusals of a review, and that a branch of origin holds
+// the base. The caller has read the checkout once (changeUnder) and no second
+// reading is made, so what was checked is what is sent.
+func prepareFolder(ctx context.Context, o Options, root string, res Result) (*Folder, error) {
 	if err := publishedBase(ctx, root, res.Base, "the project folder takes"); err != nil {
 		return nil, err
 	}
@@ -289,6 +291,25 @@ func (f *Folder) Write(ctx context.Context, dir string) (written []string, err e
 	return written, nil
 }
 
+// insideCheckout reports whether dir, an absolute path with its links
+// followed, is inside a checkout: it or a folder above it holds a .git, or it is
+// a repository's own, a .git or below one.
+func insideCheckout(dir string) bool {
+	if slices.ContainsFunc(strings.Split(filepath.ToSlash(dir), "/"), func(part string) bool {
+		return strings.EqualFold(part, ".git")
+	}) {
+		return true
+	}
+	for at := dir; ; at = filepath.Dir(at) {
+		if _, err := os.Lstat(filepath.Join(at, ".git")); !errors.Is(err, os.ErrNotExist) {
+			return true
+		}
+		if at == filepath.Dir(at) {
+			return false
+		}
+	}
+}
+
 // shownPath is a path as a refusal says it.
 func shownPath(path string) string { return termsafe.Sanitize(fsutil.RedactHome(path)) }
 
@@ -312,19 +333,7 @@ func folderAt(cwd, out string) (string, error) {
 			shownPath(out), termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
 	dir := filepath.Join(parent, filepath.Base(out))
-	// A folder at or below one that holds a .git is inside a checkout, and one
-	// named .git or below it is a repository's own.
-	inside := slices.ContainsFunc(strings.Split(filepath.ToSlash(dir), "/"), func(part string) bool {
-		return strings.EqualFold(part, ".git")
-	})
-	for at := parent; !inside; at = filepath.Dir(at) {
-		_, err := os.Lstat(filepath.Join(at, ".git"))
-		inside = !errors.Is(err, os.ErrNotExist)
-		if at == filepath.Dir(at) {
-			break
-		}
-	}
-	if inside {
+	if insideCheckout(dir) {
 		return "", refuse(2, "%s is not outside every checkout: it, or a folder above it, holds a .git; name a folder that is; "+
 			"nothing was written", shownPath(dir))
 	}
@@ -367,7 +376,7 @@ func runFolder(ctx context.Context, o Options) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	f, err := prepareFolder(ctx, o)
+	f, err := prepareFolder(ctx, o, root, res)
 	if err != nil {
 		return res, err
 	}

@@ -70,6 +70,8 @@ type material struct {
 type placed struct {
 	line int
 	name string
+	// path is the file the place is, or "" where it is no file.
+	path string
 }
 
 // fileWhole is one file's whole text: a touched one's, or with added one a
@@ -451,7 +453,7 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	m.places = places
 	line := strings.Count(b.String(), "\n") + 2
 	for _, c := range changes {
-		m.places = append(m.places, placed{line: line, name: strconv.Quote(c.path)})
+		m.places = append(m.places, placed{line: line, name: strconv.Quote(c.path), path: c.path})
 		line += strings.Count(c.diff, "\n")
 	}
 	fmt.Fprintf(&b, "=== %s DIFF (%s..%s) ===\n%s\n\n", tok, base, head, diff)
@@ -602,7 +604,7 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 			if f.text == "" {
 				s = fmt.Sprintf("=== %s %s%s ===\n", tok, emptyMark, f.shown)
 			}
-			m.places = append(m.places, placed{line: line, name: strconv.Quote(f.path)})
+			m.places = append(m.places, placed{line: line, name: strconv.Quote(f.path), path: f.path})
 			line += strings.Count(s, "\n")
 			b.WriteString(s)
 		}
@@ -698,7 +700,7 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	line = strings.Count(head0, "\n") + 1
 	for _, f := range files {
 		s := sections[f]
-		m.places = append(m.places, placed{line: line, name: strconv.Quote(f.path)})
+		m.places = append(m.places, placed{line: line, name: strconv.Quote(f.path), path: f.path})
 		line += strings.Count(s.text, "\n")
 		sent.WriteString(s.text)
 		m.files = append(m.files, fileWhole{path: f.path, shown: f.shown, text: f.text})
@@ -717,7 +719,7 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 		}
 	}
 	for i, f := range more.files {
-		m.places = append(m.places, placed{line: line, name: strconv.Quote(f.path)})
+		m.places = append(m.places, placed{line: line, name: strconv.Quote(f.path), path: f.path})
 		line += strings.Count(more.sections[i], "\n")
 		sent.WriteString(more.sections[i])
 		m.files = append(m.files, f)

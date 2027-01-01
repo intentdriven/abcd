@@ -25,7 +25,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/adapter/modelapi"
@@ -171,7 +174,13 @@ func (c *Client) Converse(ctx context.Context, req modelapi.Request, talk modela
 		}
 		model = a.model
 		used.add(a.usage)
-		if derr := talk.Done(modelapi.Round{N: n, Bytes: len(sent), Model: reported, Usage: a.usage, Err: err}); derr != nil {
+		// An answer with no finish reason was cut off, so what it counted is no
+		// count of the whole request.
+		ended := err
+		if ended == nil && a.finish == "" {
+			ended = c.fail(c.host + "'s answer ended before it was complete")
+		}
+		if derr := talk.Done(modelapi.Round{N: n, Bytes: len(sent), Model: reported, Usage: a.usage, Err: ended}); derr != nil {
 			return modelapi.Result{}, c.broken(n, derr)
 		}
 		if err != nil {
@@ -220,7 +229,13 @@ func (c *Client) Converse(ctx context.Context, req modelapi.Request, talk modela
 			var r functionResponse
 			r.FunctionResponse.ID, r.FunctionResponse.Name = call.ID, call.Name
 			if i < maxCallsPerTurn {
-				r.FunctionResponse.Response = talk.Answer(ctx, c.ownWordsOnly(call.Name), json.RawMessage(c.ownWordsOnly(string(call.Args))))
+				// The arguments keep this connection's project, which a
+				// file's name or a word searched for may hold; they are
+				// looked up, never recorded.
+				r.FunctionResponse.Response = talk.Answer(ctx, c.ownWordsOnly(call.Name), json.RawMessage(c.scrubber.Answer(string(call.Args))),
+					func(answer json.RawMessage) int {
+						return sizeWith(body, history, answers, declared, a.calls[i:], answer)
+					})
 			} else {
 				r.FunctionResponse.Response = json.RawMessage(fmt.Sprintf(`{"error":"one turn may make %d calls; this one was not served"}`, maxCallsPerTurn))
 			}
@@ -232,15 +247,52 @@ func (c *Client) Converse(ctx context.Context, req modelapi.Request, talk modela
 	}
 }
 
-// ownWordsOnly is text a model sent with the key and this connection's own
-// project removed. The prose scan for a project's id is not run over it: it
-// would rewrite a file's path.
+// ownWordsOnly is a tool's name as a model sent it with the key and this
+// connection's own project removed, since it may be recorded.
 func (c *Client) ownWordsOnly(text string) string {
 	text = c.scrubber.Answer(text)
 	if c.project != nil {
 		text = c.project.ReplaceAllString(text, "<redacted>")
 	}
 	return text
+}
+
+// WithoutOwnProject is text with the project base names removed, for text of
+// the caller's own that enters a record or a message.
+func WithoutOwnProject(text, base string) string {
+	u, err := url.Parse(base)
+	if err != nil {
+		return text
+	}
+	if project := ownProject(u.Path); project != nil {
+		text = project.ReplaceAllString(text, "<redacted>")
+	}
+	return text
+}
+
+// refusal stands for the answer of a call not yet served, at the most room a
+// refusal takes.
+var refusal = json.RawMessage(`{"error":"` + strings.Repeat("x", modelapi.RefusalRoom-len(`{"error":""}`)) + `"}`)
+
+// sizeWith is the size of the next request where calls[0] is answered with
+// answer, or with a refusal where it is nil, and every later call is refused.
+func sizeWith(body conversation, history []json.RawMessage, answers []functionResponse, declared []declaration,
+	calls []functionCall, answer json.RawMessage,
+) int {
+	all := slices.Clone(answers)
+	for j, call := range calls {
+		var r functionResponse
+		r.FunctionResponse.ID, r.FunctionResponse.Name, r.FunctionResponse.Response = call.ID, call.Name, refusal
+		if j == 0 && answer != nil {
+			r.FunctionResponse.Response = answer
+		}
+		all = append(all, r)
+	}
+	size, err := requestSize(body, history, all, declared)
+	if err != nil {
+		return math.MaxInt
+	}
+	return size
 }
 
 // ownProject matches the project a base address's path names, or is nil.

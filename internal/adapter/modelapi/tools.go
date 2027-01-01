@@ -21,6 +21,10 @@ type Tool struct {
 	Parameters json.RawMessage
 }
 
+// RefusalRoom is the room a refusal of a call takes at most: the text of the
+// answer that says a call is not served.
+const RefusalRoom = 256
+
 // Step is what a conversation's next request may do.
 type Step int
 
@@ -54,8 +58,12 @@ type Talk interface {
 	Tools() []Tool
 	// Answer answers one call with a JSON object, holding an "error" member
 	// where the call cannot be served. name and args are the model's own text
-	// and untrusted. It never ends the conversation.
-	Answer(ctx context.Context, name string, args json.RawMessage) json.RawMessage
+	// and untrusted. size is the size of the next request, as Next is asked
+	// about it, where this call is answered with answer, the answers of the
+	// turn so far stand as they are and every later call of the turn is
+	// refused in RefusalRoom bytes; a nil answer is such a refusal of this
+	// call. It never ends the conversation.
+	Answer(ctx context.Context, name string, args json.RawMessage, size func(answer json.RawMessage) int) json.RawMessage
 	// Next is asked before each request, with a size in bytes no form of it
 	// passes, and says what the request may do and, for a step that is not
 	// StepTools, why.
