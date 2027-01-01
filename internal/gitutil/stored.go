@@ -2,7 +2,6 @@ package gitutil
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os/exec"
@@ -142,48 +141,6 @@ func RunCappedBytesAsStoredContext(ctx context.Context, root, stdin string, maxB
 			strings.Join(args, " "), maxBytes)
 	}
 	return out, nil
-}
-
-// ErrOutputCapped is what RunKilledAtCapAsStoredContext's error wraps where the
-// answer passed its cap.
-var ErrOutputCapped = errors.New("git's output passed the cap")
-
-// RunKilledAtCapAsStoredContext is RunCappedBytesAsStoredContext with no
-// standard input, and git killed at the cap rather than read to its end: for an
-// answer whose length another chooses, such as the listing of a tree, which can
-// expand far past the size of the objects that hold it.
-func RunKilledAtCapAsStoredContext(ctx context.Context, root string, maxBytes int, args ...string) ([]byte, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
-	}
-	until, kill := context.WithCancel(ctx)
-	defer kill()
-	w := &killingWriter{kept: capWriter{remaining: maxBytes}, kill: kill}
-	e := &capWriter{remaining: 4096}
-	err := procgroup.RunToEOF(until, asStored(isolatedGitContext(until, root, args...)), w, e)
-	switch {
-	case ctx.Err() != nil:
-		return nil, fmt.Errorf("git %s: %w", strings.Join(args, " "), ctx.Err())
-	case w.kept.overflowed:
-		return nil, fmt.Errorf("git %s: %w of %d bytes", strings.Join(args, " "), ErrOutputCapped, maxBytes)
-	case err != nil:
-		return nil, fmt.Errorf("%w (stderr: %q)", err, strings.TrimSpace(string(e.buf)))
-	}
-	return w.kept.buf, nil
-}
-
-// killingWriter is capWriter that calls kill once it has dropped a byte.
-type killingWriter struct {
-	kept capWriter
-	kill func()
-}
-
-func (w *killingWriter) Write(p []byte) (int, error) {
-	n, err := w.kept.Write(p)
-	if w.kept.overflowed {
-		w.kill()
-	}
-	return n, err
 }
 
 // EachAsStoredContext runs one git command as stored (asStored) under ctx,

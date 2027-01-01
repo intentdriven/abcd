@@ -52,9 +52,9 @@ is public is not asked, so a private origin passes. This is accepted, since
 Codex reads a repository only where the person listed its address in
 `runner.codex.repositories`, and the help, the command's page, the return and
 the launch record say that the files are not screened. Listing and laying the
-files end by the deadline the slot's record states, git is ended where the
-listing passes its own bound, and a stop is reported as a stop; each of these
-sends nothing and leaves no folder.
+files end by the deadline the slot's record states, a listing over its own bound
+is refused once git has written it or that deadline has ended it, and a stop is
+reported as a stop; each of these sends nothing and leaves no folder.
 
 **The launch.** `codex exec --json --ephemeral --strict-config --ignore-rules
 -C <work> -o <file> -m <model> -`, the request on standard input, and an

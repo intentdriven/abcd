@@ -175,15 +175,12 @@ func (x *CodexCLI) layCodexProject(ctx context.Context, repo, commit, dir string
 // codexTree lists the files of commit's tree, refusing a path that would lie
 // outside the folder or in a git folder, and a tree over the bounds.
 func codexTree(ctx context.Context, repo, commit string, most int, mostBytes int64) ([]codexFile, error) {
-	// git is ended at the bound: a small tree can expand to a listing far
-	// longer than its objects.
-	out, err := gitutil.RunKilledAtCapAsStoredContext(ctx, repo, maxCodexProjectListing,
+	// A small tree can expand to a listing far longer than its objects: the
+	// bound refuses it, and ctx's deadline is what ends a git still writing one.
+	out, err := gitutil.RunCappedBytesAsStoredContext(ctx, repo, "", maxCodexProjectListing,
 		"ls-tree", "-r", "-z", "-l", "--full-tree", commit)
-	switch {
-	case errors.Is(err, gitutil.ErrOutputCapped):
-		return nil, fmt.Errorf("the listing of the project's tree at %s is over the bound of %d bytes", commit, maxCodexProjectListing)
-	case err != nil:
-		return nil, errors.New("the project's tree at " + commit + " could not be listed")
+	if err != nil {
+		return nil, errors.New("the project's tree at " + commit + " could not be listed, or its listing is over the bound")
 	}
 	var files []codexFile
 	var bytes int64

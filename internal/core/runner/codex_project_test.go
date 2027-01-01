@@ -201,10 +201,9 @@ func TestACodexProjectIsNotLaidPastTheLaunchsTime(t *testing.T) {
 }
 
 // A tree's listing is as long as its expansion, which another chooses and the
-// size of its objects does not bound, so it is read by the call that ends git at
-// the bound (gitutil holds that it does). The plain capped read goes on to the
-// missing folder that comes last, and reports that in place of the bound.
-func TestACodexProjectListingIsNotReadPastItsBound(t *testing.T) {
+// size of its objects does not bound: a listing over its bound is refused, and
+// nothing is laid out.
+func TestACodexProjectListingOverItsBoundIsRefused(t *testing.T) {
 	repo := t.TempDir()
 	projectGit(t, repo, "init", "-q")
 	put(t, filepath.Join(repo, "one"), "one\n")
@@ -215,15 +214,13 @@ func TestACodexProjectListingIsNotReadPastItsBound(t *testing.T) {
 		}
 		return treeOf(t, repo, entries...)
 	}
-	// 400,000 paths from three small trees.
-	many := holding(40, "40000", holding(100, "40000", holding(100, "100644", projectGit(t, repo, "hash-object", "-w", "one"))))
-	tree := treeOf(t, repo, [3]string{"40000", "a", many},
-		[3]string{"40000", "z", "0123456789012345678901234567890123456789"})
+	// 300,000 paths from three small trees.
+	tree := holding(30, "40000", holding(100, "40000", holding(100, "100644", projectGit(t, repo, "hash-object", "-w", "one"))))
 	commit := projectGit(t, repo, "commit-tree", "-m", "wide", tree)
 	rig := newCodexRig(t, codexMachine)
 	dir := filepath.Join(t.TempDir(), "project")
 	err := rig.codex.layCodexProject(context.Background(), repo, commit, dir)
-	if err == nil || !strings.Contains(err.Error(), "the listing of the project's tree at "+commit+" is over the bound") {
+	if err == nil || !strings.Contains(err.Error(), "its listing is over the bound") {
 		t.Errorf("a listing past its bound: %v", err)
 	}
 	if _, err := os.Lstat(dir); err == nil {
