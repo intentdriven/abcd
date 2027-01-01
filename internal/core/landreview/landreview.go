@@ -135,10 +135,10 @@ type Options struct {
 	Role string
 	// Codex makes the Codex reviewer; nil is the one on this computer.
 	Codex func(*runner.Config) *runner.CodexCLI
-	// Project also gives Codex the project folder, the project with the change
-	// in it: the base's files with each touched file laid over them as cleared.
-	// Effort is the reasoning effort asked of it, "" for the profile's own. A
-	// provider block takes neither.
+	// Project also gives Codex the project folder: what the base holds, with
+	// each file the change touches laid over it as cleared. Effort is the
+	// reasoning effort asked of it, "" for the profile's own. A provider block
+	// takes neither.
 	Project bool
 	Effort  string
 }

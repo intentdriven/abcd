@@ -75,7 +75,7 @@ func TestLandReviewFolderRefusesTheFlagsOfACall(t *testing.T) {
 			t.Errorf("%s: the folder was made", name)
 		}
 	}
-	// A flag that was given is refused whatever its value.
+	// An empty or a false value names the flag all the same.
 	for _, flag := range []string{"--project=false", "--model=", "--role=", "--effort="} {
 		at := filepath.Join(t.TempDir(), "review")
 		code, _, stderr := reserveRun(t, dir, "land", "review", "folder", "--out", at, flag)

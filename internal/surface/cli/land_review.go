@@ -196,8 +196,8 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 					return exitWith(2, refusal.LandReviewRefused, "abcd land review: --first-byte-wait bounds a provider's answer, and the "+
 						"folder asks none; nothing was written")
 				}
-				// A flag that was given is refused whatever its value, an empty
-				// one or a false one among them.
+				// Naming one of these is enough: an empty value and
+				// --project=false are refused like any other.
 				for _, name := range []string{"model", "role", "effort", "project"} {
 					if cmd.Flags().Changed(name) {
 						return exitWith(2, refusal.LandReviewRefused, "abcd land review: --"+name+" is not for the folder, which always "+
