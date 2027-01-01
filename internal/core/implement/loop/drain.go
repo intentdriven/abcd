@@ -63,6 +63,10 @@ const drainFencedJudgeRel = RunRelDir + "/drain-judge-fenced"
 // maxFencedMarkBytes bounds drainFencedJudgeRel.
 const maxFencedMarkBytes = 4096
 
+// fencedMarkWait bounds what the read of drainFencedJudgeRel asks git: a hook
+// reads the drain's state, so this question of it ends.
+const fencedMarkWait = 10 * time.Second
+
 func fencedMarkOf(j DrainJudging) string { return j.Issue + " " + j.RemedySHA256 + "\n" }
 
 // writeFencedMark marks j as a fenced judge's request.
@@ -3081,7 +3085,9 @@ func readDrain(repoRoot string) (DrainState, bool, error) {
 		}
 	}
 	if j := st.Judging; j != nil {
-		mark, err := localtier.ReadInRoot(root, drainFencedJudgeRel, maxFencedMarkBytes)
+		ctx, cancel := context.WithTimeout(context.Background(), fencedMarkWait)
+		defer cancel()
+		mark, err := localtier.ReadInRootContext(ctx, root, drainFencedJudgeRel, maxFencedMarkBytes)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			if rf := tierRefusal(StageDrain, "", err); rf != nil {
 				return DrainState{}, false, rf
