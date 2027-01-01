@@ -208,6 +208,11 @@ Decided on auto by the technical facilitator on 28 December:
 - A server on this computer keeps at least 16384 tokens for the answer, and one with no more context than that is refused (dcn-2612281002418579).
 - A place handed to the connected model takes its verdict from abcd's call to it and from nowhere else (dcn-2612281053259570).
 
+Ruled by the product thinker on 1 January 2027, and carried out first for a review started by hand (dcn-2701011446535223):
+
+- A connected model stands where Opus stands in either review: it is handed the role's own page and reads a copy of the project holding the change. `abcd land review` does this for a Vertex block asked for a role: the model reads that copy through three tools abcd answers, and can write, run and reach nothing.
+- A build keeps the review the criteria above describe, one request with no tool and one place in a role, until it is changed to match. That change replaces dcn-2612261235131809 and dcn-2612261157562447 for a build, and is not part of the steps below.
+
 ## Decomposition
 
 | Part | Type | Home |
