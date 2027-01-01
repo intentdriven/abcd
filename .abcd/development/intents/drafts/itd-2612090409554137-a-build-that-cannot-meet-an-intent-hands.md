@@ -20,6 +20,8 @@ production_mode: hand-written
 
 ## Why This Matters
 
+_Note, 2027-01-01: both promises stay with itd-50, which is delivered in part; this intent holds the work, and shipping it completes itd-50 ([dcn-2701011734478773](../../../work/decisions/dcn-2701011734478773-the-product-thinker-ruled-that-criteria.md))._
+
 Split out of itd-50 (the audit loop drives an intent to acceptance) by
 decision dcn-2612090409472166, after the intent auditor judged these two
 criteria not met in two consecutive rounds of run-2612090107083784's lane.

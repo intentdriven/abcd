@@ -57,13 +57,13 @@ This intent is **project-agnostic**: every abcd project ships intents whose deli
 - A new terminal audit outcome distinct from `NOT_MET`: *the intent as written cannot be met*. It bounds the loop (a loop-to-acceptance intent that exhausts its budget or is judged unachievable terminates here rather than thrashing).
 - `UNACHIEVABLE` **summons a replan**: it surfaces an explicit invitation for the product thinker and facilitator to revisit the intent together (re-open to `drafts/`, or a dedicated replan surface — decided at plan). It is never an automatic rollback and never a silent give-up.
 - Generalises spc-31 (predecessor store)'s one-off `HOLD` outcome (flag-for-follow-up, never auto-rollback) into a first-class loop-exit state.
-- The replan hand-back to `drafts/` moved to itd-2612090409554137 (dcn-2612090409472166); here an unachievable lane stops and starts nothing further.
+- The replan hand-back to `drafts/` is still promised, not delivered; the work is held by itd-2612090409554137 (dcn-2701011734478773). Today an unachievable lane stops and starts nothing further.
 
 ### Manual verification gated on machine-acceptance
 
 - The product thinker's manual verification of an intention runs **only after every machine-checkable criterion reads `MET`**. Verification is the last gate, not the first line of defence.
 - Manual sign-off is recorded as a **verification receipt** distinct from the machine verdict of record — so "the machine says MET" and "the product thinker confirms the intention is satisfied" are separately auditable.
-- Moved to itd-2612090409554137 (dcn-2612090409472166); this intent builds no hand verification.
+- The hand verification is still promised, not delivered; the work is held by itd-2612090409554137 (dcn-2701011734478773).
 
 ## What's Out Of Scope
 
