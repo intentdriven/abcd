@@ -542,7 +542,7 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 				return fmt.Errorf("abcd drain: %w", err)
 			}
 			if dryRun {
-				if err := drivesRunners(repoRoot); err != nil {
+				if err := drivesRunners(cmd, repoRoot); err != nil {
 					return loopFail(cmd.OutOrStdout(), *asJSON, "abcd drain", err)
 				}
 			}
@@ -618,8 +618,11 @@ type drainSkips struct {
 // rehearses a staged release with that verb: a release that refuses a settings
 // file is not taken. The rehearsal runs in a stage's environment, where HOME is
 // the stage's, so the machine layer is read under the person's own home.
-func drivesRunners(repoRoot string) error {
-	roots, _ := layered.RootsFor(repoRoot)
+func drivesRunners(cmd *cobra.Command, repoRoot string) error {
+	roots, notes := layered.RootsFor(repoRoot)
+	for _, n := range notes {
+		fmt.Fprintln(cmd.ErrOrStderr(), noteLine(n))
+	}
 	if home, err := abcdhome.MachineHome(); err == nil && home != os.Getenv("HOME") {
 		roots.Home, roots.HomeRefused = home, false
 	}

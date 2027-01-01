@@ -11,6 +11,20 @@ import (
 	"github.com/intentdriven/abcd/internal/core/drainrule"
 )
 
+// The dry run reads the configuration layers for that load, so it says what
+// they say: here, once, that the machine's file was not read.
+func TestDrainDryRunSaysWhyTheMachineFileWasNotRead(t *testing.T) {
+	drainRuleRepo(t, drainrule.ProposalFrontmatter())
+	plantHome(t)
+	var out, said strings.Builder
+	if code := Run([]string{"drain", "--dry-run", "--json"}, &out, &said); code != 0 {
+		t.Fatalf("exit %d:\n%s%s", code, &out, &said)
+	}
+	if got := strings.Count(said.String(), "abcd: HOME lies inside the git working tree"); got != 1 {
+		t.Errorf("the note is said %d times, want once:\n%s", got, &said)
+	}
+}
+
 // The read-only run a drive rehearses a release with loads the runner
 // configuration as the drive will, also in a stage's environment, where HOME is
 // the stage's: a release that refuses the file is not taken.

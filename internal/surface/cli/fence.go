@@ -282,18 +282,22 @@ func fenceSayUnfenced(w io.Writer, prefix string) {
 // the notices of the configuration and of its roots, and, where the machine
 // switched the fence off, that line. A run that asks for the fence is refused by
 // the launch itself, before anything of it is claimed or sent. A configuration
-// that does not load is the run's to report.
+// that does not load is the run's to report, and the notes of its roots are said
+// all the same. noted is a run that has said those notes already, as an
+// experiment's screens do with the plan they show, so none is said twice.
 //
 // fenced is the word on the fence this read of the configuration gave, which a
 // matrix run is held to (matrix.Told); ok is false where none was read.
-func fenceNotice(cmd *cobra.Command, prefix, repo string) (fenced, ok bool) {
+func fenceNotice(cmd *cobra.Command, prefix, repo string, noted bool) (fenced, ok bool) {
 	roots, notes := layered.RootsFor(repo)
+	if !noted {
+		for _, n := range notes {
+			fmt.Fprintln(cmd.ErrOrStderr(), noteLine(n))
+		}
+	}
 	cfg, err := runner.Load(roots)
 	if err != nil {
 		return false, false
-	}
-	for _, n := range notes {
-		fmt.Fprintln(cmd.ErrOrStderr(), noteLine(n))
 	}
 	printRunnerDiagnostics(cmd, cfg)
 	if cfg.Sandbox().Off == runner.OffTrue {

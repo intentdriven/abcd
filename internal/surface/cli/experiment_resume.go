@@ -59,6 +59,8 @@ type drivenRun struct {
 	// unscored names the copies kept unscored once the launch res has ended, each
 	// with the command that scores it; nil names none.
 	unscored func(res matrix.LaunchResult) []string
+	// noted is a run whose screens have said the configuration's notes already.
+	noted bool
 }
 
 // drive starts d's run, or returns to it, and waits for its last try and the last
@@ -75,7 +77,7 @@ func (x *experimentScreens) drive(d drivenRun) error {
 	var reading []string
 	var skipped bool
 	// Every try, and the reviewer of each, is an agent the runners start.
-	if fenced, ok := fenceNotice(x.cmd, "abcd experiment", x.host.RepoRoot); ok {
+	if fenced, ok := fenceNotice(x.cmd, "abcd experiment", x.host.RepoRoot, d.noted); ok {
 		x.ctx = matrix.Told(x.ctx, fenced)
 	}
 	// The suspend key is off while the run goes: a stop of abcd would leave the

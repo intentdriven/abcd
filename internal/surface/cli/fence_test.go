@@ -555,6 +555,37 @@ func TestTheStandingRefusalNamesTheSystem(t *testing.T) {
 	}
 }
 
+// A run that reads the fence's word for agents the loop does not start says the
+// notes of that read even where the configuration then does not load.
+func TestTheFenceNoticeSaysItsNotesWhereTheConfigurationDoesNotLoad(t *testing.T) {
+	repo := buildRepo(t)
+	home := filepath.Join(repo.Root(), "home")
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	file := filepath.Join(repo.Root(), ".abcd", "config.json")
+	if err := os.WriteFile(file, []byte(`{"runner":{"sandbox":{"off":true}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, notes := layered.RootsFor(repo.Root())
+	if len(notes) == 0 {
+		t.Fatal("a HOME inside the working tree has no note to say")
+	}
+	// A run whose screens have said the notes says none of them again.
+	for noted, want := range map[bool]int{false: 1, true: 0} {
+		var said strings.Builder
+		cmd := &cobra.Command{}
+		cmd.SetErr(&said)
+		if _, ok := fenceNotice(cmd, "abcd experiment", repo.Root(), noted); ok {
+			t.Fatal("the configuration loaded, so this row shows nothing")
+		}
+		if got := strings.Count(said.String(), noteLine(notes[0])); got != want {
+			t.Errorf("noted %v: the note is said %d times, want %d:\n%s", noted, got, want, &said)
+		}
+	}
+}
+
 // A drive that started itself again and finds the machine's file does not load
 // ends there: a fault in a setting is not the release's failure, so no start is
 // tried again and the kept copy stays where it is.

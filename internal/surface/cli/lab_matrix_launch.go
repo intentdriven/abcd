@@ -102,7 +102,7 @@ func newLabMatrixLaunchCommand(asJSON *bool) *cobra.Command {
 			ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 			defer stop()
 			if matrix.StartsRunners(root, args[0], args[1]) {
-				if fenced, ok := fenceNotice(cmd, verb, root); ok {
+				if fenced, ok := fenceNotice(cmd, verb, root, false); ok {
 					ctx = matrix.Told(ctx, fenced)
 				}
 			}
