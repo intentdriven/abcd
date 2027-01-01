@@ -24,6 +24,7 @@ package recordid
 
 import (
 	"regexp"
+	"strings"
 	"sync"
 )
 
@@ -55,6 +56,19 @@ var idReByPrefix sync.Map
 // filenames against exactly this pattern rather than a looser local copy that
 // accepted an arbitrary tail (iss-2608270908346617).
 func FilenameNumRe(prefix string) *regexp.Regexp { return idRe(prefix) }
+
+// NameClaimRe matches a record file name that claims an id of one of the
+// families tags names, capturing the id as spelled. It is the loosest reading a
+// reader gives a name (FilenameNumRe is the well-formed one), so a reader that
+// holds a name to it passes no claimant over: the release cut, the findings
+// gate, the lint and the embark id rule read the one pattern.
+func NameClaimRe(tags ...string) *regexp.Regexp {
+	quoted := make([]string, len(tags))
+	for i, t := range tags {
+		quoted[i] = regexp.QuoteMeta(t)
+	}
+	return regexp.MustCompile(`^((?:` + strings.Join(quoted, "|") + `)-[0-9]+)[^/]*\.md$`)
+}
 
 // BareFilenameNumRe is the filename grammar of a family whose readers open a
 // record by its bare handle alone, <prefix>-<N>.md, capturing N: the reading

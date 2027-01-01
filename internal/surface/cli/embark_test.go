@@ -229,6 +229,36 @@ func TestEmbarkFromConflictExitsOneWritesNothing(t *testing.T) {
 	}
 }
 
+// A target with its own decision under the same number takes the lifeboat's
+// beside it: exit 0, and both renders and --json name the two files.
+func TestEmbarkFromReportsASharedDecisionNumber(t *testing.T) {
+	const held = ".abcd/development/decisions/adrs/0001-other.md"
+	lb := packEmbarkLifeboat(t, embarkSourceRepo(t))
+	for _, args := range [][]string{{"probe"}, {"from"}, {"probe", "--json"}, {"from", "--json"}} {
+		target := t.TempDir()
+		full := filepath.Join(target, held)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte("# 1. Ours\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var stdout, stderr bytes.Buffer
+		cmd := append([]string{"embark", args[0], lb, target}, args[1:]...)
+		if code := Run(cmd, &stdout, &stderr); code != 0 {
+			t.Fatalf("%v: exit = %d, want 0\nstdout:%s\nstderr:%s", args, code, stdout.String(), stderr.String())
+		}
+		for _, want := range []string{held, embarkedADR} {
+			if !strings.Contains(stdout.String(), want) {
+				t.Errorf("%v does not name %s:\n%s", args, want, stdout.String())
+			}
+		}
+		if len(args) > 1 && !strings.Contains(stdout.String(), `"shared_ids"`) {
+			t.Errorf("%v carries no shared_ids:\n%s", args, stdout.String())
+		}
+	}
+}
+
 // TestEmbarkRejectsBadLifeboat is a watched-fail test: a non-lifeboat directory
 // exits 2 with one clean diagnostic line that leaks no absolute path.
 func TestEmbarkRejectsBadLifeboat(t *testing.T) {

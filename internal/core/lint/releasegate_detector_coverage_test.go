@@ -198,6 +198,14 @@ func TestReleaseGateDetectorHandsBackAnIncompleteRun(t *testing.T) {
 			"checker for " + first + ` answered as "` + last + `"`, len(names) - 1},
 		{"answered as the end of another item", coverageStub{Renamed: map[string]string{first: path.Base(names[2])}},
 			"checker for " + first + ` answered as "` + path.Base(names[2]) + `"`, len(names) - 1},
+		{"answered as a path ending in another item", coverageStub{Renamed: map[string]string{first: "./" + names[2]}},
+			"checker for " + first + ` answered as "./` + names[2] + `"`, len(names) - 1},
+		{"answered with another item's name and words after it", coverageStub{Renamed: map[string]string{first: names[2] + " (chapter)"}},
+			"checker for " + first + ` answered as "` + names[2] + ` (chapter)"`, len(names) - 1},
+		{"answered with another item's name and words before it", coverageStub{Renamed: map[string]string{first: "brief: " + names[2]}},
+			"checker for " + first + ` answered as "brief: ` + names[2] + `"`, len(names) - 1},
+		{"answered with another item's name ending a sentence", coverageStub{Renamed: map[string]string{first: "read " + names[2] + "."}},
+			"checker for " + first + ` answered as "read ` + names[2] + `."`, len(names) - 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -230,8 +238,10 @@ func TestReleaseGateDetectorHandsBackAnIncompleteRun(t *testing.T) {
 func TestReleaseGateDetectorAcceptsAMisspelledNameByPosition(t *testing.T) {
 	requireNode(t)
 	names := checkerNames(t)
-	// The second ends another expected name, but not from a path boundary.
-	for _, answered := range []string{"no-such-chapter.md", path.Base(names[2])[3:]} {
+	// The second ends another expected name, and the third ends in one, neither
+	// from a path boundary.
+	for _, answered := range []string{"no-such-chapter.md", path.Base(names[2])[3:], "no-" + names[2],
+		names[2] + ".bak", "brief: " + names[0], names[0] + " (chapter)"} {
 		got := runCoverage(t, nil, coverageStub{Renamed: map[string]string{names[0]: answered}})
 		if got.Error != "" || got.Result == nil || got.Result.Incomplete || got.Result.Checkers == nil {
 			t.Fatalf("%q: want a complete result, got error %q and %+v", answered, got.Error, got.Result)
