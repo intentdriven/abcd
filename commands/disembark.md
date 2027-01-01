@@ -69,8 +69,9 @@ Show the exact file set a pack would write, without writing anything:
 "${CLAUDE_PLUGIN_ROOT}/abcd" disembark plan <source-repo> --json
 ```
 
-Report `file_count`, `total_bytes`, `manifest_sha256`, and any `omissions` (records
-too large or unreadable to carry).
+Report `file_count`, `total_bytes`, `manifest_sha256`, and any `omissions` (what is
+left out: records too large or unreadable to carry, the hand-written brief
+chapters, and files in the principles folder that are not principles).
 
 The plan runs the secret scan pack runs and reports it as `secret_scan`: `ran`,
 `total`, `matches`, each a `path`, `line` and `kind`, never the matched text, and
@@ -90,7 +91,8 @@ evidence by `path:line` and is meant to be shared, so a scan that read ignored
 files could carry a repository's scratch, logs and local notes into the
 artefact. Declared record families (ADRs, issues, intents, specs, the
 decision records under `.abcd/work/decisions/` with the
-`.abcd/work/DECISIONS.md`, frozen, where there is one, and every
+`.abcd/work/DECISIONS.md`, frozen, where there is one, the hand-written
+principles under `.abcd/development/principles/`, and every
 release retrospective under `.abcd/development/retrospectives/<release-tag>/`,
 packed as `retrospectives/<release-tag>/README.md`) are a separate path: `pack` copies them verbatim from their canonical locations
 whether or not git ignores them, so a gitignored record still travels — keep a
@@ -144,7 +146,8 @@ Summarise the JSON result for the user:
 - `voyage_appended` — whether the operator-level voyage ledger recorded the pack
   (`~/.abcd.noindex/voyage/<source-root-sha>/disembark/history.jsonl`); `voyage_note`
   explains a skip (e.g. a source with no root-commit SHA).
-- `omissions` — any records deliberately left out, declared rather than dropped.
+- `omissions` — what the design record holds and the lifeboat does not, each with
+  its reason: declared rather than dropped. Relay them to the user.
 - `removed` — what a `--replace` pack deleted that packing does not write, a
   folder ending in a slash. Name each to the user.
 - `kept_aside` — present only when something in the old lifeboat arrived,

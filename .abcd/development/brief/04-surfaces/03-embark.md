@@ -2,7 +2,8 @@
 
 Start a repository from someone else's record rather than from nothing. Point
 embark at a packed lifeboat and it writes that project's ADRs, issues, intents,
-specs, decision records, frozen decision log and release retrospectives into
+specs, decision records, frozen decision log, principles and release
+retrospectives into
 their canonical places in your repo, verbatim, and opens
 with the coverage blanks a human still owes the record. What you get is a
 working store on the first day; what you are told, before any of it, is exactly
@@ -140,8 +141,9 @@ a `0001`, and two ADRs of one day's date read as one number
 (iss-2612230855436029). A minted id carries the moment and four random digits, so
 two records under one are the same decision twice. Every id a family's readers
 take from a file counts: the file name's, and for ADRs, intents and specs the
-frontmatter `id`. A retrospective is named by its release tag and the decision
-log by its one file name, so for those the path rule is enough. A record the
+frontmatter `id`. A retrospective is named by its release tag, a principle by
+its file name and the decision log by its one file name, so for those the path
+rule is enough. A record the
 target already holds byte for byte creates nothing and is judged by neither. The
 report names the first five files under one id, each quoted, and how many more.
 
@@ -198,7 +200,7 @@ conflict, then writes the record families plus the marker block. No interactive
 scaffolder and no model sit in the write path.
 
 0. **Read the lifeboat.** The record families — ADRs, issues, intents,
-   specs, decision records, the frozen decision log, release retrospectives — plus the report-only files that inform the run. The lifeboat is
+   specs, decision records, the frozen decision log, principles, release retrospectives — plus the report-only files that inform the run. The lifeboat is
    untrusted input: embark verifies its `manifest_sha256` against the on-disk
    tree, over every hashed file, and refuses a symlink or an oversize file
    anywhere inside. Both operands, the lifeboat and the target, are refused
@@ -227,7 +229,10 @@ scaffolder and no model sit in the write path.
    record lint read), and an ADR under any Markdown name a record can have; any
    other file is reported unmapped. A decision record lands
    only under a `dcn-N` Markdown name, and the log only as
-   `.abcd/work/DECISIONS.md`, the frozen log. An embarked record stands in the target as an
+   `.abcd/work/DECISIONS.md`, the frozen log. A principle lands only under a
+   lowercase hyphenated `<slug>.md` name that is neither the folder's README
+   nor a name an agent host reads as instructions. A lifeboat packed without
+   principles unpacks as before. An embarked record stands in the target as an
    ADR does, so read the probe's list before unpacking a lifeboat from someone
    else.
    Terminology, docs and the memory store are **not** embark families; they do

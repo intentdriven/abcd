@@ -297,6 +297,11 @@ func Plan(repoRoot string, opts ...ProbeOption) (Lifeboat, error) {
 	//      only those that reject something.
 	planDecisions(ctx, pb)
 
+	// 5a3. The principles, verbatim, and the hand-written brief chapters
+	//      named as left out: the pack's brief/ only cites them.
+	planPrinciples(ctx, pb)
+	declareBriefLeftOut(ctx, pb)
+
 	// 5b. The release retrospectives (itd-24), verbatim: every
 	//     <release-tag>/README.md in the store, the tag held to the release-tag
 	//     shape, so the whole reflection arc travels and nothing else under the
@@ -369,6 +374,36 @@ func planDecisions(ctx *SourceContext, pb *planBuilder) {
 	if ctx.Exists(nativeFrozenLog) {
 		pb.copyRecord(ctx, nativeFrozenLog, path.Join(decisionLogLifeboatDir, path.Base(nativeFrozenLog)))
 	}
+}
+
+// planPrinciples copies the principle files. The folder is written by hand, so
+// an entry that is no principle is named as left out rather than passed over;
+// the README, the folder's own index, and hidden files are neither.
+func planPrinciples(ctx *SourceContext, pb *planBuilder) {
+	names, truncated := ctx.listDirNoted(nativePrinciplesDir)
+	for _, name := range names {
+		switch src := path.Join(nativePrinciplesDir, name); {
+		case isPrincipleLeaf(name):
+			pb.copyRecord(ctx, src, path.Join(principlesLifeboatDir, name))
+		case strings.HasPrefix(name, ".") || strings.EqualFold(name, "README.md"):
+		default:
+			pb.omissions = append(pb.omissions, Omission{Path: src,
+				Reason: "not a principle file: a principle is a .md file named in lower-case words joined by hyphens"})
+		}
+	}
+	if truncated {
+		pb.omissions = append(pb.omissions, Omission{Path: nativePrinciplesDir, Reason: "the folder holds more entries than one listing reads, so the principles past that count are not packed"})
+	}
+}
+
+// declareBriefLeftOut names the hand-written brief as left out where the source
+// has one.
+func declareBriefLeftOut(ctx *SourceContext, pb *planBuilder) {
+	if len(ctx.ListDir(nativeBriefDir)) == 0 {
+		return
+	}
+	pb.omissions = append(pb.omissions, Omission{Path: nativeBriefDir,
+		Reason: "the hand-written chapters are not copied; the lifeboat's brief/ holds a map that cites them"})
 }
 
 // manifestSHA256Over is the shared adr-35 hash construction: SHA-256 over the
