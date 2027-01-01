@@ -325,15 +325,15 @@ func (c *Client) broken(n int, cause error) error {
 }
 
 // requestSize is a size in bytes no form of the next request passes: the
-// request with the tools declared and the turns as they stand, and room for
-// the note and the mode a last request adds.
+// request with the tools declared and the turns as they stand, and
+// modelapi.LastRoom for the note and the mode a last request adds.
 func requestSize(body conversation, history []json.RawMessage, answers []functionResponse, declared []declaration) (int, error) {
 	body.Contents, body.Tools = history, []toolSet{{FunctionDeclarations: declared}}
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return 0, err
 	}
-	size := len(raw) + len(lastNote) + 256
+	size := len(raw) + modelapi.LastRoom
 	if len(answers) > 0 {
 		next, err := userTurn(answers)
 		if err != nil {

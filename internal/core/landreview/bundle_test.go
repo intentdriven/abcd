@@ -150,6 +150,57 @@ func TestNoRequestOfARoleReviewPassesTheCap(t *testing.T) {
 	}
 }
 
+// At the very edge of the cap the last request, with its tool calls turned off
+// and its note, is within the cap too. A model turn larger than the room kept
+// still leads to that request where it fits; where it leaves no room even for a
+// refusal, nothing more is sent.
+func TestTheLastRequestOfARoleReviewStaysUnderTheCap(t *testing.T) {
+	// A turn longer than the room first kept for one.
+	long := `{"text":"` + strings.Repeat("t", 20_000) + `"}`
+	read := calls(long, callPart("read_file", `{"path":"b.txt"}`))
+	setup := func(t *testing.T) *providerSetup {
+		p := newProviderSetup(t)
+		p.turns(read, p.passes("SHIP"))
+		return p
+	}
+	// With no cap, the second request offers the tools: what it adds to the
+	// first is the turn and its answer.
+	p := setup(t)
+	p.review(t, p.options(t, RoleCode))
+	requests := p.s.requests()
+	first := p.sent(t, 0)
+	content := len(first.instructions()) + len(first.material(t))
+	grown := len(requests[1]) - len(requests[0])
+	for _, over := range []int{10, 100, 170, 250, 400, 1000} {
+		t.Run(strconv.Itoa(over), func(t *testing.T) {
+			p := setup(t)
+			limit := content + grown + over
+			p.bundles(t, `{"cap_bytes":`+strconv.Itoa(limit)+`}`)
+			res, err := Run(context.Background(), p.options(t, RoleCode))
+			requests := p.s.requests()
+			for i, r := range requests {
+				if n := content + len(r) - len(requests[0]); n > limit {
+					t.Errorf("request %d holds %d bytes of a cap of %d", i+1, n, limit)
+				}
+			}
+			// With room for the answer the review is had, its tools off.
+			if over >= 400 && (err != nil || len(requests) != 2 || res.Verdict != "SHIP" ||
+				!strings.Contains(res.Conversation.Cut, "size cap") || p.sent(t, 1).ToolConfig == nil) {
+				t.Errorf("%d requests, %+v, %v", len(requests), res.Conversation, err)
+			}
+		})
+	}
+	t.Run("a turn past the cap", func(t *testing.T) {
+		p := setup(t)
+		p.bundles(t, `{"cap_bytes":`+strconv.Itoa(content+grown-1000)+`}`)
+		res, err := Run(context.Background(), p.options(t, RoleCode))
+		if refusalCode(err) != 1 || !strings.Contains(err.Error(), "size cap") || res.Path != "" || len(p.s.requests()) != 1 {
+			t.Fatalf("%d requests, %v", len(p.s.requests()), err)
+		}
+		holds(t, p.record(t), "Rounds: 1\n", "Cost over all rounds: $", "Cut: ")
+	})
+}
+
 // A review with no role reads no list.
 func TestAReviewWithNoRoleReadsNoList(t *testing.T) {
 	p := newProviderSetup(t)

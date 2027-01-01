@@ -134,7 +134,8 @@ type reviewTalk struct {
 
 	// sizeCap is the most bytes of the person's one request may hold, 0 for
 	// none; content is what the first holds, and overhead what its encoding
-	// and the tools add, taken from that request.
+	// and the tools add, taken from that request. The room a size keeps for a
+	// last request is no part of overhead, so it counts against the cap.
 	sizeCap, content, overhead int
 }
 
@@ -173,9 +174,10 @@ const (
 // is asked for its review.
 func (t *reviewTalk) Next(n, size int) (modelapi.Step, string) {
 	if n == 1 {
-		t.overhead = max(0, size-t.content)
+		t.overhead = max(0, size-t.content-modelapi.LastRoom)
 	}
-	if t.sizeCap > 0 && size-t.overhead > t.sizeCap {
+	// The first request was held to the cap as it was assembled.
+	if t.sizeCap > 0 && n > 1 && size-t.overhead > t.sizeCap {
 		if t.cut == "" {
 			t.cut = sizeCut
 		}

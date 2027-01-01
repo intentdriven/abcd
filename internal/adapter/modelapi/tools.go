@@ -25,6 +25,11 @@ type Tool struct {
 // answer that says a call is not served.
 const RefusalRoom = 256
 
+// LastRoom is the room a request's size keeps, beside the request with its
+// tools offered, for what a last one adds: the words that turn the calls off and
+// ask for the answer.
+const LastRoom = 256
+
 // Step is what a conversation's next request may do.
 type Step int
 
