@@ -158,18 +158,18 @@ func (f *Folder) Spent() bool { return f.bytes >= f.limits.Total }
 // Tools is the three tools, as a conversation declares them.
 func (f *Folder) Tools() []modelapi.Tool {
 	return []modelapi.Tool{
-		{Name: ToolRead, Description: "Read one file of the folder, whole or a range of its lines.",
+		{Name: ToolRead, Description: "Read one file of the project folder, whole or a range of its lines.",
 			Parameters: json.RawMessage(`{"type":"OBJECT","properties":{` +
-				`"path":{"type":"STRING","description":"The file's path in the folder, as list_files gives it."},` +
+				`"path":{"type":"STRING","description":"The file's path inside the project folder, without the folder's name, as list_files gives it."},` +
 				`"first_line":{"type":"INTEGER","description":"The first line to read, counted from 1."},` +
 				`"last_line":{"type":"INTEGER","description":"The last line to read."}},"required":["path"]}`)},
-		{Name: ToolList, Description: "List the files of the folder, or of one folder inside it.",
+		{Name: ToolList, Description: "List the files of the project folder, or of one folder inside it.",
 			Parameters: json.RawMessage(`{"type":"OBJECT","properties":{` +
-				`"path":{"type":"STRING","description":"The folder to list; without it, the whole folder."}}}`)},
-		{Name: ToolSearch, Description: "Search the text of the files, line by line, with an RE2 regular expression.",
+				`"path":{"type":"STRING","description":"A folder inside the project folder; without it, the whole of it."}}}`)},
+		{Name: ToolSearch, Description: "Search the text of the project folder's files, line by line, with an RE2 regular expression.",
 			Parameters: json.RawMessage(`{"type":"OBJECT","properties":{` +
 				`"pattern":{"type":"STRING","description":"The RE2 regular expression a line must match."},` +
-				`"path":{"type":"STRING","description":"The file or folder to search; without it, the whole folder."}},` +
+				`"path":{"type":"STRING","description":"A file or folder inside the project folder; without it, the whole of it."}},` +
 				`"required":["pattern"]}`)},
 	}
 }
@@ -403,11 +403,11 @@ func (f *Folder) selected(given map[string]json.RawMessage) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	path = strings.TrimSuffix(path, "/")
+	path, slashed := strings.CutSuffix(path, "/")
 	switch {
 	case path == "" || path == ".":
 		return f.files, nil
-	case f.isFile[path]:
+	case f.isFile[path] && !slashed:
 		return []string{path}, nil
 	case f.isDir[path]:
 		var out []string

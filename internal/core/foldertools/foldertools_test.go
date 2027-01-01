@@ -178,7 +178,7 @@ func TestNoPathLeavesTheFolder(t *testing.T) {
 				args, _ = json.Marshal(map[string]string{"path": p})
 			}
 			a, raw := ask(t, f, tool, string(args))
-			if strings.Contains(raw, outsideText) || strings.Contains(raw, "in git") || len(a.Matches) != 0 && p != "a.go/" || len(a.Files) != 0 && p != "a.go/" {
+			if strings.Contains(raw, outsideText) || strings.Contains(raw, "in git") || len(a.Matches) != 0 || len(a.Files) != 0 {
 				t.Errorf("%s %q answered %.200s", tool, p, raw)
 			}
 		}
