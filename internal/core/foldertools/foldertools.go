@@ -44,6 +44,7 @@ type Limits struct {
 	Entries int // paths in one listing
 	Matches int // lines in one search
 	Total   int // bytes of every answer together
+	Files   int // files of the folder that are listed
 }
 
 const (
@@ -52,8 +53,10 @@ const (
 	defaultEntries = 2000
 	defaultMatches = 200
 	defaultTotal   = 1 << 20
-	// maxListed is the most entries of a folder that are listed.
-	maxListed = 50_000
+	// defaultFiles is the most files of a folder that are listed.
+	defaultFiles = 50_000
+	// minResult is the least an answer is cut to before it is refused.
+	minResult = 256
 	// maxPattern is the longest search pattern, and maxMatchText the most of
 	// a matching line that is handed over.
 	maxPattern   = 500
@@ -72,8 +75,15 @@ type Folder struct {
 	isDir  map[string]bool
 	// partial says the folder holds more than was listed.
 	partial bool
+	// unnamed counts the files and folders whose name is not UTF-8, which no
+	// call can name.
+	unnamed int
 	read    map[string]bool
 	bytes   int
+	// cut counts the answers cut at a bound, and exhausted says no further
+	// answer fits what is left of the total.
+	cut       int
+	exhausted bool
 }
 
 // Open lists dir, which must be a directory and no link to one.
@@ -86,7 +96,7 @@ func Open(dir string, limits Limits) (*Folder, error) {
 		v *int
 		d int
 	}{{&limits.Result, defaultResult}, {&limits.File, defaultFile}, {&limits.Entries, defaultEntries},
-		{&limits.Matches, defaultMatches}, {&limits.Total, defaultTotal}} {
+		{&limits.Matches, defaultMatches}, {&limits.Total, defaultTotal}, {&limits.Files, defaultFiles}} {
 		if *l.v <= 0 {
 			*l.v = l.d
 		}
@@ -99,11 +109,11 @@ func Open(dir string, limits Limits) (*Folder, error) {
 	return f, nil
 }
 
-// list takes the folder's regular files and directories by name. A link, a
-// special file, git's own directory and a name a path of this package cannot
-// spell (fsutil.ValidRelPath) are not taken.
+// list takes the folder's regular files and directories by name, whatever
+// characters the name holds: a path is only ever looked up in the list. A
+// link, a special file and git's own directory are not taken, and a name that
+// is not UTF-8, which no call can hold, is counted.
 func (f *Folder) list() error {
-	entries := 0
 	err := fs.WalkDir(f.root.FS(), ".", func(path string, d fs.DirEntry, err error) error {
 		if path == "." {
 			return err
@@ -113,20 +123,24 @@ func (f *Folder) list() error {
 			f.partial = true
 			return nil
 		}
-		if strings.EqualFold(d.Name(), ".git") || !utf8.ValidString(path) || !fsutil.ValidRelPath(path) {
+		named := utf8.ValidString(path)
+		if !named {
+			f.unnamed++
+		}
+		if !named || strings.EqualFold(d.Name(), ".git") {
 			if d.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
 		}
-		if entries++; entries > maxListed {
-			f.partial = true
-			return fs.SkipAll
-		}
 		switch {
 		case d.IsDir():
 			f.isDir[path] = true
 		case d.Type().IsRegular():
+			if len(f.files) >= f.limits.Files {
+				f.partial = true
+				return fs.SkipAll
+			}
 			f.isFile[path] = true
 			f.files = append(f.files, path)
 		}
@@ -156,7 +170,29 @@ func (f *Folder) Files() []string { return slices.Clone(f.files) }
 func (f *Folder) Bytes() int { return f.bytes }
 
 // Spent says the bytes a conversation may be handed are spent.
-func (f *Folder) Spent() bool { return f.bytes >= f.limits.Total }
+func (f *Folder) Spent() bool { return f.exhausted || f.bytes >= f.limits.Total }
+
+// Partial says the folder holds more than was listed.
+func (f *Folder) Partial() bool { return f.partial }
+
+// CutAnswers is how many answers were cut at a bound.
+func (f *Folder) CutAnswers() int { return f.cut }
+
+// Unopenable counts what of the folder no call can open: a file that is not
+// UTF-8 text or is over the size read, and a file or folder whose name is not
+// UTF-8.
+func (f *Folder) Unopenable(ctx context.Context) (int, error) {
+	n := f.unnamed
+	for _, path := range f.files {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		if _, err := f.whole(path); err != nil {
+			n++
+		}
+	}
+	return n, nil
+}
 
 // Tools is the three tools, as a conversation declares them.
 func (f *Folder) Tools() []modelapi.Tool {
@@ -199,6 +235,7 @@ type match struct {
 	Path string `json:"path"`
 	Line int    `json:"line"`
 	Text string `json:"text"`
+	Cut  bool   `json:"cut,omitempty"`
 }
 
 type searchResult struct {
@@ -211,16 +248,56 @@ type searchResult struct {
 
 // Answer answers one call with a JSON object.
 func (f *Folder) Answer(ctx context.Context, name string, args json.RawMessage) json.RawMessage {
-	if f.Spent() {
+	raw, _ := f.AnswerWithin(ctx, name, args, nil)
+	return raw
+}
+
+// answered is one call's answer: what it says, the files some of whose text it
+// holds, and whether a bound cut it.
+type answered struct {
+	out  any
+	read []string
+	cut  bool
+}
+
+// AnswerWithin is Answer whose answer also passes fits, its result cut shorter
+// until it does. Where no cut does, it is nil and false, and nothing is counted
+// as handed over. No answer passes what is left of the total.
+func (f *Folder) AnswerWithin(ctx context.Context, name string, args json.RawMessage,
+	fits func(json.RawMessage) bool,
+) (json.RawMessage, bool) {
+	spent := func() json.RawMessage {
 		return encode(failure{"the bytes this review may be handed are spent; answer with what you have read"})
 	}
-	out, err := f.call(ctx, name, args)
-	if err != nil {
-		out = failure{err.Error()}
+	if f.Spent() {
+		return spent(), true
 	}
-	raw := encode(out)
-	f.bytes += len(raw)
-	return raw
+	for limit := f.limits.Result; ; limit /= 2 {
+		a, err := f.call(ctx, name, args, limit)
+		if err != nil {
+			a = answered{out: failure{err.Error()}}
+		}
+		raw := encode(a.out)
+		left := len(raw) <= f.limits.Total-f.bytes
+		if left && (fits == nil || fits(raw)) {
+			f.bytes += len(raw)
+			for _, path := range a.read {
+				f.read[path] = true
+			}
+			if a.cut {
+				f.cut++
+			}
+			return raw, true
+		}
+		if err == nil && limit > minResult {
+			continue
+		}
+		if !left {
+			f.exhausted = true
+			return spent(), true
+		}
+		return nil, false
+	}
 }
 
 func encode(v any) json.RawMessage {
@@ -233,7 +310,8 @@ func encode(v any) json.RawMessage {
 	return bytes.TrimRight(b.Bytes(), "\n")
 }
 
-func (f *Folder) call(ctx context.Context, name string, args json.RawMessage) (any, error) {
+// call serves one call whose result holds at most limit bytes of file text.
+func (f *Folder) call(ctx context.Context, name string, args json.RawMessage, limit int) (answered, error) {
 	var takes []string
 	switch name {
 	case ToolRead:
@@ -243,25 +321,30 @@ func (f *Folder) call(ctx context.Context, name string, args json.RawMessage) (a
 	case ToolSearch:
 		takes = []string{"pattern", "path"}
 	default:
-		return nil, fmt.Errorf("there is no tool %s; the tools are %s, %s and %s", echo(name), ToolRead, ToolList, ToolSearch)
+		return answered{}, fmt.Errorf("there is no tool %s; the tools are %s, %s and %s", echo(name), ToolRead, ToolList, ToolSearch)
 	}
 	given, err := members(args, takes)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
+		return answered{}, fmt.Errorf("%s: %w", name, err)
 	}
 	switch name {
 	case ToolRead:
-		return f.readFile(given)
+		return f.readFile(given, limit)
 	case ToolList:
-		return f.listFiles(given)
+		return f.listFiles(given, limit)
 	}
-	return f.search(ctx, given)
+	return f.search(ctx, given, limit)
 }
 
-// members is args as an object holding none but takes.
+// members is args as an object holding none but takes. A call that gives no
+// arguments, or null ones, gives none.
 func members(args json.RawMessage, takes []string) (map[string]json.RawMessage, error) {
 	var given map[string]json.RawMessage
-	if t := bytes.TrimSpace(args); len(t) == 0 || t[0] != '{' || json.Unmarshal(t, &given) != nil {
+	t := bytes.TrimSpace(args)
+	if len(t) == 0 || string(t) == "null" {
+		return given, nil
+	}
+	if t[0] != '{' || json.Unmarshal(t, &given) != nil {
 		return nil, errors.New("the arguments are not a JSON object")
 	}
 	for k := range given {
@@ -341,45 +424,46 @@ func upTo(s string, n int) string {
 	return s[:n]
 }
 
-func (f *Folder) readFile(given map[string]json.RawMessage) (any, error) {
+func (f *Folder) readFile(given map[string]json.RawMessage, limit int) (answered, error) {
+	var none answered
 	path, ok, err := text(given, "path")
 	if err != nil || !ok {
-		return nil, errors.Join(err, missing(ok, "path"))
+		return none, errors.Join(err, missing(ok, "path"))
 	}
 	if !f.isFile[path] {
 		if f.isDir[path] {
-			return nil, fmt.Errorf("%s is a folder; %s lists it", echo(path), ToolList)
+			return none, fmt.Errorf("%s is a folder; %s lists it", echo(path), ToolList)
 		}
-		return nil, fmt.Errorf("the folder holds no file %s; %s gives the files it holds", echo(path), ToolList)
+		return none, fmt.Errorf("the folder holds no file %s; %s gives the files it holds", echo(path), ToolList)
 	}
 	whole, err := f.whole(path)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	all := lines(whole)
 	first, err := number(given, "first_line", 1)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	last, err := number(given, "last_line", max(len(all), first))
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	switch {
 	case last < first:
-		return nil, errors.New("last_line is before first_line")
+		return none, errors.New("last_line is before first_line")
 	case first > max(len(all), 1):
-		return nil, fmt.Errorf("the file has %d lines", len(all))
+		return none, fmt.Errorf("the file has %d lines", len(all))
 	}
 	res := readResult{Path: path, First: first, Total: len(all), Last: first - 1}
 	var b strings.Builder
 	for i := first - 1; i < min(last, len(all)); i++ {
 		line := all[i]
-		if b.Len()+len(line) > f.limits.Result {
+		if b.Len()+len(line) > limit {
 			res.Cut = true
 			// A line longer than an answer holds is given as far as it fits.
 			if b.Len() == 0 {
-				b.WriteString(upTo(line, f.limits.Result))
+				b.WriteString(upTo(line, limit))
 				res.Last = i + 1
 			}
 			break
@@ -388,8 +472,7 @@ func (f *Folder) readFile(given map[string]json.RawMessage) (any, error) {
 		res.Last = i + 1
 	}
 	res.Content = b.String()
-	f.read[path] = true
-	return res, nil
+	return answered{out: res, read: []string{path}, cut: res.Cut}, nil
 }
 
 func missing(given bool, key string) error {
@@ -424,46 +507,62 @@ func (f *Folder) selected(given map[string]json.RawMessage) ([]string, error) {
 	return nil, fmt.Errorf("the folder holds nothing at %s", echo(path))
 }
 
-func (f *Folder) listFiles(given map[string]json.RawMessage) (any, error) {
+func (f *Folder) listFiles(given map[string]json.RawMessage, limit int) (answered, error) {
 	paths, err := f.selected(given)
 	if err != nil {
-		return nil, err
+		return answered{}, err
 	}
 	res := listResult{Files: []string{}, Cut: f.partial}
 	size := 0
 	for _, p := range paths {
-		if len(res.Files) == f.limits.Entries || size+len(p) > f.limits.Result {
+		if len(res.Files) == f.limits.Entries || size+len(p) > limit {
 			res.Cut = true
 			break
 		}
 		size += len(p)
 		res.Files = append(res.Files, p)
 	}
-	return res, nil
+	return answered{out: res, cut: res.Cut}, nil
+}
+
+// around is line as a match of it is handed over: whole, or, where it is longer
+// than that may be, the part that holds the match at found, and true.
+func around(line string, found int) (string, bool) {
+	if len(line) <= maxMatchText {
+		return line, false
+	}
+	start := max(0, found-maxMatchText/3)
+	start = min(start, len(line)-maxMatchText)
+	for start < found && !utf8.RuneStart(line[start]) {
+		start++
+	}
+	return upTo(line[start:], maxMatchText), true
 }
 
 // search matches the files' text line by line.
-func (f *Folder) search(ctx context.Context, given map[string]json.RawMessage) (any, error) {
+func (f *Folder) search(ctx context.Context, given map[string]json.RawMessage, limit int) (answered, error) {
+	var none answered
 	pattern, ok, err := text(given, "pattern")
 	if err != nil || !ok {
-		return nil, errors.Join(err, missing(ok, "pattern"))
+		return none, errors.Join(err, missing(ok, "pattern"))
 	}
 	if pattern == "" || len(pattern) > maxPattern {
-		return nil, fmt.Errorf("the pattern is to be 1 to %d bytes", maxPattern)
+		return none, fmt.Errorf("the pattern is to be 1 to %d bytes", maxPattern)
 	}
 	re, err := regexp.Compile(pattern)
 	if err != nil {
-		return nil, errors.New("the pattern is not an RE2 regular expression")
+		return none, errors.New("the pattern is not an RE2 regular expression")
 	}
 	paths, err := f.selected(given)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	res := searchResult{Matches: []match{}, Cut: f.partial}
+	var read []string
 	size := 0
 	for _, p := range paths {
 		if ctx.Err() != nil {
-			return nil, errors.New("the search was stopped, its time being up")
+			return none, errors.New("the search was stopped, its time being up")
 		}
 		whole, err := f.whole(p)
 		if err != nil {
@@ -472,18 +571,22 @@ func (f *Folder) search(ctx context.Context, given map[string]json.RawMessage) (
 		}
 		for i, line := range lines(whole) {
 			line = strings.TrimRight(line, "\r\n")
-			if !re.MatchString(line) {
+			found := re.FindStringIndex(line)
+			if found == nil {
 				continue
 			}
-			if len(res.Matches) == f.limits.Matches || size >= f.limits.Result {
+			if len(res.Matches) == f.limits.Matches || size >= limit {
 				res.Cut = true
-				return res, nil
+				return answered{out: res, read: read, cut: true}, nil
 			}
-			m := match{Path: p, Line: i + 1, Text: upTo(line, maxMatchText)}
+			m := match{Path: p, Line: i + 1}
+			m.Text, m.Cut = around(line, found[0])
 			size += len(m.Path) + len(m.Text)
 			res.Matches = append(res.Matches, m)
-			f.read[p] = true
+			if len(read) == 0 || read[len(read)-1] != p {
+				read = append(read, p)
+			}
 		}
 	}
-	return res, nil
+	return answered{out: res, read: read, cut: res.Cut}, nil
 }

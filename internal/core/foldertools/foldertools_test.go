@@ -71,6 +71,7 @@ type answer struct {
 		Path string `json:"path"`
 		Line int    `json:"line"`
 		Text string `json:"text"`
+		Cut  bool   `json:"cut"`
 	} `json:"matches"`
 	Cut     bool `json:"cut"`
 	Skipped int  `json:"files_not_searched"`
@@ -286,8 +287,56 @@ func TestTheBytesHandedOverAreBounded(t *testing.T) {
 			t.Fatalf("refused with %q", a.Error)
 		}
 	}
-	if served == 0 || f.Bytes() > 2000+900 || !f.Spent() {
+	if served == 0 || f.Bytes() > 2000 || !f.Spent() {
 		t.Fatalf("served %d, %d bytes, spent %v", served, f.Bytes(), f.Spent())
+	}
+}
+
+// A listed file is read under the name the listing shows, whatever that name
+// holds.
+func TestAFileIsReadUnderTheNameTheListingShows(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, `tools\setup.sh`), "one\n")
+	write(t, filepath.Join(dir, "odd\x01name", "two\n.txt"), "two\n")
+	f := open(t, dir, Limits{})
+	a, raw := ask(t, f, ToolList, `{}`)
+	if want := []string{"odd\x01name/two\n.txt", `tools\setup.sh`}; !reflect.DeepEqual(a.Files, want) || a.Cut {
+		t.Fatalf("%s", raw)
+	}
+	for _, path := range a.Files {
+		args, err := json.Marshal(map[string]string{"path": path})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, raw := ask(t, f, ToolRead, string(args)); got.Content == "" {
+			t.Errorf("read %q answered %s", path, raw)
+		}
+	}
+}
+
+// A call with no arguments, or null ones, is a call with none.
+func TestACallWithoutArgumentsTakesNone(t *testing.T) {
+	dir, _ := folder(t)
+	f := open(t, dir, Limits{})
+	for _, args := range []string{"", "null"} {
+		if a, raw := ask(t, f, ToolList, args); a.Error != "" || len(a.Files) == 0 {
+			t.Errorf("list_files %q answered %s", args, raw)
+		}
+		if a, raw := ask(t, f, ToolRead, args); !strings.Contains(a.Error, "path is missing") {
+			t.Errorf("read_file %q answered %s", args, raw)
+		}
+	}
+}
+
+// A matching line that is cut says so, and the part shown holds the match.
+func TestACutMatchingLineSaysSoAndHoldsTheMatch(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "wide.txt"), strings.Repeat("é", 500)+"needle"+strings.Repeat("x", 500)+"\nneedle\n")
+	f := open(t, dir, Limits{})
+	a, raw := ask(t, f, ToolSearch, `{"pattern":"needle"}`)
+	if len(a.Matches) != 2 || !a.Matches[0].Cut || !strings.Contains(a.Matches[0].Text, "needle") ||
+		len(a.Matches[0].Text) > maxMatchText || a.Matches[1].Cut || strings.ContainsRune(raw, '\uFFFD') {
+		t.Fatalf("%s", raw)
 	}
 }
 
