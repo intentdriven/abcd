@@ -56,6 +56,7 @@ _Each criterion confirmed by the product thinker, one at a time, on 2026-10-24._
   _Note, 2027-01-01: setup as delivered can ask two more, about the status line and the commit checks, and this criterion had been reworded to match. The product thinker accepts the change ([dcn-2701011734481437](../../../work/decisions/dcn-2701011734481437-the-product-thinker-ruled-on-criterion-5.md)), because each question asks leave for a separate thing; the live brief session question waits for a later run. Accepted wording:_
 
   > Given an account that has never used abcd and the suggested answers, when setup runs at a terminal, then it asks at most six questions (the abcd download, the shell settings, the plan screen, the commit identity, the status line, the commit checks), plus one question for each missing tool it offers to install; the live brief session question waits for a later run.
+
 - Given any setup question, when it is shown, then it is one line, and answering `?` shows the full explanation and asks again.
 - Given setup ends, when its report is printed, then it has three parts: done (one line per change, with where), needs you (a numbered checklist, each with the exact step and why), and next (one step).
 - Given a repository that is fully set up, when setup runs again, then it prints one line and changes nothing.
