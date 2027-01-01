@@ -328,7 +328,7 @@ func TestACallWithoutArgumentsTakesNone(t *testing.T) {
 	}
 }
 
-// A matching line that is cut says so, and the part shown holds the match.
+// A long matching line is marked as cut, around the text that matched.
 func TestACutMatchingLineSaysSoAndHoldsTheMatch(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "wide.txt"), strings.Repeat("é", 500)+"needle"+strings.Repeat("x", 500)+"\nneedle\n")

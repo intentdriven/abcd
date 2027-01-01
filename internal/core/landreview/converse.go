@@ -491,7 +491,7 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 		return res, refuse(2, "the record a given-up call leaves cannot be written (%s); nothing was sent",
 			termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
-	// The head is looked at again just before the first request leaves.
+	// A head that moved while the run got ready is not the one that was checked.
 	if err := Unmoved(root, branch, res.Head); err != nil {
 		trace.close(err, false, false)
 		return res, refuse(2, "%s before anything was sent; nothing was sent", err)

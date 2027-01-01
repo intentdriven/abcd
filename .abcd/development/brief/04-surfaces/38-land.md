@@ -517,8 +517,8 @@ bounded and says where it is cut. A file the tools cannot open is counted to the
 model and in the return, and a folder that cannot be listed whole is refused. The
 files the change leaves alone are not screened or masked, and what the model
 opens of them is sent to the provider; the return says so. The folder is removed
-when the review ends, a later review removes one a killed run left, and the
-branch is looked at again just before the first request.
+when the review ends, a later review removes one a killed run left, and abcd
+reads the branch once more before it sends anything.
 
 The review is then a conversation of several requests, bounded in requests, in
 the bytes its tools hand over, in time and in cost. abcd reckons the cost from

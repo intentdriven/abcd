@@ -767,8 +767,8 @@ is screened, refused and kept as unusable still applies, and three things differ
   The folder is made in your temporary folder, which must lie outside every
   checkout (`TMPDIR` sets it), and is removed when the review ends. A later
   review removes the one a killed run left behind, never that of a run still
-  going. The branch is looked at again just before the first request, and one
-  that moved since it was read is refused with nothing sent.
+  going. abcd reads the branch's head once more before it sends anything; a
+  head that moved since the checks ran is refused with nothing sent.
 - **The review is a conversation** of several requests, bounded at 30 requests,
   1 MiB of tool answers, 30 minutes and a cost. `--max-cost <usd>` sets the most
   one review may cost, 10 US dollars where not given. abcd reckons it from its
