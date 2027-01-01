@@ -20,6 +20,8 @@ impact: additive
 > **Re-scoped on 2026-09-21** by the product thinker: the loop is the last stage of `abcd build` (itd-2609201916151817), not a per-intent mode. After the fidelity audit, a not-met verdict starts a fix round with a fresh implementer, bounded by the pace rule's fix-round count; exhaustion hands the intent back as unachievable, reopened to drafts with the reason. The press release and scope below are read through this paragraph and the Decisions section.
 >
 > **Narrowed on 2026-12-09** by the technical facilitator (dcn-2612090409472166): the replan hand-back to drafts and the hand verification, criteria 3 and 4 as first written, moved to the draft itd-2612090409554137, which builds on this intent. This intent delivers the fix round, its bound and the unreadable audit.
+>
+> **Delivered in part, as of 2027-01-01**: the product thinker ruled that criteria 3 and 4 remain promises of this intent ([dcn-2701011734478773](../../../work/decisions/dcn-2701011734478773-the-product-thinker-ruled-that-criteria.md)). The narrowing above no longer holds for what this intent promises; itd-2612090409554137 holds the work still to build.
 
 
 ## Press Release
@@ -55,13 +57,13 @@ This intent is **project-agnostic**: every abcd project ships intents whose deli
 - A new terminal audit outcome distinct from `NOT_MET`: *the intent as written cannot be met*. It bounds the loop (a loop-to-acceptance intent that exhausts its budget or is judged unachievable terminates here rather than thrashing).
 - `UNACHIEVABLE` **summons a replan**: it surfaces an explicit invitation for the product thinker and facilitator to revisit the intent together (re-open to `drafts/`, or a dedicated replan surface — decided at plan). It is never an automatic rollback and never a silent give-up.
 - Generalises spc-31 (predecessor store)'s one-off `HOLD` outcome (flag-for-follow-up, never auto-rollback) into a first-class loop-exit state.
-- The replan hand-back to `drafts/` moved to itd-2612090409554137 (dcn-2612090409472166); here an unachievable lane stops and starts nothing further.
+- The replan hand-back to `drafts/` is still promised, not delivered; the work is held by itd-2612090409554137 (dcn-2701011734478773). Today an unachievable lane stops and starts nothing further.
 
 ### Manual verification gated on machine-acceptance
 
 - The product thinker's manual verification of an intention runs **only after every machine-checkable criterion reads `MET`**. Verification is the last gate, not the first line of defence.
 - Manual sign-off is recorded as a **verification receipt** distinct from the machine verdict of record — so "the machine says MET" and "the product thinker confirms the intention is satisfied" are separately auditable.
-- Moved to itd-2612090409554137 (dcn-2612090409472166); this intent builds no hand verification.
+- The hand verification is still promised, not delivered; the work is held by itd-2612090409554137 (dcn-2701011734478773).
 
 ## What's Out Of Scope
 
@@ -82,9 +84,15 @@ We expect a bounded fix round after the audit to turn most not-met verdicts into
 
 - **Given** a `build` lane whose fidelity audit returns not-met or undecided (inconclusive) on any criterion, **when** the verdict is recorded, **then** a fix round starts with a fresh implementer briefed on those criteria, and the audit re-runs after it.
 - **Given** the pace rule's fix-round count is exhausted with a criterion still not met, or the auditor judges a criterion unmeetable as written, **when** the loop reaches that point, **then** the lane stops with the verdict unachievable and starts nothing further.
+- **Given** an unachievable verdict, **when** the loop hands back, **then** the intent is moved to `drafts/` carrying `replan_reason` and its audit notes, the spec stays open, and the run's summary lists it for a replan.
+
+  _Note, 2027-01-01: not delivered. An unachievable lane stops and starts nothing further; the intent is not moved to `drafts/` and carries no `replan_reason`. The product thinker ruled that this remains a promise ([dcn-2701011734478773](../../../work/decisions/dcn-2701011734478773-the-product-thinker-ruled-that-criteria.md)): itd-50 is delivered in part until it is built, which itd-2612090409554137 holds._
+- **Given** every machine-checkable criterion reads met, **when** the lane reaches its landing, **then** the product thinker is offered a hand verification and the answer is recorded as a grounds entry on the intent in their words; a rejection of the criteria themselves reopens the intent as above.
+
+  _Note, 2027-01-01: not delivered. No hand verification is offered and no answer is recorded. The product thinker ruled that this remains a promise, on the same terms as the criterion above._
 - **Given** an audit that returns no verdict the loop can read (a malformed or unreachable reviewer), **when** the loop processes it, **then** no fix round starts, nothing counts against the budget, and the run names the inconclusive audit in its summary.
 
-The replan hand-back and the hand verification, criteria 3 and 4 as first written, moved to itd-2612090409554137 (dcn-2612090409472166); the criterion above, first written as 5, is now the third.
+Criteria 3 and 4 were moved to itd-2612090409554137 on 2026-12-09 (dcn-2612090409472166), after the audit judged them not met. [adr-2609151513118583](../../decisions/adrs/2609151513118583-an-intent-owns-one-or-more-specs-and-it.md) does not allow that, so their first wording is back in this list and the criterion after them is the fifth again. The audit notes below were written while the list held three: their ac-3 is the fifth criterion, and their count of three of three leaves these two out.
 
 ## Resolved (grill 2026-06-02)
 

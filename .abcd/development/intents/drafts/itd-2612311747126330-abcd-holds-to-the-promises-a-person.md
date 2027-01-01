@@ -10,6 +10,8 @@ severity: major
 impact: additive
 origin: researcher-authored
 production_mode: hand-written
+blocked_by: [itd-2610161621364075]
+related_issues: [iss-2701011750421797]
 ---
 
 # abcd holds to the promises a person accepted
@@ -54,7 +56,7 @@ We expect a kept first wording and a comparison before shipping to stop a promis
 
 ## Open Questions
 
-- What happens to the three intents above: back to planned, first wording restored with a note, or left as they are with the person's yes recorded.
+- resolved: What happens to the three intents above: back to planned, first wording restored with a note, or left as they are with the person's yes recorded. Answered 2027-01-01: they stay shipped, with the first wording restored and a dated note ([dcn-2701011734478773](../../../work/decisions/dcn-2701011734478773-the-product-thinker-ruled-that-criteria.md), [dcn-2701011734481437](../../../work/decisions/dcn-2701011734481437-the-product-thinker-ruled-on-criterion-5.md), [dcn-2701011734488331](../../../work/decisions/dcn-2701011734488331-the-product-thinker-ruled-that-criterion.md)).
 - On which surface the person sees both wordings and answers.
 - How this meets itd-2612010758290896 (a verdict per criterion at each release cut), itd-2612090409554137 (a build that cannot meet an intent hands it back) and iss-2612230851210885 (criteria under a sub-heading are not counted).
 

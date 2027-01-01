@@ -3458,14 +3458,14 @@ The proposal: abcd tells a person what checks a change and connects the checks t
 | Part | Type | Home |
 | --- | --- | --- |
 | saying what checks a change, and connecting the named commands | capability | itd-2612302121430634 |
-| offering a test for each accepted criterion | capability | itd-2612302121453261 <!-- record-lint: forward-looking --> |
+| offering a test for each accepted criterion | capability | itd-2612302121453261 |
 | the gate that judges a change is not the change's to weaken | stance | the principle [evaluator outside the loop](../../principles/evaluator-outside-the-loop.md), already written |
 | the declaration's format and the workflow templates | plumbing | itd-2611241456272313 and itd-106 |
-| running criteria as checks and handing the rest to a person | capability | itd-109; how it divides from the tests intent is open |
+| running criteria as checks and handing the rest to a person | capability | itd-109; settled at planning: both records stay |
 | showing that a new test fails on the code without the behaviour | plumbing | iss-2611101319479162 |
-| a rule about trust | trust rule | none routed at filing; for the tests, itd-193 and itd-109's decision 8 are to be confirmed in the interview |
+| a rule about trust | trust rule | none routed at filing; settled at planning for the tests: a test written for a promise runs only inside the sandbox until the change that carries it has passed its two reviews (adr-2612311222136255) |
 
-Verdict: SPLIT. Typed links: itd-2612302121430634 refines itd-106, and itd-92 (added after review, not yet confirmed); itd-2612302121453261 refines itd-109. <!-- record-lint: forward-looking -->
+Verdict: SPLIT. Typed links: itd-2612302121430634 refines itd-106, and itd-92 (added after review, not yet confirmed); itd-2612302121453261 refined itd-109 as filed, and that link was removed at planning.
 
 Grade: the person confirmed the split into two intents; the other rows are not yet confirmed. The filing match proposed three links for the second intent, and all three were removed as wrong.
 
