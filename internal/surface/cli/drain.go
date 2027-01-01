@@ -851,7 +851,7 @@ func renderDrainMove(w io.Writer, v drainMoveView) {
 	}
 	if j := res.Judging; j != nil && j.FencedEnd {
 		fmt.Fprintf(w, "  a fenced run ended the judgement on %s with no answer taken: `abcd drain` asks the judge again\n",
-			termsafe.Sanitize(j.Issue))
+			wholeField(summaryFrame(w, false), j.Issue))
 	} else if j != nil {
 		fmt.Fprintf(w, "  awaiting the host judgement on %s: request %s, answer %s\n",
 			termsafe.Sanitize(res.Judging.Issue), termsafe.Sanitize(res.Judging.Request), termsafe.Sanitize(res.Judging.Answer))

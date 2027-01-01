@@ -92,7 +92,8 @@ var (
 			Guards: guards, Env: env, Timeout: fenceInstallTimeout})
 		for _, said := range [][]byte{out.Stdout, out.Stderr} {
 			if len(said) > 0 {
-				fmt.Fprintln(cmd.ErrOrStderr(), termsafe.SanitizeBlock(fsutil.RedactHome(string(said))))
+				w := cmd.ErrOrStderr()
+				fmt.Fprintln(w, wholeLines(summaryFrame(w, false), fsutil.RedactHome(string(said))))
 			}
 		}
 		return err
@@ -224,7 +225,7 @@ func fenceRun(cmd *cobra.Command, cfg *runner.Config, a fenceAsk) (*runner.Confi
 			termsafe.Sanitize(fsutil.RedactHome(err.Error())), remedy}
 	}
 	if ev.Warning != "" {
-		fmt.Fprintf(w, "%s: warning: %s\n", a.prefix, termsafe.Sanitize(ev.Warning))
+		fmt.Fprintf(w, "%s: warning: %s\n", a.prefix, wholeField(summaryFrame(w, false), ev.Warning))
 	}
 	fenceSayFenced(cmd, a)
 	say := func(line string) { fmt.Fprintf(w, "%s: %s\n", a.prefix, line) }
@@ -317,7 +318,7 @@ func offerFence(cmd *cobra.Command, a fenceAsk) bool {
 		return false
 	}
 	if err := fenceInstall(cmd.Context(), cmd, a.repo); err != nil {
-		fmt.Fprintf(w, "%s: the install did not finish: %s\n", a.prefix, termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		fmt.Fprintf(w, "%s: the install did not finish: %s\n", a.prefix, wholeField(summaryFrame(w, false), fsutil.RedactHome(err.Error())))
 		return false
 	}
 	return true
