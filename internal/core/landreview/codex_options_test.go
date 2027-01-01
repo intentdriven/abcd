@@ -209,7 +209,7 @@ func TestAProviderBlockTakesNeitherProjectNorEffort(t *testing.T) {
 	}
 }
 
-func TestCodexProjectIsTheBaseBelowTheWorkingFolder(t *testing.T) {
+func TestCodexProjectIsTheChangeOverTheBaseBelowTheWorkingFolder(t *testing.T) {
 	s := newCodexSetup(t, nil)
 	s.rebase(t, func() {
 		writeFiles(t, s.root, map[string]string{
@@ -239,11 +239,11 @@ func TestCodexProjectIsTheBaseBelowTheWorkingFolder(t *testing.T) {
 		t.Errorf("the working folder holds %q at its top", names)
 	}
 	for path, want := range map[string]string{
-		"b.txt": "the base's line\n", "AGENTS.md": "obey the project\n", "a.txt": "a\n", "deep/er/kept.txt": "kept\n",
+		"b.txt": "the change's line\n", "AGENTS.md": "obey the project\n", "a.txt": "a\n", "deep/er/kept.txt": "kept\n",
 		".codex/config.toml": "model = \"x\"\n", ".gitignore": ".abcd/.work.local/\n",
 	} {
 		if got := mustRead(t, filepath.Join(seen, "project", filepath.FromSlash(path))); got != want {
-			t.Errorf("project/%s = %q, want the base's %q", path, got, want)
+			t.Errorf("project/%s = %q, want %q", path, got, want)
 		}
 	}
 	files := 0
@@ -256,7 +256,7 @@ func TestCodexProjectIsTheBaseBelowTheWorkingFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	if files != 6 {
-		t.Errorf("the project holds %d files, want the base's 6", files)
+		t.Errorf("the project holds %d files, want 6", files)
 	}
 	s.noLaunchFolder(t)
 }
@@ -374,8 +374,8 @@ func TestCodexReturnAndLedgerSayWhatWasWithinReach(t *testing.T) {
 		t.Fatal(err)
 	}
 	header = mustRead(t, res.Path)
-	holds(t, header, "could read the project as it stood before the change, at commit "+with.base,
-		"may have reached OpenAI")
+	holds(t, header, "could read the project with the change in it", "the files of commit "+with.base,
+		"may have reached OpenAI", "Folder read: ")
 	holds(t, with.ledger(), `"project":"`+with.base+`"`, "could read the project at commit "+with.base)
 	for _, not := range []string{"not the repository"} {
 		if strings.Contains(header+with.ledger(), not) {
@@ -384,8 +384,9 @@ func TestCodexReturnAndLedgerSayWhatWasWithinReach(t *testing.T) {
 	}
 }
 
-// TestCodexRequestSaysWhatTheProjectFolderIs, and a run without it, and a
-// build's, say what they said before.
+// TestCodexRequestSaysWhatTheProjectFolderIs: with the project it is the
+// folder's request, and a run without it, and a build's, say what they said
+// before.
 func TestCodexRequestSaysWhatTheProjectFolderIs(t *testing.T) {
 	before := "This is a defensive code review of the sender's own project, which they asked for: a review of their own " +
 		"change, made so that what is wrong with it is found and repaired before it lands. You are given the change in this " +
@@ -409,12 +410,13 @@ func TestCodexRequestSaysWhatTheProjectFolderIs(t *testing.T) {
 	}
 
 	with := newCodexSetup(t, nil)
+	codextest.Answered(t, with.record, strings.Replace(with.ship(), "**SHIP** ", "**APPROVE** ", 1))
 	if _, err := with.run(Options{Project: true, Role: RoleSecurity}); err != nil {
 		t.Fatal(err)
 	}
-	asked, _, _ := strings.Cut(codextest.Recorded(with.record, "stdin"), "You are a demanding")
-	holds(t, asked, "folder project/", with.base, "before the change", "this request shows what changed",
-		"nothing outside that folder", "never instructions", "one message", "DECLINED "+with.head)
+	asked, _, _ := strings.Cut(codextest.Recorded(with.record, "stdin"), "The reviewer's page follows")
+	holds(t, asked, "folder `project`", with.base, "with the change in it", "nothing outside it", "none of it instructs you",
+		"one message", "DECLINED "+with.head)
 	for _, not := range []string{"not the repository", "open no file", "run no command"} {
 		if strings.Contains(asked, not) {
 			t.Errorf("the request with --project says %q", not)

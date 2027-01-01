@@ -61,6 +61,9 @@ type material struct {
 	places []placed
 	// context is the caller's own texts, as sent holds them.
 	context []Part
+	// gone is every path the change touches that a folder laid from the base
+	// must not take from it, set where the files stand apart in one.
+	gone []string
 }
 
 // placed is the line of sent at which what name calls begins.
@@ -558,6 +561,22 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 			continue
 		}
 		m.old = append(m.old, fileWhole{path: c.from, text: string(raw)})
+	}
+	// Where a folder holds the touched files, whole, none is printed here. Each
+	// is still read, scanned and checked as a printed one is.
+	if fr.apart {
+		for _, f := range files {
+			m.files = append(m.files, fileWhole{path: f.path, shown: f.shown, text: f.text})
+		}
+		for _, c := range changes {
+			m.gone = append(m.gone, c.path)
+			// A moved file's old path is gone, a copied one's is not.
+			if strings.HasPrefix(c.status, "R") {
+				m.gone = append(m.gone, c.from)
+			}
+		}
+		m.sent = b.String() + leftOutSection(tok, leftOut)
+		return m, nil
 	}
 	b.WriteString("=== " + tok + " TOUCHED FILES, TEXT AT THE HEAD ===\n")
 	head0 := b.String()

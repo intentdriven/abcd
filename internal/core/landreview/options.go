@@ -58,7 +58,10 @@ type frame struct {
 	fixed func(head, tok string) string
 	// form writes into the material a section for the reviewer to fill in, a
 	// line for each path the change touches.
-	form    bool
+	form bool
+	// apart leaves the touched files out of the material, whole, for a folder
+	// the reader is given with it (folder.go).
+	apart   bool
 	context []Part
 	limit   int
 	allowed *Allowed

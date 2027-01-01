@@ -6766,6 +6766,22 @@ Send the checkout's branch to a provider block declared in this machine's config
 for review, in one call, and write its answer as a review return for
 `abcd land --record-review`.
 
+With folder in the provider's place (abcd land review folder --out <dir>) nothing is sent:
+the command writes what a reviewer that can open files reads, whichever model runs it, into a
+folder it makes, which must not exist and must lie outside every checkout. In it, project/ is
+the project with the change in it: the files of the merge base as git stores them, and over them
+each file the change touches, whole, as the head holds it once screened and masked. A deleted
+file is not there, a moved one is at its new path, a symbolic link is a plain file holding its
+target, and there is no submodule. No byte of the head reaches the folder unscreened: a touched
+file whose path masking would change is left out, and the request names it under LEFT OUT OF THE
+PROJECT FOLDER. task-code.md and task-security.md are the request of each role: a short task, the
+same for every model, then the role's page as the host's own reviewer has it, then the commit
+messages, the diff and the section to fill in. The digest printed names what project/ holds, and
+a return says which folder it read in a line Folder read: <digest>. The checks and refusals of
+a review apply, and the base must be one a branch of origin holds, as this checkout last fetched
+it. A tree of more than 50,000 files or 512 MB is refused. Start a reviewer of the host on one
+of the task files; land review codex --project builds the same folder for itself. <!-- docs-lint: allow -->
+
 With codex in the provider's place (abcd land review codex [--role code|security] [--project] <!-- docs-lint: allow -->
 [--effort <level>] [--model <model>]), the same material, gathered, screened and refused the
 same way, goes to the Codex CLI you installed, on your own ChatGPT sign-in, in one launch. <!-- docs-lint: allow -->
@@ -6777,14 +6793,14 @@ it that key names the model. --effort asks for a reasoning effort, one of
 none, minimal, low, medium, high, xhigh, max; which of them a model takes is the
 model's own, and without the flag abcd's config.toml sets it. --first-byte-wait is not taken,
 since roles.<role>.timeout bounds the run. It runs on your own Mac only.
---project also lets Codex read the project as it stood before the change: the tree of the <!-- docs-lint: allow -->
-merge base, never of the head, whose files reach it only through the screened material. The
-base is given only where a branch of origin holds it, as this checkout last fetched it. Its
-tracked files are laid out from git's objects, as stored, in a folder below the launch's
-working folder that goes with the launch: a symbolic link as a plain file holding its target,
-no submodule. Those files are not screened or masked, and whatever Codex opens of them may <!-- docs-lint: allow -->
-reach OpenAI; the return and the launch record say so. A tree of more than 50,000 files or
-512 MB is refused.
+--project also lets Codex read the project with the change in it: it is given the folder <!-- docs-lint: allow -->
+abcd land review folder writes, laid below the launch's working folder and gone with it,
+under that folder's request for the role, so the instructions are the page the host's own
+reviewer of the role runs on. The return says Folder read: with the folder's digest, and the
+security review then ends on APPROVE, BLOCK or NEEDS-INPUT, as its page does. The folder's
+untouched files are those of the merge base, given only where a branch of origin holds it,
+and are not screened or masked: whatever Codex opens of them may reach OpenAI, and the <!-- docs-lint: allow -->
+return and the launch record say so.
 It refuses, sending nothing, until you have done your part: set runner.codex (profile, model, <!-- docs-lint: allow -->
 repositories) in ~/.abcd.noindex/config.json, sign the profile in, and run the probe
 (scripts/probe-codex.sh) so that a passing log for your installed version of codex is <!-- docs-lint: allow -->
@@ -6886,8 +6902,8 @@ A branch named review is the subcommand's name: check it out and run abcd land w
       --effort string              for codex: the reasoning effort asked for, none, minimal, low, medium, high, xhigh, max
       --first-byte-wait duration   how long to wait for the answer's first byte, at most 30m (default 10m0s)
       --model string               the model to ask: one the provider block lists (default: its first), or for codex openai/<model> (default: runner.codex.model)
-      --out string                 write the return here instead of under the main checkout's .abcd/.work.local/reviews/
-      --project[=true|false]       for codex: also let it read the project as it stood at the change's base, which a branch of origin holds
+      --out string                 write the return here instead of under the main checkout's .abcd/.work.local/reviews/; for folder, the folder to make
+      --project[=true|false]       for codex: also let it read the project with the change in it, over a base a branch of origin holds
       --role string                which review is asked for, code (the default) or security; a provider block takes none
 ```
 

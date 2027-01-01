@@ -532,8 +532,8 @@ func TestCodexRefusesWhatItCannotStart(t *testing.T) {
 
 // TestCodexSecurityReviewAsksForOne.
 func TestCodexSecurityReviewAsksForOne(t *testing.T) {
-	code := codexInstructions(RoleCode, "")("h", "tok")
-	security := codexInstructions(RoleSecurity, "")("h", "tok")
+	code := codexInstructions(RoleCode)("h", "tok")
+	security := codexInstructions(RoleSecurity)("h", "tok")
 	if code == security {
 		t.Fatal("the two roles are asked the same")
 	}
