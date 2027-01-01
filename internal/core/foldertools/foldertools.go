@@ -149,6 +149,9 @@ func (f *Folder) FilesRead() []string {
 	return out
 }
 
+// Files is the files the tools can open, in name order.
+func (f *Folder) Files() []string { return slices.Clone(f.files) }
+
 // Bytes is the size of the answers given.
 func (f *Folder) Bytes() int { return f.bytes }
 

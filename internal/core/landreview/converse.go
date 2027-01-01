@@ -54,6 +54,9 @@ const (
 	// roleOutputLimit is the output limit of each request, lowered to the
 	// model's largest.
 	roleOutputLimit = 65536
+	// capMargin is what is kept back under a size cap for the model's own
+	// turns.
+	capMargin = 8 << 10
 	// roundGrowth is what one round of calls is taken to add to a request,
 	// kept back so that the last request still fits the cost.
 	roundGrowth = 64 << 10
@@ -107,6 +110,11 @@ type reviewTalk struct {
 	rounds      int
 	calls       int
 	cut         string
+
+	// sizeCap is the most bytes of the person's one request may hold, 0 for
+	// none; content is what the first holds, and overhead what its encoding
+	// and the tools add, taken from that request.
+	sizeCap, content, overhead int
 }
 
 // ceiling is the most a request of size bytes can cost: no count of its tokens
@@ -134,12 +142,24 @@ func (t *reviewTalk) fits(sizes ...int) bool {
 	return true
 }
 
-const costCut = "the review reached the most it may cost"
+const (
+	costCut = "the review reached the most it may cost"
+	sizeCut = "the model was handed as much as your size cap leaves room for"
+)
 
 // Next holds the next request to the bounds: none is sent that could pass the
-// cost, and at any other bound, or where only one more request fits, the model
+// cost or holds more than the size cap, and at any other bound, or where only one more request fits, the model
 // is asked for its review.
 func (t *reviewTalk) Next(n, size int) (modelapi.Step, string) {
+	if n == 1 {
+		t.overhead = max(0, size-t.content)
+	}
+	if t.sizeCap > 0 && size-t.overhead > t.sizeCap {
+		if t.cut == "" {
+			t.cut = sizeCut
+		}
+		return modelapi.StepStop, fmt.Sprintf("it would hold more than your size cap of %d bytes", t.sizeCap)
+	}
 	if !t.fits(size) {
 		if t.cut == "" {
 			t.cut = costCut
@@ -151,6 +171,8 @@ func (t *reviewTalk) Next(n, size int) (modelapi.Step, string) {
 	switch {
 	case n >= reviewRounds:
 		why = fmt.Sprintf("the review reached its %d requests", reviewRounds)
+	case t.sizeCap > 0 && (t.Spent() || size-t.overhead+capMargin > t.sizeCap):
+		why = sizeCut
 	case t.Spent():
 		why = "the model was handed the most bytes a review reads"
 	case !time.Now().Before(t.wrapAt):
@@ -282,6 +304,10 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 	if err := provable(root, branch, res, o.Out); err != nil {
 		return res, refuse(2, "%s; nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
+	list, err := listFor(o, root, o.Role, res.Base)
+	if err != nil {
+		return res, err
+	}
 
 	folder, err := PrepareFolder(ctx, o)
 	if err != nil {
@@ -305,12 +331,27 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 	if err := folder.project.Lay(ctx, dir); err != nil {
 		return res, refuse(2, "%s; nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
-	tools, err := foldertools.Open(dir, foldertools.Limits{Total: reviewBytes})
+	// A size cap holds what the tools hand over to the room the request itself
+	// leaves.
+	limits := foldertools.Limits{Total: reviewBytes}
+	size := len(instructions) + len(material)
+	if err := underCap(list, size); err != nil {
+		return res, err
+	}
+	if list.Cap > 0 {
+		room := max(2, list.Cap-size-capMargin)
+		limits.Result = min(64<<10, max(1, room/4))
+		limits.Total = min(reviewBytes, max(1, room-limits.Result))
+	}
+	tools, err := foldertools.Open(dir, limits)
 	if err != nil {
 		return res, refuse(2, "the project folder cannot be read (%s); nothing was sent",
 			termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
 	defer tools.Close()
+	if err := listAllows(list, tools.Files(), res.over, res.LeftOut); err != nil {
+		return res, err
+	}
 
 	limit := roleOutputLimit
 	if rate.LargestOutput > 0 && rate.LargestOutput < int64(limit) {
@@ -320,7 +361,8 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 	if most == 0 {
 		most = DefaultMostCost
 	}
-	talk := &reviewTalk{Folder: tools, rate: rate, limit: limit, most: most, gateway: !p.AtGoogle(), wrapAt: time.Now().Add(wrapAfter)}
+	talk := &reviewTalk{Folder: tools, rate: rate, limit: limit, most: most, gateway: !p.AtGoogle(), wrapAt: time.Now().Add(wrapAfter),
+		sizeCap: list.Cap, content: size}
 
 	creds := o.Creds
 	if creds == nil {
@@ -379,6 +421,9 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 			res.Project + " as git stores them, neither screened nor masked, with the files the change touches laid over them " +
 			"as cleared",
 		"Folder read: " + res.Folder,
+	}
+	if list.ListKey != "" || list.CapKey != "" {
+		res.facts = append(res.facts, "List and cap: sent "+list.Applied())
 	}
 	if res.Conversation != nil {
 		res.facts = append(res.facts, res.Conversation.lines()...)
