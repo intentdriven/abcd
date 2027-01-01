@@ -51,12 +51,22 @@ _Drafted 2026-10-14 from the product thinker's rulings and accepted as drafted t
 - **Given** two participants changing the same passage at the same time, **when** both changes arrive, **then** neither is lost and both see the same result.
 - **Given** a team that chooses to send edits one by one, **when** they send an edit, **then** it becomes its own GitHub issue credited to its author, or to the team member who approved it.
 - **Given** a team that chooses one pull request, **when** they finish, **then** one pull request is opened containing the session's changes and naming every credited member.
+
+  _Note, 2027-01-01: for a change published from abcdesign.app, the product thinker ruled that there is no list of who took part ([dcn-2701012350014265](../../../work/decisions/dcn-2701012350014265-a-change-published-from-the-page-where.md)), and naming every credited member is such a list. Who changed which passage is in the record that everyone in the session can download. Accepted wording for abcdesign.app:_
+
+  > **Given** a team on abcdesign.app that chooses one pull request, **when** they finish, **then** one pull request is opened containing the session's changes, authored by the person who published it, saying that it was written together on abcdesign.app, with no list of who took part.
+
 - **Given** any session, **when** it runs from start to finish, **then** no request reaches a server abcd runs, and abcd holds no key.
 - (technical) **Given** the team's own GitHub App, **when** anyone signs in through a cloud relay, **then** GitHub's web flow is used and the app's secret stays on that relay; **and when** anyone signs in to a local session, **then** GitHub's device flow is used and no secret exists on the host's computer.
 - (technical) **Given** any token other than a GitHub App user access token, **when** it reaches the relay, **then** it is refused before GitHub is asked; and the page has no field to paste a token into.
 - (technical) **Given** an invite link that names a relay the repository's `.abcd/relay/relays.json` does not name, **when** it is opened, **then** nothing is sent to that relay, and the page says the link does not lead to the project's own session, showing no address.
 - (technical) **Given** a local session, **when** a request names a host or a page origin other than the computer's tailnet name or loopback, **then** it is refused before anything is read; and the page's files come from a fixed route table, never from a requested path.
 - (technical) **Given** a pull request from a session, **when** it is opened, **then** its commit is authored by the person who submitted it, carries a co-author line for every credited team member, and an "Approved-by:" line beside each guest's display name for each approved guest change.
+
+  _Note, 2027-01-01: the product thinker ruled that a change published from abcdesign.app carries no co-author lines and no list of who took part ([dcn-2701012350014265](../../../work/decisions/dcn-2701012350014265-a-change-published-from-the-page-where.md)). The criterion above stays as it was first accepted, the page still does what it says, and iss-2612311753295855 holds what is to be built. The ruling does not speak of a session served from the host's own computer. Accepted wording for abcdesign.app:_
+
+  > (technical) **Given** a pull request from a session on abcdesign.app, **when** it is opened, **then** its commit is authored by the person who published it and says that it was written together on abcdesign.app, neither the commit nor the pull request carries a co-author line or a list of who took part, and each approved guest change keeps its "Approved-by:" line beside the guest's display name.
+
 - (technical) **Given** a single edit too long for a pre-filled issue link, **when** the team sends it as an issue, **then** it is offered as a pull request instead, measured on the link as GitHub receives it.
 - (technical) **Given** the relay blueprint, **when** a team deploys it to a free account, **then** one deploy serves the team's sessions, and the relay keeps no copy of the brief after a session closes.
 - (setup) **Given** repository setup on a project without live sessions, **when** it runs, **then** it asks "Set up live brief sessions?" with Yes, No and Later. Later asks again at the next setup run and when someone tries to start a session. No never asks again, and the setup step stays runnable by hand.
