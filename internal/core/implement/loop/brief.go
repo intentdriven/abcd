@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -243,7 +244,7 @@ func readBriefSources(repoRoot string, st State, lane *Lane) (briefSources, erro
 	slices.Sort(ids)
 	var adrs []baseEntry
 	if len(ids) > 0 {
-		if adrs, err = at.list(decide.ADRsRelDir+"/", false); err != nil {
+		if adrs, err = at.list(decide.ADRsRelDir+"/", true); err != nil {
 			return src, fmt.Errorf("reading the ADRs at %s: %w", base, err)
 		}
 	}
@@ -417,13 +418,15 @@ func (b baseTree) readable(e baseEntry, limit int64) error {
 //
 // A file whose name claims the id and that cannot be read, or whose frontmatter
 // gives another id, is listed with that said, since the base does hold it.
-// Where two files claim the number, neither is taken as its text.
+// Where two files claim the number, neither is taken as its text. As the record
+// resolver does, it counts the files named with the number in the store and one
+// folder down.
 func (b baseTree) describeADR(entries []baseEntry, id string) citedADR {
 	canonical := recordid.CanonADRID(id)
 	var claimants []baseEntry
 	for _, e := range entries {
 		name := strings.TrimPrefix(e.path, decide.ADRsRelDir+"/")
-		if canonical != "" && !strings.Contains(name, "/") && strings.HasSuffix(name, ".md") && recordid.ADRFileID(name) == canonical {
+		if canonical != "" && strings.Count(name, "/") <= 1 && recordid.ADRFileID(path.Base(name)) == canonical {
 			claimants = append(claimants, e)
 		}
 	}
@@ -438,7 +441,7 @@ func (b baseTree) describeADR(entries []baseEntry, id string) citedADR {
 		return out
 	}
 	e := claimants[0]
-	out := citedADR{ID: canonical, Title: strings.TrimSuffix(strings.TrimPrefix(e.path, decide.ADRsRelDir+"/"), ".md"), Path: e.path, Found: true}
+	out := citedADR{ID: canonical, Title: strings.TrimSuffix(path.Base(e.path), ".md"), Path: e.path, Found: true}
 	data, err := b.blob(e, maxRecordBytes)
 	if err != nil {
 		out.standing = "its record could not be read, so its status is unknown"

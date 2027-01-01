@@ -237,6 +237,9 @@ func (b baseTree) markADRs(base string, adrs []citedADR) ([]decisions.Skipped, e
 	return unread, nil
 }
 
+// maxBriefClaimants is how many files under one number a brief names.
+const maxBriefClaimants = 5
+
 // line is the cited ADR as a brief lists it, its title quoted.
 func (a citedADR) line() string {
 	if !a.Found {
@@ -245,10 +248,13 @@ func (a citedADR) line() string {
 	s := fmt.Sprintf("- %s — %q (%s): %s", a.ID, clipBytes(termsafe.SanitizeLine(a.Title), maxBriefPath), briefPath(a.Path), a.standing)
 	if len(a.claimants) > 0 {
 		var paths []string
-		for _, p := range a.claimants {
+		for _, p := range a.claimants[:min(len(a.claimants), maxBriefClaimants)] {
 			paths = append(paths, briefPath(p))
 		}
-		s = fmt.Sprintf("- %s — %d files claim this number, so none of them is taken as its text: %s", a.ID, len(paths), strings.Join(paths, " and "))
+		s = fmt.Sprintf("- %s — %d files claim this number, so none of them is taken as its text: %s", a.ID, len(a.claimants), strings.Join(paths, " and "))
+		if more := len(a.claimants) - len(paths); more > 0 {
+			s += fmt.Sprintf(" and %d more", more)
+		}
 	}
 	for _, c := range a.changed {
 		s += "; " + c.String() + " it"

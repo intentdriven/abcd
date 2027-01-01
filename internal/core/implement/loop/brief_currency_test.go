@@ -320,6 +320,31 @@ func TestABriefTakesNeitherOfTwoADRsUnderOneNumber(t *testing.T) {
 	}
 }
 
+// TestABriefCountsTheFilesUnderANumberOneFolderDown: a file a folder down
+// claims the number too, the first five are named and the rest counted.
+func TestABriefCountsTheFilesUnderANumberOneFolderDown(t *testing.T) {
+	const dir = ".abcd/development/decisions/adrs/"
+	repo := loopRepo(t, readyIntent("", settledQuestions+"Refines adr-27 and adr-28.\n\n"), specWithSteps(""))
+	repo.Write(adrRel, adrBody)
+	repo.Write(dir+"old/0027-b.md", adrBody)
+	for _, slug := range []string{"c", "d", "e", "f", "g"} {
+		repo.Write(dir+"0027-"+slug+".md", adrBody)
+	}
+	repo.Write(dir+"old/0028-only.md", "---\nid: adr-28\nstatus: accepted\n---\n# Filed a folder down\n")
+	repo.Write(dir+"old/deeper/0028-out-of-reach.md", adrBody)
+	repo.Write("AGENTS.md", agentsMarked)
+	repo.Commit("ADRs under two numbers")
+	brief := firstLaneBrief(t, repo, "itd-10")
+	want := "- adr-27 — 7 files claim this number, so none of them is taken as its text: `" + dir + "0027-c.md` and `" + dir + "0027-d.md` and `" +
+		dir + "0027-e.md` and `" + dir + "0027-f.md` and `" + dir + "0027-g.md` and 2 more\n"
+	if !strings.Contains(brief, want) {
+		t.Errorf("the brief must carry %q:\n%s", want, brief)
+	}
+	if want := "- adr-28 — \"Filed a folder down\" (`" + dir + "old/0028-only.md`): accepted\n"; !strings.Contains(brief, want) {
+		t.Errorf("the brief must carry %q:\n%s", want, brief)
+	}
+}
+
 // TestBaseReadRemedyForContentTheCheckoutIsMissing (iss-2612222313424910): a brief
 // refused over a file this checkout holds no content for never says to restore
 // it on the default branch, where it is.
