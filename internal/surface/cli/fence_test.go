@@ -10,6 +10,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -410,7 +411,8 @@ func TestTheCheckAndTheInstallOfferBehindTheStandingRefusals(t *testing.T) {
 }
 
 // The check itself hands the runtime to the runner's own rule, and a machine
-// without it is refused, naming the switch.
+// without it is refused, naming the switch. A system with no read list is
+// refused before the runtime is looked for.
 func TestTheFenceCheckRefusesAMachineWithoutTheRuntime(t *testing.T) {
 	home := t.TempDir()
 	t.Cleanup(gitutil.SwapAccountHomeForTest(func() (string, error) { return home, nil }))
@@ -420,7 +422,11 @@ func TestTheFenceCheckRefusesAMachineWithoutTheRuntime(t *testing.T) {
 	}
 	closePATH(t, t.TempDir())
 	_, _, err = fenceCheck(context.Background(), cfg, t.TempDir(), false)
-	if !errors.Is(err, runner.ErrNotOnPath) || !strings.Contains(err.Error(), "runner.sandbox.off") {
+	if runtime.GOOS != "darwin" {
+		if err == nil || !strings.Contains(err.Error(), "no list of the folders a launch may read") {
+			t.Errorf("err = %v, want the system refused", err)
+		}
+	} else if !errors.Is(err, runner.ErrNotOnPath) || !strings.Contains(err.Error(), "runner.sandbox.off") {
 		t.Errorf("err = %v, want the runtime missing and the switch named", err)
 	}
 	if !fenceRuntimeMissing(t.TempDir()) {

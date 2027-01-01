@@ -325,11 +325,17 @@ func TestALanesPolicyAcceptsTheDirectoryMade(t *testing.T) {
 	folder := w.make()
 	l := Launch{Kind: Lane, Home: w.home, Folder: w.run, Temp: w.dir(abcdhome.Path(w.home), "fence/t/abcdefgh/t"),
 		Dir: w.tree, Checkout: w.mainDir, MainCheckout: w.mainDir, GitDir: filepath.Join(folder, ".git"),
-		Shell: "/bin/sh", Harness: []string{w.dir(w.top, "harness")}, Endpoint: "https://api.anthropic.com"}
+		Harness: []string{w.dir(w.top, "harness")}, Endpoint: "https://api.anthropic.com"}
+	// The programs are the fixture's own: a system's /bin is a link on some
+	// systems, which the policy refuses.
 	l.Abcd = filepath.Join(w.top, "abcd")
-	w.write(l.Abcd, "")
-	if err := os.Chmod(l.Abcd, 0o700); err != nil {
-		t.Fatal(err)
+	bin := w.dir(w.top, "bin")
+	l.Shell = filepath.Join(bin, "bash")
+	for _, program := range []string{l.Abcd, l.Shell} {
+		w.write(program, "")
+		if err := os.Chmod(program, 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	p, err := deriveOn(mac, l)
 	if err != nil {
@@ -345,6 +351,14 @@ func TestALanesPolicyAcceptsTheDirectoryMade(t *testing.T) {
 	}
 	if got := w.launch.Git("rev-parse", "--absolute-git-dir"); got != filepath.Join(l.GitDir, "worktrees", "run-1-lane-1") {
 		t.Errorf("the worktree names %s", got)
+	}
+	linked := filepath.Join(w.top, "linked")
+	if err := os.Symlink(bin, linked); err != nil {
+		t.Fatal(err)
+	}
+	l.Shell = filepath.Join(linked, "bash")
+	if _, err := deriveOn(mac, l); err == nil || !strings.Contains(err.Error(), "goes through a link at") {
+		t.Errorf("a shell reached through a link: %v", err)
 	}
 }
 
