@@ -17,18 +17,10 @@ import (
 // its fence did not go up, and where the switch moved during a run.
 func TestEveryFenceRefusalUnderAnotherHomeNamesTheAccountsFile(t *testing.T) {
 	fencedHere(t)
-	account := standHome(t, t.TempDir())
-	file := abcdhome.Path(account, "config.json")
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, []byte(`{"runner":{"claude":{},"sandbox":{"off":false}}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	want := "set runner.sandbox.off to true in " + file
 	for name, stand := range map[string]*standFence{"cannot be fenced": {refuse: errors.New("no")}, "did not go up": {down: true}} {
 		f := newFake(t, "ok", Claude)
-		req, _ := workRequest(t, f, "implementer")
+		req, account := workRequest(t, f, "implementer")
+		want := "set runner.sandbox.off to true in " + abcdhome.Path(account, "config.json")
 		cfg := mustLoad(t, askedClaude, "").WithFence(stand, fence.Evidence{})
 		_, err := newHarness(t, cfg, true).d.Dispatch(context.Background(), req)
 		wantFenced(t, err, name)
@@ -36,6 +28,7 @@ func TestEveryFenceRefusalUnderAnotherHomeNamesTheAccountsFile(t *testing.T) {
 			t.Errorf("%s: the refusal does not say %q: %v", name, want, err)
 		}
 	}
+	file := abcdhome.Path(standHome(t, t.TempDir()), "config.json")
 	if no := mustLoad(t, askedClaude, "").FenceMoved(Claude); !strings.Contains(no.Error(), file) {
 		t.Errorf("a switch that moved does not name %s: %v", file, no)
 	}
