@@ -6756,7 +6756,7 @@ abcd land
 
 #### `abcd land review`
 
-Have a provider review the branch, writing a return: Writes the return file; refuses the default branch, a dirty tree or oversize material.
+Have the branch reviewed, or write the folder a reviewer reads: Writes a return or a new folder; refuses the default branch, a dirty tree or oversize material.
 
 **Usage:** `abcd land review <provider> [flags]`
 

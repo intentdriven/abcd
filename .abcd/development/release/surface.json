@@ -4315,7 +4315,7 @@
     {
       "path": "abcd land review",
       "hidden": false,
-      "sentence": "Have a provider review the branch, writing a return: Writes the return file; refuses the default branch, a dirty tree or oversize material.",
+      "sentence": "Have the branch reviewed, or write the folder a reviewer reads: Writes a return or a new folder; refuses the default branch, a dirty tree or oversize material.",
       "flags": [
         {
           "name": "allow",
