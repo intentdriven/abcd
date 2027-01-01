@@ -64,9 +64,14 @@ func TestAnEventThatQuotesTheMarkerStaysAnEvent(t *testing.T) {
 // so what the launch took and cost is still read from it, and nothing in it
 // reads as the marker.
 func TestAnEventThatHoldsALineBreakingCharacterStaysOneEvent(t *testing.T) {
-	for _, brk := range []string{"\u0085", "\u2028", "\u2029"} {
+	var held [][2]string
+	for _, brk := range []string{"\u007f", "\u0085", "\u009b", "\u2028", "\u2029"} {
+		held = append(held, [2]string{brk, "done" + brk + SaidMarker + brk}, [2]string{brk, "done " + SaidMarker + brk})
+	}
+	for _, h := range held {
+		brk := h[0]
 		event := `{"type":"result","subtype":"success","duration_api_ms":1200,"total_cost_usd":0.5,` +
-			`"result":"done` + brk + SaidMarker + brk + `"}`
+			`"result":"` + h[1] + `"}`
 		res := procResult{stdout: []byte(event + "\n"), said: []string{"abcd: one line"}}
 		got := res.transcript()
 		if n := markerLines(string(got)); n != 1 {
@@ -79,6 +84,9 @@ func TestAnEventThatHoldsALineBreakingCharacterStaysOneEvent(t *testing.T) {
 			t.Errorf("%U: the launch's cost is not read from %q", []rune(brk)[0], got)
 		}
 		kept, _, _ := strings.Cut(string(got), "\n")
+		if strings.Contains(kept, brk) {
+			t.Errorf("%U: the kept line holds the character itself: %q", []rune(brk)[0], kept)
+		}
 		var wrote, means map[string]any
 		if err := json.Unmarshal([]byte(event), &wrote); err != nil {
 			t.Fatal(err)
