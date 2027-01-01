@@ -13,8 +13,8 @@ Before you fill in an input for this command, run `"${CLAUDE_PLUGIN_ROOT}/abcd" 
 
 Take a packed lifeboat (produced by `/abcd:disembark`) and write its record
 families back into a target repository. This is the inverse of `disembark` and the
-write half of the round-trip (adr-35): ADRs, issues, intents, specs and release
-retrospectives travel back **verbatim**, the current abcd marker block is re-injected into the target
+write half of the round-trip (adr-35): ADRs, issues, intents, specs, decision
+records (with a frozen decision log) and release retrospectives travel back **verbatim**, the current abcd marker block is re-injected into the target
 `AGENTS.md`, and everything else in the lifeboat informs the report but is never
 written. The target defaults to the working directory when omitted.
 
@@ -55,6 +55,10 @@ behind, is passed over. Then it reports:
   non-regular target, a non-directory parent). A plan with conflicts is still a
   successful probe.
 - `ignored` — lifeboat files not embarked (`report-only`, `unmapped`, `unknown`).
+- `reviewed_decisions` — how many incoming decision records carry a review
+  mark, which nobody in the target made. An embarked record stands in the target
+  as an ADR does, so read the probe's list before unpacking a lifeboat from
+  someone else.
 - `marker` — what would happen to abcd's block: `target` names the file it
   goes into (`AGENTS.md`), or is empty with the action `skip` when the target
   chose no file, and `note` says why a block is skipped.

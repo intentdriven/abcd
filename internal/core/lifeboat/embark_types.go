@@ -19,7 +19,10 @@ package lifeboat
 
 import (
 	"errors"
+	"path"
+	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/decisions"
 	corereflect "github.com/intentdriven/abcd/internal/core/reflect"
 )
 
@@ -246,6 +249,9 @@ type EmbarkPlan struct {
 	Conflicts            []Conflict       `json:"conflicts,omitempty"`
 	Ignored              []IgnoredFile    `json:"ignored,omitempty"`
 	Marker               MarkerResult     `json:"marker"`
+	// ReviewedDecisions counts the incoming decision records that arrive marked
+	// reviewed: a mark the lifeboat brings, which nobody here made.
+	ReviewedDecisions int `json:"reviewed_decisions"`
 }
 
 // EmbarkResult is the outcome of `embark from <lifeboat> [target]`. On success
@@ -300,6 +306,8 @@ type embarkFamily struct {
 	BucketValid func(string) bool
 	// Leaf, when set, is the one leaf name the family admits in a bucket.
 	Leaf string
+	// LeafValid, when set, admits a flat family's leaf by its name.
+	LeafValid func(string) bool
 }
 
 // intentEmbarkBuckets mirrors intent.Buckets; specEmbarkBuckets mirrors the spec
@@ -314,7 +322,7 @@ var (
 // embarkFamilies is the inverse mapping. TargetPrefix values reuse the
 // package-local record-location constants (nativeADRDir, nativeIssuesDir,
 // nativeIntentsDir) plus nativeSpecsDir so the packer and the embarker share one
-// source of truth. NOTE the embark SET (these four families) is a SUBSET of the
+// source of truth. NOTE the embark SET (these families) is a SUBSET of the
 // closure SET (recordDerivedPrefixes): graveyard/abandoned.json is record-derived
 // and part of the P1 closure, but it is NOT embarked — a fresh target receives no
 // graveyard/; abandoned.json informs the report only and re-derives on re-pack
@@ -329,6 +337,24 @@ var embarkFamilies = []embarkFamily{
 	// README.md, so a hostile name can steer no write out of the store.
 	{Name: "retrospectives", LifeboatPrefix: retrospectivesLifeboatDir + "/", TargetPrefix: corereflect.RetrospectivesRelDir + "/",
 		BucketValid: corereflect.IsReleaseTag, Leaf: retrospectiveLeaf},
+	// The decision records, and the frozen decision log that preceded them.
+	// Each family admits only its own names, so no other file is steered into
+	// the work tier.
+	{Name: "decisions", LifeboatPrefix: decisionsLifeboatDir + "/", TargetPrefix: nativeDecisionsDir + "/", LeafValid: isDecisionLeaf},
+	{Name: "decision-log", LifeboatPrefix: decisionLogLifeboatDir + "/", TargetPrefix: path.Dir(nativeFrozenLog) + "/",
+		LeafValid: func(leaf string) bool { return leaf == path.Base(nativeFrozenLog) }},
+}
+
+// decisionsLifeboatDir and decisionLogLifeboatDir are where a lifeboat carries
+// the decision records and the frozen decision log.
+const (
+	decisionsLifeboatDir   = "rescue/decisions"
+	decisionLogLifeboatDir = "rescue/decision-log"
+)
+
+// isDecisionLeaf reports whether a file name is a decision record's.
+func isDecisionLeaf(name string) bool {
+	return strings.HasPrefix(name, decisions.Family+"-") && strings.HasSuffix(name, ".md") && safeLeaf(name) != ""
 }
 
 // retrospectivesLifeboatDir is where a lifeboat carries the retrospectives, and
@@ -359,6 +385,8 @@ var recordDerivedPrefixes = []string{
 	"activity/issues/",
 	"rescue/intents/",
 	"rescue/specs/",
+	decisionsLifeboatDir + "/",
+	decisionLogLifeboatDir + "/",
 	retrospectivesLifeboatDir + "/",
 	"graveyard/abandoned.json",
 }

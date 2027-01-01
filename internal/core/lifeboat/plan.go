@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -22,6 +23,12 @@ type PlannedFile struct {
 	// Bytes is the content length, carried so a dry-run render (and the JSON
 	// form of a plan) can report size without echoing the content.
 	Bytes int `json:"bytes"`
+	// Source is the repo-relative file a verbatim copy was read from, empty for
+	// what the pack composes. The secret scan names a match by it.
+	Source string `json:"-"`
+	// Unmarked says the copy had an abcd marker block stripped, so its lines
+	// are not the source's.
+	Unmarked bool `json:"-"`
 }
 
 // Omission records a file that belonged in the lifeboat but was left out, and
@@ -71,8 +78,7 @@ type Provenance struct {
 	TiersPresent   []Tier `json:"tiers_present"`
 	ManifestSHA256 string `json:"manifest_sha256"`
 	// recordManifestSHA256 is the pinned hash over ONLY the record-derived
-	// families (docs/adrs/**, activity/issues/**, rescue/intents/**,
-	// rescue/specs/**, graveyard/abandoned.json) — the P1 closure seal. It is
+	// families (recordDerivedPrefixes) — the P1 closure seal. It is
 	// byte-identical across pack -> embark -> re-pack of the same records, and is
 	// recorded here so embark can surface it and a re-pack can be compared without
 	// re-deriving the families. It carries no timestamp, so a re-plan stays stable.
@@ -146,18 +152,19 @@ func newPlanBuilder() *planBuilder {
 // add places content at dest, unless dest is already taken (first writer wins,
 // deterministically — callers add in a fixed order) or the plan has hit a size
 // ceiling. A rejected add for a ceiling is recorded as an omission.
-func (pb *planBuilder) add(dest string, content []byte) {
+func (pb *planBuilder) add(dest string, content []byte) bool {
 	if pb.seen[dest] {
-		return
+		return false
 	}
 	if pb.full || len(pb.files) >= maxPlanFiles || pb.bytes+len(content) > maxPlanTotalBytes {
 		pb.full = true
 		pb.omissions = append(pb.omissions, Omission{Path: dest, Reason: "plan size ceiling reached"})
-		return
+		return false
 	}
 	pb.seen[dest] = true
 	pb.bytes += len(content)
 	pb.files = append(pb.files, PlannedFile{Path: dest, Content: content, Bytes: len(content)})
+	return true
 }
 
 // copyRecord reads src and adds it verbatim at dest. If src matched a record
@@ -170,10 +177,14 @@ func (pb *planBuilder) copyRecord(ctx *SourceContext, src, dest string) {
 		// carrying a live BEGIN…END fence would plant a stale rules-loader in
 		// whatever repo later embarks the lifeboat. Stripping here (inside Plan)
 		// keeps the manifest hash over the bytes a pack actually writes.
-		if stripped, changed := ahoy.StripMarkerBlock(data); changed {
+		stripped, changed := ahoy.StripMarkerBlock(data)
+		if changed {
 			data = stripped
 		}
-		pb.add(dest, data)
+		if pb.add(dest, data) {
+			added := &pb.files[len(pb.files)-1]
+			added.Source, added.Unmarked = src, changed
+		}
 		return
 	}
 	pb.omissions = append(pb.omissions, Omission{Path: src, Reason: "unreadable or exceeds per-file size cap"})
@@ -281,6 +292,11 @@ func Plan(repoRoot string, opts ...ProbeOption) (Lifeboat, error) {
 		}
 	}
 
+	// 5a2. The decision records and a frozen decision log, verbatim: they are
+	//      what the tradeoffs section is grounded on, and the graveyard quotes
+	//      only those that reject something.
+	planDecisions(ctx, pb)
+
 	// 5b. The release retrospectives (itd-24), verbatim: every
 	//     <release-tag>/README.md in the store, the tag held to the release-tag
 	//     shape, so the whole reflection arc travels and nothing else under the
@@ -337,6 +353,24 @@ func Plan(repoRoot string, opts ...ProbeOption) (Lifeboat, error) {
 	return Lifeboat{Coverage: cov, Files: files, Omissions: pb.omissions}, nil
 }
 
+// planDecisions copies the decision records and the frozen decision log. A
+// folder listed only in part is declared: the records past the listing's cap
+// have no names here to declare one by one.
+func planDecisions(ctx *SourceContext, pb *planBuilder) {
+	names, truncated := ctx.listDirNoted(nativeDecisionsDir)
+	for _, name := range names {
+		if isDecisionLeaf(name) {
+			pb.copyRecord(ctx, path.Join(nativeDecisionsDir, name), path.Join(decisionsLifeboatDir, name))
+		}
+	}
+	if truncated {
+		pb.omissions = append(pb.omissions, Omission{Path: nativeDecisionsDir, Reason: "the folder holds more entries than one listing reads, so the records past that count are not packed"})
+	}
+	if ctx.Exists(nativeFrozenLog) {
+		pb.copyRecord(ctx, nativeFrozenLog, path.Join(decisionLogLifeboatDir, path.Base(nativeFrozenLog)))
+	}
+}
+
 // manifestSHA256Over is the shared adr-35 hash construction: SHA-256 over the
 // concatenation of "<sha256>  <path>\n" for every file the keep predicate admits,
 // sorted lexicographically BY PATH — not by the assembled line, whose leading hash
@@ -372,8 +406,7 @@ func ManifestSHA256(files []PlannedFile) string {
 }
 
 // recordManifestSHA256 is the pinned hash over ONLY the record-derived families
-// (docs/adrs/**, activity/issues/**, rescue/intents/**, rescue/specs/**,
-// graveyard/abandoned.json) — the same construction as ManifestSHA256, restricted
+// (recordDerivedPrefixes) — the same construction as ManifestSHA256, restricted
 // to isRecordDerived paths. It is the closure seal (P1): byte-identical across
 // pack -> embark -> re-pack, because those families derive purely from the repo's
 // record and never from git or the operator's identity.
@@ -407,6 +440,9 @@ type PlanManifest struct {
 	TotalBytes     int           `json:"total_bytes"`
 	Files          []PlannedFile `json:"files"`
 	Omissions      []Omission    `json:"omissions,omitempty"`
+	// Scan is what the pack's secret scan says of these files, filled by the
+	// front door, which holds the scanner.
+	Scan *PlanScan `json:"secret_scan,omitempty"`
 }
 
 // Manifest reduces a Lifeboat to its dry-run manifest: paths and sizes, the
@@ -432,7 +468,27 @@ func (lb Lifeboat) Manifest() PlanManifest {
 // then the totals, any omissions, and the pinned hash. It writes nothing — it
 // only describes what a pack would write.
 func (lb Lifeboat) RenderManifest() string {
-	m := lb.Manifest()
+	return lb.Manifest().Render()
+}
+
+// Masked is the manifest with each matched text masked in every path it shows,
+// the omissions' reasons and the source's name among them. The lifeboat's own files are not touched.
+func (m PlanManifest) Masked(matched []string) PlanManifest {
+	mask := Masker(matched)
+	m.SourceName = mask(m.SourceName)
+	m.Files = slices.Clone(m.Files)
+	for i := range m.Files {
+		m.Files[i].Path = mask(m.Files[i].Path)
+	}
+	m.Omissions = slices.Clone(m.Omissions)
+	for i, o := range m.Omissions {
+		m.Omissions[i] = Omission{Path: mask(o.Path), Reason: mask(o.Reason)}
+	}
+	return m
+}
+
+// Render is RenderManifest over a manifest already reduced.
+func (m PlanManifest) Render() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "lifeboat plan for %s (dry run — nothing written)\n\n", sanitize(m.SourceName))
 	for _, f := range m.Files {
