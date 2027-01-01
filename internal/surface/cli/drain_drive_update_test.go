@@ -510,6 +510,8 @@ exit 9`
 	for _, c := range []struct{ name, body, want string }{
 		{"a flag it does not know", `case "$*" in *--help*) echo 'unknown flag: --after-update' >&2; exit 1 ;; esac; printf '{"dry_run":true}\n'`, "unknown flag"},
 		{"a refusal", `case "$*" in *--help*) exit 0 ;; esac; echo 'schema too new' >&2; exit 2`, "schema too new"},
+		{"a refusal beside a note", `case "$*" in *--help*) exit 0 ;; esac; echo 'abcd: a note on a setting' >&2; ` +
+			`printf '%s\n' '{"abcd":"error","error":"refused: runner.claud","exit_code":2}'; exit 2`, "runner.claud"},
 		{"not the plan", `case "$*" in *--help*) exit 0 ;; esac; echo 'hello'`, "dry-run"},
 		{"a plan that is no dry run", `case "$*" in *--help*) exit 0 ;; esac; printf '{"dry_run":false}\n'`, "dry-run"},
 		{"a crash", `kill -SEGV $$`, ""},

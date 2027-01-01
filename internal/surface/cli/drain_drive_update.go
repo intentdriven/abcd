@@ -725,26 +725,27 @@ func driveRunCandidate(ctx context.Context, c driveCandidate, args ...string) ([
 }
 
 // driveCandidateReason is why a staged binary's run failed, as the drive says
-// it: the last line of its standard error or, where that is empty, the error
-// its --json refusal holds on standard output. It is another release's text, so
-// it is cleaned and cut.
+// it: the error its --json refusal holds on standard output or, where it holds
+// none, the last line of its standard error, which beside a refusal may be a
+// note. It is another release's text, so it is cleaned and cut.
 func driveCandidateReason(said string, out []byte) string {
-	why := strings.TrimSpace(said)
-	if i := strings.LastIndexByte(why, '\n'); i >= 0 {
-		why = why[i+1:]
+	why := ""
+	for dec := json.NewDecoder(bytes.NewReader(out)); ; {
+		var doc struct {
+			Abcd  string `json:"abcd"`
+			Error string `json:"error"`
+		}
+		if dec.Decode(&doc) != nil {
+			break
+		}
+		if doc.Abcd == "error" {
+			why = doc.Error
+		}
 	}
 	if why == "" {
-		for dec := json.NewDecoder(bytes.NewReader(out)); ; {
-			var doc struct {
-				Abcd  string `json:"abcd"`
-				Error string `json:"error"`
-			}
-			if dec.Decode(&doc) != nil {
-				break
-			}
-			if doc.Abcd == "error" {
-				why = doc.Error
-			}
+		why = strings.TrimSpace(said)
+		if i := strings.LastIndexByte(why, '\n'); i >= 0 {
+			why = why[i+1:]
 		}
 	}
 	why = termsafe.SanitizeLine(fsutil.RedactHome(why))
