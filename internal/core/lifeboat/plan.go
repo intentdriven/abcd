@@ -378,9 +378,15 @@ func planDecisions(ctx *SourceContext, pb *planBuilder) {
 
 // planPrinciples copies the principle files. The folder is written by hand, so
 // an entry that is no principle is named as left out rather than passed over;
-// the README, the folder's own index, and hidden files are neither.
+// the README, the folder's own index, and hidden files are neither. A folder
+// that is there and cannot be listed is named as left out, as one listed in
+// part is; no folder at all is no fault.
 func planPrinciples(ctx *SourceContext, pb *planBuilder) {
-	names, truncated := ctx.listDirNoted(nativePrinciplesDir)
+	names, truncated, failed := ctx.listDirChecked(nativePrinciplesDir)
+	if failed != nil && ctx.isThere(nativePrinciplesDir) {
+		pb.omissions = append(pb.omissions, Omission{Path: nativePrinciplesDir,
+			Reason: "the folder could not be listed, whole or in part, so principles the listing did not reach are not packed"})
+	}
 	for _, name := range names {
 		switch src := path.Join(nativePrinciplesDir, name); {
 		case isPrincipleLeaf(name):
