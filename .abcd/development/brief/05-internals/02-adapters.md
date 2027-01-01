@@ -166,9 +166,10 @@ person named for it, and every other agent that reads files stays refused. The
 rule is about agents. A review the person starts by hand, `abcd land review
 <provider>` ([`38-land.md`](../04-surfaces/38-land.md)), sends the change and the
 text of the touched files to a provider block of their own configuration too,
-keyed or not, and reads neither `oracle.bundled_context_providers` nor
-`oracle.bundles`. Asked for one role's review over the Vertex protocol, its
-model also reads the project folder through three tools abcd answers itself. The
+keyed or not, and does not read `oracle.bundled_context_providers`. Asked for
+one role's review over the Vertex protocol, its model also reads the project
+folder through three tools abcd answers itself, and the person's `oracle.bundles`
+list and cap hold that review; one asked for with no role reads neither. The
 rule about agents weighs cost alone. The audit of one intent is sent to no provider, keyed or not, because its
 request does not carry the delivered code: `intent audit` and `intent audit
 --owed` refuse a provider route before anything is written, and `spec close`

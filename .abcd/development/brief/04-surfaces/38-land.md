@@ -530,6 +530,17 @@ read, and the tokens and abcd's own reckoning of the cost over all requests. A
 conversation that breaks or is stopped keeps the same in the note the local tier
 holds for a request that may be charged for.
 
+The person's own `oracle.bundles` holds this review as it holds a build's
+connected review ([configuration](../05-internals/03-configuration.md)), and a
+review asked for without a role reads none of it. Where the setting names no
+project, only its cap applies. Where it does, a project it does not name is
+refused, and so is a written list for the role that lacks the diff or the commit
+messages, or that does not cover a file the change touches. The reading tools are
+counted as the widest thing a list can name: under a written list, every file the
+change leaves alone must be matched by a path entry, since the model may open any
+of them. A request over the cap is refused before anything is sent, and later
+requests are held under it. The return names the list and cap applied.
+
 ## The merge gate
 
 Whether the verb arms a merge is decided in one function, `mergeGate`

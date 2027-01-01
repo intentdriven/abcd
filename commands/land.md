@@ -779,6 +779,26 @@ record under `.abcd/.work.local/logs/land-review/`. `--json` carries `role`,
 `project`, `folder`, `left_out` and `conversation` (`rounds`, `tool_calls`,
 `files_read`, `cost_micro_usd` in millionths of a dollar, and `cut`).
 
+Your own `oracle.bundles` in `~/.abcd.noindex/config.json` holds a role's review
+as it holds a build's connected review; without `--role` it is not read. With no
+such setting, nothing is held back. Where it is set, each of these is refused
+with nothing sent, naming what to change:
+
+- a setting that cannot be read;
+- a `projects` map that does not name this project by its first commit;
+- a `kinds.code_review` or `kinds.security_review` list without `diff` or
+  `commit_messages`, which every role's request holds;
+- such a list where a file the change touches is neither covered by
+  `changed_files` nor matched by a `path:` entry;
+- such a list where a file the change leaves alone matches no `path:` entry. The
+  reading tools can open any file of the folder, so they need what sending every
+  such file needs: `path:**` covers them all;
+- a request larger than `cap_bytes`.
+
+The cap also holds each later request: as it nears, abcd turns tool calls off and
+the return's `Cut:` line says so. A return made under a list or a cap names both
+in its `List and cap:` line.
+
 ## Write the folder a reviewer reads
 
 ```bash

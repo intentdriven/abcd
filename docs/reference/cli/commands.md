@@ -6784,6 +6784,12 @@ says Cut: with the reason. The return states the Folder read: digest, Rounds, To
 read and Cost over all rounds, abcd's own reckoning and not a bill; the record of a broken or stopped call under
 the local tier keeps them too. The figures ahoy connect keeps for a provider do not hold this
 call. The block must be one of "api": "vertex"; another is refused.
+Your own oracle.bundles holds the review as it holds a build's connected review, and with none
+set nothing is held back. Where it is set, it refuses with nothing sent: a setting that cannot be
+read; a projects map that does not name this project; a list for the role without diff or
+commit_messages, or not covering a file the change touches; under such a list, a file the change
+leaves alone that no path: entry matches, since the reading tools could open it (path:** covers
+all); and a request over cap_bytes. The cap holds later requests too.
 
 With folder in the provider's place (abcd land review folder --out <dir>) nothing is sent:
 the command writes what a reviewer that can open files reads, whichever model runs it, into a

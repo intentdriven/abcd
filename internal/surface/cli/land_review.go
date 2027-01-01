@@ -107,7 +107,13 @@ var landReviewRoleHelp = "With --role code or --role security, a vertex block re
 	"says Cut: with the reason. The return states the Folder read: digest, Rounds, Tool calls, Files\n" +
 	"read and Cost over all rounds, abcd's own reckoning and not a bill; the record of a broken or stopped call under\n" +
 	"the local tier keeps them too. The figures ahoy connect keeps for a provider do not hold this\n" +
-	"call. The block must be one of \"api\": \"vertex\"; another is refused.\n\n"
+	"call. The block must be one of \"api\": \"vertex\"; another is refused.\n" +
+	"Your own oracle.bundles holds the review as it holds a build's connected review, and with none\n" +
+	"set nothing is held back. Where it is set, it refuses with nothing sent: a setting that cannot be\n" +
+	"read; a projects map that does not name this project; a list for the role without diff or\n" +
+	"commit_messages, or not covering a file the change touches; under such a list, a file the change\n" +
+	"leaves alone that no path: entry matches, since the reading tools could open it (path:** covers\n" +
+	"all); and a request over cap_bytes. The cap holds later requests too.\n\n"
 
 // newLandReviewCommand is `abcd land review <provider>` (iss-2612181439175637):
 // the branch's change reviewed by a provider block, in one call or for a role

@@ -1078,8 +1078,9 @@ the host's reviewer with nothing sent.
 
 ### What a provider elsewhere takes of a connected review
 
-`oracle.bundles` holds a connected review sent to a provider elsewhere, and a
-build's Codex review, to a list of parts and a size cap
+`oracle.bundles` holds a connected review sent to a provider elsewhere, a
+build's Codex review and a role's review started by hand
+([`38-land.md`](../04-surfaces/38-land.md), which says how it refuses), to a list of parts and a size cap
 (spc-2612281014127771 step 6). A `vertex` block counts
 as elsewhere wherever it points; a provider on this computer takes every part.
 It is read from the person's own file alone, beside the list of providers that
