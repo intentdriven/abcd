@@ -537,8 +537,9 @@ func TestANestedServedRunTakesNoPlace(t *testing.T) {
 	if len(held) == 0 {
 		t.Fatal("the holder took no hold")
 	}
-	// The holder, running, and another account's waiter queued meanwhile.
-	procs := []machineload.Proc{abcdAt(holder, 1, holder, time.Minute),
+	// The holder, running as the serving abcd started it, and another account's
+	// waiter queued meanwhile.
+	procs := []machineload.Proc{abcdAt(holder, serving, holder, time.Minute),
 		{PID: 81, PPID: holder, PGID: holder, UID: 501, Age: time.Minute, Name: "cat"},
 		abcdAt(50, 1, 50, 30*time.Second)}
 	args := map[int][]string{holder: {"implement", "load", "--wait", "--gate", dir},
@@ -558,6 +559,13 @@ func TestANestedServedRunTakesNoPlace(t *testing.T) {
 	if res := next(0); res.Status == WaitOpen {
 		t.Error("a request of its own passed the queue and the hold")
 	}
+	// A waiter the serving abcd did not start is not one it runs under.
+	ownParent := procs[0].PPID
+	procs[0].PPID = 1
+	if res := next(holder); res.Status == WaitOpen {
+		t.Error("an order passed the hold of a waiter that is not the serving abcd's own")
+	}
+	procs[0].PPID = ownParent
 	release()
 	// With the place gone, a nested waiter still takes none while it is open.
 	o := order(GateTests)

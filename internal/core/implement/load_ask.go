@@ -295,8 +295,9 @@ func stopped(stop <-chan struct{}) bool {
 // order serves: the process abcd started, its descendants and its process
 // group, once that process is a descendant of server, the abcd serving it, and
 // its start is the one abcd recorded. A process that left both counts like any
-// other. A nested request's waiter is read as a child of the
-// outer waiter whose place it runs under, so it is judged as any nested waiter.
+// other. A nested request's waiter is read as a child of the outer waiter
+// whose place it runs under, once that waiter too is a descendant of server,
+// so it is judged as any nested waiter.
 func launchLeftOut(read func() (machineload.Snapshot, error), order runner.GateOrder, self, server int, now func() time.Time) func() (machineload.Snapshot, error) {
 	return func() (machineload.Snapshot, error) {
 		snap, err := read()
@@ -312,7 +313,7 @@ func launchLeftOut(read func() (machineload.Snapshot, error), order runner.GateO
 			if ok && p.PID != self && (p.PID == launch || p.PGID == launch || machineload.Descends(snap.Procs, p.PID, launch)) {
 				continue
 			}
-			if p.PID == self && order.Under > 1 {
+			if p.PID == self && order.Under > 1 && machineload.Descends(snap.Procs, order.Under, server) {
 				p.PPID = order.Under
 			}
 			procs = append(procs, p)
