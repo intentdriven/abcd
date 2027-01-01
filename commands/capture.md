@@ -1038,6 +1038,10 @@ and that relation is kept and does not block the promotion. An issue already
 promoted — one naming an intent that names it back — is refused with that
 `itd-N`.
 
+Report `redacted` whenever it is non-zero: words were replaced in the grounds or
+the minted draft before they were written, so send the user to `intent_path` and
+the issue.
+
 A reading item (`rdi-N`) graduates the same way, with one refusal in front: only
 an item whose **standing disposition is `accepted`** may be promoted. Acceptance
 is one record and the action is a separate admission, so an item that carries no

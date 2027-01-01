@@ -655,6 +655,7 @@ func renderIngestResult(w io.Writer, res reading.IngestResult) {
 	if res.Degraded != "" {
 		fmt.Fprintf(w, "  redaction:     %s\n", res.Degraded)
 	}
+	emitRedactionNote(w, res.Redacted, "")
 }
 
 // shortSha abbreviates a commit for the text render.

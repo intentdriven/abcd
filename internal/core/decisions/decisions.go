@@ -108,6 +108,9 @@ type Decision struct {
 	// only on a reviewed record; a mark written before the keep answer
 	// existed reads as accepted.
 	Verdict string `json:"verdict,omitempty"`
+	// Redacted counts the spans the redactor replaced before the record was
+	// written. Only the recording sets it: a read of the folder leaves it 0.
+	Redacted int `json:"redacted,omitempty"`
 	// verbMark is whether the mark has the form Review writes (MarkedVerdict),
 	// and strayMark whether there are lines of one that do not (StrayMark).
 	verbMark, strayMark bool

@@ -4384,6 +4384,7 @@ func createIntentFromText(cmd *cobra.Command, repoRoot, text string, opts intent
 	}
 	return render(cmd.OutOrStdout(), asJSON, it, func(w io.Writer) {
 		fmt.Fprintf(w, "created %s (%s) — %s\n", it.ID, it.Bucket, termsafe.Sanitize(it.Path))
+		emitRedactionNote(w, it.Redacted, "")
 		renderMatch(w, it.Match)
 	})
 }
@@ -4561,6 +4562,7 @@ func newIntentAuditCommand(asJSON *bool) *cobra.Command {
 					}
 				}
 				renderAuditOwed(w, res)
+				emitRedactionNote(w, res.Redacted, "")
 				// The condition blocks this verdict did not override: its rationale
 				// named none of their occasions (spc-2609020626046252). A re-ingest
 				// for the same receipt naming one replaces the ingested verdict.
@@ -6610,7 +6612,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				// text on disk differs from the text handed in, and only the caller
 				// can judge whether the redacted record still says what they meant.
 				if res.Redacted > 0 {
-					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed)\n", res.Redacted)
+					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed); read what was written to see where words were replaced\n", res.Redacted)
 				}
 				if res.Degraded != "" {
 					fmt.Fprintf(w, "  WARNING: %s\n", termsafe.Sanitize(res.Degraded))
@@ -7093,7 +7095,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				fmt.Fprintf(w, "%s  %s %s (%s) — %s\n",
 					res.ID, res.Item, res.State, res.Position, termsafe.Sanitize(res.Path))
 				if res.Redacted > 0 {
-					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed)\n", res.Redacted)
+					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed); read what was written to see where words were replaced\n", res.Redacted)
 				}
 				if res.Degraded != "" {
 					fmt.Fprintf(w, "  WARNING: %s\n", termsafe.Sanitize(res.Degraded))
@@ -7148,7 +7150,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 					fmt.Fprintf(w, "  %s  accepted (already standing; the admission is written alone)\n", res.Disposition)
 				}
 				if res.Redacted > 0 {
-					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed)\n", res.Redacted)
+					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed); read what was written to see where words were replaced\n", res.Redacted)
 				}
 				if res.Degraded != "" {
 					fmt.Fprintf(w, "  WARNING: %s\n", termsafe.Sanitize(res.Degraded))
@@ -7188,7 +7190,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 			return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, res, func(w io.Writer) {
 				fmt.Fprintf(w, "%s  occasioned by %s — %s\n", res.ID, res.OccasionedBy, termsafe.Sanitize(res.Path))
 				if res.Redacted > 0 {
-					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed)\n", res.Redacted)
+					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed); read what was written to see where words were replaced\n", res.Redacted)
 				}
 				if res.Degraded != "" {
 					fmt.Fprintf(w, "  WARNING: %s\n", termsafe.Sanitize(res.Degraded))
@@ -7416,7 +7418,7 @@ func emitGroundsReceipt(cmd *cobra.Command, asJSON bool, rec intent.GroundsResul
 	fmt.Fprintf(w, "abcd intent ready — recorded grounds on %s (%d entries)\n",
 		termsafe.Sanitize(rec.Path), rec.Entries)
 	if rec.Redacted > 0 {
-		fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed)\n",
+		fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed); read what was written to see where words were replaced\n",
 			rec.Redacted)
 	}
 }
@@ -7489,7 +7491,7 @@ func captureRefusalCode(err error) refusal.Code {
 // whether the rewritten record still says what they meant.
 func emitRedactionNote(w io.Writer, redacted int, degraded string) {
 	if redacted > 0 {
-		fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed)\n", redacted)
+		fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed); read what was written to see where words were replaced\n", redacted)
 	}
 	if degraded != "" {
 		fmt.Fprintf(w, "  WARNING: %s\n", termsafe.Sanitize(degraded))
@@ -7951,6 +7953,7 @@ func addMemorySubcommands(lib *cobra.Command, asJSON *bool) {
 				if res.KeepOriginalError != "" {
 					fmt.Fprintf(w, "  warning: --keep-original failed (the source was still ingested): %s\n", res.KeepOriginalError)
 				}
+				emitRedactionNote(w, res.Redacted, "")
 			}); err != nil {
 				return err
 			}
@@ -8016,6 +8019,7 @@ func addMemorySubcommands(lib *cobra.Command, asJSON *bool) {
 				if res.FileBack != nil {
 					fmt.Fprintf(w, "\nfiled back (%s): %s\n", res.FileBack.Status, strings.Join(res.FileBack.Pages, ", "))
 				}
+				emitRedactionNote(w, res.Redacted, "")
 			})
 		},
 	}

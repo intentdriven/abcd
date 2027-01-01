@@ -195,7 +195,7 @@ func consistencyRequest(repoRoot string, payloads [][]byte, date string, mc *mat
 			return intent.ConsistencyFiling{}, err
 		}
 		filedHere = append(filedHere, res.ID)
-		return intent.ConsistencyFiling{IssueID: res.ID, Match: res.Match}, nil
+		return intent.ConsistencyFiling{IssueID: res.ID, Match: res.Match, Redacted: res.Redacted}, nil
 	}
 	return intent.ConsistencyIngestRequest{
 		RepoRoot: repoRoot, Payloads: payloads, Date: date, File: filer, Check: check, Hold: hold, Planned: planned,

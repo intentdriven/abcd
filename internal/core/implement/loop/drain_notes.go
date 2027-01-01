@@ -756,7 +756,7 @@ func markHandedBack(repoRoot, issue, from, need string) (string, error) {
 	if held, err := capture.HandedBackHolds(repoRoot, issue, need); err == nil && held {
 		return written, nil
 	}
-	_, err := capture.MarkHandedBack(capture.HandedBackRequest{RepoRoot: repoRoot, ID: issue, Need: need})
+	marked, err := capture.MarkHandedBack(capture.HandedBackRequest{RepoRoot: repoRoot, ID: issue, Need: need})
 	switch {
 	case errors.Is(err, capture.ErrUnknownIssueID) || errors.Is(err, capture.ErrTransitionConflict):
 		return "nothing: " + issue + " is no longer open in this checkout, so handed_back: is not written", nil
@@ -764,7 +764,16 @@ func markHandedBack(repoRoot, issue, from, need string) (string, error) {
 		return "", refuse(StageDrain, "", "", "writing handed_back: onto "+issue+" refused routing its "+from+"'s hand-back: "+fsutil.RedactHome(err.Error()),
 			"settle what the capture store names, then run `abcd drain` again; the hand-back is routed then")
 	}
-	return written, nil
+	return written + redactedNote(marked.Redacted), nil
+}
+
+// redactedNote says a hand-back write replaced words before it reached the
+// record, and how many spans; nothing when it replaced none.
+func redactedNote(spans int) string {
+	if spans == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" (%d span(s) redacted before writing; read the record to see where)", spans)
 }
 
 // noteWritten reports whether r, routed for n, stands in the checkout: the

@@ -79,6 +79,8 @@ type AskResult struct {
 	Matches  []MatchedPage   `json:"matches"`
 	Answer   string          `json:"answer"`
 	FileBack *FileBackResult `json:"file_back"`
+	// Redacted counts the spans replaced in what a file-back wrote.
+	Redacted int `json:"redacted,omitempty"`
 }
 
 // Ask runs deterministic retrieval -> synthesis -> optional file-back.
@@ -134,7 +136,11 @@ func ask(req AskRequest, pl *storePlanner) (AskResult, error) {
 		}
 		fb = &result
 	}
-	return AskResult{Question: question, Matches: matches, Answer: answer, FileBack: fb}, nil
+	res := AskResult{Question: question, Matches: matches, Answer: answer, FileBack: fb}
+	if fb != nil && fb.WriteReport != nil {
+		res.Redacted = fb.WriteReport.Redacted
+	}
+	return res, nil
 }
 
 func parseQuestion(question string) ([]string, string, string) {

@@ -197,6 +197,9 @@ close enough to suggest, and a refusal with nothing to suggest lists the
 sub-verbs the verb has. What still files is prose: several words, or one quoted
 argument carrying a space.
 
+Report `redacted` whenever it is non-zero: words were replaced before the draft
+was written, so send the user to its `path`.
+
 `--impact` is optional: a draft is "not judged yet", so an unset impact writes
 no field. When you do set it, the value is validated (one of `additive`,
 `breaking`, `fix` — never `internal`, since an intent is user-facing by
@@ -1218,7 +1221,9 @@ sibling worktree or a local branch, see `/abcd:peers`) the refusal names the
 peer's branch, path and bucket instead of answering not found.
 
 Ingest is fail-closed: report the returned status (`ingested`, `dead_letter`,
-or `noop`) and, for `dead_letter`, the reason. The `--json` result's `recorded`
+or `noop`) and, for `dead_letter`, the reason. Report `redacted` whenever it is
+non-zero: words of the verdict were replaced before they were written, so send
+the user to the intent's Audit Notes. The `--json` result's `recorded`
 says what the ingest wrote into the record: `verdict`, `quarantine` or
 `nothing`. The acceptance rollup and the disposition split (`criteria`, `met`,
 `met_with_concerns`, `not_met`, `inconclusive`, `conditions`, `survived`,
@@ -1642,7 +1647,9 @@ the first finding is filed, so no record cites a report that was never written;
 run it over one intent against the corpus instead. Each row's `state` is `filed`, `linked`
 or `addressed`, and an addressed row's `addressed_by` names the record and its
 folder. Report `status`, `report_path`, and the `filed`, `linked` and
-`addressed` ids. The same findings ingested again are a `noop` naming the report.
+`addressed` ids, and `redacted` whenever it is non-zero: words were replaced in
+the report or a filed record before it was written, so send the user to them.
+The same findings ingested again are a `noop` naming the report.
 The brief and the intents are never edited: act on a finding through its issue.
 
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install

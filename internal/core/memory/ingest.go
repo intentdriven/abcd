@@ -89,6 +89,9 @@ type IngestResult struct {
 	Linked            [][2]string  `json:"linked"`
 	Contradictions    [][2]string  `json:"contradictions"`
 	WriteReport       *WriteReport `json:"write_report"`
+	// Redacted counts the spans replaced in what the ingest wrote: the
+	// citation, the pages, the registry and the kept original.
+	Redacted int `json:"redacted,omitempty"`
 	// ScanGap names the coverage the repository asked for and did not get: a
 	// scanner augmenter it configured (gitleaks, in .abcd/config/gitleaks.json)
 	// whose tool is not installed. The ingest still writes, redacted by the
@@ -256,7 +259,8 @@ func ingest(req IngestRequest, pl *storePlanner) (IngestResult, error) {
 				Status: "registry_only", ContentHash: contentHash, Licence: resultLicence,
 				SourceTokenCount: tokenCount, Pages: recorded, Citation: deepCopyMap(cachedCitation),
 				KeptOriginal: kept, KeepOriginalError: keepErr, WriteReport: &report,
-				ScanGap: redactor.sc.AugmenterGap(),
+				Redacted: redactor.spans + report.Redacted,
+				ScanGap:  redactor.sc.AugmenterGap(),
 			}, nil
 		}
 	}
@@ -407,6 +411,7 @@ func ingest(req IngestRequest, pl *storePlanner) (IngestResult, error) {
 		KeptOriginal: kept, KeepOriginalError: keepErr,
 		Linked: plan.Linked, Contradictions: plan.Contradictions,
 		WriteReport: &report,
+		Redacted:    redactor.spans + report.Redacted,
 		ScanGap:     redactor.sc.AugmenterGap(),
 	}, nil
 }

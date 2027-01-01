@@ -268,6 +268,7 @@ func mintADR(cmd *cobra.Command, asJSON bool, title string) error {
 	}
 	return render(cmd.OutOrStdout(), asJSON, d, func(w io.Writer) {
 		fmt.Fprint(w, renderDecision(d))
+		emitRedactionNote(w, d.Redacted, "")
 	})
 }
 
@@ -295,6 +296,7 @@ func recordDecision(cmd *cobra.Command, asJSON bool, text string, f decideFlags)
 	renderHeld(cmd, asJSON, d)
 	return render(cmd.OutOrStdout(), asJSON, d, func(w io.Writer) {
 		fmt.Fprint(w, renderRecorded(d))
+		emitRedactionNote(w, d.Redacted, "")
 	})
 }
 
