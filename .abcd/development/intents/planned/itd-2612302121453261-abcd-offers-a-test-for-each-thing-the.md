@@ -179,6 +179,7 @@ _Beside criterion 7: one limit of the sandbox bears on this (dcn-261231114633755
 - 2026-12-31, the technical facilitator under facilitator.mode auto: "not proven here" is one form of "not proven", used where the computer cannot run the test, and not a further state.
 - 2027-01-01, the product thinker: in a build done by the agent in the person's own open session abcd writes no tests, and the list says so.
 - 2027-01-01, the product thinker: a test that was reviewed and is part of the project runs outside the sandbox, as all the project's other tests do. A new test not yet reviewed runs only in the sandbox. Whether all tests are to be held to the sandbox is looked at again later.
+- 2027-01-01, the technical facilitator under facilitator.mode auto: the product thinker's ruling of 2026-12-31 that tests an agent wrote run only inside abcd's sandbox is read as covering the tests this feature's writer writes, as adr-2612311222136255 says. The ruling itself stays as it is.
 
 ## Decomposition
 
