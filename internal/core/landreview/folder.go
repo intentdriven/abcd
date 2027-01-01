@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/capture"
+	"github.com/intentdriven/abcd/internal/core/frontmatter"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/runner"
@@ -42,7 +43,7 @@ var pages embed.FS
 // reviewerPage is agent's page without its frontmatter.
 func reviewerPage(agent string) string {
 	data, _ := pages.ReadFile("pages/" + agent + ".md")
-	_, body, _ := strings.Cut(strings.TrimPrefix(string(data), "---\n"), "\n---\n")
+	_, body := frontmatter.Split(string(data))
 	return strings.TrimSpace(body)
 }
 
