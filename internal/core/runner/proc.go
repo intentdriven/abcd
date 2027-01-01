@@ -275,7 +275,7 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 	// went up (fence.Command.Up).
 	wrapped, up := false, func() bool { return false }
 	if l.wrap != nil {
-		fenced, werr := l.wrap(append([]string{bin}, args...), cmd.Env)
+		fenced, werr := l.wrap(append([]string{bin}, args...), cmd.Env, gate)
 		if werr != nil {
 			return procResult{}, notFenced(runner, fmt.Errorf("%s could not be fenced: %w", filepath.Base(bin), werr))
 		}

@@ -3115,8 +3115,8 @@ fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
   `~/.abcd.noindex/fence/gate/`: the fence lets it write `ask/` and read
   `answer/`, and nothing else of the directory. Such a launch is not started
   where a folder it may write holds the checkout abcd runs in, unless that is
-  the launch's own. No run reaches this while abcd refuses to start an agent
-  inside the fence.
+  the launch's own, or where abcd cannot tell which checkout it runs in. No run
+  reaches this while abcd refuses to start an agent inside the fence.
 - A request that ends before abcd could answer it is answered as shut. A look
   reads the process table once, unlinks names and walks no folder, and a
   directory holding more than 64 names it cannot unlink is answered as shut

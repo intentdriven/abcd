@@ -30,8 +30,9 @@ import (
 )
 
 // wrapFunc puts one command behind the fence: argv and env as they would have
-// started, and the command that starts them there.
-type wrapFunc func(argv, env []string) (fence.Command, error)
+// started, and the command that starts them there. served is the server of the
+// launch's load gate, nil where it is served none.
+type wrapFunc func(argv, env []string, served *GateServer) (fence.Command, error)
 
 // fenceShell is the shell a fenced harness is given to start: the system's own,
 // which lies on the read list.
@@ -186,7 +187,7 @@ func (s start) wrap() wrapFunc {
 	if !s.word.asked {
 		return nil
 	}
-	return func(argv, env []string) (_ fence.Command, err error) {
+	return func(argv, env []string, served *GateServer) (_ fence.Command, err error) {
 		home, err := gitutil.AccountHome()
 		if err != nil {
 			return fence.Command{}, errors.New("the account's home cannot be told")
@@ -270,7 +271,7 @@ func (s start) wrap() wrapFunc {
 			return fence.Command{}, err
 		}
 		if l.Gate != "" {
-			if err := keepOwnCheckout(policy.Write, s.dir); err != nil {
+			if err := keepOwnCheckout(policy.Write, served); err != nil {
 				return fence.Command{}, err
 			}
 		}
@@ -290,10 +291,14 @@ func (s start) wrap() wrapFunc {
 
 // keepOwnCheckout refuses the policy of a launch served a gate that may write
 // about the checkout abcd runs in: the waiter abcd starts reads the releases
-// being cut there. dir is the launch's working directory. Where abcd runs in no
-// checkout, or in the launch's own, none is read and nothing is refused.
-func keepOwnCheckout(writes []string, dir string) error {
-	own, _ := ownCheckout(commandCheckout(dir))
+// being cut there. served is the gate's server, which found that checkout before
+// the launch; where it could not tell it, the launch is refused. Where abcd runs
+// in the launch's own checkout, none is read and nothing is refused.
+func keepOwnCheckout(writes []string, served *GateServer) error {
+	own, err := served.abcdsCheckout()
+	if err != nil {
+		return fmt.Errorf("a launch served the load gate is not started where abcd cannot tell its own checkout: %w", err)
+	}
 	if own == "" {
 		return nil
 	}

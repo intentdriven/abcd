@@ -365,9 +365,25 @@ func ownCheckout(launch string) (root, why string) {
 		return "", none
 	}
 	if other, err := os.Stat(launch); err == nil && os.SameFile(own, other) {
-		return "", "abcd runs in the launch's own checkout"
+		return "", ownIsLaunch
 	}
 	return root, ""
+}
+
+// ownIsLaunch is why abcd reads no releases where it runs in the checkout of the
+// command it serves.
+const ownIsLaunch = "abcd runs in the launch's own checkout"
+
+// abcdsCheckout is the checkout the server found abcd to run in, "" where that
+// is the launch's own; an error says it could not be told.
+func (s *GateServer) abcdsCheckout() (string, error) {
+	switch {
+	case s == nil:
+		return "", errors.New("the launch's gate is not served")
+	case s.own == "" && s.unheld != ownIsLaunch:
+		return "", errors.New(s.unheld)
+	}
+	return s.own, nil
 }
 
 // NewGateServer makes a gate directory for a command about to be started in

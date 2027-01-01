@@ -209,7 +209,7 @@ func TestTheProcessOnRecordIsTheWrapper(t *testing.T) {
 	dir := t.TempDir()
 	at := filepath.Join(dir, "wrapper.pid")
 	l := defaultLauncher()
-	l.wrap = func(argv, env []string) (fence.Command, error) {
+	l.wrap = func(argv, env []string, _ *GateServer) (fence.Command, error) {
 		wrapper := []string{"/bin/sh", "-c", `echo $$ > "$0"; "$@"; exit $?`, at}
 		return fence.Command{Argv: append(wrapper, argv...), Env: env, Up: func() bool { return true }}, nil
 	}

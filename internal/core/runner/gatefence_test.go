@@ -29,9 +29,10 @@ func shelled(req Request) Request {
 // and is refused the owner lock. The directory goes when the launch ends.
 func TestAFencedShellLaunchIsServedItsGate(t *testing.T) {
 	fencedHere(t)
+	withGit := gitLater(t)
 	f := newFake(t, "ok", Claude)
+	withGit()
 	req, home := workRequest(t, f, "implementer")
-	t.Chdir(t.TempDir())
 	stand := &standFence{}
 	if _, err := fencedDispatch(t, stand, shelled(req)); err != nil || stand.wraps() != 1 {
 		t.Fatalf("%d wraps: %v", stand.wraps(), err)
