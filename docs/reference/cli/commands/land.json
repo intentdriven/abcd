@@ -89,6 +89,10 @@
           "type": "list"
         },
         {
+          "name": "effort",
+          "type": "string"
+        },
+        {
           "name": "first-byte-wait",
           "type": "duration",
           "default": "10m0s"
@@ -100,6 +104,10 @@
         {
           "name": "out",
           "type": "string"
+        },
+        {
+          "name": "project",
+          "type": "bool"
         },
         {
           "name": "role",

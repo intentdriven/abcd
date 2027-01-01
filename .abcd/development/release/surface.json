@@ -4325,6 +4325,13 @@
           "hidden": false
         },
         {
+          "name": "effort",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "first-byte-wait",
           "shorthand": "",
           "type": "duration",
@@ -4342,6 +4349,13 @@
           "name": "out",
           "shorthand": "",
           "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "project",
+          "shorthand": "",
+          "type": "bool",
           "required": false,
           "hidden": false
         },

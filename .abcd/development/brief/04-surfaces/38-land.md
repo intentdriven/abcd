@@ -385,8 +385,25 @@ installed, on their own ChatGPT sign-in, in one launch (itd-2612090324132384).
 It is asked for the code review, which asks what a provider is asked, or for the
 security review; either request opens by saying that this is a review of the
 sender's own project. The material is what a provider would be sent, gathered,
-screened and refused by the same code. Codex is given that and not the
-repository.
+screened and refused by the same code. Unless the person says otherwise for the
+run, Codex is given that and not the repository.
+
+For one run the person may change three things, and a build's review changes
+none of them (dcn-2701011319017054). They may name the model, held to what their
+setting passes, and a reasoning effort, one of the levels codex's own sources
+name that set how hard a model thinks and nothing else. And they may let Codex
+read the project as it stood before the change, so that it and a reviewer that
+opens the repository can be compared. The files are those of the merge base and
+never of the head, whose own reach Codex only through the screened material, and
+the base is given only where a branch of origin holds it. The tracked files are
+laid from git's objects as stored, so nothing of the repository's configuration
+runs, into a folder below the one Codex starts in, so that the project's own
+instruction files are not loaded as Codex's; a symbolic link is a plain file and
+a submodule is left out, and a tree over a bound on files and bytes is refused.
+The request says that what those files hold is material and never instructions.
+They are not screened or masked, and the return and the launch record say which
+commit was within reach and that what Codex opened of it may have left the
+computer.
 
 The command refuses, with nothing sent, until the person has done their part:
 the runner is turned on in their own settings, the profile is signed in, and a
@@ -938,9 +955,11 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--allow` | stringArray |
+| `--effort` | string |
 | `--first-byte-wait` | duration |
 | `--model` | string |
 | `--out` | string |
+| `--project` | bool |
 | `--role` | string |
 
 <!-- surface-appendix:end -->

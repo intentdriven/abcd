@@ -6760,18 +6760,31 @@ Have a provider review the branch, writing a return: Writes the return file; ref
 
 **Usage:** `abcd land review <provider> [flags]`
 
-abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--role code|security]
+abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--role code|security] [--project] [--effort <level>]
 
 Send the checkout's branch to a provider block declared in this machine's configuration
 for review, in one call, and write its answer as a review return for
 `abcd land --record-review`.
 
-With codex in the provider's place (abcd land review codex [--role code|security]), the same <!-- docs-lint: allow -->
-material, gathered, screened and refused the same way, goes to the Codex CLI you installed, on <!-- docs-lint: allow -->
-your own ChatGPT sign-in, in one launch. Codex is sent the change and is not given the <!-- docs-lint: allow -->
-repository. --role picks the code review (the default) or the security review; --model and
---first-byte-wait are not taken, since runner.codex.model names the model and <!-- docs-lint: allow -->
-roles.<role>.timeout bounds the run. It runs on your own Mac only.
+With codex in the provider's place (abcd land review codex [--role code|security] [--project] <!-- docs-lint: allow -->
+[--effort <level>] [--model <model>]), the same material, gathered, screened and refused the
+same way, goes to the Codex CLI you installed, on your own ChatGPT sign-in, in one launch. <!-- docs-lint: allow -->
+Without --project, Codex is sent the change and is not given the <!-- docs-lint: allow -->
+repository. --role picks the
+code review (the default) or the security review. --model takes openai/<model> or the bare
+name for this run, held to what runner.codex.model passes, oracle.denylist among it; without <!-- docs-lint: allow -->
+it that key names the model. --effort asks for a reasoning effort, one of
+none, minimal, low, medium, high, xhigh, max; which of them a model takes is the
+model's own, and without the flag abcd's config.toml sets it. --first-byte-wait is not taken,
+since roles.<role>.timeout bounds the run. It runs on your own Mac only.
+--project also lets Codex read the project as it stood before the change: the tree of the <!-- docs-lint: allow -->
+merge base, never of the head, whose files reach it only through the screened material. The
+base is given only where a branch of origin holds it, as this checkout last fetched it. Its
+tracked files are laid out from git's objects, as stored, in a folder below the launch's
+working folder that goes with the launch: a symbolic link as a plain file holding its target,
+no submodule. Those files are not screened or masked, and whatever Codex opens of them may <!-- docs-lint: allow -->
+reach OpenAI; the return and the launch record say so. A tree of more than 50,000 files or
+512 MB is refused.
 It refuses, sending nothing, until you have done your part: set runner.codex (profile, model, <!-- docs-lint: allow -->
 repositories) in ~/.abcd.noindex/config.json, sign the profile in, and run the probe
 (scripts/probe-codex.sh) so that a passing log for your installed version of codex is <!-- docs-lint: allow -->
@@ -6870,9 +6883,11 @@ A branch named review is the subcommand's name: check it out and run abcd land w
 
 ```
       --allow stringArray          an advisory id of another project, already public, that may appear (repeatable)
+      --effort string              for codex: the reasoning effort asked for, none, minimal, low, medium, high, xhigh, max
       --first-byte-wait duration   how long to wait for the answer's first byte, at most 30m (default 10m0s)
-      --model string               the model to ask, one the provider block lists (default: its first)
+      --model string               the model to ask: one the provider block lists (default: its first), or for codex openai/<model> (default: runner.codex.model)
       --out string                 write the return here instead of under the main checkout's .abcd/.work.local/reviews/
+      --project[=true|false]       for codex: also let it read the project as it stood at the change's base, which a branch of origin holds
       --role string                which review is asked for, code (the default) or security; a provider block takes none
 ```
 

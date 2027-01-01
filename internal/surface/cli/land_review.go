@@ -29,12 +29,24 @@ const landReviewTimeout = 45 * time.Minute
 var codexReviewer func(*runner.Config) *runner.CodexCLI
 
 // landReviewCodexHelp is what the help says of Codex in a provider's place.
-var landReviewCodexHelp = "With codex in the provider's place (abcd land review codex [--role code|security]), the same\n" +
-	"material, gathered, screened and refused the same way, goes to the Codex CLI you installed, on\n" +
-	"your own ChatGPT sign-in, in one launch. Codex is sent the change and is not given the\n" +
-	"repository. --role picks the code review (the default) or the security review; --model and\n" +
-	"--first-byte-wait are not taken, since runner.codex.model names the model and\n" +
-	"roles.<role>.timeout bounds the run. It runs on your own Mac only.\n" +
+var landReviewCodexHelp = "With codex in the provider's place (abcd land review codex [--role code|security] [--project]\n" +
+	"[--effort <level>] [--model <model>]), the same material, gathered, screened and refused the\n" +
+	"same way, goes to the Codex CLI you installed, on your own ChatGPT sign-in, in one launch.\n" +
+	"Without --project, Codex is sent the change and is not given the\nrepository. --role picks the\n" +
+	"code review (the default) or the security review. --model takes openai/<model> or the bare\n" +
+	"name for this run, held to what runner.codex.model passes, oracle.denylist among it; without\n" +
+	"it that key names the model. --effort asks for a reasoning effort, one of\n" +
+	strings.Join(runner.CodexEfforts, ", ") + "; which of them a model takes is the\n" +
+	"model's own, and without the flag abcd's config.toml sets it. --first-byte-wait is not taken,\n" +
+	"since roles.<role>.timeout bounds the run. It runs on your own Mac only.\n" +
+	"--project also lets Codex read the project as it stood before the change: the tree of the\n" +
+	"merge base, never of the head, whose files reach it only through the screened material. The\n" +
+	"base is given only where a branch of origin holds it, as this checkout last fetched it. Its\n" +
+	"tracked files are laid out from git's objects, as stored, in a folder below the launch's\n" +
+	"working folder that goes with the launch: a symbolic link as a plain file holding its target,\n" +
+	"no submodule. Those files are not screened or masked, and whatever Codex opens of them may\n" +
+	"reach OpenAI; the return and the launch record say so. A tree of more than 50,000 files or\n" +
+	"512 MB is refused.\n" +
 	"It refuses, sending nothing, until you have done your part: set runner.codex (profile, model,\n" +
 	"repositories) in " + abcdhome.Display("config.json") + ", sign the profile in, and run the probe\n" +
 	"(scripts/probe-codex.sh) so that a passing log for your installed version of codex is\n" +
@@ -59,13 +71,15 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 	var model, out, role string
 	var allow []string
 	var wait time.Duration
+	var project bool
+	var effort string
 	cmd := &cobra.Command{
 		Use:   "review <provider>",
 		Short: "have a configured provider review the branch and write a review return",
 		// The argument and its keys are this name, so the published reference
 		// has to carry it.
 		Annotations: map[string]string{referenceNamesKey: "codex"},
-		Long: "abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--role code|security]\n\n" +
+		Long: "abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--role code|security] [--project] [--effort <level>]\n\n" +
 			"Send the checkout's branch to a provider block declared in this machine's configuration\n" +
 			"for review, in one call, and write its answer as a review return for\n" +
 			"`abcd land --record-review`.\n\n" +
@@ -161,6 +175,15 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 				// own bound.
 				bound = 0
 			}
+			// A name given with no value is not the same as a flag left out.
+			if cmd.Flags().Changed("effort") && effort == "" {
+				return exitWith(2, refusal.LandReviewRefused, "abcd land review: --effort is empty; name one of "+
+					strings.Join(runner.CodexEfforts, ", ")+", or leave the flag out; nothing was sent")
+			}
+			if args[0] == landreview.CodexProvider && cmd.Flags().Changed("model") && model == "" {
+				return exitWith(2, refusal.LandReviewRefused, "abcd land review: --model is empty; name openai/<model>, "+
+					"or leave the flag out; nothing was sent")
+			}
 			ctx, cancel := parent, context.CancelFunc(func() {})
 			if args[0] == landreview.CodexProvider {
 				// An interrupt, a termination or a hangup ends the group codex
@@ -173,7 +196,7 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			}
 			defer cancel()
 			res, err := landreview.Run(ctx, landreview.Options{Cwd: cwd, Provider: args[0], Model: model, Out: out, Allow: allow,
-				Creds: dispatchCredentials(), FirstByteWait: wait, Role: role, Codex: codexReviewer})
+				Creds: dispatchCredentials(), FirstByteWait: wait, Role: role, Project: project, Effort: effort, Codex: codexReviewer})
 			if err != nil {
 				code, msg := 2, err.Error()
 				var r *landreview.Refusal
@@ -193,11 +216,13 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderLandReview(w, res) })
 		},
 	}
-	cmd.Flags().StringVar(&model, "model", "", "the model to ask, one the provider block lists (default: its first)")
+	cmd.Flags().StringVar(&model, "model", "", "the model to ask: one the provider block lists (default: its first), or for codex openai/<model> (default: runner.codex.model)")
 	cmd.Flags().StringVar(&role, "role", "", "which review is asked for, code (the default) or security; a provider block takes none")
 	cmd.Flags().StringVar(&out, "out", "", "write the return here instead of under the main checkout's .abcd/.work.local/reviews/")
 	cmd.Flags().DurationVar(&wait, "first-byte-wait", landreview.DefaultFirstByteWait, "how long to wait for the answer's first byte, at most 30m")
 	cmd.Flags().StringArrayVar(&allow, "allow", nil, "an advisory id of another project, already public, that may appear (repeatable)")
+	cmd.Flags().BoolVar(&project, "project", false, "for codex: also let it read the project as it stood at the change's base, which a branch of origin holds")
+	cmd.Flags().StringVar(&effort, "effort", "", "for codex: the reasoning effort asked for, "+strings.Join(runner.CodexEfforts, ", "))
 	return cmd
 }
 
@@ -206,7 +231,14 @@ func renderLandReview(w io.Writer, res landreview.Result) {
 	path := wholeField(wf, fsutil.RedactHome(res.Path))
 	fmt.Fprintf(w, "abcd land review: %s/%s reviewed %s: %s\n", wholeField(wf, res.Provider), wholeField(wf, res.Model), res.Head, res.Verdict)
 	if res.Role != "" {
-		fmt.Fprintf(w, "  review:   the %s review, by codex, sent the change and not the repository\n", wholeField(wf, res.Role))
+		given := "sent the change and not the repository"
+		if res.Project != "" {
+			given = "sent the change and able to read the project at " + res.Project
+		}
+		fmt.Fprintf(w, "  review:   the %s review, by codex, %s\n", wholeField(wf, res.Role), given)
+	}
+	if res.Effort != "" {
+		fmt.Fprintf(w, "  effort:   %s\n", wholeField(wf, res.Effort))
 	}
 	fmt.Fprintf(w, "  redacted: %d span(s) before sending\n", res.Redacted)
 	if n := len(res.InPart); n > 0 {

@@ -1,7 +1,7 @@
 ---
 name: land
 description: "Push a branch whose preflight passed and queue its pull request: Writes a push to origin and arms a merge; refuses the default branch or a dirty tree."
-argument-hint: "review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>...] [--first-byte-wait <duration>] | review codex [--role code|security] [--out <path>] [--allow <GHSA-id>...] | [<branch>] [--no-push] [--no-enqueue] [--ignore-checks] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] [--reviewer <role>:<model>...] [--cause <cause>] [--builder <model>] [--disposition <location>=<value>...] [--new-sheet] | --state [<branch>|<pr>...]"
+argument-hint: "review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>...] [--first-byte-wait <duration>] | review codex [--role code|security] [--project] [--effort <level>] [--model <model>] [--out <path>] [--allow <GHSA-id>...] | [<branch>] [--no-push] [--no-enqueue] [--ignore-checks] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] [--reviewer <role>:<model>...] [--cause <cause>] [--builder <model>] [--disposition <location>=<value>...] [--new-sheet] | --state [<branch>|<pr>...]"
 block: people
 ---
 
@@ -741,20 +741,43 @@ another reviewer read the change or make the change smaller.
 ## Have Codex review the branch
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/abcd" land review codex [--role code|security] [--out <path>] [--allow <GHSA-id>] [--json]
+"${CLAUDE_PLUGIN_ROOT}/abcd" land review codex [--role code|security] [--project] [--effort <level>] [--model <model>] [--out <path>] [--allow <GHSA-id>] [--json]
 ```
 
 With `codex` in the provider's place, the Codex CLI you installed reviews the
 checkout's branch in one launch, on your own ChatGPT sign-in, and the answer is
 written as the same review return (itd-2612090324132384). It is sent what a
 provider would be sent, gathered, screened and refused the same way, under
-instructions that say it is a review of your own project. Codex is given that
-request and not the repository. `--role code` (the default) asks what a provider
-is asked; `--role security` asks for a security review. `--model` and
-`--first-byte-wait` are not taken: `runner.codex.model` names the model, and
-`roles.ruthless-reviewer.timeout` or `roles.security-reviewer.timeout` bounds the
-run, 45 minutes where unset. It runs on your own Mac, never in CI or a hosted
-session.
+instructions that say it is a review of your own project. Without `--project`,
+Codex is given that request and not the repository. `--role code` (the default)
+asks what a provider is asked; `--role security` asks for a security review.
+`--first-byte-wait` is not taken: `roles.ruthless-reviewer.timeout` or
+`roles.security-reviewer.timeout` bounds the run, 45 minutes where unset. It runs
+on your own Mac, never in CI or a hosted session.
+
+Three flags change one run. Without them the request, the return and the launch
+record read as they do for a build's Codex review, which takes none of them.
+
+- `--model openai/<model>`, or the bare name, asks for that model in place of
+  `runner.codex.model`, which must still be set. The name passes what that key
+  passes, `oracle.denylist` among it.
+- `--effort <level>` asks for a reasoning effort: `none`, `minimal`, `low`,
+  `medium`, `high`, `xhigh` or `max`. Which of them a model takes is the model's
+  own, and one it does not take fails the run. Without the flag abcd's
+  `config.toml` for Codex sets it.
+- `--project` also lets Codex read the project as it stood before the change:
+  the tree of the merge base, never of the head, whose files reach it only
+  through the screened material. The base is given only where a branch of
+  `origin` holds it, as this checkout last fetched it. Its tracked files are laid
+  out from git's objects, as stored, so no filter, hook or setting of the
+  repository runs, in a folder below the launch's working folder that goes with
+  the launch. A symbolic link is a plain file holding its target, and a submodule
+  is left out. A tree of more than 50,000 files or 512 MB is refused. **These
+  files are not screened or masked**, and whatever Codex opens of them may reach
+  OpenAI; the return and the launch record name the commit and say so.
+
+An unknown effort, a model the settings refuse, an empty value for either and a
+base `origin` does not hold end the run with exit 2 and nothing sent.
 
 **It refuses until you have done your part**, with exit 2 and nothing sent:
 
