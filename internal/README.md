@@ -113,6 +113,14 @@ plugin surface, and a future MCP server share one engine.
   ids credited to members, the limits and rates, and `blueprint`, which writes
   the team's own relay deployment under `.abcd/relay/`. It never parses the
   brief and never writes to disk; `surface/session` carries it over the wire.
+- **`core/sessionlink/`** — the numbered requests a fenced session sends the
+  abcd that started it, and the replies (spc-2612261243535264, "The parent and
+  the requests"). A trust boundary: the kinds and each kind's fields are a
+  closed list, no field names a file, a folder, a machine or a program, and a
+  request file is read only where it is an ordinary file of bounded size with
+  one link, parsed strictly. The session's fence may open `requests/` alone for
+  writes; the outside never reads a reply back and keeps the answered numbers in
+  memory. No verb calls it yet: the spec's later steps do.
 - **`core/relink/`** — the one link-repoint primitive. A record's folder is its
   status, so every lifecycle transition is a rename, and a rename strands every
   relative link that named the file where it was. The verbs that move a record

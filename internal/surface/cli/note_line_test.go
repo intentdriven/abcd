@@ -478,11 +478,19 @@ func TestEveryLayerNoteIsPrintedThroughNoteLine(t *testing.T) {
 // printing its notes, and one that starts discarding them each change the list
 // and fail here, so the change is made on purpose: add the line, having checked
 // that a caller discarding the notes runs beside one that prints them.
+//
+// drivesRunners prints its own, being the dry run's one read of the layers here.
+// fenceNotice prints for an experiment, a matrix launch and a Codex review, and
+// says none again where the experiment's screens have said them. Of
+// newImplementStepCommand's three reads, the one where the fence is judged
+// prints, and the --route's and the move's run in the same step as it.
 func TestTheFunctionsThatResolveLayersArePinned(t *testing.T) {
 	want := []string{
 		"askLibraryClass: drawnTerminal: notes printed",
 		"boardOracle: layered.RootsFor: notes printed",
 		"drawnTerminal: layered.RootsFor: notes returned",
+		"drivesRunners: layered.RootsFor: notes printed",
+		"fenceNotice: layered.RootsFor: notes printed",
 		"newAgentsCommand: layered.HomeRoots: one note, spelled by the caller",
 		"newAhoyConnectCommand: layered.RootsFor: notes printed",
 		"newAhoyCredentialCommand: layered.RootsFor: notes printed",
@@ -491,7 +499,7 @@ func TestTheFunctionsThatResolveLayersArePinned(t *testing.T) {
 		"newBuildNextCommand: layered.RootsFor: notes printed",
 		"newImplementStatusCommand: layered.RootsFor: notes printed",
 		"newImplementStepCommand: layered.RootsFor: notes discarded",
-		"newImplementStepCommand: layered.RootsFor: notes printed",
+		"newImplementStepCommand: layered.RootsFor: notes discarded",
 		"newImplementStepCommand: layered.RootsFor: notes printed",
 		"newIntentConsistencyCommand: layered.RootsFor: notes discarded",
 		"newLandCommand: layered.RootsFor: notes printed",

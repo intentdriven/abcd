@@ -82,7 +82,7 @@ func newReproveWorld(t *testing.T, secondExtra string) *reproveWorld {
 	useSigning(t, w.signed)
 	w.repoint(t, w.first)
 	w.p = wallProfile(t)
-	w.c = newClaude("")
+	w.c = unfencedClaude("")
 	w.c.profile = &w.p
 	w.c.approver = wallBin
 	if _, err := WriteWallSettings(w.p, w.c.approver); err != nil {

@@ -16,7 +16,7 @@ func paths(l *Launch) map[string]*string {
 	m := map[string]*string{"Home": &l.Home, "Folder": &l.Folder, "Temp": &l.Temp, "Dir": &l.Dir, "Checkout": &l.Checkout,
 		"MainCheckout": &l.MainCheckout, "BriefDir": &l.BriefDir, "ReceiptDir": &l.ReceiptDir, "GitDir": &l.GitDir, "HooksDir": &l.HooksDir,
 		"BundleDir": &l.BundleDir, "Profile": &l.Profile, "StageHome": &l.StageHome, "ConfigDir": &l.ConfigDir, "SignInDir": &l.SignInDir,
-		"Abcd": &l.Abcd, "Shell": &l.Shell, "Go.Root": &l.Go.Root, "Go.ModCache": &l.Go.ModCache}
+		"Abcd": &l.Abcd, "Shell": &l.Shell, "Go.Root": &l.Go.Root, "Go.ModCache": &l.Go.ModCache, "Gate": &l.Gate}
 	if len(l.Harness) > 0 {
 		m["Harness"] = &l.Harness[0]
 	}
@@ -382,6 +382,8 @@ func TestAFolderOfAnotherShapeIsRefused(t *testing.T) {
 		{"a project as a judge's directory", "Dir", y.alone(Judge), y.main},
 		{"a turn's folder that holds the settings", "BriefDir", y.interview(), y.check},
 		{"another turn's folder", "BriefDir", y.interview(), y.dir(y.abcd, "fence/checks/c2/turn")},
+		{"a gate folder elsewhere in abcd's home", "Gate", y.lane(), y.gate("elsewhere/abcd-gate-1")},
+		{"a folder of fence/gate abcd did not name", "Gate", y.lane(), y.gate("fence/gate/other")},
 	} {
 		*paths(&c.l)[c.field] = c.p
 		if c.l.Kind == Judge || (c.l.Kind == Interview && c.field == "BriefDir") {
@@ -389,6 +391,14 @@ func TestAFolderOfAnotherShapeIsRefused(t *testing.T) {
 		}
 		y.refuses(c.why, c.l)
 	}
+}
+
+// gate is a folder laid out as a gate folder is, at rel below abcd's home.
+func (y *yard) gate(rel string) string {
+	at := y.dir(y.abcd, rel)
+	y.dir(at, GateAsk)
+	y.dir(at, GateAnswer)
+	return at
 }
 
 // TestTheRepositoryItselfIsNoWorktree: a lane writes its own worktree, so the

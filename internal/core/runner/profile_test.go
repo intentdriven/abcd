@@ -15,7 +15,10 @@ import (
 // profileHome is a home directory holding the named walled directories.
 func profileHome(t *testing.T, names ...string) string {
 	t.Helper()
-	home := t.TempDir()
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, n := range names {
 		if err := os.MkdirAll(abcdhome.Path(home, "profiles", n), 0o700); err != nil {
 			t.Fatal(err)

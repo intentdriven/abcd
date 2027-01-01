@@ -1001,7 +1001,8 @@ func (x *experimentScreens) start() error {
 	if err := x.checkFirst(p); err != nil {
 		return err
 	}
-	return x.drive(drivenRun{job: p, digest: p.Plan.Digest, tries: p.Estimate.Tries, kept: experiment.Kept,
+	// The plan the person said yes to was shown with the configuration's notes.
+	return x.drive(drivenRun{job: p, digest: p.Plan.Digest, tries: p.Estimate.Tries, kept: experiment.Kept, noted: true,
 		announce: func(rec matrix.RunRecord) []string {
 			return x.ending("Started", true, rec.RunID, fmt.Sprintf("%d tries (%s)", p.Estimate.Tries, hoursAtMost(p.Estimate)))
 		}})

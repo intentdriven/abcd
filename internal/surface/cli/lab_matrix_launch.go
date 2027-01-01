@@ -101,6 +101,11 @@ func newLabMatrixLaunchCommand(asJSON *bool) *cobra.Command {
 			// their own, outside the terminal's, so nothing else would end them.
 			ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 			defer stop()
+			if matrix.StartsRunners(root, args[0], args[1]) {
+				if fenced, ok := fenceNotice(cmd, verb, root, false); ok {
+					ctx = matrix.Told(ctx, fenced)
+				}
+			}
 			res, err := matrix.LaunchCopies(ctx, root, home, args[0], args[1], only)
 			for i := range res.Copies {
 				res.Copies[i].Reason = fsutil.RedactHome(res.Copies[i].Reason)

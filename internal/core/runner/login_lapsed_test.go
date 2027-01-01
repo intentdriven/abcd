@@ -19,7 +19,7 @@ func TestALapsedLoginReadsAsTheLoginOnAStage(t *testing.T) {
 	for _, mode := range []string{"auth-failed-exit", "auth-failed-zero", "api401-exit"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newFake(t, mode, Claude)
-			_, _, err := newClaude("").Run(context.Background(), f.request("implementer"))
+			_, _, err := unfencedClaude("").Run(context.Background(), f.request("implementer"))
 			var fl *Failure
 			if !errors.As(err, &fl) || fl.Reason != Reason("login") {
 				t.Fatalf("err = %v, want a login failure", err)

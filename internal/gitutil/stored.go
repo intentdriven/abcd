@@ -122,10 +122,25 @@ func RunCappedExitOneAsStoredContext(ctx context.Context, root string, maxBytes 
 // output is read to EOF before Wait, as RunLimitedContext reads it, so a git
 // that answered is read whole however late its output closes, until ctx ends.
 func RunCappedBytesAsStoredContext(ctx context.Context, root, stdin string, maxBytes int, args ...string) ([]byte, error) {
+	return runCappedBytesAsStored(ctx, root, stdin, maxBytes, false, args)
+}
+
+// RunCappedBytesAsStoredGroupContext is RunCappedBytesAsStoredContext with git
+// leading a process group of its own, which ctx's end kills whole, so that what
+// a fetch starts ends with it. An interrupt typed at the terminal does not
+// reach that group: the caller ends ctx on one.
+func RunCappedBytesAsStoredGroupContext(ctx context.Context, root, stdin string, maxBytes int, args ...string) ([]byte, error) {
+	return runCappedBytesAsStored(ctx, root, stdin, maxBytes, true, args)
+}
+
+func runCappedBytesAsStored(ctx context.Context, root, stdin string, maxBytes int, group bool, args []string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}
 	cmd := asStored(isolatedGitContext(ctx, root, args...))
+	if group {
+		procgroup.Bound(cmd, contextWaitDelay)
+	}
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}

@@ -211,7 +211,7 @@ func wallProfile(t *testing.T) Profile {
 		t.Fatal(err)
 	}
 	p.Ledger = newLedger(home)
-	return p
+	return p.Unfenced()
 }
 
 // TestTheWalledSettingsHoldAbcdsHooksAndNothingElse: each event's command names
@@ -588,13 +588,16 @@ func TestAWalledLaunchCarriesOnlyWhatAStageNeeds(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(raw), "a-value-never-passed") {
-		t.Fatalf("something outside the allow-list reached the harness:\n%s", raw)
+		// A failure says names alone: where this fails, the values may be
+		// the developer's own.
+		t.Fatalf("something outside the allow-list reached the harness, under %v", envNames(string(raw), "a-value-never-passed"))
 	}
 	env := strings.Split(string(raw), "\n")
 	for _, want := range []string{"TMPDIR=/a/tmp", "LC_ALL=C", "GOFLAGS=-p=1", "PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"),
 		"CLAUDE_ENV_FILE=" + p.EnvFile} {
 		if !slices.Contains(env, want) {
-			t.Errorf("the harness's environment lacks %q:\n%s", want, raw)
+			name, _, _ := strings.Cut(want, "=")
+			t.Errorf("the harness's environment lacks %s as it was set, only %v", name, envNames(string(raw), ""))
 		}
 	}
 }
@@ -824,4 +827,17 @@ func TestARejectedLimitsResetIsRead(t *testing.T) {
 	if got := claudeRateLimitReset([]byte(`{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}`)); !got.IsZero() {
 		t.Fatalf("no reset reported: %v", got)
 	}
+}
+
+// envNames lists the variables of a printed environment whose value holds the
+// text given, every variable where it is empty: names alone, so a failing test
+// prints nobody's values.
+func envNames(printed, holding string) []string {
+	var names []string
+	for _, line := range strings.Split(printed, "\n") {
+		if name, value, ok := strings.Cut(line, "="); ok && strings.Contains(value, holding) {
+			names = append(names, name)
+		}
+	}
+	return names
 }

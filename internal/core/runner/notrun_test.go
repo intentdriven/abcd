@@ -65,7 +65,7 @@ func TestAFailedLaunchSaysWhoseFailureItIs(t *testing.T) {
 // being started on the role is marked so by the adapter, and a run that was
 // started and then failed is not.
 func TestALaunchAbcdNeverStartedSaysSo(t *testing.T) {
-	pinned := newClaude("")
+	pinned := unfencedClaude("")
 	pinned.pinned = true
 	for _, tc := range []struct {
 		name, mode, rules string
@@ -76,7 +76,7 @@ func TestALaunchAbcdNeverStartedSaysSo(t *testing.T) {
 		{"the brief's folder is denied", "ok", `,{"permission":"external_directory","pattern":"*","action":"deny"}`, newOpenCode(""), true},
 		{"opencode exits non-zero", "exit1", "", newOpenCode(""), false},
 		{"claude is pinned", "ok", "", pinned, true},
-		{"claude exits non-zero", "exit1", "", newClaude(""), false},
+		{"claude exits non-zero", "exit1", "", unfencedClaude(""), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFake(t, tc.mode, Claude, OpenCode)

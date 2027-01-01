@@ -22,6 +22,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/testsecret"
 )
 
@@ -489,6 +490,59 @@ func TestARefusedCellSpendsNoCopy(t *testing.T) {
 			res, err = LaunchCopies(context.Background(), r.Root(), home, m.ID, rec.RunID, &key)
 			if err != nil || len(res.Copies) != 1 || res.Copies[0].State != HandOffLaunched {
 				t.Fatalf("the copy is launched once its cell can run: %v %+v", err, res.Copies)
+			}
+		})
+	}
+}
+
+// TestALaunchToldToFenceClaimsNoCopy: a machine that asks for the fence is
+// refused before any copy is claimed, so the copy still waits for its runner and
+// is made once the switch says true.
+func TestALaunchToldToFenceClaimsNoCopy(t *testing.T) {
+	for name, whole := range map[string]bool{"one copy": false, "a run launched whole": true} {
+		t.Run(name, func(t *testing.T) {
+			r, m, rec, key, logs := refusalLab(t, "https://api.anthropic.com/v1", "")
+			home := os.Getenv("HOME")
+			t.Cleanup(gitutil.SwapAccountHomeForTest(func() (string, error) { return home, nil }))
+			machine := abcdhome.Path(home, "config.json")
+			body, err := os.ReadFile(machine)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switchTo := func(off string) {
+				t.Helper()
+				set := strings.Replace(string(body), `"claude":{}}`, `"claude":{},"sandbox":{"off":`+off+`}}`, 1)
+				if set == string(body) {
+					t.Fatalf("no runner block to set the switch in: %s", body)
+				}
+				if err := os.WriteFile(machine, []byte(set), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			switchTo("false")
+			only := &key
+			if whole {
+				only = nil
+			}
+			res, err := LaunchCopies(context.Background(), r.Root(), home, m.ID, rec.RunID, only)
+			var fl *runner.Failure
+			if !errors.As(err, &fl) || fl.Reason != runner.ReasonFenced || len(res.Copies) != 0 {
+				t.Fatalf("want the launch refused for the fence, got %v %+v", err, res.Copies)
+			}
+			if h := handOffNow(t, r, m, rec, key); h.State != HandOffAwaitingRunner {
+				t.Fatalf("the copy was spent: %s, %s", h.State, h.Reason)
+			}
+			own := handoffDir(handoffStore(home, rec.RootSHA), rec.RunID, cloneAlias(t, home, m, rec, key))
+			if _, err := os.Lstat(filepath.Join(own, launchClaimName)); !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("the copy was claimed: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(logs, "cwd")); err == nil {
+				t.Fatal("the builder's runner was started")
+			}
+			switchTo("true")
+			res, err = LaunchCopies(context.Background(), r.Root(), home, m.ID, rec.RunID, &key)
+			if err != nil || len(res.Copies) != 1 || res.Copies[0].State != HandOffLaunched {
+				t.Fatalf("the copy is launched once the switch is true: %v %+v", err, res.Copies)
 			}
 		})
 	}

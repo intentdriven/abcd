@@ -331,6 +331,12 @@ func ShownTree(tree string) string {
 // setting.
 func AccountHome() (string, error) { return accountHome() }
 
+// IsAccountHome reports whether dir is the home the account database names for
+// this account, by file identity, so a link to it is it. A reader of a
+// person's own setting asks it before believing the HOME it was given. A home
+// that cannot be told is not.
+func IsAccountHome(dir string) bool { return dir != "" && isAccountHome(dir) }
+
 // SwapAccountHomeForTest substitutes the account-database home lookup
 // HomeInsideWorkingTree exempts and returns the restore. It is exported
 // because the tests of the rule's callers live in other packages. Tests only;

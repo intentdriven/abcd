@@ -41,24 +41,25 @@ var loadArgv = func() []string { return os.Args }
 // in the queue, before it waits. A mark already among the words stands only
 // when it names a release this account is cutting; any other gives way. It
 // returns when there is nothing to mark, and says so and goes on when the
-// process cannot be replaced.
-func markReleaseRun(w io.Writer, root string) {
-	// A read that fails is said by the wait itself (WaitResult.ReleaseNote).
+// process cannot be replaced. The error is that the releases could not be
+// read, for a caller whose wait does not say it (WaitResult.ReleaseNote).
+func markReleaseRun(w io.Writer, root string) error {
 	cuts, err := loadReleases(root, loadNow())
 	if err != nil {
-		return
+		return err
 	}
 	marked := machineload.MarkedRelease(loadArgv())
 	if slices.ContainsFunc(cuts, func(c implement.ReleaseCut) bool { return c.Own && c.Release == marked }) {
-		return
+		return nil
 	}
 	i := slices.IndexFunc(cuts, func(c implement.ReleaseCut) bool { return c.Own })
 	if i < 0 {
-		return
+		return nil
 	}
 	err = loadReexec(withReleaseMark(loadArgv(), cuts[i].Release))
 	fmt.Fprintf(w, "abcd implement load: could not mark this waiter as release %s's run (%v), so other accounts' full runs do not wait for it; the wait goes on\n",
 		cuts[i].Release, err)
+	return nil
 }
 
 // dropReleaseMark takes release's mark off this waiter, once the account no

@@ -44,6 +44,19 @@ func mustLoad(t *testing.T, machine, repo string) *Config {
 	return c
 }
 
+// mustLoadOwn is mustLoad under the person's own HOME, the account database
+// naming it. A test binary cannot tell the account's home by itself, and a load
+// then says so in a line of its own, which a test that counts the diagnostics
+// does not mean to see.
+func mustLoadOwn(t *testing.T, machine, repo string) *Config {
+	t.Helper()
+	c, err := Load(ownRoots(t, machine, repo))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	return c
+}
+
 // TestUnsetRoleIsHost is criterion 2's configuration half: with nothing
 // configured every role routes to the host, from the bundled default.
 func TestUnsetRoleIsHost(t *testing.T) {
@@ -57,7 +70,7 @@ func TestUnsetRoleIsHost(t *testing.T) {
 // TestRoleRoutedByMachineToItsRunner: the person's own machine names the
 // runner for a role, enables the runner and sets its model route.
 func TestRoleRoutedByMachineToItsRunner(t *testing.T) {
-	c := mustLoad(t,
+	c := mustLoadOwn(t,
 		`{`+localProvider+`,"roles":{"ruthless-reviewer":{"runner":"opencode"}},`+
 			`"runner":{"fallback_host":"claude","claude":{},"opencode":{"model":"local/qwen3-coder"}}}`, "")
 	r := c.RouteFor("ruthless-reviewer")
@@ -83,7 +96,7 @@ func TestRoleRoutedByMachineToItsRunner(t *testing.T) {
 // runs on the host as if unrouted, even when the machine enables the runner.
 func TestRepoRouteToARunnerIsSkipped(t *testing.T) {
 	for _, name := range runnerNames {
-		c := mustLoad(t, `{"runner":{"claude":{},"opencode":{}}}`,
+		c := mustLoadOwn(t, `{"runner":{"claude":{},"opencode":{}}}`,
 			`{"roles":{"ruthless-reviewer":{"runner":"`+name+`"}}}`)
 		if r := c.RouteFor("ruthless-reviewer"); r.Runner != Host || r.Layer != layered.Bundled {
 			t.Errorf("%s: route = %+v, want the bundled host", name, r)
@@ -104,7 +117,7 @@ func TestRepoRouteToARunnerIsSkipped(t *testing.T) {
 // falls through to the next layer, so the person's own route for the role
 // applies.
 func TestMachineRouteAppliesUnderASkippedRepoRoute(t *testing.T) {
-	c := mustLoad(t, `{"roles":{"scribe":{"runner":"claude"}},"runner":{"claude":{},"opencode":{}}}`,
+	c := mustLoadOwn(t, `{"roles":{"scribe":{"runner":"claude"}},"runner":{"claude":{},"opencode":{}}}`,
 		`{"roles":{"scribe":{"runner":"opencode"}}}`)
 	if r := c.RouteFor("scribe"); r.Runner != Claude || r.Layer != layered.Machine {
 		t.Fatalf("route = %+v, want the machine's claude route", r)
@@ -120,7 +133,7 @@ func TestMachineRouteAppliesUnderASkippedRepoRoute(t *testing.T) {
 // says so, naming the repository's file, the role and the machine route it
 // displaced (sec-runnerSeal, 2026-10-02).
 func TestRepoRouteToHostStands(t *testing.T) {
-	c := mustLoad(t, `{"roles":{"scribe":{"runner":"claude"}},"runner":{"claude":{}}}`,
+	c := mustLoadOwn(t, `{"roles":{"scribe":{"runner":"claude"}},"runner":{"claude":{}}}`,
 		`{"roles":{"scribe":{"runner":"host"}}}`)
 	if r := c.RouteFor("scribe"); r.Runner != Host || r.Layer != layered.Repo {
 		t.Fatalf("route = %+v, want the repository's host route", r)
@@ -144,7 +157,7 @@ func TestRepoRouteToHostDisplacingNothingIsSilent(t *testing.T) {
 		"no machine route":      `{"runner":{"claude":{}}}`,
 		"machine route to host": `{"roles":{"scribe":{"runner":"host"}},"runner":{"claude":{}}}`,
 	} {
-		c := mustLoad(t, machine, `{"roles":{"scribe":{"runner":"host"}}}`)
+		c := mustLoadOwn(t, machine, `{"roles":{"scribe":{"runner":"host"}}}`)
 		if r := c.RouteFor("scribe"); r.Runner != Host || r.Layer != layered.Repo {
 			t.Errorf("%s: route = %+v, want the repository's host route", name, r)
 		}
@@ -248,7 +261,7 @@ func TestConfigRefusals(t *testing.T) {
 // TestRoleOutsideTheRosterIsADiagnostic: a role no agent answers to is named
 // and skipped, as the oracle's routes are; the rest apply.
 func TestRoleOutsideTheRosterIsADiagnostic(t *testing.T) {
-	c := mustLoad(t, `{"roles":{"not-an-agent":{"runner":"claude"},"implementer":{"runner":"claude"}},"runner":{"claude":{}}}`, "")
+	c := mustLoadOwn(t, `{"roles":{"not-an-agent":{"runner":"claude"},"implementer":{"runner":"claude"}},"runner":{"claude":{}}}`, "")
 	if len(c.Diagnostics) != 1 || !strings.Contains(c.Diagnostics[0], "not-an-agent") {
 		t.Fatalf("diagnostics = %q", c.Diagnostics)
 	}
@@ -261,7 +274,7 @@ func TestRoleOutsideTheRosterIsADiagnostic(t *testing.T) {
 // outside the agent roster, as the implementer is, so the person's own route
 // to a runner for it stands with no diagnostic (spc-2610161044461448 step 14).
 func TestTheDrainJudgeIsARoleARunnerMayTake(t *testing.T) {
-	c := mustLoad(t, `{"roles":{"drain-judge":{"runner":"claude"}},"runner":{"claude":{}}}`, "")
+	c := mustLoadOwn(t, `{"roles":{"drain-judge":{"runner":"claude"}},"runner":{"claude":{}}}`, "")
 	if r := c.RouteFor("drain-judge"); r.Runner != Claude || r.Layer != layered.Machine {
 		t.Fatalf("route = %+v, want the machine's claude", r)
 	}
@@ -276,7 +289,7 @@ func TestTheDrainJudgeIsARoleARunnerMayTake(t *testing.T) {
 // the drain's judge to it is skipped with a diagnostic saying so, and the
 // judge stays on the host. The implementer's route to opencode stands.
 func TestTheDrainJudgeIsNeverRoutedToOpencode(t *testing.T) {
-	c := mustLoad(t, `{"roles":{"drain-judge":{"runner":"opencode"},"implementer":{"runner":"opencode"}},"runner":{"opencode":{}}}`, "")
+	c := mustLoadOwn(t, `{"roles":{"drain-judge":{"runner":"opencode"},"implementer":{"runner":"opencode"}},"runner":{"opencode":{}}}`, "")
 	if r := c.RouteFor("drain-judge"); r.Runner != Host {
 		t.Fatalf("route = %+v, want the host", r)
 	}

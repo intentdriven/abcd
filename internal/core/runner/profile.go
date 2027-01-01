@@ -55,6 +55,12 @@ const BudgetIntent = "itd-2611011230226453"
 // profilesLeaf is the walled directories' folder below abcd's home.
 const profilesLeaf = "profiles"
 
+// WalledFolders are the folders below home that a walled launch writes in: the
+// profiles, and what its stages' shells read.
+func WalledFolders(home string) []string {
+	return []string{abcdhome.Path(home, profilesLeaf), abcdhome.Path(home, stageHomesLeaf)}
+}
+
 // The refusals DriveProfile names, through errors.Is.
 var (
 	ErrNoProfile       = errors.New("no profile directory")
@@ -110,6 +116,10 @@ type Profile struct {
 	Env []string
 	// Args are the launch's walled arguments.
 	Args []string
+	// fencing is the word on the fence this profile's launches carry
+	// (Config.FenceProfile, Unfenced); the zero value says nothing, and starts
+	// nothing.
+	fencing fenceWord
 }
 
 // PlainProfileName reports whether name is one a drive may run on: a letter or digit,

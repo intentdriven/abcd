@@ -3136,7 +3136,42 @@
       "sentence": "Check the load before abcd's tests start, or wait for capacity: Writes a run-log event, the wait's hold and reservation renewals; refuses an unknown --site.",
       "flags": [
         {
+          "name": "ask-id",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": true
+        },
+        {
+          "name": "asking",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": true
+        },
+        {
           "name": "before-the-wall",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "for-asker",
+          "shorthand": "",
+          "type": "int",
+          "required": false,
+          "hidden": true
+        },
+        {
+          "name": "for-race-run",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": true
+        },
+        {
+          "name": "gate",
           "shorthand": "",
           "type": "string",
           "required": false,

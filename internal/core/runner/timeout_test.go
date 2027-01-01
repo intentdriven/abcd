@@ -34,7 +34,7 @@ func TestTimeoutDefaults(t *testing.T) {
 
 // TestTimeoutFromTheMachine: the person's machine sets a role's bound.
 func TestTimeoutFromTheMachine(t *testing.T) {
-	c := mustLoad(t, `{"roles":{"implementer":{"runner":"claude","timeout":"5h"},"ruthless-reviewer":{"timeout":"20m"}},"runner":{"claude":{}}}`, "")
+	c := mustLoadOwn(t, `{"roles":{"implementer":{"runner":"claude","timeout":"5h"},"ruthless-reviewer":{"timeout":"20m"}},"runner":{"claude":{}}}`, "")
 	if got := c.TimeoutFor("implementer"); got != 5*time.Hour {
 		t.Errorf("implementer = %s, want 5h", got)
 	}
@@ -49,7 +49,7 @@ func TestTimeoutFromTheMachine(t *testing.T) {
 // TestARepositoryTimeoutIsSkipped: how long a run may spend the person's key
 // is theirs to say, so a repository's value is named and skipped.
 func TestARepositoryTimeoutIsSkipped(t *testing.T) {
-	c := mustLoad(t, "", `{"roles":{"implementer":{"timeout":"11h"}}}`)
+	c := mustLoadOwn(t, "", `{"roles":{"implementer":{"timeout":"11h"}}}`)
 	if got := c.TimeoutFor("implementer"); got != DefaultImplementerTimeout {
 		t.Errorf("implementer = %s, want the default", got)
 	}
@@ -86,7 +86,7 @@ func TestThePromptNamesTheTime(t *testing.T) {
 // lease of the reservation it took to ask it, so the person's value is named
 // and skipped rather than accepted and ignored.
 func TestADrainJudgeTimeoutIsSkipped(t *testing.T) {
-	c := mustLoad(t, `{"roles":{"drain-judge":{"timeout":"2h"}}}`, "")
+	c := mustLoadOwn(t, `{"roles":{"drain-judge":{"timeout":"2h"}}}`, "")
 	if len(c.Diagnostics) != 1 || !strings.Contains(c.Diagnostics[0], "roles.drain-judge.timeout") ||
 		!strings.Contains(c.Diagnostics[0], "skipped") {
 		t.Fatalf("diagnostics = %q, want one naming the skipped key", c.Diagnostics)

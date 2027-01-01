@@ -22,7 +22,7 @@ import (
 // without a prompt.
 func TestClaudeLaunchPassesTheBareFlag(t *testing.T) {
 	f := newFake(t, "ok", Claude)
-	ans, transcript, err := newClaude("").Run(context.Background(), f.request("ruthless-reviewer"))
+	ans, transcript, err := unfencedClaude("").Run(context.Background(), f.request("ruthless-reviewer"))
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
@@ -48,7 +48,7 @@ func TestClaudeLaunchPassesTheBareFlag(t *testing.T) {
 // the model the harness asks for, as one argument.
 func TestClaudeModelRouteReachesTheLaunch(t *testing.T) {
 	f := newFake(t, "ok", Claude)
-	if _, _, err := newClaude("local/qwen3-coder").Run(context.Background(), f.request("scribe")); err != nil {
+	if _, _, err := unfencedClaude("local/qwen3-coder").Run(context.Background(), f.request("scribe")); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if argv := f.argv(t, Claude); !slices.Contains(argv, "--model=qwen3-coder") {
@@ -91,7 +91,7 @@ func TestOpenCodeLaunch(t *testing.T) {
 func TestSameBriefAndContractEveryRoute(t *testing.T) {
 	f := newFake(t, "ok", Claude, OpenCode)
 	req := f.request("security-reviewer")
-	if _, _, err := newClaude("").Run(context.Background(), req); err != nil {
+	if _, _, err := unfencedClaude("").Run(context.Background(), req); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := newOpenCode("").Run(context.Background(), req); err != nil {
@@ -127,7 +127,7 @@ func TestFailureKinds(t *testing.T) {
 	} {
 		t.Run(tc.harness+"-"+tc.mode, func(t *testing.T) {
 			f := newFake(t, tc.mode, tc.harness)
-			var r Runner = newClaude("")
+			var r Runner = unfencedClaude("")
 			if tc.harness == OpenCode {
 				r = newOpenCode("")
 			}
@@ -149,7 +149,7 @@ func TestAModelPastItsShapeIsARefusalOfTheRoute(t *testing.T) {
 	for _, mode := range []string{"hugemodel", "ctrlmodel"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newFake(t, mode, Claude)
-			ans, _, err := newClaude("").Run(context.Background(), f.request("scribe"))
+			ans, _, err := unfencedClaude("").Run(context.Background(), f.request("scribe"))
 			var fl *Failure
 			if !errors.As(err, &fl) || fl.Reason != ReasonUnparsable {
 				t.Fatalf("err = %v, want an unparsable failure", err)
@@ -160,7 +160,7 @@ func TestAModelPastItsShapeIsARefusalOfTheRoute(t *testing.T) {
 		})
 	}
 	f := newFake(t, "suffixmodel", Claude)
-	ans, _, err := newClaude("").Run(context.Background(), f.request("scribe"))
+	ans, _, err := unfencedClaude("").Run(context.Background(), f.request("scribe"))
 	if err != nil || ans.Model != "claude-opus-4-6[1m]" {
 		t.Fatalf("a real model id is an answer: %+v %v", ans, err)
 	}
@@ -224,7 +224,7 @@ func TestAHarnessOnlyTheAdministratorGroupCanWriteIsAdmitted(t *testing.T) {
 				t.Fatal(err)
 			}
 			withGroup(t, gid)
-			if _, _, err := newClaude("").Run(context.Background(), f.request("scribe")); err != nil {
+			if _, _, err := unfencedClaude("").Run(context.Background(), f.request("scribe")); err != nil {
 				t.Fatalf("run: %v, want a harness only the administrator group can write admitted", err)
 			}
 			if !f.launched(Claude) {
@@ -266,7 +266,7 @@ func TestAHarnessOnlyTheAdministratorGroupCanWriteIsAdmitted(t *testing.T) {
 
 func assertWritableRefused(t *testing.T, f fakeEnv) {
 	t.Helper()
-	_, _, err := newClaude("").Run(context.Background(), f.request("scribe"))
+	_, _, err := unfencedClaude("").Run(context.Background(), f.request("scribe"))
 	var fl *Failure
 	if !errors.As(err, &fl) || fl.Reason != ReasonAbsent || !strings.Contains(fl.Detail, "group or other can write") {
 		t.Fatalf("err = %v, want the writable harness refused as absent, naming why", err)
@@ -280,7 +280,7 @@ func assertWritableRefused(t *testing.T, f fakeEnv) {
 // nothing runs.
 func TestAbsentBinaryIsAbsent(t *testing.T) {
 	f := newFake(t, "ok")
-	_, _, err := newClaude("").Run(context.Background(), f.request("scribe"))
+	_, _, err := unfencedClaude("").Run(context.Background(), f.request("scribe"))
 	var fl *Failure
 	if !errors.As(err, &fl) || fl.Reason != ReasonAbsent {
 		t.Fatalf("err = %v, want absent", err)
@@ -304,7 +304,7 @@ func TestBinaryInsideTheRepositoryIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", planted)
-	_, _, err = newClaude("").Run(context.Background(), f.request("scribe"))
+	_, _, err = unfencedClaude("").Run(context.Background(), f.request("scribe"))
 	var fl *Failure
 	if !errors.As(err, &fl) || fl.Reason != ReasonAbsent {
 		t.Fatalf("err = %v, want the planted binary refused as absent", err)
@@ -333,7 +333,7 @@ func TestBinaryReachedThroughADirectoryLinkIntoTheRepositoryIsRefused(t *testing
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", alias)
-	_, _, err := newClaude("").Run(context.Background(), f.request("scribe"))
+	_, _, err := unfencedClaude("").Run(context.Background(), f.request("scribe"))
 	var fl *Failure
 	if !errors.As(err, &fl) || fl.Reason != ReasonAbsent {
 		t.Fatalf("err = %v, want the link reached through a directory link refused as absent", err)
@@ -350,7 +350,7 @@ func TestLaunchEnvironmentIsScrubbed(t *testing.T) {
 	f := newFake(t, "ok", Claude)
 	t.Setenv("GIT_DIR", "/elsewhere/.git")
 	t.Setenv("GIT_CONFIG_PARAMETERS", "'core.hooksPath'='/elsewhere'")
-	if _, _, err := newClaude("").Run(context.Background(), f.request("scribe")); err != nil {
+	if _, _, err := unfencedClaude("").Run(context.Background(), f.request("scribe")); err != nil {
 		t.Fatal(err)
 	}
 	env, _ := os.ReadFile(filepath.Join(f.log, Claude+".env"))
@@ -375,7 +375,7 @@ func TestNoCredentialInArgumentOrError(t *testing.T) {
 	_, _ = rand.Read(b)
 	cred := "abcd-fake-credential-" + hex.EncodeToString(b)
 	t.Setenv(fakeCredEnv, cred)
-	_, _, err := newClaude("").Run(context.Background(), f.request("scribe"))
+	_, _, err := unfencedClaude("").Run(context.Background(), f.request("scribe"))
 	if err == nil {
 		t.Fatal("a failing harness returned no error")
 	}
@@ -401,7 +401,7 @@ func TestTimeoutKillsTheProcessGroup(t *testing.T) {
 	launchUntilSpoken(t, f.log, "child.pid", 2*time.Second, func(bound time.Duration) error {
 		req := f.request("scribe")
 		req.Timeout = bound
-		_, _, err = newClaude("").Run(context.Background(), req)
+		_, _, err = unfencedClaude("").Run(context.Background(), req)
 		return err
 	})
 	var fl *Failure
@@ -427,7 +427,7 @@ func TestTimeoutKillsTheProcessGroup(t *testing.T) {
 // reported, never read into memory whole.
 func TestOutputIsBounded(t *testing.T) {
 	f := newFake(t, "flood", Claude)
-	c := newClaude("")
+	c := unfencedClaude("")
 	c.launch.maxStdout = 64 << 10
 	_, transcript, err := c.Run(context.Background(), f.request("scribe"))
 	var fl *Failure
@@ -453,7 +453,7 @@ func TestRequestIsCheckedBeforeLaunch(t *testing.T) {
 	} {
 		req := f.request("scribe")
 		mut(&req)
-		if _, _, err := newClaude("").Run(context.Background(), req); err == nil {
+		if _, _, err := unfencedClaude("").Run(context.Background(), req); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
@@ -500,7 +500,7 @@ func TestClaudeLaunchScopesItsToolsByPath(t *testing.T) {
 	long := "//" + strings.Repeat("deep/", 40) + "judge"
 	req.Tools = []string{"Read(" + long + "/**)", "Edit(" + long + "/answer.json)"}
 	req.Denied = []string{"Read(//Users/a b/checkout/**)", "Edit(//Users/a b/checkout/**)"}
-	if _, _, err := newClaude("").Run(context.Background(), req); err != nil {
+	if _, _, err := unfencedClaude("").Run(context.Background(), req); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	argv := f.argv(t, Claude)
@@ -520,7 +520,7 @@ func TestADeniedToolIsCheckedAsAGrantIs(t *testing.T) {
 	f := newFake(t, "ok", Claude)
 	req := f.request("drain-judge")
 	req.Denied = []string{"Read(//a),Edit(//b)"}
-	if _, _, err := newClaude("").Run(context.Background(), req); err == nil {
+	if _, _, err := unfencedClaude("").Run(context.Background(), req); err == nil {
 		t.Fatal("a deny list that splits the flag was accepted")
 	}
 	if f.launched(Claude) {

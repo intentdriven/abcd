@@ -726,6 +726,15 @@ or a locked state), writes nothing, and under `--json` comes as its own document
 before the error envelope, naming `refusal.stage`, `refusal.reason` and
 `refusal.remedy`.
 
+`step` also judges the fence, as `/abcd:build` does, before it writes anything,
+the driver's claim included. Where a role it may hand out is routed to a runner,
+by the person's file or by `--route`, and that file says
+`runner.sandbox.off: false`, it exits 2 at the `fence` stage and starts no
+process: abcd does not yet start an agent inside the fence on macOS, and it has
+no Linux fence. With `true` it says once, on stderr, that the agents it starts
+are not fenced. `--release` and `--discard` hand no agent and are not judged,
+nor is a step of a run that only plans a draft.
+
 `step` reads the run's outage ([Wait out a lost connection](#wait-out-a-lost-connection))
 before it moves anything. While the network is down, a lane whose next move
 reaches the remote or the forge (a landing's push, pull request, arming or
@@ -2427,6 +2436,7 @@ refuses the read.
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement load --site preflight|eval-harness [--json]
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement load --wait [--narrow] [--unprotected] [--before-the-wall <target>] [--timeout <duration>] [--json] [-- <command>...]
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement load --race-gate [--timeout <duration>] [--json]
+"${CLAUDE_PLUGIN_ROOT}/abcd" implement load --gate <dir>
 ```
 
 `make preflight` runs this first and the eval harness runs it once at its
@@ -3077,6 +3087,102 @@ renewal runs through git and gh, no
 waiter counts another's git or gh child as its command, so gate make or go,
 never git or gh itself.
 
+### A waiter inside a fence
+
+A waiter never judges the machine from inside a fence: it would see the
+fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
+
+- A waiter whose environment names a gate directory (`ABCD_STAGE_GATE`, set
+  by whoever started the fenced command) asks through it. It first takes
+  `--wait` or `--race-gate` off its own arguments, so it stands in no queue,
+  then writes a request holding only the gate (first, race or narrow), its
+  timeout and, for a narrow run, the command's words, which key the narrow
+  budget and are never run, and its `--narrow-sequence` token. It says it is
+  asking, and runs its command once the answer is open. It keeps its own
+  `--preflight-state` watch.
+- The asking waiter's arguments also name the request it writes, and abcd
+  reads that name outside, so a request is tied to the waiter that wrote it:
+  the end of another waiter ends neither it nor the place it was given.
+- The waiter abcd starts names the asking one, and every other waiter reads it
+  where the asking one stands: a preflight that asked is queued at its gate, and
+  the command it then runs is that waiter's. It also says when that command is a
+  race run, so it counts as one from the moment the gate opens (a request from
+  inside the launch's own open gate counts once its `go test` shows), and a
+  records-only preflight holds no place once its records goal shows. An abcd released before this reads
+  the two apart: it counts such a preflight as running, so it waits longer, and
+  where it started first the two can wait on each other until one times out.
+- A fenced launch with a shell is named one that abcd makes under
+  `~/.abcd.noindex/fence/gate/`: the fence lets it write `ask/` and read
+  `answer/`, and nothing else of the directory. Such a launch is not started
+  where a folder it may write holds the checkout abcd runs in, unless that is
+  the launch's own, or where abcd cannot tell which checkout it runs in. No run
+  reaches this while abcd refuses to start an agent inside the fence.
+- A request that ends before abcd could answer it is answered as shut. A look
+  reads the process table once, unlinks names and walks no folder, and a
+  directory holding more than 64 names it cannot unlink is answered as shut
+  from then on.
+- A request that does not parse, names no gate, carries a timeout past 24
+  hours, or comes while another from the same command waits for its place is
+  answered as shut, and the waiter exits 1 naming why. So is every request
+  after a command's 256th.
+- abcd removes a gate directory when its command ends. One whose abcd was
+  killed is removed by the next abcd that serves a gate directory. abcd removes
+  through the folder it made, no deeper than 32 folders, and in at most 4096
+  folder listings and one minute: one it cannot remove it leaves, marked as
+  left, to be removed by hand, and no later abcd walks it again. The abcd that
+  leaves one names it among its own lines of that launch. A later abcd that
+  serves a gate directory says in one line how many marked ones its sweep had
+  reached by the time the launch ended, and names the first three. A directory
+  whose lock is held is taken for one still served: it is neither removed nor
+  named.
+- A waiter whose hold cannot be written for want of permission, or on a
+  read-only filesystem, and that is named no directory refuses, naming the
+  fence, and opens nothing, at each of the three gates. Any other failed write
+  is not taken for a fence: the waiter goes on to its ordinary checks.
+- Outside, abcd starts `implement load --gate <dir>` for each request, from its
+  own running binary, spelt as the waiter it serves. It stands in the queue as
+  itself, with its own start, and holds in its own name. From its view it
+  leaves out the processes of the launch it serves (the process abcd started,
+  its descendants and its group) and no others. The answer it writes is built
+  field by field, and nothing in the gate directory that the asking command may
+  read names the checkout abcd runs in: abcd's order to that waiter lies in a
+  folder of that directory the command may neither read nor write. It is
+  released when the asker says its command has ended, when the asker is gone, or
+  when the fenced command ends, and gives up the holds it took. A wait that gated no command, a race gate's among them, keeps
+  its settle hold for the settle, as one outside a fence does.
+- A request from a command that the launch's own open gate is running, at a
+  gate that hold covers, takes no place of its own: the waiter abcd starts for
+  it stands in no queue and takes no hold, and it is over when the hold is.
+- A served run writes no whole-run marker, so the away mode's check does not
+  count it.
+- A served full run is held and marked for a release like any other. The waiter
+  abcd starts reads the releases being cut in the checkout abcd runs in, never
+  in the launch's. Where abcd runs in the launch's own checkout, a served run
+  is not held for a release and carries no mark.
+- A served full run that is not held or not marked for a release is said once,
+  among abcd's own lines of the launch. Where the releases cannot be read, the
+  waiter abcd starts says so there, at the first gate and the race gate.
+- abcd's own lines of a launch are kept apart from what the harness wrote: the
+  run's record keeps them after the harness's error text, under a line of their
+  own, and a pause or a limit record quotes none of them. Each is one line of
+  at most 1024 bytes, with the person's home and a password in an address
+  masked, and one on a directory abcd could not remove names no file in it. At
+  most 32 lines from the server and its waiters are kept, and the record says
+  when there were more.
+- Where a release's mark comes off the waiter abcd starts, that waiter starts
+  its wait again, on the request's whole timeout. The asking waiter still ends
+  at its own limit, and then says whether a waiter outside had started and not
+  opened its gate, or nothing outside answered.
+
+`--gate` is abcd's to run; a person or an agent has no reason to. It takes only
+the flag of the gate it serves and, for a narrow run, `--narrow` and the
+run's words, beside the release mark it adds to its own arguments. It takes an
+order only from a gate directory of this account's whose owner lock the process
+that started it holds. That does not show that abcd made the directory: a
+program of the same account can only serve itself by an order, since what one
+leaves out of the load reading, and the holds it gives up, are the starting
+process's own.
+
 ### The write protection around a gated command
 
 A repository whose own scripts set `ABCD_PROTECT_RUNS=1` has the gate start its
@@ -3658,7 +3764,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 - `abcd implement leave --session <id> [flags]`
   - An example call is `abcd implement leave --session s-example`.
   - Nothing usually follows: the session has left the run and holds no claim; nothing usually follows.
-- `abcd implement load --site preflight|eval-harness | --wait [--narrow | --before-the-wall <target>] [--unprotected] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] [flags]`
+- `abcd implement load --site preflight|eval-harness | --wait [--narrow | --before-the-wall <target>] [--unprotected] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] | --gate <dir> [flags]`
   - An example call is `abcd implement load --site preflight`.
   - What usually follows:
     - `abcd implement load --wait --narrow --timeout <duration> -- <command>`, to run a test command once there is capacity.

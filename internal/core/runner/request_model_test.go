@@ -36,7 +36,7 @@ func TestARequestModelPastItsShapeIsRefused(t *testing.T) {
 		if err := req.Check(); err == nil {
 			t.Errorf("%s: %q accepted", name, model)
 		}
-		if _, _, err := newClaude("").Run(context.Background(), req); err == nil {
+		if _, _, err := unfencedClaude("").Run(context.Background(), req); err == nil {
 			t.Errorf("%s: the claude runner ran %q", name, model)
 		}
 	}
@@ -113,7 +113,7 @@ func TestEachRunnerPassesTheRequestModel(t *testing.T) {
 	req := f.request("ruthless-reviewer")
 	req.Model = "local/qwen3-small"
 
-	ans, _, err := newClaude("local/qwen3-coder").Run(context.Background(), req)
+	ans, _, err := unfencedClaude("local/qwen3-coder").Run(context.Background(), req)
 	if err != nil {
 		t.Fatal(err)
 	}

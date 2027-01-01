@@ -555,7 +555,8 @@ func gatedCommand(args []string) []string {
 
 // RaceCommandWaiters returns, in pid order, the first gate's waiters outside
 // self's process and its ancestors that are running a command that is a race
-// run (`--wait -- go test -race`, IsRaceCommand). Such a waiter is a race run
+// run (`--wait -- go test -race`, IsRaceCommand), or that stand in for one
+// that is (ForRaceRunFlag). Such a waiter is a race run
 // for both gates from the moment it opens: its mark shows it running before
 // the go test it starts is in the table, and once that go test is, RaceRuns
 // names it too. A queued one is not.
@@ -567,7 +568,7 @@ func RaceCommandWaiters(snap Snapshot, self Self, args map[int][]string) []int {
 	running, _ := t.waiters(args, false)
 	var out []int
 	for _, pid := range running {
-		if IsRaceCommand(gatedCommand(args[pid])) {
+		if IsRaceCommand(gatedCommand(args[pid])) || standsForRace(args[pid]) {
 			out = append(out, pid)
 		}
 	}

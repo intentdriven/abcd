@@ -287,6 +287,9 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 				defer stop()
 				ctx = signalled
 			}
+			if args[0] == landreview.CodexProvider {
+				fenceNotice(cmd, "abcd land review", cwd, false)
+			}
 			if bound > 0 {
 				bounded, cancel := context.WithTimeout(ctx, bound)
 				defer cancel()

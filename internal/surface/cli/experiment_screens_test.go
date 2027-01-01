@@ -23,6 +23,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/experiment"
 	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/term/ptytest"
 	"github.com/intentdriven/abcd/internal/term/vttest"
 	"github.com/intentdriven/abcd/internal/testsecret"
@@ -46,6 +47,10 @@ func settleExperimentChild() {
 		return
 	}
 	runner.ClaudeManagedSettingsForTest(filepath.Join(os.Getenv("HOME"), "no-managed-settings"))
+	// The child stands for abcd run from the person's own HOME, where the
+	// settings read from the account's home alone are read.
+	home := os.Getenv("HOME")
+	gitutil.SwapAccountHomeForTest(func() (string, error) { return home, nil })
 	experiment.MetricsForTest(map[matrix.Metric]string{matrix.MetricPowerDraw: "macOS gives the power only to an administrator"})
 }
 
@@ -1043,6 +1048,24 @@ func TestARunWithATryThatNeverRanEndsInFailed(t *testing.T) {
 	s.pictured("failed-80")
 	if rows := strings.Join(s.screen().Rows(), "\n"); !strings.Contains(rows, "✗ Failed") || strings.Contains(rows, "Finished") {
 		t.Errorf("the end is\n%s\nwant Failed", rows)
+	}
+}
+
+// An experiment on a machine that switched the fence off says once that its
+// agents are not fenced.
+func TestAnExperimentSaysItsAgentsAreNotFenced(t *testing.T) {
+	w := newExperimentWorld(t)
+	set := strings.Replace(experimentConfig, `"claude":{}},`, `"claude":{},"sandbox":{"off":true}},`, 1)
+	if set == experimentConfig {
+		t.Fatal("no runner block to set the switch in")
+	}
+	w.configure(t, set)
+	s := w.start(t, 80, 60)
+	s.toStart()
+	s.presses("y")
+	s.exitsWith(0)
+	if got := strings.Count(s.pty.Output(), fenceNotFencedLine); got != 1 {
+		t.Errorf("said %d times, want once", got)
 	}
 }
 

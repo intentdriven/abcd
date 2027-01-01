@@ -170,6 +170,11 @@ func (d *Dispatcher) Dispatch(ctx context.Context, req Request) (Outcome, error)
 		// since nothing fell back.
 		return Outcome{}, err
 	}
+	if fl.Reason == ReasonFenced {
+		// The machine is not ready, so no other route is given the role and no
+		// receipt says one was (fenced.go); a cell is not scored for it.
+		return Outcome{}, err
+	}
 	if d.Cell {
 		// The cell's failure: scored as such by the caller, and run nowhere else.
 		out.Failure = fl
@@ -229,6 +234,11 @@ func (d *Dispatcher) now() time.Time {
 // runOn runs req on the named runner, stores its transcript and validates its
 // answer. A *Failure is a reason to fall back; any other error is not.
 func (d *Dispatcher) runOn(ctx context.Context, name string, req Request) (Answer, error) {
+	// Every agent this dispatcher starts passes here, the fallback host's and a
+	// cell's too, and none starts on a run told to fence that carries no check.
+	if fl := d.Config.word().refuse(name); fl != nil {
+		return Answer{}, fl
+	}
 	rc, where, ok := d.Config.runnerFor(name, req.Role)
 	if !ok {
 		return Answer{}, fail(name, ReasonAbsent, "it is not enabled on this machine (%s.%s in the machine's config)", runnerKey, name)

@@ -268,6 +268,8 @@ type copyLauncher struct {
 	// groups gone and makes each cut-short copy again there (resume.go). An error
 	// ends the launch with nothing made. nil does nothing.
 	before func(ctx context.Context, l *copyLauncher, rec RunRecord, d Declaration) error
+	// told is the word on the fence the person was told (Told), nil for none.
+	told *bool
 }
 
 // LaunchCopies launches the copies of run, in the lab labID of the checkout at
@@ -302,14 +304,46 @@ func launchCopiesWith(ctx context.Context, repoRoot, home, labID, driver, run st
 func launchWith(ctx context.Context, repoRoot, home, labID, driver, run string, consented *RunRecord, only *TrialKey, reading func(),
 	before func(context.Context, *copyLauncher, RunRecord, Declaration) error) (LaunchResult, error) {
 	l := &copyLauncher{repoRoot: repoRoot, home: home, labID: labID, driver: driver, consented: consented, server: personsServer(repoRoot, home),
-		wait: outageWait, now: func() time.Time { return time.Now().UTC() }, gauges: machineload.Gauges, reading: reading, before: before}
-	return l.launch(ctx, run, only, func(rec RunRecord, d Declaration) func(CellPin) (cellDispatch, error) {
-		cell := personsCells(repoRoot, d)
+		wait: outageWait, now: func() time.Time { return time.Now().UTC() }, gauges: machineload.Gauges, reading: reading, before: before,
+		told: toldWord(ctx)}
+	return l.launch(ctx, run, only, l.personsRun(repoRoot))
+}
+
+// personsRun gives a launch its cells as the person's machine configures them,
+// all held to one word on the fence, and sets what it asks before a claim.
+func (l *copyLauncher) personsRun(repoRoot string) func(RunRecord, Declaration) func(CellPin) (cellDispatch, error) {
+	return func(rec RunRecord, d Declaration) func(CellPin) (cellDispatch, error) {
+		cell := heldToOneWord(personsCells(repoRoot, d), l.told)
 		l.ready = func(ctx context.Context, pin CellPin) error {
 			return cellReady(ctx, repoRoot, cell, pin, d.level(pin.Cell))
 		}
 		return declaredCells(cell, d)
-	})
+	}
+}
+
+// heldToOneWord gives cell's configurations for as long as the switch says what
+// the person was told, or where told is nil what it said for the first of them:
+// a run holds to the word on the fence it started with, whichever way the
+// person changes it meanwhile.
+func heldToOneWord(cell func(CellPin) (*runner.Config, error), told *bool) func(CellPin) (*runner.Config, error) {
+	var mu sync.Mutex
+	first := told
+	return func(pin CellPin) (*runner.Config, error) {
+		cfg, err := cell(pin)
+		if err != nil {
+			return nil, err
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		fenced := cfg.Fenced()
+		if first == nil {
+			first = &fenced
+		}
+		if fenced != *first {
+			return nil, cfg.FenceMoved(pin.Runner)
+		}
+		return cfg, nil
+	}
 }
 
 // declaredCells is the dispatch of each cell d declares, on the configuration
@@ -342,6 +376,14 @@ func (l *copyLauncher) readRun(proc stateReader, run string) (RunRecord, Declara
 		return RunRecord{}, Declaration{}, fmt.Errorf("the run %s: %w", run, errDeclarationChanged)
 	}
 	return rec, d, nil
+}
+
+// StartsRunners reports whether run, in the lab labID of the checkout at
+// repoRoot, has a cell a runner runs, so that a launch of it starts an agent. A
+// record that cannot be read is the launch's to report.
+func StartsRunners(repoRoot, labID, run string) bool {
+	rec, _, err := (&copyLauncher{repoRoot: repoRoot, labID: labID}).readRunOf(run)
+	return err == nil && slices.ContainsFunc(rec.Cells, func(c CellPin) bool { return c.Source != SourceHost })
 }
 
 // readRunOf is run's record and declaration, held to what the person said yes to
@@ -979,6 +1021,16 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick, s *
 		lc.Reason = "the copy's hand-off does not name its clone in the clone store, so it is not launched"
 		return lc, nil, false, nil
 	}
+	// Asked again for each copy, and its dispatch taken, before anything of it
+	// is given up: the person may have changed the switch, or what the cell runs
+	// on, since the launch began, and the copy then still waits for its runner.
+	if err := l.askReady(ctx, p.pin); err != nil {
+		return lc, nil, false, err
+	}
+	dispatch, err := l.configure(p.pin)
+	if err != nil {
+		return lc, nil, false, err
+	}
 	dir, root, err := claimCopy(handoffStore(l.home, rec.RootSHA), rec.RunID, p.alias)
 	if errors.Is(err, fs.ErrExist) {
 		lc.Reason = "another launch claimed the copy first; a copy is launched once"
@@ -1022,10 +1074,6 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick, s *
 	// Whatever sits where the answer goes was not written by this launch.
 	if err := root.Remove(receiptName(p.task.Kind)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return lc, nil, true, errors.Join(err, setState(HandOffInterrupted, "what sat where its answer goes could not be removed: "+err.Error()))
-	}
-	dispatch, err := l.configure(p.pin)
-	if err != nil {
-		return lc, nil, true, errors.Join(err, setState(HandOffInterrupted, "its cell could not be dispatched: "+err.Error()))
 	}
 	req := runner.Request{Role: loopRole[RoleBuilder], Brief: filepath.Join(dir, launchBriefName),
 		Receipt: filepath.Join(dir, receiptName(p.task.Kind)), Dir: h.Clone, Tools: slices.Clone(launchTools),

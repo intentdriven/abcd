@@ -40,7 +40,7 @@ A fenced session is one coordinator among any number. The work has to survive lo
 - **Workers.** With the technical facilitator off auto, abcd asks as the session opens for a single yes to a stated count; on auto it asks nothing. abcd ships a ceiling that holds either way, shown at the start. With the person away, auto still allows new workers below it; without auto, only what an earlier yes covered starts. A saved forge login on the computer does not stop a worker starting, whether you are sitting there or gone (decision 26). The two reviewers abcd starts for a landing on auto are workers in this and every other count. Workers cannot push or read the forge login. abcd brings what a worker commits to its branch in the main copy. Every worker, reviewer and check that a fenced session starts is fenced too, whatever the computer's sandbox switch says, and where abcd cannot fence them it opens no session (decision 28).
 - **Choices.** Fence answer, website settings and ceiling sit among the person's own settings, project by project, outside the repository.
 - **If the outside part dies.** No reply comes back, so only the records can show whether the last request took effect; its workers stop too. Nothing is promised about the session itself.
-- **Landing.** On this computer, what the branch holds (its code, checks, hooks and build files) runs only under limits. The full check is fenced too, following the sandbox spec's ruling on question (g) for drives, and abcd trusts a pass only from a place closed to the session. The push starts in a worktree abcd makes for itself, and git run outside obeys nothing the session wrote. On auto a merge also waits for two reviews that abcd gets itself. A worker's commits take this same road, under your saved forge login, at the computer or away from it (decision 27). abcd has no say over what the forge runs once a branch arrives. A commit that alters the repository's workflow or action files therefore stays on this computer, marked as unchecked and with the reason given, until the person pushes it by hand.
+- **Landing.** On this computer, abcd runs what the branch holds (its code, checks, hooks and build files) only under limits. The full check is fenced too, following the sandbox spec's ruling on question (g) for drives, and abcd trusts a pass only from a place closed to the session. The push starts in a worktree abcd makes for itself, and git run outside obeys nothing the session wrote. On auto a merge also waits for two reviews that abcd gets itself. A worker's commits take this same road, under your saved forge login, at the computer or away from it (decision 27). abcd has no say over what the forge runs once a branch arrives. A commit that alters the repository's workflow or action files therefore stays on this computer, marked as unchecked and with the reason given, until the person pushes it by hand.
 - **Steered text.** What the session puts in a record can become a worker's instructions. That worker is fenced too and runs on the same project's profile, so whatever the two hand each other stays with one project and behind a fence; its commits leave only the way the session's do.
 
 ## Where the Limits Stop
@@ -72,7 +72,7 @@ abcd tells the person each of these when they choose. The three about ports come
 
 ## Mechanism
 
-We expect careless acts to stop at limits laid on every process under the session, and coordination to work, since what needs more fits a short list. Shown wrong if the host cannot be worked at from inside, a forbidden write or read succeeds from inside, code from the branch runs unfenced on this computer, or a day's coordinating needs the limits off.
+We expect careless acts to stop at limits laid on every process under the session, and coordination to work, since what needs more fits a short list. Shown wrong if the host cannot be worked at from inside, a forbidden write or read succeeds from inside, abcd runs code from the branch unfenced on this computer, or a day's coordinating needs the limits off.
 
 ## SOTA
 
@@ -177,7 +177,7 @@ The technical facilitator took the rest on 2026-12-26, on auto.
 8. Sign-in: the login file is put in the folder of the project's session profile by the person, once for each project, and the keychain stays closed. The rulings that say so (the spec's question (f), its step 18 and step 24; dcn-2612160349369092 too) speak of drives, so this goes further; what the start prints must change with it; if the program cannot sign in that way, question (f) returns to the product thinker. Reason: it keeps the keychain out of every launch.
 9. The start command's process stays as parent, holds the person's terminal, and takes requests through a folder made for the one session, read as untrusted. Reason: by default the runtime lets nothing inside open a Unix socket.
 10. The session writes only as Inside and Outside says; the spec names each folder. Reason: anything wider reaches workers or the main copy.
-11. No code from the branch runs unfenced. Reason: the session can edit every file that decides what a check runs.
+11. abcd runs no code from the branch unfenced. A preflight the person runs by hand on a held commit is outside this, and they are told to read the commit first. Reason: the session can edit every file that decides what a check runs.
 12. abcd gives the session a terminal of its own and relays it to the person's. Under the session's rules, opening or creating a terminal by its device path fails. Reason: the host has to read keys, and a program left behind must not keep the person's window. Replaces the two earlier forms of this decision.
 13. The choices are held outside the repository, where the spec already puts added hosts: what is confined must not set its own bounds.
 14. Auto drops the question and keeps the ceiling.
@@ -212,7 +212,7 @@ Hand-run four-piece table (itd-84), 2026-12-26.
 | Part | Type | Home |
 | --- | --- | --- |
 | the choice to fence a started session, saying first what stays open | capability | this intent |
-| workers, pushes and landings only from outside; requests untrusted; no branch code unfenced | trust rule | an ADR and a brief invariant, written by a step of the spec |
+| workers, pushes and landings only from outside; requests untrusted; abcd runs no branch code unfenced | trust rule | an ADR and a brief invariant, written by a step of the spec |
 | starting a worker, and sending its commits, where the person's login is, present or away | trust rule | decisions 26 and 27; the build amends the ADR and the invariant |
 | no coordinator is the only one, and claims live on the shared remote | stance | the principle coordination-lives-on-the-shared-remote |
 | deriving the limits and carrying requests | plumbing | the spec, on the sandbox's seam |

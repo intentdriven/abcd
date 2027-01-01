@@ -104,6 +104,10 @@ func runWrittenInterview(cmd *cobra.Command, w *interview.Written, f writtenFlag
 	if !interview.Reaches(cfg, w.Role) {
 		return interview.WrittenResult{}, refused(2, refusal.InterviewUnreachableRole, termsafe.SanitizeBlock(w.NoRoute().Error()))
 	}
+	cfg, no := fenceRun(cmd, cfg, fenceAsk{prefix: w.Verb, repo: w.Repo})
+	if no != nil {
+		return interview.WrittenResult{}, refused(2, refusal.InterviewInvalidConfig, w.Verb+": "+no.reason+"; "+no.remedy+" (nothing was run)")
+	}
 	limits, note, err := questionLimitsFor(roots, errOut)
 	if err != nil {
 		return interview.WrittenResult{}, refused(2, refusal.InterviewInvalidConfig, w.Verb+": "+err.Error()+" (nothing was run)")

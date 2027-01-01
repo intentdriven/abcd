@@ -364,7 +364,7 @@ func TestAStageRunsTheHarnessTheStartResolved(t *testing.T) {
 	}
 	repoint(first)
 	p := wallProfile(t)
-	c := newClaude("")
+	c := unfencedClaude("")
 	c.profile = &p
 	c.approver = wallBin
 	if _, err := WriteWallSettings(p, c.approver); err != nil {

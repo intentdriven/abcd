@@ -128,7 +128,7 @@ func (y *yard) lane() Launch {
 
 // alone is a launch in one directory abcd made for it.
 func (y *yard) alone(k Kind) Launch {
-	dir := y.dir(filepath.Dir(y.home), "one")
+	dir := y.dir(y.abcd, "fence/d/aaaaaaaa/d")
 	return y.programs(Launch{Kind: k, Folder: y.check, Dir: dir, BriefDir: dir, ReceiptDir: dir})
 }
 
@@ -137,7 +137,7 @@ func (y *yard) alone(k Kind) Launch {
 func (y *yard) proof() Launch {
 	y.t.Helper()
 	l := y.alone(WallProof)
-	l.Dir = y.dir(filepath.Dir(y.home), "proof")
+	l.Dir = y.dir(y.abcd, "fence/d/pppppppp/d")
 	l.BriefDir, l.ReceiptDir = l.Dir, l.Dir
 	if _, err := gitutil.Run(l.Dir, "init", "-q", "--template=", "--object-format=sha1"); err != nil {
 		y.t.Fatal(err)
