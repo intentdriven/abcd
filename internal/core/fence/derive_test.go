@@ -401,6 +401,7 @@ func TestAFieldItsKindHasNoUseForIsRefused(t *testing.T) {
 	}{
 		{"a login status with a tree", y.login(), func(l *Launch) { l.Dir = y.tree }},
 		{"a login status with a stage home", y.login(), func(l *Launch) { l.StageHome = y.stage }},
+		{"a login status with a gate folder", y.login(), func(l *Launch) { l.Gate = y.gate("fence/gate/abcd-gate-1") }},
 		{"a lane with declared paths", y.lane(), func(l *Launch) { l.Declared = []string{"a"} }},
 		{"a lane with a bundle folder", y.lane(), func(l *Launch) { l.BundleDir = y.out }},
 		{"a judge with a git directory", y.alone(Judge), func(l *Launch) { l.GitDir = y.gitDir }},

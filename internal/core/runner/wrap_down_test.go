@@ -6,6 +6,8 @@ package runner
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,6 +35,26 @@ func TestAFenceThatDoesNotGoUpIsFencedAndTakesNoOtherRoute(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a role served a gate", func(t *testing.T) {
+		withGit := gitLater(t)
+		f := newFake(t, "ok", Claude)
+		withGit()
+		req, _ := workRequest(t, f, "implementer")
+		stand := &standFence{down: true, as: said}
+		h := newHarness(t, fencedOwn(t).WithFence(stand, fence.Evidence{}), true)
+		_, err := h.d.Dispatch(context.Background(), shelled(req))
+		wantDown(t, err, "a role served a gate")
+		dir, ok := "", false
+		if len(stand.env) == 1 {
+			dir, ok = envValue(stand.env[0], GateDirEnv)
+		}
+		if !ok {
+			t.Fatalf("the launch was named no gate folder: %d wraps", stand.wraps())
+		}
+		if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("the gate folder outlived a fence that did not go up: %v", err)
+		}
+	})
 	walled := func(t *testing.T) (*reproveWorld, *Config, string) {
 		w := newReproveWorld(t, "")
 		home := standHome(t, w.p.PersonHome)
