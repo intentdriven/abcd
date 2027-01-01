@@ -184,9 +184,9 @@ type Folder struct {
 	project *runner.Project
 }
 
-// PrepareFolder gathers and clears the change of o.Cwd's branch for a folder:
+// prepareFolder gathers and clears the change of o.Cwd's branch for a folder:
 // the refusals of a review, and that a branch of origin holds the base.
-func PrepareFolder(ctx context.Context, o Options) (*Folder, error) {
+func prepareFolder(ctx context.Context, o Options) (*Folder, error) {
 	root, _, res, err := changeUnder(o.Cwd)
 	if err != nil {
 		return nil, err
@@ -365,7 +365,7 @@ func runFolder(ctx context.Context, o Options) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	f, err := PrepareFolder(ctx, o)
+	f, err := prepareFolder(ctx, o)
 	if err != nil {
 		return res, err
 	}

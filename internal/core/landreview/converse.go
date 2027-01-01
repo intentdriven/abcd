@@ -309,7 +309,7 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 		return res, err
 	}
 
-	folder, err := PrepareFolder(ctx, o)
+	folder, err := prepareFolder(ctx, o)
 	if err != nil {
 		return res, err
 	}
