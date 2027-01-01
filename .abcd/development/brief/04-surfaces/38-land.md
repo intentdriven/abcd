@@ -512,12 +512,12 @@ writes, runs a command or reaches the network. Every name the model gives is
 taken as untrusted and held inside the folder: a path that leads out, a symbolic
 link or a wrong argument gets a plain error back, and the review goes on. A file
 opens under the name a listing shows, also where that name holds the
-connection's project: a tool is called by the name and with the arguments the
-model gives. That project is taken out of what abcd records and shows, the
+connection's project, so a call's name and arguments reach the tools as the
+model sent them. That project is taken out of what abcd records and shows, the
 stored answer included, once the answer has been judged, and its verdict section
-stays as written. A listing sends the names of files, and a search sends the
-matching lines of files nobody opened. Each result is bounded and says where it
-is cut. A file the tools cannot open is counted to the
+stays as written. A listing discloses names; a search discloses each line that
+matches, whether or not its file was read. Each result is bounded and says where
+it is cut. A file the tools cannot open is counted to the
 model and in the return, and a folder that cannot be listed whole is refused. The
 files the change leaves alone are not screened or masked, and what the model
 opens of them is sent to the provider; the return says so. The folder is removed

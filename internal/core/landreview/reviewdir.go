@@ -59,7 +59,7 @@ func makeReviewDir() (string, func(), error) {
 		return nowhere(err)
 	}
 	return dir, func() {
-		// The lock is held while the folder is taken away.
+		// The removal happens under the lock.
 		_ = runner.RemoveLockedFolder(dir, reviewLock, made)
 		_ = lock.Close()
 	}, nil

@@ -119,7 +119,7 @@ var landReviewRoleHelp = "With --role code or --role security, a vertex block re
 	"A file opens under the name a listing shows, also where that name holds the connection's\n" +
 	"project, which is taken out of what abcd records and shows, the stored answer included, once\n" +
 	"the answer is judged; its verdict section stays as written. A listing sends the names of files,\n" +
-	"and a search sends the matching lines of files nobody opened. The model is told how many files\n" +
+	"and a search also sends the lines that match in files never read. The model is told how many files\n" +
 	"of the folder the tools cannot open, and a folder they cannot list whole is refused. The folder\n" +
 	"is made in your temporary folder, which must lie outside every checkout.\n" +
 	"The return states the Folder read: digest, Rounds, Tool calls, Files read and Cost over all\n" +

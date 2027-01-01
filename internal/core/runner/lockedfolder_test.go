@@ -108,8 +108,9 @@ func TestASweepRemovesOnlyAFolderMadeAsOne(t *testing.T) {
 	}
 }
 
-// The lock stays held while a folder is taken away and is the last thing to go,
-// in both removals, so one cut short is still known.
+// Both removals keep the folder's lock for as long as they work and delete the
+// lock file after everything else, so a removal that stops half way leaves a
+// folder that is still recognised.
 func TestTheLockIsTheLastThingToGo(t *testing.T) {
 	for name, remove := range map[string]func(t *testing.T, tmp, dir string){
 		"the sweep": func(_ *testing.T, tmp, _ string) { SweepLockedFolders(tmp, testPrefix, "lock", testMark) },

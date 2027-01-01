@@ -6805,7 +6805,7 @@ even to refuse its calls, within the cost or your size cap, ends the run without
 A file opens under the name a listing shows, also where that name holds the connection's
 project, which is taken out of what abcd records and shows, the stored answer included, once
 the answer is judged; its verdict section stays as written. A listing sends the names of files,
-and a search sends the matching lines of files nobody opened. The model is told how many files
+and a search also sends the lines that match in files never read. The model is told how many files
 of the folder the tools cannot open, and a folder they cannot list whole is refused. The folder
 is made in your temporary folder, which must lie outside every checkout.
 The return states the Folder read: digest, Rounds, Tool calls, Files read and Cost over all

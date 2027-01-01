@@ -151,9 +151,10 @@ func TestNoRequestOfARoleReviewPassesTheCap(t *testing.T) {
 }
 
 // At the very edge of the cap the last request, with its tool calls turned off
-// and its note, is within the cap too. A model turn larger than the room kept
-// still leads to that request where it fits; where it leaves no room even for a
-// refusal, nothing more is sent.
+// and its note, is within the cap too. An oversize model turn, past what was
+// set aside for it, does not cost the run that request so long as one can be
+// made to fit; where even a refused tool result has no space, nothing more goes
+// out.
 func TestTheLastRequestOfARoleReviewStaysUnderTheCap(t *testing.T) {
 	// A turn longer than the room first kept for one.
 	long := `{"text":"` + strings.Repeat("t", 20_000) + `"}`

@@ -329,8 +329,8 @@ func TestALaterRequestsFailureIsNotACallThatNeverLeft(t *testing.T) {
 }
 
 // What the model sends in a call is scrubbed of the key before the caller sees
-// it. The name and the arguments keep this connection's project: a tool is
-// called by the one and looks files up by the others.
+// it. This connection's project stays in both the name and the arguments, since
+// the one picks the tool and the others find the files.
 func TestAToolCallCarriesNoKeyAndKeepsTheProject(t *testing.T) {
 	escaped, _ := json.Marshal(vertexKey)
 	call := `{"functionCall":{"name":"read_file","args":{"path":` + string(escaped) + `,"also":"services/MY-PROJ/run"}}}`

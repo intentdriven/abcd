@@ -755,12 +755,13 @@ is screened, refused and kept as unusable still applies, and three things differ
   written, run or fetched for it. Every name it gives is held inside the folder:
   a path that leads out, a symbolic link or a wrong argument gets a plain error
   back, and the review goes on. A file opens under the name a listing shows,
-  also where its path holds the Google Cloud project of the connection: a tool
-  is called by the name and with the arguments the model gives, unchanged. That
+  also where its path holds the Google Cloud project of the connection: abcd runs
+  each tool call under exactly the name and arguments the model sent. That
   project is taken out of what abcd records and shows, the model's answer in the
   return included: the answer is judged first, and its verdict section stays as
-  the model wrote it. A listing sends the names of files, and a search sends the
-  matching lines of files nobody opened. Each result is bounded in size and says
+  the model wrote it. The provider receives file names from a listing, and from a
+  search the lines that match, also out of files the model never read. Each
+  result is bounded in size and says
   where it is cut, and a matching line too long to show whole says so. A file the tools
   cannot open (not UTF-8 text, over 2 MiB, or a name that is not UTF-8) is
   counted to the model in the request, and in the return. A folder of more than

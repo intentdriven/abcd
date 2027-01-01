@@ -20,7 +20,7 @@ func TestLandReviewHelpSaysWhereARoleReviewEndsAndWhatItSends(t *testing.T) {
 	asJSON := false
 	long := strings.Join(strings.Fields(newLandReviewCommand(&asJSON).Long), " ")
 	for _, want := range []string{"ends the run without a review", "the stored answer included",
-		"A listing sends the names of files, and a search sends the matching lines of files nobody opened"} {
+		"A listing sends the names of files, and a search also sends the lines that match in files never read"} {
 		if !strings.Contains(long, want) {
 			t.Errorf("land review --help does not say %q", want)
 		}
