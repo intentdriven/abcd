@@ -754,19 +754,38 @@ is screened, refused and kept as unusable still applies, and three things differ
   text with a regular expression. It is offered no other tool, so nothing is
   written, run or fetched for it. Every name it gives is held inside the folder:
   a path that leads out, a symbolic link or a wrong argument gets a plain error
-  back, and the review goes on. Each result is bounded in size and says where it
-  is cut. **The files the change leaves alone are not screened or masked**, and
+  back, and the review goes on. A file opens under the name a listing shows,
+  also where its path holds the Google Cloud project of the connection: the
+  arguments the model gives are looked up as they are, and no record or message
+  of abcd holds that project. Each result is bounded in size and says where it
+  is cut, and a matching line too long to show whole says so. A file the tools
+  cannot open (not UTF-8 text, over 2 MiB, or a name that is not UTF-8) is
+  counted to the model in the request, and in the return. A folder of more than
+  50,000 files, or one the tools cannot list whole, is refused before anything
+  is sent. **The files the change leaves alone are not screened or masked**, and
   whatever the model opens of them is sent to the provider; the return says so.
-  The folder stands outside every checkout while the review runs and is removed
-  when it ends.
+  The folder is made in your temporary folder, which must lie outside every
+  checkout (`TMPDIR` sets it), and is removed when the review ends. A later
+  review removes the one a killed run left behind, never that of a run still
+  going. The branch is looked at again just before the first request, and one
+  that moved since it was read is refused with nothing sent.
 - **The review is a conversation** of several requests, bounded at 30 requests,
   1 MiB of tool answers, 30 minutes and a cost. `--max-cost <usd>` sets the most
   one review may cost, 10 US dollars where not given. abcd reckons it from its
   stored price before each request, counting the most that request could cost,
   and sends none that could pass it; a model it has no price for is refused.
-  When a bound is near, abcd turns tool calls off and has the model answer from
-  what it holds by then; the return carries a `Cut:` line giving the reason. The figures `ahoy connect` keeps for a
-  provider do not hold this call.
+  Each answer of a tool is measured as the next request will carry it: one that
+  would pass the cost or your size cap is cut, and refused to the model with the
+  reason where no cut fits. The return counts those in `Tool answers cut at a
+  bound:`. When a bound is near, abcd turns tool calls off and has the model
+  answer from what it holds by then; the return carries a `Cut:` line giving the
+  reason. A request is charged by the counts the provider reports only where it
+  ran at the model asked for, or a dated version of it, and its answer ended.
+  Otherwise, and for one that broke or was turned down with counts, it is
+  charged the most it could have cost, and the `Cost over all rounds:` line says
+  how many were. The figures `ahoy connect` keeps for a provider do not hold
+  this call. `--max-cost` is refused, whatever its value, on a run it bounds
+  nothing of: without `--role`, with `codex` or with `folder`.
 
 The answer is judged as a Codex answer to the same request is (below): the
 `### Files read` section, the `DECLINED <head>` line, and the role's verdict
@@ -774,10 +793,15 @@ words, `SHIP` or `FIX FIRST` for the code review, `APPROVE`, `BLOCK` or
 `NEEDS-INPUT` for the security review. The return states `Folder read:` with the
 folder's digest, `Rounds:`, `Tool calls:`, `Files read:` and `Cost over all
 rounds:`, which is abcd's own reckoning and not a bill, with the tokens of every
-request added up. A review that breaks or is stopped keeps the same lines in the
-record under `.abcd/.work.local/logs/land-review/`. `--json` carries `role`,
-`project`, `folder`, `left_out` and `conversation` (`rounds`, `tool_calls`,
-`files_read`, `cost_micro_usd` in millionths of a dollar, and `cut`).
+request added up; where a request reported no whole count, the `Tokens:` line
+says the figure is not complete. A run whose model was offered no tool says so
+in place of saying it could read the project. A file left out of the folder is
+named in a `Left out of the folder:` line. A review that breaks or is stopped
+keeps the folder's digest, the tokens and the same lines in the record under
+`.abcd/.work.local/logs/land-review/`. `--json` carries `role`, `project`,
+`folder`, `left_out` and `conversation` (`rounds`, `tool_calls`, `files_read`,
+`cost_micro_usd` in millionths of a dollar, `tools_offered`, `cut_answers`,
+`files_not_openable`, `counted_at_most`, `requests_not_counted` and `cut`).
 
 Your own `oracle.bundles` in `~/.abcd.noindex/config.json` holds a role's review
 as it holds a build's connected review; without `--role` it is not read. With no
@@ -920,7 +944,9 @@ person's own setting, never one to write for them.
    `.abcd/development/brief/05-internals/02-adapters.md`, says what it shows.
 
 Every address git would fetch from or push to must be in
-`runner.codex.repositories`. A password, and the user name of an http or https
+`runner.codex.repositories`. That is the one list that holds a Codex review
+started by hand, with `--project` or without: `oracle.bundles` and
+`oracle.bundled_context_providers` are not read for it. A password, and the user name of an http or https
 address, are left out of the comparison; the login name of an ssh address is part
 of the address, so list it as git shows it. An address written directly in a
 branch's or the push default's setting is read as git would use it, rewrites

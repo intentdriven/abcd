@@ -30,6 +30,10 @@ const landReviewTimeout = 45 * time.Minute
 // review ask; nil is the one on this computer, and a test stands another in.
 var codexReviewer func(*runner.Config) *runner.CodexCLI
 
+// landReviewPrice prices the model a role review by hand is asked of; nil is
+// the shipped table under the person's settings, and a test stands another in.
+var landReviewPrice func(string) (spendlimit.Rate, error)
+
 // landReviewCodexHelp is what the help says of Codex in a provider's place.
 var landReviewCodexHelp = "With codex in the provider's place (abcd land review codex [--role code|security] [--project]\n" +
 	"[--effort <level>] [--model <model>]), the same material, gathered, screened and refused the\n" +
@@ -54,7 +58,9 @@ var landReviewCodexHelp = "With codex in the provider's place (abcd land review 
 	"(scripts/probe-codex.sh) so that a passing log for your installed version of codex is\n" +
 	"reviewed, committed and built into abcd. The configuration chapter of the design record says\n" +
 	"how, under the Codex reviewer's keys. Every address git would fetch from or push to must be\n" +
-	"in runner.codex.repositories, so a repository with no remote cannot be reviewed yet. The\n" +
+	"in runner.codex.repositories, so a repository with no remote cannot be reviewed yet. That\n" +
+	"list alone holds this review, with --project or without: oracle.bundles and\n" +
+	"oracle.bundled_context_providers are not read for it. The\n" +
 	"request carries the section to fill in: the heading ### Files read and one line for each path\n" +
 	"the change touches, a moved file under its new path and a deleted one saying so. A line\n" +
 	"counts where it says at least three words of its own after its colon. Without one that counts a\n" +
@@ -102,12 +108,20 @@ var landReviewRoleHelp = "With --role code or --role security, a vertex block re
 	"### Files read section, the DECLINED line and the checks described below for Codex.\n" +
 	"The conversation is bounded: 30 requests, 1 MiB of tool answers, 30 minutes, and a cost,\n" +
 	"--max-cost <usd> (default " + spendlimit.USD(landreview.DefaultMostCost) + "), reckoned from abcd's stored price before each request,\n" +
-	"so that none is sent that could pass it; a model abcd has no price for is refused. When a\n" +
-	"bound is near, its tools are turned off and it answers from what it holds by then, and the return\n" +
-	"says Cut: with the reason. The return states the Folder read: digest, Rounds, Tool calls, Files\n" +
-	"read and Cost over all rounds, abcd's own reckoning and not a bill; the record of a broken or stopped call under\n" +
-	"the local tier keeps them too. The figures ahoy connect keeps for a provider do not hold this\n" +
-	"call. The block must be one of \"api\": \"vertex\"; another is refused.\n" +
+	"so that none is sent that could pass it; a model abcd has no price for is refused. Each tool\n" +
+	"answer is measured as the next request will carry it, and cut, or refused to the model, where\n" +
+	"it would pass the cost or your size cap. A request that reports another model, breaks, or is\n" +
+	"turned down with counts is charged the most it could cost. When a bound is near, its tools are\n" +
+	"turned off and it answers from what it holds by then, and the return says Cut: with the reason.\n" +
+	"A file opens under the name a listing shows, also where that name holds the connection's\n" +
+	"project, which no record or message of abcd holds. The model is told how many files of the\n" +
+	"folder the tools cannot open, and a folder they cannot list whole is refused. The folder is made\n" +
+	"in your temporary folder, which must lie outside every checkout.\n" +
+	"The return states the Folder read: digest, Rounds, Tool calls, Files read and Cost over all\n" +
+	"rounds, abcd's own reckoning and not a bill; the record of a broken or stopped call under the\n" +
+	"local tier keeps them too, with the tokens. The figures ahoy connect keeps for a provider do not\n" +
+	"hold this call. --max-cost is refused, whatever its value, on a run it bounds nothing of. The\n" +
+	"block must be one of \"api\": \"vertex\"; another is refused.\n" +
 	"Your own oracle.bundles holds the review as it holds a build's connected review, and with none\n" +
 	"set nothing is held back. Where it is set, it refuses with nothing sent: a setting that cannot be\n" +
 	"read; a projects map that does not name this project; a list for the role without diff or\n" +
@@ -260,15 +274,20 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			}
 			var most int64
 			if cmd.Flags().Changed("max-cost") {
+				// Refused whatever its value where it would bound nothing.
+				if !provider || role == "" {
+					return exitWith(2, refusal.LandReviewRefused, "abcd land review: --max-cost bounds only a provider's review of "+
+						"a role (--role code or security), and this run is none; leave it out; nothing was sent or written")
+				}
 				usd, err := parseLimit(maxCost)
 				if err != nil {
 					return exitWith(2, refusal.LandReviewRefused, "abcd land review: --max-cost: "+err.Error()+"; nothing was sent")
 				}
 				if usd != nil {
 					most = int64(math.Round(*usd * 1e6))
-					if !provider || most == 0 {
-						return exitWith(2, refusal.LandReviewRefused, "abcd land review: --max-cost bounds a provider's review of a "+
-							"role, and is at least a millionth of a dollar; nothing was sent")
+					if most == 0 {
+						return exitWith(2, refusal.LandReviewRefused, "abcd land review: --max-cost is at least a millionth of a "+
+							"dollar; nothing was sent")
 					}
 				}
 			}
@@ -297,7 +316,7 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			}
 			res, err := landreview.Run(ctx, landreview.Options{Cwd: cwd, Provider: args[0], Model: model, Out: out, Allow: allow,
 				Creds: dispatchCredentials(), FirstByteWait: wait, Role: role, MostCost: most, Project: project, Effort: effort,
-				Codex: codexReviewer})
+				Codex: codexReviewer, Price: landReviewPrice})
 			if err != nil {
 				code, msg := 2, err.Error()
 				var r *landreview.Refusal
@@ -344,11 +363,29 @@ func renderLandReview(w io.Writer, res landreview.Result) {
 		}
 		fmt.Fprintf(w, "  review:   the %s review, by codex, %s\n", wholeField(wf, res.Role), given)
 	}
+	uncounted := ""
 	if c := res.Conversation; c != nil {
-		fmt.Fprintf(w, "  review:   the %s review, able to read the project folder with three tools\n", wholeField(wf, res.Role))
+		read := "able to read the project folder with three tools"
+		if !c.ToolsOffered {
+			read = "offered no reading tool, so it judged from the request alone"
+		}
+		fmt.Fprintf(w, "  review:   the %s review, %s\n", wholeField(wf, res.Role), read)
 		fmt.Fprintf(w, "  rounds:   %d, with %d tool call(s); %d file(s) read, named in the return's header\n",
 			c.Rounds, c.ToolCalls, len(c.FilesRead))
-		fmt.Fprintf(w, "  cost:     %s over all rounds, abcd's reckoning\n", spendlimit.USD(c.CostMicroUSD))
+		atMost := ""
+		if c.CountedAtMost > 0 {
+			atMost = fmt.Sprintf("; %d request(s) counted at the most they could cost", c.CountedAtMost)
+		}
+		fmt.Fprintf(w, "  cost:     %s over all rounds, abcd's reckoning%s\n", spendlimit.USD(c.CostMicroUSD), atMost)
+		if c.CutAnswers > 0 {
+			fmt.Fprintf(w, "  answers:  %d tool answer(s) cut at a bound\n", c.CutAnswers)
+		}
+		if c.NotOpenable > 0 {
+			fmt.Fprintf(w, "  unread:   %d file(s) of the folder the tools cannot open\n", c.NotOpenable)
+		}
+		if c.NotCounted > 0 {
+			uncounted = " (not complete)"
+		}
 		if c.Cut != "" {
 			fmt.Fprintf(w, "  cut:      %s\n", wholeField(wf, c.Cut))
 		}
@@ -367,7 +404,7 @@ func renderLandReview(w io.Writer, res landreview.Result) {
 		fmt.Fprintf(w, "  in part:  %d file(s), named in the return's header\n", n)
 	}
 	if t := res.Tokens; t != nil {
-		fmt.Fprintf(w, "  tokens:   %d prompt, %d completion, %d reasoning\n", t.PromptTokens, t.CompletionTokens, t.ReasoningTokens)
+		fmt.Fprintf(w, "  tokens:   %d prompt, %d completion, %d reasoning%s\n", t.PromptTokens, t.CompletionTokens, t.ReasoningTokens, uncounted)
 	}
 	fmt.Fprintf(w, "  return:   %s\n", path)
 	fmt.Fprintf(w, "  next:     abcd land --record-review %s --record-review <the other reviewer's return>\n", pasteablePath(wholeField(wf, res.Path)))

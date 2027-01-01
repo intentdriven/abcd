@@ -65,6 +65,7 @@ func TestLandReviewFolderRefusesTheFlagsOfACall(t *testing.T) {
 		"--role":            {"--role", "code"},
 		"--effort":          {"--effort", "high"},
 		"--project":         {"--project"},
+		"--max-cost":        {"--max-cost", "default"},
 	} {
 		at := filepath.Join(t.TempDir(), "review")
 		code, _, stderr := reserveRun(t, dir, append([]string{"land", "review", "folder", "--out", at}, flags...)...)

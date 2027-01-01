@@ -510,25 +510,38 @@ The model is offered three tools, which abcd answers itself: read a file or a
 range of its lines, list files, and search their text. There is no tool that
 writes, runs a command or reaches the network. Every name the model gives is
 taken as untrusted and held inside the folder: a path that leads out, a symbolic
-link or a wrong argument gets a plain error back, and the review goes on. Each
-result is bounded and says where it is cut. The files the change leaves alone are
-not screened or masked, and what the model opens of them is sent to the provider;
-the return says so.
+link or a wrong argument gets a plain error back, and the review goes on. A file
+opens under the name a listing shows, also where that name holds the
+connection's project, which no record or message of abcd holds. Each result is
+bounded and says where it is cut. A file the tools cannot open is counted to the
+model and in the return, and a folder that cannot be listed whole is refused. The
+files the change leaves alone are not screened or masked, and what the model
+opens of them is sent to the provider; the return says so. The folder is removed
+when the review ends, a later review removes one a killed run left, and the
+branch is looked at again just before the first request.
 
 The review is then a conversation of several requests, bounded in requests, in
 the bytes its tools hand over, in time and in cost. abcd reckons the cost from
 its stored price before each request, counting the most that request could cost,
-and sends none that could pass the bound, which the person may set for one run. A
-model with no stored price is refused. When a bound is near, the model's tools are
-turned off and it answers from what it holds by then; the return records that the
-reading was cut short, and why. The figures a person keeps for a provider do not hold this call yet.
+and sends none that could pass the bound, which the person may set for one run.
+Each tool answer is measured as the next request will carry it, and cut or
+refused to the model where it would pass the bound or the size cap. A request is
+charged by the reported counts only where it ran at the model asked for, or a
+dated version of it, and its answer ended; otherwise it is charged the most it
+could have cost, and the return says how many were. A model with no stored price
+is refused. When a bound is near, the model's tools are turned off and it
+answers from what it holds by then; the return records that the reading was cut
+short, and why. The figures a person keeps for a provider do not hold this call
+yet.
 
 The answer is judged as Codex's answer to the same request is (above): by the
 section to fill in, the decline line and the role's own verdict words. The return
 states the folder's digest, the number of requests and of tool calls, the files
-read, and the tokens and abcd's own reckoning of the cost over all requests. A
-conversation that breaks or is stopped keeps the same in the note the local tier
-holds for a request that may be charged for.
+read, any file left out, and the tokens and abcd's own reckoning of the cost
+over all requests, marking counts that are not complete. It does not say the
+model could read the project where no request offered a tool. A conversation
+that breaks or is stopped keeps the same in the note the local tier holds for a
+request that may be charged for.
 
 The person's own `oracle.bundles` holds this review as it holds a build's
 connected review ([configuration](../05-internals/03-configuration.md)), and a

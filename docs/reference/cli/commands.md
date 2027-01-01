@@ -6794,12 +6794,20 @@ BLOCK or NEEDS-INPUT, the code review on SHIP or FIX FIRST, and the answer is he
 ### Files read section, the DECLINED line and the checks described below for Codex. <!-- docs-lint: allow -->
 The conversation is bounded: 30 requests, 1 MiB of tool answers, 30 minutes, and a cost,
 --max-cost <usd> (default $10.00), reckoned from abcd's stored price before each request,
-so that none is sent that could pass it; a model abcd has no price for is refused. When a
-bound is near, its tools are turned off and it answers from what it holds by then, and the return
-says Cut: with the reason. The return states the Folder read: digest, Rounds, Tool calls, Files
-read and Cost over all rounds, abcd's own reckoning and not a bill; the record of a broken or stopped call under
-the local tier keeps them too. The figures ahoy connect keeps for a provider do not hold this
-call. The block must be one of "api": "vertex"; another is refused.
+so that none is sent that could pass it; a model abcd has no price for is refused. Each tool
+answer is measured as the next request will carry it, and cut, or refused to the model, where
+it would pass the cost or your size cap. A request that reports another model, breaks, or is
+turned down with counts is charged the most it could cost. When a bound is near, its tools are
+turned off and it answers from what it holds by then, and the return says Cut: with the reason.
+A file opens under the name a listing shows, also where that name holds the connection's
+project, which no record or message of abcd holds. The model is told how many files of the
+folder the tools cannot open, and a folder they cannot list whole is refused. The folder is made
+in your temporary folder, which must lie outside every checkout.
+The return states the Folder read: digest, Rounds, Tool calls, Files read and Cost over all
+rounds, abcd's own reckoning and not a bill; the record of a broken or stopped call under the
+local tier keeps them too, with the tokens. The figures ahoy connect keeps for a provider do not
+hold this call. --max-cost is refused, whatever its value, on a run it bounds nothing of. The
+block must be one of "api": "vertex"; another is refused.
 Your own oracle.bundles holds the review as it holds a build's connected review, and with none
 set nothing is held back. Where it is set, it refuses with nothing sent: a setting that cannot be
 read; a projects map that does not name this project; a list for the role without diff or
@@ -6853,7 +6861,9 @@ repositories) in ~/.abcd.noindex/config.json, sign the profile in, and run the p
 (scripts/probe-codex.sh) so that a passing log for your installed version of codex is <!-- docs-lint: allow -->
 reviewed, committed and built into abcd. The configuration chapter of the design record says
 how, under the Codex reviewer's keys. Every address git would fetch from or push to must be <!-- docs-lint: allow -->
-in runner.codex.repositories, so a repository with no remote cannot be reviewed yet. The <!-- docs-lint: allow -->
+in runner.codex.repositories, so a repository with no remote cannot be reviewed yet. That <!-- docs-lint: allow -->
+list alone holds this review, with --project or without: oracle.bundles and
+oracle.bundled_context_providers are not read for it. The
 request carries the section to fill in: the heading ### Files read and one line for each path
 the change touches, a moved file under its new path and a deleted one saying so. A line
 counts where it says at least three words of its own after its colon. Without one that counts a

@@ -210,7 +210,7 @@ Decided on auto by the technical facilitator on 28 December:
 
 Ruled by the product thinker on 1 January 2027, and carried out first for a review started by hand (dcn-2701011446535223):
 
-- A connected model stands where Opus stands in either review: it is handed the role's own page and reads a copy of the project holding the change. `abcd land review` does this for a Vertex block asked for a role: the model reads that copy through three tools abcd answers, and can write, run and reach nothing.
+- A connected model stands where Opus stands in either review: it is handed the role's own page and reads a copy of the project holding the change. `abcd land review` does this for a Vertex block asked for a role: the model reads that copy through three tools abcd answers, and can write, run and reach nothing. Its request prints whole the text of a file of which the diff shows no line, and says how many files of the copy the tools cannot open.
 - A build keeps the review the criteria above describe, one request with no tool and one place in a role, until it is changed to match. That change replaces dcn-2612261235131809 and dcn-2612261157562447 for a build, and is not part of the steps below.
 
 ## Decomposition

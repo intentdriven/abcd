@@ -37,6 +37,20 @@ func TestTheFilesTheToolsCannotOpenAreCounted(t *testing.T) {
 	}
 }
 
+// A listing cut at its bound is counted as a cut answer, which a return states.
+func TestAListingCutAtItsBoundIsCounted(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
+		write(t, filepath.Join(dir, name), "x\n")
+	}
+	f := open(t, dir, Limits{Entries: 2})
+	raw := f.Answer(context.Background(), ToolList, nil)
+	var a answer
+	if err := json.Unmarshal(raw, &a); err != nil || !a.Cut || f.CutAnswers() != 1 {
+		t.Fatalf("%v, cut answers %d: %s", err, f.CutAnswers(), raw)
+	}
+}
+
 // A result that a caller's measure turns down is cut until it fits, and refused
 // where no cut does; a file no text of which was handed over is not named as
 // read.

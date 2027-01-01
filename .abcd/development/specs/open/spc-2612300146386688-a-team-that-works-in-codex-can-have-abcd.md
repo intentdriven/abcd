@@ -51,7 +51,10 @@ the screening every review passes and with its secrets masked. A touched path
 is never taken from the base: a deleted file is gone, a moved one stands at its
 new path, and a touched file whose path masking would change is left out and
 named in the request; where the diff shows no line of such a file as the head
-has it, and it is not empty there, the run is refused instead. A symbolic link is written as a plain file holding its
+has it, and it is not empty there, the run is refused instead. The text of a
+touched file of which the diff shows no line is also printed whole in each
+request, screened as the diff is and counted towards its size limit, so no
+reader depends on a tool, a name or a bound to have it. A symbolic link is written as a plain file holding its
 target, so nothing of the folder leads out of it; a submodule is left out. A
 path that would leave the folder, enter a git folder or take another path's
 file or folder, and a folder of more than 50,000 files or 512 MB, refuse the run, as does

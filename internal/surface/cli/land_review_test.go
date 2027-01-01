@@ -3,6 +3,7 @@ package cli
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/landing"
+	"github.com/intentdriven/abcd/internal/core/spendlimit"
 	"github.com/intentdriven/abcd/internal/testsecret"
 )
 
@@ -34,6 +36,27 @@ type reviewFake struct {
 	fail   atomic.Bool
 	// finish is the finish reason the answer ends with, "" for STOP.
 	finish string
+}
+
+// pinReviewPrice has a role review price model alone, at made-up figures.
+func pinReviewPrice(t *testing.T, model string) {
+	t.Helper()
+	table, err := spendlimit.ParseRates([]byte(`{"schema_version":1,"about":"made up","pages":{"pricing":"https://cloud.google.com/pricing","` +
+		model + `":"https://docs.cloud.google.com/9"},"entries":[{"model":"` + model + `","kind":"fixed",` +
+		`"prices":{"input":"0.10","cached_input":"0.10","output":"0.10"},"input_window":1000000,"largest_output":60000,` +
+		`"by_location":{"several":false},"thinking":true,"thinking_inside_output_limit":true,` +
+		`"read":{"pricing":"2026-12-02","` + model + `":"2026-12-01"}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	landReviewPrice = func(asked string) (spendlimit.Rate, error) {
+		rate, none := table.Entry(asked)
+		if none != "" {
+			return spendlimit.Rate{}, errors.New(none)
+		}
+		return rate, nil
+	}
+	t.Cleanup(func() { landReviewPrice = nil })
 }
 
 func newReviewFake(t *testing.T, answer func() string) *reviewFake {
@@ -268,8 +291,10 @@ func TestLandReviewWithARoleReadsTheProjectWithTools(t *testing.T) {
 			"### Verdict\n\n**APPROVE** " + head + "\n"
 	})
 	reviewHome(t, f, false)
-	// The block lists first a model abcd's rate table prices; the other has no
-	// price there.
+	// The block lists first a model the price below names; the other has none.
+	// The price is the test's own, since the shipped table's changes with the
+	// calendar.
+	pinReviewPrice(t, "gemini-3.5-flash")
 	cfg := abcdhome.Path(os.Getenv("HOME"), "config.json")
 	block, err := os.ReadFile(cfg)
 	if err != nil {
@@ -288,6 +313,8 @@ func TestLandReviewWithARoleReadsTheProjectWithTools(t *testing.T) {
 		{[]string{"--role", "security", "--max-cost", "much"}, "--max-cost"},
 		{[]string{"--role", "security", "--max-cost", "0.000001"}, "--max-cost"},
 		{[]string{"--max-cost", "1"}, "--role"},
+		// A word that names no figure bounds nothing here either.
+		{[]string{"--max-cost", "default"}, "--max-cost"},
 	} {
 		code, _, stderr := reserveRun(t, dir, append([]string{"land", "review", "work-gemini"}, c.args...)...)
 		if code != 2 || !strings.Contains(stderr, c.says) {
