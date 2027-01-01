@@ -49,7 +49,8 @@ var launchCallers = map[string]string{
 	"internal/surface/cli/drain_drive_update.go": "ProveCandidate",
 	// The session the person starts and works in, which this step leaves out.
 	"internal/surface/cli/start.go": "CheckLogin ProveSession",
-	// The maintainer's probe of the Codex sandbox, which is no verb of abcd.
+	// The maintainer's probe of the Codex sandbox, which is no verb of abcd; the
+	// probe itself refuses a configuration told to fence, as the review does.
 	"cmd/codex-probe/main.go": "ProbeCodex",
 }
 
