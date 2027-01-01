@@ -316,8 +316,8 @@ fence. With `true` the start says once that its agents are not fenced. A drive
 that started itself again reads the switch afresh and says what holds then; where
 it now says `false` the drive ends there, starting no further agent, and no older
 abcd is put back. A drive that started itself again and finds that the runner
-configuration does not load ends the same way: the fault is in a setting, not in
-the release.
+configuration does not load ends the same way: the release loaded it before it
+was taken, so abcd takes this for a setting's fault.
 
 Then the person types `abcd drain --drive --profile second`. The name is letters and digits, with `.`, `_` or `-` after the first, and the directory
 meets every check the one directory does, as does each folder above it: a link, or a
@@ -806,7 +806,8 @@ most: a wait line says so once, and past that the check runs beside them, renewi
 holds. What the run held back is still named at its end after a move. A newer stable one
 is fetched into a staging file beside the installed binary, through the checks
 `abcd update` makes. Then the staged binary has to accept the arguments the drive would
-restart it with and answer a read-only `abcd drain --dry-run --json` with a plan, within
+restart it with and answer a read-only `abcd drain --dry-run --json`, which loads the
+runner configuration, with a plan, within
 two minutes, and serve as the approver and the hooks of the live launch that proved the
 drive. Only then does it replace the installed binary, the previous one kept beside it as
 `.<name>.previous`. The drive re-executes itself and goes on from the drain's own state,
@@ -2290,7 +2291,9 @@ facilitator's, never the drain's.
   instead, whoever runs it and wherever it stands (iss-2612232149566399).
   `--dry-run` refuses `--max`, `--in-work`, `--pace`, `--sub-agents`,
   `--fix-rounds`, `--judgement`, `--take-over`, `--skip`, `--reason` and
-  `--unskip`, and so do `--list` and `--show`.
+  `--unskip`, and so do `--list` and `--show`. `--dry-run` also exits 2 where
+  the runner configuration a drive would start from does not load, and names the
+  fault.
 - `--list` with `--show`, a `--show` naming no kind (the refusal lists the
   kinds and does not repeat the value), `--show` with `--json`, and `--drive`
   with `--dry-run`, `--list` or `--show` refuse (exit 2, nothing written).

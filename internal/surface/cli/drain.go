@@ -541,6 +541,11 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("abcd drain: %w", err)
 			}
+			if dryRun {
+				if err := drivesRunners(repoRoot); err != nil {
+					return loopFail(cmd.OutOrStdout(), *asJSON, "abcd drain", err)
+				}
+			}
 			warnLoosened(cmd, pv.Record, pv.Loosened)
 			pv.OriginUnread = fsutil.RedactHome(pv.OriginUnread)
 			out := drainOutput{DryRun: true, DrainPreview: pv}
@@ -606,6 +611,20 @@ type drainSkips struct {
 	skip   []string
 	reason string
 	unskip []string
+}
+
+// drivesRunners loads the runner configuration a drive would start from, and
+// says why where it does not load. The dry run reads it because a drive
+// rehearses a staged release with that verb: a release that refuses a settings
+// file is not taken. The rehearsal runs in a stage's environment, where HOME is
+// the stage's, so the machine layer is read under the person's own home.
+func drivesRunners(repoRoot string) error {
+	roots, _ := layered.RootsFor(repoRoot)
+	if home, err := abcdhome.MachineHome(); err == nil && home != os.Getenv("HOME") {
+		roots.Home, roots.HomeRefused = home, false
+	}
+	_, err := loop.LoadRunners(roots)
+	return err
 }
 
 // runDrain is the bare verb: one move of the drain run.
