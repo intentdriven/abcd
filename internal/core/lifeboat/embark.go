@@ -52,6 +52,7 @@ func EmbarkProbe(lifeboatDir, targetDir string) (EmbarkPlan, error) {
 	// Predict the marker action without writing (one code path with the write
 	// side, so a probe cannot mispredict what a real embark would do).
 	marker := embarkMarker(pr.targetAbs, true)
+	drain, drainAccepted := drainRuleRecords(pr.planned)
 	return EmbarkPlan{
 		SchemaVersion:        EmbarkSchemaVersion,
 		LifeboatDir:          fsutil.RedactHome(pr.lifeboatAbs),
@@ -63,6 +64,9 @@ func EmbarkProbe(lifeboatDir, targetDir string) (EmbarkPlan, error) {
 		Coverage:             pr.coverage,
 		Planned:              pr.planned,
 		Conflicts:            pr.conflicts,
+		SharedIDs:            pr.shared,
+		DrainRules:           drain,
+		drainAccepted:        drainAccepted,
 		Ignored:              pr.ignored,
 		Marker:               marker,
 		ReviewedDecisions:    reviewedDecisions(pr.planned),
@@ -93,6 +97,8 @@ func reviewedDecisions(planned []PlannedEmbark) int {
 // it writes each ActionCreate file through
 // os.Root containment + independent lexical validation + an exclusive create,
 // skips ActionUnchanged files, ensures the marker last, and returns the summary.
+// A record that would be created under an id already held is a conflict too, or
+// a shared decision number it reports (refuseHeldIDs).
 func EmbarkFrom(lifeboatDir, targetDir string) (EmbarkResult, error) {
 	pr, err := runPlanner(lifeboatDir, targetDir)
 	if err != nil {
@@ -111,6 +117,7 @@ func EmbarkFrom(lifeboatDir, targetDir string) (EmbarkResult, error) {
 		// bulk report. The marker is only PREDICTED (dry run — no write), so the
 		// "nothing was written" promise holds.
 		res.Conflicts = pr.conflicts
+		res.SharedIDs = pr.shared
 		res.Marker = embarkMarker(pr.targetAbs, true)
 		return res, ErrEmbarkConflicts
 	}
@@ -125,26 +132,38 @@ func EmbarkFrom(lifeboatDir, targetDir string) (EmbarkResult, error) {
 	// write — a capture, an intent or spec mint — refuses the whole write as a
 	// conflict instead of being replaced (iss-2609262143265180,
 	// iss-2609262218306589, iss-2609262218309668).
+	//
+	// A lock is taken only for a store the target has, and the ledger's only
+	// when an issue is written, so two embarks at once into a target without
+	// those stores are not guarded against each other: each could pass the id
+	// rule and the two write one id under two names.
 	var (
 		written, unchanged, bytesW int
 		families                   map[string]int
 		late                       []Conflict
+		shared                     []SharedID
 	)
 	err = intent.WithLedgerThenMintLock(pr.targetAbs, embarkLedgerLock(pr.targetAbs, pr.planned), func() error {
 		if duringEmbarkWrite != nil {
 			duringEmbarkWrite()
 		}
-		var planned []PlannedEmbark
-		planned, late = rejudgeEmbark(pr.targetAbs, pr.planned)
-		if len(late) > 0 {
+		planned, conflicts, ids, werr := rejudgeEmbark(pr.targetAbs, pr.planned)
+		if werr != nil {
+			return werr
+		}
+		shared = ids
+		if late = conflicts; len(late) > 0 {
 			return nil
 		}
-		var werr error
 		written, unchanged, bytesW, families, werr = writeEmbark(pr.targetAbs, planned)
 		return werr
 	})
 	if err != nil {
 		return EmbarkResult{}, fmt.Errorf("embark: %w", err)
+	}
+	res.SharedIDs = shared
+	if len(late) == 0 {
+		res.DrainRules, res.drainAccepted = drainRuleRecords(pr.planned)
 	}
 	if len(late) > 0 {
 		res.Conflicts = late
@@ -181,7 +200,7 @@ func embarkLedgerLock(targetAbs string, planned []PlannedEmbark) func(func() err
 
 // rejudgeEmbark classifies every planned write again against the target as it
 // is now, returning the writes to perform or the conflicts that refuse them.
-func rejudgeEmbark(targetAbs string, planned []PlannedEmbark) ([]PlannedEmbark, []Conflict) {
+func rejudgeEmbark(targetAbs string, planned []PlannedEmbark) ([]PlannedEmbark, []Conflict, []SharedID, error) {
 	var (
 		out       []PlannedEmbark
 		conflicts []Conflict
@@ -194,7 +213,11 @@ func rejudgeEmbark(targetAbs string, planned []PlannedEmbark) ([]PlannedEmbark, 
 		}
 		out = append(out, pe)
 	}
-	return out, conflicts
+	out, held, shared, err := refuseHeldIDs(targetAbs, out)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return out, append(conflicts, held...), shared, nil
 }
 
 // verifyManifest re-hashes every non-excluded file in the lifeboat and compares
@@ -269,6 +292,7 @@ type plannerResult struct {
 	prov        Provenance
 	planned     []PlannedEmbark
 	conflicts   []Conflict
+	shared      []SharedID
 	ignored     []IgnoredFile
 	coverage    *CoverageHandoff
 }
@@ -394,12 +418,20 @@ func runPlanner(lifeboatDir, targetDir string) (plannerResult, error) {
 		}
 	}
 
+	planned, held, shared, err := refuseHeldIDs(targetAbs, planned)
+	if err != nil {
+		return plannerResult{}, fmt.Errorf("embark: %w", err)
+	}
+	conflicts = append(conflicts, held...)
+	sort.SliceStable(conflicts, func(i, j int) bool { return conflicts[i].LifeboatPath < conflicts[j].LifeboatPath })
+
 	return plannerResult{
 		lifeboatAbs: lifeboatAbs,
 		targetAbs:   targetAbs,
 		prov:        prov,
 		planned:     planned,
 		conflicts:   conflicts,
+		shared:      shared,
 		ignored:     ignored,
 		coverage:    readCoverageHandoff(lifeboatAbs, prov.PassBExemption),
 	}, nil
@@ -455,6 +487,9 @@ func resolveTarget(rel string) (family, targetRel string, disp disposition, deta
 			if safeLeaf(leaf) == "" {
 				return f.Name, "", dispUnmapped, "unsafe leaf under " + f.Name
 			}
+			if f.LeafValid != nil && !f.LeafValid(leaf) {
+				return f.Name, "", dispUnmapped, "not a record name under " + f.Name
+			}
 			return f.Name, f.TargetPrefix + f.DefaultBucket + "/" + leaf, dispPlanned, ""
 		}
 		bucket, leaf := seg[0], seg[1]
@@ -467,6 +502,9 @@ func resolveTarget(rel string) (family, targetRel string, disp disposition, deta
 		}
 		if strings.Contains(leaf, "/") || safeLeaf(leaf) == "" {
 			return f.Name, "", dispUnmapped, "unsafe leaf under " + f.Name
+		}
+		if f.LeafValid != nil && !f.LeafValid(leaf) {
+			return f.Name, "", dispUnmapped, "not a record name under " + f.Name
 		}
 		if f.Leaf != "" && leaf != f.Leaf {
 			return f.Name, "", dispUnmapped, "only " + f.Leaf + " is embarked under " + f.Name

@@ -98,7 +98,8 @@ func (e *MatchError) Error() string {
 func (e *MatchError) Advice() string {
 	advice := "Fix each at its source, never in the lifeboat."
 	if e.Composed {
-		advice += " A match under brief/, graveyard/, coverage.* or rescue/spine.md is in text the pack composes: fix the record it quotes." +
+		advice += " A match under brief/, graveyard/, coverage.*, _provenance.json or rescue/spine.md is in text the pack composes: fix the record it quotes." +
+			" The source name in _provenance.json and coverage.* is the checkout's folder name: where the match is in it, rename the folder, or pack from a clone under another name." +
 			" A branch name there is one of this checkout's local branches: rename or delete the branch, or pack from a fresh clone, which carries only the branch it checks out." +
 			" A commit subject or a path there comes from git history, which abcd does not rewrite."
 	}

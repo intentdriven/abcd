@@ -139,10 +139,18 @@ const checkHandResults = results => {
   return refuseIncomplete(results.length, problems)
 }
 // A checker this script started is known by its position. The item it returns is
-// the model's own text: one naming another expected item, in full or by its end from a '/' on,
-// says the answer may be about that other one, so it is left out; one naming nothing expected is a
-// misspelling, and the answer is accepted under the expected name. A dead
-// checker's answer is null.
+// the model's own text: one that is the end of another expected item from a '/' on, or holds
+// another's whole name anywhere, bounded by what cannot be part of a name, says the answer may be
+// about that other one, so it is left out; one naming nothing expected is a misspelling, and the
+// answer is accepted under the expected name. A dead checker's answer is null.
+// A name stands whole where no letter, digit, '_', '-' or '.' runs into it; a '.' that ends a
+// sentence after it does not.
+const namesWhole = (text, name) => {
+  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
+    if (!/[\w.-]$/.test(text.slice(0, at)) && !/^\.?[\w-]/.test(text.slice(at + name.length))) return true
+  }
+  return false
+}
 const checkStarted = answers => {
   const dead = []
   const mixed = []
@@ -151,7 +159,7 @@ const checkStarted = answers => {
     const a = answers[i]
     if (!a) {
       dead.push(name)
-    } else if (a.item !== name && expected.some(n => n !== name && (n === a.item || n.endsWith(`/${a.item}`)))) {
+    } else if (a.item !== name && expected.some(n => n !== name && (n.endsWith(`/${a.item}`) || namesWhole(String(a.item), n)))) {
       mixed.push(`checker for ${name} answered as ${JSON.stringify(a.item)}`)
     } else {
       if (a.item !== name) log(`checker for ${name} answered as ${JSON.stringify(a.item)}; accepted by its position`)

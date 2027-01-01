@@ -17,8 +17,10 @@ decision 17):
   writes the store's skeleton into `.abcd/development/decisions/adrs/`. It is the ADR store's
   **minting** verb, the counterpart of the read-only `abcd adr-N` dispatch the
   [`08-abcd.md`](08-abcd.md) chapter describes. It is not the store's only
-  writer: [`/abcd:embark`](03-embark.md) unpacks a lifeboat's decision records
-  into the same store, which is a restore rather than a mint.
+  writer: [`/abcd:embark`](03-embark.md) unpacks a lifeboat's ADRs into the same
+  store, which is a restore rather than a mint. It restores the lifeboat's
+  decision records to their own folder, `.abcd/work/decisions/`, and its
+  frozen decision log to `.abcd/work/DECISIONS.md`.
 
 Decisions far outnumber ADRs, so the common act takes the short
 form. A binary from 0.14.x or earlier still mints an ADR from bare
