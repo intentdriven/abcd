@@ -200,6 +200,10 @@ var heldRunners = map[string]heldRunner{
 		_, err := gitutil.RunCappedBytesAsStoredContext(context.Background(), d, "", 1<<10, "log")
 		return err
 	}),
+	"RunKilledAtCapAsStoredContext": runs(func(d string) error {
+		_, err := gitutil.RunKilledAtCapAsStoredContext(context.Background(), d, 1<<10, "log")
+		return err
+	}),
 	"EachAsStoredContext": runs(func(d string) error {
 		return gitutil.EachAsStoredContext(context.Background(), d, 64, func(string) {}, "log")
 	}),

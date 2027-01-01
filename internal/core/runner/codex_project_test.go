@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -118,17 +120,140 @@ func (r codexRig) noReviewAndNoFolder(t *testing.T, reply CodexReply) {
 	}
 }
 
-func TestACodexLaunchStoppedBeforeTheProjectIsLaidSendsNothing(t *testing.T) {
+// atGit puts a git ahead on PATH that, run with the argument word, calls stop
+// and then waits to be killed. Every other git is the real one.
+func atGit(t *testing.T, word string, stop func()) {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	reached := filepath.Join(bin, "reached")
+	if err := syscall.Mkfifo(reached, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\nfor a in \"$@\"; do if [ \"$a\" = " + word + " ]; then echo > '" + reached + "'; " +
+		"exec /bin/sleep 60; fi; done\nexec '" + git + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if said, err := os.ReadFile(reached); err == nil && len(said) > 0 {
+			stop()
+		}
+	}()
+	t.Cleanup(func() {
+		// Where git was never asked, the reader still waits for a writer.
+		if f, err := os.OpenFile(reached, os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
+			_ = f.Close()
+		}
+		<-done
+	})
+}
+
+// A stop is named as one wherever it lands, and starts nothing.
+func TestACodexLaunchStoppedWithTheProjectSaysItWasStopped(t *testing.T) {
+	for name, land := range map[string]func(*testing.T, *CodexReview, context.CancelFunc){
+		"before git is asked": func(_ *testing.T, rv *CodexReview, stop context.CancelFunc) {
+			rv.Admit = func([]string) (string, error) { stop(); return "listed", nil }
+		},
+		"while git lists the tree": func(t *testing.T, _ *CodexReview, stop context.CancelFunc) {
+			atGit(t, "ls-tree", stop)
+		},
+		"while git reads the files": func(t *testing.T, _ *CodexReview, stop context.CancelFunc) {
+			atGit(t, "--batch", stop)
+		},
+		"once the files are laid": func(_ *testing.T, rv *CodexReview, stop context.CancelFunc) {
+			rv.Still = func(string) error { stop(); return nil }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rig := newCodexRig(t, codexMachine)
+			rv := rig.projectReview(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			land(t, &rv, cancel)
+			reply, err := rig.codex.Review(ctx, rv)
+			if err == nil || errors.Is(err, ErrCodexStopped) || !strings.Contains(err.Error(), "stopped before codex was started") {
+				t.Errorf("a launch stopped before codex ran: %v", err)
+			}
+			rig.noReviewAndNoFolder(t, reply)
+		})
+	}
+}
+
+// Laying the project ends with the time the slot's record states, as the run
+// does.
+func TestACodexProjectIsNotLaidPastTheLaunchsTime(t *testing.T) {
 	rig := newCodexRig(t, codexMachine)
 	rv := rig.projectReview(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	rv.Admit = func([]string) (string, error) { cancel(); return "listed", nil }
-	reply, err := rig.codex.Review(ctx, rv)
-	if err == nil || errors.Is(err, ErrCodexStopped) {
-		t.Fatalf("a launch stopped before codex ran: %v", err)
+	// Over by the time the launch's checks have run.
+	rv.Timeout = time.Nanosecond
+	reply, err := rig.codex.Review(context.Background(), rv)
+	if err == nil || !strings.Contains(err.Error(), "project's files were not laid out within the time") {
+		t.Errorf("a project laid past the launch's time: %v", err)
 	}
 	rig.noReviewAndNoFolder(t, reply)
+}
+
+// A tree's listing is as long as its expansion, which another chooses and the
+// size of its objects does not bound: git is ended at the bound. A listing read
+// to its end would reach the missing folder that comes last.
+func TestACodexProjectListingIsNotReadPastItsBound(t *testing.T) {
+	repo := t.TempDir()
+	projectGit(t, repo, "init", "-q")
+	put(t, filepath.Join(repo, "one"), "one\n")
+	holding := func(n int, mode, object string) string {
+		entries := make([][3]string, n)
+		for i := range entries {
+			entries[i] = [3]string{mode, fmt.Sprintf("%03d", i), object}
+		}
+		return treeOf(t, repo, entries...)
+	}
+	// 400,000 paths from three small trees.
+	many := holding(40, "40000", holding(100, "40000", holding(100, "100644", projectGit(t, repo, "hash-object", "-w", "one"))))
+	tree := treeOf(t, repo, [3]string{"40000", "a", many},
+		[3]string{"40000", "z", "0123456789012345678901234567890123456789"})
+	commit := projectGit(t, repo, "commit-tree", "-m", "wide", tree)
+	rig := newCodexRig(t, codexMachine)
+	dir := filepath.Join(t.TempDir(), "project")
+	err := rig.codex.layCodexProject(context.Background(), repo, commit, dir)
+	if err == nil || !strings.Contains(err.Error(), "the listing of the project's tree at "+commit+" is over the bound") {
+		t.Errorf("a listing past its bound: %v", err)
+	}
+	if _, err := os.Lstat(dir); err == nil {
+		t.Error("the folder was made")
+	}
+}
+
+// A launch that never started gave codex nothing, so its entry names no
+// project.
+func TestACodexLaunchNotStartedRecordsNoProject(t *testing.T) {
+	rig := newCodexRig(t, codexMachine)
+	rv := rig.projectReview(t)
+	// The program admitted is gone by the time it is to be started.
+	rv.Still = func(string) error {
+		bin, err := rig.codex.launch.lookPath(codexBinary)
+		if err != nil {
+			return err
+		}
+		return os.Remove(bin)
+	}
+	reply, err := rig.codex.Review(context.Background(), rv)
+	if err == nil || reply.Sent {
+		t.Fatalf("a launch whose program is gone: %+v, %v", reply, err)
+	}
+	entries := readAll(t, rig.home, LedgerQuery{All: true}).Entries
+	if len(entries) != 1 || entries[0].Codex == nil {
+		t.Fatalf("the launch's entry: %+v", entries)
+	}
+	if got := entries[0].Codex; got.Project != "" || got.Sent != "nothing: codex was not started" {
+		t.Errorf("a launch never started is on record with project %q, sent %q", got.Project, got.Sent)
+	}
 }
 
 // The model a launch names is admitted on the settings read under the

@@ -207,15 +207,22 @@ func (x *CodexCLI) Review(ctx context.Context, rv CodexReview) (CodexReply, erro
 			return nil
 		}
 		// After the admission, and into the working folder the checks found
-		// empty; the folder goes with the launch's own.
+		// empty; the folder goes with the launch's own. Laying it is held to
+		// the deadline the slot's record states, as codex is.
 		if rv.Project != "" {
-			if err := x.layCodexProject(ctx, rv.Dir, rv.Project, filepath.Join(r.dirs.work, CodexProjectFolder)); err != nil {
+			lay, done := context.WithDeadline(ctx, r.deadline)
+			defer done()
+			if err := x.layCodexProject(lay, rv.Dir, rv.Project, filepath.Join(r.dirs.work, CodexProjectFolder)); err != nil {
 				return err
 			}
 		}
 		if err := rv.Still(r.model); err != nil {
 			outcome = err
 			return nil
+		}
+		// A stop that landed since the last file was written starts no codex.
+		if rv.Project != "" && ctx.Err() != nil {
+			return errCodexProjectStopped
 		}
 		reply.Effort, reply.Project = rv.Effort, rv.Project
 		reply.Model, reply.Version, reply.Hosts = r.model, r.version, r.hosts

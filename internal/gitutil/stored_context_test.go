@@ -76,6 +76,20 @@ func TestTheStoredReadRunsNoGitPastItsDeadline(t *testing.T) {
 	}
 }
 
+// TestTheReadKilledAtItsCapEndsGit: git is ended once its answer passes the
+// cap, so it never reaches what it would do after writing the whole of it.
+func TestTheReadKilledAtItsCapEndsGit(t *testing.T) {
+	whole := filepath.Join(t.TempDir(), "written-whole")
+	stubGit(t, "/usr/bin/head -c 200000000 /dev/zero\n: > '"+whole+"'")
+	out, err := gitutil.RunKilledAtCapAsStoredContext(context.Background(), t.TempDir(), 1024, "ls-tree")
+	if out != nil || !errors.Is(err, gitutil.ErrOutputCapped) {
+		t.Fatalf("read = %d bytes, %v; want nothing and ErrOutputCapped", len(out), err)
+	}
+	if _, err := os.Lstat(whole); !os.IsNotExist(err) {
+		t.Fatalf("git wrote its whole answer before the read ended: %v", err)
+	}
+}
+
 // TestTheStoredReadReadsAnAnswerWhoseOutputClosesLate: a git that answers
 // and leaves a process holding its output open is read once the output
 // closes, its standard input fed whole, and asked once: a successful git is
