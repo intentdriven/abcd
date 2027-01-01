@@ -1135,7 +1135,7 @@ func TestEmbarkCaseVariantTargetIsConflict(t *testing.T) {
 		}
 	})
 
-	t.Run("case-sensitive filesystem keeps both", func(t *testing.T) {
+	t.Run("case-sensitive filesystem sees two targets", func(t *testing.T) {
 		caseFoldingFS = func() bool { return false }
 		lifeboat := build(t)
 		target := t.TempDir()

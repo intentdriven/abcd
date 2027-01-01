@@ -59,14 +59,18 @@ behind, is passed over. Then it reports:
   `path`, `lifeboat_path` and a `detail` naming the number and the other file.
   Reported, never refused; `from` carries them too.
 - `drain_rules` — incoming ADRs that carry the drain's rule fields. One line
-  each names the file: once it is committed and accepted, `abcd drain` reads its
-  rule from it. Nothing is refused for it; `from` carries them too.
+  each names the file, first in the text: a drain in this checkout reads its
+  rule from the file as soon as its status is accepted, committed or not, and
+  refuses to run while two accepted records carry the fields. The text names the
+  first five and counts the rest. Nothing is refused for it; `from` carries them
+  too.
 - `ignored` — lifeboat files not embarked (`report-only`, `unmapped`, `unknown`).
   A file under a record family is written only under a name that family's readers
   take for a record: `iss-N`, `itd-N`, `spc-N` or `dcn-N` Markdown names; for
   ADRs a Markdown file under any name a record can have; a retrospective as
   `README.md` under its release tag; and the decision log as `DECISIONS.md`. Any
-  other is `unmapped`, and both `probe` and `from` name it.
+  other is `unmapped`; the text of `probe` and `from` names the first five and
+  counts the rest, and `--json` lists every one.
 - `reviewed_decisions` — how many incoming decision records carry a review
   mark, which nobody in the target made. An embarked record stands in the target
   as an ADR does, so read the probe's list before unpacking a lifeboat from

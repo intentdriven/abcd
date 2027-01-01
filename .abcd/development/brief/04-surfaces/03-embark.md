@@ -153,8 +153,10 @@ what cites it. A build's lane brief names the files numbered alike by name, in
 the store or one folder down, and takes none as the decision's text.
 
 An incoming ADR that carries the drain's rule fields is named in one line by the
-probe and the unpack (`drain_rules`), because `abcd drain` reads its rule from
-such a record once it is committed and accepted. It is a notice, not a refusal.
+probe and the unpack (`drain_rules`), first in the text: a drain in this checkout
+reads its rule from the file as soon as its status is accepted, committed or not,
+and refuses to run while two accepted records carry the fields. The text names
+the first five and counts the rest. It is a notice, not a refusal.
 
 The way out of a `duplicate-id`: in the target, renumber or remove the record
 that gives way, or do not unpack into that target; in the lifeboat, renumber or
@@ -241,7 +243,8 @@ scaffolder and no model sit in the write path.
 4. **Report**, blanks first: any pass the lifeboat declares exempt, then the
    coverage blanks a human must answer, then what was embarked into where, the
    written and unchanged counts with the per-family breakdown, and the marker
-   action. Each unmapped file is named. The report-only files that informed the
+   action. The first five unmapped files are named and the rest counted, and the
+   JSON form lists every one. The report-only files that informed the
    run are tallied by the probe alone. They ride on the unpack's result and are reachable through its JSON form, but
    the rendered report omits them, because a human reading the outcome of a
    write wants what landed, and the probe is where a human asks what a lifeboat

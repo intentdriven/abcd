@@ -73,10 +73,6 @@ func TestEmbarkWritesOnlyRecordNames(t *testing.T) {
 	lifeboat := packedWith(t, packSource(t, embarkableSourceFixture(t)), added)
 	target := t.TempDir()
 
-	plan, err := EmbarkProbe(lifeboat, target)
-	if err != nil || len(plan.Conflicts) != 0 {
-		t.Fatalf("EmbarkProbe: err %v, conflicts %+v", err, plan.Conflicts)
-	}
 	res, err := EmbarkFrom(lifeboat, target)
 	if err != nil {
 		t.Fatalf("EmbarkFrom: %v", err)
@@ -91,11 +87,6 @@ func TestEmbarkWritesOnlyRecordNames(t *testing.T) {
 	for _, rel := range left {
 		if !unmapped[rel] {
 			t.Errorf("%s is not reported as unmapped", rel)
-		}
-		for name, out := range map[string]string{"probe": plan.Render(), "from": res.Render()} {
-			if !strings.Contains(out, strconv.Quote(rel)) {
-				t.Errorf("%s render does not name %s:\n%s", name, rel, out)
-			}
 		}
 		for _, f := range written {
 			if strings.HasPrefix(f, ".abcd/") && path.Base(f) == path.Base(rel) && path.Base(rel) != "README.md" {
@@ -134,11 +125,19 @@ func TestEmbarkSaysAnIncomingDecisionCarriesTheDrainRule(t *testing.T) {
 			t.Errorf("%s --json drain_rules missing (%v): %s", name, err, raw)
 		}
 	}
+	want := "drain rule: " + strconv.Quote(dest) + " carries the drain's rule fields; a drain in this checkout " +
+		"reads its rule from the file as soon as its status is accepted, committed or not, and refuses to run " +
+		"while two accepted records carry the fields\n"
 	for name, out := range map[string]string{"probe": plan.Render(), "from": res.Render()} {
-		want := "drain rule: " + strconv.Quote(dest)
 		if strings.Count(out, want) != 1 {
 			t.Errorf("%s render does not carry %q once:\n%s", name, want, out)
 		}
+	}
+	if out := res.Render(); !strings.HasPrefix(out, want) {
+		t.Errorf("the write's text does not open with the drain notice:\n%s", out)
+	}
+	if _, rest, _ := strings.Cut(plan.Render(), "\n"); !strings.HasPrefix(rest, want) {
+		t.Errorf("the probe's text does not carry the drain notice first:\n%s", plan.Render())
 	}
 	if _, err := os.Stat(filepath.Join(target, dest)); err != nil {
 		t.Errorf("the record did not land: %v", err)
@@ -167,5 +166,52 @@ func TestEmbarkNamesTheFirstFiveFilesUnderOneNumber(t *testing.T) {
 		strconv.Quote(adrs+"0002-f.md") + " and 2 more"
 	if got := plan.SharedIDs[0].Detail; got != want {
 		t.Errorf("detail = %s\nwant     %s", got, want)
+	}
+}
+
+// The text names the first five drain records and unmapped files and counts the
+// rest, with what shows as nothing masked; --json lists every one.
+func TestEmbarkCountsTheLinesPastTheFirstFive(t *testing.T) {
+	added := map[string]string{}
+	for i := range 7 {
+		n := strconv.Itoa(i + 1)
+		added["docs/adrs/001"+n+"-drain.md"] = "---\nstatus: accepted\ndrain_remedy: required\n---\n# Rule " + n + "\n"
+		added["activity/issues/open/note-"+n+".md"] = "# note\n"
+	}
+	added["activity/issues/open/a\u034f.md"] = "# note\n"
+	lifeboat := packedWith(t, packSource(t, embarkableSourceFixture(t)), added)
+	plan, err := EmbarkProbe(lifeboat, t.TempDir())
+	if err != nil {
+		t.Fatalf("EmbarkProbe: %v", err)
+	}
+	res, err := EmbarkFrom(lifeboat, t.TempDir())
+	if err != nil {
+		t.Fatalf("EmbarkFrom: %v", err)
+	}
+	unmapped := 0
+	for _, ig := range res.Ignored {
+		if ig.Reason == IgnoredUnmapped {
+			unmapped++
+		}
+	}
+	if len(res.DrainRules) != 7 || unmapped != 8 {
+		t.Fatalf("--json carries %d drain records and %d unmapped, want 7 and 8", len(res.DrainRules), unmapped)
+	}
+	for name, out := range map[string]string{"probe": plan.Render(), "from": res.Render()} {
+		if got := strings.Count(out, "drain rule: "); got != 6 {
+			t.Errorf("%s: %d drain lines, want five and the count:\n%s", name, got, out)
+		}
+		if got := strings.Count(out, "not embarked, unmapped: "); got != 6 {
+			t.Errorf("%s: %d unmapped lines, want five and the count:\n%s", name, got, out)
+		}
+		for _, want := range []string{
+			"drain rule: and 2 more carry the drain's rule fields (--json lists every one)",
+			"not embarked, unmapped: and 3 more (--json lists every one)",
+			`not embarked, unmapped: "activity/issues/open/a?.md"`,
+		} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s render lacks %q:\n%s", name, want, out)
+			}
+		}
 	}
 }

@@ -26,6 +26,7 @@ func (p EmbarkPlan) Render() string {
 		verified = "  (lifeboat verified)"
 	}
 	fmt.Fprintf(&b, "embark probe: %s%s\n", sanitize(p.SourceName), verified)
+	renderDrainRules(&b, p.DrainRules)
 	renderCoverageBlanks(&b, p.Coverage)
 	renderPlanSummary(&b, p.TargetDir, p.Planned, p.Marker)
 	if slices.ContainsFunc(p.Planned, func(e PlannedEmbark) bool { return e.Family == "decisions" }) {
@@ -33,7 +34,6 @@ func (p EmbarkPlan) Render() string {
 	}
 	renderConflictList(&b, p.Conflicts, "embark from would refuse and write nothing")
 	renderSharedIDs(&b, p.SharedIDs)
-	renderDrainRules(&b, p.DrainRules)
 	renderIgnoredSummary(&b, p.Ignored)
 	renderUnmapped(&b, p.Ignored)
 	if p.RecordManifestSHA256 != "" {
@@ -58,6 +58,7 @@ func (r EmbarkResult) Render() string {
 		b.WriteString("nothing was written — resolve the conflicts and re-run\n")
 		return b.String()
 	}
+	renderDrainRules(&b, r.DrainRules)
 	renderCoverageBlanks(&b, r.Coverage)
 	gap(&b)
 	fmt.Fprintf(&b, "embarked %s into %s\n", sanitize(r.SourceName), sanitize(r.TargetDir))
@@ -72,26 +73,35 @@ func (r EmbarkResult) Render() string {
 		fmt.Fprintf(&b, "  marker note: %s\n", sanitize(r.Marker.Note))
 	}
 	renderSharedIDs(&b, r.SharedIDs)
-	renderDrainRules(&b, r.DrainRules)
 	renderUnmapped(&b, r.Ignored)
 	return b.String()
 }
 
 // renderDrainRules writes one line for each incoming decision a drain would
-// take its rule from.
+// take its rule from, the first five of them, then how many more.
 func renderDrainRules(b *strings.Builder, paths []string) {
-	for _, p := range paths {
-		fmt.Fprintf(b, "drain rule: %s carries the drain's rule fields; once it is committed and accepted, a drain reads its rule from it\n", strconv.Quote(p))
+	for _, p := range paths[:min(len(paths), maxNamedFiles)] {
+		fmt.Fprintf(b, "drain rule: %s carries the drain's rule fields; a drain in this checkout reads its rule from the file as soon as its status is accepted, committed or not, and refuses to run while two accepted records carry the fields\n", sanitize(strconv.Quote(p)))
+	}
+	if more := len(paths) - maxNamedFiles; more > 0 {
+		fmt.Fprintf(b, "drain rule: and %d more carry the drain's rule fields (--json lists every one)\n", more)
 	}
 }
 
-// renderUnmapped names each lifeboat file under a record family that is not
-// written.
+// renderUnmapped names the first five lifeboat files under a record family that
+// are not written, then how many more.
 func renderUnmapped(b *strings.Builder, ignored []IgnoredFile) {
+	n := 0
 	for _, ig := range ignored {
-		if ig.Reason == IgnoredUnmapped {
-			fmt.Fprintf(b, "not embarked, unmapped: %s\n", strconv.Quote(ig.LifeboatPath))
+		if ig.Reason != IgnoredUnmapped {
+			continue
 		}
+		if n++; n <= maxNamedFiles {
+			fmt.Fprintf(b, "not embarked, unmapped: %s\n", sanitize(strconv.Quote(ig.LifeboatPath)))
+		}
+	}
+	if more := n - maxNamedFiles; more > 0 {
+		fmt.Fprintf(b, "not embarked, unmapped: and %d more (--json lists every one)\n", more)
 	}
 }
 
