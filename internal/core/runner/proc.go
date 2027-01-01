@@ -298,7 +298,7 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 			}
 			if fenced.Cleanup != nil {
 				// A folder it could not remove is said to the person (wrap.go),
-				// names its owner and is swept later.
+				// names its owner and is step 23's to sweep.
 				_ = fenced.Cleanup()
 			}
 		}()

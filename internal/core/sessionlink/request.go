@@ -13,6 +13,8 @@
 // A request is the file requests/<number>.json: one JSON object holding "kind"
 // and exactly that kind's fields. It is complete once it stands under that
 // name, so it is written under another and moved into place.
+//
+// Nothing in abcd calls this package yet.
 package sessionlink
 
 import (

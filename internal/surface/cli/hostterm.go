@@ -34,6 +34,8 @@ package cli
 // come in time the person is told, since what comes later is read by whatever
 // reads next.
 //
+// Nothing in abcd calls the relay yet.
+//
 // Signals. Ctrl-C and every other key travel as bytes, and the child's own
 // terminal makes the signal. A resize sets the child's terminal's size, which
 // signals the child. An interrupt sent to abcd is passed on. A termination, a
