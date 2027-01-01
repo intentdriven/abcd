@@ -11,7 +11,8 @@ what the pack could not ground.
 It is safe to aim at a repository that already has content. A file the lifeboat
 would write and the target already holds with different bytes is a conflict, and
 so is an intent, spec, issue or decision record whose id is already held under
-another file name. A shared ADR number is reported and unpacks.
+another path (another folder or file name). A shared ADR number is reported and
+unpacks.
 **Any** conflict refuses the whole write: nothing is written, and one bulk
 report names every conflicting path so you can resolve them and re-run. A file
 whose bytes already match is an idempotent skip, so a re-run is a clean no-op
@@ -125,8 +126,8 @@ prints that render or emits the set as JSON. A refusal that
 writes a file would be a transport-agnostic-core violation.
 
 **Two records under one id.** A record to be created under an id that stands in
-the target under another file name, in any status folder of the family, or that
-the lifeboat carries twice, is judged by family:
+the target under another path (another folder or file name), in any status folder
+of the family, or that the lifeboat carries twice, is judged by family:
 
 | Family | What the unpack does |
 |---|---|
@@ -141,7 +142,19 @@ two records under one are the same decision twice. Every id a family's readers
 take from a file counts: the file name's, and for ADRs, intents and specs the
 frontmatter `id`. A retrospective is named by its release tag and the decision
 log by its one file name, so for those the path rule is enough. A record the
-target already holds byte for byte creates nothing and is judged by neither.
+target already holds byte for byte creates nothing and is judged by neither. The
+report names the first five files under one id, each quoted, and how many more.
+
+A shared ADR number does not stop the unpacking, but abcd refuses to look the
+number up or to accept a decision under it, and the record lint
+can refuse it (`adr_id_unique`), until one of the two is renumbered: rename the
+file to a free number, change the `id` in its frontmatter to match, and follow
+what cites it. A build's lane brief names the files numbered alike by name, in
+the store or one folder down, and takes none as the decision's text.
+
+An incoming ADR that carries the drain's rule fields is named in one line by the
+probe and the unpack (`drain_rules`), because `abcd drain` reads its rule from
+such a record once it is committed and accepted. It is a notice, not a refusal.
 
 The way out of a `duplicate-id`: in the target, renumber or remove the record
 that gives way, or do not unpack into that target; in the lifeboat, renumber or
@@ -204,7 +217,11 @@ scaffolder and no model sit in the write path.
    bucket: issues by state, intents by lifecycle stage, specs by open or closed,
    and a retrospective by its release tag, where only a strict
    `vMAJOR.MINOR.PATCH` directory holding `README.md` maps and anything else in
-   the family is reported unmapped and never written. A decision record lands
+   the family is reported unmapped and never written. An issue, intent or spec
+   lands only under a name its family's readers take for a record (`iss-N`,
+   `itd-N`, `spc-N` Markdown names, the one pattern the release cut and the
+   record lint read), and an ADR under any Markdown name a record can have; any
+   other file is reported unmapped. A decision record lands
    only under a `dcn-` record's name, and the log only as
    `.abcd/work/DECISIONS.md`, the frozen log. An embarked record stands in the target as an
    ADR does, so read the probe's list before unpacking a lifeboat from someone
@@ -224,8 +241,8 @@ scaffolder and no model sit in the write path.
 4. **Report**, blanks first: any pass the lifeboat declares exempt, then the
    coverage blanks a human must answer, then what was embarked into where, the
    written and unchanged counts with the per-family breakdown, and the marker
-   action. The report-only files that informed the run are tallied by the probe
-   alone. They ride on the unpack's result and are reachable through its JSON form, but
+   action. Each unmapped file is named. The report-only files that informed the
+   run are tallied by the probe alone. They ride on the unpack's result and are reachable through its JSON form, but
    the rendered report omits them, because a human reading the outcome of a
    write wants what landed, and the probe is where a human asks what a lifeboat
    holds.
@@ -300,12 +317,15 @@ there is nothing to answer.
   the conflict list **without writing any file**, and the surface prints the
   core's render of it as one bulk report. A target that merely holds unrelated files is not a conflict.
 - **Given** an intent, spec, issue, decision record or minted-id ADR the unpack
-  would create whose id the target holds under another file name, or that the
-  lifeboat carries twice, **when** the probe or the unpack runs, **then** the
+  would create whose id the target holds under another path (another folder or
+  file name), or that the lifeboat carries twice, **when** the probe or the unpack runs, **then** the
   conflict names the id and both files, and the unpack writes nothing.
 - **Given** an ADR with a hand-given number that another file already has,
   **when** the unpack runs, **then** it lands, and the report names the number
   and both files.
+- **Given** a file under a record family whose name no reader takes for a record,
+  **when** the probe or the unpack runs, **then** it is named as unmapped and not
+  written.
 - **Given** the user runs the probe, **when** it completes, **then** the
   lifeboat is inspected against the target (file tree, schema validation,
   would-be writes), no target mutation occurs, and the user sees a report ready

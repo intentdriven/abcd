@@ -58,7 +58,14 @@ behind, is passed over. Then it reports:
 - `shared_ids` — ADR numbers that land although another file has them, each with
   `path`, `lifeboat_path` and a `detail` naming the number and the other file.
   Reported, never refused; `from` carries them too.
+- `drain_rules` — incoming ADRs that carry the drain's rule fields. One line
+  each names the file: once it is committed and accepted, `abcd drain` reads its
+  rule from it. Nothing is refused for it; `from` carries them too.
 - `ignored` — lifeboat files not embarked (`report-only`, `unmapped`, `unknown`).
+  A file under a record family is written only under a name that family's readers
+  take for a record (`iss-N`, `itd-N`, `spc-N` or `dcn-N` Markdown names, and for
+  ADRs a Markdown file under any name a record can have). Any other is `unmapped`,
+  and both `probe` and `from` name it.
 - `reviewed_decisions` — how many incoming decision records carry a review
   mark, which nobody in the target made. An embarked record stands in the target
   as an ADR does, so read the probe's list before unpacking a lifeboat from
@@ -172,14 +179,18 @@ lifeboat itself:
 - **Reported, and the unpacking goes on**: any other ADR number. Nearly every
   project has a `0001`, and two ADRs of one day's date read as one number.
 
-Both name the id and both files. To clear a `duplicate-id`: where the target has
+Both name the id and the files: the first five under one number, and how many
+more. To clear a `duplicate-id`: where the target has
 the id, decide which record keeps it, and renumber or remove the target's, or
 leave the target as it is and do not unpack this lifeboat into it; where the
 lifeboat carries the id twice, renumber or remove one of the two in the source
 project and pack again, since a lifeboat edited by hand fails verification. A
-shared ADR number needs nothing; renumber one of the two if you want them told
-apart, and where a build's brief cites that number it names both files and takes
-neither as the text.
+shared ADR number does not stop the unpacking, but abcd then refuses to look the
+number up or accept it (`abcd adr-N`, `abcd decide accept`), and the record lint
+can refuse it, until one of the two is renumbered: rename the file to a free
+number, change the `id` in its frontmatter to match, and follow what cites it.
+Where a build's brief cites a number that two files are named with, it names
+them and takes neither as the text.
 
 A conflict is per-file: a target that merely holds unrelated files is fine; a file
 that already matches byte-for-byte is an idempotent skip. The plan is judged again
