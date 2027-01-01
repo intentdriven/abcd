@@ -219,9 +219,12 @@ func TestSandboxAskForAFenceStandsUnderAnyHome(t *testing.T) {
 			t.Errorf("unknown account, %s: diagnostics = %q, want one line", body, c.Diagnostics)
 		}
 	}
-	c := mustLoad(t, `{"runner":{"claude":{}}}`, "")
-	if s := c.Sandbox(); s.Off != OffUnset || len(c.Diagnostics) != 1 {
-		t.Errorf("unknown account, no block: sandbox = %+v, diagnostics = %q, want unset and one line", s, c.Diagnostics)
+	// With no block under HOME there is nothing to say.
+	for _, body := range []string{"", `{"runner":{"claude":{}}}`} {
+		c := mustLoad(t, body, "")
+		if s := c.Sandbox(); s.Off != OffUnset || len(c.Diagnostics) != 0 {
+			t.Errorf("unknown account, no block (%q): sandbox = %+v, diagnostics = %q, want unset and no line", body, s, c.Diagnostics)
+		}
 	}
 	accountIs(t, roots(t, `{"runner":{"Sandbox":{"off":false}}}`, "").Home)
 	if _, err := Load(roots(t, "", "")); err == nil {

@@ -623,8 +623,8 @@ rather than skipped:
   the machine's file, and no flag sets them. Their values are read from the
   account's own home, by the name the account database gives, and only by a
   command run with that home: under any other `HOME`,
-  or where the database names no home abcd can read, no value is taken, and one
-  line says so. One thing stands from either file, since it only tightens: an
+  or where the database names no home abcd can read, no value is taken, and
+  where a file abcd reads holds the block one line says so. One thing stands from either file, since it only tightens: an
   ask for the fence, `off: false`, or a block not read there that cannot be told
   not to ask. So neither a repository's files nor a command line switches the
   fence off or adds a host to it. A `sandbox` block at the top level of the

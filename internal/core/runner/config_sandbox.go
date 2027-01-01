@@ -153,7 +153,7 @@ func (c *Config) holdToAsk(home string, given, own []layered.Found, known bool) 
 			c.files.asks = abcdhome.Path(home, layered.Config.MachineRel)
 		}
 	}
-	if known && len(given) == 0 && len(own) == 0 {
+	if len(given) == 0 && len(own) == 0 {
 		return
 	}
 	why := "HOME is not the home the account database names for this account"
