@@ -118,6 +118,10 @@ type CodexReview struct {
 	// stands, the change it was made from among it. It is asked under the
 	// profile's slot, ahead of the one start, with the model that start names.
 	Still func(model string) error
+	// Published, where it is set and the project is given, refuses a commit the
+	// caller may not give. It is asked after Admit and before a file is laid,
+	// under a context that ends at the launch's deadline or on a stop.
+	Published func(context.Context) error
 	// Judge says what the answer is worth: nil for a review, and declined for
 	// one Codex would not make. It runs once, before the entry is completed.
 	Judge func(CodexReply) (declined bool, err error)
@@ -226,6 +230,12 @@ func (x *CodexCLI) Review(ctx context.Context, rv CodexReview) (CodexReply, erro
 		if rv.Project != "" {
 			lay, done := context.WithDeadline(ctx, r.deadline)
 			defer done()
+			if rv.Published != nil {
+				if err := rv.Published(lay); err != nil {
+					outcome = err
+					return nil
+				}
+			}
 			digest, err := x.layCodexProject(lay, rv.Dir, rv.Project, rv.Over, filepath.Join(r.dirs.work, CodexProjectFolder))
 			if err != nil {
 				return err
