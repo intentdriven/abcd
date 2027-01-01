@@ -7,10 +7,10 @@ package landing
 // (the machine layer). With neither, a person is the facilitator. There is no
 // setting of a person's for one project alone.
 //
-// The global setting is read only under the home the account database names
-// for this account (AccountHome), never $HOME where the two differ: under
-// another HOME, a hosted session's among them, a person has no setting, and
-// the mode is human where the project commits none.
+// The global setting is read under the home the account database names for
+// this account (AccountHome), by that name. Under another HOME, a hosted
+// session's among them, a person has no setting, and the mode is human where
+// the project commits none.
 
 import (
 	"path/filepath"
@@ -29,20 +29,17 @@ var AccountHome = gitutil.AccountHome
 // the project's is read there, so the mode is human.
 const foreignHomeLayer = "home"
 
-// homeIsAccounts says whether home is the account database's home for this
-// account, after every link is resolved on both sides. A home that cannot be
-// told is not.
-func homeIsAccounts(home string) bool {
-	if home == "" {
-		return false
-	}
+// accountsHome is the account database's name for this account's home, and
+// whether home is that directory once every link is resolved on both sides. A
+// home that cannot be told is not.
+func accountsHome(home string) (string, bool) {
 	acct, err := AccountHome()
 	if err != nil || acct == "" {
-		return false
+		return "", false
 	}
 	a, errA := filepath.EvalSymlinks(acct)
 	h, errH := filepath.EvalSymlinks(home)
-	return errA == nil && errH == nil && a == h
+	return acct, errA == nil && errH == nil && a == h
 }
 
 // foreignHomeOrigin says why the person's global setting is not read for the
@@ -59,23 +56,23 @@ type modeInput struct {
 	foreign bool
 }
 
-// inputFor reads what the resolver takes beside vals for the reading r names.
-// The machine layer's values are dropped from vals where the home is not the
-// account's.
-func inputFor(r layered.Roots, vals []layerValue[string]) ([]layerValue[string], modeInput) {
-	var in modeInput
-	switch {
-	case r.HomeRefused:
-		in.homeOff = homeRefusedOrigin(ModeHuman)
-	case !homeIsAccounts(r.Home):
-		in.homeOff, in.foreign = foreignHomeOrigin(), true
-		kept := vals[:0:0]
-		for _, v := range vals {
-			if v.layer != layered.Machine.String() {
-				kept = append(kept, v)
-			}
-		}
-		vals = kept
+// machineOf is r as the mode's layers are loaded from it, and what the
+// resolver takes beside their values: the machine layer is read under the
+// account's own home, by the name the account database gives, and not at all
+// where HOME is another directory. An unresolved home is left as it is, for the
+// loader to refuse.
+func machineOf(r layered.Roots) (layered.Roots, modeInput) {
+	if r.HomeRefused {
+		return r, modeInput{homeOff: homeRefusedOrigin(ModeHuman)}
 	}
-	return vals, in
+	if r.Home == "" {
+		return r, modeInput{}
+	}
+	acct, theirs := accountsHome(r.Home)
+	if !theirs {
+		r.Home, r.HomeRefused = "", true
+		return r, modeInput{homeOff: foreignHomeOrigin(), foreign: true}
+	}
+	r.Home = acct
+	return r, modeInput{}
 }
