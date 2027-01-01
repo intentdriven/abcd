@@ -4315,12 +4315,19 @@
     {
       "path": "abcd land review",
       "hidden": false,
-      "sentence": "Have a provider review the branch, writing a return: Writes the return file; refuses the default branch, a dirty tree or oversize material.",
+      "sentence": "Have the branch reviewed, or write the folder a reviewer reads: Writes a return or a new folder; refuses the default branch, a dirty tree or oversize material.",
       "flags": [
         {
           "name": "allow",
           "shorthand": "",
           "type": "stringArray",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "effort",
+          "shorthand": "",
+          "type": "string",
           "required": false,
           "hidden": false
         },
@@ -4342,6 +4349,13 @@
           "name": "out",
           "shorthand": "",
           "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "project",
+          "shorthand": "",
+          "type": "bool",
           "required": false,
           "hidden": false
         },

@@ -48,6 +48,11 @@ type CodexCLI struct {
 	// slotWait is how long a launch waits for a held profile, the run's own
 	// time where zero; a test shortens it.
 	slotWait time.Duration
+	// projectFiles and projectBytes are the most of a project a review is
+	// given, maxCodexProjectFiles and maxCodexProjectBytes where zero; a test
+	// lowers them.
+	projectFiles int
+	projectBytes int64
 }
 
 func buildCodex(c *Config, _ RunnerConfig) Runner { return newCodexCLI(c) }
@@ -89,6 +94,8 @@ func (x *CodexCLI) Run(ctx context.Context, req Request) (ans Answer, raw []byte
 // codexReady is a launch every check passed.
 type codexReady struct {
 	bin, version, model, profile string
+	// config is the reading of the settings that governs the launch.
+	config *Config
 	// hosts are those the version's probe log lists, and repositories the
 	// addresses the person names, on the reading that governs the launch.
 	hosts, repositories []string
@@ -315,7 +322,7 @@ func (x *CodexCLI) readyWithin(ctx context.Context, req Request, wait time.Durat
 		if set := now.runners[Codex].codex; set != nil {
 			repositories = set.repositories
 		}
-		return then(codexReady{bin: bin, version: version, model: model, profile: profile, dirs: dirs, env: env,
+		return then(codexReady{bin: bin, version: version, model: model, profile: profile, config: now, dirs: dirs, env: env,
 			hosts: log.Hosts, repositories: repositories, deadline: deadline})
 	})
 	if errors.Is(err, errCodexBusy) && wait == 0 {

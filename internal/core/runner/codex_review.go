@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -34,6 +35,22 @@ const (
 		"the model asked for and the token counts; the sign-in on refresh"
 )
 
+// codexSentFor is what the ledger says reached OpenAI on a launch that could
+// read the project at commit, codexSent on one that could not. laid says files
+// of the change were laid over that commit's.
+func codexSentFor(commit string, laid bool) string {
+	if commit == "" {
+		return codexSent
+	}
+	over := ""
+	if laid {
+		over = " save the files the change touches, laid over it as cleared"
+	}
+	return "the instructions and the change as cleared; codex could read the project at commit " + commit +
+		", and what it opened of it may have been sent, unscreened" + over + "; " +
+		"the model asked for and the token counts; the sign-in on refresh"
+}
+
 // CodexLeftRunning is what the ledger's reason and the caller's message say of
 // a launch whose process group was ended while a process outside it still held
 // the output.
@@ -57,6 +74,12 @@ type CodexLaunch struct {
 	Admitted   string    `json:"admitted"`
 	AdmittedAt time.Time `json:"admitted_at"`
 	Declined   bool      `json:"declined,omitempty"`
+	// Effort is the reasoning effort the launch asked for, "" where it named
+	// none and the profile's config.toml set it.
+	Effort string `json:"effort,omitempty"`
+	// Project is the commit whose files Codex could read, "" where it was sent
+	// the change alone.
+	Project string `json:"project,omitempty"`
 }
 
 // CodexReview is one review asked of Codex.
@@ -68,6 +91,22 @@ type CodexReview struct {
 	Dir, Checkout string
 	// Prompt is the whole request: the instructions and the material, cleared.
 	Prompt string
+	// Project is the commit of Dir whose files Codex can also read, by its full
+	// object name, laid in CodexProjectFolder below the working folder; ""
+	// gives Codex the request alone. The caller says which commit may be given.
+	Project string
+	// Over is laid on those files: what the folder holds in place of the
+	// commit's own, as the caller cleared it.
+	Over ProjectOverlay
+	// Compose, where set, gives the request once the folder is laid, in place
+	// of Prompt: digest is the folder's.
+	Compose func(digest string) string
+	// Effort is the reasoning effort asked for, one of CodexEfforts; "" leaves
+	// the profile's config.toml to set it.
+	Effort string
+	// Model is the model asked for in place of runner.codex.model, as
+	// ModelNamed reads it; "" is the person's own setting.
+	Model string
 	// Timeout bounds the wait for the profile's slot, and then how long the
 	// launch holds it, its checks included, where the person set no
 	// roles.<role>.timeout.
@@ -108,7 +147,13 @@ type CodexReply struct {
 	// where it printed none.
 	Said string
 	// Model is the model asked for; codex reports none.
-	Model   string
+	Model string
+	// Effort is the effort asked for, and Project the commit whose files were
+	// within reach; each "" where the launch named none.
+	Effort  string
+	Project string
+	// Folder is the digest of the project folder as it was laid.
+	Folder  string
 	Version string
 	Hosts   []string
 	Usage   *oracle.Usage
@@ -143,6 +188,14 @@ func (x *CodexCLI) Review(ctx context.Context, rv CodexReview) (CodexReply, erro
 	if !codexTakes(Codex, rv.Role) {
 		return reply, fail(Codex, ReasonAbsent, "%s", codexRoleRefusal())
 	}
+	if rv.Effort != "" {
+		if err := CodexEffort(rv.Effort); err != nil {
+			return reply, fail(Codex, ReasonAbsent, "%s", err.Error())
+		}
+	}
+	if rv.Project != "" && !gitutil.IsFullSHA(rv.Project) {
+		return reply, fail(Codex, ReasonAbsent, "the project is given as one commit, by its full name")
+	}
 	timeout := rv.Timeout
 	if d, set := x.config.timeouts[rv.Role]; set {
 		timeout = d
@@ -152,16 +205,45 @@ func (x *CodexCLI) Review(ctx context.Context, rv CodexReview) (CodexReply, erro
 	}
 	req := Request{Role: rv.Role, Dir: rv.Dir, Checkout: rv.Checkout, Timeout: timeout}
 	var outcome error
+	var folder string
 	err := x.ready(ctx, req, func(r codexReady) error {
+		if rv.Model != "" {
+			// On the reading of the settings that governs this launch.
+			model, err := codexModelNamed(r.config, rv.Model)
+			if err != nil {
+				return fmt.Errorf("the model named is refused, %w", err)
+			}
+			r.model = model
+		}
 		admitted, err := rv.Admit(r.repositories)
 		if err != nil {
 			outcome = err
 			return nil
 		}
+		// After the admission, and into the working folder the checks found
+		// empty; the folder goes with the launch's own. Laying it is held to
+		// the deadline the slot's record states, as codex is.
+		if rv.Project != "" {
+			lay, done := context.WithDeadline(ctx, r.deadline)
+			defer done()
+			digest, err := x.layCodexProject(lay, rv.Dir, rv.Project, rv.Over, filepath.Join(r.dirs.work, CodexProjectFolder))
+			if err != nil {
+				return err
+			}
+			folder = digest
+		}
+		if rv.Compose != nil {
+			rv.Prompt = rv.Compose(folder)
+		}
 		if err := rv.Still(r.model); err != nil {
 			outcome = err
 			return nil
 		}
+		// A stop that landed since the last file was written starts no codex.
+		if rv.Project != "" && ctx.Err() != nil {
+			return errCodexProjectStopped
+		}
+		reply.Effort, reply.Project, reply.Folder = rv.Effort, rv.Project, folder
 		reply.Model, reply.Version, reply.Hosts = r.model, r.version, r.hosts
 		reply.Admitted, reply.AdmittedAt = admitted, time.Now().UTC().Truncate(time.Second)
 		outcome = x.launchReview(ctx, rv, r, &reply)
@@ -190,8 +272,8 @@ func (x *CodexCLI) launchReview(ctx context.Context, rv CodexReview, r codexRead
 	sum := sha256.Sum256([]byte(rv.Prompt))
 	start := LaunchStart{Role: rv.Role, Runner: Codex, ModelAsked: route, Repo: repo,
 		Fallback: "codex-review-" + hex.EncodeToString(sum[:8]),
-		Codex: &CodexLaunch{Version: r.version, ApprovalPolicy: codexApprovalPolicy, Sent: codexSent, Hosts: r.hosts,
-			Admitted: reply.Admitted, AdmittedAt: reply.AdmittedAt}}
+		Codex: &CodexLaunch{Version: r.version, ApprovalPolicy: codexApprovalPolicy, Sent: codexSentFor(rv.Project, len(rv.Over.Files)+len(rv.Over.Gone) > 0), Hosts: r.hosts,
+			Admitted: reply.Admitted, AdmittedAt: reply.AdmittedAt, Effort: rv.Effort, Project: rv.Project}}
 	// unjudged is why a launch ended with nothing for Judge to weigh.
 	var unjudged error
 	end, err := RecordLaunch(ctx, x.config.Ledger(), start, func(ctx context.Context) LaunchEnd {
@@ -205,7 +287,10 @@ func (x *CodexCLI) launchReview(ctx context.Context, rv CodexReview, r codexRead
 		}
 		l := x.launch
 		l.gateWaiting = nil
-		res, runErr := startCodex(ctx, l, r.bin, codexArgs(r.dirs.work, r.dirs.answer, r.model), r.env, r.dirs.work,
+		if rv.Project != "" {
+			l.maxStdout = max(l.maxStdout, codexProjectStdout)
+		}
+		res, runErr := startCodex(ctx, l, r.bin, codexReviewArgs(r.dirs.work, r.dirs.answer, r.model, rv.Effort), r.env, r.dirs.work,
 			strings.NewReader(rv.Prompt), left)
 		if errors.Is(runErr, ErrNotStarted) {
 			unjudged = runErr

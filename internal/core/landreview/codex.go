@@ -22,7 +22,8 @@ import (
 // codex.go is `abcd land review codex` (itd-2612090324132384, step 1b): the
 // same assembly and screening a provider's review passes, with the call
 // replaced by one launch of the person's Codex, and the same return. Codex is
-// sent the change and is not given the repository.
+// sent the change and is not given the repository, unless a person asking by
+// hand also gives it the project folder with the change in it (folder.go).
 
 // CodexProvider is the name that asks Codex in a provider's place.
 const CodexProvider = "codex"
@@ -57,7 +58,7 @@ func isDeclined(err error) bool {
 
 // codexOpening says what the request is, openly, ahead of what either role is
 // asked, gives codex a plain way to decline it and asks for the section the
-// material carries to be filled in.
+// material carries to be filled in. It is for a request that is all codex has.
 func codexOpening(role, head string) string {
 	return "This is a defensive " + role + " review of the sender's own project, which they asked for: a review of their own " +
 		"change, made so that what is wrong with it is found and repaired before it lands. You are given the change in this " +
@@ -69,8 +70,8 @@ func codexOpening(role, head string) string {
 		"your own, " + askedRemark + ".\n\n"
 }
 
-// codexInstructions is the request's instructions for one role. The code review
-// asks what a provider's review asks.
+// codexInstructions is the request's instructions for one role where codex is
+// given no folder. The code review asks what a provider's review asks.
 func codexInstructions(role string) func(head, tok string) string {
 	return func(head, tok string) string {
 		if role != RoleSecurity {
@@ -95,9 +96,10 @@ func runCodex(ctx context.Context, o Options, root, branch string, res Result) (
 		return res, refuse(2, "codex is asked for the %s review or the %s review; %s is neither; nothing was sent",
 			RoleCode, RoleSecurity, termsafe.Sanitize(layered.BoundKey(role)))
 	}
-	if o.Model != "" {
-		return res, refuse(2, "codex runs the model runner.codex.model names in %s, so --model is not taken; nothing was sent",
-			layered.Config.MachineOrigin())
+	if o.Effort != "" {
+		if err := runner.CodexEffort(o.Effort); err != nil {
+			return res, refuse(2, "--effort: %s; nothing was sent", err)
+		}
 	}
 	roots, _ := layered.RootsFor(o.Cwd)
 	if roots.Repo == "" {
@@ -124,7 +126,19 @@ func runCodex(ctx context.Context, o Options, root, branch string, res Result) (
 	if err != nil {
 		return res, refuse(2, "%s; nothing was sent", termsafe.Sanitize(err.Error()))
 	}
+	if o.Model != "" {
+		if model, err = codex.ModelNamed(o.Model); err != nil {
+			return res, refuse(2, "--model %s is refused, %s; nothing was sent",
+				termsafe.Sanitize(layered.BoundKey(o.Model)), termsafe.Sanitize(err.Error()))
+		}
+	}
 	res.Model, res.Role, res.reviewer = model, role, "codex runner, "+role+" review"
+	res.Effort = o.Effort
+	if o.Project {
+		// The base and never the head: the head's files reach codex only
+		// through the material, which is screened.
+		res.Project = res.Base
+	}
 	if o.Out != "" {
 		if _, err := os.Lstat(o.Out); err == nil {
 			return res, refuse(2, "%s already exists; a return is never replaced, so name another path; nothing was sent",
@@ -139,9 +153,23 @@ func runCodex(ctx context.Context, o Options, root, branch string, res Result) (
 		return res, refuse(2, "no random token could be made for the section markers (%s); nothing was sent",
 			termsafe.Sanitize(err.Error()))
 	}
-	res, err = screen(ctx, res, root, o.Allow, tok, frame{fixed: codexInstructions(role), form: true})
+	if res.Project != "" {
+		// The folder's request, and the verdict words of the role's page.
+		res.words = roleVerdicts[role]
+		res, err = screenForFolder(ctx, res, root, o.Allow, tok)
+	} else {
+		res, err = screen(ctx, res, root, o.Allow, tok, frame{fixed: codexInstructions(role), form: true})
+	}
 	if err != nil {
 		return res, err
+	}
+	prompt := res.instr + res.clean
+	var compose func(digest string) string
+	if res.Project != "" {
+		clean, head, base := res.clean, res.Head, res.Base
+		prompt, compose = "", func(digest string) string {
+			return folderInstructions(role, base, digest)(head, tok) + clean
+		}
 	}
 
 	checkout := mainCheckout(root)
@@ -150,8 +178,15 @@ func runCodex(ctx context.Context, o Options, root, branch string, res Result) (
 	}
 	filed := res
 	reply, err := codex.Review(ctx, runner.CodexReview{
-		Role: agent, Dir: root, Checkout: checkout, Prompt: res.instr + res.clean, Timeout: CodexRunTimeout,
-		Admit: func(listed []string) (string, error) { return AdmitCodexRepository(root, listed) },
+		Role: agent, Dir: root, Checkout: checkout, Prompt: prompt, Compose: compose, Timeout: CodexRunTimeout,
+		Project: res.Project, Over: res.over, Effort: o.Effort, Model: o.Model,
+		Admit: func(listed []string) (string, error) {
+			admitted, err := AdmitCodexRepository(root, listed)
+			if err == nil && res.Project != "" {
+				err = publishedBase(root, res.Project, "--project gives codex")
+			}
+			return admitted, err
+		},
 		Still: func(string) error {
 			err := Unmoved(root, branch, res.Head)
 			if err == nil {
@@ -164,24 +199,32 @@ func runCodex(ctx context.Context, o Options, root, branch string, res Result) (
 		},
 		Judge: func(reply runner.CodexReply) (bool, error) {
 			answered := res
-			answered.Model, answered.Tokens = reply.Model, reply.Usage
+			answered.Model, answered.Tokens, answered.Folder = reply.Model, reply.Usage, reply.Folder
 			worth := judgeCodex(res.Head, res.form, reply, func(answer string) (bool, error) {
-				verdict, err := checkReturn(returnText(answered, "", answer), res.Head)
-				return verdict == "SHIP", err
+				verdict, err := checkReturn(returnText(answered, "", answer), res.Head, res.words...)
+				return verdict == "SHIP" || res.words != nil && verdict == res.words[0], err
 			}, func() error { return Unmoved(root, branch, res.Head) })
 			answered.facts, answered.unspoken = worth.Facts, worth.Unspoken
+			if len(answered.LeftOut) > 0 {
+				answered.facts = append(answered.facts, "Left out of the folder: "+strings.Join(answered.LeftOut, ", "))
+			}
 			var ferr error
 			filed, ferr = settle(root, branch, o.Out, CodexProvider+"/"+reply.Model, answered, worth.Answer, worth.Fault)
 			return worth.Declined, ferr
 		},
 	})
+	res.Folder = reply.Folder
 	if errors.Is(err, runner.ErrCodexStopped) {
 		left := ""
 		if reply.LeftRunning {
 			left = "; " + runner.CodexLeftRunning
 		}
+		reached := "the change"
+		if res.Project != "" {
+			reached = "the change, and what codex opened of the project,"
+		}
 		return res, refuse(1, "the review was stopped while codex ran: codex was ended, the launch's folder removed and "+
-			"nothing it answered is kept; the change may have reached OpenAI, and the launch record says so%s", left)
+			"nothing it answered is kept; %s may have reached OpenAI, and the launch record says so%s", reached, left)
 	}
 	if reply.Sent {
 		return filed, err
@@ -275,15 +318,43 @@ func judgeCodex(head string, form []formLine, reply runner.CodexReply, verdict f
 // held codex, what reached OpenAI and what admitted the repository. No address
 // is written, since a return names no one.
 func codexFacts(reply runner.CodexReply) []string {
-	return []string{
+	given := "Codex was sent the change and not the repository"
+	reached := "the instructions and the change as cleared"
+	if reply.Project != "" {
+		given = "Codex was sent the change, and could read the project with the change in it, in a folder of the launch: " +
+			"the files of commit " + reply.Project + " as git stores them, neither screened nor masked, with the files the " +
+			"change touches laid over them as cleared"
+		reached += ", whatever codex opened in that folder, which may have reached OpenAI"
+	}
+	facts := []string{
 		"Codex version: " + reply.Version,
 		"Approval policy: never",
 		"abcd's guard did not see the commands codex ran; codex's own sandbox under abcd's config.toml held them",
-		"Codex was sent the change and not the repository",
-		"Reached OpenAI: the instructions and the change as cleared, the model asked for, the token counts and the " +
+		given,
+		"Reached OpenAI: " + reached + ", the model asked for, the token counts and the " +
 			"sign-in on refresh; hosts: " + strings.Join(reply.Hosts, ", "),
 		"Repository admitted: " + reply.Admitted + ", at " + reply.AdmittedAt.Format(time.RFC3339),
 	}
+	if reply.Folder != "" {
+		facts = append(facts, "Folder read: "+reply.Folder)
+	}
+	if reply.Effort != "" {
+		facts = append(facts, "Effort asked for: "+reply.Effort)
+	}
+	return facts
+}
+
+// publishedBase refuses a base that no remote-tracking ref of origin holds: a
+// project is given only as it stands in a version origin already has, as this
+// checkout last saw it. what says who would give it.
+func publishedBase(root, base, what string) error {
+	held, err := gitutil.RunCappedAsStored(root, 1<<16, "for-each-ref", "--count=1", "--format=%(refname)",
+		"--contains", base, "refs/remotes/"+landing.Remote+"/")
+	if err != nil || held == "" {
+		return refuse(2, "no branch of %s holds %s, the change's base, as this checkout last fetched it, and %s only a "+
+			"version %s already has; fetch it first; nothing was sent", landing.Remote, base, what, landing.Remote)
+	}
+	return nil
 }
 
 // unedited refuses a checkout whose working tree holds what the head does not.

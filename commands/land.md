@@ -1,7 +1,7 @@
 ---
 name: land
 description: "Push a branch whose preflight passed and queue its pull request: Writes a push to origin and arms a merge; refuses the default branch or a dirty tree."
-argument-hint: "review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>...] [--first-byte-wait <duration>] | review codex [--role code|security] [--out <path>] [--allow <GHSA-id>...] | [<branch>] [--no-push] [--no-enqueue] [--ignore-checks] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] [--reviewer <role>:<model>...] [--cause <cause>] [--builder <model>] [--disposition <location>=<value>...] [--new-sheet] | --state [<branch>|<pr>...]"
+argument-hint: "review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>...] [--first-byte-wait <duration>] | review folder --out <dir> [--allow <GHSA-id>...] | review codex [--role code|security] [--project] [--effort <level>] [--model <model>] [--out <path>] [--allow <GHSA-id>...] | [<branch>] [--no-push] [--no-enqueue] [--ignore-checks] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] [--reviewer <role>:<model>...] [--cause <cause>] [--builder <model>] [--disposition <location>=<value>...] [--new-sheet] | --state [<branch>|<pr>...]"
 block: people
 ---
 
@@ -738,23 +738,86 @@ before it finishes. The refusal says which and the run exits 1, so nothing count
 review; `--first-byte-wait 30m` can help with the first, and for either you can have
 another reviewer read the change or make the change smaller.
 
+## Write the folder a reviewer reads
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" land review folder --out <dir> [--allow <GHSA-id>] [--json]
+```
+
+With `folder` in the provider's place nothing is sent and no model is started:
+abcd writes what a reviewer that can open files reads, whichever model runs it
+(itd-2612090324132384). It makes `<dir>`, which must not exist and must lie in
+no checkout, and writes three things into it:
+
+- `project/`, the project with the change in it: the files of the merge base's
+  tree as git stores them and, over them, each file the change touches, whole,
+  as the head holds it once screened and masked. A deleted file is not there, a
+  moved one is at its new path, a symbolic link is a plain file holding its
+  target, and a submodule is left out. No unscreened text of the head is in it.
+  A touched file whose path masking would change is left out, and the request
+  names it. The files the change leaves alone are not screened.
+- `task-code.md` and `task-security.md`, the request of each role: a short task
+  that is the same for every model, then the role's page (`agents/`, as the
+  host's own reviewer of that role runs on it) without its frontmatter, then the
+  commit messages, the diff and the section to fill in. Large files are whole in
+  `project/`, so nothing is excerpted.
+
+It prints the digest of `project/`. A return names the folder it read in a line
+`Folder read: <digest>`, which the request asks for, and ends on one of the
+role's own verdict words: `SHIP` or `FIX FIRST` for the code review, `APPROVE`,
+`BLOCK` or `NEEDS-INPUT` for the security review. The refusals of a review
+apply, so a private key, a file that cannot be sent as text or a private name
+writes nothing, and the merge base must be one a branch of `origin` holds, as
+this checkout last fetched it. The list of admitted repositories is not asked
+here, since nothing leaves.
+
+To have the host's own reviewer read it, start that agent with no context of
+your session, and have it read `<dir>/task-code.md` or
+`<dir>/task-security.md` and the files under `<dir>/project/`, and nothing else.
+Say in what you give it that its return is recorded with `--record-review`, so
+that it opens with the `Reviewed head:` line its page describes.
+
 ## Have Codex review the branch
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/abcd" land review codex [--role code|security] [--out <path>] [--allow <GHSA-id>] [--json]
+"${CLAUDE_PLUGIN_ROOT}/abcd" land review codex [--role code|security] [--project] [--effort <level>] [--model <model>] [--out <path>] [--allow <GHSA-id>] [--json]
 ```
 
 With `codex` in the provider's place, the Codex CLI you installed reviews the
 checkout's branch in one launch, on your own ChatGPT sign-in, and the answer is
 written as the same review return (itd-2612090324132384). It is sent what a
 provider would be sent, gathered, screened and refused the same way, under
-instructions that say it is a review of your own project. Codex is given that
-request and not the repository. `--role code` (the default) asks what a provider
-is asked; `--role security` asks for a security review. `--model` and
-`--first-byte-wait` are not taken: `runner.codex.model` names the model, and
-`roles.ruthless-reviewer.timeout` or `roles.security-reviewer.timeout` bounds the
-run, 45 minutes where unset. It runs on your own Mac, never in CI or a hosted
-session.
+instructions that say it is a review of your own project. Without `--project`,
+Codex is given that request and not the repository. `--role code` (the default)
+asks what a provider is asked; `--role security` asks for a security review.
+`--first-byte-wait` is not taken: `roles.ruthless-reviewer.timeout` or
+`roles.security-reviewer.timeout` bounds the run, 45 minutes where unset. It runs
+on your own Mac, never in CI or a hosted session.
+
+Three flags change one run by hand, and a build's Codex review takes none of
+them. A run that names none of them sends Codex the request alone, asks for the
+model `runner.codex.model` names and names no effort.
+
+- `--model openai/<model>`, or the bare name, asks for that model in place of
+  `runner.codex.model`, which must still be set. The name passes what that key
+  passes, `oracle.denylist` among it.
+- `--effort <level>` asks for a reasoning effort: `none`, `minimal`, `low`,
+  `medium`, `high`, `xhigh` or `max`. Which of them a model takes is the model's
+  own, and one it does not take fails the run. Without the flag abcd's
+  `config.toml` for Codex sets it.
+- `--project` also lets Codex read the project with the change in it. abcd
+  builds the folder `land review folder` writes, lays its `project/` in a folder
+  below the launch's working folder, gone with the launch, and sends that
+  folder's request for the role, so the task text and the page are those every
+  reader of the folder gets, and the security review ends on `APPROVE`, `BLOCK`
+  or `NEEDS-INPUT`. The return says `Folder read:` with the folder's digest and
+  names any file left out of it. The merge base is given only where a branch of
+  `origin` holds it, as this checkout last fetched it. **The files the change
+  leaves alone are not screened or masked**, and whatever Codex opens of them
+  may reach OpenAI; the return and the launch record name the base and say so.
+
+An unknown effort, a model the settings refuse, an empty value for either and a
+base `origin` does not hold end the run with exit 2 and nothing sent.
 
 **It refuses until you have done your part**, with exit 2 and nothing sent:
 
