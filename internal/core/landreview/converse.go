@@ -254,8 +254,8 @@ func (t *reviewTalk) Answer(ctx context.Context, name string, args json.RawMessa
 }
 
 // freeRound says a request that ended with err cost nothing: it never arrived,
-// or the provider turned it down, its whole refusal reporting no count. The
-// charge and the keeping of the call's record both follow it.
+// or the provider turned it down, its whole refusal reporting no count. What a
+// request is charged and whether its record stays are both decided by it.
 func freeRound(err error) bool {
 	st, answered := modelapi.Status(err)
 	return errors.Is(err, modelapi.ErrNoAnswer) || errors.Is(err, modelapi.ErrRefusedBeforeCall) ||
@@ -428,6 +428,11 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 		var r *Refusal
 		if errors.As(err, &r) {
 			r.Msg = own(r.Msg)
+			// A path of abcd's own is shown as it stands in the message, so
+			// it is listed here as the message now spells it.
+			for i := range r.Own {
+				r.Own[i] = own(r.Own[i])
+			}
 		}
 		return err
 	}
@@ -551,7 +556,7 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 		at := termsafe.Sanitize(fsutil.RedactHome(trace.path()))
 		r := refuse(1, "%s; the call is recorded at %s", why, at)
 		r.Own = []string{at}
-		return res, r
+		return res, ownRefusal(r)
 	}
 	trace.close(nil, true, false)
 	res.ModelReported, res.Tokens = rec.ModelReported, rec.Usage
@@ -593,7 +598,8 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 	// The return is carried into records and pull requests, so what is stored
 	// of the answer, judged above as the model gave it, names no project.
 	answer = ownBeforeVerdict(answer, own)
-	return settle(root, branch, o.Out, target.String(), res, answer, fault)
+	res, err = settle(root, branch, o.Out, target.String(), res, answer, fault)
+	return res, ownRefusal(err)
 }
 
 // ownBeforeVerdict is answer with own applied to what stands before its verdict

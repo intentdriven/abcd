@@ -59,7 +59,8 @@ func TestAFirstRequestThatWasChargedKeepsItsRecord(t *testing.T) {
 	}
 }
 
-// A token report with a part missing is counted as incomplete.
+// Usage that reaches abcd with one of its figures absent marks the count as not
+// whole.
 func TestATokenReportWithAPartMissingIsIncomplete(t *testing.T) {
 	p := newProviderSetup(t)
 	whole := p.passes("SHIP")
@@ -72,9 +73,10 @@ func TestATokenReportWithAPartMissingIsIncomplete(t *testing.T) {
 	holds(t, text, "(not complete: 1 request(s) reported no whole count)")
 }
 
-// The reason a reading was cut names a bound that ended it: an answer that fit
-// once made smaller is counted and is no reason, an answer refused is one until
-// a later answer is given, and a bound that ends the reading later is named.
+// A cut reading gives as its reason only a limit that did end it. An answer made
+// to fit by shortening has its own tally and gives none; a refused answer gives
+// one only until a later answer gets through; a limit met afterwards takes its
+// place.
 func TestTheCutReasonNamesOnlyABoundThatEndedTheReading(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "long.txt"), []byte(strings.Repeat("a line of text\n", 4000)), 0o600); err != nil {
@@ -134,8 +136,8 @@ func (p *providerSetup) project(t *testing.T, name string) {
 	}
 }
 
-// A tool is called by the name the model gave, also where the connection's
-// project is a word of that name.
+// Taking the project out of what is shown never touches the name on a tool
+// call, so a project that is a word of that name leaves the tool working.
 func TestAProjectNamedAsAToolLeavesTheToolWorking(t *testing.T) {
 	p := newProviderSetup(t)
 	p.project(t, "search")
@@ -200,6 +202,37 @@ func TestTheStoredAnswerHoldsNoProject(t *testing.T) {
 		}
 		if text := mustRead(t, r.Own[0]); strings.Contains(text, "my-proj") || !strings.Contains(text, "<redacted> holds no verdict.") {
 			t.Errorf("the kept answer:\n%s", text)
+		}
+	})
+}
+
+// A path a role review's refusal names is shown with the project removed, as
+// the rest of the message is, and stays marked as abcd's own text.
+func TestARefusalsPathHoldsNoProject(t *testing.T) {
+	refused := func(t *testing.T, p *providerSetup, o Options) *Refusal {
+		t.Helper()
+		_, err := Run(context.Background(), o)
+		r, ok := err.(*Refusal)
+		if !ok || len(r.Own) != 1 || !strings.Contains(r.Msg, r.Own[0]) {
+			t.Fatalf("%v", err)
+		}
+		return r
+	}
+	t.Run("the kept answer", func(t *testing.T) {
+		p := newProviderSetup(t)
+		p.turns(saying("No verdict here."))
+		o := p.options(t, RoleCode)
+		o.Out = filepath.Join(t.TempDir(), "my-proj-answer.md")
+		if r := refused(t, p, o); strings.Contains(r.Msg, "my-proj") || !strings.HasSuffix(r.Own[0], "<redacted>-answer.unusable.md") {
+			t.Errorf("%s", r.Msg)
+		}
+	})
+	t.Run("the call's record", func(t *testing.T) {
+		p := newProviderSetup(t)
+		p.project(t, "land")
+		p.turns(turn{status: 400, prompt: 10, counted: true})
+		if r := refused(t, p, p.options(t, RoleCode)); !strings.Contains(r.Own[0], "/<redacted>-review/") {
+			t.Errorf("%s", r.Msg)
 		}
 	})
 }
