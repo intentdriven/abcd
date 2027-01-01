@@ -1,7 +1,7 @@
 ---
 name: land
 description: "Push a branch whose preflight passed and queue its pull request: Writes a push to origin and arms a merge; refuses the default branch or a dirty tree."
-argument-hint: "review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>...] [--first-byte-wait <duration>] | review folder --out <dir> [--allow <GHSA-id>...] | review codex [--role code|security] [--project] [--effort <level>] [--model <model>] [--out <path>] [--allow <GHSA-id>...] | [<branch>] [--no-push] [--no-enqueue] [--ignore-checks] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] [--reviewer <role>:<model>...] [--cause <cause>] [--builder <model>] [--disposition <location>=<value>...] [--new-sheet] | --state [<branch>|<pr>...]"
+argument-hint: "review <provider> [--role code|security] [--max-cost <usd>] [--model <model>] [--out <path>] [--allow <GHSA-id>...] [--first-byte-wait <duration>] | review folder --out <dir> [--allow <GHSA-id>...] | review codex [--role code|security] [--project] [--effort <level>] [--model <model>] [--out <path>] [--allow <GHSA-id>...] | [<branch>] [--no-push] [--no-enqueue] [--ignore-checks] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] [--reviewer <role>:<model>...] [--cause <cause>] [--builder <model>] [--disposition <location>=<value>...] [--new-sheet] | --state [<branch>|<pr>...]"
 block: people
 ---
 
@@ -570,11 +570,11 @@ flag. `--json` carries the
 ## Have a provider review the branch
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/abcd" land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--json]
+"${CLAUDE_PLUGIN_ROOT}/abcd" land review <provider> [--role code|security] [--max-cost <usd>] [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--json]
 ```
 
 `land review` has a provider block you connected (`abcd ahoy connect`) review the
-checkout's branch in one call, and writes the answer as a review return for
+checkout's branch, in one call unless `--role` is given (below), and writes the answer as a review return for
 `--record-review`, so a pair's second reviewer need not be a Claude agent
 (iss-2612181439175637). The head is the branch's head; the base is its merge base
 with origin's default branch. The material is the commit messages, the full diff
@@ -737,6 +737,47 @@ because the model spends the provider's limit on answer tokens, largely on reaso
 before it finishes. The refusal says which and the run exits 1, so nothing counts as a
 review; `--first-byte-wait 30m` can help with the first, and for either you can have
 another reviewer read the change or make the change smaller.
+
+### A role's review by a connected model
+
+With `--role code` or `--role security`, the block reviews as the host's own
+reviewer of that role does (itd-2612241131523235). Only a block of
+`"api": "vertex"` takes a role; another is refused. Everything above about what
+is screened, refused and kept as unusable still applies, and three things differ.
+
+- **The request** is the folder's request for the role, word for word as `land
+  review folder` writes it (below): the task, the role's page, the commit
+  messages, the diff and the section to fill in. The merge base must be one a
+  branch of `origin` holds.
+- **The model reads the project folder** through three tools that abcd answers
+  itself: read a file or a range of its lines, list files, and search their
+  text with a regular expression. It is offered no other tool, so nothing is
+  written, run or fetched for it. Every name it gives is held inside the folder:
+  a path that leads out, a symbolic link or a wrong argument gets a plain error
+  back, and the review goes on. Each result is bounded in size and says where it
+  is cut. **The files the change leaves alone are not screened or masked**, and
+  whatever the model opens of them is sent to the provider; the return says so.
+  The folder stands outside every checkout while the review runs and is removed
+  when it ends.
+- **The review is a conversation** of several requests, bounded at 30 requests,
+  1 MiB of tool answers, 30 minutes and a cost. `--max-cost <usd>` sets the most
+  one review may cost, 10 US dollars where not given. abcd reckons it from its
+  stored price before each request, counting the most that request could cost,
+  and sends none that could pass it; a model it has no price for is refused.
+  At a bound the model is asked once for its review with what it has read, and
+  the return says `Cut:` with the reason. The figures `ahoy connect` keeps for a
+  provider do not hold this call.
+
+The answer is judged as a Codex answer to the same request is (below): the
+`### Files read` section, the `DECLINED <head>` line, and the role's verdict
+words, `SHIP` or `FIX FIRST` for the code review, `APPROVE`, `BLOCK` or
+`NEEDS-INPUT` for the security review. The return states `Folder read:` with the
+folder's digest, `Rounds:`, `Tool calls:`, `Files read:` and `Cost over all
+rounds:`, which is abcd's own reckoning and not a bill, with the tokens of every
+request added up. A review that breaks or is stopped keeps the same lines in the
+record under `.abcd/.work.local/logs/land-review/`. `--json` carries `role`,
+`project`, `folder`, `left_out` and `conversation` (`rounds`, `tool_calls`,
+`files_read`, `cost_micro_usd` in millionths of a dollar, and `cut`).
 
 ## Write the folder a reviewer reads
 

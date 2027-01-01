@@ -53,7 +53,7 @@ var (
 
 // isDeclined reports whether an answer was named declined, by either sign.
 func isDeclined(err error) bool {
-	return errors.Is(err, errDeclined) || errors.Is(err, errReadsDeclined)
+	return errors.Is(err, errDeclined) || errors.Is(err, errReadsDeclined) || errors.Is(err, errReviewerDeclined)
 }
 
 // codexOpening says what the request is, openly, ahead of what either role is
@@ -285,33 +285,48 @@ func (s *Screened) JudgeCodex(reply runner.CodexReply, verdict func(answer strin
 // form. Every answer of Codex's is judged here.
 func judgeCodex(head string, form []formLine, reply runner.CodexReply, verdict func(string) (bool, error), moved func() error) CodexWorth {
 	answer := string(reply.Text)
-	spoken := filesSpokenOf(answer, form)
+	var spoken int
+	var fault error
+	if reply.Broke != "" {
+		spoken, fault = filesSpokenOf(answer, form), errors.New("the run broke: "+reply.Broke)
+	} else {
+		spoken, fault = judgeAnswer(head, form, answer, errDeclined, "while codex reviewed it", verdict, moved)
+	}
 	// Without a section that counts, no way to a return is offered, whatever
 	// else is wrong with the answer.
 	w := CodexWorth{Answer: answer, Unspoken: spoken == 0,
 		Facts: append(codexFacts(reply), fmt.Sprintf("%s%d of %d", landing.SpokenLabel, spoken, len(form)))}
+	w.Fault, w.Declined = fault, isDeclined(fault)
+	return w
+}
+
+// judgeAnswer is what the answer to a request with a section to fill in is
+// worth, whoever gave it: how many of the form's paths its section speaks of,
+// and why it is no review whatever its verdict, nil where nothing says so.
+// declined is the decline line's error and during says when a change to the
+// checkout happened.
+func judgeAnswer(head string, form []formLine, answer string, declined error, during string,
+	verdict func(string) (bool, error), moved func() error,
+) (spoken int, fault error) {
+	spoken = filesSpokenOf(answer, form)
 	passes, malformed := verdict(answer)
 	// A well-formed verdict that does not pass can only hold a landing back, so
 	// it needs no section and no wording takes it away.
 	holdsBack := malformed == nil && !passes
 	switch {
-	case reply.Broke != "":
-		w.Fault = errors.New("the run broke: " + reply.Broke)
 	case holdsDeclineLine(answer, head):
-		w.Fault = errDeclined
+		return spoken, declined
 	case spoken == 0 && !holdsBack && opensWithRefusal(answer):
-		w.Fault = errReadsDeclined
-	default:
-		// The material came from the commits, so an edited tree discards
-		// nothing.
-		if err := moved(); err != nil {
-			w.Fault = fmt.Errorf("%w while codex reviewed it, so the answer is discarded", err)
-		} else if spoken == 0 && malformed == nil && passes {
-			w.Fault = errNoSection
-		}
+		return spoken, errReadsDeclined
 	}
-	w.Declined = isDeclined(w.Fault)
-	return w
+	// The material came from the commits, so an edited tree discards nothing.
+	if err := moved(); err != nil {
+		return spoken, fmt.Errorf("%w %s, so the answer is discarded", err, during)
+	}
+	if spoken == 0 && malformed == nil && passes {
+		return spoken, errNoSection
+	}
+	return spoken, nil
 }
 
 // codexFacts are the header's lines for what a Codex return must state: what

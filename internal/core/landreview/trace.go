@@ -89,6 +89,9 @@ func (t *callTrace) text(waited, outcome, billing string) string {
 		"\n\n" + billing + "\n"
 }
 
+// note adds lines to what the record states of the call.
+func (t *callTrace) note(lines []string) { t.head += strings.Join(lines, "\n") + "\n" }
+
 func (t *callTrace) path() string { return filepath.Join(t.main, filepath.FromSlash(t.rel)) }
 
 // close ends the record for the call's error. It is removed where nothing is

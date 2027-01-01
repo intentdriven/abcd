@@ -44,6 +44,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/core/spendlimit"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -130,9 +131,16 @@ type Options struct {
 	FirstByteWait time.Duration
 	// Creds resolves the key by name; nil is the person's own store.
 	Creds credential.Source
-	// Role is which review Codex is asked for, RoleCode (the default) or
-	// RoleSecurity. A provider block takes none.
+	// Role is which review is asked for, RoleCode or RoleSecurity. Codex's
+	// default is the code review. A Vertex block given a role reviews as that
+	// role's reviewer does, reading the project folder with tools
+	// (converse.go); given none, it reviews the change in one request.
 	Role string
+	// MostCost is the most a Vertex block's review of a role may cost, in
+	// millionths of a US dollar; 0 is DefaultMostCost.
+	MostCost int64
+	// Price prices a model; nil is abcd's stored rate table.
+	Price func(model string) (spendlimit.Rate, error)
 	// Codex makes the Codex reviewer; nil is the one on this computer.
 	Codex func(*runner.Config) *runner.CodexCLI
 	// Project also gives Codex the project's files as they stood at the
@@ -151,7 +159,7 @@ type Result struct {
 	ModelReported string `json:"model_reported,omitempty"`
 	Path          string `json:"path"`
 	Redacted      int    `json:"redacted"`
-	// Role is which review Codex made, "" for a provider's.
+	// Role is which review was asked for, "" for a provider given none.
 	Role string `json:"role,omitempty"`
 	// Effort is the effort asked of Codex, and Project the commit whose files
 	// it could read; each "" where the run named none.
@@ -187,6 +195,21 @@ type Result struct {
 	InPart  []string      `json:"in_part,omitempty"`
 	Verdict string        `json:"verdict"`
 	Tokens  *oracle.Usage `json:"tokens"`
+	// Conversation is what a review that read the folder with tools came to
+	// over all its requests, nil for any other.
+	Conversation *Conversation `json:"conversation,omitempty"`
+}
+
+// Conversation is what a review over several requests came to.
+type Conversation struct {
+	Rounds    int      `json:"rounds"`
+	ToolCalls int      `json:"tool_calls"`
+	FilesRead []string `json:"files_read"`
+	// CostMicroUSD is abcd's own reckoning from its stored price, in
+	// millionths of a US dollar.
+	CostMicroUSD int64 `json:"cost_micro_usd"`
+	// Cut says which bound ended the reading, or is "".
+	Cut string `json:"cut,omitempty"`
 }
 
 // changeUnder is the change a review is of: the checkout of cwd, its branch,
@@ -235,6 +258,9 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	if o.FirstByteWait <= 0 || o.FirstByteWait > MaxFirstByteWait {
 		return res, refuse(2, "--first-byte-wait must be over 0 and at most %s, the limit of one whole call; nothing was sent", MaxFirstByteWait)
 	}
+	if o.MostCost != 0 && (o.Provider == FolderProvider || o.Provider == CodexProvider) {
+		return Result{Provider: o.Provider}, refuse(2, "--max-cost bounds a provider's review of a role, and %s is none; nothing was sent", o.Provider)
+	}
 	if o.Provider == FolderProvider {
 		return runFolder(ctx, o)
 	}
@@ -246,15 +272,19 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	if o.Provider == CodexProvider {
 		return runCodex(ctx, o, root, branch, res)
 	}
-	if o.Role != "" {
-		return res, refuse(2, "--role selects the review codex is asked for; a provider block takes none; nothing was sent")
-	}
 	if o.Project || o.Effort != "" {
 		flag := "--effort"
 		if o.Project {
 			flag = "--project"
 		}
 		return res, refuse(2, "%s is for the review codex is asked for; a provider block takes none; nothing was sent", flag)
+	}
+	if o.Role != "" {
+		return runRole(ctx, o, root, branch, res)
+	}
+	if o.MostCost != 0 {
+		return res, refuse(2, "--max-cost holds a review of several requests, which --role asks for; a review without it is one "+
+			"request; nothing was sent")
 	}
 	cfg, target, err := pickTarget(o, root)
 	if err != nil {

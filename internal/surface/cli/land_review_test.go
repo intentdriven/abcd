@@ -257,6 +257,55 @@ func TestLandReviewBlanksASecretBeforeSending(t *testing.T) {
 	}
 }
 
+// --role asks a Vertex block for that role's review: the reviewer is offered the
+// reading tools, and the command says what the conversation came to
+// (itd-2612241131523235).
+func TestLandReviewWithARoleReadsTheProjectWithTools(t *testing.T) {
+	dir, _ := landWorld(t)
+	head := headOf(t, dir)
+	f := newReviewFake(t, func() string {
+		return "Nothing critical or major.\n\n### Files read\n- What was read in file change.txt: the added line reads as meant\n\n" +
+			"### Verdict\n\n**APPROVE** " + head + "\n"
+	})
+	reviewHome(t, f, false)
+
+	for _, c := range []struct {
+		args []string
+		says string
+	}{
+		{[]string{"--role", ""}, "--role is empty"},
+		{[]string{"--role", "security", "--max-cost", "much"}, "--max-cost"},
+		{[]string{"--role", "security", "--max-cost", "0.000001"}, "--max-cost"},
+		{[]string{"--max-cost", "1"}, "--role"},
+	} {
+		code, _, stderr := reserveRun(t, dir, append([]string{"land", "review", "work-gemini"}, c.args...)...)
+		if code != 2 || !strings.Contains(stderr, c.says) {
+			t.Errorf("%q: exit %d, stderr %q", c.args, code, stderr)
+		}
+	}
+	if f.calls.Load() != 0 {
+		t.Fatalf("%d requests reached the provider", f.calls.Load())
+	}
+
+	code, stdout, stderr := reserveRun(t, dir, "land", "review", "work-gemini", "--role", "security")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	for _, want := range []string{"APPROVE", "the security review, able to read the project folder", "rounds:   1,", "cost:     $", "folder:"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("the summary lacks %q:\n%s", want, stdout)
+		}
+	}
+	if strings.Contains(stdout, "by codex") {
+		t.Errorf("the summary names codex:\n%s", stdout)
+	}
+	for _, tool := range []string{"read_file", "list_files", "search_text"} {
+		if !strings.Contains(f.received(), `"`+tool+`"`) {
+			t.Errorf("the request declares no %s", tool)
+		}
+	}
+}
+
 // A provider block the repository's own configuration names is refused before
 // any call.
 func TestLandReviewRefusesARepositoryProviderBlock(t *testing.T) {

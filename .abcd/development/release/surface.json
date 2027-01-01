@@ -4339,6 +4339,13 @@
           "hidden": false
         },
         {
+          "name": "max-cost",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "model",
           "shorthand": "",
           "type": "string",

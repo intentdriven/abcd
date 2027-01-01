@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/signal"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/landreview"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/core/spendlimit"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/shellquote"
 	"github.com/spf13/cobra"
@@ -81,9 +83,29 @@ var landReviewFolderHelp = "With folder in the provider's place (abcd land revie
 	"it. A tree of more than 50,000 files or 512 MB is refused. Start a reviewer of the host on one\n" +
 	"of the task files; land review codex --project builds the same folder for itself.\n\n"
 
+// landReviewRoleHelp is what the help says of a role asked of a provider block.
+var landReviewRoleHelp = "With --role code or --role security, a vertex block reviews as the host's own reviewer of that\n" +
+	"role does, over as many requests as it takes: it is sent that role's request, word for word as\n" +
+	"land review folder writes it, and may read the project folder through three tools abcd answers\n" +
+	"itself: read a file or a range of its lines, list files, and search their text. It is offered no\n" +
+	"other tool: nothing is written, run or fetched for it, and no name it gives leads outside the\n" +
+	"folder. The folder's untouched files are those of the merge base, given only where a branch of\n" +
+	"origin holds it, and are not screened or masked: whatever the model opens of them is sent to\n" +
+	"the provider. The folder is removed when the review ends. The security review ends on APPROVE,\n" +
+	"BLOCK or NEEDS-INPUT, the code review on SHIP or FIX FIRST, and the answer is held to the\n" +
+	"### Files read section, the DECLINED line and the checks described below for Codex.\n" +
+	"The conversation is bounded: 30 requests, 1 MiB of tool answers, 30 minutes, and a cost,\n" +
+	"--max-cost <usd> (default " + spendlimit.USD(landreview.DefaultMostCost) + "), reckoned from abcd's stored price before each request,\n" +
+	"so that none is sent that could pass it; a model abcd has no price for is refused. At a bound\n" +
+	"the model is asked once for its review with what it has read, and the return says Cut: with the\n" +
+	"reason. The return states the Folder read: digest, Rounds, Tool calls, Files read and Cost over\n" +
+	"all rounds, abcd's own reckoning and not a bill; the record of a broken or stopped call under\n" +
+	"the local tier keeps them too. The figures ahoy connect keeps for a provider do not hold this\n" +
+	"call. The block must be one of \"api\": \"vertex\"; another is refused.\n\n"
+
 // newLandReviewCommand is `abcd land review <provider>` (iss-2612181439175637):
-// the branch's change reviewed by a provider block in one call, or by Codex in
-// one launch (itd-2612090324132384), its answer written as a return
+// the branch's change reviewed by a provider block, in one call or for a role
+// over several, or by Codex in one launch (itd-2612090324132384), its answer written as a return
 // `abcd land --record-review` reads.
 func newLandReviewCommand(asJSON *bool) *cobra.Command {
 	var model, out, role string
@@ -91,16 +113,18 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 	var wait time.Duration
 	var project bool
 	var effort string
+	var maxCost string
 	cmd := &cobra.Command{
 		Use:   "review <provider>",
 		Short: "have a configured provider review the branch and write a review return",
 		// The argument and its keys are this name, so the published reference
 		// has to carry it.
 		Annotations: map[string]string{referenceNamesKey: "codex"},
-		Long: "abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--role code|security] [--project] [--effort <level>]\n\n" +
+		Long: "abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--role code|security] [--max-cost <usd>] [--project] [--effort <level>]\n\n" +
 			"Send the checkout's branch to a provider block declared in this machine's configuration\n" +
-			"for review, in one call, and write its answer as a review return for\n" +
+			"for review, in one call unless --role is given, and write its answer as a review return for\n" +
 			"`abcd land --record-review`.\n\n" +
+			landReviewRoleHelp +
 			landReviewFolderHelp +
 			landReviewCodexHelp +
 			"The material is the commit messages since the merge base with origin's default branch,\n" +
@@ -207,11 +231,35 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 				return exitWith(2, refusal.LandReviewRefused, "abcd land review: --model is empty; name openai/<model>, "+
 					"or leave the flag out; nothing was sent")
 			}
+			provider := args[0] != landreview.CodexProvider && args[0] != landreview.FolderProvider
+			if provider && cmd.Flags().Changed("role") && role == "" {
+				return exitWith(2, refusal.LandReviewRefused, "abcd land review: --role is empty; name code or security, "+
+					"or leave the flag out; nothing was sent")
+			}
+			var most int64
+			if cmd.Flags().Changed("max-cost") {
+				usd, err := parseLimit(maxCost)
+				if err != nil {
+					return exitWith(2, refusal.LandReviewRefused, "abcd land review: --max-cost: "+err.Error()+"; nothing was sent")
+				}
+				if usd != nil {
+					most = int64(math.Round(*usd * 1e6))
+					if !provider || most == 0 {
+						return exitWith(2, refusal.LandReviewRefused, "abcd land review: --max-cost bounds a provider's review of a "+
+							"role, and is at least a millionth of a dollar; nothing was sent")
+					}
+				}
+			}
+			if provider && role != "" {
+				// The review of a role bounds its own time.
+				bound = 0
+			}
 			ctx, cancel := parent, context.CancelFunc(func() {})
-			if args[0] == landreview.CodexProvider {
+			if args[0] == landreview.CodexProvider || provider && role != "" {
 				// An interrupt, a termination or a hangup ends the group codex
-				// runs in, through the handle abcd holds, and the launch's
-				// folder is removed before abcd returns.
+				// runs in, through the handle abcd holds, or the conversation a
+				// role's review holds, and the folder laid for it is removed
+				// before abcd returns.
 				ctx, cancel = signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 			}
 			if bound > 0 {
@@ -219,7 +267,8 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			}
 			defer cancel()
 			res, err := landreview.Run(ctx, landreview.Options{Cwd: cwd, Provider: args[0], Model: model, Out: out, Allow: allow,
-				Creds: dispatchCredentials(), FirstByteWait: wait, Role: role, Project: project, Effort: effort, Codex: codexReviewer})
+				Creds: dispatchCredentials(), FirstByteWait: wait, Role: role, MostCost: most, Project: project, Effort: effort,
+				Codex: codexReviewer})
 			if err != nil {
 				code, msg := 2, err.Error()
 				var r *landreview.Refusal
@@ -240,11 +289,13 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&model, "model", "", "the model to ask: one the provider block lists (default: its first), or for codex openai/<model> (default: runner.codex.model)")
-	cmd.Flags().StringVar(&role, "role", "", "which review is asked for, code (the default) or security; a provider block takes none")
+	cmd.Flags().StringVar(&role, "role", "", "which review is asked for, code or security: codex's default is code; a vertex block given one reads the project folder with tools")
 	cmd.Flags().StringVar(&out, "out", "", "write the return here instead of under the main checkout's .abcd/.work.local/reviews/; for folder, the folder to make")
 	cmd.Flags().DurationVar(&wait, "first-byte-wait", landreview.DefaultFirstByteWait, "how long to wait for the answer's first byte, at most 30m")
 	cmd.Flags().StringArrayVar(&allow, "allow", nil, "an advisory id of another project, already public, that may appear (repeatable)")
 	cmd.Flags().BoolVar(&project, "project", false, "for codex: also let it read the project with the change in it, over a base a branch of origin holds")
+	cmd.Flags().StringVar(&maxCost, "max-cost", "", "the most a vertex block's review of a role may cost, in US dollars (default "+
+		spendlimit.USD(landreview.DefaultMostCost)+")")
 	cmd.Flags().StringVar(&effort, "effort", "", "for codex: the reasoning effort asked for, "+strings.Join(runner.CodexEfforts, ", "))
 	return cmd
 }
@@ -257,12 +308,21 @@ func renderLandReview(w io.Writer, res landreview.Result) {
 		return
 	}
 	fmt.Fprintf(w, "abcd land review: %s/%s reviewed %s: %s\n", wholeField(wf, res.Provider), wholeField(wf, res.Model), res.Head, res.Verdict)
-	if res.Role != "" {
+	if res.Role != "" && res.Provider == landreview.CodexProvider {
 		given := "sent the change and not the repository"
 		if res.Project != "" {
 			given = "sent the change and able to read the project with it, over " + res.Project
 		}
 		fmt.Fprintf(w, "  review:   the %s review, by codex, %s\n", wholeField(wf, res.Role), given)
+	}
+	if c := res.Conversation; c != nil {
+		fmt.Fprintf(w, "  review:   the %s review, able to read the project folder with three tools\n", wholeField(wf, res.Role))
+		fmt.Fprintf(w, "  rounds:   %d, with %d tool call(s); %d file(s) read, named in the return's header\n",
+			c.Rounds, c.ToolCalls, len(c.FilesRead))
+		fmt.Fprintf(w, "  cost:     %s over all rounds, abcd's reckoning\n", spendlimit.USD(c.CostMicroUSD))
+		if c.Cut != "" {
+			fmt.Fprintf(w, "  cut:      %s\n", wholeField(wf, c.Cut))
+		}
 	}
 	if res.Effort != "" {
 		fmt.Fprintf(w, "  effort:   %s\n", wholeField(wf, res.Effort))

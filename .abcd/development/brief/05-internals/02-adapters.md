@@ -167,7 +167,9 @@ rule is about agents. A review the person starts by hand, `abcd land review
 <provider>` ([`38-land.md`](../04-surfaces/38-land.md)), sends the change and the
 text of the touched files to a provider block of their own configuration too,
 keyed or not, and reads neither `oracle.bundled_context_providers` nor
-`oracle.bundles`. The rule about agents weighs cost alone. The audit of one intent is sent to no provider, keyed or not, because its
+`oracle.bundles`. Asked for one role's review over the Vertex protocol, its
+model also reads the project folder through three tools abcd answers itself. The
+rule about agents weighs cost alone. The audit of one intent is sent to no provider, keyed or not, because its
 request does not carry the delivered code: `intent audit` and `intent audit
 --owed` refuse a provider route before anything is written, and `spec close`
 warns and leaves the audit owed
@@ -328,6 +330,21 @@ member, which a block without one leaves out. A failed status quotes Google's
 `error.message`, scrubbed, with a hint for the status: a refused key (401, 403,
 or a 400 naming `API_KEY_INVALID`), no such model at this project and location
 (404), a spent quota (429), or a failure on Vertex's side (5xx).
+
+The adapter also holds a conversation, for a caller that answers the model's
+tool calls (`modelapi.Converser`, reached by a type assertion, and only this
+kind has it). The tools go as `functionDeclarations`; each turn of the model's is
+sent back with its parts as they arrived, thought signatures among them, and the
+answers to its calls follow as `functionResponse` parts of one user turn, in the
+order of the calls. Usage is counted by request, history included, and added up.
+The caller is asked before each request, and may stop the conversation, or have
+the model asked for its answer with calls turned off
+(`functionCallingConfig.mode` `NONE`). A stop before the first request is a
+refusal before the call; a failure on a later request keeps its words and is not
+reported as one that never went out. The seam admits the conversation as it
+admits one call, and holds each round's reported model to `oracle.denylist`
+before anything further is handed over. Its one caller is a role's review by
+`land review` ([`../04-surfaces/38-land.md`](../04-surfaces/38-land.md)).
 
 A runner agent never takes a route to a block whose kind is not `openai`: it
 carries its own harness configuration, which cannot honour the block's key

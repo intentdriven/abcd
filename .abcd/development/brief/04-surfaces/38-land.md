@@ -310,8 +310,8 @@ bound: the refusal says so and gives the push to run by hand.
 ## A provider's review
 
 The review sub-verb sends the checkout's branch to one provider block declared
-in this machine's configuration, in one call, and writes the answer as a return
-for the review act. It asks the first model the block lists unless another of
+in this machine's configuration, in one call unless a role is asked for (below),
+and writes the answer as a return for the review act. It asks the first model the block lists unless another of
 them is named. It sends a fixed instruction, the commit messages since the
 merge base, the full diff and the current text of each touched file that is not
 deleted, 900,000 bytes at most, with what the secret scanner finds redacted
@@ -489,6 +489,40 @@ was being made; a file edited meanwhile discards nothing. An interrupt or a
 termination ends Codex and keeps nothing of the answer. A launch that leaves a
 process which has left its group, and so may still be running, says so in the
 launch record and in the message.
+
+### A role's review by a connected model
+
+Asked for the code review or the security review, a block of the Vertex protocol
+reviews as the host's own reviewer of that role does (itd-2612241131523235); a
+block of any other protocol takes no role and is refused. It is sent the
+folder's request for the role and nothing beside it, and the project folder is
+laid outside every checkout for as long as the review runs. The same screening
+and the same refusals apply as for any review, and the base must be one a branch
+of origin holds.
+
+The model is offered three tools, which abcd answers itself: read a file or a
+range of its lines, list files, and search their text. There is no tool that
+writes, runs a command or reaches the network. Every name the model gives is
+taken as untrusted and held inside the folder: a path that leads out, a symbolic
+link or a wrong argument gets a plain error back, and the review goes on. Each
+result is bounded and says where it is cut. The files the change leaves alone are
+not screened or masked, and what the model opens of them is sent to the provider;
+the return says so.
+
+The review is then a conversation of several requests, bounded in requests, in
+the bytes its tools hand over, in time and in cost. abcd reckons the cost from
+its stored price before each request, counting the most that request could cost,
+and sends none that could pass the bound, which the person may set for one run. A
+model with no stored price is refused. At a bound the model is asked once for its
+review with what it has read, and the return says that the reading was cut and
+why. The figures a person keeps for a provider do not hold this call yet.
+
+The answer is judged as Codex's answer to the same request is (above): by the
+section to fill in, the decline line and the role's own verdict words. The return
+states the folder's digest, the number of requests and of tool calls, the files
+read, and the tokens and abcd's own reckoning of the cost over all requests. A
+conversation that breaks or is stopped keeps the same in the note the local tier
+holds for a request that may be charged for.
 
 ## The merge gate
 
@@ -979,6 +1013,7 @@ Sub-verbs: none.
 | `--allow` | stringArray |
 | `--effort` | string |
 | `--first-byte-wait` | duration |
+| `--max-cost` | string |
 | `--model` | string |
 | `--out` | string |
 | `--project` | bool |

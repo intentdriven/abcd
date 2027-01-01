@@ -6760,11 +6760,30 @@ Have the branch reviewed, or write the folder a reviewer reads: Writes a return 
 
 **Usage:** `abcd land review <provider> [flags]`
 
-abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--role code|security] [--project] [--effort <level>]
+abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--role code|security] [--max-cost <usd>] [--project] [--effort <level>]
 
 Send the checkout's branch to a provider block declared in this machine's configuration
-for review, in one call, and write its answer as a review return for
+for review, in one call unless --role is given, and write its answer as a review return for
 `abcd land --record-review`.
+
+With --role code or --role security, a vertex block reviews as the host's own reviewer of that
+role does, over as many requests as it takes: it is sent that role's request, word for word as
+land review folder writes it, and may read the project folder through three tools abcd answers
+itself: read a file or a range of its lines, list files, and search their text. It is offered no
+other tool: nothing is written, run or fetched for it, and no name it gives leads outside the
+folder. The folder's untouched files are those of the merge base, given only where a branch of
+origin holds it, and are not screened or masked: whatever the model opens of them is sent to
+the provider. The folder is removed when the review ends. The security review ends on APPROVE,
+BLOCK or NEEDS-INPUT, the code review on SHIP or FIX FIRST, and the answer is held to the
+### Files read section, the DECLINED line and the checks described below for Codex. <!-- docs-lint: allow -->
+The conversation is bounded: 30 requests, 1 MiB of tool answers, 30 minutes, and a cost,
+--max-cost <usd> (default $10.00), reckoned from abcd's stored price before each request,
+so that none is sent that could pass it; a model abcd has no price for is refused. At a bound
+the model is asked once for its review with what it has read, and the return says Cut: with the
+reason. The return states the Folder read: digest, Rounds, Tool calls, Files read and Cost over
+all rounds, abcd's own reckoning and not a bill; the record of a broken or stopped call under
+the local tier keeps them too. The figures ahoy connect keeps for a provider do not hold this
+call. The block must be one of "api": "vertex"; another is refused.
 
 With folder in the provider's place (abcd land review folder --out <dir>) nothing is sent:
 the command writes what a reviewer that can open files reads, whichever model runs it, into a
@@ -6901,10 +6920,11 @@ A branch named review is the subcommand's name: check it out and run abcd land w
       --allow stringArray          an advisory id of another project, already public, that may appear (repeatable)
       --effort string              for codex: the reasoning effort asked for, none, minimal, low, medium, high, xhigh, max
       --first-byte-wait duration   how long to wait for the answer's first byte, at most 30m (default 10m0s)
+      --max-cost string            the most a vertex block's review of a role may cost, in US dollars (default $10.00)
       --model string               the model to ask: one the provider block lists (default: its first), or for codex openai/<model> (default: runner.codex.model)
       --out string                 write the return here instead of under the main checkout's .abcd/.work.local/reviews/; for folder, the folder to make
       --project[=true|false]       for codex: also let it read the project with the change in it, over a base a branch of origin holds
-      --role string                which review is asked for, code (the default) or security; a provider block takes none
+      --role string                which review is asked for, code or security: codex's default is code; a vertex block given one reads the project folder with tools
 ```
 
 **Example:**
