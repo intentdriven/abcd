@@ -45,9 +45,10 @@ The lifeboat is **untrusted input**: probe gates it, verifies its
 file anywhere inside. A `.DS_Store` file, which a macOS file manager leaves
 behind, is passed over. Then it reports:
 
-- `coverage` — the brief **blanks and their questions**, surfaced FIRST. These are
-  what a lifeboat hands a product thinker: the sections nothing in the record could
-  ground, each with the question a human must answer (some marked human-owned).
+- `coverage` — the brief **blanks and their questions**, surfaced first, after
+  any drain notice. These are what a lifeboat hands a product thinker: the
+  sections nothing in the record could ground, each with the question a human
+  must answer (some marked human-owned).
 - `planned` — the record files that would land, each with its `family`,
   `target_path`, and `action` (`create` or, when the target already holds identical
   bytes, `unchanged`).
@@ -59,11 +60,12 @@ behind, is passed over. Then it reports:
   `path`, `lifeboat_path` and a `detail` naming the number and the other file.
   Reported, never refused; `from` carries them too.
 - `drain_rules` — incoming ADRs that carry the drain's rule fields. One line
-  each names the file, first in the text: a drain in this checkout reads its
-  rule from the file as soon as its status is accepted, committed or not, and
-  refuses to run while two accepted records carry the fields. The text names the
-  first five and counts the rest. Nothing is refused for it; `from` carries them
-  too.
+  each names the file, first in the text, and says whether it arrives accepted;
+  those that do are named first. A drain in the target uses an accepted one from
+  now on, reads any other from the file as soon as its status is accepted,
+  committed or not, and refuses to run while two accepted records carry the
+  fields. The text names the first five and counts the rest. Nothing is refused
+  for it; `from` carries them too.
 - `ignored` — lifeboat files not embarked (`report-only`, `unmapped`, `unknown`).
   A file under a record family is written only under a name that family's readers
   take for a record: `iss-N`, `itd-N`, `spc-N` or `dcn-N` Markdown names; for
@@ -80,8 +82,8 @@ behind, is passed over. Then it reports:
   chose no file, and `note` says why a block is skipped.
 - `record_manifest_sha256` — the record-derived closure seal.
 
-Surface the coverage blanks to the human before anything else — they are the point
-of the handoff. Then summarise the plan.
+Surface the coverage blanks to the human first, after any drain notice — they are
+the point of the handoff. Then summarise the plan.
 
 ## Write
 

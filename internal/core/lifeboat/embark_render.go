@@ -15,9 +15,9 @@ import (
 	"strings"
 )
 
-// Render is the human-readable `embark probe` report. The coverage BLANKS and
-// their questions come FIRST — that is what a lifeboat hands a product thinker —
-// then the write plan, the marker action, any conflicts as ONE bulk block, and
+// Render is the human-readable `embark probe` report. After any drain notice,
+// the coverage BLANKS and their questions come first — that is what a lifeboat
+// hands a product thinker — then the write plan, the marker action, any conflicts as ONE bulk block, and
 // the ignored/record-hash footer.
 func (p EmbarkPlan) Render() string {
 	var b strings.Builder
@@ -25,8 +25,9 @@ func (p EmbarkPlan) Render() string {
 	if p.ManifestVerified {
 		verified = "  (lifeboat verified)"
 	}
+	// Ahead of the source name, which is the lifeboat's own and of any length.
+	renderDrainRules(&b, p.DrainRules, p.drainAccepted)
 	fmt.Fprintf(&b, "embark probe: %s%s\n", sanitize(p.SourceName), verified)
-	renderDrainRules(&b, p.DrainRules)
 	renderCoverageBlanks(&b, p.Coverage)
 	renderPlanSummary(&b, p.TargetDir, p.Planned, p.Marker)
 	if slices.ContainsFunc(p.Planned, func(e PlannedEmbark) bool { return e.Family == "decisions" }) {
@@ -47,7 +48,8 @@ func (p EmbarkPlan) Render() string {
 // Render is the human-readable `embark from` outcome. On the conflict-refusal
 // path (Conflicts populated, nothing written) it renders the coverage blanks, the
 // bulk conflict block, and the "nothing was written" line. On success it renders
-// the coverage blanks first, then the write summary and the marker verb.
+// the coverage blanks first, after any drain notice, then the write summary and
+// the marker verb.
 func (r EmbarkResult) Render() string {
 	var b strings.Builder
 	if len(r.Conflicts) > 0 {
@@ -58,7 +60,7 @@ func (r EmbarkResult) Render() string {
 		b.WriteString("nothing was written — resolve the conflicts and re-run\n")
 		return b.String()
 	}
-	renderDrainRules(&b, r.DrainRules)
+	renderDrainRules(&b, r.DrainRules, r.drainAccepted)
 	renderCoverageBlanks(&b, r.Coverage)
 	gap(&b)
 	fmt.Fprintf(&b, "embarked %s into %s\n", sanitize(r.SourceName), sanitize(r.TargetDir))
@@ -78,10 +80,15 @@ func (r EmbarkResult) Render() string {
 }
 
 // renderDrainRules writes one line for each incoming decision a drain would
-// take its rule from, the first five of them, then how many more.
-func renderDrainRules(b *strings.Builder, paths []string) {
-	for _, p := range paths[:min(len(paths), maxNamedFiles)] {
-		fmt.Fprintf(b, "drain rule: %s carries the drain's rule fields; a drain in this checkout reads its rule from the file as soon as its status is accepted, committed or not, and refuses to run while two accepted records carry the fields\n", sanitize(strconv.Quote(p)))
+// take its rule from, the first five of them, then how many more. The first
+// accepted of the paths arrive accepted.
+func renderDrainRules(b *strings.Builder, paths []string, accepted int) {
+	for i, p := range paths[:min(len(paths), maxNamedFiles)] {
+		use := "does not arrive accepted: a drain in the target reads its rule from the file as soon as its status is accepted, committed or not"
+		if i < accepted {
+			use = "arrives accepted: a drain in the target uses it from now on"
+		}
+		fmt.Fprintf(b, "drain rule: %s carries the drain's rule fields and %s, and refuses to run while two accepted records carry the fields\n", sanitize(strconv.Quote(p)), use)
 	}
 	if more := len(paths) - maxNamedFiles; more > 0 {
 		fmt.Fprintf(b, "drain rule: and %d more carry the drain's rule fields (--json lists every one)\n", more)

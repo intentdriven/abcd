@@ -52,6 +52,7 @@ func EmbarkProbe(lifeboatDir, targetDir string) (EmbarkPlan, error) {
 	// Predict the marker action without writing (one code path with the write
 	// side, so a probe cannot mispredict what a real embark would do).
 	marker := embarkMarker(pr.targetAbs, true)
+	drain, drainAccepted := drainRuleRecords(pr.planned)
 	return EmbarkPlan{
 		SchemaVersion:        EmbarkSchemaVersion,
 		LifeboatDir:          fsutil.RedactHome(pr.lifeboatAbs),
@@ -64,7 +65,8 @@ func EmbarkProbe(lifeboatDir, targetDir string) (EmbarkPlan, error) {
 		Planned:              pr.planned,
 		Conflicts:            pr.conflicts,
 		SharedIDs:            pr.shared,
-		DrainRules:           drainRuleRecords(pr.planned),
+		DrainRules:           drain,
+		drainAccepted:        drainAccepted,
 		Ignored:              pr.ignored,
 		Marker:               marker,
 		ReviewedDecisions:    reviewedDecisions(pr.planned),
@@ -161,7 +163,7 @@ func EmbarkFrom(lifeboatDir, targetDir string) (EmbarkResult, error) {
 	}
 	res.SharedIDs = shared
 	if len(late) == 0 {
-		res.DrainRules = drainRuleRecords(pr.planned)
+		res.DrainRules, res.drainAccepted = drainRuleRecords(pr.planned)
 	}
 	if len(late) > 0 {
 		res.Conflicts = late

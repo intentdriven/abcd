@@ -153,10 +153,12 @@ what cites it. A build's lane brief names the files numbered alike by name, in
 the store or one folder down, and takes none as the decision's text.
 
 An incoming ADR that carries the drain's rule fields is named in one line by the
-probe and the unpack (`drain_rules`), first in the text: a drain in this checkout
-reads its rule from the file as soon as its status is accepted, committed or not,
-and refuses to run while two accepted records carry the fields. The text names
-the first five and counts the rest. It is a notice, not a refusal.
+probe and the unpack (`drain_rules`), first in the text, and the line says
+whether the record arrives accepted; those that do are named first. A drain in
+the target uses an accepted one from now on, reads any other from the file as
+soon as its status is accepted, committed or not, and refuses to run while two
+accepted records carry the fields. The text names the first five and counts the
+rest. It is a notice, not a refusal.
 
 The way out of a `duplicate-id`: in the target, renumber or remove the record
 that gives way, or do not unpack into that target; in the lifeboat, renumber or
@@ -240,10 +242,10 @@ scaffolder and no model sit in the write path.
    A skipped block, or a chosen file that is a link or not a regular file,
    never stops the records landing. The block is the modular-rules-loader block (itd-3);
    principles surface through the loader's domain rules on demand.
-4. **Report**, blanks first: any pass the lifeboat declares exempt, then the
-   coverage blanks a human must answer, then what was embarked into where, the
-   written and unchanged counts with the per-family breakdown, and the marker
-   action. The first five unmapped files are named and the rest counted, and the
+4. **Report**, blanks first, after any drain notice: any pass the lifeboat
+   declares exempt, then the coverage blanks a human must answer, then what was
+   embarked into where, the written and unchanged counts with the per-family
+   breakdown, and the marker action. The first five unmapped files are named and the rest counted, and the
    JSON form lists every one. The report-only files that informed the
    run are tallied by the probe alone. They ride on the unpack's result and are reachable through its JSON form, but
    the rendered report omits them, because a human reading the outcome of a
@@ -327,8 +329,8 @@ there is nothing to answer.
   **when** the unpack runs, **then** it lands, and the report names the number
   and both files.
 - **Given** a file under a record family whose name no reader takes for a record,
-  **when** the probe or the unpack runs, **then** it is named as unmapped and not
-  written.
+  **when** the probe or the unpack runs, **then** it is reported as unmapped (the
+  text names the first five, the JSON form lists every one) and not written.
 - **Given** the user runs the probe, **when** it completes, **then** the
   lifeboat is inspected against the target (file tree, schema validation,
   would-be writes), no target mutation occurs, and the user sees a report ready

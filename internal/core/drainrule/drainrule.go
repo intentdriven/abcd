@@ -225,7 +225,7 @@ func Load(repoRoot string) (Rule, error) {
 					ErrMalformed, rel, fmID, fileID)
 			}
 		}
-		c.status, _ = frontmatter.ScalarString(fields["status"].Value)
+		c.status = statusOf(fields)
 		if c.status == "accepted" {
 			accepted = append(accepted, c)
 		} else {
@@ -312,6 +312,18 @@ func orNone(s string) string {
 // Carries reports whether a record's content states any part of the drain rule.
 func Carries(content []byte) bool {
 	return carriesDrainFields(frontmatter.Fields(strings.Split(string(content), "\n")))
+}
+
+// Accepted reports whether a record's content states that it is accepted, read
+// as Load reads it.
+func Accepted(content []byte) bool {
+	return statusOf(frontmatter.Fields(strings.Split(string(content), "\n"))) == "accepted"
+}
+
+// statusOf is the status a record's frontmatter states.
+func statusOf(fields map[string]frontmatter.Field) string {
+	status, _ := frontmatter.ScalarString(fields["status"].Value)
+	return status
 }
 
 // carriesDrainFields reports whether a record's frontmatter states any part of

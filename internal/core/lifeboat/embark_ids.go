@@ -69,15 +69,21 @@ func isADRLeaf(leaf string) bool {
 func isNumberedDecisionLeaf(leaf string) bool { return isDecisionLeaf(leaf) && readsDecisionName(leaf) }
 
 // drainRuleRecords are the decisions among planned that would be new to the
-// target and carry the drain's rule fields under a name a drain reads.
-func drainRuleRecords(planned []PlannedEmbark) []string {
-	var out []string
+// target and carry the drain's rule fields under a name a drain reads: those
+// that arrive accepted first, and how many of them do.
+func drainRuleRecords(planned []PlannedEmbark) (paths []string, accepted int) {
+	var other []string
 	for _, p := range planned {
-		if p.Family == "adrs" && p.Action == ActionCreate && readsADRName(path.Base(p.TargetPath)) && drainrule.Carries(p.Content) {
-			out = append(out, p.TargetPath)
+		if p.Family != "adrs" || p.Action != ActionCreate || !readsADRName(path.Base(p.TargetPath)) || !drainrule.Carries(p.Content) {
+			continue
+		}
+		if drainrule.Accepted(p.Content) {
+			paths = append(paths, p.TargetPath)
+		} else {
+			other = append(other, p.TargetPath)
 		}
 	}
-	return out
+	return append(paths, other...), len(paths)
 }
 
 // maxNamedFiles is how many files under one id are named; the rest are counted.

@@ -103,12 +103,19 @@ func TestEmbarkWritesOnlyRecordNames(t *testing.T) {
 }
 
 // An incoming decision that carries the drain's rule fields is named in one
-// line, by the probe and by the write, and lands.
+// line, by the probe and by the write, and lands. The line says whether it
+// arrives accepted, and those that do are named first.
 func TestEmbarkSaysAnIncomingDecisionCarriesTheDrainRule(t *testing.T) {
-	const dest = ".abcd/development/decisions/adrs/0009-drain.md"
-	record := "---\nid: adr-9\nstatus: accepted\ndrain_categories: [bug]\ndrain_severities: [minor]\n" +
-		"drain_security: handback\ndrain_remedy: required\n---\n# The drain rule\n"
-	lifeboat := packedWith(t, packSource(t, embarkableSourceFixture(t)), map[string]string{"docs/adrs/0009-drain.md": record})
+	const adrs = ".abcd/development/decisions/adrs/"
+	const proposed, dest = adrs + "0008-proposed.md", adrs + "0009-drain.md"
+	record := func(id, status string) string {
+		return "---\nid: " + id + "\nstatus: " + status + "\ndrain_categories: [bug]\ndrain_severities: [minor]\n" +
+			"drain_security: handback\ndrain_remedy: required\n---\n# The drain rule\n"
+	}
+	lifeboat := packedWith(t, packSource(t, embarkableSourceFixture(t)), map[string]string{
+		"docs/adrs/0008-proposed.md": record("adr-8", "proposed"),
+		"docs/adrs/0009-drain.md":    record("adr-9", "accepted"),
+	})
 	target := t.TempDir()
 
 	plan, err := EmbarkProbe(lifeboat, target)
@@ -121,23 +128,19 @@ func TestEmbarkSaysAnIncomingDecisionCarriesTheDrainRule(t *testing.T) {
 	}
 	for name, v := range map[string]any{"probe": plan, "from": res} {
 		raw, err := json.Marshal(v)
-		if err != nil || !strings.Contains(string(raw), `"drain_rules":["`+dest+`"]`) {
+		if err != nil || !strings.Contains(string(raw), `"drain_rules":["`+dest+`","`+proposed+`"]`) {
 			t.Errorf("%s --json drain_rules missing (%v): %s", name, err, raw)
 		}
 	}
-	want := "drain rule: " + strconv.Quote(dest) + " carries the drain's rule fields; a drain in this checkout " +
-		"reads its rule from the file as soon as its status is accepted, committed or not, and refuses to run " +
-		"while two accepted records carry the fields\n"
+	want := "drain rule: " + strconv.Quote(dest) + " carries the drain's rule fields and arrives accepted: " +
+		"a drain in the target uses it from now on, and refuses to run while two accepted records carry the fields\n" +
+		"drain rule: " + strconv.Quote(proposed) + " carries the drain's rule fields and does not arrive accepted: " +
+		"a drain in the target reads its rule from the file as soon as its status is accepted, committed or not, " +
+		"and refuses to run while two accepted records carry the fields\n"
 	for name, out := range map[string]string{"probe": plan.Render(), "from": res.Render()} {
-		if strings.Count(out, want) != 1 {
-			t.Errorf("%s render does not carry %q once:\n%s", name, want, out)
+		if !strings.HasPrefix(out, want) || strings.Count(out, "drain rule: ") != 2 {
+			t.Errorf("%s render does not open with the two drain notices:\nwant %q\ngot  %s", name, want, out)
 		}
-	}
-	if out := res.Render(); !strings.HasPrefix(out, want) {
-		t.Errorf("the write's text does not open with the drain notice:\n%s", out)
-	}
-	if _, rest, _ := strings.Cut(plan.Render(), "\n"); !strings.HasPrefix(rest, want) {
-		t.Errorf("the probe's text does not carry the drain notice first:\n%s", plan.Render())
 	}
 	if _, err := os.Stat(filepath.Join(target, dest)); err != nil {
 		t.Errorf("the record did not land: %v", err)
@@ -175,7 +178,11 @@ func TestEmbarkCountsTheLinesPastTheFirstFive(t *testing.T) {
 	added := map[string]string{}
 	for i := range 7 {
 		n := strconv.Itoa(i + 1)
-		added["docs/adrs/001"+n+"-drain.md"] = "---\nstatus: accepted\ndrain_remedy: required\n---\n# Rule " + n + "\n"
+		status := "proposed"
+		if n == "7" {
+			status = "accepted"
+		}
+		added["docs/adrs/001"+n+"-drain.md"] = "---\nstatus: " + status + "\ndrain_remedy: required\n---\n# Rule " + n + "\n"
 		added["activity/issues/open/note-"+n+".md"] = "# note\n"
 	}
 	added["activity/issues/open/a\u034f.md"] = "# note\n"
@@ -205,6 +212,7 @@ func TestEmbarkCountsTheLinesPastTheFirstFive(t *testing.T) {
 			t.Errorf("%s: %d unmapped lines, want five and the count:\n%s", name, got, out)
 		}
 		for _, want := range []string{
+			`0017-drain.md" carries the drain's rule fields and arrives accepted`,
 			"drain rule: and 2 more carry the drain's rule fields (--json lists every one)",
 			"not embarked, unmapped: and 3 more (--json lists every one)",
 			`not embarked, unmapped: "activity/issues/open/a?.md"`,

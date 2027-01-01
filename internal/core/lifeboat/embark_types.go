@@ -262,10 +262,12 @@ type EmbarkPlan struct {
 	Planned              []PlannedEmbark  `json:"planned,omitempty"`
 	Conflicts            []Conflict       `json:"conflicts,omitempty"`
 	SharedIDs            []SharedID       `json:"shared_ids,omitempty"`
-	// DrainRules are the incoming decisions that carry the drain's rule fields.
-	DrainRules []string      `json:"drain_rules,omitempty"`
-	Ignored    []IgnoredFile `json:"ignored,omitempty"`
-	Marker     MarkerResult  `json:"marker"`
+	// DrainRules are the incoming decisions that carry the drain's rule fields,
+	// those that arrive accepted first; drainAccepted counts them, for the text.
+	DrainRules    []string `json:"drain_rules,omitempty"`
+	drainAccepted int
+	Ignored       []IgnoredFile `json:"ignored,omitempty"`
+	Marker        MarkerResult  `json:"marker"`
 	// ReviewedDecisions counts the incoming decision records that arrive marked
 	// reviewed: a mark the lifeboat brings, which nobody here made.
 	ReviewedDecisions int `json:"reviewed_decisions"`
@@ -290,6 +292,7 @@ type EmbarkResult struct {
 	Conflicts     []Conflict       `json:"conflicts,omitempty"`
 	SharedIDs     []SharedID       `json:"shared_ids,omitempty"`
 	DrainRules    []string         `json:"drain_rules,omitempty"`
+	drainAccepted int
 }
 
 // ---------------------------------------------------------------------------
