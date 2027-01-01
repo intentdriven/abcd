@@ -1707,7 +1707,7 @@ func bothSecretScans(a, b lifeboat.SecretScan) lifeboat.SecretScan {
 //   - `from <lifeboat-dir> [target-dir]` writes the record families back into the
 //     target through two-layer containment; on ANY conflict it refuses and writes
 //     nothing (exit 1, one bulk report), re-injecting the current marker block
-//     (never foreign prose) into the target CLAUDE.md.
+//     (never foreign prose) into the target AGENTS.md.
 //
 // The target defaults to the working directory. Structural faults (not a lifeboat,
 // schema too new, failed manifest verification, bad target) exit 2 with a scrubbed

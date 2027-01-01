@@ -41,8 +41,9 @@ collides with the corpus sense.
 **Where the record disagrees.** [`development/README.md`](../../../README.md) states that
 "Issues are not a record folder: the ledger lives in the working tier at `../work/issues/`"
 ([adr-32](../../../decisions/adrs/0032-issue-ledger-is-working-tier-data.md)), while
-[`04-surfaces/03-embark.md`](../../04-surfaces/03-embark.md) counts issues among "the four
-record families (ADRs, issues, intents, specs)". Both hold: the glossary fixes **record family**
+[`04-surfaces/03-embark.md`](../../04-surfaces/03-embark.md) counts issues among the record
+families it writes (ADRs, issues, intents, specs, decision records, the frozen decision log
+and release retrospectives). Both hold: the glossary fixes **record family**
 as a property of the records — an id, a mint command, and status buckets for the three
 families that keep them (intents, specs, issues) — and **tier** as a property of where they are
 filed. Issues are a record family in the working tier. What `development/README.md` denies is a

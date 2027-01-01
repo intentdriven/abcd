@@ -10,6 +10,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/frontmatter"
 	"github.com/intentdriven/abcd/internal/core/launch"
+	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
@@ -31,11 +32,8 @@ var recordPaths = []string{intentsShippedDir, issuesResolvedDir}
 
 // recordFileRe matches a record filename and captures its id. The record
 // families are the only files that count: a directory README or a stray note
-// living beside them is not a release line. internal/core/lint holds equivalent
-// unexported filename matchers for its own scanners (intentFileRe/issueFileRe);
-// if a third consumer appears, that pair and this one want consolidating into a
-// single exported matcher rather than a third copy.
-var recordFileRe = regexp.MustCompile(`^((?:itd|iss)-\d+)[^/]*\.md$`)
+// living beside them is not a release line.
+var recordFileRe = recordid.NameClaimRe("itd", "iss")
 
 // Record is one record in a release cut: where it lives, what it is called, and
 // the one product judgement it declares.
