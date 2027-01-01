@@ -21,7 +21,7 @@ production_mode: hand-written
 
 A reader takes a comment at its word. When it has stopped matching the code, a person or an agent acts on something false, and no build step says so. Comments also weigh heavily in what an agent has to read: by a count of abcd's Go sources outside the tests, made on 2027-01-01, they are 43 percent of the text by size, and comment lines are 26 percent of all lines.
 
-The ledger already holds two kinds of false comment: one that calls a gap open after its record was resolved (iss-2612240539286907), and one that claims a rule holds everywhere while a sibling file breaks it (iss-2609120441199164). A check on record ids cited in code comments, which belongs to itd-2612231258074417, catches one narrow kind (dcn-2612231503299925). Whether a comment in plain words still holds is left to whoever writes the change and whoever reviews it, so this intent gives both of them a rule.
+The ledger already holds two kinds of false comment: one that calls a gap open after its record was resolved (iss-2612240539286907), and one that claims a rule holds everywhere while a sibling file breaks it (iss-2609120441199164). A check on record ids cited in code comments is planned and not built (itd-2612231258074417, step 4 of its spec), and once built it would catch one narrow kind only (dcn-2612231503299925). Whether a comment in plain words still holds is left to whoever writes the change and whoever reviews it, so this intent gives both of them a rule.
 
 ## Mechanism
 
