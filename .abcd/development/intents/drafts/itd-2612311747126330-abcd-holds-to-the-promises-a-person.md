@@ -10,6 +10,7 @@ severity: major
 impact: additive
 origin: researcher-authored
 production_mode: hand-written
+blocked_by: [itd-2610161621364075]
 ---
 
 # abcd holds to the promises a person accepted
