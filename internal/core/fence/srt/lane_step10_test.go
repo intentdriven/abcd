@@ -30,7 +30,7 @@ func newInterviewYard(t *testing.T) *interviewYard {
 	if err := os.MkdirAll(y.repo, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	outside(t, "git", "init", "-q", "--template=", y.repo)
+	ownRepository(t, y.repo)
 	y.intent = y.put("intent-word\n", y.repo, ".abcd", "development", "intents", "drafts", "itd-1-a.md")
 	y.other = y.put("other-word\n", y.repo, ".abcd", "development", "intents", "drafts", "itd-2-b.md")
 	for word, parts := range map[string][]string{
@@ -158,7 +158,7 @@ func TestRealWallAReflectionTurnReadsARecordAndWritesItsReceiptAlone(t *testing.
 func TestRealWallACommitStartsNoHousekeeping(t *testing.T) {
 	y := newYard(t)
 	own := filepath.Join(y.work, "own")
-	outside(t, "git", "init", "-q", "--template=", own)
+	ownRepository(t, own)
 	y.put("one\n", own, "a.txt")
 	_, errb, err := y.sh(y.policy(), "cd own && git add a.txt && git commit -q -m one",
 		"DEVELOPER_DIR="+commandLineTools,

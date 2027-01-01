@@ -16,6 +16,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/fence"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // shelled is req with a shell, as a role that runs the load gate has one.
@@ -114,7 +115,9 @@ func TestALaunchServedAGateMayNotWriteAboutAbcdsCheckout(t *testing.T) {
 	// git is how abcd finds the checkout it runs in.
 	t.Setenv("PATH", os.Getenv("PATH")+string(os.PathListSeparator)+filepath.Dir(git))
 	own := filepath.Join(req.Dir, "own")
-	if out, err := exec.Command(git, "init", "-q", "--template=", own).CombinedOutput(); err != nil {
+	cmd := exec.Command(git, "init", "-q", "--template=", own)
+	cmd.Env = gittest.Env(t)
+	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v\n%s", err, out)
 	}
 	t.Chdir(own)

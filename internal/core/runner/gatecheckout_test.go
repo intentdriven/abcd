@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // gitLater finds git while PATH still names it, and puts it back after newFake,
@@ -43,7 +45,9 @@ func TestALaunchServedAGateIsRefusedWhereAbcdsCheckoutCannotBeTold(t *testing.T)
 func inOwnRepository(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
-	if out, err := exec.Command("git", "init", "-q", "--template=", dir).CombinedOutput(); err != nil {
+	cmd := exec.Command("git", "init", "-q", "--template=", dir)
+	cmd.Env = gittest.Env(t)
+	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v\n%s", err, out)
 	}
 	t.Chdir(dir)

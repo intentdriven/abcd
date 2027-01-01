@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	fencing "github.com/intentdriven/abcd/internal/core/fence"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
@@ -71,7 +72,7 @@ func TestAFencedTurnLiesInItsLaunchsOwnFolder(t *testing.T) {
 	if len(stand.policies) != 2 {
 		t.Fatalf("%d turns were wrapped, want 2", len(stand.policies))
 	}
-	checks := filepath.Join(home, ".abcd.noindex", "fence", "checks")
+	checks := abcdhome.Path(home, "fence", "checks")
 	for _, p := range stand.policies {
 		i := slices.IndexFunc(p.Write, func(w string) bool { return filepath.Base(w) == "turn" })
 		if i < 0 || filepath.Dir(filepath.Dir(p.Write[i])) != checks {

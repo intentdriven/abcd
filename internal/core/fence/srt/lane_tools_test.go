@@ -15,6 +15,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/fence"
 	"github.com/intentdriven/abcd/internal/core/fence/srt"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // commandLineTools is where the system's C compiler lives, in a folder of the
@@ -28,6 +29,17 @@ func outside(t *testing.T, name string, arg ...string) string {
 		t.Fatalf("%s: %v", name, err)
 	}
 	return string(out)
+}
+
+// ownRepository makes a repository at dir, outside any fence, under the shared
+// hermetic git environment.
+func ownRepository(t *testing.T, dir string) {
+	t.Helper()
+	cmd := exec.Command("git", "init", "-q", "--template=", dir)
+	cmd.Env = gittest.Env(t)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
 }
 
 // elsewhere reports that this computer keeps a tool where no launch of the
@@ -73,7 +85,7 @@ func TestRealWallTheNamedSystemFilesAreEnough(t *testing.T) {
 	mod := filepath.Join(y.work, "m")
 	y.put("module example.com/m\n\ngo 1.21\n", mod, "go.mod")
 	// The repository is there before the launch: no launch writes git's settings.
-	outside(t, "git", "init", "-q", "--template=", mod)
+	ownRepository(t, mod)
 	y.put("package m\n\n// int twice(int n) { return 2 * n; }\nimport \"C\"\n\n// Twice is n twice.\nfunc Twice(n int) int { return int(C.twice(C.int(n))) }\n", mod, "m.go")
 	y.put("package m\n\nimport \"testing\"\n\nfunc TestTwice(t *testing.T) {\n\tif Twice(2) != 4 {\n\t\tt.Fail()\n\t}\n}\n", mod, "m_test.go")
 	p := y.policy()
