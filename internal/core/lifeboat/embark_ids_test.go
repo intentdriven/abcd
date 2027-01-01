@@ -178,6 +178,46 @@ func TestEmbarkStopsAtAStatusFolderItCannotList(t *testing.T) {
 	}
 }
 
+// Unpacking again after a record moved on in the target (an issue resolved, a
+// draft intent planned) would write it back beside itself: it stops.
+func TestEmbarkAgainAfterARecordMovedStops(t *testing.T) {
+	lifeboat := packSource(t, embarkableSourceFixture(t))
+	for _, row := range []struct{ name, id, from, to string }{
+		{"an issue resolved", "iss-1", ".abcd/work/issues/open/", ".abcd/work/issues/resolved/"},
+		{"a draft intent planned", "itd-1", ".abcd/development/intents/drafts/", ".abcd/development/intents/planned/"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			target := t.TempDir()
+			if _, err := EmbarkFrom(lifeboat, target); err != nil {
+				t.Fatalf("first EmbarkFrom: %v", err)
+			}
+			moved := ""
+			for _, f := range targetFiles(t, target) {
+				if name, ok := strings.CutPrefix(f, row.from); ok && strings.HasPrefix(name, row.id+"-") {
+					moved = name
+				}
+			}
+			if moved == "" {
+				t.Fatalf("no %s under %s", row.id, row.from)
+			}
+			if err := os.MkdirAll(filepath.Join(target, filepath.FromSlash(row.to)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(filepath.Join(target, filepath.FromSlash(row.from+moved)), filepath.Join(target, filepath.FromSlash(row.to+moved))); err != nil {
+				t.Fatal(err)
+			}
+			before := contentFingerprint(t, target)
+			res, err := EmbarkFrom(lifeboat, target)
+			if !errors.Is(err, ErrEmbarkConflicts) || len(res.Conflicts) != 1 || !strings.Contains(res.Conflicts[0].Detail, row.to+moved) {
+				t.Fatalf("second EmbarkFrom = %v, conflicts %+v; want one naming %s", err, res.Conflicts, row.to+moved)
+			}
+			if contentFingerprint(t, target) != before {
+				t.Error("the refused embark wrote into the target")
+			}
+		})
+	}
+}
+
 // A record of the target that cannot be read may declare any id, so the probe
 // and the write both stop there and name it.
 func TestEmbarkStopsAtATargetRecordItCannotRead(t *testing.T) {
