@@ -14,4 +14,4 @@ remedy: "Refuse the runes IsHidden names, with line breaks and control character
 
 The landing-page draft does not refuse invisible or direction-changing characters
 
-itd-2701011529397548 refuses line breaks and control characters in the plain-text settings. It does not mention bidirectional controls or zero-width characters, which abcd treats as a class of their own (`IsHidden` in `internal/termsafe`), and it sets no character rule for the README sections, among them the install commands a visitor is expected to copy. Planning has to decide which characters each of these may hold.
+itd-2701011529397548 refuses line breaks and control characters in the plain-text settings. It does not mention bidirectional controls or zero-width characters, although `IsHidden` (package `internal/termsafe`) already names that set for other parsers, and it sets no character rule for the README sections, among them the install commands a visitor is expected to copy. Planning has to decide which characters each of these may hold.
