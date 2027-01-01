@@ -174,7 +174,6 @@ func (r *storeRedactor) redactText(text, label string) (string, int, error) {
 		return "", 0, newIngestError("refusing to write: degraded scanner: %s", why)
 	}
 	redacted, replaced := scanner.Redact(text, findings)
-	scanned := redacted
 
 	// Deterministic literal $HOME backstop, independent of the scanner
 	// heuristic (defence in depth on this trust boundary): collapse every
@@ -182,8 +181,12 @@ func (r *storeRedactor) redactText(text, label string) (string, int, error) {
 	// rewrite any /Users/<user> or /home/<user> segment for the caller's own
 	// username that the literal sweep cannot see, then fail closed only if the
 	// literal home still shows. The same gate history.Capture holds.
+	// The sweep rewrites where the scanner matched nothing, so its spans are
+	// counted beside the scanner's.
 	if r.home != "" {
-		redacted = scanner.SweepCallerHome(redacted, r.home)
+		var swept int
+		redacted, swept = scanner.RemaskCallerHome(redacted, r.home)
+		replaced += swept
 		var resid []scanner.Finding
 		redacted, resid = scanner.SurvivingCallerHome(redacted, r.home)
 		if len(resid) > 0 {
@@ -201,11 +204,6 @@ func (r *storeRedactor) redactText(text, label string) (string, int, error) {
 			kinds = append(kinds, f.Kind)
 		}
 		return "", 0, newIngestError("refusing to write: redaction left %d blocking span(s) unresolved [%s]", len(resid), strings.Join(kinds, ", "))
-	}
-	// The sweep can rewrite where the scanner matched nothing, which is a
-	// replacement to report all the same.
-	if replaced == 0 && redacted != scanned {
-		replaced = 1
 	}
 	r.spans += replaced
 	return redacted, len(findings), nil

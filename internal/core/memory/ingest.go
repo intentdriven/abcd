@@ -165,6 +165,7 @@ func ingest(req IngestRequest, pl *storePlanner) (IngestResult, error) {
 	if material.origin, _, err = redactor.redactText(material.origin, "citation.origin"); err != nil {
 		return IngestResult{}, err
 	}
+	originSpans := redactor.spans
 	if material.title, _, err = redactor.redactText(material.title, "citation.title"); err != nil {
 		return IngestResult{}, err
 	}
@@ -209,10 +210,14 @@ func ingest(req IngestRequest, pl *storePlanner) (IngestResult, error) {
 			if citation == nil {
 				citation = map[string]any{}
 			}
-			origin := material.origin
+			// The register-only write takes the origin read here only where
+			// the entry holds none, and the title not at all, so no other
+			// replacement made in them is counted.
+			origin, written := material.origin, originSpans
 			if o, ok := entry["origin"].(string); ok && o != "" {
-				origin = o
+				origin, written = o, 0
 			}
+			judged := redactor.spans
 			licence := "unknown"
 			if l, ok := entry["licence"].(string); ok && l != "" {
 				licence = l
@@ -259,7 +264,7 @@ func ingest(req IngestRequest, pl *storePlanner) (IngestResult, error) {
 				Status: "registry_only", ContentHash: contentHash, Licence: resultLicence,
 				SourceTokenCount: tokenCount, Pages: recorded, Citation: deepCopyMap(cachedCitation),
 				KeptOriginal: kept, KeepOriginalError: keepErr, WriteReport: &report,
-				Redacted: redactor.spans + report.Redacted,
+				Redacted: written + redactor.spans - judged + report.Redacted,
 				ScanGap:  redactor.sc.AugmenterGap(),
 			}, nil
 		}
