@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/core/fence"
 	"github.com/intentdriven/abcd/internal/core/guard"
 )
 
@@ -285,6 +286,37 @@ func TestAFencedShellLaunchWithNoApproverIsRefusedAsFenced(t *testing.T) {
 	_, err := fencedDispatch(t, stand, shelled(req))
 	wantFenced(t, err, "no approver")
 	if stand.asked != 0 || f.launched(Claude) {
+		t.Errorf("%d wraps were asked for", stand.asked)
+	}
+}
+
+// A fenced launch on a profile is refused as fenced where abcd cannot name its
+// own binary, before the profile's settings are compared with settings that
+// name none.
+func TestAFencedWalledLaunchWithNoApproverIsRefusedAsFenced(t *testing.T) {
+	fencedHere(t)
+	w := newReproveWorld(t, "")
+	home := standHome(t, w.p.PersonHome)
+	if _, err := WriteWallSettings(w.p, selfBinary()); err != nil {
+		t.Fatal(err)
+	}
+	none := ""
+	prev := selfCopy.Swap(&none)
+	t.Cleanup(func() { selfCopy.Store(prev) })
+	dir, err := fence.NewWorkFolder(home, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "brief.md"), []byte("# brief\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	req := shellRequest(w.f)
+	req.Dir, req.Brief, req.Receipt = dir, filepath.Join(dir, "brief.md"), filepath.Join(dir, "receipt.json")
+	stand := &standFence{}
+	h := newHarness(t, fencedOwn(t).WithFence(stand, fence.Evidence{}).Walled(w.p), true)
+	_, err = h.d.Dispatch(context.Background(), req)
+	wantFenced(t, err, "no approver on a profile")
+	if stand.asked != 0 {
 		t.Errorf("%d wraps were asked for", stand.asked)
 	}
 }
