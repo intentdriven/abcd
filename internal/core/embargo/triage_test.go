@@ -427,3 +427,29 @@ func TestTriageFailedSaveLeavesTheDraftAsItWas(t *testing.T) {
 		})
 	}
 }
+
+// TestTriageCountsWhatItReplacedInTheRecord: a verdict whose reason is
+// written to the record with words replaced says how many spans, on the dry
+// run as on the triage.
+func TestTriageCountsWhatItReplacedInTheRecord(t *testing.T) {
+	sd := seedStore(t)
+	req := TriageRequest{Target: sd.issID, Verdict: VerdictNotAVulnerability, By: "Alice",
+		Reason: "documented in /Users/testperson/notes"} // abcd-lint:allow
+	planned := req
+	planned.Home, planned.RepoRoot = sd.f.home, sd.f.repo.Root()
+	planned.Now = func() time.Time { return fixedNow }
+	dry, _, err := PlanTriage(planned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dry.Redacted != 1 {
+		t.Errorf("the dry run counts %d spans, want 1", dry.Redacted)
+	}
+	res, err := sd.triage(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Redacted != 1 {
+		t.Errorf("the triage counts %d spans, want 1", res.Redacted)
+	}
+}

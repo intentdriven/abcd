@@ -877,6 +877,10 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 			}
 			wrote = true
 			done = append(done, "resolved "+r.Issue+" with "+shortSHA(r.Commit))
+			if moved.Redacted > 0 {
+				// For the run's record alone, with what the filing said.
+				filedNotes = append(filedNotes, "resolving "+r.Issue+redactedNote(moved.Redacted))
+			}
 		}
 	}
 	if filedLine != "" {

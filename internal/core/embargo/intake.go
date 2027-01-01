@@ -30,6 +30,8 @@ type MintedRecord struct {
 	GHSAID   string `json:"ghsa_id"`
 	IssueID  string `json:"issue_id"`
 	Severity string `json:"severity"`
+	// Redacted is the number of spans the record was written without.
+	Redacted int `json:"redacted,omitempty"`
 }
 
 // IntakeResult is what an intake did. Held lists the advisories the store
@@ -276,5 +278,5 @@ func mint(s Store, st *State, a remoteAdvisory, severity string, now time.Time) 
 		st.Advisories = st.Advisories[:len(st.Advisories)-1]
 		return MintedRecord{}, err
 	}
-	return MintedRecord{GHSAID: a.GHSAID, IssueID: res.ID, Severity: severity}, nil
+	return MintedRecord{GHSAID: a.GHSAID, IssueID: res.ID, Severity: severity, Redacted: res.Redacted}, nil
 }

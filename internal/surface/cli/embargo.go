@@ -321,6 +321,7 @@ func renderEmbargoIntake(w io.Writer, res embargo.IntakeResult) {
 		termsafe.Sanitize(res.Repo), countOf(len(res.Minted), "new private record"), len(res.Held), len(res.NeedsSeverity))
 	for _, m := range res.Minted {
 		fmt.Fprintf(w, "  minted %s for %s (%s)\n", m.IssueID, m.GHSAID, m.Severity)
+		emitRedactionNote(w, m.Redacted, "")
 	}
 	for _, id := range res.NeedsSeverity {
 		fmt.Fprintf(w, "  no record yet: %s has no severity this abcd maps, and the check holds it under embargo; the person sets one on GitHub, then intake runs again\n", id)
@@ -428,6 +429,7 @@ func newEmbargoTriageCommand(asJSON *bool) *cobra.Command {
 func renderEmbargoTriage(w io.Writer, res embargo.TriageResult) {
 	fmt.Fprintf(w, "abcd embargo triage — %s (%s): %s, decided by %s at %s; the record is %s in the store\n",
 		res.GHSAID, res.IssueID, res.Verdict, termsafe.Sanitize(res.DecidedBy), res.DecidedAt.Format("2006-01-02T15:04:05Z"), res.RecordStatus)
+	emitRedactionNote(w, res.Redacted, "")
 	if res.Draft != "" {
 		fmt.Fprintf(w, "closing draft (%s):\n", termsafe.Sanitize(res.DraftPath))
 		for _, line := range strings.Split(strings.TrimRight(res.Draft, "\n"), "\n") {

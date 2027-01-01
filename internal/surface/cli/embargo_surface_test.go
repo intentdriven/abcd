@@ -380,3 +380,16 @@ func TestEmbargoPublishShowsUnreadCandidateOnce(t *testing.T) {
 		}
 	}
 }
+
+// TestTheEmbargoOutputsCountWhatWasReplaced: intake and triage say how many
+// spans the record was written without.
+func TestTheEmbargoOutputsCountWhatWasReplaced(t *testing.T) {
+	var intake, triage bytes.Buffer
+	renderEmbargoIntake(&intake, embargo.IntakeResult{Minted: []embargo.MintedRecord{{IssueID: "iss-1", Redacted: 2}}})
+	renderEmbargoTriage(&triage, embargo.TriageResult{IssueID: "iss-1", Redacted: 3})
+	for got, want := range map[string]string{intake.String(): "redacted 2 span(s) before writing", triage.String(): "redacted 3 span(s) before writing"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in:\n%s", want, got)
+		}
+	}
+}

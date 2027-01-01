@@ -191,6 +191,8 @@ type landFixture struct {
 	world *fixtureWorld
 	// also is issues the lane's receipt declares fixed beside its own.
 	also []string
+	// note is the receipt's resolution note; "" is the usual one.
+	note string
 }
 
 func newLandFixture(t *testing.T, ruleset string) *landFixture {
@@ -304,8 +306,12 @@ func (f *landFixture) validated(t *testing.T) Lane {
 	sha := laneCommit(t, repo, l, "one.txt")
 	rc := goodReceipt(t, id, l, dir, sha)
 	var resolves []map[string]string
+	note := f.note
+	if note == "" {
+		note = "a blank name reads as absent"
+	}
 	for _, issue := range append([]string{f.issue}, f.also...) {
-		resolves = append(resolves, map[string]string{"issue": issue, "commit": sha, "note": "a blank name reads as absent",
+		resolves = append(resolves, map[string]string{"issue": issue, "commit": sha, "note": note,
 			"impact": "fix", "grounds": "pursued: a blank name is accepted; shown wrong if the widget still refuses one"})
 	}
 	path := writeReceipt(t, dir, map[string]any{
@@ -490,6 +496,27 @@ func TestTheLandingClosesTheSpecResolvesTheCapturesAndArmsTheMerge(t *testing.T)
 	}
 	if out := f.repo.Git("branch", "--list", l.Branch); out != "" {
 		t.Fatalf("the lane's branch is removed after the ancestor check: %q", out)
+	}
+}
+
+// TestTheLandingSaysWhatItReplacedInAResolution: a resolution the landing
+// writes with words replaced is counted in the run's record, and the records
+// commit says nothing of it.
+func TestTheLandingSaysWhatItReplacedInAResolution(t *testing.T) {
+	f := newLandFixture(t, queueRuleset("MERGE"))
+	f.note = "a blank name reads as absent, as the notes under /Users/testperson/widget say" // abcd-lint:allow
+	f.validated(t)
+	var said []string
+	for range 2 {
+		said = append(said, f.step(t).stepNote)
+	}
+	l := currentLane(t, f.repo, f.runID)
+	all := strings.Join(said, "\n")
+	if !strings.Contains(all, "resolving "+f.issue+" (1 span(s) redacted before writing") {
+		t.Errorf("the run's record does not count what was replaced:\n%s", all)
+	}
+	if msg := f.repo.Git("-C", l.Worktree, "log", "-1", "--format=%B", l.HeadSHA); strings.Contains(msg, "redacted") {
+		t.Errorf("the records commit names the count:\n%s", msg)
 	}
 }
 

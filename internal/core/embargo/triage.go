@@ -85,6 +85,9 @@ type TriageResult struct {
 	Draft          string    `json:"draft,omitempty"`
 	DraftPath      string    `json:"draft_path,omitempty"`
 	CaptureCommand string    `json:"capture_command,omitempty"`
+	// Redacted is the number of spans the moved record was written without;
+	// on a dry run, would be.
+	Redacted int `json:"redacted,omitempty"`
 }
 
 // findAdvisory is the index of the entry target names: the private record's
@@ -248,6 +251,8 @@ func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 	// be saved, so a verdict and its closing text never part.
 	prevDraft, hadDraft := s.keptDraft(a.GHSAID)
 
+	// The spans the moved record was written without; none where no record moves.
+	redacted := 0
 	if req.Verdict != VerdictVulnerability && status == string(capture.StateOpen) {
 		note := map[string]string{
 			VerdictNotAbcds:          "not abcd's: " + reason,
@@ -256,7 +261,7 @@ func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 		}[req.Verdict]
 		wf := capture.WontfixRequest{RepoRoot: s.Root, ID: a.IssueID, Reason: note}
 		if p != nil {
-			_, wp, err := capture.PlanWontfix(wf)
+			moved, wp, err := capture.PlanWontfix(wf)
 			if err != nil {
 				return TriageResult{}, refuse("the private record could not be moved to wontfix/ in the store: "+err.Error(),
 					"settle what it reports, then run it again")
@@ -264,9 +269,12 @@ func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 			for _, w := range wp.Writes {
 				p.Writes = append(p.Writes, storeWrite(s.Root, w))
 			}
-			return plannedTriage(s, a, req, p, reason, draft, hadDraft, string(capture.StateWontfix), now, by), nil
+			planned := plannedTriage(s, a, req, p, reason, draft, hadDraft, string(capture.StateWontfix), now, by)
+			planned.Redacted = moved.Redacted
+			return planned, nil
 		}
 		moved, err := capture.Wontfix(wf)
+		redacted = moved.Redacted
 		if err != nil {
 			return TriageResult{}, refuse("the private record could not be moved to wontfix/ in the store: "+err.Error(),
 				"settle what it reports, then run it again")
@@ -331,7 +339,7 @@ func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 	}
 
 	res := TriageResult{GHSAID: a.GHSAID, IssueID: a.IssueID, Verdict: verdict, DecidedBy: by, DecidedAt: now,
-		Reason: reason, RecordStatus: status, Draft: draft}
+		Reason: reason, RecordStatus: status, Draft: draft, Redacted: redacted}
 	if draft != "" {
 		res.DraftPath = s.draftPath(a.GHSAID)
 	}
