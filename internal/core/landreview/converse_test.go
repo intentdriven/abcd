@@ -227,7 +227,7 @@ func TestARoleReviewSendsTheFoldersRequestAndReadsTheProjectWithTools(t *testing
 		text := mustRead(t, res.Path)
 		for _, want := range []string{"\nFolder read: " + res.Folder + "\n", "\nRounds: 3\n", "\nTool calls: 2\n",
 			"\nFiles read: \"docs/rules.txt\"\n", "\nCost over all rounds: $", "\nTokens: 3000 prompt, 300 completion, 0 reasoning\n",
-			"Files read spoken of: 1 of 1\n"} {
+			"\nFiles spoken of: 1 of 1\n"} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s: the return lacks %q:\n%s", role, want, text)
 			}
