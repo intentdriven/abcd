@@ -30,6 +30,7 @@ func shelled(req Request) Request {
 func TestAFencedShellLaunchIsServedItsGate(t *testing.T) {
 	fencedHere(t)
 	withGit := gitLater(t)
+	inOwnRepository(t)
 	f := newFake(t, "ok", Claude)
 	withGit()
 	req, home := workRequest(t, f, "implementer")

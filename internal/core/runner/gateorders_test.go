@@ -19,6 +19,7 @@ import (
 // checkout abcd runs in: the order to the waiter abcd starts for it lies in a
 // folder no launch is given.
 func TestNothingInTheGateFolderALaunchReadsNamesAbcdsCheckout(t *testing.T) {
+	inOwnRepository(t)
 	bin, _ := standInGate(t)
 	args := map[int][]string{7001: {"implement", "load", "--asking=wait"}}
 	gateTable(t, func() []machineload.Proc {

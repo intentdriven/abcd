@@ -37,6 +37,7 @@ func TestAFenceThatDoesNotGoUpIsFencedAndTakesNoOtherRoute(t *testing.T) {
 	}
 	t.Run("a role served a gate", func(t *testing.T) {
 		withGit := gitLater(t)
+		inOwnRepository(t)
 		f := newFake(t, "ok", Claude)
 		withGit()
 		req, _ := workRequest(t, f, "implementer")
@@ -61,6 +62,7 @@ func TestAFenceThatDoesNotGoUpIsFencedAndTakesNoOtherRoute(t *testing.T) {
 		return w, fencedOwn(t).WithFence(&standFence{down: true, as: said}, fence.Evidence{}), home
 	}
 	t.Run("a walled stage", func(t *testing.T) {
+		inOwnRepository(t)
 		w, cfg, home := walled(t)
 		// A dispatch's own adapter hands the approver this binary.
 		if _, err := WriteWallSettings(w.p, selfBinary()); err != nil {

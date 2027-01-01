@@ -36,3 +36,15 @@ func TestALaunchServedAGateIsRefusedWhereAbcdsCheckoutCannotBeTold(t *testing.T)
 		t.Errorf("%d wraps were asked for", stand.asked)
 	}
 }
+
+// inOwnRepository changes into a small repository of the test's own, so abcd
+// has a checkout to tell wherever the source tree lies. It is called while PATH
+// still names git.
+func inOwnRepository(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", "--template=", dir).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	t.Chdir(dir)
+}
