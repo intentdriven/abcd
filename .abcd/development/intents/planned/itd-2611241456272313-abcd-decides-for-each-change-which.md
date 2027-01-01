@@ -5,12 +5,12 @@ spec_id: spc-2611241502223513
 kind: standalone
 suggested_kind: null
 reclassification_history: []
-builds_on: [itd-2611011325421304]
+builds_on: [itd-2611011325421304, itd-2612310852141162]
 severity: minor
 impact: additive
 origin: researcher-authored
 production_mode: hand-written
-blocked_by: [itd-2611011325421304]
+blocked_by: [itd-2611011325421304, itd-2612310852141162]
 ---
 
 # Each change gets one check budget, and the check on what lands is never cut
@@ -81,6 +81,7 @@ Surveyed from the sources the three sibling intents already read (the [forge, CI
 - 2026-11-24, the technical facilitator: the measured saving is claimed by the intents that cut a run, not here. This intent ships on the plan being right and the final check being whole, so it can be finished before any run is cut.
 - 2026-11-24, the technical facilitator: the budget widens by itself and narrows only by the person. Restoring a check can never land a fault; cutting one again is the person's act.
 - 2026-11-24, the technical facilitator: the early hosted run is cut by who proposed the change (write access or not), never by a receipt the forge can see, which would be the status adr-2611011327164895 rejects.
+- 2026-12-31, the technical facilitator: this intent now comes after itd-2612310852141162, a command that lists a project's checks under the name this one uses, so that the reader of GitHub's run history is written once. Of the criterion on a failed hosted run, telling a failure that passed on a rerun of the same commit apart is built there; whether the check could have run before the push, and the escape counts, stay here.
 
 ## Open Questions
 

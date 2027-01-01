@@ -3450,3 +3450,54 @@ The proposal: take a host from nothing set up to a link that works with one comm
 Verdict: FILE-AS-IS. Typed links: refines itd-2610091016262335; the ADR reverses one choice of adr-2610161400542916.
 
 Grade: not yet graded. The product thinker ruled on the share; no person has confirmed the table.
+
+## 2026-12-30: what checks a change, and a test for each thing asked for (two intents confirmed by the person)
+
+The proposal: abcd tells a person what checks a change and connects the checks their project has, and offers tests for what they asked for.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| saying what checks a change, and connecting the named commands | capability | itd-2612302121430634 |
+| offering a test for each accepted criterion | capability | itd-2612302121453261 <!-- record-lint: forward-looking --> |
+| the gate that judges a change is not the change's to weaken | stance | the principle [evaluator outside the loop](../../principles/evaluator-outside-the-loop.md), already written |
+| the declaration's format and the workflow templates | plumbing | itd-2611241456272313 and itd-106 |
+| running criteria as checks and handing the rest to a person | capability | itd-109; how it divides from the tests intent is open |
+| showing that a new test fails on the code without the behaviour | plumbing | iss-2611101319479162 |
+| a rule about trust | trust rule | none routed at filing; for the tests, itd-193 and itd-109's decision 8 are to be confirmed in the interview |
+
+Verdict: SPLIT. Typed links: itd-2612302121430634 refines itd-106, and itd-92 (added after review, not yet confirmed); itd-2612302121453261 refines itd-109. <!-- record-lint: forward-looking -->
+
+Grade: the person confirmed the split into two intents; the other rows are not yet confirmed. The filing match proposed three links for the second intent, and all three were removed as wrong.
+
+## 2026-12-31: a command of its own for a project's checks
+
+The proposal: the plain listing of a project's checks, asked for as a command of its own, taken out of the intent filed the day before.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| the listing, the counts and the gaps | capability | itd-2612310852141162 |
+| reading the run history | plumbing | that intent's spec, reused by spc-2611241502223513 |
+| naming what a check that starts does not cover | capability | iss-2612310914139707, after itd-2611241456272313 |
+| the declaration of checks, the plan and the measured figures | capability | itd-2611241456272313 |
+| which runs repeat each other | capability | itd-2610110940216682 |
+| offering and connecting checks | capability | itd-2612302121430634, which is blocked by it |
+| asking the network only when a command says it will | trust rule | invariant 7, already written |
+
+Verdict: FILE-AS-IS. Typed links: none kept.
+
+Grade: the product thinker decided that the listing is a command of its own; no person has confirmed the rows. The filing match proposed three links, and all three were removed as wrong.
+
+## 2026-12-31: two ideas about working with Codex (the product thinker agreed to the drafts, routed by an agent)
+
+The proposal: have another vendor's model challenge a technical plan before the build, and have abcd prepare a task a person starts Codex on in its own window.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| another vendor's model challenges a plan, each point checked | capability | itd-2612310009080160, new draft |
+| what may leave the computer for a plan | trust rule | an ADR at that intent's planning |
+| a task prepared for Codex and started by the person | capability | itd-2612310009101966, new draft |
+| Codex builds under a guard that holds every call | capability | itd-2612261148287517, unchanged |
+
+Verdict: FILE-AS-IS for both. Typed links: the second refines itd-2612261148287517.
+
+Grade: not yet graded. The product thinker agreed to filing the two as drafts; no person has confirmed the table.
