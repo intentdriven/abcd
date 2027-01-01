@@ -11,12 +11,14 @@ import (
 // gate.go is what a launch served the load gate is given of its gate folder
 // (spc-2610161751056096, steps 10 and 16). The waiter inside the fence writes
 // its request in ask/ and reads the answer in answer/. abcd, outside, makes the
-// folder and holds its owner lock.
+// folder, holds its owner lock and keeps its orders to the outer waiter in
+// order/.
 
 // The names inside a gate folder, and the start of its own.
 const (
 	GateAsk          = "ask"
 	GateAnswer       = "answer"
+	GateOrders       = "order"
 	GateOwner        = "owner.lock"
 	GateFolderPrefix = "abcd-gate-"
 )
@@ -47,10 +49,11 @@ func (d *deriver) gate() {
 	}
 	d.private("the gate folder", at)
 	ask, answer, lock := filepath.Join(at, GateAsk), filepath.Join(at, GateAnswer), filepath.Join(at, GateOwner)
+	orders := filepath.Join(at, GateOrders)
 	d.private("the gate folder's ask/", ask)
 	d.allow(grant{what: "the gate folder's ask/", path: ask, write: true}, true)
 	d.private("the gate folder's answer/", answer)
 	d.allow(grant{what: "the gate folder's answer/", path: answer}, true)
-	d.writeDeny = append(d.writeDeny, answer, lock)
-	d.readDeny = append(d.readDeny, lock)
+	d.writeDeny = append(d.writeDeny, answer, orders, lock)
+	d.readDeny = append(d.readDeny, orders, lock)
 }

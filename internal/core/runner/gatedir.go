@@ -8,11 +8,13 @@ package runner
 //	<dir>/ask/<id>.part        a request while it is written (PutGateRequest)
 //	<dir>/ask/<id>.request     the waiter's closed request (GateRequest)
 //	<dir>/ask/<id>.done        written when its command has ended
-//	<dir>/answer/<id>/         abcd's own, which a fence gives no write
+//	<dir>/answer/<id>/         the answer, which a fenced command may only read
 //	<dir>/answer/closed.json   written once the command has asked too often
+//	<dir>/order/<id>/          abcd's order to its outer waiter, which a fenced
+//	                           command may neither read nor write
 //
 // GateServer serves it. For each request it starts `abcd implement load --gate
-// <dir>/answer/<id>`, the outer waiter, which stands in the queue as itself,
+// <dir>/order/<id>`, the outer waiter, which stands in the queue as itself,
 // with its own start, and holds in its own name. From its view of the machine
 // it leaves out the processes of the launch it serves, which it knows from
 // what abcd started (the launch's process, its descendants and its group,
@@ -72,6 +74,7 @@ const (
 const (
 	gateAskDir     = fence.GateAsk
 	gateAnswerDir  = fence.GateAnswer
+	gateOrderDir   = fence.GateOrders
 	gateOrderFile  = "order.json"
 	gateAnswerFile = "answer.json"
 	gateClosedFile = "closed.json"
@@ -236,9 +239,14 @@ func ReadGateOrder(orderDir string) (GateOrder, error) {
 	return o, nil
 }
 
-// WriteGateAnswer writes the answer into an outer waiter's directory.
+// GateOrderDir is the directory of request id's order under the gate directory
+// dir, which the outer waiter is given.
+func GateOrderDir(dir, id string) string { return filepath.Join(dir, gateOrderDir, id) }
+
+// WriteGateAnswer writes the answer to the order in orderDir, as GateOrderDir
+// names it, into that request's folder of answer/.
 func WriteGateAnswer(orderDir string, a GateAnswer) error {
-	return writeGateFile(filepath.Join(orderDir, gateAnswerFile), a)
+	return writeGateFile(GateAnswerPath(filepath.Dir(filepath.Dir(orderDir)), filepath.Base(orderDir)), a)
 }
 
 func writeGateFile(path string, a GateAnswer) error {
@@ -445,7 +453,7 @@ func newGateServerIn(in, bin, cmdDir, stage string) (*GateServer, error) {
 	}
 	s := &GateServer{dir: dir, bin: bin, checkout: checkout, own: releases, unheld: unheld, said: said, stage: stage,
 		seen: map[string]bool{}, blind: map[string]int{}, active: map[string]*gateChild{}, parts: map[string]time.Time{}}
-	for _, d := range []string{gateAskDir, gateAnswerDir} {
+	for _, d := range []string{gateAskDir, gateAnswerDir, gateOrderDir} {
 		if err = os.Mkdir(filepath.Join(dir, d), 0o700); err != nil {
 			break
 		}
@@ -746,7 +754,10 @@ func (s *GateServer) take(id string) (why string, later bool) {
 		HasCommand: len(words) > 0, RaceCommand: machineload.IsRaceCommand(words), Dir: s.checkout, Own: s.own, Stage: s.stage,
 		Launch: s.launch, Under: under}
 	if err := s.start(id, order, asker); err != nil {
-		return "the waiter outside could not be started: " + fsutil.RedactHome(err.Error()), false
+		// The cause may name a folder of the person's, which the answer the
+		// launch reads does not.
+		s.said.say("abcd: the waiter outside could not be started: " + fsutil.RedactHome(err.Error()))
+		return "the waiter outside could not be started", false
 	}
 	return "", false
 }
@@ -869,8 +880,13 @@ func (s *GateServer) start(id string, order GateOrder, asker int) error {
 	if s.closing {
 		return errors.New("the command it was asked by has ended")
 	}
-	cmd, err := s.outer(context.Background(), filepath.Join(s.dir, gateAnswerDir, id), order, asker)
+	cmd, err := s.outer(context.Background(), GateOrderDir(s.dir, id), order, asker)
 	if err != nil {
+		return err
+	}
+	// The request's folder of answer/ says to its waiter that abcd has taken it
+	// up.
+	if err := os.Mkdir(filepath.Join(s.dir, gateAnswerDir, id), 0o700); err != nil {
 		return err
 	}
 	in, err := cmd.StdinPipe()
@@ -904,11 +920,10 @@ func (s *GateServer) refuse(id, why string) {
 	if s.isClosing() {
 		return
 	}
-	orderDir := filepath.Join(s.dir, gateAnswerDir, id)
-	if err := os.MkdirAll(orderDir, 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(s.dir, gateAnswerDir, id), 0o700); err != nil {
 		return
 	}
-	_ = WriteGateAnswer(orderDir, GateAnswer{Refused: why})
+	_ = WriteGateAnswer(GateOrderDir(s.dir, id), GateAnswer{Refused: why})
 }
 
 // end lets request id's outer waiter go, and answers as shut, for why, a
@@ -959,7 +974,7 @@ func (s *GateServer) finish(c *gateChild) {
 func (s *GateServer) releaseFor(id string, pid int) {
 	ctx, cancel := context.WithTimeout(context.Background(), gateReleaseGrace)
 	defer cancel()
-	dir := filepath.Join(s.dir, gateAnswerDir, id, "release-"+strconv.Itoa(pid))
+	dir := filepath.Join(GateOrderDir(s.dir, id), "release-"+strconv.Itoa(pid))
 	cmd, err := s.outer(ctx, dir, GateOrder{SchemaVersion: gateSchema, Release: pid}, 0)
 	if err == nil {
 		_ = cmd.Run()

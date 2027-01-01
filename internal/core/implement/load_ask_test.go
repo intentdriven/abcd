@@ -59,10 +59,21 @@ func order(gate string) runner.GateOrder {
 		Launch: runner.GateLaunch{PID: launchPID, StartUnix: waitT0.Add(-launchAge).Unix()}}
 }
 
+// answerAt is where the waiter of the order in orderDir writes its answer.
+func answerAt(orderDir string) string {
+	return runner.GateAnswerPath(filepath.Dir(filepath.Dir(orderDir)), filepath.Base(orderDir))
+}
+
 // writeOrder writes o as abcd does and gives the outer waiter's directory.
 func writeOrder(t *testing.T, o runner.GateOrder) string {
 	t.Helper()
-	dir := t.TempDir()
+	gate := t.TempDir()
+	dir := runner.GateOrderDir(gate, "00112233aabbccdd")
+	for _, d := range []string{dir, filepath.Dir(answerAt(dir))} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	raw, err := json.Marshal(o)
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +95,7 @@ func serveOnce(t *testing.T, o runner.GateOrder, outer WaitRequest) (WaitResult,
 	var raw []byte
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		var err error
-		if raw, err = os.ReadFile(filepath.Join(dir, "answer.json")); err == nil {
+		if raw, err = os.ReadFile(answerAt(dir)); err == nil {
 			break
 		}
 		select {
@@ -123,7 +134,7 @@ func startServed(t *testing.T, o runner.GateOrder, outer WaitRequest) (dir strin
 	served := make(chan error, 1)
 	go func() { served <- ServeGate(dir, outer, released) }()
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		if _, err := os.Stat(filepath.Join(dir, "answer.json")); err == nil {
+		if _, err := os.Stat(answerAt(dir)); err == nil {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -191,8 +202,11 @@ func (o *outside) serve() {
 		o.t.Fatal(err)
 	}
 	id := strings.TrimSuffix(filepath.Base(names[0]), ".request")
-	orderDir := filepath.Dir(runner.GateAnswerPath(o.dir, id))
+	orderDir := runner.GateOrderDir(o.dir, id)
 	if err := os.MkdirAll(orderDir, 0o700); err != nil {
+		o.t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(answerAt(orderDir)), 0o700); err != nil {
 		o.t.Fatal(err)
 	}
 	if o.refuse != "" {
@@ -431,7 +445,7 @@ func TestAReleasedServedWaiterLeavesNoHold(t *testing.T) {
 		if got := holds(t, home); len(got) != 0 {
 			t.Errorf("%s: holds stayed: %v", name, got)
 		}
-		if _, err := os.Stat(filepath.Join(dir, "answer.json")); err == nil {
+		if _, err := os.Stat(answerAt(dir)); err == nil {
 			t.Errorf("%s: a released waiter answered", name)
 		}
 	}
@@ -544,7 +558,10 @@ func TestAServedAnswerNamesNoCheckout(t *testing.T) {
 	t.Setenv("HOME", home)
 	out := answerable(WaitResult{Reason: home + "/a", DiskNote: home + "/b", DiskTrim: home + "/c", MemoryNote: home + "/d",
 		SlotsNote: home + "/e", LimitSource: home + "/f", Holder: &WaitHolder{Dir: "/elsewhere"}, Quiet: &QuietHolder{Checkout: "/elsewhere"},
-		Hold: &WaitHolder{Dir: "/elsewhere"}, Malformed: home + "/g", MarkNote: home + "/h"})
+		Hold: &WaitHolder{Dir: "/elsewhere"}, Malformed: home + "/g", MarkNote: home + "/h",
+		// The releases are read where abcd runs, so a failed reading's cause
+		// names that checkout.
+		ReleaseNote: "the releases being cut could not be read, so none holds this wait: open /elsewhere/x: permission denied"})
 	got, err := json.Marshal(out)
 	if err != nil {
 		t.Fatal(err)

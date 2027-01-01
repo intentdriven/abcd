@@ -1,7 +1,6 @@
 package implement
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -38,17 +37,13 @@ func TestAServedWaitReadsReleasesWhereAbcdRuns(t *testing.T) {
 func TestAnUnansweredAskSaysWhetherAWaiterWasStarted(t *testing.T) {
 	for want, started := range map[string]bool{"had not opened its gate": true, "did not answer": false} {
 		dir := t.TempDir()
-		for _, d := range []string{"ask", filepath.Join("answer", "00112233aabbccdd")} {
-			if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
-				t.Fatal(err)
-			}
-		}
+		dirs := []string{"ask", "answer"}
 		if started {
-			raw, err := json.Marshal(order(GateTests))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(dir, "answer", "00112233aabbccdd", "order.json"), raw, 0o600); err != nil {
+			// Taken up: abcd has made the request's place for an answer.
+			dirs = append(dirs, filepath.Join("answer", "00112233aabbccdd"))
+		}
+		for _, d := range dirs {
+			if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
 				t.Fatal(err)
 			}
 		}

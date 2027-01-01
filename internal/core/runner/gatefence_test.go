@@ -55,6 +55,11 @@ func TestAFencedShellLaunchIsServedItsGate(t *testing.T) {
 	if !slices.Contains(p.ReadDeny, lock) || !slices.Contains(p.WriteDeny, lock) || !slices.Contains(p.WriteDeny, answer) {
 		t.Errorf("the policy denies reads of %q and writes of %q", p.ReadDeny, p.WriteDeny)
 	}
+	orders := filepath.Join(dir, "order")
+	if slices.Contains(p.Write, orders) || slices.Contains(p.Read, orders) ||
+		!slices.Contains(p.ReadDeny, orders) || !slices.Contains(p.WriteDeny, orders) {
+		t.Errorf("the orders' folder is not refused: %q %q", p.ReadDeny, p.WriteDeny)
+	}
 	if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the gate directory outlived the launch: %v", err)
 	}

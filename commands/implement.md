@@ -3144,9 +3144,11 @@ fence's own processes, and it could write no hold under `~/.abcd.noindex/`.
   itself, with its own start, and holds in its own name. From its view it
   leaves out the processes of the launch it serves (the process abcd started,
   its descendants and its group) and no others. The answer it writes is built
-  field by field and names no checkout. It is released when the asker says its
-  command has ended, when the asker is gone, or when the fenced command ends,
-  and gives up the holds it took. A wait that gated no command, a race gate's among them, keeps
+  field by field, and nothing the asking command may read names the checkout
+  abcd runs in: abcd's order to that waiter lies in a folder of the gate
+  directory the command may neither read nor write. It is released when the
+  asker says its command has ended, when the asker is gone, or when the fenced
+  command ends, and gives up the holds it took. A wait that gated no command, a race gate's among them, keeps
   its settle hold for the settle, as one outside a fence does.
 - A request from a command that the launch's own open gate is running, at a
   gate that hold covers, takes no place of its own: the waiter abcd starts for

@@ -135,19 +135,19 @@ func askGate(req WaitRequest, dir string, res WaitResult, now func() time.Time, 
 			done()
 			res.Status, res.Asked = WaitTimedOut, true
 			res.Still, res.WaitedS = []string{}, now().Sub(start).Seconds()
-			res.Reason = unanswered(filepath.Dir(runner.GateAnswerPath(dir, id)))
+			res.Reason = unanswered(dir, id)
 			return res, nil
 		}
 		sleep(askPoll)
 	}
 }
 
-// unanswered says why an asking waiter's own limit passed with no answer. An
-// order in orderDir means abcd started a waiter outside, which had not opened
-// its gate: it may be waiting still, its release mark taken off among the
-// reasons, which starts its wait again.
-func unanswered(orderDir string) string {
-	if _, err := runner.ReadGateOrder(orderDir); err == nil {
+// unanswered says why request id's asking waiter passed its own limit with no
+// answer. A folder of answer/ for it means abcd took it up and started a waiter
+// outside, which had not opened its gate: it may be waiting still, its release
+// mark taken off among the reasons, which starts its wait again.
+func unanswered(dir, id string) string {
+	if _, err := os.Lstat(filepath.Dir(runner.GateAnswerPath(dir, id))); err == nil {
 		return "the waiter outside the fence started and had not opened its gate"
 	}
 	return "the gate outside the fence did not answer"
@@ -155,8 +155,8 @@ func unanswered(orderDir string) string {
 
 // ServeGate is the outer waiter of one request: it stands in the queue as this
 // process, judges the gate its order names without the served launch's own
-// processes, writes the answer beside the order, and holds until released is
-// closed. base carries the readers; the order sets what is waited for. A
+// processes, writes the answer for the asking waiter to read, and holds until
+// released is closed. base carries the readers; the order sets what is waited for. A
 // waiter released while still queued returns at once, holding nothing.
 func ServeGate(orderDir string, base WaitRequest, released <-chan struct{}) (err error) {
 	order, err := runner.ReadGateOrder(orderDir)
@@ -362,8 +362,14 @@ func releaseHoldsOf(home string, pid int) error {
 // answerable is what of a wait's report the asking side is given: what it
 // prints or acts on. The fields are named one by one, so one added to the
 // report stays outside until it is added here. It names no checkout and no
-// path under the person's home.
+// path under the person's home. A failed reading of the releases being cut is
+// said without its cause, which may name the checkout abcd reads them in; the
+// outer waiter says the cause on its standard error.
 func answerable(r WaitResult) WaitResult {
+	note := ""
+	if r.ReleaseNote != "" {
+		note = releasesUnread
+	}
 	out := WaitResult{
 		Status: r.Status, WaitedS: r.WaitedS, WaitedOn: slices.Clone(r.WaitedOn), Still: slices.Clone(r.Still), Polls: r.Polls,
 		Load: r.Load, WaitLoad: r.WaitLoad, LimitSource: fsutil.RedactHome(r.LimitSource), Cores: r.Cores,
@@ -375,7 +381,7 @@ func answerable(r WaitResult) WaitResult {
 		DiskNote: fsutil.RedactHome(r.DiskNote), DiskTrim: fsutil.RedactHome(r.DiskTrim),
 		Memory: r.Memory, MemoryNote: fsutil.RedactHome(r.MemoryNote),
 		Backoffs: r.Backoffs, Holders: r.Holders, Progress: r.Progress, AtCeiling: r.AtCeiling, PausedS: r.PausedS,
-		ReleaseCuts: slices.Clone(r.ReleaseCuts), ReleaseRuns: r.ReleaseRuns, ReleaseNote: fsutil.RedactHome(r.ReleaseNote),
+		ReleaseCuts: slices.Clone(r.ReleaseCuts), ReleaseRuns: r.ReleaseRuns, ReleaseNote: note,
 	}
 	if h := r.Holder; h != nil {
 		c := *h

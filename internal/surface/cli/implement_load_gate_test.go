@@ -66,11 +66,28 @@ func TestImplementLoadGateFlag(t *testing.T) {
 	}
 }
 
+// servedOrderDir is the directory of one request's order, as abcd lays a gate
+// directory out, and servedAnswer where its waiter answers.
+func servedOrderDir(t *testing.T) string {
+	t.Helper()
+	dir := runner.GateOrderDir(t.TempDir(), "00112233aabbccdd")
+	for _, d := range []string{dir, filepath.Dir(servedAnswer(dir))} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func servedAnswer(orderDir string) string {
+	return runner.GateAnswerPath(filepath.Dir(filepath.Dir(orderDir)), filepath.Base(orderDir))
+}
+
 // --gate, with the flags of its gate, serves the order in its directory, holds
 // until its standard input closes, and leaves no hold.
 func TestImplementLoadGateServesAnOrder(t *testing.T) {
 	waitFixture(t, machine(1, 1, 1))
-	dir := t.TempDir()
+	dir := servedOrderDir(t)
 	order := runner.GateOrder{SchemaVersion: 1, Gate: implement.GateTests, TimeoutS: 60, HasCommand: true, Dir: t.TempDir(),
 		Launch: runner.GateLaunch{PID: 999999, StartUnix: 1}}
 	raw, err := json.Marshal(order)
@@ -88,7 +105,7 @@ func TestImplementLoadGateServesAnOrder(t *testing.T) {
 	}()
 	var answer []byte
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		if answer, err = os.ReadFile(filepath.Join(dir, "answer.json")); err == nil {
+		if answer, err = os.ReadFile(servedAnswer(dir)); err == nil {
 			break
 		}
 		select {
@@ -206,7 +223,7 @@ func TestImplementLoadGateMarksAReleaseRun(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			waitFixture(t, machine(1, 1, 1))
-			dir := t.TempDir()
+			dir := servedOrderDir(t)
 			order := runner.GateOrder{SchemaVersion: 1, Gate: c.gate, TimeoutS: 60, Dir: t.TempDir(), Own: own,
 				Under: c.under, Launch: runner.GateLaunch{PID: 999999, StartUnix: 1}}
 			if c.gate == implement.GateNarrow {
@@ -256,7 +273,7 @@ func TestImplementLoadGateMarksAReleaseRun(t *testing.T) {
 			exit := make(chan int, 1)
 			go func() { exit <- run(spelt, stdin, &out, &errOut) }()
 			for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-				if _, err := os.Stat(filepath.Join(dir, "answer.json")); err == nil {
+				if _, err := os.Stat(servedAnswer(dir)); err == nil {
 					break
 				}
 				select {
@@ -306,7 +323,7 @@ func TestImplementLoadGateSaysReleasesItCannotRead(t *testing.T) {
 	for name, gate := range map[string]string{"tests": implement.GateTests, "race": implement.GateRace} {
 		t.Run(name, func(t *testing.T) {
 			waitFixture(t, machine(1, 1, 1))
-			dir := t.TempDir()
+			dir := servedOrderDir(t)
 			raw, err := json.Marshal(runner.GateOrder{SchemaVersion: 1, Gate: gate, TimeoutS: 60, Dir: t.TempDir(), Own: t.TempDir(),
 				Launch: runner.GateLaunch{PID: 999999, StartUnix: 1}})
 			if err != nil {
@@ -330,7 +347,7 @@ func TestImplementLoadGateSaysReleasesItCannotRead(t *testing.T) {
 			exit := make(chan int, 1)
 			go func() { exit <- run(words, stdin, &out, &errOut) }()
 			for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-				if _, err := os.Stat(filepath.Join(dir, "answer.json")); err == nil {
+				if _, err := os.Stat(servedAnswer(dir)); err == nil {
 					break
 				}
 				select {
