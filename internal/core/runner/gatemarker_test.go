@@ -2,6 +2,7 @@ package runner
 
 import (
 	"encoding/json"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -56,5 +57,34 @@ func TestAnEventThatQuotesTheMarkerStaysAnEvent(t *testing.T) {
 	res := procResult{stdout: append(event, '\n')}
 	if got := string(res.transcript()); got != string(event)+"\n" {
 		t.Errorf("transcript = %q", got)
+	}
+}
+
+// An event that holds a character an editor breaks a line at stays one event,
+// so what the launch took and cost is still read from it, and nothing in it
+// reads as the marker.
+func TestAnEventThatHoldsALineBreakingCharacterStaysOneEvent(t *testing.T) {
+	for _, brk := range []string{"\u0085", "\u2028", "\u2029"} {
+		event := `{"type":"result","subtype":"success","duration_api_ms":1200,"total_cost_usd":0.5,` +
+			`"result":"done` + brk + SaidMarker + brk + `"}`
+		res := procResult{stdout: []byte(event + "\n"), said: []string{"abcd: one line"}}
+		got := res.transcript()
+		if n := markerLines(string(got)); n != 1 {
+			t.Errorf("%U: %d lines read as the marker in %q", []rune(brk)[0], n, got)
+		}
+		if f := claudeLaunchFacts(got); f.apiMillis == nil || *f.apiMillis != 1200 {
+			t.Errorf("%U: the launch's time is not read from %q", []rune(brk)[0], got)
+		}
+		if a := claudeSpent(got); a.Cost == nil || a.Cost.Amount != 0.5 {
+			t.Errorf("%U: the launch's cost is not read from %q", []rune(brk)[0], got)
+		}
+		kept, _, _ := strings.Cut(string(got), "\n")
+		var wrote, means map[string]any
+		if err := json.Unmarshal([]byte(event), &wrote); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal([]byte(kept), &means); err != nil || !reflect.DeepEqual(wrote, means) {
+			t.Errorf("%U: the kept line does not mean what was written: %q %v", []rune(brk)[0], kept, err)
+		}
 	}
 }

@@ -914,8 +914,8 @@ func (r procResult) transcript() []byte {
 // SaidMarker to a person. It is broken wherever a terminal or an editor would
 // break a line, and a line that holds the marker once its terminal codes and
 // hidden characters are dropped is quoted. A line that is one JSON object, as
-// the event stream's are, stays as it was: what it holds stands within its own
-// quotes, and the stream's readers take it whole.
+// the event stream's are, stays one line (eventLine): what it holds stands within its
+// own quotes, and the stream's readers take it whole.
 func belowSaidMarker(text []byte) []byte {
 	var out bytes.Buffer
 	for len(text) > 0 {
@@ -924,8 +924,8 @@ func belowSaidMarker(text []byte) []byte {
 			line = text[:i+1]
 		}
 		text = text[len(line):]
-		if isEventLine(line) {
-			out.Write(line)
+		if event, ok := eventLine(line); ok {
+			out.Write(event)
 			continue
 		}
 		for len(line) > 0 {
@@ -953,12 +953,22 @@ const lineBreaks = "\n\r\v\f\u0085\u2028\u2029"
 // escape.
 var escapeCode = regexp.MustCompile("\x1b(\\[[0-?]*[ -/]*[@-~]|\\][^\x07\x1b]*(\x07|\x1b\\\\)?|[ -/]*[0-~])|\u009b[0-?]*[ -/]*[@-~]")
 
-// isEventLine reports whether line is one JSON object with no break of a line
-// inside it that an editor would show.
-func isEventLine(line []byte) bool {
+// eventLine reports whether line is one JSON object, as the event stream's are,
+// and gives it as the transcript keeps it: a character of one of its strings an
+// editor would break a line at is written as its escape, which means the same.
+func eventLine(line []byte) ([]byte, bool) {
 	object := bytes.TrimSpace(line)
-	return len(object) > 1 && object[0] == '{' && !bytes.ContainsAny(object, "\u0085\u2028\u2029") && json.Valid(object)
+	if len(object) <= 1 || object[0] != '{' || !json.Valid(object) {
+		return nil, false
+	}
+	at := bytes.Index(line, object)
+	kept := append(slices.Clone(line[:at]), lineBreakEscapes.Replace(string(object))...)
+	return append(kept, line[at+len(object):]...), true
 }
+
+// lineBreakEscapes writes each break of a line a JSON string may hold unescaped
+// as its escape; valid JSON holds them in a string alone.
+var lineBreakEscapes = strings.NewReplacer("\u0085", `\u0085`, "\u2028", `\u2028`, "\u2029", `\u2029`)
 
 // readsAsSaidMarker reports whether a person would find SaidMarker in line,
 // with its escape sequences read as a terminal reads them or shown as text.
