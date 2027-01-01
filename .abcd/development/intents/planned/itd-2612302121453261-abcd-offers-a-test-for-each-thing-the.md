@@ -72,6 +72,7 @@ What the repository's own public notes support, and what exists here to build on
 - Such tests are kept outside the project's tree and join it only with the landing of a change that has passed its two reviews.
 - A test run has a time limit, no port and no network, and takes its dependencies only from what the machine already holds.
 - Go alone in the first release; other languages are named as not yet supported.
+- A new test runs with no internet, no sign-in and none of the person's own files. A promise that can only be shown with one of them reads not proven, with that reason.
 - A first deliverable that is useful alone: a command that shows a named Go test failing before a change and passing after it.
 - A design review and a security review of the runner and of the throwaway copy before either is built.
 - A table, given when the feature is delivered, that tells the person what each test checks. Nothing waits for them, and a test they refuse is taken out.
@@ -87,7 +88,7 @@ What the repository's own public notes support, and what exists here to build on
 - Relaxing the later code and security reviews.
 - Running a test an agent wrote outside abcd's sandbox before the change that carries it has passed its two reviews.
 - Languages other than Go, in the first release.
-- Writing tests in a build done by the agent in the person's own session (waiting for a ruling, below).
+- Writing tests in a build done by the agent in the person's own open session: abcd writes none there, and the list says so.
 - Listing older features the person did not name.
 - Writing tests for behaviour nobody asked for or confirmed.
 
@@ -105,14 +106,9 @@ _Each criterion confirmed by the product thinker, as worded here, at the plannin
 - Given a project taken on without written promises, when abcd would write tests for it, then the person first confirms a short list of behaviours, and no test counts for a behaviour they did not confirm.
 - Given a feature with a safety promise or a change to existing behaviour, when its tests are written and building has not begun, then an agent that did not write them names each promise without a test and each wrong program the tests would let pass, and building starts once each point is answered.
 
-_Beside criterion 7: the sandbox has one limit stated openly (dcn-2612311146337555). What runs inside it can start a background service already installed on the account of the person, and the sandbox does not hold what that service does._ <!-- record-lint: forward-looking -->
+_Beside criterion 2: abcd writes this test where it launches the build's agents inside its sandbox. In a build done by the agent in the person's own open session abcd writes no test, and the list says so (the product thinker, 2027-01-01)._
 
-## Waiting for the product thinker
-
-The spec is written on the recommended answer to each. Neither is ruled.
-
-1. **No test is written in a build done by the agent in the person's own session.** With the other answer, tests are written there too, and the report says those agents' runs were not held. If ruled as recommended, criterion 2 needs this sentence beside it, prepared and not added: _This holds where abcd launches the build's agents inside its sandbox; in a build done by the agent in the person's own session, abcd writes no test and the list says so._
-2. **A reviewed test that is part of the project runs outside the sandbox as every other test does.** With the other answer, such a test never joins the project's own test run, and abcd alone runs it, from its own store, in the sandbox.
+_Beside criterion 7: the sandbox has one limit stated openly (dcn-2612311146337555). What runs inside it can start a background service already installed on the account of the person, and the sandbox does not hold what that service does._
 
 ## Prior Art
 
@@ -138,6 +134,7 @@ The spec is written on the recommended answer to each. Neither is ruled.
 - resolved: Are intents that shipped before this covered? (answered 2026-12-31; see Decisions)
 - resolved: What happens to a test when its criterion is reworded? (answered 2026-12-31; see Decisions)
 - resolved: Is the agent that reads the tests before the build the same one that writes the plain sentences? (answered 2026-12-31 in spc-2612311214499928: one reader role, launched twice)
+- **Deferred** to a later look, on experience: should every test, a reviewed one too, run only in the sandbox? The product thinker left it open (2027-01-01); nothing here undertakes it.
 
 ## Decisions
 
@@ -180,6 +177,8 @@ The spec is written on the recommended answer to each. Neither is ruled.
 - 2026-12-31, the technical facilitator under facilitator.mode auto: the design and security reviews of the runner and of the copy come before they are built.
 - 2026-12-31, the technical facilitator under facilitator.mode auto: the first deliverable is the runner, the copy and one command for a named Go test.
 - 2026-12-31, the technical facilitator under facilitator.mode auto: "not proven here" is one form of "not proven", used where the computer cannot run the test, and not a further state.
+- 2027-01-01, the product thinker: in a build done by the agent in the person's own open session abcd writes no tests, and the list says so. The plan stands as written.
+- 2027-01-01, the product thinker: a test that was reviewed and is part of the project runs outside the sandbox, as all the project's other tests do. A new test not yet reviewed runs only in the sandbox. Whether all tests are to be held to the sandbox is looked at again later, on experience.
 
 ## Decomposition
 

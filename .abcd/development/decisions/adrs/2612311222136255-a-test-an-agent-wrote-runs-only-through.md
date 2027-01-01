@@ -18,7 +18,7 @@ related_adrs: [adr-22, adr-2610161621415708]
 
 ## Decision
 
-We will start a test an agent wrote only as the command `Fence.Wrap` returns, from one package, under a launch kind of its own: no host, no port, no network, no credential, no git directory, an empty home folder, a time limit, and writes to a throwaway copy, its cache and its temporary folder alone. It needs a fence that passed its check, whatever the person's setting for agent launches says. Where there is none, nothing runs and the result reads "not proven here". The test stays outside the project's tree until the change that carries it has passed its two reviews.
+We will start a test an agent wrote only as the command `Fence.Wrap` returns, from one package, under a launch kind of its own: no host, no port, no network, no credential, no git directory, an empty home folder, a time limit, and writes to a throwaway copy, its cache and its temporary folder alone. It needs a fence that passed its check, whatever the person's setting for agent launches says. Where there is none, nothing runs and the result reads "not proven here". The test stays outside the project's tree until the change that carries it has passed its two reviews. Once it has, it is part of the project and runs outside the sandbox, as all the project's other tests do.
 
 ## Alternatives Considered
 
@@ -30,6 +30,6 @@ We will start a test an agent wrote only as the command `Fence.Wrap` returns, fr
 
 ## Consequences
 
-The feature does nothing on a computer with no sandbox. A test that needs a port, the network or a sandbox of its own reads "not proven here". The sandbox's one openly stated limit holds here too (dcn-2612311146337555): what runs inside can start a background service already installed on the account, which the sandbox does not hold. The launch kind, the package and the copy get a design review and a security review before they are built, and the brief states the rule as an invariant in the same change. <!-- record-lint: forward-looking -->
+The feature does nothing on a computer with no sandbox. A test that needs a port, the network or a sandbox of its own reads "not proven here". The sandbox's one openly stated limit holds here too (dcn-2612311146337555): what runs inside can start a background service already installed on the account, which the sandbox does not hold. The launch kind, the package and the copy get a design review and a security review before they are built, and the brief states the rule as an invariant in the same change.
 
-Whether a reviewed test that has joined the project runs outside the sandbox, as every other test does, waits for the product thinker. This record is written on yes.
+The product thinker ruled on 2027-01-01 that a reviewed test that has joined the project runs outside the sandbox, and that a new, unreviewed one runs only in it. A new test therefore cannot show anything that needs the internet, a sign-in or the person's own files, and such a promise reads "not proven". Whether all tests are to be held to the sandbox is an open question, to be looked at again on experience; this record undertakes no such change.

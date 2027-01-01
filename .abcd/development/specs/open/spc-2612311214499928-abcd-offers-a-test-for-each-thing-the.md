@@ -27,7 +27,9 @@ The policy is a launch kind of its own. The kinds in `internal/core/fence/launch
 
 Every run has a time limit of ten minutes a command, ends its whole process group when the limit passes, and keeps a bounded amount of output, as `internal/core/matrix/hiddenrun.go` does. Runs pass abcd's load gate at the narrow limit. Where the fence cannot be put up, nothing is run and nothing is broken, and the row reads "not proven here", with a reason of abcd's own that does not offer the off switch: `runner.sandbox.off` turns off the fence for agent launches and not for these runs.
 
-The sandbox has one limit stated openly (dcn-2612311146337555), and it holds here as well: what runs inside can start a background service already installed on the account, and the sandbox does not hold what that service does. <!-- record-lint: forward-looking -->
+So a new test cannot show anything that needs the internet, a sign-in or the person's own files: it runs with none of them. A promise that can only be shown with one of them reads "not proven", with that reason, and does not count.
+
+The sandbox has one limit stated openly (dcn-2612311146337555), and it holds here as well: what runs inside can start a background service already installed on the account, and the sandbox does not hold what that service does.
 
 ### Copies and dependencies
 
@@ -81,12 +83,12 @@ A judged test that fails reports its promise as not met and goes to the fix roun
 
 `abcd intent tests <itd-N>` prints the list and writes nothing. At delivery the same table is in the pull request's body. Nothing waits. `abcd intent tests refuse <itd-N> <row>` takes that test's file out and lists the criterion as without a test. `abcd intent tests write <itd-N>` does the same work for a feature finished earlier, by name; the list says that features not named are not listed. In a project with no written promises, the writer proposes behaviours as one draft intent, and the person confirms them at a terminal with a typed yes before any test counts.
 
-## Waiting for the product thinker
+## What the product thinker ruled
 
-The steps are written on the recommended answer to each. Neither is ruled, and steps 9 to 15 are not started until both are. Steps 1 to 8 need neither.
+Both points the steps were written on were ruled as written, on 2027-01-01, so no step waits on a ruling.
 
-1. **No test is written in a build done by the agent in the person's own session.** With the other answer: step 9 drops its condition that every role is fenced for such a build, the tests are still kept outside the tree, and the report says those agents' runs were not held.
-2. **A reviewed test that is part of the project runs outside the sandbox as every other test does.** With the other answer: step 13 adds no file to the project's test tree, and abcd runs those tests itself, from its own store, in the sandbox.
+1. In a build done by the agent in the person's own open session abcd writes no test, and the list says so (step 9).
+2. A reviewed test that is part of the project runs outside the sandbox, as all the project's other tests do (step 13). A new, unreviewed one runs only in the sandbox. Whether all tests are to be held to the sandbox is an open later question, to be looked at again on experience.
 
 Criterion 9 stands on the trial. Should the reader let no fewer faults escape, step 11 is not built and the criterion has to be struck, which is the product thinker's act.
 
@@ -110,7 +112,8 @@ Each is the technical facilitator's, under facilitator.mode auto, on 2026-12-31.
 
 - Whether the Go toolchain and module cache of a given machine can be granted for reading. Where they cannot, rows read "not proven here".
 - A test that opens a local port, or raises a sandbox of its own, cannot run here and reads "not proven here" (iss-2612300122521255 is the second case in abcd's own repository).
-- Sandbox step 7, the backend that puts a fence up, has not landed on the default branch.
+- Whether a test run can go through the fence as it now stands. The default branch holds an srt backend, but the sandbox's spec does not yet mark step 7, which admits it, as landed.
+- How abcd tells a test that failed for lack of the internet, a sign-in or the person's files from a promise that is not met. A writer told of these limits can still miss one.
 
 ## Acceptance Criteria Coverage
 
@@ -185,7 +188,7 @@ _Before any step: find the landed line of each sandbox step it waits on, and lea
    - owed: the result to the product thinker. It decides whether step 11 is built
 9. Write the tests before the first lane, with the machine check (criteria 2, 3)
    - needs: 7, 8
-   - waits on: the two rulings above; sandbox step 10
+   - waits on: sandbox step 10
    - builds: the stage before a feature's first lane, the machine check, the condition that every role given the lane is fenced
    - packages: internal/core/implement/loop, internal/surface/cli, commands
    - tests: loop: `TestBuildWritesATestAndASentenceForEachCheckablePromise`; `TestNewTestMustFailAsDeclaredBeforeBuilding`; `TestBuildWithAnUnfencedRoleWritesNoTestAndSaysSo`; `TestLaneTreeHoldsNoWrittenTest`; `TestTestsAreWrittenOncePerFeature`; `TestAutoPlanLaneWritesNone`
@@ -220,7 +223,8 @@ _Before any step: find the landed line of each sandbox step it waits on, and lea
    - packages: internal/core/promisetest, internal/core/intent, internal/surface/cli, commands
    - tests: promisetest: `TestNoTestCountsForAnUnconfirmedBehaviour`. cli: `TestConfirmRefusesAnAgentSessionAndNoTerminal`
 16. Count the untied tests, say what is delivered, and close (all criteria)
-   - needs: 14, 15, and step 11 where the trial supports it
-   - builds: the count of tests tied to no promise (`go test -list`, run as a test run), the user page with the sandbox's limit, the line in itd-1 that left generating tests out, the brief's pages, and the close with `Delivers: itd-2612302121453261`
+   - needs: 14, 15
+   - waits on: step 11, where the trial supports building it
+   - builds: the count of tests tied to no promise (`go test -list`, run as a test run), the user page with the sandbox's limit and what a new test cannot show, the line in itd-1 that left generating tests out, the brief's pages, and the close with `Delivers: itd-2612302121453261`
    - packages: internal/core/promisetest, docs, .abcd/development/brief, .abcd/development/intents, commands
    - tests: promisetest: `TestUntiedTestsAreCountedApart`; docs-lint and record-lint; every test the coverage table names passes. Where step 11 is not built, criterion 9 is struck by the product thinker first
