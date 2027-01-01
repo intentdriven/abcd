@@ -129,6 +129,11 @@ func EmbarkFrom(lifeboatDir, targetDir string) (EmbarkResult, error) {
 	// write — a capture, an intent or spec mint — refuses the whole write as a
 	// conflict instead of being replaced (iss-2609262143265180,
 	// iss-2609262218306589, iss-2609262218309668).
+	//
+	// A lock is taken only for a store the target has, and the ledger's only
+	// when an issue is written, so two embarks at once into a target without
+	// those stores are not guarded against each other: each could pass the id
+	// rule and the two write one id under two names.
 	var (
 		written, unchanged, bytesW int
 		families                   map[string]int

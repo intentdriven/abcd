@@ -178,6 +178,38 @@ func TestEmbarkStopsAtAStatusFolderItCannotList(t *testing.T) {
 	}
 }
 
+// A record of the target that cannot be read may declare any id, so the probe
+// and the write both stop there and name it.
+func TestEmbarkStopsAtATargetRecordItCannotRead(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("running as root: a mode-0 file still reads")
+	}
+	lifeboat := packSource(t, embarkableSourceFixture(t))
+	for _, rel := range []string{
+		".abcd/development/decisions/adrs/0099-locked.md",
+		".abcd/development/intents/planned/itd-900-locked.md",
+		".abcd/development/specs/open/spc-900-locked.md",
+	} {
+		t.Run(filepath.Base(rel), func(t *testing.T) {
+			target := t.TempDir()
+			full := filepath.Join(target, filepath.FromSlash(rel))
+			mustWrite(t, full, idRecord(""))
+			if err := os.Chmod(full, 0); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := EmbarkProbe(lifeboat, target); err == nil || !strings.Contains(err.Error(), rel) {
+				t.Errorf("EmbarkProbe = %v, want an error naming %s", err, rel)
+			}
+			if res, err := EmbarkFrom(lifeboat, target); err == nil || res.Written != 0 {
+				t.Errorf("EmbarkFrom = written %d, err %v; want an error and nothing written", res.Written, err)
+			}
+			if files := targetFiles(t, target); len(files) != 1 {
+				t.Errorf("the stopped embark left %v", files)
+			}
+		})
+	}
+}
+
 // A record that takes a planned id between the plan and the write refuses the
 // write when it is judged again under the locks.
 func TestEmbarkRejudgesIDsBeforeItWrites(t *testing.T) {

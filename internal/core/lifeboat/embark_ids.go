@@ -86,7 +86,9 @@ func (f embarkFamily) recordIDs(leaf string, content []byte) []string {
 // heldIDs maps every id the family's records hold in the target to the files
 // holding it, repo-relative and sorted: the family's folder and one level
 // below, which covers its status folders, never through a link. A folder that
-// is there and cannot be listed is an error, since no id could be called free.
+// is there and cannot be listed, or a record whose declared id is wanted and
+// cannot be read, is an error, since no id could be called free. One that is
+// gone by the time it is read holds nothing.
 func (f embarkFamily) heldIDs(targetAbs string) (map[string][]string, error) {
 	held := map[string][]string{}
 	root, err := os.OpenRoot(targetAbs)
@@ -122,8 +124,13 @@ func (f embarkFamily) heldIDs(targetAbs string) (map[string][]string, error) {
 			}
 			var content []byte
 			if f.DeclaresID && e.Type().IsRegular() && f.Reads(e.Name()) {
-				// A file that cannot be read still holds its name's id.
-				content, _ = fsutil.ReadGuarded(filepath.Join(targetAbs, filepath.FromSlash(rel)), maxEmbarkFileBytes)
+				content, err = fsutil.ReadGuarded(filepath.Join(targetAbs, filepath.FromSlash(rel)), maxEmbarkFileBytes)
+				if errors.Is(err, fs.ErrNotExist) {
+					continue
+				}
+				if err != nil {
+					return fmt.Errorf("reading the id of %s: %w", rel, err)
+				}
 			}
 			for _, id := range f.recordIDs(e.Name(), content) {
 				held[id] = append(held[id], rel)
