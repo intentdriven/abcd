@@ -34,7 +34,9 @@ echo "$@" > "$GATE_OUT/argv-$id"
 cat "$d/order.json" > "$GATE_OUT/order-$id"
 [ -n "$GATE_SAY" ] && echo "$GATE_SAY" >&2
 [ -n "$GATE_AFTER" ] && sleep "$GATE_AFTER"
-[ -n "$GATE_SILENT" ] || echo '{"schema_version":1,"result":{"status":"open"}}' > "$d/../../answer/$id/answer.json"
+a="$d/../../answer/$id"
+# Written beside its name and renamed, so no reader finds half of it.
+[ -n "$GATE_SILENT" ] || { echo '{"schema_version":1,"result":{"status":"open"}}' > "$a/answer.part" && mv "$a/answer.part" "$a/answer.json"; }
 [ -n "$GATE_CRASH" ] && exit 1
 cat >/dev/null
 echo released > "$GATE_OUT/released-$id"
