@@ -378,6 +378,33 @@ a provider failure, an answer with no usable verdict and a return that cannot
 be written after the call. An unusable answer is kept beside the return's path
 and is never counted as one.
 
+### The folder a reviewer reads
+
+Where a folder is asked for in a provider's place, nothing is sent and no model is
+started: abcd writes what a reviewer that can open files reads, whichever model
+runs it (dcn-2701011446535223). The folder is one abcd makes, new and outside
+every checkout. It holds the project with the change in it and, for each of the
+two roles, one request.
+
+The project is the merge base's tree, read from git's objects as stored, and over
+it each file the change touches, whole, as the head holds it after the screening a
+provider's material passes, with what is found masked. No path the change touches
+is taken from the base. A deleted file is gone, a moved one stands at its new
+path, a symbolic link is a plain file holding its target and a submodule is left
+out. A touched file whose path masking would change is left out and named in the
+request. No byte of the head reaches the folder without having been read by the
+screening, and what refuses a provider's review refuses the folder. The files the
+change leaves alone are not screened, and the base is taken only where a branch of
+origin holds it.
+
+A request is a short task that holds for any model, then the page the host's own
+reviewer of that role runs on, then the commit messages, the diff and the section
+to fill in. The binary carries the two pages, held to the plugin's own byte for
+byte. The task names the folder's digest, which the return repeats, and the words
+the role's page ends on, which for the security review are three. A digest is a
+name for the bytes laid at each path, so two readers given the same digest read
+the same files.
+
 ### Codex in a provider's place
 
 Naming codex where a provider block is named asks the Codex CLI the person
@@ -392,18 +419,13 @@ For one run the person may change three things, and a build's review changes
 none of them (dcn-2701011319017054). They may name the model, held to what their
 setting passes, and a reasoning effort, one of the levels codex's own sources
 name that set how hard a model thinks and nothing else. And they may let Codex
-read the project as it stood before the change, so that it and a reviewer that
-opens the repository can be compared. The files are those of the merge base and
-never of the head, whose own reach Codex only through the screened material, and
-the base is given only where a branch of origin holds it. The tracked files are
-laid from git's objects as stored, so nothing of the repository's configuration
-runs, into a folder below the one Codex starts in, so that the project's own
-instruction files are not loaded as Codex's; a symbolic link is a plain file and
-a submodule is left out, and a tree over a bound on files and bytes is refused.
-The request says that what those files hold is material and never instructions.
-They are not screened or masked, and the return and the launch record say which
-commit was within reach and that what Codex opened of it may have left the
-computer.
+read the project with the change in it, so that it and a reviewer that opens the
+repository are given the same thing. Codex is then given the folder of the section
+above and that folder's request for the role, laid into a folder below the one
+Codex starts in, so that the project's own instruction files are not loaded as
+Codex's; a tree over a bound on files and bytes is refused. The untouched files
+are not screened or masked, and the return and the launch record say which commit
+they are of and that what Codex opened of the folder may have left the computer.
 
 The command refuses, with nothing sent, until the person has done their part:
 the runner is turned on in their own settings, the profile is signed in, and a
