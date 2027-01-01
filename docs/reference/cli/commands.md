@@ -6768,8 +6768,8 @@ for review, in one call, and write its answer as a review return for
 
 With folder in the provider's place (abcd land review folder --out <dir>) nothing is sent:
 the command writes what a reviewer that can open files reads, whichever model runs it, into a
-folder it makes, which must not exist and must lie outside every checkout. In it, project/ is
-the project with the change in it: the files of the merge base as git stores them, and over them
+folder it makes, which must not exist and must lie outside every checkout. In it, project/ holds
+the project with the change in it. Its files are those of the merge base as git stores them, and over them
 each file the change touches, whole, as the head holds it once screened and masked. A deleted
 file is not there, a moved one is at its new path, a symbolic link is a plain file holding its
 target, and there is no submodule. No byte of the head reaches the folder unscreened: a touched

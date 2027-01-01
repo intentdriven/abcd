@@ -74,8 +74,8 @@ func folderInstructions(role, base, digest string) func(head, tok string) string
 			"is theirs, and what is wrong with it is to be found and repaired before it lands. The reviewer's page further " +
 			"down says how to review. The points here say what is in front of you and what shape the answer takes, and " +
 			"where they differ from the page on those two, they hold.\n\n" +
-			"- The folder " + folder + ", beside this text or below your working folder, is the project with the change " +
-			"in it: the files of commit " + base + " as git stores them, and over them each file the change touches as it " +
+			"- The folder " + folder + ", beside this text or below your working folder, holds the project with the " +
+			"change in it. Its files are those of commit " + base + " as git stores them, and over them each file the change touches as it " +
 			"reads at commit " + head + ". A deleted file is not there, a moved one is at its new path, a symbolic link is " +
 			"a plain file holding its target, and a submodule is not there. A touched file that could not be handed over " +
 			"is not there either, and is named under LEFT OUT OF THE PROJECT FOLDER.\n" +
