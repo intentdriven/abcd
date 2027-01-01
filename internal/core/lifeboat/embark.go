@@ -93,6 +93,8 @@ func reviewedDecisions(planned []PlannedEmbark) int {
 // it writes each ActionCreate file through
 // os.Root containment + independent lexical validation + an exclusive create,
 // skips ActionUnchanged files, ensures the marker last, and returns the summary.
+// A record that would be created under an id already held is a conflict too
+// (refuseHeldIDs).
 func EmbarkFrom(lifeboatDir, targetDir string) (EmbarkResult, error) {
 	pr, err := runPlanner(lifeboatDir, targetDir)
 	if err != nil {
@@ -134,12 +136,13 @@ func EmbarkFrom(lifeboatDir, targetDir string) (EmbarkResult, error) {
 		if duringEmbarkWrite != nil {
 			duringEmbarkWrite()
 		}
-		var planned []PlannedEmbark
-		planned, late = rejudgeEmbark(pr.targetAbs, pr.planned)
-		if len(late) > 0 {
+		planned, conflicts, werr := rejudgeEmbark(pr.targetAbs, pr.planned)
+		if werr != nil {
+			return werr
+		}
+		if late = conflicts; len(late) > 0 {
 			return nil
 		}
-		var werr error
 		written, unchanged, bytesW, families, werr = writeEmbark(pr.targetAbs, planned)
 		return werr
 	})
@@ -181,7 +184,7 @@ func embarkLedgerLock(targetAbs string, planned []PlannedEmbark) func(func() err
 
 // rejudgeEmbark classifies every planned write again against the target as it
 // is now, returning the writes to perform or the conflicts that refuse them.
-func rejudgeEmbark(targetAbs string, planned []PlannedEmbark) ([]PlannedEmbark, []Conflict) {
+func rejudgeEmbark(targetAbs string, planned []PlannedEmbark) ([]PlannedEmbark, []Conflict, error) {
 	var (
 		out       []PlannedEmbark
 		conflicts []Conflict
@@ -194,7 +197,11 @@ func rejudgeEmbark(targetAbs string, planned []PlannedEmbark) ([]PlannedEmbark, 
 		}
 		out = append(out, pe)
 	}
-	return out, conflicts
+	out, held, err := refuseHeldIDs(targetAbs, out)
+	if err != nil {
+		return nil, nil, err
+	}
+	return out, append(conflicts, held...), nil
 }
 
 // verifyManifest re-hashes every non-excluded file in the lifeboat and compares
@@ -393,6 +400,13 @@ func runPlanner(lifeboatDir, targetDir string) (plannerResult, error) {
 			}
 		}
 	}
+
+	planned, held, err := refuseHeldIDs(targetAbs, planned)
+	if err != nil {
+		return plannerResult{}, fmt.Errorf("embark: %w", err)
+	}
+	conflicts = append(conflicts, held...)
+	sort.SliceStable(conflicts, func(i, j int) bool { return conflicts[i].LifeboatPath < conflicts[j].LifeboatPath })
 
 	return plannerResult{
 		lifeboatAbs: lifeboatAbs,

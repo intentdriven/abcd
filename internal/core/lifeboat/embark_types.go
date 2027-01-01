@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/decisions"
+	"github.com/intentdriven/abcd/internal/core/recordid"
 	corereflect "github.com/intentdriven/abcd/internal/core/reflect"
 )
 
@@ -86,6 +87,11 @@ const (
 	// rescue/intents/drafts/<leaf>). Writing both would be a silent
 	// last-writer-wins overwrite, so the collision refuses instead.
 	ConflictDuplicateTarget ConflictKind = "duplicate-target"
+
+	// ConflictDuplicateID: the record would be created under an id already held,
+	// by a file of the same family elsewhere in the target or by another record
+	// of the lifeboat. An id names one record, so the write refuses.
+	ConflictDuplicateID ConflictKind = "duplicate-id"
 
 	// ConflictParentNotDir: a parent component of the target path exists and is
 	// not a real directory (a file, or a symlink). Writing the file would require
@@ -308,6 +314,13 @@ type embarkFamily struct {
 	Leaf string
 	// LeafValid, when set, admits a flat family's leaf by its name.
 	LeafValid func(string) bool
+	// NameID is the id the family's readers take from a record's file name, ""
+	// for a name they read no record from; nil for a family with no ids. No
+	// record is created under an id already held (embark_ids.go).
+	NameID func(string) string
+	// DeclaresID says the family's readers take the id from the frontmatter's
+	// id field as well.
+	DeclaresID bool
 }
 
 // intentEmbarkBuckets mirrors intent.Buckets; specEmbarkBuckets mirrors the spec
@@ -328,10 +341,14 @@ var (
 // graveyard/; abandoned.json informs the report only and re-derives on re-pack
 // from the embarked ADRs/intents/issues.
 var embarkFamilies = []embarkFamily{
-	{Name: "adrs", LifeboatPrefix: "docs/adrs/", TargetPrefix: nativeADRDir + "/", Buckets: nil, DefaultBucket: ""},
-	{Name: "issues", LifeboatPrefix: "activity/issues/", TargetPrefix: nativeIssuesDir + "/", Buckets: nativeIssueStates, DefaultBucket: ""},
-	{Name: "intents", LifeboatPrefix: "rescue/intents/", TargetPrefix: nativeIntentsDir + "/", Buckets: intentEmbarkBuckets, DefaultBucket: "drafts"},
-	{Name: "specs", LifeboatPrefix: "rescue/specs/", TargetPrefix: nativeSpecsDir + "/", Buckets: specEmbarkBuckets, DefaultBucket: ""},
+	{Name: "adrs", LifeboatPrefix: "docs/adrs/", TargetPrefix: nativeADRDir + "/", Buckets: nil, DefaultBucket: "",
+		NameID: recordid.ADRFileID, DeclaresID: true},
+	{Name: "issues", LifeboatPrefix: "activity/issues/", TargetPrefix: nativeIssuesDir + "/", Buckets: nativeIssueStates, DefaultBucket: "",
+		NameID: issueNameID},
+	{Name: "intents", LifeboatPrefix: "rescue/intents/", TargetPrefix: nativeIntentsDir + "/", Buckets: intentEmbarkBuckets, DefaultBucket: "drafts",
+		NameID: intentNameID, DeclaresID: true},
+	{Name: "specs", LifeboatPrefix: "rescue/specs/", TargetPrefix: nativeSpecsDir + "/", Buckets: specEmbarkBuckets, DefaultBucket: "",
+		NameID: specNameID, DeclaresID: true},
 	// The release retrospectives (itd-24): retrospectives/<release-tag>/README.md,
 	// one per release, the tag held to the release-tag shape and the leaf to
 	// README.md, so a hostile name can steer no write out of the store.
@@ -340,7 +357,8 @@ var embarkFamilies = []embarkFamily{
 	// The decision records, and the frozen decision log that preceded them.
 	// Each family admits only its own names, so no other file is steered into
 	// the work tier.
-	{Name: "decisions", LifeboatPrefix: decisionsLifeboatDir + "/", TargetPrefix: nativeDecisionsDir + "/", LeafValid: isDecisionLeaf},
+	{Name: "decisions", LifeboatPrefix: decisionsLifeboatDir + "/", TargetPrefix: nativeDecisionsDir + "/", LeafValid: isDecisionLeaf,
+		NameID: decisionNameID},
 	{Name: "decision-log", LifeboatPrefix: decisionLogLifeboatDir + "/", TargetPrefix: path.Dir(nativeFrozenLog) + "/",
 		LeafValid: func(leaf string) bool { return leaf == path.Base(nativeFrozenLog) }},
 }

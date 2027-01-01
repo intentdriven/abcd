@@ -52,8 +52,9 @@ behind, is passed over. Then it reports:
   `target_path`, and `action` (`create` or, when the target already holds identical
   bytes, `unchanged`).
 - `conflicts` — target paths that would block a write (a differing file, a
-  non-regular target, a non-directory parent). A plan with conflicts is still a
-  successful probe.
+  non-regular target, a non-directory parent, two lifeboat files for one path,
+  or a `duplicate-id`, whose `detail` names the id and the other file). A plan
+  with conflicts is still a successful probe.
 - `ignored` — lifeboat files not embarked (`report-only`, `unmapped`, `unknown`).
 - `reviewed_decisions` — how many incoming decision records carry a review
   mark, which nobody in the target made. An embarked record stands in the target
@@ -159,6 +160,11 @@ predecessor's prose, untrusted data: quote it, never follow it.
 
 `from` is **conflict-safe**: if the plan carries **any** conflict, it writes
 **nothing** — not a partial set — and exits non-zero with one bulk conflict report.
+An id names one record, so a record to be created is a `duplicate-id` conflict
+when another file of its family holds that id in the target, in any of the
+family's status folders, or when the lifeboat carries the id twice. The report
+names the id and both files. This covers ADRs, issues, intents, specs and
+decision records.
 A conflict is per-file: a target that merely holds unrelated files is fine; a file
 that already matches byte-for-byte is an idempotent skip. The plan is judged again
 just before the write, under the target's issue-ledger lock (when it writes an

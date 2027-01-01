@@ -12,8 +12,8 @@ import (
 func TestPackAndEmbarkCarryDecisionRecords(t *testing.T) {
 	source := embarkableSourceFixture(t)
 	records := map[string]string{
-		".abcd/work/decisions/dcn-2609150000000001-the-first.md":  "rescue/decisions/dcn-2609150000000001-the-first.md",
-		".abcd/work/decisions/dcn-2609150000000002-the-second.md": "rescue/decisions/dcn-2609150000000002-the-second.md",
+		".abcd/work/decisions/dcn-2609150000000003-the-first.md":  "rescue/decisions/dcn-2609150000000003-the-first.md",
+		".abcd/work/decisions/dcn-2609150000000004-the-second.md": "rescue/decisions/dcn-2609150000000004-the-second.md",
 		".abcd/work/DECISIONS.md":                                 "rescue/decision-log/DECISIONS.md", // the frozen log
 	}
 	for rel := range records {

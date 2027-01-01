@@ -172,6 +172,11 @@ func renderConflictList(b *strings.Builder, conflicts []Conflict, note string) {
 	fmt.Fprintf(b, "%d conflict(s) (%s):\n", len(conflicts), note)
 	for _, c := range conflicts {
 		fmt.Fprintf(b, "  • %s  (%s)\n", sanitize(c.Path), c.Kind)
+		// An id held twice is not seen from the one path, so the line under it
+		// names the id and the other file.
+		if c.Kind == ConflictDuplicateID {
+			fmt.Fprintf(b, "      %s\n", sanitize(c.Detail))
+		}
 	}
 }
 

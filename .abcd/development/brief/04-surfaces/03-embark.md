@@ -1,16 +1,17 @@
 # `/abcd:embark` — Unpack a Lifeboat
 
 Start a repository from someone else's record rather than from nothing. Point
-embark at a packed lifeboat and it writes that project's decisions, issues,
-intents, specs, decision records and release retrospectives into their canonical places in your
-repo, verbatim, and opens
+embark at a packed lifeboat and it writes that project's ADRs, issues, intents,
+specs, decision records, frozen decision log and release retrospectives into
+their canonical places in your repo, verbatim, and opens
 with the coverage blanks a human still owes the record. What you get is a
 working store on the first day; what you are told, before any of it, is exactly
 what the pack could not ground.
 
 It is safe to aim at a repository that already has content. A file the lifeboat
 would write and the target already holds with different bytes is a conflict, and
-**any** conflict refuses the whole write: nothing is written, and one bulk
+so is a record whose id is already held under another file name.
+**Any** conflict refuses the whole write: nothing is written, and one bulk
 report names every conflicting path so you can resolve them and re-run. A file
 whose bytes already match is an idempotent skip, so a re-run is a clean no-op.
 
@@ -115,10 +116,20 @@ path and use it.
 There is no emptiness gate. A target that merely carries unrelated files is not
 a conflict. Embark refuses only when a planned target path already holds
 differing bytes, is a non-regular target, is a duplicate target, or sits under a
-non-directory parent. On any such conflict the core **writes nothing**: it
+non-directory parent, or when a record it would create carries an id already
+held. On any such conflict the core **writes nothing**: it
 returns the conflict set it found with a string render of it, and the surface
 prints that render or emits the set as JSON. A refusal that
 writes a file would be a transport-agnostic-core violation.
+
+**An id names one record.** ADRs, issues, intents, specs and decision records
+are named by id, so a record is not created while its id stands in the target
+under another file name, in any status folder of the family, or while the
+lifeboat carries the id twice. Each family's id is read as its own readers read
+it: from the file name, and for ADRs, intents and specs from the frontmatter
+`id` as well. A retrospective is named by its release tag and the decision log
+by its one file name, so for those the path rule is enough. A record the target
+already holds byte for byte creates nothing and is no conflict.
 
 The write runs under the target's issue-ledger lock (when it writes an issue),
 then its intent store's lock, then its spec store's lock (each only when that
@@ -200,7 +211,8 @@ scaffolder and no model sit in the write path.
 
 The core returns the conflict set and renders it, as a string it never prints,
 into a **single bulk report**: one line per conflicting target path with its
-conflict kind, never a per-file barrage and never a file written by the core.
+conflict kind, and under a `duplicate-id` line the id and the other file, never
+a per-file barrage and never a file written by the core.
 The surface prints that report, or emits the set as JSON. The shipped unpack writes
 nothing on any conflict and exits non-zero.
 
@@ -263,6 +275,10 @@ there is nothing to answer.
   **when** the unpack runs, **then** the command refuses, the core returns
   the conflict list **without writing any file**, and the surface prints the
   core's render of it as one bulk report. A target that merely holds unrelated files is not a conflict.
+- **Given** a record the unpack would create whose id the target holds under
+  another file name, or that the lifeboat carries twice, **when** the probe or
+  the unpack runs, **then** the conflict names the id and both files, and the
+  unpack writes nothing.
 - **Given** the user runs the probe, **when** it completes, **then** the
   lifeboat is inspected against the target (file tree, schema validation,
   would-be writes), no target mutation occurs, and the user sees a report ready
