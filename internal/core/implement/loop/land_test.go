@@ -520,6 +520,56 @@ func TestTheLandingSaysWhatItReplacedInAResolution(t *testing.T) {
 	}
 }
 
+// TestALaterCallStillCountsWhatAResolutionReplaced: the count reaches the
+// run's record when the call that wrote the resolution saved no state, whether
+// git then refused the commit or the call died after making it.
+func TestALaterCallStillCountsWhatAResolutionReplaced(t *testing.T) {
+	for name, lose := range map[string]func(t *testing.T, f *landFixture, l Lane){
+		"the commit is refused": func(t *testing.T, f *landFixture, l Lane) {
+			// A folder where git writes the message makes the commit fail.
+			msg := filepath.Join(strings.TrimSpace(f.repo.Git("-C", l.Worktree, "rev-parse", "--absolute-git-dir")), "COMMIT_EDITMSG")
+			beforeLandingStage = func(string) {
+				_ = os.Remove(msg)
+				if err := os.Mkdir(msg, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, err := advance(f.repo.Root(), f.runID, f.stages, Options{})
+			beforeLandingStage = nil
+			if err == nil || !strings.Contains(err.Error(), "could not commit") {
+				t.Fatalf("the commit was not refused: %v", err)
+			}
+			if err := os.Remove(msg); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"the call dies after the commit": func(t *testing.T, f *landFixture, _ Lane) {
+			state := filepath.Join(f.repo.Root(), filepath.FromSlash(runRel(f.runID)), "state.json")
+			before, err := os.ReadFile(state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.step(t)
+			if err := os.WriteFile(state, before, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newLandFixture(t, queueRuleset("MERGE"))
+			f.note = "a blank name reads as absent, as the notes under /Users/testperson/widget say" // abcd-lint:allow
+			f.validated(t)
+			f.step(t)
+			t.Cleanup(func() { beforeLandingStage = nil })
+			lose(t, f, currentLane(t, f.repo, f.runID))
+			said := f.step(t).stepNote
+			if !strings.Contains(said, "resolving "+f.issue+" (1 span(s) redacted before writing") {
+				t.Errorf("the run's record does not count what was replaced: %s", said)
+			}
+		})
+	}
+}
+
 // issuePath finds the resolved record of issue in a tree listing.
 func issuePath(t *testing.T, files, issue string) string {
 	t.Helper()

@@ -616,8 +616,9 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 		if err := refuseNotTheRecords(c, *lane, tip, "found"); err != nil {
 			return Outcome{}, err
 		}
+		said := openCaptureNotes(c, *lane).Lines
 		ld.Records, ld.RecordsDone, lane.HeadSHA = tip, true, tip
-		note := "found the landing's records commit " + shortSHA(tip) + " on " + lane.Branch
+		note := strings.Join(append([]string{"found the landing's records commit " + shortSHA(tip) + " on " + lane.Branch}, said...), "; ")
 		// The cap mark is written where the commit is made; a call killed before it
 		// wrote it is written here, as written once more is the same mark.
 		if f, _, err := capLanding(c, *lane); err == nil {
@@ -707,9 +708,16 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 	// ledger's capture, in the records this commit carries. It is filed before the
 	// landing writes anything else, so a capture that will refuse again hands the
 	// lane back with nothing else moved.
-	filedLine, filedNotes := "", []string(nil)
+	filedLine, said := "", openCaptureNotes(c, *lane)
 	if filing != nil {
 		got, err := fileAtCap(st, *lane, filing)
+		if err == nil || !capRefusalFinal(err) {
+			// Records that stay are found filed by a later call, which the
+			// capture tells nothing.
+			if err := said.add(got.notes...); err != nil {
+				return Outcome{}, err
+			}
+		}
 		if err != nil {
 			why := "the ledger's capture refused a finding left at the fix-round cap in the lane's worktree: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))
 			if capRefusalFinal(err) {
@@ -727,7 +735,6 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 		if got.found > 0 {
 			filedLine += fmt.Sprintf(", %d of them found filed already", got.found)
 		}
-		filedNotes = got.notes
 	}
 	var trailers, done []string
 	if ld.SpecSettled {
@@ -872,15 +879,18 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 			if err != nil {
 				return Outcome{}, resolveRefusal(*lane, r.Issue, err)
 			}
+			if moved.Redacted > 0 {
+				// For the run's record alone, with what the filing said. The
+				// record is written whatever follows.
+				if err := said.add("resolving " + r.Issue + redactedNote(moved.Redacted)); err != nil {
+					return Outcome{}, err
+				}
+			}
 			if moved.RelinkError != "" {
 				return Outcome{}, relinkRefusal(*lane, r.Issue, moved.RelinkError)
 			}
 			wrote = true
 			done = append(done, "resolved "+r.Issue+" with "+shortSHA(r.Commit))
-			if moved.Redacted > 0 {
-				// For the run's record alone, with what the filing said.
-				filedNotes = append(filedNotes, "resolving "+r.Issue+redactedNote(moved.Redacted))
-			}
 		}
 	}
 	if filedLine != "" {
@@ -988,7 +998,7 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 	ld.Records, ld.RecordsDone, lane.HeadSHA = head, true, head
 	// What the capture said of the records it filed reaches the run's record, never
 	// the commit: a note may name what it could not redact.
-	note := "committed the landing's records as " + shortSHA(head) + ": " + strings.Join(append(done, filedNotes...), "; ")
+	note := "committed the landing's records as " + shortSHA(head) + ": " + strings.Join(append(done, said.Lines...), "; ")
 	// A lane that lands at the fix-round cap says so on its sheet, with the
 	// findings its records commit filed (sheet.go); a sheet that cannot be
 	// written stops nothing.
