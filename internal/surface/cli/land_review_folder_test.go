@@ -3,11 +3,16 @@ package cli
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/codextest"
+	"github.com/intentdriven/abcd/internal/testsecret"
 )
 
 // `abcd land review folder` (itd-2612090324132384) from the command line: it
@@ -69,6 +74,102 @@ func TestLandReviewFolderRefusesTheFlagsOfACall(t *testing.T) {
 		if _, err := os.Lstat(at); err == nil {
 			t.Errorf("%s: the folder was made", name)
 		}
+	}
+	// A flag that was given is refused whatever its value.
+	for _, flag := range []string{"--project=false", "--model=", "--role=", "--effort="} {
+		at := filepath.Join(t.TempDir(), "review")
+		code, _, stderr := reserveRun(t, dir, "land", "review", "folder", "--out", at, flag)
+		name, _, _ := strings.Cut(flag, "=")
+		if code != 2 || !strings.Contains(stderr, name+" is not for the folder") {
+			t.Errorf("%s: exit %d, stderr %q", flag, code, stderr)
+		}
+		if _, err := os.Lstat(at); err == nil {
+			t.Errorf("%s: the folder was made", flag)
+		}
+	}
+}
+
+// A Codex project run whose folder left a file out says so in the terminal, as
+// the folder command does.
+func TestLandReviewCodexNamesALeftOutFile(t *testing.T) {
+	dir, record := codexLandWorld(t)
+	path := "sk-or-v1-" + testsecret.SyntheticHex(2701010210, 64) + ".txt"
+	if err := os.WriteFile(filepath.Join(dir, path), []byte("a line the diff shows\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gitCmd(t, dir, "add", "-A")
+	gitCmd(t, dir, "commit", "-q", "-m", "one more file")
+	codextest.Answered(t, record, codexShip(headOf(t, dir)))
+	code, stdout, stderr := reserveRun(t, dir, "land", "review", "codex", "--project")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	if !strings.Contains(stdout, "left out: ") {
+		t.Errorf("stdout %q names no file left out", stdout)
+	}
+	if strings.Contains(stdout, path) {
+		t.Errorf("stdout shows the name as the head has it")
+	}
+}
+
+// An interrupt or a termination while the folder is written leaves nothing of it.
+func TestLandReviewFolderStopsOnASignal(t *testing.T) {
+	for name, sig := range map[string]syscall.Signal{"interrupt": syscall.SIGINT, "termination": syscall.SIGTERM,
+		"hangup": syscall.SIGHUP} {
+		t.Run(name, func(t *testing.T) {
+			dir, _ := codexLandWorld(t)
+			git, err := exec.LookPath("git")
+			if err != nil {
+				t.Fatal(err)
+			}
+			at := filepath.Join(t.TempDir(), "review")
+			bin := t.TempDir()
+			reached, going := filepath.Join(t.TempDir(), "reached"), filepath.Join(t.TempDir(), "going")
+			// git waits, once the folder to lay the files in is there, for the
+			// signal to have been sent.
+			script := "#!/bin/sh\nfor a in \"$@\"; do if [ \"$a\" = --batch ] && [ -d '" + at + "/project' ]; then echo > '" +
+				reached + "'; while [ ! -e '" + going + "' ]; do /bin/sleep 0.02; done; fi; done\nexec '" + git + "' \"$@\"\n"
+			if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			// The test's own catch keeps the signal from ending the test binary
+			// where the command takes none.
+			caught := make(chan os.Signal, 1)
+			signal.Notify(caught, sig)
+			defer signal.Stop(caught)
+			done, sent := make(chan struct{}), make(chan struct{})
+			go func() {
+				defer close(sent)
+				for {
+					if _, err := os.Stat(reached); err == nil {
+						if self, err := os.FindProcess(os.Getpid()); err == nil {
+							_ = self.Signal(sig)
+						}
+						// The signal has arrived, and the command has time to end
+						// git, before git is let go on.
+						<-caught
+						time.Sleep(500 * time.Millisecond)
+						_ = os.WriteFile(going, nil, 0o600)
+						return
+					}
+					select {
+					case <-done:
+						return
+					case <-time.After(10 * time.Millisecond):
+					}
+				}
+			}()
+			code, _, stderr := reserveRun(t, dir, "land", "review", "folder", "--out", at)
+			close(done)
+			<-sent
+			if code != 1 || !strings.Contains(stderr, "was stopped") || !strings.Contains(stderr, "was not kept") {
+				t.Errorf("exit %d, stderr %q", code, stderr)
+			}
+			if _, err := os.Lstat(at); !os.IsNotExist(err) {
+				t.Errorf("the folder was left: %v", err)
+			}
+		})
 	}
 }
 

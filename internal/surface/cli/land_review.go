@@ -185,9 +185,19 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 				parent = context.Background()
 			}
 			bound := landReviewTimeout
-			if args[0] == landreview.FolderProvider && cmd.Flags().Changed("first-byte-wait") {
-				return exitWith(2, refusal.LandReviewRefused, "abcd land review: --first-byte-wait bounds a provider's answer, and the "+
-					"folder asks none; nothing was written")
+			if args[0] == landreview.FolderProvider {
+				if cmd.Flags().Changed("first-byte-wait") {
+					return exitWith(2, refusal.LandReviewRefused, "abcd land review: --first-byte-wait bounds a provider's answer, and the "+
+						"folder asks none; nothing was written")
+				}
+				// A flag that was given is refused whatever its value, an empty
+				// one or a false one among them.
+				for _, name := range []string{"model", "role", "effort", "project"} {
+					if cmd.Flags().Changed(name) {
+						return exitWith(2, refusal.LandReviewRefused, "abcd land review: --"+name+" is not for the folder, which always "+
+							"holds the project and both roles' requests, for whichever model reads them; nothing was written")
+					}
+				}
 			}
 			if args[0] == landreview.CodexProvider {
 				if cmd.Flags().Changed("first-byte-wait") {
@@ -207,17 +217,20 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 				return exitWith(2, refusal.LandReviewRefused, "abcd land review: --model is empty; name openai/<model>, "+
 					"or leave the flag out; nothing was sent")
 			}
-			ctx, cancel := parent, context.CancelFunc(func() {})
-			if args[0] == landreview.CodexProvider {
-				// An interrupt, a termination or a hangup ends the group codex
-				// runs in, through the handle abcd holds, and the launch's
-				// folder is removed before abcd returns.
-				ctx, cancel = signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+			ctx := parent
+			if args[0] == landreview.CodexProvider || args[0] == landreview.FolderProvider {
+				// An interrupt, a termination or a hangup ends the run before
+				// abcd does: the group codex runs in, through the handle abcd
+				// holds, with the launch's folder, and a folder half written.
+				signalled, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+				defer stop()
+				ctx = signalled
 			}
 			if bound > 0 {
-				ctx, cancel = context.WithTimeout(parent, bound)
+				bounded, cancel := context.WithTimeout(ctx, bound)
+				defer cancel()
+				ctx = bounded
 			}
-			defer cancel()
 			res, err := landreview.Run(ctx, landreview.Options{Cwd: cwd, Provider: args[0], Model: model, Out: out, Allow: allow,
 				Creds: dispatchCredentials(), FirstByteWait: wait, Role: role, Project: project, Effort: effort, Codex: codexReviewer})
 			if err != nil {
@@ -271,6 +284,9 @@ func renderLandReview(w io.Writer, res landreview.Result) {
 		fmt.Fprintf(w, "  folder:   %s\n", wholeField(wf, res.Folder))
 	}
 	fmt.Fprintf(w, "  redacted: %d span(s) before sending\n", res.Redacted)
+	for _, left := range res.LeftOut {
+		fmt.Fprintf(w, "  left out: %s\n", wholeField(wf, left))
+	}
 	if n := len(res.InPart); n > 0 {
 		fmt.Fprintf(w, "  in part:  %d file(s), named in the return's header\n", n)
 	}
