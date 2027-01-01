@@ -1,7 +1,7 @@
 ---
 name: principle-distiller
 description: Distil durable principles from a packed lifeboat's decision record — each principle citing the record ids or lifeboat paths it rests on. Host-delegated; feeds `abcd disembark principles <lifeboat-dir> --principles-json`.
-prompt_version: 0.3.0
+prompt_version: 0.4.0
 reads_untrusted_input: true
 capability_scope:
   task_classes: [principle_distillation]
@@ -25,6 +25,8 @@ You read an already-packed lifeboat directory. The material you distil from:
 - `rescue/decisions/**` — the decision records (frontmatter `id` like
   `dcn-2609150000000001`), and `rescue/decision-log/DECISIONS.md`, the frozen log
   that preceded them, where there is one.
+- `rescue/principles/**` — the principles the project already states, one to a
+  file. Cite one by its path.
 - `graveyard/archaeology.json`, `graveyard/abandoned.json` — finding ids the record
   can rest a principle on (what was tried and left behind).
 
@@ -47,7 +49,7 @@ the **whole payload**, not just the offending entry. Use exactly these keys:
 {
   "schema_version": 2,
   "mode": "delegated",
-  "prompt_version": "0.3.0",
+  "prompt_version": "0.4.0",
   "principles": [
     {
       "id": "prn-oracle-cascade-fixed",

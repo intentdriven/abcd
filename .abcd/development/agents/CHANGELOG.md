@@ -12,6 +12,16 @@ over the brief's earlier `1.0.0`-at-close expectation). The four M6 synthesis
 agents below entered at `0.1.0`, wired to their `abcd disembark` verbs and
 unmeasured; `lifeboat-oracle` has since become `lifeboat-reviewer` at `0.1.1`.
 
+## 2027-01-01 (iss-2701011957470996 - a lifeboat carries the principles)
+
+MINOR, both entries below: each role that reads a packed lifeboat now has the
+principle files in what it reads, and the distiller cites one by its path.
+Output contracts unchanged. Unmeasured, in the `0.x` band.
+
+### lifeboat-reviewer 0.3.0
+
+### principle-distiller 0.4.0
+
 ## 2026-12-31 (iss-2612311744418962 - a lifeboat carries the decision records)
 
 MINOR, both entries below: the two roles that read a packed lifeboat now
