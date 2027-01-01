@@ -152,7 +152,7 @@ func TestLandReviewCodexSaysWhatCodexWasGiven(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
 	for _, want := range []string{"codex/gpt-5.2 reviewed " + head + ": SHIP",
-		"sent the change and able to read the project at " + base, "effort:   low"} {
+		"sent the change and able to read the project with the change in it, over base " + base, "effort:   low"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("stdout %q lacks %q", stdout, want)
 		}

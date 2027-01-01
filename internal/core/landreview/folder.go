@@ -311,10 +311,13 @@ func folderAt(cwd, out string) (string, error) {
 // runFolder is Run for the folder, which nothing is sent from.
 func runFolder(ctx context.Context, o Options) (Result, error) {
 	res := Result{Provider: FolderProvider}
-	for flag, given := range map[string]bool{"--model": o.Model != "", "--role": o.Role != "", "--effort": o.Effort != ""} {
-		if given {
-			return res, refuse(2, "%s is not for the folder, which holds both roles' requests for whichever model reads them; "+
-				"nothing was written", flag)
+	for _, flag := range []struct {
+		name  string
+		given bool
+	}{{"--model", o.Model != ""}, {"--role", o.Role != ""}, {"--effort", o.Effort != ""}, {"--project", o.Project}} {
+		if flag.given {
+			return res, refuse(2, "%s is not for the folder, which always holds the project and both roles' requests, for "+
+				"whichever model reads them; nothing was written", flag.name)
 		}
 	}
 	root, _, res, err := changeUnder(o.Cwd)

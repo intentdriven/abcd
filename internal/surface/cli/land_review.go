@@ -72,8 +72,8 @@ var landReviewFolderHelp = "With folder in the provider's place (abcd land revie
 	"each file the change touches, whole, as the head holds it once screened and masked. A deleted\n" +
 	"file is not there, a moved one is at its new path, a symbolic link is a plain file holding its\n" +
 	"target, and there is no submodule. No byte of the head reaches the folder unscreened: a touched\n" +
-	"file whose path masking would change is left out, and the request names it under LEFT OUT OF THE\n" +
-	"PROJECT FOLDER. task-code.md and task-security.md are the request of each role: a short task, the\n" +
+	"file whose path masking would change is left out, and the request names it in a section headed\n" +
+	"LEFT OUT OF THE PROJECT FOLDER. task-code.md and task-security.md are the request of each role: a short task, the\n" +
 	"same for every model, then the role's page as the host's own reviewer has it, then the commit\n" +
 	"messages, the diff and the section to fill in. The digest printed names what project/ holds, and\n" +
 	"a return says which folder it read in a line Folder read: <digest>. The checks and refusals of\n" +
@@ -260,7 +260,7 @@ func renderLandReview(w io.Writer, res landreview.Result) {
 	if res.Role != "" {
 		given := "sent the change and not the repository"
 		if res.Project != "" {
-			given = "sent the change and able to read the project with it, over " + res.Project
+			given = "sent the change and able to read the project with the change in it, over base " + res.Project
 		}
 		fmt.Fprintf(w, "  review:   the %s review, by codex, %s\n", wholeField(wf, res.Role), given)
 	}
