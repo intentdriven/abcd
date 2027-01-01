@@ -6792,8 +6792,8 @@ the project with the change in it. Its files are those of the merge base as git 
 each file the change touches, whole, as the head holds it once screened and masked. A deleted
 file is not there, a moved one is at its new path, a symbolic link is a plain file holding its
 target, and there is no submodule. No byte of the head reaches the folder unscreened: a touched
-file whose path masking would change is left out, and the request names it under LEFT OUT OF THE
-PROJECT FOLDER. task-code.md and task-security.md are the request of each role: a short task, the
+file whose path masking would change is left out, and the request names it in a section headed
+LEFT OUT OF THE PROJECT FOLDER. task-code.md and task-security.md are the request of each role: a short task, the
 same for every model, then the role's page as the host's own reviewer has it, then the commit
 messages, the diff and the section to fill in. The digest printed names what project/ holds, and
 a return says which folder it read in a line Folder read: <digest>. The checks and refusals of

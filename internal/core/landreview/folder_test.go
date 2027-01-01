@@ -275,7 +275,7 @@ func TestTheFolderSeeksEveryReportedValueInEveryFile(t *testing.T) {
 	if r.Code != 1 || !r.Home {
 		t.Errorf("refusal = %d home=%v %q", r.Code, r.Home, r.Msg)
 	}
-	holds(t, r.Msg, "still stands", "nothing was written")
+	holds(t, r.Msg, "still stands", "nothing was sent")
 	if strings.Contains(r.Msg, value) {
 		t.Error("the refusal quotes the value")
 	}
