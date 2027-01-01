@@ -12,10 +12,10 @@ production_mode: hand-written
 This spec delivers itd-2612090324132384: Codex reviews a change on the
 person's own ChatGPT sign-in, sent the change and not given the repository, on
 the person's own Mac. A review asked by hand may also let it read the project
-as a published version of it stood, and may name a model and an effort
-(dcn-2701011319017054). Either of a change's two reviews may be Codex's
-(dcn-2612300146135497). No new dependency: abcd starts the Codex CLI the
-person installed.
+as it stood at the change's base, where a branch of origin holds that commit,
+and may name a model and an effort (dcn-2701011319017054). Either of a change's
+two reviews may be Codex's (dcn-2612300146135497). No new dependency: abcd
+starts the Codex CLI the person installed.
 
 It is built in five steps. The first makes the installed Codex something abcd
 can prove, and sends no review. The second writes the first Codex return. The
@@ -46,7 +46,15 @@ and skills are not loaded as Codex's own. A symbolic link is written as a plain
 file holding its target, so nothing of the folder leads out of it; a submodule
 is left out. A path that would leave the folder, enter a git folder or take
 another path's file, and a tree of more than 50,000 files or 512 MB, refuse the
-run, as does a base no branch of origin holds.
+run, as does a base no branch of origin holds. That is the whole test of the
+base, made on the remote-tracking refs as they were last fetched: whether origin
+is public is not asked, so a private origin passes. This is accepted, since
+Codex reads a repository only where the person listed its address in
+`runner.codex.repositories`, and the help, the command's page, the return and
+the launch record say that the files are not screened. Listing and laying the
+files end by the deadline the slot's record states, git is ended where the
+listing passes its own bound, and a stop is reported as a stop; each of these
+sends nothing and leaves no folder.
 
 **The launch.** `codex exec --json --ephemeral --strict-config --ignore-rules
 -C <work> -o <file> -m <model> -`, the request on standard input, and an

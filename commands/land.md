@@ -755,8 +755,9 @@ asks what a provider is asked; `--role security` asks for a security review.
 `roles.security-reviewer.timeout` bounds the run, 45 minutes where unset. It runs
 on your own Mac, never in CI or a hosted session.
 
-Three flags change one run. Without them the request, the return and the launch
-record read as they do for a build's Codex review, which takes none of them.
+Three flags change one run by hand, and a build's Codex review takes none of
+them. A run that names none of them sends Codex the request alone, asks for the
+model `runner.codex.model` names and names no effort.
 
 - `--model openai/<model>`, or the bare name, asks for that model in place of
   `runner.codex.model`, which must still be set. The name passes what that key
