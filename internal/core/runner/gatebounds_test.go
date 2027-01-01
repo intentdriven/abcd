@@ -128,7 +128,7 @@ func TestAGateIsClosedWhileALookIsHeld(t *testing.T) {
 	stopWait := gateStopWait
 	t.Cleanup(func() { gateStopWait = stopWait })
 	gateStopWait = 100 * time.Millisecond
-	s, err := NewGateServer(bin, "/lane", "")
+	s, err := newGateServerIn("", bin, "/lane", "")
 	if err != nil {
 		t.Fatal(err)
 	}

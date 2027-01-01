@@ -78,8 +78,10 @@ const (
 	gateOrderFile  = "order.json"
 	gateAnswerFile = "answer.json"
 	gateClosedFile = "closed.json"
-	gateMaxBytes   = 64 << 10
-	gateSchema     = 1
+	// gateReleasePrefix starts the folder of an order a release is given in.
+	gateReleasePrefix = "release-"
+	gateMaxBytes      = 64 << 10
+	gateSchema        = 1
 
 	// MaxGateTimeout bounds the timeout a request may carry.
 	MaxGateTimeout = 24 * time.Hour
@@ -223,10 +225,35 @@ func ReadGateAnswer(dir, id string) (GateAnswer, error) {
 	return a, json.Unmarshal(raw, &a)
 }
 
-// ReadGateOrder reads the order in an outer waiter's directory.
-func ReadGateOrder(orderDir string) (GateOrder, error) {
+// ReadGateOrder reads the order in an outer waiter's directory, for the waiter
+// whose parent is the process server. An order counts only where abcd puts one,
+// under order/ of a gate directory of this account's whose owner lock server
+// holds. It is read as an answer is: bounded, and through no link.
+func ReadGateOrder(orderDir string, server int) (GateOrder, error) {
 	var o GateOrder
-	raw, err := os.ReadFile(filepath.Join(orderDir, gateOrderFile))
+	dir, rel, ok := gateOfOrder(orderDir)
+	if !ok {
+		return o, errors.New("it is in no gate directory abcd made")
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return o, err
+	}
+	if !info.IsDir() || !ownedHere(info) {
+		return o, errors.New("its gate directory is not a folder of this account's")
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return o, err
+	}
+	defer root.Close()
+	if opened, err := root.Stat("."); err != nil || !os.SameFile(info, opened) {
+		return o, errors.New("its gate directory was replaced while it was opened")
+	}
+	if err := gateServedBy(root, server); err != nil {
+		return o, err
+	}
+	raw, err := fsutil.ReadGuardedInRoot(root, filepath.Join(rel, gateOrderFile), gateMaxBytes)
 	if err != nil {
 		return o, err
 	}
@@ -239,12 +266,35 @@ func ReadGateOrder(orderDir string) (GateOrder, error) {
 	return o, nil
 }
 
-// GateOrderDir is the directory of request id's order under the gate directory
-// dir, which the outer waiter is given.
-func GateOrderDir(dir, id string) string { return filepath.Join(dir, gateOrderDir, id) }
+// gateOfOrder splits an order's directory into its gate directory and its path
+// within that: order/<id>, or the folder in it a release is given in.
+func gateOfOrder(orderDir string) (dir, rel string, ok bool) {
+	if !filepath.IsAbs(orderDir) {
+		return "", "", false
+	}
+	at := filepath.Clean(orderDir)
+	if pid, release := strings.CutPrefix(filepath.Base(at), gateReleasePrefix); release {
+		if _, err := strconv.Atoi(pid); err != nil {
+			return "", "", false
+		}
+		at = filepath.Dir(at)
+	}
+	orders := filepath.Dir(at)
+	dir = filepath.Dir(orders)
+	if !gateIDRe.MatchString(filepath.Base(at)) || filepath.Base(orders) != gateOrderDir ||
+		!strings.HasPrefix(filepath.Base(dir), gateDirPrefix) {
+		return "", "", false
+	}
+	rel, err := filepath.Rel(dir, filepath.Clean(orderDir))
+	return dir, rel, err == nil
+}
 
-// WriteGateAnswer writes the answer to the order in orderDir, as GateOrderDir
-// names it, into that request's folder of answer/.
+// gateOrderPath is the directory of request id's order under the gate directory
+// dir, which the outer waiter is given.
+func gateOrderPath(dir, id string) string { return filepath.Join(dir, gateOrderDir, id) }
+
+// WriteGateAnswer writes the answer to the order in orderDir, order/<id> of a
+// gate directory, into that request's folder of answer/.
 func WriteGateAnswer(orderDir string, a GateAnswer) error {
 	return writeGateFile(GateAnswerPath(filepath.Dir(filepath.Dir(orderDir)), filepath.Base(orderDir)), a)
 }
@@ -394,13 +444,6 @@ func (s *GateServer) abcdsCheckout() (string, error) {
 	return s.own, nil
 }
 
-// NewGateServer makes a gate directory for a command about to be started in
-// cmdDir with the write folders stage, served by bin, which is the running
-// abcd or nothing.
-func NewGateServer(bin, cmdDir, stage string) (*GateServer, error) {
-	return newGateServerIn("", bin, cmdDir, stage)
-}
-
 // servesGates refuses a binary that is not the abcd that is running: the file
 // the process started from, or the copy of it a drive holds and starts
 // (RunFromCopy).
@@ -431,8 +474,10 @@ func commandCheckout(dir string) string {
 	return dir
 }
 
-// newGateServerIn is NewGateServer with the folder the directory is made in,
-// "" for the system's temporary folder.
+// newGateServerIn makes a gate directory for a command about to be started in
+// cmdDir with the write folders stage, served by bin, which is the running
+// abcd or nothing. The directory is made in the folder in, "" for the system's
+// temporary folder.
 func newGateServerIn(in, bin, cmdDir, stage string) (*GateServer, error) {
 	if err := servesGates(bin); err != nil {
 		return nil, err
@@ -459,7 +504,7 @@ func newGateServerIn(in, bin, cmdDir, stage string) (*GateServer, error) {
 		}
 	}
 	if err == nil {
-		s.owner, err = ownGateDir(dir)
+		s.owner, err = ownGateDir(dir, os.Getpid())
 	}
 	if err == nil {
 		s.root, err = os.OpenRoot(dir)
@@ -861,7 +906,7 @@ func (s *GateServer) outer(ctx context.Context, dir string, order GateOrder, ask
 	if err := os.WriteFile(filepath.Join(dir, gateOrderFile), raw, 0o600); err != nil {
 		return nil, err
 	}
-	// #nosec G204 -- bin is the running abcd (NewGateServer); the directory is
+	// #nosec G204 -- bin is the running abcd (newGateServerIn); the directory is
 	// one abcd made, and a narrow run's words follow "--" and are never run.
 	cmd := exec.CommandContext(ctx, s.bin, outerArgs(dir, order, asker)...)
 	// Outside every checkout: the outer waiter runs no git in the command's.
@@ -880,7 +925,7 @@ func (s *GateServer) start(id string, order GateOrder, asker int) error {
 	if s.closing {
 		return errors.New("the command it was asked by has ended")
 	}
-	cmd, err := s.outer(context.Background(), GateOrderDir(s.dir, id), order, asker)
+	cmd, err := s.outer(context.Background(), gateOrderPath(s.dir, id), order, asker)
 	if err != nil {
 		return err
 	}
@@ -923,7 +968,7 @@ func (s *GateServer) refuse(id, why string) {
 	if err := os.MkdirAll(filepath.Join(s.dir, gateAnswerDir, id), 0o700); err != nil {
 		return
 	}
-	_ = WriteGateAnswer(GateOrderDir(s.dir, id), GateAnswer{Refused: why})
+	_ = WriteGateAnswer(gateOrderPath(s.dir, id), GateAnswer{Refused: why})
 }
 
 // end lets request id's outer waiter go, and answers as shut, for why, a
@@ -974,7 +1019,7 @@ func (s *GateServer) finish(c *gateChild) {
 func (s *GateServer) releaseFor(id string, pid int) {
 	ctx, cancel := context.WithTimeout(context.Background(), gateReleaseGrace)
 	defer cancel()
-	dir := filepath.Join(GateOrderDir(s.dir, id), "release-"+strconv.Itoa(pid))
+	dir := filepath.Join(gateOrderPath(s.dir, id), gateReleasePrefix+strconv.Itoa(pid))
 	cmd, err := s.outer(ctx, dir, GateOrder{SchemaVersion: gateSchema, Release: pid}, 0)
 	if err == nil {
 		_ = cmd.Run()

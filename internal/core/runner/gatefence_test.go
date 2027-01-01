@@ -95,7 +95,7 @@ func TestTheCopyADriveHoldsServesAGate(t *testing.T) {
 	beside := gateSweepBeside
 	t.Cleanup(func() { gateSweepBeside = beside })
 	gateSweepBeside = func(string, *gateLines) {}
-	s, err := NewGateServer(held, t.TempDir(), "")
+	s, err := newGateServerIn("", held, t.TempDir(), "")
 	if err != nil {
 		t.Fatal(err)
 	}

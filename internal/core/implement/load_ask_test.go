@@ -14,6 +14,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/ahoy/worktree"
+	"github.com/intentdriven/abcd/internal/core/fence"
 	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/runner"
 )
@@ -53,6 +54,23 @@ const (
 	launchAge = 5 * time.Minute
 )
 
+// serving is the abcd a served test's waiter answers to: its parent.
+var serving = os.Getppid()
+
+// gateFolder is a gate directory as the serving abcd makes one.
+func gateFolder(t *testing.T) string {
+	t.Helper()
+	dir, release, err := runner.NewGateFolderForTest(t.TempDir(), serving)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	return dir
+}
+
+// orderAt is the directory of request id's order in the gate directory gate.
+func orderAt(gate, id string) string { return filepath.Join(gate, fence.GateOrders, id) }
+
 // order is the order abcd writes for a request of its launch at gate.
 func order(gate string) runner.GateOrder {
 	return runner.GateOrder{SchemaVersion: 1, Gate: gate, TimeoutS: 120, HasCommand: true, Dir: "/lane", Stage: "/lane/writes",
@@ -67,8 +85,15 @@ func answerAt(orderDir string) string {
 // writeOrder writes o as abcd does and gives the outer waiter's directory.
 func writeOrder(t *testing.T, o runner.GateOrder) string {
 	t.Helper()
-	gate := t.TempDir()
-	dir := runner.GateOrderDir(gate, "00112233aabbccdd")
+	dir := orderAt(gateFolder(t), "00112233aabbccdd")
+	writeOrderAt(t, dir, o)
+	return dir
+}
+
+// writeOrderAt writes o into the order's directory dir, with its place for an
+// answer.
+func writeOrderAt(t *testing.T, dir string, o runner.GateOrder) {
+	t.Helper()
 	for _, d := range []string{dir, filepath.Dir(answerAt(dir))} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
@@ -81,7 +106,6 @@ func writeOrder(t *testing.T, o runner.GateOrder) string {
 	if err := os.WriteFile(filepath.Join(dir, "order.json"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return dir
 }
 
 // serveOnce serves o on outer, releasing the waiter once it has answered, and
@@ -177,7 +201,7 @@ type outside struct {
 }
 
 func newOutside(t *testing.T, outer WaitRequest) *outside {
-	o := &outside{t: t, dir: t.TempDir(), outer: outer, released: make(chan struct{}), served: make(chan error, 1)}
+	o := &outside{t: t, dir: gateFolder(t), outer: outer, released: make(chan struct{}), served: make(chan error, 1)}
 	if err := os.Mkdir(filepath.Join(o.dir, "ask"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +226,7 @@ func (o *outside) serve() {
 		o.t.Fatal(err)
 	}
 	id := strings.TrimSuffix(filepath.Base(names[0]), ".request")
-	orderDir := runner.GateOrderDir(o.dir, id)
+	orderDir := orderAt(o.dir, id)
 	if err := os.MkdirAll(orderDir, 0o700); err != nil {
 		o.t.Fatal(err)
 	}
@@ -390,7 +414,7 @@ func abcdAt(pid, ppid, pgid int, age time.Duration) machineload.Proc {
 // nothing else: not what those processes claim to be.
 func TestAServedWaiterStandsInTheQueueAsItself(t *testing.T) {
 	waiter := []string{"implement", "load", "--wait", "--", "make", "x"}
-	launch := machineload.Proc{PID: launchPID, PPID: 1, PGID: launchPID, UID: 501, Age: launchAge, Name: "claude"}
+	launch := machineload.Proc{PID: launchPID, PPID: serving, PGID: launchPID, UID: 501, Age: launchAge, Name: "claude"}
 	// Beneath the launch: a process posing as a waiter, the asker under it,
 	// and a waiter that left the tree and stayed in the group.
 	inside := []machineload.Proc{launch, abcdAt(71, launchPID, launchPID, 4*time.Minute),
@@ -409,6 +433,8 @@ func TestAServedWaiterStandsInTheQueueAsItself(t *testing.T) {
 			procs: append(slices.Clone(inside), abcdAt(50, 1, 50, 10*time.Minute))},
 		"a process that left the tree and the group": {want: WaitTimedOut,
 			procs: append(slices.Clone(inside), abcdAt(74, 1, 74, 3*time.Minute))},
+		"a launch that is not the serving abcd's own": {want: WaitTimedOut,
+			procs: append([]machineload.Proc{{PID: launchPID, PPID: 1, PGID: launchPID, UID: 501, Age: launchAge, Name: "claude"}}, inside[1:]...)},
 		"a launch whose start is not the one recorded": {want: WaitTimedOut, procs: inside,
 			order: func(o *runner.GateOrder) { o.Launch.StartUnix -= 3600 }},
 	} {
@@ -578,7 +604,7 @@ func TestAReleaseOrderGivesUpADeadWaitersHolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	for gate, pid := range map[string]int{GateTests: 4321, GateRace: 4321, GateNarrow: 99} {
-		raw, err := json.Marshal(WaitHolder{PID: pid, Opened: waitT0, Until: waitT0.Add(time.Hour), Form: HoldCommand, Gate: gate})
+		raw, err := json.Marshal(WaitHolder{PID: pid, Server: serving, Opened: waitT0, Until: waitT0.Add(time.Hour), Form: HoldCommand, Gate: gate})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -592,5 +618,76 @@ func TestAReleaseOrderGivesUpADeadWaitersHolds(t *testing.T) {
 	}
 	if got := holds(t, home); len(got) != 1 || got[GateNarrow] == "" {
 		t.Errorf("holds = %v; want the other waiter's alone", got)
+	}
+}
+
+// A waiter takes an order from under order/ of the gate directory its own
+// parent serves, and from nowhere else: nothing is given up otherwise.
+func TestAnOrderCountsOnlyFromItsServersGateDirectory(t *testing.T) {
+	release := runner.GateOrder{SchemaVersion: 1, Release: 4242}
+	made := func(t *testing.T, server int, held bool) string {
+		dir, let, err := runner.NewGateFolderForTest(t.TempDir(), server)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !held {
+			let()
+		}
+		t.Cleanup(let)
+		return orderAt(dir, "00112233aabbccdd")
+	}
+	for name, at := range map[string]func(*testing.T) string{
+		"a folder with no owner lock": func(t *testing.T) string {
+			return orderAt(filepath.Join(t.TempDir(), fence.GateFolderPrefix+"x"), "00112233aabbccdd")
+		},
+		"a lock that names another process": func(t *testing.T) string { return made(t, serving+1, true) },
+		"a lock nobody holds":               func(t *testing.T) string { return made(t, serving, false) },
+		"a folder that is no gate directory": func(t *testing.T) string {
+			return filepath.Join(t.TempDir(), "00112233aabbccdd")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			holdRecord(t, home, WaitHolder{PID: 4242, Server: serving})
+			dir := at(t)
+			writeOrderAt(t, dir, release)
+			if err := ServeGate(dir, WaitRequest{Home: home}, nil); err == nil || !strings.Contains(err.Error(), "no order to serve") {
+				t.Errorf("err = %v, want the order refused", err)
+			}
+			if _, ok := holds(t, home)[GateTests]; !ok {
+				t.Error("the hold was given up")
+			}
+		})
+	}
+}
+
+// A release order gives up the holds its own server's waiters took, and no
+// other hold in the same name.
+func TestAReleaseOrderGivesUpItsServersHoldsAlone(t *testing.T) {
+	for server, stays := range map[int]bool{serving: false, serving + 1: true, 0: true} {
+		home := t.TempDir()
+		holdRecord(t, home, WaitHolder{PID: 4242, Server: server})
+		if err := ServeGate(writeOrder(t, runner.GateOrder{SchemaVersion: 1, Release: 4242}), WaitRequest{Home: home}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := holds(t, home)[GateTests]; ok != stays {
+			t.Errorf("a hold taken for %d: held = %v, want %v", server, ok, stays)
+		}
+	}
+}
+
+// holdRecord writes h under home as the first gate's hold.
+func holdRecord(t *testing.T, home string, h WaitHolder) {
+	t.Helper()
+	h.Opened, h.Until, h.Form, h.Gate = waitT0, waitT0.Add(time.Hour), HoldCommand, GateTests
+	raw, err := json.Marshal(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(abcdhome.Path(home), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(abcdhome.Path(home, holdFileName(GateTests)), raw, 0o600); err != nil {
+		t.Fatal(err)
 	}
 }

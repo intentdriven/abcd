@@ -212,7 +212,7 @@ func TestAStoppedRemovalNamesNoFileOfTheLaunch(t *testing.T) {
 		t.Setenv("TMPDIR", t.TempDir())
 		t.Chdir(t.TempDir())
 		bin, _ := standInGate(t)
-		s, err := NewGateServer(bin, "/lane", "/lane/writes")
+		s, err := newGateServerIn("", bin, "/lane", "/lane/writes")
 		if err != nil {
 			t.Fatal(err)
 		}

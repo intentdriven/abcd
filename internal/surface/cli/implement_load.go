@@ -710,7 +710,7 @@ func runLoadGate(cmd *cobra.Command, dir string) error {
 	// cutting a release is marked here, and nowhere for a nested request. A
 	// mark that comes off leaves the words it was started with, and the wait
 	// starts again. An order that does not read is ServeGate's to say.
-	if o, err := runner.ReadGateOrder(dir); err == nil && o.Release == 0 && o.Under == 0 && o.Gate != implement.GateNarrow && o.Own != "" {
+	if o, err := runner.ReadGateOrder(dir, os.Getppid()); err == nil && o.Release == 0 && o.Under == 0 && o.Gate != implement.GateNarrow && o.Own != "" {
 		errOut := cmd.ErrOrStderr()
 		// Releases that cannot be read are said here as well as in the answer:
 		// the serving abcd keeps what this waiter says, and at the race gate

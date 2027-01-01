@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/fence"
 	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/runner"
@@ -70,7 +71,12 @@ func TestImplementLoadGateFlag(t *testing.T) {
 // directory out, and servedAnswer where its waiter answers.
 func servedOrderDir(t *testing.T) string {
 	t.Helper()
-	dir := runner.GateOrderDir(t.TempDir(), "00112233aabbccdd")
+	gate, release, err := runner.NewGateFolderForTest(t.TempDir(), os.Getppid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	dir := filepath.Join(gate, fence.GateOrders, "00112233aabbccdd")
 	for _, d := range []string{dir, filepath.Dir(servedAnswer(dir))} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)

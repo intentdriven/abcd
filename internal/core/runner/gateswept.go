@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -94,9 +95,53 @@ var (
 )
 
 // ownGateDir takes dir's owner lock, held until the file is closed or the
-// process ends.
-func ownGateDir(dir string) (*os.File, error) {
-	return fsutil.CreateLockedFile(filepath.Join(dir, gateOwnerLock), 0o600)
+// process ends, and writes in it the process serving the directory, whose
+// waiters take their orders from it (ReadGateOrder).
+func ownGateDir(dir string, server int) (*os.File, error) {
+	f, err := fsutil.CreateLockedFile(filepath.Join(dir, gateOwnerLock), 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := f.WriteString(strconv.Itoa(server)); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// gateServedBy reports why the gate directory open as root is not one the
+// process server serves: its owner lock names another, or nobody holds it.
+func gateServedBy(root *os.Root, server int) error {
+	named, err := fsutil.ReadGuardedInRoot(root, gateOwnerLock, 32)
+	if err != nil {
+		return errors.New("its gate directory has no owner lock abcd wrote")
+	}
+	if server <= 1 || string(named) != strconv.Itoa(server) {
+		return errors.New("the process that started this waiter does not hold its gate directory's owner lock")
+	}
+	lock, err := root.OpenFile(gateOwnerLock, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if fsutil.TryLockFile(lock) == nil {
+		return errors.New("no process holds its gate directory's owner lock")
+	}
+	return nil
+}
+
+// NewGateFolderForTest makes a gate directory in the folder in as a server
+// makes one, naming the process server as its server, for a test of the waiter
+// it starts. release gives the owner lock up.
+func NewGateFolderForTest(in string, server int) (dir string, release func(), err error) {
+	if dir, err = os.MkdirTemp(in, gateDirPrefix); err != nil {
+		return "", nil, err
+	}
+	f, err := ownGateDir(dir, server)
+	if err != nil {
+		return "", nil, err
+	}
+	return dir, func() { _ = f.Close() }, nil
 }
 
 // sweepGateDirs removes the gate directories under tmp whose abcd ended

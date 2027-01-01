@@ -185,7 +185,7 @@ func TestTheGateServerNamesItsOwnCheckoutForReleases(t *testing.T) {
 		t.Fatal(err)
 	}
 	for launch, own := range map[string]bool{repo.Root(): false, t.TempDir(): true} {
-		s, err := NewGateServer(bin, launch, "")
+		s, err := newGateServerIn("", bin, launch, "")
 		if err != nil {
 			t.Fatal(err)
 		}

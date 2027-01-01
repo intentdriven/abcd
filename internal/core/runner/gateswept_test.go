@@ -15,7 +15,7 @@ func gateLeft(t *testing.T, tmp, name string) string {
 	if err := os.MkdirAll(filepath.Join(dir, gateAskDir), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	f, err := ownGateDir(dir)
+	f, err := ownGateDir(dir, os.Getpid())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,12 +62,12 @@ func TestADeadServersGateDirectoryIsSwept(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	held, err := ownGateDir(live)
+	held, err := ownGateDir(live, os.Getpid())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer held.Close()
-	free, err := ownGateDir(other)
+	free, err := ownGateDir(other, os.Getpid())
 	if err != nil {
 		t.Fatal(err)
 	}

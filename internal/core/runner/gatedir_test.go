@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -88,7 +89,7 @@ const gateRoot = 7000
 // served is a server of the launch at gateRoot, looked at by the test alone.
 func served(t *testing.T, bin string) *GateServer {
 	t.Helper()
-	s, err := NewGateServer(bin, "/lane", "/lane/writes")
+	s, err := newGateServerIn("", bin, "/lane", "/lane/writes")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -457,11 +458,11 @@ func TestAGateIsServedByTheRunningAbcdAlone(t *testing.T) {
 	if err := os.WriteFile(other, []byte("#!/bin/sh\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := NewGateServer(other, t.TempDir(), ""); err == nil {
+	if s, err := newGateServerIn("", other, t.TempDir(), ""); err == nil {
 		_ = s.Close()
 		t.Error("another binary was taken")
 	}
-	s, err := NewGateServer(bin, t.TempDir(), "")
+	s, err := newGateServerIn("", bin, t.TempDir(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -517,5 +518,53 @@ func TestTheGateServerReleasesAGoneAsker(t *testing.T) {
 	s.look()
 	if _, err := os.Stat(filepath.Join(out, "released-"+id)); err != nil {
 		t.Error("the waiter of a gone asker was not released")
+	}
+}
+
+// A waiter reads the order its server wrote, the one a release is given in
+// included, bounded and through no link.
+func TestAServersOrderReadsForItsWaiter(t *testing.T) {
+	bin, _ := standInGate(t)
+	s := served(t, bin)
+	dir := gateOrderPath(s.Dir(), "00112233aabbccdd")
+	want := GateOrder{SchemaVersion: gateSchema, Gate: gateTests, Launch: s.launch}
+	if _, err := s.outer(context.Background(), dir, want, 0); err != nil {
+		t.Fatal(err)
+	}
+	release := filepath.Join(dir, gateReleasePrefix+"4242")
+	if _, err := s.outer(context.Background(), release, GateOrder{SchemaVersion: gateSchema, Release: 4242}, 0); err != nil {
+		t.Fatal(err)
+	}
+	for at, gate := range map[string]string{dir: gateTests, release: ""} {
+		if o, err := ReadGateOrder(at, os.Getpid()); err != nil || o.Gate != gate {
+			t.Errorf("the server's order reads as %+v, %v", o, err)
+		}
+		if _, err := ReadGateOrder(at, os.Getpid()+1); err == nil {
+			t.Error("an order was read for another process")
+		}
+	}
+	file := filepath.Join(dir, gateOrderFile)
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, append(raw, strings.Repeat(" ", gateMaxBytes)...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadGateOrder(dir, os.Getpid()); err == nil {
+		t.Error("a file over the bound was read")
+	}
+	other := filepath.Join(t.TempDir(), gateOrderFile)
+	if err := os.WriteFile(other, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, file); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadGateOrder(dir, os.Getpid()); err == nil {
+		t.Error("a link was followed")
 	}
 }

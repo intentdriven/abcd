@@ -159,7 +159,8 @@ func unanswered(dir, id string) string {
 // released is closed. base carries the readers; the order sets what is waited for. A
 // waiter released while still queued returns at once, holding nothing.
 func ServeGate(orderDir string, base WaitRequest, released <-chan struct{}) (err error) {
-	order, err := runner.ReadGateOrder(orderDir)
+	server := os.Getppid()
+	order, err := runner.ReadGateOrder(orderDir, server)
 	if err != nil {
 		return fmt.Errorf("no order to serve: %w", err)
 	}
@@ -168,9 +169,10 @@ func ServeGate(orderDir string, base WaitRequest, released <-chan struct{}) (err
 		home, _ = abcdhome.MachineHome()
 	}
 	if order.Release > 1 {
-		return releaseHoldsOf(home, order.Release)
+		return releaseHoldsOf(home, order.Release, server)
 	}
 	req := base
+	req.server = server
 	if req.Self == (machineload.Self{}) {
 		req.Self = machineload.Self{PID: os.Getpid(), UID: uint32(os.Geteuid())}
 	}
@@ -213,7 +215,7 @@ func ServeGate(orderDir string, base WaitRequest, released <-chan struct{}) (err
 	if now == nil {
 		now = time.Now
 	}
-	req.Read = launchLeftOut(read, order, req.Self.PID, now)
+	req.Read = launchLeftOut(read, order, req.Self.PID, server, now)
 	if req.Mark == nil {
 		req.Mark = servedMark
 	}
@@ -241,7 +243,7 @@ func ServeGate(orderDir string, base WaitRequest, released <-chan struct{}) (err
 	answered := false
 	defer func() {
 		if !answered || order.HasCommand {
-			err = errors.Join(err, releaseHoldsOf(home, req.Self.PID))
+			err = errors.Join(err, releaseHoldsOf(home, req.Self.PID, 0))
 		}
 	}()
 	res, err := WaitLoad(req)
@@ -291,10 +293,11 @@ func stopped(stop <-chan struct{}) bool {
 
 // launchLeftOut reads the machine without the processes of the launch the
 // order serves: the process abcd started, its descendants and its process
-// group, once its start is the one abcd recorded. A process that left both
-// counts like any other. A nested request's waiter is read as a child of the
+// group, once that process is a descendant of server, the abcd serving it, and
+// its start is the one abcd recorded. A process that left both counts like any
+// other. A nested request's waiter is read as a child of the
 // outer waiter whose place it runs under, so it is judged as any nested waiter.
-func launchLeftOut(read func() (machineload.Snapshot, error), order runner.GateOrder, self int, now func() time.Time) func() (machineload.Snapshot, error) {
+func launchLeftOut(read func() (machineload.Snapshot, error), order runner.GateOrder, self, server int, now func() time.Time) func() (machineload.Snapshot, error) {
 	return func() (machineload.Snapshot, error) {
 		snap, err := read()
 		if err != nil || !snap.HasProcs {
@@ -302,7 +305,8 @@ func launchLeftOut(read func() (machineload.Snapshot, error), order runner.GateO
 		}
 		launch := order.Launch.PID
 		start, ok := procStart(snap, launch, now())
-		ok = ok && start-order.Launch.StartUnix <= holdStartSlack && order.Launch.StartUnix-start <= holdStartSlack
+		ok = ok && start-order.Launch.StartUnix <= holdStartSlack && order.Launch.StartUnix-start <= holdStartSlack &&
+			machineload.Descends(snap.Procs, launch, server)
 		procs := make([]machineload.Proc, 0, len(snap.Procs))
 		for _, p := range snap.Procs {
 			if ok && p.PID != self && (p.PID == launch || p.PGID == launch || machineload.Descends(snap.Procs, p.PID, launch)) {
@@ -335,8 +339,9 @@ func servedMark() (func(), error) {
 	}), nil
 }
 
-// releaseHoldsOf gives up every hold in pid's name.
-func releaseHoldsOf(home string, pid int) error {
+// releaseHoldsOf gives up every hold in pid's name, and where server is not zero
+// only those a waiter took for that abcd.
+func releaseHoldsOf(home string, pid, server int) error {
 	root, err := fsutil.OpenHomeScope(home, abcdhome.Rel())
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -348,7 +353,7 @@ func releaseHoldsOf(home string, pid int) error {
 	return fsutil.WithFileLockIn(root, waitLockFileName, waitLockTimeout, func() error {
 		for _, gate := range []string{GateTests, GateRace, GateNarrow} {
 			h, ok := readHoldIn(root, gate)
-			if !ok || h.PID != pid {
+			if !ok || h.PID != pid || (server != 0 && h.Server != server) {
 				continue
 			}
 			if err := root.Remove(holdFileName(gate)); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -385,7 +390,7 @@ func answerable(r WaitResult) WaitResult {
 	}
 	if h := r.Holder; h != nil {
 		c := *h
-		c.Dir, c.Sequence = "", ""
+		c.Dir, c.Sequence, c.Server = "", "", 0
 		out.Holder = &c
 	}
 	if q := r.Quiet; q != nil {

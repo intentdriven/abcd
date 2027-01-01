@@ -483,6 +483,9 @@ type WaitRequest struct {
 	// (machineload.AskIDFlag), under which it writes its request; whoever
 	// serves the directory ties the request to it by that. Empty draws one.
 	AskID string
+	// server is the abcd a served waiter answers to, which ServeGate sets and
+	// the hold it takes names.
+	server int
 	// OnAsk, when set, is called once when the wait is asked through a gate
 	// directory (runner.GateDirEnv) rather than judged here.
 	OnAsk func()
@@ -529,6 +532,8 @@ type WaitHolder struct {
 	// Sequence is the narrow holder's sequence token (WaitRequest.Sequence),
 	// none when it ran alone.
 	Sequence string `json:"sequence,omitempty"`
+	// Server is the abcd a served waiter took the hold for, none on any other.
+	Server int `json:"server,omitempty"`
 }
 
 // WaitResult is the waiter's report.
@@ -1566,7 +1571,7 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 			shut = append(shut, WaitOnMemory)
 			return nil
 		}
-		own := WaitHolder{PID: req.Self.PID, Opened: t, Until: t.Add(WaitSettle), Form: HoldSettle, Gate: res.Gate, Dir: req.Dir}
+		own := WaitHolder{PID: req.Self.PID, Opened: t, Until: t.Add(WaitSettle), Form: HoldSettle, Gate: res.Gate, Dir: req.Dir, Server: req.server}
 		if req.Narrow {
 			own.Until, own.Sequence = t.Add(WaitNarrowSettle), req.Sequence
 		}
