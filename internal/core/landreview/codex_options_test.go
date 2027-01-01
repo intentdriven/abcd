@@ -1,11 +1,14 @@
 package landreview
 
 import (
+	"context"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -49,6 +52,62 @@ func (s *codexSetup) noLaunchFolder(t *testing.T) {
 	if err != nil && !os.IsNotExist(err) || len(left) != 0 {
 		t.Errorf("launch folders left: %v, %v", left, err)
 	}
+}
+
+// moveHeadWhileLaying puts a git ahead on PATH that commits to the branch when
+// the project's files are read into the launch's folder, so that only a look at
+// the head made after they are laid out sees it.
+func (s *codexSetup) moveHeadWhileLaying(t *testing.T) {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\nfor a in \"$@\"; do if [ \"$a\" = --batch ]; then for d in '" +
+		abcdhome.Path(s.home, "codex", "launches") + "'/*/work/project; do if [ -d \"$d\" ]; then\n" +
+		s.moveHead() + "fi; done; fi; done\nexec '" + git + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// A run with the project that is stopped while codex is at work says that what
+// codex opened of the project may have left the computer, to the person and in
+// the launch's record.
+func TestCodexStoppedWithTheProjectSaysWhatMayHaveBeenSent(t *testing.T) {
+	s := newCodexSetup(t, nil)
+	reached := filepath.Join(t.TempDir(), "reached")
+	if err := syscall.Mkfifo(reached, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	codextest.Put(t, s.record, codextest.During, "echo > '"+reached+"'\nexec /bin/sleep 60\n")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if said, err := os.ReadFile(reached); err == nil && len(said) > 0 {
+			cancel()
+		}
+	}()
+	t.Cleanup(func() {
+		// Where codex was never started, the reader still waits for a writer.
+		if f, err := os.OpenFile(reached, os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
+			_ = f.Close()
+		}
+		<-done
+	})
+	_, err := Run(ctx, s.options(Options{Project: true}))
+	r := codexRefused(t, err)
+	if r.Code != 1 {
+		t.Errorf("refusal = %d %q", r.Code, r.Msg)
+	}
+	holds(t, r.Msg, "was stopped while codex ran", "the change, and what codex opened of the project, may have reached OpenAI")
+	holds(t, s.ledger(), `"outcome":"stopped"`, `"project":"`+s.base+`"`,
+		"codex could read the project at commit "+s.base+", and what it opened of it may have been sent, unscreened")
+	s.noLaunchFolder(t)
 }
 
 // launchLine is the review's command line without its two paths of the launch.
@@ -262,8 +321,8 @@ func TestCodexProjectRefusals(t *testing.T) {
 			codextest.Put(t, s.record, codextest.DuringVersion, "git -C '"+s.root+"' update-ref refs/remotes/origin/main "+other+"\n")
 		}, []string{"origin", "--project"}},
 		"the head moves after the files are laid out": {func(t *testing.T, s *codexSetup, _ *Options) {
-			codextest.Put(t, s.record, codextest.DuringVersion, "echo more > '"+filepath.Join(s.root, "new.txt")+"'\n")
-		}, []string{"while this launch waited"}},
+			s.moveHeadWhileLaying(t)
+		}, []string{"head moved", "while this launch waited"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newCodexSetup(t, nil)
