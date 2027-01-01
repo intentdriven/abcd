@@ -23,7 +23,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/decisions"
-	"github.com/intentdriven/abcd/internal/core/recordid"
+	"github.com/intentdriven/abcd/internal/core/intent"
 	corereflect "github.com/intentdriven/abcd/internal/core/reflect"
 )
 
@@ -325,10 +325,13 @@ type embarkFamily struct {
 	Leaf string
 	// LeafValid, when set, admits a flat family's leaf by its name.
 	LeafValid func(string) bool
-	// NameID is the id the family's readers take from a record's file name, ""
-	// for a name they read no record from; nil for a family with no ids. No
-	// record is created under an id already held (embark_ids.go).
-	NameID func(string) string
+	// IDPrefix is the tag of the ids the family's records are named by, "" for
+	// a family with none. No record is created under an id already held
+	// (embark_ids.go).
+	IDPrefix string
+	// Reads says whether the family's store or the record resolver reads a
+	// record from a file of this name.
+	Reads func(leaf string) bool
 	// DeclaresID says the family's readers take the id from the frontmatter's
 	// id field as well.
 	DeclaresID bool
@@ -356,13 +359,13 @@ var (
 // from the embarked ADRs/intents/issues.
 var embarkFamilies = []embarkFamily{
 	{Name: "adrs", LifeboatPrefix: "docs/adrs/", TargetPrefix: nativeADRDir + "/", Buckets: nil, DefaultBucket: "",
-		NameID: recordid.ADRFileID, DeclaresID: true, Shares: handNumberedADR},
+		IDPrefix: "adr", Reads: readsADRName, DeclaresID: true, Shares: handNumberedADR},
 	{Name: "issues", LifeboatPrefix: "activity/issues/", TargetPrefix: nativeIssuesDir + "/", Buckets: nativeIssueStates, DefaultBucket: "",
-		NameID: issueNameID},
+		IDPrefix: "iss", Reads: readsIssueName},
 	{Name: "intents", LifeboatPrefix: "rescue/intents/", TargetPrefix: nativeIntentsDir + "/", Buckets: intentEmbarkBuckets, DefaultBucket: "drafts",
-		NameID: intentNameID, DeclaresID: true},
+		IDPrefix: "itd", Reads: intent.IsRecordFile, DeclaresID: true},
 	{Name: "specs", LifeboatPrefix: "rescue/specs/", TargetPrefix: nativeSpecsDir + "/", Buckets: specEmbarkBuckets, DefaultBucket: "",
-		NameID: specNameID, DeclaresID: true},
+		IDPrefix: "spc", Reads: readsSpecName, DeclaresID: true},
 	// The release retrospectives (itd-24): retrospectives/<release-tag>/README.md,
 	// one per release, the tag held to the release-tag shape and the leaf to
 	// README.md, so a hostile name can steer no write out of the store.
@@ -372,7 +375,7 @@ var embarkFamilies = []embarkFamily{
 	// Each family admits only its own names, so no other file is steered into
 	// the work tier.
 	{Name: "decisions", LifeboatPrefix: decisionsLifeboatDir + "/", TargetPrefix: nativeDecisionsDir + "/", LeafValid: isDecisionLeaf,
-		NameID: decisionNameID},
+		IDPrefix: decisions.Family, Reads: readsDecisionName},
 	{Name: "decision-log", LifeboatPrefix: decisionLogLifeboatDir + "/", TargetPrefix: path.Dir(nativeFrozenLog) + "/",
 		LeafValid: func(leaf string) bool { return leaf == path.Base(nativeFrozenLog) }},
 }

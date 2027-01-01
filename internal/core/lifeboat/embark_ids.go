@@ -4,9 +4,11 @@ package lifeboat
 // records: held under another path by a file of the family in the target, in
 // any of its status folders, or by another record of the same lifeboat. Such a
 // record is not created, except under a decision's hand-given number, which is
-// reported and lands. Each family reads an id the way its own readers do.
+// reported and lands. A record answers to every id its family's readers take
+// from it.
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -21,37 +23,35 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/decisions"
 	"github.com/intentdriven/abcd/internal/core/frontmatter"
-	"github.com/intentdriven/abcd/internal/core/intent"
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/spec"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
-// idHeadRe is the id a record's file name opens with.
-var idHeadRe = regexp.MustCompile(`^[a-z]+-[0-9]+`)
-
-// headID is a family's NameID where the id opens the file name: the canonical
-// id of a name the family's readers read a record from, "" for any other.
-func headID(reads func(string) bool) func(string) string {
-	return func(name string) string {
-		if !reads(name) {
-			return ""
-		}
-		return recordid.CanonCitedID(idHeadRe.FindString(name))
-	}
-}
-
-// The four families that spell their id at the head of the name, each with the
-// test its readers apply to a name.
+// The names each family's store or the record resolver reads a record from.
+// The intent store's own test covers the resolver's; a spec's does not.
 var (
-	issueNameID    = headID(recordid.FilenameNumRe("iss").MatchString)
-	intentNameID   = headID(intent.IsRecordFile)
-	specNameID     = headID(spec.IsRecordFile)
-	decisionNameID = headID(func(name string) bool {
-		_, _, ok := recordid.SplitRecordFilename(decisions.Family, name)
-		return ok
-	})
+	readsIssueName    = recordid.FilenameNumRe("iss").MatchString
+	readsDecisionName = recordid.FilenameNumRe(decisions.Family).MatchString
+	resolvesSpecName  = recordid.FilenameNumRe("spc").MatchString
 )
+
+func readsSpecName(name string) bool { return spec.IsRecordFile(name) || resolvesSpecName(name) }
+
+func readsADRName(name string) bool { return recordid.ADRFileID(name) != "" }
+
+// nameNumberRe captures the number a record's file name opens with, after the
+// family's tag where the name carries one.
+var nameNumberRe = regexp.MustCompile(`^(?:[a-z]+-)?([0-9]+)`)
+
+// nameID is the id the name leaf gives, leading zeros trimmed.
+func (f embarkFamily) nameID(leaf string) string {
+	var number string
+	if m := nameNumberRe.FindStringSubmatch(leaf); m != nil {
+		number = strings.TrimLeft(m[1], "0")
+	}
+	return f.IDPrefix + "-" + cmp.Or(number, "0")
+}
 
 // handNumberedADR reports whether a decision id is a number somebody chose, an
 // ordinal or a day's date, which projects share as a matter of course. An id
@@ -66,21 +66,17 @@ func handNumberedADR(id string) bool {
 const mintedIDDigits = 16
 
 // recordIDs are the ids the record leaf, holding content, answers to: the one
-// its name gives and, where the family's readers take the frontmatter's id, that
-// one too. None where they read no record from the name.
+// its name gives and, where the family's readers take the frontmatter's id, the
+// declared one too. None for a name the family reads no record from.
 func (f embarkFamily) recordIDs(leaf string, content []byte) []string {
-	if f.NameID == nil {
+	if f.Reads == nil || !f.Reads(leaf) {
 		return nil
 	}
-	id := f.NameID(leaf)
-	if id == "" {
-		return nil
-	}
-	ids := []string{id}
+	ids := []string{f.nameID(leaf)}
 	if f.DeclaresID {
 		v := frontmatter.Fields(strings.Split(string(content), "\n"))["id"].Value
 		declared := recordid.CanonCitedID(strings.Trim(strings.TrimSpace(v), `"'`))
-		if declared != "" && declared != id {
+		if strings.HasPrefix(declared, f.IDPrefix+"-") && declared != ids[0] {
 			ids = append(ids, declared)
 		}
 	}
@@ -125,7 +121,7 @@ func (f embarkFamily) heldIDs(targetAbs string) (map[string][]string, error) {
 				continue
 			}
 			var content []byte
-			if f.DeclaresID && e.Type().IsRegular() && f.NameID(e.Name()) != "" {
+			if f.DeclaresID && e.Type().IsRegular() && f.Reads(e.Name()) {
 				// A file that cannot be read still holds its name's id.
 				content, _ = fsutil.ReadGuarded(filepath.Join(targetAbs, filepath.FromSlash(rel)), maxEmbarkFileBytes)
 			}
@@ -171,21 +167,23 @@ func refuseHeldIDs(targetAbs string, planned []PlannedEmbark) ([]PlannedEmbark, 
 			}
 			held[f.Name] = h
 		}
-		detail, stops := "", false
+		var found []string
+		stops := false
 		for _, id := range ids {
-			found := ""
+			n := len(found)
 			if paths := held[f.Name][id]; len(paths) > 0 {
-				found = id + " already stands in the target as " + strings.Join(paths, " and ")
-			} else if first, ok := incoming[id]; ok {
-				found = id + " comes twice in the lifeboat, also as " + first
+				found = append(found, id+" already stands in the target as "+strings.Join(paths, " and "))
+			}
+			if first, ok := incoming[id]; ok {
+				found = append(found, id+" comes twice in the lifeboat, also as "+first)
 			} else {
 				incoming[id] = p.LifeboatPath
-				continue
 			}
-			detail = found
-			stops = f.Shares == nil || !f.Shares(id)
-			break
+			if len(found) > n && (f.Shares == nil || !f.Shares(id)) {
+				stops = true
+			}
 		}
+		detail := strings.Join(found, "; ")
 		switch {
 		case stops:
 			conflicts = append(conflicts, Conflict{
