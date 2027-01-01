@@ -202,7 +202,7 @@ func (p *Project) Lay(ctx context.Context, dir string) error {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return errors.New("the folder of the project's files could not be made")
 	}
-	files := p.files
+	files, made := p.files, map[string]bool{}
 	for len(files) > 0 {
 		n, bytes := 1, files[0].size
 		for n < len(files) && bytes+files[n].size <= codexProjectBatch {
@@ -225,7 +225,7 @@ func (p *Project) Lay(ctx context.Context, dir string) error {
 			if o.Missing || o.Type != "blob" || int64(len(o.Content)) != files[i].size {
 				return fmt.Errorf("git did not give the file %s as its tree lists it", termsafe.SanitizeLine(files[i].path))
 			}
-			if err := writeCodexFile(dir, files[i].path, o.Content); err != nil {
+			if err := writeCodexFile(dir, files[i].path, o.Content, made); err != nil {
 				return err
 			}
 		}
@@ -235,7 +235,7 @@ func (p *Project) Lay(ctx context.Context, dir string) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := writeCodexFile(dir, f.Path, f.Content); err != nil {
+		if err := writeCodexFile(dir, f.Path, f.Content, made); err != nil {
 			return err
 		}
 	}
@@ -341,10 +341,20 @@ func codexPath(path string) bool {
 }
 
 // writeCodexFile writes one file below dir, and never over another: two paths
-// of a tree may name one file on a volume that folds case.
-func writeCodexFile(dir, path, content string) error {
+// of a tree may name one file, or one folder, on a volume that folds case. made
+// holds the folders this laying made, by the names it made them under: one that
+// stands already under a name not in it is another path's folder.
+func writeCodexFile(dir, path, content string, made map[string]bool) error {
 	at := filepath.Join(dir, filepath.FromSlash(path))
-	err := os.MkdirAll(filepath.Dir(at), 0o700)
+	parts := strings.Split(path, "/")
+	var err error
+	for i, folder := 0, dir; i < len(parts)-1 && err == nil; i++ {
+		folder = filepath.Join(folder, parts[i])
+		if !made[folder] {
+			err = os.Mkdir(folder, 0o700)
+			made[folder] = err == nil
+		}
+	}
 	if err == nil {
 		var f *os.File
 		f, err = os.OpenFile(at, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- below the launch's own new folder (codexPath)

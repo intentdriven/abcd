@@ -75,13 +75,19 @@ var landReviewFolderHelp = "With folder in the provider's place (abcd land revie
 	"file is not there, a moved one is at its new path, a symbolic link is a plain file holding its\n" +
 	"target, and there is no submodule. No byte of the head reaches the folder unscreened: a touched\n" +
 	"file whose path masking would change is left out, and the request names it in a section headed\n" +
-	"LEFT OUT OF THE PROJECT FOLDER. task-code.md and task-security.md are the request of each role: a short task, the\n" +
-	"same for every model, then the role's page as the host's own reviewer has it, then the commit\n" +
-	"messages, the diff and the section to fill in. The digest printed names what project/ holds, and\n" +
-	"a return says which folder it read in a line Folder read: <digest>. The checks and refusals of\n" +
-	"a review apply, and the base must be one a branch of origin holds, as this checkout last fetched\n" +
-	"it. A tree of more than 50,000 files or 512 MB is refused. Start a reviewer of the host on one\n" +
-	"of the task files; land review codex --project builds the same folder for itself.\n\n"
+	"LEFT OUT OF THE PROJECT FOLDER. It is left out only where the diff shows lines of it as the head\n" +
+	"has it, or it is empty there; where the diff shows none, as for a move or a mode change alone or a\n" +
+	"file that was binary before, the command exits 1 with nothing sent or written. task-code.md and\n" +
+	"task-security.md are the request of each role: a short task, the same for every model, then the\n" +
+	"role's page as the host's own reviewer has it, then the commit messages, the diff and the section\n" +
+	"to fill in. The digest printed names what project/ holds, and a return says which folder it read\n" +
+	"in a line Folder read: <digest>. The checks and refusals of a review apply, and the base must be\n" +
+	"one a branch of origin holds, as this checkout last fetched it. A tree of more than 50,000 files\n" +
+	"or 512 MB is refused. A write that fails, an interrupt, a termination or a hangup leaves no\n" +
+	"folder. --model, --role, --effort, --project and --first-byte-wait are refused, whatever their\n" +
+	"value. Start a reviewer of the host on one of the task files; land review codex --project builds\n" +
+	"the same folder for itself, and names each file left out in its summary and in the return, among\n" +
+	"the files sent in part.\n\n"
 
 // landReviewRoleHelp is what the help says of a role asked of a provider block.
 var landReviewRoleHelp = "With --role code or --role security, a vertex block reviews as the host's own reviewer of that\n" +
@@ -209,9 +215,19 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 				parent = context.Background()
 			}
 			bound := landReviewTimeout
-			if args[0] == landreview.FolderProvider && cmd.Flags().Changed("first-byte-wait") {
-				return exitWith(2, refusal.LandReviewRefused, "abcd land review: --first-byte-wait bounds a provider's answer, and the "+
-					"folder asks none; nothing was written")
+			if args[0] == landreview.FolderProvider {
+				if cmd.Flags().Changed("first-byte-wait") {
+					return exitWith(2, refusal.LandReviewRefused, "abcd land review: --first-byte-wait bounds a provider's answer, and the "+
+						"folder asks none; nothing was written")
+				}
+				// Naming one of these is enough: an empty value and
+				// --project=false are refused like any other.
+				for _, name := range []string{"model", "role", "effort", "project"} {
+					if cmd.Flags().Changed(name) {
+						return exitWith(2, refusal.LandReviewRefused, "abcd land review: --"+name+" is not for the folder, which always "+
+							"holds the project and both roles' requests, for whichever model reads them; nothing was written")
+					}
+				}
 			}
 			if args[0] == landreview.CodexProvider {
 				if cmd.Flags().Changed("first-byte-wait") {
@@ -254,18 +270,22 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 				// The review of a role bounds its own time.
 				bound = 0
 			}
-			ctx, cancel := parent, context.CancelFunc(func() {})
-			if args[0] == landreview.CodexProvider || provider && role != "" {
-				// An interrupt, a termination or a hangup ends the group codex
-				// runs in, through the handle abcd holds, or the conversation a
-				// role's review holds, and the folder laid for it is removed
-				// before abcd returns.
-				ctx, cancel = signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+			ctx := parent
+			if !provider || role != "" {
+				// An interrupt, a termination or a hangup ends the run before
+				// abcd does: the group codex runs in, through the handle abcd
+				// holds, with the launch's folder, a folder half written, and
+				// the conversation a role's review holds, with the folder laid
+				// for it.
+				signalled, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+				defer stop()
+				ctx = signalled
 			}
 			if bound > 0 {
-				ctx, cancel = context.WithTimeout(parent, bound)
+				bounded, cancel := context.WithTimeout(ctx, bound)
+				defer cancel()
+				ctx = bounded
 			}
-			defer cancel()
 			res, err := landreview.Run(ctx, landreview.Options{Cwd: cwd, Provider: args[0], Model: model, Out: out, Allow: allow,
 				Creds: dispatchCredentials(), FirstByteWait: wait, Role: role, MostCost: most, Project: project, Effort: effort,
 				Codex: codexReviewer})
@@ -331,6 +351,9 @@ func renderLandReview(w io.Writer, res landreview.Result) {
 		fmt.Fprintf(w, "  folder:   %s\n", wholeField(wf, res.Folder))
 	}
 	fmt.Fprintf(w, "  redacted: %d span(s) before sending\n", res.Redacted)
+	for _, left := range res.LeftOut {
+		fmt.Fprintf(w, "  left out: %s\n", wholeField(wf, left))
+	}
 	if n := len(res.InPart); n > 0 {
 		fmt.Fprintf(w, "  in part:  %d file(s), named in the return's header\n", n)
 	}

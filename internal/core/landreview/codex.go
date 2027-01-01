@@ -180,12 +180,9 @@ func runCodex(ctx context.Context, o Options, root, branch string, res Result) (
 	reply, err := codex.Review(ctx, runner.CodexReview{
 		Role: agent, Dir: root, Checkout: checkout, Prompt: prompt, Compose: compose, Timeout: CodexRunTimeout,
 		Project: res.Project, Over: res.over, Effort: o.Effort, Model: o.Model,
-		Admit: func(listed []string) (string, error) {
-			admitted, err := AdmitCodexRepository(root, listed)
-			if err == nil && res.Project != "" {
-				err = publishedBase(root, res.Project, "--project gives codex")
-			}
-			return admitted, err
+		Admit: func(listed []string) (string, error) { return AdmitCodexRepository(root, listed) },
+		Published: func(ctx context.Context) error {
+			return publishedBase(ctx, root, res.Project, "--project gives codex")
 		},
 		Still: func(string) error {
 			err := Unmoved(root, branch, res.Head)
@@ -323,7 +320,7 @@ func codexFacts(reply runner.CodexReply) []string {
 	if reply.Project != "" {
 		given = "Codex was sent the change, and could read the project with the change in it, in a folder of the launch: " +
 			"the files of commit " + reply.Project + " as git stores them, neither screened nor masked, with the files the " +
-			"change touches laid over them as cleared"
+			"change touches laid over them as cleared, save any named as left out"
 		reached += ", whatever codex opened in that folder, which may have reached OpenAI"
 	}
 	facts := []string{
@@ -346,11 +343,20 @@ func codexFacts(reply runner.CodexReply) []string {
 
 // publishedBase refuses a base that no remote-tracking ref of origin holds: a
 // project is given only as it stands in a version origin already has, as this
-// checkout last saw it. what says who would give it.
-func publishedBase(root, base, what string) error {
-	held, err := gitutil.RunCappedAsStored(root, 1<<16, "for-each-ref", "--count=1", "--format=%(refname)",
-		"--contains", base, "refs/remotes/"+landing.Remote+"/")
-	if err != nil || held == "" {
+// checkout last saw it. what says who would give it. git ends with ctx, and an
+// end of ctx is told as that, never as what origin holds.
+func publishedBase(ctx context.Context, root, base, what string) error {
+	held, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", 1<<16, "for-each-ref", "--count=1",
+		"--format=%(refname)", "--contains", base, "refs/remotes/"+landing.Remote+"/")
+	switch ctx.Err() {
+	case context.Canceled:
+		return refuse(2, "the review was stopped while git was asked whether a branch of %s holds %s, the change's base; "+
+			"nothing was sent", landing.Remote, base)
+	case context.DeadlineExceeded:
+		return refuse(2, "the time this run has ended before git said whether a branch of %s holds %s, the change's base; "+
+			"nothing was sent", landing.Remote, base)
+	}
+	if err != nil || len(held) == 0 {
 		return refuse(2, "no branch of %s holds %s, the change's base, as this checkout last fetched it, and %s only a "+
 			"version %s already has; fetch it first; nothing was sent", landing.Remote, base, what, landing.Remote)
 	}

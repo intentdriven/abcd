@@ -110,34 +110,38 @@ func folderInstructions(role, base, digest string) func(head, tok string) string
 // screenFolder takes the touched files of mat, whole and cleared, as what the
 // folder holds over the base: it fills res.over, names in the request what was
 // left out or masked, and counts the spans. A value a scan reported that still
-// stands in a file refuses the run, as it does in the request.
+// stands in a file refuses the run, as it does in the request. unseen is each
+// file left out of which the diff shows nothing either, by its masked path.
 func screenFolder(ctx context.Context, res *Result, red *capture.TextRedactor, found *secrets, mat material,
 	tok string, request *string,
-) error {
+) (unseen []string, err error) {
 	over := runner.ProjectOverlay{Gone: mat.gone}
 	var masked, left []string
 	for _, f := range mat.files {
 		text, n, err := red.RedactCounted(f.text)
 		if err != nil {
-			return unclearable(err)
+			return nil, unclearable(err)
 		}
 		from, err := found.standing(ctx, text)
 		if err != nil {
-			return stopped(err)
+			return nil, stopped(err)
 		}
 		if from != nil {
-			return stillStands(from)
+			return nil, stillStands(from)
 		}
 		// A file's path is the head's own bytes. One that masking changes, here or
 		// where the request names it, is no file the folder can hold.
 		path, inPath, err := red.RedactCounted(f.path)
 		if err != nil {
-			return unclearable(err)
+			return nil, unclearable(err)
 		}
 		shown := termsafe.SanitizeLine(f.shown)
 		if inPath > 0 || !strings.Contains(*request, linePrefix+shown+":") {
 			res.Redacted += inPath
 			left = append(left, termsafe.SanitizeLine(markName(path)))
+			if f.unshown {
+				unseen = append(unseen, path)
+			}
 			continue
 		}
 		over.Files = append(over.Files, runner.ProjectFile{Path: f.path, Content: text})
@@ -156,7 +160,20 @@ func screenFolder(ctx context.Context, res *Result, red *capture.TextRedactor, f
 		note := fmt.Sprintf("files of the project folder %d", len(masked))
 		res.maskedIn = strings.TrimPrefix(res.maskedIn+", "+note, ", ")
 	}
-	return nil
+	return unseen, nil
+}
+
+// unseenFiles is the refusal of a folder whose reader would have nothing of the
+// files at paths, each as masking leaves it: a review of it would judge less
+// than the change.
+func unseenFiles(root string, paths []string) *Refusal {
+	names := make([]string, len(paths))
+	for i, path := range paths {
+		names[i] = named(root, path)
+	}
+	return inChange(refuse(1, "the project folder cannot hold a file whose name masking would change, and of %s the diff "+
+		"shows no line as the head has it, so a reviewer would have neither; nothing was sent or written; give the file a "+
+		"name masking leaves alone, split it out of this branch, or review it by hand", strings.Join(names, ", ")))
 }
 
 // Folder is a project folder and the request of each role, cleared and listed,
@@ -174,7 +191,7 @@ func PrepareFolder(ctx context.Context, o Options) (*Folder, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := publishedBase(root, res.Base, "the project folder takes"); err != nil {
+	if err := publishedBase(ctx, root, res.Base, "the project folder takes"); err != nil {
 		return nil, err
 	}
 	res.Provider, res.Project = FolderProvider, res.Base
@@ -229,15 +246,23 @@ func (f *Folder) Request(role string) (instructions, material string) {
 func taskName(role string) string { return folderTask + role + ".md" }
 
 // Write makes dir, which must not exist and must lie outside every checkout,
-// and writes into it the project folder and each role's request.
+// and writes into it the project folder and each role's request. Where that
+// fails, or ctx ends before it is done, dir is removed.
 func (f *Folder) Write(ctx context.Context, dir string) (written []string, err error) {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return nil, refuse(2, "%s cannot be made (%s); nothing was written", shownPath(dir), termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
 	defer func() {
+		why := err
+		// A stop ends the git that was reading, which fails as a broken one
+		// does, and one after the last file finds nothing failed.
+		if stop := ctx.Err(); stop != nil {
+			why = fmt.Errorf("the write was stopped (%w)", stop)
+		}
 		// dir is this call's own, so what it half holds goes with it.
-		if err != nil {
-			err = refuse(1, "%s; %s was not kept", termsafe.Sanitize(fsutil.RedactHome(err.Error())), shownPath(dir))
+		if why != nil {
+			written = nil
+			err = refuse(1, "%s; %s was not kept", termsafe.Sanitize(fsutil.RedactHome(why.Error())), shownPath(dir))
 			if rerr := os.RemoveAll(dir); rerr != nil {
 				err = refuse(1, "%s; and it could not be removed", err)
 			}

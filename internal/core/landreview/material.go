@@ -77,6 +77,9 @@ type placed struct {
 type fileWhole struct {
 	path, shown, text string
 	added             bool
+	// unshown says the file has text at the head and the diff shows no line of
+	// it, set where the files stand apart in a folder.
+	unshown bool
 }
 
 // filePart is a touched file sent in part: its path and the lines of it that
@@ -566,7 +569,8 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	// is still read, scanned and checked as a printed one is.
 	if fr.apart {
 		for _, f := range files {
-			m.files = append(m.files, fileWhole{path: f.path, shown: f.shown, text: f.text})
+			m.files = append(m.files, fileWhole{path: f.path, shown: f.shown, text: f.text,
+				unshown: f.text != "" && !f.change.headShown()})
 		}
 		for _, c := range changes {
 			m.gone = append(m.gone, c.path)

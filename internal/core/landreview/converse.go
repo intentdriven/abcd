@@ -380,9 +380,6 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 			"as cleared",
 		"Folder read: " + res.Folder,
 	}
-	if len(res.LeftOut) > 0 {
-		res.facts = append(res.facts, "Left out of the folder: "+strings.Join(res.LeftOut, ", "))
-	}
 	if res.Conversation != nil {
 		res.facts = append(res.facts, res.Conversation.lines()...)
 	}

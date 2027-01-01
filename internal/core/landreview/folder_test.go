@@ -4,6 +4,7 @@ import (
 	"context"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,10 +22,20 @@ import (
 // what change then makes of it.
 func folderSetup(t *testing.T, before map[string]string, change func(root string)) *codexSetup {
 	t.Helper()
+	return folderSetupOn(t, before, nil, change)
+}
+
+// folderSetupOn is folderSetup with base, where it is not nil, doing more to the
+// base once before's files are in it.
+func folderSetupOn(t *testing.T, before map[string]string, base, change func(root string)) *codexSetup {
+	t.Helper()
 	s := newCodexSetup(t, nil)
 	gitAt(t, s.root, "checkout", "-q", "--detach", s.base)
 	writeFiles(t, s.root, before)
 	gitAt(t, s.root, "add", "-A", "-f")
+	if base != nil {
+		base(s.root)
+	}
 	gitAt(t, s.root, "commit", "-q", "--allow-empty", "-m", "more of the base")
 	s.base = gitAt(t, s.root, "rev-parse", "HEAD")
 	gitAt(t, s.root, "update-ref", "refs/remotes/origin/main", s.base)
@@ -221,7 +232,7 @@ func TestTheFolderHoldsNoUnscreenedByteOfTheHead(t *testing.T) {
 				"mod.txt":                 "the key is " + secret + "\n",
 				"big.txt":                 text(withLine(big, 20000, "key "+secret)),
 				"notes/" + named + ".txt": "plain text of a file\n",
-				"to/" + named + ".txt":    "a\nb\nc\nd\n",
+				"to/" + named + ".txt":    "a\nb\nc\nd\ne\n",
 			})
 			if err := os.Symlink(linked, filepath.Join(root, "link")); err != nil {
 				t.Fatal(err)
@@ -412,5 +423,81 @@ func TestCodexReadsTheSameFolderUnderTheSameRequest(t *testing.T) {
 				t.Errorf("refusal = %d %q", r.Code, r.Msg)
 			}
 		})
+	}
+}
+
+// A file that was binary before the change is whole in the folder as the head
+// has it, and the run goes on.
+func TestAFileThatWasBinaryBeforeIsWholeInTheFolder(t *testing.T) {
+	s := folderSetup(t, map[string]string{"data.bin": "a\x00b\n"}, func(root string) {
+		writeFiles(t, root, map[string]string{"data.bin": "the new text\n", "b.txt": "the change's line\n"})
+	})
+	dir, res := s.folder(t)
+	if got := laid(t, filepath.Join(dir, "project"))["data.bin"]; got != "the new text\n" || len(res.LeftOut) != 0 {
+		t.Errorf("data.bin = %q, left out %q", got, res.LeftOut)
+	}
+	if _, err := s.run(Options{Project: true}); err != nil {
+		t.Errorf("codex: %v", err)
+	}
+}
+
+// A submodule of the base is not in the folder, and the run goes on.
+func TestASubmoduleOfTheBaseIsNotInTheFolder(t *testing.T) {
+	s := newCodexSetup(t, nil)
+	s.rebase(t, func() { submoduleAt(t, s.root, "vendor/other") })
+	dir, _ := s.folder(t)
+	holdsFiles(t, laid(t, filepath.Join(dir, "project")),
+		map[string]string{".gitignore": ".abcd/.work.local/\n", "a.txt": "a\n", "b.txt": "the change's line\n"})
+	if _, err := os.Lstat(filepath.Join(dir, "project", "vendor")); !os.IsNotExist(err) {
+		t.Errorf("the folder holds the submodule's folder: %v", err)
+	}
+	if _, err := s.run(Options{Project: true}); err != nil {
+		t.Errorf("codex: %v", err)
+	}
+}
+
+// A write that fails once the folder is made leaves nothing of it.
+func TestAFolderThatCannotBeLaidIsRemoved(t *testing.T) {
+	s := newCodexSetup(t, nil)
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(resolved(t, t.TempDir()), "review")
+	bin, reached := t.TempDir(), filepath.Join(t.TempDir(), "reached")
+	// git gives no file once the folder to lay them in is there.
+	script := "#!/bin/sh\nfor a in \"$@\"; do if [ \"$a\" = --batch ] && [ -d '" + dir + "/project' ]; then echo > '" +
+		reached + "'; exit 1; fi; done\nexec '" + git + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	_, err = Run(context.Background(), Options{Cwd: s.root, Provider: "folder", Out: dir, FirstByteWait: DefaultFirstByteWait})
+	r := codexRefused(t, err)
+	if r.Code != 1 {
+		t.Errorf("refusal = %d %q", r.Code, r.Msg)
+	}
+	holds(t, r.Msg, "was not kept")
+	if _, err := os.Lstat(reached); err != nil {
+		t.Errorf("the folder was never laid: %v", err)
+	}
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		t.Errorf("the folder was left: %v", err)
+	}
+}
+
+// The digest is of the base's files too: one change over two bases that differ
+// in a file it leaves alone gives two digests.
+func TestTheFolderDigestTellsTheBasesFilesApart(t *testing.T) {
+	digest := func(untouched string) string {
+		s := folderSetup(t, map[string]string{"mod.txt": "before\n", "untouched.txt": untouched}, func(root string) {
+			writeFiles(t, root, map[string]string{"mod.txt": "after\n"})
+		})
+		_, res := s.folder(t)
+		return res.Folder
+	}
+	first, same, other := digest("one way\n"), digest("one way\n"), digest("another way\n")
+	if first == "" || first != same || first == other {
+		t.Errorf("digests = %q and %q over the same base, %q over another", first, same, other)
 	}
 }

@@ -143,9 +143,10 @@ type Options struct {
 	Price func(model string) (spendlimit.Rate, error)
 	// Codex makes the Codex reviewer; nil is the one on this computer.
 	Codex func(*runner.Config) *runner.CodexCLI
-	// Project also gives Codex the project's files as they stood at the
-	// change's base, and Effort is the reasoning effort asked of it, "" for the
-	// profile's own. A provider block takes neither.
+	// Project also gives Codex the project folder: what the base holds, with
+	// each file the change touches laid over it as cleared. Effort is the
+	// reasoning effort asked of it, "" for the profile's own. A provider block
+	// takes neither.
 	Project bool
 	Effort  string
 }
@@ -536,8 +537,9 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 		}
 		clean += "=== " + tok + " MASKED BY ABCD ===\n" + res.maskedIn + "\n"
 	}
+	var unseen []string
 	if f.apart {
-		if err := screenFolder(ctx, &res, red, &found, mat, tok, &clean); err != nil {
+		if unseen, err = screenFolder(ctx, &res, red, &found, mat, tok, &clean); err != nil {
 			return res, err
 		}
 	}
@@ -595,6 +597,10 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 	}
 	if err := withheld(ctx, root, tok, texts, allow, f.found != nil); err != nil {
 		return res, err
+	}
+	// Refused last, so the names it says have passed every check above.
+	if len(unseen) > 0 {
+		return res, unseenFiles(root, unseen)
 	}
 	res.instr, res.clean, res.added = instr, clean, len(instr)+len(clean)-plain
 	if f.form {
@@ -1287,8 +1293,14 @@ func returnText(res Result, unusable, answer string) string {
 	for _, line := range res.facts {
 		b.WriteString(line + "\n")
 	}
-	b.WriteString("Files not sent as text: none (a branch with one is refused, so none stands here)\n")
-	b.WriteString(landing.InPartLine(res.InPart))
+	// A file the folder does not hold was sent in part: what the diff shows of
+	// it, and no more.
+	if n := len(res.LeftOut); n > 0 {
+		fmt.Fprintf(&b, "Files not sent as text: %d left out of the folder, of which only what the diff shows was sent\n", n)
+	} else {
+		b.WriteString("Files not sent as text: none (a branch with one is refused, so none stands here)\n")
+	}
+	b.WriteString(landing.InPartLine(slices.Concat(res.InPart, res.LeftOut)))
 	b.WriteString("\n")
 	b.WriteString(answer)
 	b.WriteString("\n")
