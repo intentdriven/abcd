@@ -288,9 +288,12 @@ func TestALaterRoleReviewRemovesWhatAKilledOneLeft(t *testing.T) {
 	dead := filepath.Join(scratch, reviewDirPrefix+"killed")
 	alive := filepath.Join(scratch, reviewDirPrefix+"alive")
 	other := filepath.Join(scratch, "not-a-review")
+	// A folder of the prefix abcd did not make, with a lock of its own.
+	foreign := filepath.Join(scratch, reviewDirPrefix+"notes")
 	for _, dir := range []string{dead, alive, other} {
-		writeFiles(t, dir, map[string]string{reviewLock: "", "project/a.txt": "a\n"})
+		writeFiles(t, dir, map[string]string{reviewLock: reviewMark, "project/a.txt": "a\n"})
 	}
+	writeFiles(t, foreign, map[string]string{reviewLock: "a file of the person's own\n", "project/a.txt": "a\n"})
 	held, err := os.Open(filepath.Join(alive, reviewLock))
 	if err != nil {
 		t.Fatal(err)
@@ -304,9 +307,26 @@ func TestALaterRoleReviewRemovesWhatAKilledOneLeft(t *testing.T) {
 	if _, err := os.Stat(dead); !os.IsNotExist(err) {
 		t.Errorf("the killed run's folder still stands: %v", err)
 	}
-	for _, dir := range []string{alive, other} {
+	for _, dir := range []string{alive, other, foreign} {
 		if _, err := os.Stat(filepath.Join(dir, "project", "a.txt")); err != nil {
 			t.Errorf("%s was removed: %v", dir, err)
 		}
+	}
+}
+
+// A temporary folder inside a checkout is refused before anything in it is
+// removed.
+func TestNoFolderIsSweptFromATemporaryFolderInsideACheckout(t *testing.T) {
+	p := newProviderSetup(t)
+	scratch := filepath.Join(p.root, ".abcd", ".work.local", "tmp")
+	dead := filepath.Join(scratch, reviewDirPrefix+"killed")
+	writeFiles(t, dead, map[string]string{reviewLock: reviewMark, "project/a.txt": "a\n"})
+	t.Setenv("TMPDIR", scratch)
+	p.turns(p.passes("SHIP"))
+	if _, err := Run(context.Background(), p.options(t, RoleCode)); refusalCode(err) != 2 || !strings.Contains(err.Error(), "TMPDIR") {
+		t.Fatalf("%v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dead, "project", "a.txt")); err != nil {
+		t.Errorf("a folder was removed from a temporary folder inside a checkout: %v", err)
 	}
 }
