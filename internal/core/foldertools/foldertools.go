@@ -176,7 +176,7 @@ func (f *Folder) Spent() bool { return f.exhausted || f.bytes >= f.limits.Total 
 // Partial says the folder holds more than was listed.
 func (f *Folder) Partial() bool { return f.partial }
 
-// CutAnswers is how many answers were cut at a bound.
+// CutAnswers is how many answers a bound cut short or refused.
 func (f *Folder) CutAnswers() int { return f.cut }
 
 // Unopenable counts what of the folder no call can open: a file that is not
@@ -271,6 +271,7 @@ func (f *Folder) AnswerWithin(ctx context.Context, name string, args json.RawMes
 		return encode(failure{"the bytes this review may be handed are spent; answer with what you have read"})
 	}
 	if f.Spent() {
+		f.cut++
 		return spent(), true
 	}
 	for limit := f.limits.Result; ; limit /= 2 {
@@ -293,6 +294,7 @@ func (f *Folder) AnswerWithin(ctx context.Context, name string, args json.RawMes
 		if err == nil && limit > minResult {
 			continue
 		}
+		f.cut++
 		if !left {
 			f.exhausted = true
 			return spent(), true

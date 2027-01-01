@@ -49,6 +49,9 @@ const CallTracesRelDir = landing.TierRelDir + "/logs/land-review"
 type callTrace struct {
 	main, rel, head string
 	sent            time.Time
+	// billed says a request of a role review was not free, so the record is
+	// kept.
+	billed bool
 }
 
 // openTrace writes the record of a call about to be sent, of size bytes of
@@ -106,8 +109,9 @@ func (t *callTrace) close(err error, sent, cancelled bool) (kept bool) {
 	}
 	defer r.Close()
 	st, answered := modelapi.Status(err)
-	if err == nil || !sent || errors.Is(err, modelapi.ErrNoAnswer) || errors.Is(err, modelapi.ErrRefusedBeforeCall) ||
-		errors.Is(err, openaiapi.ErrUsageRefused) || (answered && st.Code >= 400 && st.Code < 500) {
+	free := errors.Is(err, modelapi.ErrNoAnswer) || errors.Is(err, modelapi.ErrRefusedBeforeCall) ||
+		errors.Is(err, openaiapi.ErrUsageRefused) || (answered && st.Code >= 400 && st.Code < 500)
+	if err == nil || !sent || free && !t.billed {
 		return r.Remove(t.rel) != nil
 	}
 	outcome := "the call ended before a whole, usable answer arrived"

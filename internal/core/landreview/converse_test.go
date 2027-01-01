@@ -112,6 +112,8 @@ type turn struct {
 	noUsage bool
 	cut     bool
 	counted bool
+	// partUsage reports the prompt's tokens alone.
+	partUsage bool
 }
 
 func calls(parts ...string) turn { return turn{parts: parts, prompt: 1000} }
@@ -137,6 +139,9 @@ func (p *providerSetup) turns(turns ...turn) {
 			}
 			_, _ = io.WriteString(w, `{"error":{"message":"the stand-in says no"}`+extra+`}`)
 			return
+		}
+		if next.partUsage {
+			usage = `,"usageMetadata":{"promptTokenCount":` + strconv.Itoa(next.prompt) + `}`
 		}
 		if next.noUsage {
 			usage = ""

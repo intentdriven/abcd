@@ -8,6 +8,7 @@ package landreview
 // time and of cost.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -113,7 +114,12 @@ type reviewTalk struct {
 	sent   int
 	rounds int
 	calls  int
-	cut    string
+	// cut is the bound that ended the reading, and refused the bound an
+	// answer was refused at with none given since.
+	cut, refused string
+	// billed says a request was not free (freeRound), so the record of the
+	// call is kept.
+	billed bool
 	// keep is what a round adds to a request besides the answers it hands
 	// over: the model's own turn and a refusal of each call, as measured, and
 	// capMargin until one was.
@@ -234,12 +240,12 @@ func (t *reviewTalk) Answer(ctx context.Context, name string, args json.RawMessa
 		}
 		return false
 	})
-	if t.cut == "" {
-		t.cut = why
-	}
+	// An answer given, made smaller or not, ends no reading.
 	if ok {
+		t.refused = ""
 		return out
 	}
+	t.refused = why
 	bound := "cost bound"
 	if why == sizeCut {
 		bound = "size cap"
@@ -247,9 +253,18 @@ func (t *reviewTalk) Answer(ctx context.Context, name string, args json.RawMessa
 	return json.RawMessage(`{"error":"this review's ` + bound + ` leaves no room for that answer; answer with what you have read"}`)
 }
 
+// freeRound says a request that ended with err cost nothing: it never arrived,
+// or the provider turned it down, its whole refusal reporting no count. The
+// charge and the keeping of the call's record both follow it.
+func freeRound(err error) bool {
+	st, answered := modelapi.Status(err)
+	return errors.Is(err, modelapi.ErrNoAnswer) || errors.Is(err, modelapi.ErrRefusedBeforeCall) ||
+		answered && st.Code >= 400 && st.Code < 500 && st.Whole && !st.Usage
+}
+
 // Done counts one request. It is charged its own counts where they can price it
-// at the model asked, nothing where the provider turned it down whole or it
-// never arrived, and otherwise the most it could cost.
+// at the model asked, nothing where it was free, and otherwise the most it
+// could cost.
 func (t *reviewTalk) Done(r modelapi.Round) error {
 	t.rounds, t.sent = r.N, r.Bytes
 	var cost int64
@@ -261,10 +276,9 @@ func (t *reviewTalk) Done(r modelapi.Round) error {
 			cost, priced = n, err == nil
 		}
 	}
-	st, answered := modelapi.Status(r.Err)
-	free := errors.Is(r.Err, modelapi.ErrNoAnswer) || errors.Is(r.Err, modelapi.ErrRefusedBeforeCall) ||
-		answered && st.Code >= 400 && st.Code < 500 && st.Whole && !st.Usage
-	if !free && (r.Usage == nil || r.Err != nil) {
+	free := freeRound(r.Err)
+	t.billed = t.billed || !free
+	if u := r.Usage; !free && (r.Err != nil || u == nil || u.PromptTokens == nil || u.CompletionTokens == nil) {
 		t.uncounted++
 	}
 	switch {
@@ -311,7 +325,7 @@ func (t *reviewTalk) conversation() *Conversation {
 	for i, path := range read {
 		read[i] = vertexai.WithoutOwnProject(path, t.base)
 	}
-	return &Conversation{Rounds: t.rounds, ToolCalls: t.calls, FilesRead: read, CostMicroUSD: t.spent, Cut: t.cut,
+	return &Conversation{Rounds: t.rounds, ToolCalls: t.calls, FilesRead: read, CostMicroUSD: t.spent, Cut: cmp.Or(t.cut, t.refused),
 		ToolsOffered: t.offered, CutAnswers: t.CutAnswers(), NotOpenable: t.unopenable,
 		CountedAtMost: t.atMost, NotCounted: t.uncounted}
 }
@@ -435,7 +449,7 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 	defer done()
 	dir := filepath.Join(tmp, runner.CodexProjectFolder)
 	if err := folder.project.Lay(ctx, dir); err != nil {
-		return res, refuse(2, "%s; nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		return res, ownRefusal(refuse(2, "%s; nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error()))))
 	}
 	// Under a size cap one result takes no more than a quarter of the room the
 	// request itself leaves; each answer is then also measured as it will be
@@ -446,8 +460,8 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 	}
 	tools, err := foldertools.Open(dir, limits)
 	if err != nil {
-		return res, refuse(2, "the project folder cannot be read (%s); nothing was sent",
-			termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		return res, ownRefusal(refuse(2, "the project folder cannot be read (%s); nothing was sent",
+			termsafe.Sanitize(fsutil.RedactHome(err.Error()))))
 	}
 	defer tools.Close()
 	if tools.Partial() {
@@ -473,6 +487,9 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 	// What the record says of the change's paths from here names no project.
 	for i, path := range res.LeftOut {
 		res.LeftOut[i] = own(path)
+	}
+	for i, path := range res.InPart {
+		res.InPart[i] = own(path)
 	}
 	res.maskedIn = own(res.maskedIn)
 
@@ -523,6 +540,7 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 			}
 			trace.note(append(lines, c.lines()...))
 		}
+		trace.billed = talk.billed
 		if !trace.close(err, wentOut(), errors.Is(ctx.Err(), context.Canceled)) {
 			code := 1
 			if errors.Is(err, modelapi.ErrRefusedBeforeCall) {
@@ -572,5 +590,20 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 		res.facts = append(res.facts, res.Conversation.lines()...)
 	}
 	res.facts = append(res.facts, fmt.Sprintf("%s%d of %d", landing.SpokenLabel, spoken, len(res.form)))
+	// The return is carried into records and pull requests, so what is stored
+	// of the answer, judged above as the model gave it, names no project.
+	answer = ownBeforeVerdict(answer, own)
 	return settle(root, branch, o.Out, target.String(), res, answer, fault)
+}
+
+// ownBeforeVerdict is answer with own applied to what stands before its verdict
+// section. The section stays as the model wrote it: the answer was judged with
+// it, and a project's name may be a word of the heading or of the verdict. An
+// answer that does not end on one verdict line has own applied to all of it.
+func ownBeforeVerdict(answer string, own func(string) string) string {
+	at := strings.LastIndex(answer, verdictHeading)
+	if at < 0 || !answerVerdict.MatchString(strings.TrimSpace(answer[at+len(verdictHeading):])) {
+		return own(answer)
+	}
+	return own(answer[:at]) + answer[at:]
 }

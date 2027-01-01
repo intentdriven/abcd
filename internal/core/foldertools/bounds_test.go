@@ -70,6 +70,17 @@ func TestAnAnswerIsCutUntilItFitsOrIsRefused(t *testing.T) {
 	f = open(t, dir, Limits{})
 	raw, fit = f.AnswerWithin(context.Background(), ToolRead, json.RawMessage(`{"path":"long.txt"}`),
 		func(json.RawMessage) bool { return false })
+	// A refused answer is one cut at a bound, as a shortened one is, and so is
+	// an answer the spent total refuses.
+	if f.CutAnswers() != 1 {
+		t.Errorf("a refused answer counted %d", f.CutAnswers())
+	}
+	spent := open(t, dir, Limits{Total: 10})
+	spent.Answer(context.Background(), ToolRead, json.RawMessage(`{"path":"long.txt"}`))
+	spent.Answer(context.Background(), ToolRead, json.RawMessage(`{"path":"long.txt"}`))
+	if spent.CutAnswers() != 2 {
+		t.Errorf("two answers over the total counted %d", spent.CutAnswers())
+	}
 	if fit || raw != nil || len(f.FilesRead()) != 0 || f.Bytes() != 0 {
 		t.Fatalf("fit %v, read %q: %.200s", fit, f.FilesRead(), raw)
 	}
