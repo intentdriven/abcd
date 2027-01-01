@@ -73,13 +73,19 @@ var landReviewFolderHelp = "With folder in the provider's place (abcd land revie
 	"file is not there, a moved one is at its new path, a symbolic link is a plain file holding its\n" +
 	"target, and there is no submodule. No byte of the head reaches the folder unscreened: a touched\n" +
 	"file whose path masking would change is left out, and the request names it in a section headed\n" +
-	"LEFT OUT OF THE PROJECT FOLDER. task-code.md and task-security.md are the request of each role: a short task, the\n" +
-	"same for every model, then the role's page as the host's own reviewer has it, then the commit\n" +
-	"messages, the diff and the section to fill in. The digest printed names what project/ holds, and\n" +
-	"a return says which folder it read in a line Folder read: <digest>. The checks and refusals of\n" +
-	"a review apply, and the base must be one a branch of origin holds, as this checkout last fetched\n" +
-	"it. A tree of more than 50,000 files or 512 MB is refused. Start a reviewer of the host on one\n" +
-	"of the task files; land review codex --project builds the same folder for itself.\n\n"
+	"LEFT OUT OF THE PROJECT FOLDER. It is left out only where the diff shows lines of it as the head\n" +
+	"has it, or it is empty there; where the diff shows none, as for a move or a mode change alone or a\n" +
+	"file that was binary before, the command exits 1 with nothing sent or written. task-code.md and\n" +
+	"task-security.md are the request of each role: a short task, the same for every model, then the\n" +
+	"role's page as the host's own reviewer has it, then the commit messages, the diff and the section\n" +
+	"to fill in. The digest printed names what project/ holds, and a return says which folder it read\n" +
+	"in a line Folder read: <digest>. The checks and refusals of a review apply, and the base must be\n" +
+	"one a branch of origin holds, as this checkout last fetched it. A tree of more than 50,000 files\n" +
+	"or 512 MB is refused. A write that fails, an interrupt, a termination or a hangup leaves no\n" +
+	"folder. --model, --role, --effort, --project and --first-byte-wait are refused, whatever their\n" +
+	"value. Start a reviewer of the host on one of the task files; land review codex --project builds\n" +
+	"the same folder for itself, and names each file left out in its summary and in the return, among\n" +
+	"the files sent in part.\n\n"
 
 // newLandReviewCommand is `abcd land review <provider>` (iss-2612181439175637):
 // the branch's change reviewed by a provider block in one call, or by Codex in

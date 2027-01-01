@@ -755,7 +755,11 @@ no checkout, and writes three things into it:
   moved one is at its new path, a symbolic link is a plain file holding its
   target, and a submodule is left out. No unscreened text of the head is in it.
   A touched file whose path masking would change is left out, and the request
-  names it. The files the change leaves alone are not screened.
+  names it; the diff is then all a reader has of it. Where the diff shows no
+  line of such a file as the head has it, as after a move or a change of mode
+  alone, or where the old side was binary, the run exits 1 with nothing sent or
+  written (an empty file is only named). The files the change leaves alone are
+  not screened.
 - `task-code.md` and `task-security.md`, the request of each role: a short task
   that is the same for every model, then the role's page (`agents/`, as the
   host's own reviewer of that role runs on it) without its frontmatter, then the
@@ -769,7 +773,10 @@ role's own verdict words: `SHIP` or `FIX FIRST` for the code review, `APPROVE`,
 apply, so a private key, a file that cannot be sent as text or a private name
 writes nothing, and the merge base must be one a branch of `origin` holds, as
 this checkout last fetched it. The list of admitted repositories is not asked
-here, since nothing leaves.
+here, since nothing leaves. A write that fails, and an interrupt, a
+termination or a hangup while it runs, leave no `<dir>` behind. The command takes
+none of `--model`, `--role`, `--effort`, `--project` and `--first-byte-wait`:
+one that is given is refused, whatever its value.
 
 To have the host's own reviewer read it, start that agent with no context of
 your session, and have it read `<dir>/task-code.md` or
@@ -810,8 +817,11 @@ model `runner.codex.model` names and names no effort.
   below the launch's working folder, gone with the launch, and sends that
   folder's request for the role, so the task text and the page are those every
   reader of the folder gets, and the security review ends on `APPROVE`, `BLOCK`
-  or `NEEDS-INPUT`. The return says `Folder read:` with the folder's digest and
-  names any file left out of it. The merge base is given only where a branch of
+  or `NEEDS-INPUT`. The return says `Folder read:` with the folder's digest. A
+  file the folder leaves out is named there and in the printed summary, and the
+  return counts it among the files sent in part; the run ends, as for the
+  folder, where the diff shows nothing of it. The merge base is given only where
+  a branch of
   `origin` holds it, as this checkout last fetched it. **The files the change
   leaves alone are not screened or masked**, and whatever Codex opens of them
   may reach OpenAI; the return and the launch record name the base and say so.
@@ -847,7 +857,8 @@ default branch. A provider block named `codex` makes the command ambiguous, and
 it refuses.
 
 An interrupt or a termination ends Codex, removes the launch's folder and keeps
-nothing of the answer. A folder a killed abcd left is removed by the next launch
+nothing of the answer; one that lands before Codex is started starts none, and
+the launch record says nothing was sent. A folder a killed abcd left is removed by the next launch
 on the same profile. A launch that leaves a process which has left its group,
 and so may still be running, says so in the launch record and in the message.
 

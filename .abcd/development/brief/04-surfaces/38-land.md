@@ -391,11 +391,16 @@ it each file the change touches, whole, as the head holds it after the screening
 provider's material passes, with what is found masked. No path the change touches
 is taken from the base. A deleted file is gone, a moved one stands at its new
 path, a symbolic link is a plain file holding its target and a submodule is left
-out. A touched file whose path masking would change is left out and named in the
-request. No byte of the head reaches the folder without having been read by the
-screening, and what refuses a provider's review refuses the folder. The files the
-change leaves alone are not screened, and the base is taken only where a branch of
-origin holds it.
+out. Two paths that the volume would take for one file, or for one folder, refuse
+the run. A touched file whose path masking would change is left out and named in
+the request, which is allowed only where the diff still gives a reader lines of it
+as the head has it, or it has no text there. Otherwise the run ends with nothing
+sent or written. No byte of the head reaches the folder without having been read
+by the screening, and what refuses a provider's review refuses the folder. The
+files the change leaves alone are not screened, and the base is taken only where a
+branch of origin holds it; that question to git ends with the run's deadline or a
+stop, and is then reported as one. A folder whose writing fails or is stopped is
+removed.
 
 A request is a short task that holds for any model, then the page the host's own
 reviewer of that role runs on, then the commit messages, the diff and the section
@@ -486,7 +491,8 @@ as declined, apart from a broken run, an answer that is no review and a review
 with findings: it is no return, counts for nothing and is not asked again in
 other words. An answer is discarded where the branch or its head moved while it
 was being made; a file edited meanwhile discards nothing. An interrupt or a
-termination ends Codex and keeps nothing of the answer. A launch that leaves a
+termination ends Codex and keeps nothing of the answer; one that comes before
+Codex is started starts none. A launch that leaves a
 process which has left its group, and so may still be running, says so in the
 launch record and in the message.
 

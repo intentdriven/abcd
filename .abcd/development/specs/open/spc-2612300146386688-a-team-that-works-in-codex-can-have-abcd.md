@@ -50,10 +50,11 @@ and over them each file the change touches, whole, as the head holds it after
 the screening every review passes and with its secrets masked. A touched path
 is never taken from the base: a deleted file is gone, a moved one stands at its
 new path, and a touched file whose path masking would change is left out and
-named in the request. A symbolic link is written as a plain file holding its
+named in the request; where the diff shows no line of such a file as the head
+has it, and it is not empty there, the run is refused instead. A symbolic link is written as a plain file holding its
 target, so nothing of the folder leads out of it; a submodule is left out. A
 path that would leave the folder, enter a git folder or take another path's
-file, and a folder of more than 50,000 files or 512 MB, refuse the run, as does
+file or folder, and a folder of more than 50,000 files or 512 MB, refuse the run, as does
 a base no branch of origin holds. That is the whole test of the base, made on
 the remote-tracking refs as they were last fetched: whether origin is public is
 not asked, so a private origin passes. This is accepted, since Codex reads a
