@@ -363,6 +363,12 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte, e
 	if grantsShell(req.Tools) && c.approver == "" {
 		// Started without the approver, the shell would either run unchecked
 		// or have every command refused; neither is the launch asked for.
+		if word.asked {
+			// Nor could it be served its load gate, which is part of its
+			// fence, so it is fenced and takes no other route.
+			return Answer{}, nil, notFenced(word.files, Claude, errors.New(
+				"abcd cannot name its own binary, which serves the launch its load gate"))
+		}
 		return Answer{}, nil, fail(Claude, ReasonFailed,
 			"abcd cannot name its own binary to answer the run's permission prompts, so the shell launch was not started")
 	}

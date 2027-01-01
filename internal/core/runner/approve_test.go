@@ -271,3 +271,20 @@ func TestARunnerLaunchsPromptsAreAnsweredByTheGuard(t *testing.T) {
 		t.Errorf("the clean command was answered %+v; want allow with the command judged, run from the working tree", clean)
 	}
 }
+
+// A fenced launch with a shell where abcd cannot name its own binary can be
+// served no load gate, so it is refused as fenced and takes no other route.
+func TestAFencedShellLaunchWithNoApproverIsRefusedAsFenced(t *testing.T) {
+	fencedHere(t)
+	none := ""
+	prev := selfCopy.Swap(&none)
+	t.Cleanup(func() { selfCopy.Store(prev) })
+	f := newFake(t, "ok", Claude)
+	req, _ := workRequest(t, f, "implementer")
+	stand := &standFence{}
+	_, err := fencedDispatch(t, stand, shelled(req))
+	wantFenced(t, err, "no approver")
+	if stand.asked != 0 || f.launched(Claude) {
+		t.Errorf("%d wraps were asked for", stand.asked)
+	}
+}
