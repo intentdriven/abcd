@@ -78,11 +78,14 @@ refused hazards go back into the steering line.
   commands the guard only warns about, none of the text for commands it refuses, and
   `abcd rules SHELL` still lists every hazard.
 - **Given** a repository that has switched its guard off, **when** the hook answers,
-  **then** every shell rule stays a steering rule, each opens `Hazard (guard off)` under a first
-  line saying the guard is off, and the line saying a guard judges each command is not
-  sent. Eleven registry entries keep
-  wording that names the guard after that opening; rewording them belongs to the
-  rule-by-rule change.
+  **then** every shell rule stays a steering rule and no line claims a guard is running.
+
+  _Note, 2027-01-01: not met in full. As delivered, each rule opens `Hazard (guard off)` under
+  a first line saying the guard is off, and the line saying a guard judges each command is not
+  sent. Some registry entries still word themselves as though a guard runs; the criterion was
+  narrowed on 2026-11-04 to exempt eleven of them. The product thinker ruled that the promise
+  is kept ([dcn-2701011734488331](../../../work/decisions/dcn-2701011734488331-the-product-thinker-ruled-that-criterion.md)): those texts are to be corrected, under
+  iss-2701011734396877. The audit notes below judged the narrowed wording._
 - **Given** the bundled registry, **when** its tests run, **then** every entry that refuses
   or warns says why and what to do instead, and every entry appears in exactly one of the
   two lists, so a hazard can never fall out of both.
