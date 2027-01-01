@@ -66,6 +66,7 @@ func TestTheShortLaunchHoldsOnALoggedInProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	p = p.Unfenced()
 	p.Repo = root
 	// The person's terminal holds no such marker, and a host may read it as its own.
 	t.Setenv("CLAUDECODE", "")

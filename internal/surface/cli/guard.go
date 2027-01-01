@@ -296,8 +296,9 @@ func newGuardHookCommand() *cobra.Command {
 			"tools and an agent writes records only in a linked worktree, naming the\n" +
 			"worktree command, when it is a file git tracks in the main checkout of a\n" +
 			"repository abcd manages (main-checkout, which a shell command that writes\n" +
-			"such a file or moves history or the branch there is denied with too), and\n" +
-			"when it lands in a main checkout two or more live\n" +
+			"such a file or moves history or the branch there is denied with too),\n" +
+			"neither of which stops the planning interviewer's edit of the record it was\n" +
+			"launched on, and when it lands in a main checkout two or more live\n" +
 			"sessions started in, with the refusal the record verbs give, naming the\n" +
 			"worktree store. The file's working tree is found by walking up to its .git,\n" +
 			"so a linked worktree, an untracked file in a checkout one session or none\n" +

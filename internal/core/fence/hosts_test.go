@@ -75,7 +75,10 @@ func TestAnAddressThatCannotBeReadRefuses(t *testing.T) {
 			y.refuse(l, "GOPROXY")
 		}
 	}
-	for _, b := range []string{"*", "*.com", "com", "https://a.example.com", "a.example.com/x", "", "*.*.example.com", "*.1.2.3.4"} {
+	for _, b := range []string{"*", "*.com", "com", "https://a.example.com", "a.example.com/x", "", "*.*.example.com", "*.1.2.3.4",
+		// Letters outside ASCII that lower case reads as ASCII ones, and a
+		// last part a resolver may read as part of an address.
+		"\u212aube.example.com", "\u0130nner.example.com", "0x7f.0x1", "127.0.0.0X1"} {
 		l := y.lane()
 		l.Hosts = []string{b}
 		y.refuse(l)

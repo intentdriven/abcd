@@ -140,7 +140,7 @@ func drainMoveMode(res loop.DrainResult) string {
 		return "waiting on origin"
 	case res.Start != nil:
 		return "lane opened"
-	case res.Judging != nil:
+	case res.Judging != nil && !res.Judging.FencedEnd:
 		return "judgement asked"
 	case res.WaitingUntil != nil, res.NextEligibleAt != nil:
 		return "waiting"
@@ -251,6 +251,8 @@ func drainNothingDue(res loop.DrainResult, now time.Time) summary.Fact {
 // otherwise the next move, at the time it is due when the drain waits.
 func drainMoveRun(res loop.DrainResult, groups []summary.Group, now time.Time) summary.Run {
 	switch {
+	case res.Judging != nil && res.Judging.FencedEnd:
+		return summary.Run{Command: "abcd drain"}
 	case res.Judging != nil:
 		return summary.Run{Command: "abcd drain --judgement " + res.Judging.Answer}
 	case res.Stopped == loop.DrainStoppedOutage:

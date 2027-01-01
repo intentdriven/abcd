@@ -30,6 +30,19 @@ run; the payloads name the stage under `stage` and the spec's step under
 "${CLAUDE_PLUGIN_ROOT}/abcd" build <itd-N> [--auto-plan] [--session <id>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--take-over] --json
 ```
 
+**The fence.** A build whose implementer, reviewers, intent auditor or review
+judge are routed to a runner reads `runner.sandbox.off` in the person's own
+`~/.abcd.noindex/config.json`. `false` asks for a fence around each agent,
+which abcd cannot give yet: on macOS it does not yet start an agent inside the
+fence, and it has no Linux fence. `build <itd-N>`, `build <iss-N>` and
+`build next` then exit 2 at the `fence` stage, before anything is reserved or
+created, start no process, and name the switch. `true` runs the agents
+unfenced, and the command says so once, on stderr. Unset, nothing is checked or
+said. A build whose roles all stay with this session is not judged, nor is a run
+that only plans a draft (`--auto-plan` on a draft), whose reviews are this
+session's agents, nor `build <id> --release`. Relay the refusal as it stands: the switch is the
+person's own setting, never one to write for them.
+
 **Records git ignores.** No commit can pick up a lane's records where git
 ignores them; setting a repository up with public visibility is one way they
 come to be ignored. `build <itd-N>`, `build <iss-N>` and `build next` therefore
@@ -1155,8 +1168,9 @@ type none of it and sign in to nothing. In `~/.abcd.noindex/config.json`:
   connected review out.
 - **Make the profile and sign it in,** in this order, each by the person in
   their own terminal. It needs a source checkout of abcd: nothing in an
-  installed abcd makes the profile. The script does not read your settings, so
-  give it `--profile <name>`, both times, where your profile is not `reviewer`.
+  installed abcd makes the profile. The script loads your settings but takes
+  neither the profile nor the model name from them, so give it
+  `--profile <name>`, both times, where your profile is not `reviewer`.
   1. `scripts/probe-codex.sh`, in the source checkout: it makes the profile and
      says to sign it in.
   2. `CODEX_HOME=~/.abcd.noindex/codex/profiles/<profile> codex login`, once.

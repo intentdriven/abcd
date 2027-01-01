@@ -70,7 +70,9 @@ inbound = outbound statement is the whole of it.
   skipped loudly where they cannot run) and site-render gates and both tagged
   eval lanes (smoke,
   evals-cold-reading, about five seconds each — the untagged test step compiles
-  neither). Every Go step it makes runs on the toolchain `go.mod` declares,
+  neither) and the fenced lane (`fence`: the tests that run the installed
+  sandbox runtime, run before the write protection goes up; it says it was
+  skipped, and why, where no fence goes up). Every Go step it makes runs on the toolchain `go.mod` declares,
   which is the one CI runs, and the format gate runs that toolchain's gofmt
   (`make fmt` applies it); when the declared toolchain cannot be fetched,
   preflight refuses and names the skew rather than falling back to the `go` on

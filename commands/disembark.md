@@ -70,7 +70,16 @@ Show the exact file set a pack would write, without writing anything:
 ```
 
 Report `file_count`, `total_bytes`, `manifest_sha256`, and any `omissions` (records
-too large or unreadable to carry). Then pack for real.
+too large or unreadable to carry).
+
+The plan runs the secret scan pack runs and reports it as `secret_scan`: `ran`,
+`total`, `matches`, each a `path`, `line` and `kind`, never the matched text, and
+`advice`, what to do about them. A match with `in_name` is in a file's name and
+has no line.
+A `total` above zero means pack will refuse, so relay the matches and let them be
+fixed first. `ran: false` carries a `reason`, and then the plan says nothing
+about whether pack would refuse. The plan exits 0 either way. When nothing
+stands in the way, pack for real.
 
 ## Scope: what the scan reads
 
@@ -79,7 +88,9 @@ markers by reading source files — honours `.gitignore` by default. A file the
 user told git to ignore is out of that scan, because a lifeboat cites its
 evidence by `path:line` and is meant to be shared, so a scan that read ignored
 files could carry a repository's scratch, logs and local notes into the
-artefact. Declared record families (ADRs, issues, intents, specs, and every
+artefact. Declared record families (ADRs, issues, intents, specs, the
+decision records under `.abcd/work/decisions/` with the
+`.abcd/work/DECISIONS.md`, frozen, where there is one, and every
 release retrospective under `.abcd/development/retrospectives/<release-tag>/`,
 packed as `retrospectives/<release-tag>/README.md`) are a separate path: `pack` copies them verbatim from their canonical locations
 whether or not git ignores them, so a gitignored record still travels — keep a
@@ -196,7 +207,18 @@ hard-fail secret** in the planned bytes — a secret is fixed at source, never
 redacted into the artefact. In a source repository that armed gitleaks in
 `.abcd/config/gitleaks.json`, gitleaks scans the planned bytes too, and an armed
 gitleaks whose binary is not installed refuses the pack (exit 2), as it refuses
-a launch. Relay the refusal message so the user knows what to fix.
+a launch. The refusal names each hard-fail match by file, line and kind, never
+the matched text, and lists at most 50 of them with the total. A verbatim copy is
+named by its source file; a match in text the pack composes is named by its
+lifeboat path, and the message says where such text comes from. The source name
+in `_provenance.json` and `coverage.*` is the checkout's folder name, so for a
+match in it the message says to rename the folder or pack from a clone under
+another name. The planned file
+names are scanned too, and matched text is masked wherever a path is shown, the
+plan's file list and omissions among them; where the scan did not run, names are
+shown as they are. A line in a copy that lost abcd's
+marker block is counted without the block, and the message says so.
+Relay the refusal message so the user knows what to fix.
 
 The later verbs that write a host payload into the lifeboat (`graveyard`,
 `principles`, `press-release` and `review`) secret-scan the bytes they would
@@ -261,7 +283,7 @@ A packed lifeboat can carry **principles** — the load-bearing decisions the pr
 settled, each citing the record it rests on. Run the `principle-distiller` agent
 (`agents/principle-distiller.md`) over the packed `docs/adrs/` and
 `activity/issues/`, have it emit a principle JSON document (each principle
-**citing** the record ids — `adr-N`, `itd-N`, `iss-N` — or the lifeboat paths it
+**citing** the record ids — `adr-N`, `itd-N`, `iss-N`, `dcn-N` — or the lifeboat paths it
 distils from), write that document to a file, then:
 
 ```bash

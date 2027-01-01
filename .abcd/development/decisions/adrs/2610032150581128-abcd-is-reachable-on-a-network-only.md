@@ -85,6 +85,18 @@ Three listeners in abcd are opened only to try a sandbox: two in the Codex probe
 
 Any other listener still needs an amendment of this record.
 
+### Amendment of 2026-12-31: a fourth trial listener, in the fence's own check
+
+Amended in the open, as the second bullet above requires, by the change that adds the listener. A session decided it on 2026-12-31, with the technical facilitator on auto.
+
+abcd puts a fence round the agents of a run on the strength of one trial launch (`internal/core/fence/srt`), so that trial has to see the fence refuse a connection, as well as a read and a write.
+
+- **It listens on `127.0.0.1` alone,** at a port the system picks. No other computer can reach it.
+- **It is open for the length of one check:** it is up before the fence is, and is closed by a defer in the function that opens it.
+- **It carries random words and nothing else.** The trial inside the fence tries to connect and write its word, and a word that arrives refuses the fence. Before it, abcd runs the same try outside the fence with a second word, and a check that does not hear that one refuses, since the trial's silence would then show nothing. abcd connects last itself, with a third word that ends the reading. The listener sends nothing and keeps only which of the first two arrived.
+- **It is no way into abcd,** on the same terms as the three above. A program on this computer can connect while it is open: it gets nothing, and it can at most make the check fail, which refuses the fence.
+- **`TestOnlyTheDashboardOpensAListener` names `internal/core/fence/srt/trial.go`** and holds it to the one form the three are held to.
+
 ## Alternatives Considered
 
 - Never listen, and publish a static site instead (the superseded itd-139's route), or rebuild the existing record site on change and serve the folder: rejected by the record review of 2026-10-03. The site build needs a composition only `site setup` plants, takes minutes, and rewrites a committed file on every build; it shows the facilitator's tiles and record ids, not what waits on the product thinker; and serving the folder still needs a listener and this rule.

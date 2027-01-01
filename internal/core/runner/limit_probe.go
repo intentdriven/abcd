@@ -16,11 +16,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/core/fence"
 )
 
 // limitProbeTimeout bounds one probe, past which it has said nothing.
@@ -51,14 +52,14 @@ func (c *Config) ProbeLimit(ctx context.Context, role, model string) (bool, *Fai
 
 // probeLimit is ProbeLimit's launch, in a directory of its own, asking for no tools.
 func (c *ClaudeCLI) probeLimit(ctx context.Context, ledger *Ledger, model string) (bool, *Failure) {
-	dir, err := os.MkdirTemp("", "abcd-limit-probe-")
+	if fl := c.profile.fencing.refuse(Claude); fl != nil {
+		return false, fl
+	}
+	dir, remove, err := ownDir(c.profile.fencing, "", "abcd-limit-probe-")
 	if err != nil {
 		return false, fail(Claude, ReasonFailed, "the probe's working directory could not be made")
 	}
-	defer os.RemoveAll(dir)
-	if dir, err = filepath.EvalSymlinks(dir); err != nil {
-		return false, fail(Claude, ReasonFailed, "the probe's working directory could not be resolved")
-	}
+	defer remove()
 	p := *c.profile
 	c.launch.gateWaiting = nil
 	c.launch.carry = stageEnv
@@ -75,6 +76,9 @@ func (c *ClaudeCLI) probeLimit(ctx context.Context, ledger *Ledger, model string
 		return false, fail(Claude, ReasonRefused, "%s", serr.Error())
 	}
 	args := append(c.walledFlags(req, synced), "--", limitProbePrompt)
+	c.launch.files = p.fencing.files
+	c.launch.wrap = start{word: p.fencing, kind: fence.LimitProbe, dir: dir, abcd: c.approver, harness: bin,
+		profile: p.Dir, stage: p.ShellHome}.wrap()
 	// The probe spends the same subscription as a stage, so its launch is written
 	// to the same ledger, and one the ledger cannot hold is not started.
 	var res procResult

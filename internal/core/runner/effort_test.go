@@ -25,7 +25,7 @@ func TestClaudeIsHandedTheEffortOfTheClass(t *testing.T) {
 	f := newFake(t, "ok", Claude)
 	req := f.request("ruthless-reviewer")
 	req.Model, req.Class, req.Effort = "anthropic/claude-sonnet-5-5", "default", "xhigh"
-	ans, _, err := newClaude("").Run(context.Background(), req)
+	ans, _, err := unfencedClaude("").Run(context.Background(), req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestClaudeIsHandedTheEffortOfTheClass(t *testing.T) {
 // configured.
 func TestARequestWithNoClassIsPassedNoEffort(t *testing.T) {
 	f := newFake(t, "ok", Claude)
-	ans, _, err := newClaude("anthropic/claude-sonnet-5-5").Run(context.Background(), f.request("implementer"))
+	ans, _, err := unfencedClaude("anthropic/claude-sonnet-5-5").Run(context.Background(), f.request("implementer"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestAFailedLaunchAtAnEffortNamesItAndTheClass(t *testing.T) {
 	f := newFake(t, "exit1", Claude)
 	req := f.request("ruthless-reviewer")
 	req.Model, req.Class, req.Effort = "anthropic/claude-fable-5", "research", "max"
-	_, _, err := newClaude("").Run(context.Background(), req)
+	_, _, err := unfencedClaude("").Run(context.Background(), req)
 	if err == nil {
 		t.Fatal("the launch fails")
 	}

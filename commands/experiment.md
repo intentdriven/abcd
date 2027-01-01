@@ -86,6 +86,12 @@ the same end screen as the start, and Ctrl-C stops it as the start is stopped, e
 machine's time, and it runs code the models wrote. Tell them what you would
 compare and why, and let them type `abcd experiment` in their own terminal.
 
+An experiment's agents follow `runner.sandbox.off` in the person's own
+`~/.abcd.noindex/config.json`. `false` asks for a fence, which abcd cannot give
+yet, so no model is one it can start and nothing is run. `true` runs them
+unfenced, and the run says so once, on stderr, as it starts. The switch is the
+person's own setting, never one to write for them.
+
 The command refuses, with exit 2 and nothing started:
 
 - an agent: an agent host's session marker, or a variable a run's stage sets

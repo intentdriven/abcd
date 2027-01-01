@@ -19,6 +19,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/spf13/cobra"
 )
 
@@ -73,6 +74,9 @@ func newStartWorld(t *testing.T) *startWorld {
 	}
 	w := &startWorld{home: driveHome(t), log: t.TempDir()}
 	t.Setenv("HOME", w.home)
+	// The account's home is the world's, so the machine's settings are read and
+	// nothing is said of another HOME.
+	t.Cleanup(gitutil.SwapAccountHomeForTest(func() (string, error) { return w.home, nil }))
 	repo := t.TempDir()
 	gitInitAt(t, repo)
 	w.repo = realPath(t, repo)

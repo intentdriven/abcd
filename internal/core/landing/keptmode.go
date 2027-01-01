@@ -121,7 +121,7 @@ func keepMode(ctx context.Context, r layered.Roots, ref string, vals []layerValu
 		// ask the branch's layer alone.
 		branch := r
 		branch.Home, branch.HomeRefused = "", true
-		vals, _, readErr = modeLayers(ctx, branch)
+		vals, _, _, readErr = modeLayers(ctx, branch)
 	}
 	k := keptMode{Schema: keptSchema, Ref: ref, Tip: r.RepoAt, Committed: repoLayerMode(vals)}
 	var unread *layered.UnreadError
@@ -213,14 +213,13 @@ func readKeptModeIn(dir *os.Root, home, common string) (keptMode, bool) {
 func KeptMerging(ctx context.Context, root string) (statusline.Merging, string) {
 	unknown := statusline.Merging{State: statusline.MergingUnknown}
 	r, _ := layered.HomeRoots()
-	vals, _, err := modeLayers(ctx, r)
+	vals, in, _, err := modeLayers(ctx, r)
 	if err != nil {
 		return unknown, unreadNote(root, err)
 	}
 	common, ok := commonGitDir(root)
 	if r.HomeRefused {
 		if ok && noCommit(common) {
-			vals, in := inputFor(r, vals)
 			return resolveMode(vals, in).merging(), ""
 		}
 		return statusline.Merging{State: statusline.MergingUnknown, Whose: statusline.WhoseComputerUnread}, ""
@@ -231,7 +230,6 @@ func KeptMerging(ctx context.Context, root string) (statusline.Merging, string) 
 	k, ok := readKeptMode(r.Home, common)
 	if !ok {
 		if noCommit(common) {
-			vals, in := inputFor(r, vals)
 			return resolveMode(vals, in).merging(), ""
 		}
 		return unknown, ""
@@ -243,7 +241,6 @@ func KeptMerging(ctx context.Context, root string) (statusline.Merging, string) 
 	case ModeHuman, ModeAuto:
 		vals = append([]layerValue[string]{{v: k.Committed, layer: layered.Repo.String(), origin: origin}}, vals...)
 	}
-	vals, in := inputFor(r, vals)
 	m := resolveMode(vals, in).merging()
 	if ref, tip, ok := defaultIn(common); !ok || ref != k.Ref || tip != k.Tip {
 		m.Read = readTime(k.ReadAt.Local(), keptClock().Local())

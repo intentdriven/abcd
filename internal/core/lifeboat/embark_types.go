@@ -19,7 +19,10 @@ package lifeboat
 
 import (
 	"errors"
+	"path"
+	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/decisions"
 	corereflect "github.com/intentdriven/abcd/internal/core/reflect"
 )
 
@@ -84,6 +87,11 @@ const (
 	// last-writer-wins overwrite, so the collision refuses instead.
 	ConflictDuplicateTarget ConflictKind = "duplicate-target"
 
+	// ConflictDuplicateID: the record would be created under an id already held,
+	// by a file of the same family elsewhere in the target or by another record
+	// of the lifeboat. An id names one record, so the write refuses.
+	ConflictDuplicateID ConflictKind = "duplicate-id"
+
 	// ConflictParentNotDir: a parent component of the target path exists and is
 	// not a real directory (a file, or a symlink). Writing the file would require
 	// clobbering or traversing it, so embark refuses.
@@ -103,6 +111,15 @@ type Conflict struct {
 // ---------------------------------------------------------------------------
 // Planned writes.
 // ---------------------------------------------------------------------------
+
+// SharedID is a record that lands under a decision's number another record
+// holds: reported, never a refusal. Path is where it lands, LifeboatPath the
+// file it comes from, and Detail names the number and the other file.
+type SharedID struct {
+	Path         string `json:"path"`
+	LifeboatPath string `json:"lifeboat_path"`
+	Detail       string `json:"detail"`
+}
 
 // EmbarkAction is the disposition of a mapped, non-conflicting file against the
 // current target. A conflicting file never appears in Planned — it is recorded
@@ -244,8 +261,16 @@ type EmbarkPlan struct {
 	Coverage             *CoverageHandoff `json:"coverage,omitempty"`
 	Planned              []PlannedEmbark  `json:"planned,omitempty"`
 	Conflicts            []Conflict       `json:"conflicts,omitempty"`
-	Ignored              []IgnoredFile    `json:"ignored,omitempty"`
-	Marker               MarkerResult     `json:"marker"`
+	SharedIDs            []SharedID       `json:"shared_ids,omitempty"`
+	// DrainRules are the incoming decisions that carry the drain's rule fields,
+	// those that arrive accepted first; drainAccepted counts them, for the text.
+	DrainRules    []string `json:"drain_rules,omitempty"`
+	drainAccepted int
+	Ignored       []IgnoredFile `json:"ignored,omitempty"`
+	Marker        MarkerResult  `json:"marker"`
+	// ReviewedDecisions counts the incoming decision records that arrive marked
+	// reviewed: a mark the lifeboat brings, which nobody here made.
+	ReviewedDecisions int `json:"reviewed_decisions"`
 }
 
 // EmbarkResult is the outcome of `embark from <lifeboat> [target]`. On success
@@ -265,6 +290,9 @@ type EmbarkResult struct {
 	Coverage      *CoverageHandoff `json:"coverage,omitempty"`
 	Ignored       []IgnoredFile    `json:"ignored,omitempty"`
 	Conflicts     []Conflict       `json:"conflicts,omitempty"`
+	SharedIDs     []SharedID       `json:"shared_ids,omitempty"`
+	DrainRules    []string         `json:"drain_rules,omitempty"`
+	drainAccepted int
 }
 
 // ---------------------------------------------------------------------------
@@ -300,6 +328,22 @@ type embarkFamily struct {
 	BucketValid func(string) bool
 	// Leaf, when set, is the one leaf name the family admits in a bucket.
 	Leaf string
+	// LeafValid, when set, admits a record's leaf by its name; any other file
+	// is unmapped.
+	LeafValid func(string) bool
+	// IDPrefix is the tag of the ids the family's records are named by, "" for
+	// a family with none. No record is created under an id already held
+	// (embark_ids.go).
+	IDPrefix string
+	// Reads says whether the family's store or the record resolver reads a
+	// record from a file of this name.
+	Reads func(leaf string) bool
+	// DeclaresID says the family's readers take the id from the frontmatter's
+	// id field as well.
+	DeclaresID bool
+	// Shares says whether a record may land under id while another holds it,
+	// the number being reported; nil: never.
+	Shares func(id string) bool
 }
 
 // intentEmbarkBuckets mirrors intent.Buckets; specEmbarkBuckets mirrors the spec
@@ -314,21 +358,44 @@ var (
 // embarkFamilies is the inverse mapping. TargetPrefix values reuse the
 // package-local record-location constants (nativeADRDir, nativeIssuesDir,
 // nativeIntentsDir) plus nativeSpecsDir so the packer and the embarker share one
-// source of truth. NOTE the embark SET (these four families) is a SUBSET of the
+// source of truth. NOTE the embark SET (these families) is a SUBSET of the
 // closure SET (recordDerivedPrefixes): graveyard/abandoned.json is record-derived
 // and part of the P1 closure, but it is NOT embarked — a fresh target receives no
 // graveyard/; abandoned.json informs the report only and re-derives on re-pack
 // from the embarked ADRs/intents/issues.
 var embarkFamilies = []embarkFamily{
-	{Name: "adrs", LifeboatPrefix: "docs/adrs/", TargetPrefix: nativeADRDir + "/", Buckets: nil, DefaultBucket: ""},
-	{Name: "issues", LifeboatPrefix: "activity/issues/", TargetPrefix: nativeIssuesDir + "/", Buckets: nativeIssueStates, DefaultBucket: ""},
-	{Name: "intents", LifeboatPrefix: "rescue/intents/", TargetPrefix: nativeIntentsDir + "/", Buckets: intentEmbarkBuckets, DefaultBucket: "drafts"},
-	{Name: "specs", LifeboatPrefix: "rescue/specs/", TargetPrefix: nativeSpecsDir + "/", Buckets: specEmbarkBuckets, DefaultBucket: ""},
+	{Name: "adrs", LifeboatPrefix: "docs/adrs/", TargetPrefix: nativeADRDir + "/", Buckets: nil, DefaultBucket: "",
+		LeafValid: isADRLeaf, IDPrefix: "adr", Reads: readsADRName, DeclaresID: true, Shares: handNumberedADR},
+	{Name: "issues", LifeboatPrefix: "activity/issues/", TargetPrefix: nativeIssuesDir + "/", Buckets: nativeIssueStates, DefaultBucket: "",
+		LeafValid: readsIssueName, IDPrefix: "iss", Reads: readsIssueName},
+	{Name: "intents", LifeboatPrefix: "rescue/intents/", TargetPrefix: nativeIntentsDir + "/", Buckets: intentEmbarkBuckets, DefaultBucket: "drafts",
+		LeafValid: readsIntentName, IDPrefix: "itd", Reads: readsIntentName, DeclaresID: true},
+	{Name: "specs", LifeboatPrefix: "rescue/specs/", TargetPrefix: nativeSpecsDir + "/", Buckets: specEmbarkBuckets, DefaultBucket: "",
+		LeafValid: readsSpecName, IDPrefix: "spc", Reads: readsSpecName, DeclaresID: true},
 	// The release retrospectives (itd-24): retrospectives/<release-tag>/README.md,
 	// one per release, the tag held to the release-tag shape and the leaf to
 	// README.md, so a hostile name can steer no write out of the store.
 	{Name: "retrospectives", LifeboatPrefix: retrospectivesLifeboatDir + "/", TargetPrefix: corereflect.RetrospectivesRelDir + "/",
 		BucketValid: corereflect.IsReleaseTag, Leaf: retrospectiveLeaf},
+	// The decision records, and the frozen decision log that preceded them.
+	// Each family admits only its own names, so no other file is steered into
+	// the work tier.
+	{Name: "decisions", LifeboatPrefix: decisionsLifeboatDir + "/", TargetPrefix: nativeDecisionsDir + "/", LeafValid: isNumberedDecisionLeaf,
+		IDPrefix: decisions.Family, Reads: readsDecisionName},
+	{Name: "decision-log", LifeboatPrefix: decisionLogLifeboatDir + "/", TargetPrefix: path.Dir(nativeFrozenLog) + "/",
+		LeafValid: func(leaf string) bool { return leaf == path.Base(nativeFrozenLog) }},
+}
+
+// decisionsLifeboatDir and decisionLogLifeboatDir are where a lifeboat carries
+// the decision records and the frozen decision log.
+const (
+	decisionsLifeboatDir   = "rescue/decisions"
+	decisionLogLifeboatDir = "rescue/decision-log"
+)
+
+// isDecisionLeaf reports whether a file name is a decision record's.
+func isDecisionLeaf(name string) bool {
+	return strings.HasPrefix(name, decisions.Family+"-") && strings.HasSuffix(name, ".md") && safeLeaf(name) != ""
 }
 
 // retrospectivesLifeboatDir is where a lifeboat carries the retrospectives, and
@@ -359,6 +426,8 @@ var recordDerivedPrefixes = []string{
 	"activity/issues/",
 	"rescue/intents/",
 	"rescue/specs/",
+	decisionsLifeboatDir + "/",
+	decisionLogLifeboatDir + "/",
 	retrospectivesLifeboatDir + "/",
 	"graveyard/abandoned.json",
 }

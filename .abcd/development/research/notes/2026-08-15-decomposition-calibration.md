@@ -3468,3 +3468,36 @@ The proposal: abcd tells a person what checks a change and connects the checks t
 Verdict: SPLIT. Typed links: itd-2612302121430634 refines itd-106, and itd-92 (added after review, not yet confirmed); itd-2612302121453261 refined itd-109 as filed, and that link was removed at planning.
 
 Grade: the person confirmed the split into two intents; the other rows are not yet confirmed. The filing match proposed three links for the second intent, and all three were removed as wrong.
+
+## 2026-12-31: a command of its own for a project's checks
+
+The proposal: the plain listing of a project's checks, asked for as a command of its own, taken out of the intent filed the day before.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| the listing, the counts and the gaps | capability | itd-2612310852141162 |
+| reading the run history | plumbing | that intent's spec, reused by spc-2611241502223513 |
+| naming what a check that starts does not cover | capability | iss-2612310914139707, after itd-2611241456272313 |
+| the declaration of checks, the plan and the measured figures | capability | itd-2611241456272313 |
+| which runs repeat each other | capability | itd-2610110940216682 |
+| offering and connecting checks | capability | itd-2612302121430634, which is blocked by it |
+| asking the network only when a command says it will | trust rule | invariant 7, already written |
+
+Verdict: FILE-AS-IS. Typed links: none kept.
+
+Grade: the product thinker decided that the listing is a command of its own; no person has confirmed the rows. The filing match proposed three links, and all three were removed as wrong.
+
+## 2026-12-31: two ideas about working with Codex (the product thinker agreed to the drafts, routed by an agent)
+
+The proposal: have another vendor's model challenge a technical plan before the build, and have abcd prepare a task a person starts Codex on in its own window.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| another vendor's model challenges a plan, each point checked | capability | itd-2612310009080160, new draft |
+| what may leave the computer for a plan | trust rule | an ADR at that intent's planning |
+| a task prepared for Codex and started by the person | capability | itd-2612310009101966, new draft |
+| Codex builds under a guard that holds every call | capability | itd-2612261148287517, unchanged |
+
+Verdict: FILE-AS-IS for both. Typed links: the second refines itd-2612261148287517.
+
+Grade: not yet graded. The product thinker agreed to filing the two as drafts; no person has confirmed the table.

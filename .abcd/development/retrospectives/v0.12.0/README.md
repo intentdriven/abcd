@@ -57,3 +57,12 @@ Drift from the promise matters most; the other two follow.
 - Audit verdicts: MET 12 · MET_WITH_CONCERNS 17 · NOT_MET 0 · INCONCLUSIVE 0
 - Gap audit: honoured 34 · diverged 20 · missing 3
 - Released: v0.12.0 on 2026-10-01; the previous release, v0.11.1, on 2026-09-28
+
+## Correction, 2026-12-31
+
+Added after publication. The lines above stand as written; where they differ from this section, this section holds.
+
+- The frontmatter's `audited` and `unaudited` lists and the metric "11 with audit notes, 0 without" are wrong. When this retrospective was written (commit 4ff0efc84e), five of the eleven intents had an ingested audit: itd-42, itd-60, itd-152, itd-2609212137129937 and itd-2609221017023290. Six were owed one: itd-24, itd-2609081951381895, itd-2609201916056194, itd-2609212103568351, itd-2609212103572513 and itd-2609221842494980.
+- On 31 December 2026 three of those audits are still owed: itd-2609081951381895, itd-2609201916056194 and itd-2609221842494980.
+- "9 of 11 features met their criteria only with concerns" cannot rest on an audit for all eleven.
+- The gap figures disagree with each other: the text says 7 diverged and 1 missing, the metrics say 20 diverged and 3 missing. Neither has been re-counted here.

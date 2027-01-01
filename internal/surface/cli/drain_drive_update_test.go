@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -509,6 +510,8 @@ exit 9`
 	for _, c := range []struct{ name, body, want string }{
 		{"a flag it does not know", `case "$*" in *--help*) echo 'unknown flag: --after-update' >&2; exit 1 ;; esac; printf '{"dry_run":true}\n'`, "unknown flag"},
 		{"a refusal", `case "$*" in *--help*) exit 0 ;; esac; echo 'schema too new' >&2; exit 2`, "schema too new"},
+		{"a refusal beside a note", `case "$*" in *--help*) exit 0 ;; esac; echo 'abcd: a note on a setting' >&2; ` +
+			`printf '%s\n' '{"abcd":"error","error":"refused: runner.claud","exit_code":2}'; exit 2`, "runner.claud"},
 		{"not the plan", `case "$*" in *--help*) exit 0 ;; esac; echo 'hello'`, "dry-run"},
 		{"a plan that is no dry run", `case "$*" in *--help*) exit 0 ;; esac; printf '{"dry_run":false}\n'`, "dry-run"},
 		{"a crash", `kill -SEGV $$`, ""},
@@ -1343,5 +1346,35 @@ func TestAReexecutionWritesTheCapInForce(t *testing.T) {
 	want := []string{"abcd", "drain", "--drive", "--yes", "--max", "8", "--opened", "2", "--drain-number", "1", "--after-update", updFrom + "=" + updTo, "--profile", "walled"}
 	if got := w.reexecs[0].args; !slices.Equal(got, want) {
 		t.Fatalf("args %q, want %q", got, want)
+	}
+}
+
+// A release that refuses under --json says why on standard output alone. The
+// drive's line carries that reason, cleaned and cut, and each reason is said
+// once.
+func TestAReleaseThatRefusesOnStandardOutputIsSaidWhy(t *testing.T) {
+	prev := driveRehearsalTimeout
+	t.Cleanup(func() { driveRehearsalTimeout = prev })
+	driveRehearsalTimeout = 2 * time.Minute
+	dir := t.TempDir()
+	var said []string
+	u := &driveUpdate{say: func(s string) { said = append(said, s) }, detail: io.Discard, rehearsalSaid: map[string]bool{}}
+	for _, key := range []string{"runner.claud", "runner.opencod"} {
+		body := `case "$*" in *--help*) exit 0 ;; esac
+printf '%s\n' '{"refusal":{"stage":"runner"}}' '{"abcd":"error","error":"refused: ` + key + `\u009b31mxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","exit_code":2}'
+exit 2`
+		err := driveRehearse(context.Background(), candidateFor(t, dir, rehearsalScript(t, body)),
+			[]string{"abcd", "drain", "--drive", "--yes"})
+		if err == nil || !strings.Contains(err.Error(), key) {
+			t.Fatalf("got %v, want it to name %q", err, key)
+		}
+		if why := err.Error(); len(why) > 300 || strings.ContainsRune(why, '\u009b') {
+			t.Errorf("the reason is not cleaned and cut: %d bytes, %q", len(why), why)
+		}
+		u.rehearsalFailed("v9.9.9", err.Error())
+		u.rehearsalFailed("v9.9.9", err.Error())
+	}
+	if len(said) != 2 || !strings.Contains(said[0], "runner.claud") || !strings.Contains(said[1], "runner.opencod") {
+		t.Errorf("said = %q", said)
 	}
 }

@@ -145,12 +145,13 @@ itd-11 (draft); transcript signal density is measured in
 ## 5. Output shape
 
 The plan lists the file set a pack writes, and a pack that completes writes that
-same tree. **The two agree on paths, not on outcome.** The secret scan is a
-pack-only seam, injected so the lifeboat core stays free of the scanner adapter,
-and mandatory: a pack called without one refuses. So the plan never runs it, and
-its output carries no signal that the pack will refuse. A tree that plans
-cleanly and holds a hard-fail secret in planned content packs to nothing and
-exits non-zero.
+same tree. The secret scan is injected, so the lifeboat core stays free of the
+scanner adapter, and it is mandatory for a pack: one called without it refuses.
+The plan's front door runs the same scan over the planned bytes and reports what
+pack would refuse, or says that it did not scan and why; the plan exits 0 either
+way. Both name a match by file, line and kind and never by the matched text,
+list at most 50 and give the total. The planned file names are scanned with the
+bytes.
 
 Each path derives from the brief-section-to-lifeboat-path mapping in
 `internal/core/lifeboat/mapping.go`: a section grounds into its file where the
@@ -172,7 +173,9 @@ a section of its own.
 ├── rescue/                             # the spine: the intent corpus where one exists, else the commit history
 │   ├── spine.md                        # commit-history spine, written where no record store exists
 │   ├── intents/{drafts,planned,shipped,superseded,disciplines}/   # intent corpus, verbatim
-│   └── specs/{open,closed}/            # spec store, verbatim
+│   ├── specs/{open,closed}/            # spec store, verbatim
+│   ├── decisions/dcn-<id>-<slug>.md    # decision records, verbatim
+│   └── decision-log/DECISIONS.md       # the frozen decision log, verbatim, where there is one
 ├── retrospectives/<release-tag>/README.md  # every release retrospective, verbatim (itd-24)
 ├── docs/
 │   └── adrs/                           # ADRs copied verbatim
@@ -183,7 +186,7 @@ a section of its own.
 `_provenance.json` is what makes the pack checkable by a third party. It carries
 the schema version and generator, the source name and root SHA, the tiers
 present, a `manifest_sha256` over every other file, a `record_manifest_sha256`
-over the record-derived families alone (the retrospectives among them), the omissions, and a `pass_b_exemption`
+over the record-derived families alone (the decision records and retrospectives among them), the omissions, and a `pass_b_exemption`
 present only when no transcript tier grounded the package, so an unmarked
 lifeboat marshals as it always has and embark can say which it is.
 

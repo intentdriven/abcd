@@ -13,6 +13,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 const (
@@ -27,12 +28,24 @@ func buildIntent() string {
 		"## Open Questions\n\n_None open._\n" + cliGroundsSection
 }
 
+// homeIsTheAccounts has the account database name the present $HOME for the
+// length of the test, as it does for a person who runs abcd from their own HOME.
+// A test binary cannot tell the account's home by itself, and a command then
+// says on stderr that the fence's settings were not read. Call it once HOME is a
+// fixture's: a HOME set afterwards is another HOME than the account's.
+func homeIsTheAccounts(t *testing.T) {
+	t.Helper()
+	home := os.Getenv("HOME")
+	t.Cleanup(gitutil.SwapAccountHomeForTest(func() (string, error) { return home, nil }))
+}
+
 // buildRepo stands up a committed repository holding a READY intent and its
 // written spec, with the local tier a run lives in, under a temporary HOME, and
 // changes into it.
 func buildRepo(t *testing.T) *gittest.Repo {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
+	homeIsTheAccounts(t)
 	repo := newRepo(t)
 	repo.Write(".gitignore", ".abcd/.work.local/\n")
 	repo.Write(buildPlanned, buildIntent())

@@ -24,7 +24,7 @@ func TestAUsageLimitResultIsALimit(t *testing.T) {
 	for _, mode := range []string{"ratelimit-apierror", "ratelimit-apierror-zero", "ratelimit-apistatus"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newFake(t, mode, Claude)
-			_, _, err := newClaude("").Run(context.Background(), f.request("implementer"))
+			_, _, err := unfencedClaude("").Run(context.Background(), f.request("implementer"))
 			var fl *Failure
 			if !errors.As(err, &fl) || fl.Reason != ReasonRateLimited {
 				t.Fatalf("err = %v, want a %s failure", err, ReasonRateLimited)
@@ -42,7 +42,7 @@ func TestAnExitZeroLimitKeepsItsReset(t *testing.T) {
 	for _, mode := range []string{"ratelimit-exit", "ratelimit-result"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newFake(t, mode, Claude)
-			_, _, err := newClaude("").Run(context.Background(), f.request("implementer"))
+			_, _, err := unfencedClaude("").Run(context.Background(), f.request("implementer"))
 			var fl *Failure
 			if !errors.As(err, &fl) || fl.Reason != ReasonRateLimited {
 				t.Fatalf("err = %v, want a %s failure", err, ReasonRateLimited)
@@ -68,7 +68,7 @@ func TestAResetWrittenAsAFractionIsStillRead(t *testing.T) {
 // free text but a failed result's.
 func TestAFailedLaunchKeepsWhatItShowed(t *testing.T) {
 	f := newFake(t, "ratelimit-exit", Claude)
-	_, _, err := newClaude("").Run(context.Background(), f.request("implementer"))
+	_, _, err := unfencedClaude("").Run(context.Background(), f.request("implementer"))
 	var fl *Failure
 	if !errors.As(err, &fl) || fl.Seen == nil {
 		t.Fatalf("err = %v, want a failure that says what it saw", err)
@@ -137,7 +137,7 @@ func TestAKilledRunSaysHowLongItWasSilent(t *testing.T) {
 	f := newFake(t, "hang", Claude)
 	req := f.request("implementer")
 	req.Timeout = 300 * time.Millisecond
-	_, _, err := newClaude("").Run(context.Background(), req)
+	_, _, err := unfencedClaude("").Run(context.Background(), req)
 	var fl *Failure
 	if !errors.As(err, &fl) || !errors.Is(err, ErrKilled) || fl.Seen == nil {
 		t.Fatalf("err = %v, want a killed failure that says what it saw", err)
@@ -159,7 +159,7 @@ func TestARejectedEventThenSilenceReadsAsALimitAtTheDeadline(t *testing.T) {
 	launchUntilSpoken(t, f.log, fakeSpoke, 5*time.Second, func(bound time.Duration) error {
 		req := f.request("implementer")
 		req.Timeout = bound
-		_, _, err = newClaude("").Run(context.Background(), req)
+		_, _, err = unfencedClaude("").Run(context.Background(), req)
 		return err
 	})
 	var fl *Failure
@@ -241,7 +241,7 @@ func TestAFailedLaunchNamesTheModelItAskedFor(t *testing.T) {
 	f := newFake(t, "ratelimit-exit", Claude)
 	req := f.request("implementer")
 	req.Model = "anthropic/a-model"
-	_, _, err := newClaude("anthropic/base").Run(context.Background(), req)
+	_, _, err := unfencedClaude("anthropic/base").Run(context.Background(), req)
 	var fl *Failure
 	if !errors.As(err, &fl) || fl.Model != "anthropic/a-model" {
 		t.Fatalf("the failure names the launch's model: %+v", fl)
@@ -304,7 +304,7 @@ func TestTheLatestStateOfTheStreamStands(t *testing.T) {
 // TestALaunchThatRecoveredAndFailedIsAnOrdinaryFailure: through a real launch.
 func TestALaunchThatRecoveredAndFailedIsAnOrdinaryFailure(t *testing.T) {
 	f := newFake(t, "ratelimit-recovered", Claude)
-	_, _, err := newClaude("").Run(context.Background(), f.request("implementer"))
+	_, _, err := unfencedClaude("").Run(context.Background(), f.request("implementer"))
 	var fl *Failure
 	if !errors.As(err, &fl) || fl.Reason == ReasonRateLimited {
 		t.Fatalf("err = %v, want an ordinary failure", err)
@@ -333,7 +333,7 @@ func TestWhatAFailedLaunchSaysOfItsWork(t *testing.T) {
 			if mode == "hang" {
 				req.Timeout = 300 * time.Millisecond
 			}
-			_, _, err := newClaude("").Run(context.Background(), req)
+			_, _, err := unfencedClaude("").Run(context.Background(), req)
 			var fl *Failure
 			if !errors.As(err, &fl) {
 				t.Fatalf("err = %v", err)
@@ -372,7 +372,7 @@ func TestWhatAFailedLaunchSaysOfItsWork(t *testing.T) {
 // TestAStuckLaunchSaysItWasRetrying: the failure reads as the outage it is.
 func TestAStuckLaunchSaysItWasRetrying(t *testing.T) {
 	f := newFake(t, "retry-exit", Claude)
-	_, _, err := newClaude("").Run(context.Background(), f.request("implementer"))
+	_, _, err := unfencedClaude("").Run(context.Background(), f.request("implementer"))
 	var fl *Failure
 	if !errors.As(err, &fl) || !strings.Contains(fl.Detail, "retrying the model service") {
 		t.Fatalf("err = %v", err)
@@ -432,7 +432,7 @@ func TestALaunchThatSpentThenLostTheConnectionIsTheProbes(t *testing.T) {
 // the login, TestALapsedLoginReadsAsTheLoginOnAStage.)
 func TestAFailedLaunchNamesTheAPIStatusItsResultNamed(t *testing.T) {
 	f := newFake(t, "api404-exit", Claude)
-	_, _, err := newClaude("").Run(context.Background(), f.request("implementer"))
+	_, _, err := unfencedClaude("").Run(context.Background(), f.request("implementer"))
 	var fl *Failure
 	if !errors.As(err, &fl) || !strings.Contains(fl.Detail, "API status 404") {
 		t.Fatalf("err = %v", err)

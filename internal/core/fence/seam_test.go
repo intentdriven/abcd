@@ -65,10 +65,15 @@ func TestThePackageImportsNeitherTheRunnerNorTheLoop(t *testing.T) {
 }
 
 // TestNothingHereNamesAMechanism: no file of the package, and no field of a
-// Policy, names a program that fences.
+// Policy, names a program that fences. The adapter is a package of its own,
+// which is where that name belongs.
 func TestNothingHereNamesAMechanism(t *testing.T) {
+	const adapter = "srt"
 	mechanism := regexp.MustCompile(`(?i)\b(srt|sandbox-runtime|sandbox-exec|seatbelt|bubblewrap|bwrap|landlock|landrun|nono|seccomp|nsjail|firejail)\b`)
 	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && p == adapter {
+			return filepath.SkipDir
+		}
 		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
 			return err
 		}
@@ -85,7 +90,7 @@ func TestNothingHereNamesAMechanism(t *testing.T) {
 	for i, pt := 0, reflect.TypeFor[Policy](); i < pt.NumField(); i++ {
 		fields = append(fields, pt.Field(i).Name)
 	}
-	if want := []string{"Write", "WriteDeny", "Read", "ReadDeny", "Hosts", "LeftOut", "Folder", "Temp"}; !slices.Equal(fields, want) {
+	if want := []string{"Write", "WriteDeny", "Read", "ReadDeny", "RunsTests", "ListenDeny", "OwnProcessesOnly", "Hosts", "LeftOut", "Folder", "Temp"}; !slices.Equal(fields, want) {
 		t.Errorf("a Policy holds %q, not %q: every field is a thing each mechanism must keep", fields, want)
 	}
 }

@@ -43,18 +43,6 @@ func envOf(t *testing.T, f fakeEnv, file string) []string {
 	return strings.Split(string(raw), "\n")
 }
 
-// envValue is key's value in env and whether it is set, the last entry
-// winning as exec's does.
-func envValue(env []string, key string) (string, bool) {
-	v, set := "", false
-	for _, kv := range env {
-		if k, val, ok := strings.Cut(kv, "="); ok && k == key {
-			v, set = val, true
-		}
-	}
-	return v, set
-}
-
 // personsOpenCode plants the person's own opencode configuration under a
 // home of the test's and returns its path and bytes.
 func personsOpenCode(t *testing.T) (string, []byte) {

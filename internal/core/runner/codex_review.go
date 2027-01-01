@@ -140,6 +140,9 @@ func (x *CodexCLI) Repositories() []string {
 // error is Judge's.
 func (x *CodexCLI) Review(ctx context.Context, rv CodexReview) (CodexReply, error) {
 	var reply CodexReply
+	if fl := x.config.word().refuse(Codex); fl != nil {
+		return reply, fl
+	}
 	if !codexTakes(Codex, rv.Role) {
 		return reply, fail(Codex, ReasonAbsent, "%s", codexRoleRefusal())
 	}

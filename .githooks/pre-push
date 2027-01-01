@@ -33,7 +33,8 @@
 #      check-attribution over the branch's commits), the secrets-check and
 #      vulncheck scans (CI's gitleaks and govulncheck, at its pins),
 #      the site-render gate and both tagged eval lanes
-#      (smoke, evals-cold-reading), then build, vet, test and the race-enabled
+#      (smoke, evals-cold-reading) and the fenced lane (fence, which says it
+#      was skipped where no fence goes up), then build, vet, test and the race-enabled
 #      internal tests, every Go step on the toolchain go.mod declares, as CI's
 #      are. The eval lanes are named because the untagged `go test` step cannot
 #      compile them, so a defect there would otherwise reach a push unopposed

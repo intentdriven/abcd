@@ -89,6 +89,10 @@ type exitError struct {
 	ref refusal.Code
 	// wall says a comparison ended a drive, which another attempt must not write over.
 	wall bool
+	// fence says the fence refused a drive's start. That is the machine's setting
+	// and no failure of the release, so a drive that started itself again neither
+	// tries again nor puts an older abcd back.
+	fence bool
 	// own is text in Msg that abcd made itself, a path it wrote, which the
 	// argument pass at the error boundary leaves as it is (withholdAroundOwn).
 	own []string
@@ -1265,8 +1269,12 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return &exitError{Code: 2, Msg: fmt.Sprintf("disembark plan: %s", scrubPaths(err))}
 			}
-			return render(cmd.OutOrStdout(), *asJSON, lb.Manifest(), func(w io.Writer) {
-				fmt.Fprint(w, lb.RenderManifest())
+			scanned := planScan(abs, lb.Files)
+			manifest := lb.Manifest().Masked(scanned.Matched)
+			manifest.Scan = &scanned
+			return render(cmd.OutOrStdout(), *asJSON, manifest, func(w io.Writer) {
+				fmt.Fprint(w, manifest.Render())
+				fmt.Fprint(w, scanned.Render())
 			})
 		},
 	}
@@ -1561,15 +1569,50 @@ func lifeboatSecretScan(root string) (lifeboat.SecretScan, error) {
 		return nil, fmt.Errorf("the scanner augmenter this repository configured is not installed, refusing: %s", gap)
 	}
 	return func(files []lifeboat.PlannedFile) error {
-		hard, first := 0, ""
+		refusal := &lifeboat.MatchError{}
+		var matched []string // of every match, to keep them out of a listed path
+		note := func(fnd scanner.Finding, f lifeboat.PlannedFile, m lifeboat.ScanMatch) {
+			refusal.Total++
+			matched = append(matched, fnd.Matched)
+			if len(refusal.Matches) == lifeboat.MaxListedMatches {
+				return
+			}
+			m.Path, m.Kind = f.Source, fnd.Kind
+			if m.Path == "" {
+				m.Path = f.Path
+			}
+			refusal.Matches = append(refusal.Matches, m)
+		}
+		// A packed file's name travels as its text does. So does an omitted
+		// record's, which the provenance and the plan write. The names are
+		// scanned as one text, a line each, so a finding's line says whose it is.
+		named := slices.Clone(files)
+		for _, f := range files {
+			var p lifeboat.Provenance
+			// Provenance that does not parse is still scanned as content below.
+			if f.Path == lifeboat.ProvenanceName && json.Unmarshal(f.Content, &p) == nil {
+				for _, o := range p.Omissions {
+					named = append(named, lifeboat.PlannedFile{Path: o.Path})
+				}
+			}
+		}
+		names := make([]string, len(named))
+		for i, f := range named {
+			names[i] = strings.ReplaceAll(f.Path, "\n", " ")
+		}
+		for _, fnd := range sc.ScanText(strings.Join(names, "\n"), "planned file names") {
+			if fnd.Severity == scanner.SeverityHardFail && fnd.Line >= 1 && fnd.Line <= len(named) {
+				refusal.Named = true
+				note(fnd, named[fnd.Line-1], lifeboat.ScanMatch{InName: true})
+			}
+		}
 		for _, f := range files {
 			for _, fnd := range sc.ScanText(string(f.Content), f.Path) {
-				if fnd.Severity == scanner.SeverityHardFail {
-					hard++
-					if first == "" {
-						first = fmt.Sprintf("%s (%s)", f.Path, fnd.Kind)
-					}
+				if fnd.Severity != scanner.SeverityHardFail {
+					continue
 				}
+				refusal.Composed = refusal.Composed || lifeboat.ComposedPath(f.Path)
+				note(fnd, f, lifeboat.ScanMatch{Line: fnd.Line, Unmarked: f.Unmarked})
 			}
 		}
 		// The augmenter runs inside ScanText, and a run that failed
@@ -1578,11 +1621,34 @@ func lifeboatSecretScan(root string) (lifeboat.SecretScan, error) {
 		if bad, reason := sc.Unavailable(); bad {
 			return fmt.Errorf("secret scanner unavailable, refusing: %s", reason)
 		}
-		if hard > 0 {
-			return fmt.Errorf("%d hard-fail secret(s) in planned content (first: %s); fix at source, not in the lifeboat", hard, first)
+		if refusal.Total == 0 {
+			return nil
 		}
-		return nil
+		// A file named after what it holds must not print it through its path.
+		mask := lifeboat.Masker(matched)
+		for i := range refusal.Matches {
+			refusal.Matches[i].Path = mask(refusal.Matches[i].Path)
+		}
+		refusal.Matched = matched
+		return refusal
 	}, nil
+}
+
+// planScan runs pack's secret scan over the planned files and says what it
+// found, or why it did not run. It never fails the plan.
+func planScan(root string, files []lifeboat.PlannedFile) lifeboat.PlanScan {
+	scan, err := lifeboatSecretScan(root)
+	if err == nil {
+		err = scan(files)
+	}
+	var found *lifeboat.MatchError
+	switch {
+	case errors.As(err, &found):
+		return lifeboat.PlanScan{Ran: true, Total: found.Total, Matches: found.Matches, Advice: found.Advice(), Matched: found.Matched}
+	case err != nil:
+		return lifeboat.PlanScan{Reason: scrubPaths(err)}
+	}
+	return lifeboat.PlanScan{Ran: true}
 }
 
 // deferredLifeboatSecretScan is lifeboatSecretScan over root, built when the
@@ -1645,7 +1711,7 @@ func bothSecretScans(a, b lifeboat.SecretScan) lifeboat.SecretScan {
 //   - `from <lifeboat-dir> [target-dir]` writes the record families back into the
 //     target through two-layer containment; on ANY conflict it refuses and writes
 //     nothing (exit 1, one bulk report), re-injecting the current marker block
-//     (never foreign prose) into the target CLAUDE.md.
+//     (never foreign prose) into the target AGENTS.md.
 //
 // The target defaults to the working directory. Structural faults (not a lifeboat,
 // schema too new, failed manifest verification, bad target) exit 2 with a scrubbed

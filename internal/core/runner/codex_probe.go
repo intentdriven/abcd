@@ -121,6 +121,9 @@ func (x *CodexCLI) probe(ctx context.Context, p CodexProbe, tools probeTools) (C
 	if profile == "" {
 		profile = DefaultCodexProfile
 	}
+	if fl := x.config.word().refuse(Codex); fl != nil {
+		return log, fl
+	}
 	if !PlainProfileName(profile) {
 		return log, errors.New("the profile named with --profile is not a plain folder name")
 	}

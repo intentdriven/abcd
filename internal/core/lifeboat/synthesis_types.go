@@ -294,11 +294,11 @@ var (
 	prnIDRe = regexp.MustCompile(`^prn-[a-z0-9]+(?:-[a-z0-9]+)*$`)
 	// fndIDRe constrains a review finding id: "fnd-" then kebab-case [a-z0-9] segments.
 	fndIDRe = regexp.MustCompile(`^fnd-[a-z0-9]+(?:-[a-z0-9]+)*$`)
-	// synthRecordIDRe classifies a record-id evidence ref (adr-N / itd-N / iss-N).
+	// synthRecordIDRe classifies a record-id evidence ref (adr-N / itd-N / iss-N / dcn-N).
 	// A ref matching this shape is valid iff it is also a member of the live record-id
 	// set discovered in the packed lifeboat; a ref not matching it is validated as a
 	// packed lifeboat path instead (membership in the walked file set).
-	synthRecordIDRe = regexp.MustCompile(`^(?:adr|itd|iss)-[0-9]+$`)
+	synthRecordIDRe = regexp.MustCompile(`^(?:adr|itd|iss|dcn)-[0-9]+$`)
 	// promptVersionRe validates a delegated payload's prompt_version as semver-shaped
 	// (itd-5); the deterministic verbs omit it entirely.
 	promptVersionRe = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)

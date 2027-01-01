@@ -3358,8 +3358,9 @@ count of live sessions there, since only an agent writes through these
 tools and an agent writes records only in a linked worktree, naming the
 worktree command, when it is a file git tracks in the main checkout of a
 repository abcd manages (main-checkout, which a shell command that writes
-such a file or moves history or the branch there is denied with too), and
-when it lands in a main checkout two or more live
+such a file or moves history or the branch there is denied with too),
+neither of which stops the planning interviewer's edit of the record it was
+launched on, and when it lands in a main checkout two or more live
 sessions started in, with the refusal the record verbs give, naming the
 worktree store. The file's working tree is found by walking up to its .git,
 so a linked worktree, an untracked file in a checkout one session or none
@@ -4287,7 +4288,7 @@ abcd implement leave --session s-example
 
 Check the load before abcd's tests start, or wait for capacity: Writes a run-log event, the wait's hold and reservation renewals; refuses an unknown --site.
 
-**Usage:** `abcd implement load --site preflight|eval-harness | --wait [--narrow] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] [flags]`
+**Usage:** `abcd implement load --site preflight|eval-harness | --wait [--narrow | --before-the-wall <target>] [--unprotected] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] | --gate <dir> [flags]`
 
 Read the machine's load averages and process table once and warn when a program
 outside the running work has used nearly all the CPU it could get for longer than
@@ -4381,6 +4382,21 @@ machine free and at each free look after a waiting line; and a back-off line at
 each back-off. It gives up after --timeout (6h0m0s by default), exiting 1 and
 naming what it was still waiting on. --json reports what it waited on and for
 how long.
+
+A waiter whose environment names a gate directory (ABCD_STAGE_GATE) reads
+neither the machine nor the hold, since inside a fence it would see the fence's
+own processes and could write no hold: it takes --wait or --race-gate off its own
+arguments, so it stands in no queue, asks through the directory, waits for the
+answer, then runs its command. It keeps its own --preflight-state watch. A waiter
+refused the write of its hold (no permission, or a read-only filesystem), and
+named no directory, refuses and opens nothing.
+
+--gate <dir> is the other end, which abcd itself starts for each request, outside
+the fence, with the --wait, --race-gate or --narrow of the gate it serves: it
+stands in that queue as itself, leaves out the processes of the launch it serves,
+writes the answer in <dir>, and holds until its standard input closes. A request
+from a command the launch's own open gate is running takes no place of its own. A
+served run writes no whole-run marker, so the away mode's check does not count it.
 
 With --race-gate in place of --wait it waits at the race gate, which `make
 preflight` runs before its race stage. It takes no command after `--`: it gates
@@ -4618,7 +4634,8 @@ this checkout last fetched them, so with no network), a whole run of an account 
 holds no release waits at the first gate while a run of another account marked as a
 release's is queued or running at the gates on this computer, for 2 hours at most;
 with none it starts and prints that none was found. Either line names the release, the
-holder and when the reservation ends. The holder is the account, from any checkout of
+holder and when the reservation ends (an unreadable reservation names no holder).
+The holder is the account, from any checkout of
 it: each of its full runs, related to the release or not, marks itself in its own
 arguments, which every gate reads, is never held by the release and does not queue
 behind any waiter that carries no mark. A marked waiter whose account no longer holds
@@ -4636,6 +4653,7 @@ code still shows it; with --json that line is the last on stderr.
 
 ```
       --before-the-wall target           with --wait and a command, first run make on this target outside the write protection, in the same place at the gate; the command runs only if it passes
+      --gate dir                         serve one request of a fenced command's gate, from the dir abcd made for it, holding the gate until standard input closes; abcd starts this itself
       --narrow[=true|false]              with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs
       --narrow-sequence string           with --narrow, and refused without it, one caller's token of 16 to 64 lowercase hex characters for a sequence of runs taken one at a time: the hold the run before took under the same token does not shut this one, and the runs stand aside for overdue whole runs for 5m0s in all; the load, memory and the narrow limit still decide each
       --preflight-state make preflight   with --wait or --race-gate, the state make preflight recorded as it began ("<HEAD> clean"): a preflight's waiter gives up its place, exiting 1, once its checkout's HEAD moves or its tree stops matching it

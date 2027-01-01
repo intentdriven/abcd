@@ -73,7 +73,7 @@ func TestCodexSearchPathIsEmptyWhereTheTreesCannotBeTold(t *testing.T) {
 // set admits: an edit of the config.toml abcd writes, with no new probe, fails
 // here.
 func TestTheCommittedProbeLogIsAdmitted(t *testing.T) {
-	if _, err := admittedCodex(codexProbeLogs, "0.180.0"); err != nil {
+	if _, err := admittedCodex(codexProbeLogs, "0.180.0", DefaultCodexProfile); err != nil {
 		t.Fatal(err)
 	}
 }

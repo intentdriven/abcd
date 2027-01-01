@@ -117,6 +117,7 @@ func keepUsed(fl *Failure, runner string, transcript []byte) {
 	}
 	// The marker is a line of its own, which no event can hold.
 	events, _, _ := bytes.Cut(append([]byte("\n"), transcript...), []byte("\n"+stderrMarker+"\n"))
+	events, _, _ = bytes.Cut(events, []byte("\n"+SaidMarker+"\n"))
 	ans := openCodeSpent(events)
 	if runner == Claude {
 		ans = claudeSpent(events)

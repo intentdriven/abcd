@@ -68,7 +68,7 @@ else
 REAL_WALL_TESTS = @:
 endif
 
-.PHONY: build test vet clean preflight preflight-stages preflight-write-proof preflight-wall-tests real-wall-tests preflight-records precheck precheck-gates load-check lint-reviews lint-issues record-lint issue-drift docs-lint site-render smoke \
+.PHONY: build test vet clean preflight preflight-stages preflight-write-proof preflight-wall-tests real-wall-tests preflight-records precheck precheck-gates load-check lint-reviews lint-issues record-lint issue-drift docs-lint site-render smoke fence \
 	evals-cold-reading check-attribution secrets-check vulncheck scaffold-sync scaffold-sync-check asking-sync asking-sync-check command-facts-sync command-facts-sync-check refusal-codes-sync refusal-codes-sync-check fmt fmt-check
 
 # Cross-compile every supported target to bin/abcd-<goos>-<arch>.
@@ -112,6 +112,16 @@ PRECHECK_GATE :=
 
 smoke:
 	$(PRECHECK_GATE) go test -tags smoke -count=1 -timeout $(EVAL_TIMEOUT) ./evals
+
+# The fenced lane (spc-2610161751056096): the tests tagged `fence` run the
+# sandbox runtime that is installed, with a stand-in home and throwaway folders.
+# Where abcd's own check of it fails (none installed, or a run that is fenced
+# already, as a protected preflight's stages are) the lane says it was skipped
+# and why, and passes; -v is what shows that line. A whole preflight runs it
+# before its protection goes up (preflight-wall-tests). ABCD_FENCE_REQUIRE=1 makes a
+# skip a failure, for the machine whose job is to run the lane.
+fence:
+	$(PRECHECK_GATE) go test -tags fence -count=1 -timeout $(EVAL_TIMEOUT) -v ./internal/core/fence/srt
 
 # The cold-reading evals alone (evals/coldreading_*_test.go): the read-block eval
 # that falsifies the assembler's blindfold by planting sentinel warm content in a
@@ -435,8 +445,8 @@ ifneq ($(PREFLIGHT_RECORDS_ONLY),yes)
 # (lint-reviews, lint-issues, record-lint, issue-drift,
 # docs-lint, and check-attribution over the branch's commits), the two scans
 # CI runs on every pull request (secrets-check and vulncheck), the
-# site-render gate and both tagged eval lanes (smoke, evals-cold-reading) as
-# prerequisites, then build, vet, test,
+# site-render gate, both tagged eval lanes (smoke, evals-cold-reading) and the
+# fenced lane (fence) as prerequisites, then build, vet, test,
 # and race-enabled internal tests natively — every Go step on the toolchain
 # go.mod declares, which is the one CI's ubuntu-suite job runs those same four Go
 # steps and its format gate on. Host-native `go build` (not the
@@ -586,7 +596,8 @@ preflight:
 #
 # `make preflight PREFLIGHT_FRESH=1` reuses nothing, for a person who wants that: it
 # takes the full rule whatever the change, a records-only one included, and the
-# receipt says `tests cut`. No cut requires it; the hosted release run reuses nothing.
+# receipt says `tests cut`. No cut requires it: no test the hosted release run runs
+# itself reuses an earlier result.
 # Nothing in go test's cache key says whether a test ran under the write
 # protection, so a run whose proof recorded `proven` or `partial` reads that
 # record (-protection-record) and keeps its test stages' reused results apart from
@@ -623,9 +634,12 @@ PLAIN_ONLY_GUARDS = $(or $(shell sed -n "s/^ *run: go test -count=1 \(-run '^(.*
 # bounds a preflight by (TestGateTimeoutOutlastsTheWholeRunWait).
 PREFLIGHT_STAGES_MAKE = $(MAKE) --no-print-directory preflight-stages
 
-# The gate starts this one itself, outside the wall (--before-the-wall).
+# The gate starts this one itself, outside the wall (--before-the-wall). The
+# fenced lane runs here too: it puts up a fence of its own, which macOS does not
+# allow inside the wall, so its turn in the stages can only say it was skipped.
 preflight-wall-tests:
 	$(REAL_WALL_TESTS)
+	$(MAKE) --no-print-directory fence
 
 # The same tests under the name the forge's macOS shard runs them by, outside
 # the runner's wall: no workflow names a preflight target.
@@ -685,7 +699,7 @@ preflight-write-proof:
 ifneq ($(filter preflight-stages,$(MAKECMDGOALS)),)
 .NOTPARALLEL:
 endif
-preflight-stages: load-check preflight-write-proof fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render smoke evals-cold-reading
+preflight-stages: load-check preflight-write-proof fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render smoke fence evals-cold-reading
 	@scripts/preflight-receipt.sh still "$$ABCD_PREFLIGHT_BEGAN"
 	go build ./...
 	go vet ./...
@@ -715,7 +729,7 @@ endif
 # preflight rule's sub-make. Run alone it mints no receipt; run `make
 # preflight`. It is declared outside the conditional above because the make
 # that runs it reads this file afresh, without preflight among its goals.
-preflight-records: load-check fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render smoke evals-cold-reading
+preflight-records: load-check fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render smoke fence evals-cold-reading
 	@scripts/records-only.sh
 	@echo "preflight: a records-only change, so the unit and race stages are skipped and precheck's tests run in their place; the merge queue runs every Linux test before it lands"
 	go build ./...
@@ -788,7 +802,7 @@ precheck-gates: fmt-check lint-reviews lint-issues record-lint issue-drift docs-
 
 precheck-gates: export GOTOOLCHAIN := go$(GO_TOOLCHAIN_VERSION)
 
-precheck: precheck-gates smoke evals-cold-reading
+precheck: precheck-gates smoke fence evals-cold-reading
 	go run ./cmd/precheck-audits -gated -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' -long '$(PRECHECK_LONG_PACKAGES)'
 
 precheck: export GOTOOLCHAIN := go$(GO_TOOLCHAIN_VERSION)

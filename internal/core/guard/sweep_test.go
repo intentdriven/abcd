@@ -139,8 +139,14 @@ import (
 // and blocks as program-name-unknown, the way $(MAKE) already does. Make
 // expands both before a shell sees them. Measured on this tree: 9,684 inputs,
 // 82 block and 17 warn.
+//
+// Blocks raised to 84 when the fenced lane took a target of its own
+// (spc-2610161751056096). Its recipe line opens with $(PRECHECK_GATE), and
+// preflight-wall-tests starts it with $(MAKE): each blocks as
+// program-name-unknown, as the eval lanes' lines of the same shape do.
+// Measured on this tree: 9,686 inputs, 84 block and 17 warn.
 const (
-	maxSweepBlocks = 82
+	maxSweepBlocks = 84
 	maxSweepWarns  = 17
 )
 

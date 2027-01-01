@@ -54,6 +54,34 @@ import (
 // run id, so the run listing never reads it as one.
 const DrainStateRel = RunRelDir + "/drain.json"
 
+// drainFencedJudgeRel marks the awaited request as one a fenced run ended: it
+// names the issue and the remedy's digest, so it marks that request alone. It
+// is a file beside the state, because a hook may run a release that refuses a
+// whole drain.json over a key it does not know.
+const drainFencedJudgeRel = RunRelDir + "/drain-judge-fenced"
+
+// maxFencedMarkBytes bounds drainFencedJudgeRel.
+const maxFencedMarkBytes = 4096
+
+// fencedMarkWait bounds what the read of drainFencedJudgeRel asks git: a hook
+// reads the drain's state, so this question of it ends.
+const fencedMarkWait = 10 * time.Second
+
+func fencedMarkOf(j DrainJudging) string { return j.Issue + " " + j.RemedySHA256 + "\n" }
+
+// writeFencedMark marks j as a fenced judge's request.
+func writeFencedMark(repoRoot string, j DrainJudging) error {
+	root, err := os.OpenRoot(repoRoot)
+	if err != nil {
+		return fmt.Errorf("opening the checkout: %w", err)
+	}
+	defer root.Close()
+	if err := fsutil.WriteFileAtomicInRoot(root, drainFencedJudgeRel, []byte(fencedMarkOf(j)), filePerm); err != nil {
+		return fmt.Errorf("writing %s: %w", drainFencedJudgeRel, err)
+	}
+	return nil
+}
+
 // drainLockRel is the lock one drain invocation holds from its first read to
 // its last write, so two drains never open two lanes. It is not the runs'
 // lock, which Start takes inside it.
@@ -1458,7 +1486,11 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			if err != nil {
 				// Nothing is taken: the answer waits on disk, with its hold.
 				if rf, ok := AsRefusal(err); ok {
-					rf.Reason += "; the judgement answer given was not taken: give it again with --judgement once this is settled"
+					if p := st.Judging; p != nil && p.FencedEnd {
+						rf.Reason += "; the judge's answer was not taken: run `abcd drain` again once this is settled, which asks the judge again"
+					} else {
+						rf.Reason += "; the judgement answer given was not taken: give it again with --judgement once this is settled"
+					}
 				}
 				return err
 			}
@@ -1500,7 +1532,18 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		shadowDrainJudgement(d.Context, repoRoot, o, j, plan)
 		return nil
 	}
+	// The mark of a fenced judge's request stands only while the judge is
+	// fenced and routed to a runner (fencedJudge).
+	if j := st.Judging; j != nil && j.FencedEnd && !fencedJudge(o) {
+		j.FencedEnd = false
+	}
 	if d.Judgement != "" {
+		if j := st.Judging; live && j != nil && j.FencedEnd {
+			return DrainResult{NotesLeft: res.NotesLeft}, withTakenIn(refuse("fence", "", "",
+				"a fenced run ended the judgement over "+j.Issue+" with no answer taken, and no answer is taken by hand while the judge is fenced",
+				"run `abcd drain` again, which asks the judge again"),
+				res.TakenIn)
+		}
 		// A refusal here leaves the drain's state as it was read, so the
 		// answer is given again; it names what the take-in already wrote.
 		j, err := takeJudgement(repoRoot, d.Judgement, st, live, plan, now)
@@ -1534,6 +1577,20 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			lapse += "; " + clause
 		}
 		st.Judging = nil
+	}
+
+	// A request a fenced run ended is no host's to answer, so one over an
+	// issue the skip list now holds back is let go with its hold, here, since
+	// a move may end before it walks the queue.
+	if j := st.Judging; j != nil && j.FencedEnd {
+		if iss, ok := plan.OpenIssue(j.Issue); ok {
+			if _, held := skipOf(repoRoot, st, iss); held {
+				if clause, _, _ := holds.release(j.Issue, ""); clause != "" {
+					lapse = joinNext(lapse, clause)
+				}
+				st.Judging = nil
+			}
+		}
 	}
 
 	// A hand-back a yes could not publish is published over the issue's next
@@ -1984,6 +2041,18 @@ walk:
 					continue
 				}
 			}
+			// So is one still to be judged whose fenced judge has failed over
+			// it as often as it is given.
+			if fencedJudge(o) && judgementFor(st, v.ID, remedyDigest(iss.Remedy)) == nil {
+				n, err := judgeFailures(repoRoot, v.ID, remedyDigest(iss.Remedy))
+				if err != nil {
+					return refuseMoved(err)
+				}
+				if n >= judgeFailureLimit {
+					res.Passed = append(res.Passed, judgeGaveUpPassed(v.ID))
+					continue
+				}
+			}
 		}
 		// A bundle's lead whose start was refused earlier in the drive is
 		// passed over for the rest of it, as the move that refused it did; one
@@ -2175,13 +2244,29 @@ walk:
 				}
 			}
 			if taken == nil {
-				if judging.RoutedAsked && !d.AskJudgeAgain {
+				// A fenced judge's request is asked of it again by any move:
+				// no other may answer it.
+				if judging.RoutedAsked && !judging.FencedEnd && !d.AskJudgeAgain {
 					clause = joinNext(clause, judgeAskedClause(v.ID))
 				} else {
 					var routed string
 					var started bool
 					if taken, routed, started, err = routedJudgement(repoRoot, iss, v, judging, plan, &st, o, d, now); err != nil {
-						return refuseMoved(err)
+						var gave *judgeGaveUp
+						if !errors.As(err, &gave) {
+							return refuseMoved(err)
+						}
+						// The issue is passed over, its request and its hold let
+						// go, and the walk takes the next one.
+						p := judgeGaveUpPassed(v.ID)
+						res.Passed = append(res.Passed, p)
+						note := v.ID + " is passed over: " + p.Reason
+						if said, _, _ := holds.release(v.ID, ""); said != "" {
+							note += "; " + said
+						}
+						leaseNotes = append(leaseNotes, note)
+						st.Judging = nil
+						continue
 					}
 					clause = joinNext(clause, routed)
 					if taken == nil && started {
@@ -2999,6 +3084,19 @@ func readDrain(repoRoot string) (DrainState, bool, error) {
 				"the drain is the file's only writer; restore it or remove it")
 		}
 	}
+	if j := st.Judging; j != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), fencedMarkWait)
+		defer cancel()
+		mark, err := localtier.ReadInRootContext(ctx, root, drainFencedJudgeRel, maxFencedMarkBytes)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			if rf := tierRefusal(StageDrain, "", err); rf != nil {
+				return DrainState{}, false, rf
+			}
+			return DrainState{}, false, refuse(StageDrain, "", "", fmt.Sprintf("%s cannot be read: %v", drainFencedJudgeRel, err),
+				"the drain writes a regular file there; remove "+drainFencedJudgeRel)
+		}
+		j.FencedEnd = err == nil && string(mark) == fencedMarkOf(*j)
+	}
 	return st, st.Stopped == "", nil
 }
 
@@ -3138,7 +3236,30 @@ func writeDrain(repoRoot string, st DrainState) error {
 	if err != nil {
 		return fmt.Errorf("encoding the drain's state: %w", err)
 	}
-	return fsutil.WriteFileAtomicInRoot(root, DrainStateRel, data, filePerm)
+	// The mark is written before the state and removed after it, so for one
+	// request a write that fails leaves it marked. The file holds one mark:
+	// this order says nothing of a request another's mark has replaced.
+	marked := st.Judging != nil && st.Judging.FencedEnd
+	if marked {
+		if err := writeFencedMark(repoRoot, *st.Judging); err != nil {
+			return err
+		}
+	}
+	if err := fsutil.WriteFileAtomicInRoot(root, DrainStateRel, data, filePerm); err != nil {
+		return err
+	}
+	if !marked {
+		if err := root.Remove(drainFencedJudgeRel); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("removing %s: %w", drainFencedJudgeRel, err)
+		}
+	}
+	// The count of a judge's failures is this drain's, and ends with it.
+	if st.Stopped != "" {
+		if err := root.Remove(drainJudgeFailedRel); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("removing %s: %w", drainJudgeFailedRel, err)
+		}
+	}
+	return nil
 }
 
 // writtenVersion is the schema_version st is stored at: version 6 only while it
@@ -3159,6 +3280,12 @@ func encodeDrain(st DrainState) ([]byte, error) {
 		return nil, fmt.Errorf("the state carries %s, which a drain never writes", p)
 	}
 	st.SchemaVersion = st.writtenVersion()
+	// The mark of a fenced end is kept beside the state, never in it.
+	if j := st.Judging; j != nil && j.FencedEnd {
+		unmarked := *j
+		unmarked.FencedEnd = false
+		st.Judging = &unmarked
+	}
 	data, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return nil, err

@@ -32,11 +32,8 @@ import (
 //     exists-differs), and
 //   - an AGENTS.md that already holds the CURRENT marker block (so EnsureMarker is
 //     a no-op on a byte-copy of the source, the P2 marker-idempotence leg), and
-//   - NO decision record and NO frozen decision log — the abandoned.json
-//     re-derivation (P1) must draw only from embarked families (a superseded
-//     intent, a wontfix issue, an ADR with `## Alternatives Considered`), never
-//     the decisions, which embark does not write, or L2.abandoned.json would
-//     differ from L1's.
+//   - a decision record and a frozen decision log, each recording a rejected
+//     option, so the abandoned.json re-derivation (P1) draws on both.
 func embarkableSourceFixture(t *testing.T) string {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -59,6 +56,10 @@ func embarkableSourceFixture(t *testing.T) string {
 			"## Alternatives Considered\n\nA wiki; a spreadsheet. Both drift.\n")
 	write(".abcd/development/decisions/adrs/0002-single-binary.md",
 		"# 2. Single binary\n\n## Context\n\nOne binary holds all behaviour.\n")
+
+	write(".abcd/work/decisions/dcn-2609150000000001-no-wiki.md",
+		"---\nid: dcn-2609150000000001\nslug: no-wiki\ndate: 2026-09-15\n---\nWe rejected a wiki.\n")
+	write(".abcd/work/DECISIONS.md", "# Decisions\n\n- 2026-09-01: rejected a spreadsheet.\n") // frozen log
 
 	// Issues — all three states, schema-valid frontmatter.
 	write(".abcd/work/issues/open/iss-1-open-thing.md",
@@ -518,6 +519,8 @@ func TestEmbarkProbeMapsFamilies(t *testing.T) {
 		".abcd/development/decisions/adrs/0002-single-binary.md":                 false,
 		".abcd/work/issues/open/iss-1-open-thing.md":                             false,
 		".abcd/work/issues/resolved/iss-2-resolved-thing.md":                     false,
+		".abcd/work/decisions/dcn-2609150000000001-no-wiki.md":                   false,
+		".abcd/work/DECISIONS.md":                                                false, // the frozen log
 		".abcd/work/issues/wontfix/iss-3-wont-thing.md":                          false,
 		".abcd/development/intents/drafts/itd-1-alpha.md":                        false,
 		".abcd/development/intents/planned/itd-2-beta.md":                        false,
@@ -1087,7 +1090,7 @@ func TestEmbarkCaseVariantTargetIsConflict(t *testing.T) {
 		// differ only in case.
 		mustWrite(t, filepath.Join(lifeboat, "rescue/intents/itd-77-dup.md"),
 			[]byte("---\nid: itd-77\nslug: dup\nkind: feature\n---\n# bucket-less copy\n"))
-		mustWrite(t, filepath.Join(lifeboat, "rescue/intents/drafts/ITD-77-DUP.md"),
+		mustWrite(t, filepath.Join(lifeboat, "rescue/intents/drafts/itd-77-DUP.md"),
 			[]byte("---\nid: itd-77\nslug: dup\nkind: feature\n---\n# re-cased copy\n"))
 		reseal(t, lifeboat)
 		return lifeboat
@@ -1132,7 +1135,7 @@ func TestEmbarkCaseVariantTargetIsConflict(t *testing.T) {
 		}
 	})
 
-	t.Run("case-sensitive filesystem keeps both", func(t *testing.T) {
+	t.Run("case-sensitive filesystem sees two targets", func(t *testing.T) {
 		caseFoldingFS = func() bool { return false }
 		lifeboat := build(t)
 		target := t.TempDir()

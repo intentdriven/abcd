@@ -400,7 +400,7 @@ func TestCodexProfileHoldsOnlyCodexsOwnFiles(t *testing.T) {
 		}
 	}
 	home = t.TempDir()
-	if err := check(home); err == nil || !strings.Contains(err.Error(), codexProbeCommand) {
+	if err := check(home); err == nil || !strings.Contains(err.Error(), codexProbeCommand("reviewer")) {
 		t.Errorf("no profile: %v", err)
 	}
 	if _, err := renderCodexProfile(home, "reviewer"); err != nil {
@@ -467,7 +467,7 @@ func TestCodexLaunchFolderIsItsOwnAndEmpty(t *testing.T) {
 }
 
 func TestCodexAdmitsOnlyAPassingProbeLog(t *testing.T) {
-	if _, err := admittedCodex(logsOf(t, probeLogFor()), codexTestVersion); err != nil {
+	if _, err := admittedCodex(logsOf(t, probeLogFor()), codexTestVersion, DefaultCodexProfile); err != nil {
 		t.Fatalf("a passing log: %v", err)
 	}
 	for why, change := range map[string]func(*CodexProbeLog){
@@ -481,14 +481,14 @@ func TestCodexAdmitsOnlyAPassingProbeLog(t *testing.T) {
 	} {
 		log := probeLogFor()
 		change(&log)
-		_, err := admittedCodex(logsOf(t, log), codexTestVersion)
+		_, err := admittedCodex(logsOf(t, log), codexTestVersion, DefaultCodexProfile)
 		if err == nil {
 			t.Errorf("%s: admitted", why)
 			continue
 		}
 		wantAll(t, err.Error(), why, codexTestVersion, "scripts/probe-codex.sh")
 	}
-	_, err := admittedCodex(codexProbeLogs, "99.0.0")
+	_, err := admittedCodex(codexProbeLogs, "99.0.0", DefaultCodexProfile)
 	if err == nil {
 		t.Fatal("an unprobed version was admitted")
 	}

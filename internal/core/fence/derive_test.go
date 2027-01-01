@@ -313,6 +313,8 @@ func TestAbcdsHomeIsWritableAtTheLaunchsOwnFoldersAlone(t *testing.T) {
 	y := newYard(t)
 	want := append(y.below(y.gitDir, "objects", "worktrees/run-1-lane-1", "refs/heads/build", "logs/refs/heads/build"),
 		y.tree, y.temp, y.out, filepath.Join(y.check, "turn"), y.profile, y.stage, y.signIn)
+	// The one directory of a judge or a probe, and of a wall proof.
+	want = append(want, y.alone(Judge).Dir, y.proof().Dir)
 	walled, signed := y.lane(), y.lane()
 	walled.Profile, walled.StageHome = y.profile, y.stage
 	signed.SignInDir, signed.ConfigDir = y.signIn, y.dir(y.run, "config/x")
@@ -375,7 +377,7 @@ func TestTheReadListIsForASystemItWasWrittenFor(t *testing.T) {
 // on one whose read list is not written.
 func TestThisMachinesPolicy(t *testing.T) {
 	y := newYard(t)
-	got, err := derive(y.lane())
+	got, err := Derive(y.lane())
 	if runtime.GOOS != "darwin" {
 		if err == nil || got.Read != nil {
 			t.Errorf("derive gave %+v, %v", got, err)
@@ -399,6 +401,7 @@ func TestAFieldItsKindHasNoUseForIsRefused(t *testing.T) {
 	}{
 		{"a login status with a tree", y.login(), func(l *Launch) { l.Dir = y.tree }},
 		{"a login status with a stage home", y.login(), func(l *Launch) { l.StageHome = y.stage }},
+		{"a login status with a gate folder", y.login(), func(l *Launch) { l.Gate = y.gate("fence/gate/abcd-gate-1") }},
 		{"a lane with declared paths", y.lane(), func(l *Launch) { l.Declared = []string{"a"} }},
 		{"a lane with a bundle folder", y.lane(), func(l *Launch) { l.BundleDir = y.out }},
 		{"a judge with a git directory", y.alone(Judge), func(l *Launch) { l.GitDir = y.gitDir }},

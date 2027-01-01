@@ -166,7 +166,8 @@ func (e *RoleUnreadError) Error() string {
 func (w *Written) roleUnread(said, dirRel string, turn, answered int) *RoleUnreadError {
 	e := &RoleUnreadError{ended: w.ended(answered)}
 	p := w.repoPath(said)
-	if name := briefCopy(turn); w.PlanningBrief != "" && (p == name || p == path.Join(dirRel, name)) {
+	// A fenced turn's copy lies in turn/ of the launch's own folder.
+	if name := briefCopy(turn); w.PlanningBrief != "" && (p == name || p == path.Join(dirRel, name) || strings.HasSuffix(p, "/turn/"+name)) {
 		e.Path = w.PlanningBrief
 		return e
 	}

@@ -1117,7 +1117,7 @@ func TestOneSequenceTokenReachesEveryGatedRun(t *testing.T) {
 }
 
 // TestOnePrecheckSharesOneSequenceAcrossItsCommands (dcn-2612132002106797): make
-// precheck starts this command three times, for smoke, evals-cold-reading and
+// precheck starts this command once each for smoke, fence, evals-cold-reading and
 // its own lines, so the token make draws once reaches every run of each, and one
 // precheck stands aside for overdue whole runs for five minutes in all rather
 // than five per command. A token that is not the gate's shape fails precheck

@@ -111,7 +111,7 @@ session-start hook records which checkout each session starts in, and a session
 stops counting when its host process ends. Reads are never refused.
 
 **Where git ignores the records.** A repository set up with public visibility,
-while git tracks nothing under `.abcd/`, ignores `/.abcd/`, so a record written in a linked worktree there reaches no
+while git tracks no record under `.abcd/` (a tracked settings file is not one), ignores `/.abcd/`, so a record written in a linked worktree there reaches no
 commit. A call that would write one exits 3 and puts no file down. Its message
 says which ignore file holds the rule and on which line, quoting the pattern
 when that is short and plain, and then points to the main checkout of the
@@ -661,7 +661,10 @@ own machine's config (`roles.planning-interviewer.runner`, with that runner
 enabled under `runner.<name>`), once per question; it edits the record after
 each answer with its contract's tools, abcd draws each question and records
 each answer in the answers record in the local tier, and the verb ends by
-reporting the readiness gate. The role may change the intent's record and
+reporting the readiness gate. With `runner.sandbox.off: false` in that same file
+the verb exits 2 before anything runs and starts no process, since abcd does not
+yet start an agent inside the fence on macOS and has no Linux fence; with `true`
+it says once, on stderr, that the agents it starts are not fenced. The role may change the intent's record and
 nothing else: any other path that changes while a turn runs stops the
 interview, exit 1, naming each, whether git tracks it, ignores it (the local
 tier's handover and push receipts included) or keeps it in its own directory (a

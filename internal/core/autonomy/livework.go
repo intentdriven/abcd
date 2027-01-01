@@ -460,6 +460,7 @@ func (r *owedReader) gateHolders(runs []liveRun, slots int) (held []liveRun, que
 	if !ok {
 		return nil, false, notRead
 	}
+	snap = machineload.StandIns(snap, args)
 	if argsLeftOut(runs, snap, args) {
 		return nil, false, "the arguments of a process at, above or beneath a whole test run were not read"
 	}

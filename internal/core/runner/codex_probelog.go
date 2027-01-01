@@ -71,13 +71,13 @@ type CodexProfileEntry struct {
 var codexVersionRe = regexp.MustCompile(`^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-[0-9A-Za-z.]{1,32})?$`)
 
 // admittedCodex is the probe log that admits version, or why none does.
-func admittedCodex(logs fs.FS, version string) (CodexProbeLog, error) {
+func admittedCodex(logs fs.FS, version, profile string) (CodexProbeLog, error) {
 	var log CodexProbeLog
 	if !codexVersionRe.MatchString(version) {
 		return log, errors.New("codex reports no version abcd can read")
 	}
 	without := func(why string) error {
-		return fmt.Errorf("codex %s %s; admit it with %s", version, why, codexProbeCommand)
+		return fmt.Errorf("codex %s %s; admit it with %s", version, why, codexProbeCommand(profile))
 	}
 	data, err := fs.ReadFile(logs, path.Join(codexProbeDir, version+".json"))
 	if errors.Is(err, fs.ErrNotExist) {

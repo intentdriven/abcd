@@ -1,6 +1,13 @@
 package fence
 
-import "github.com/intentdriven/abcd/internal/gitutil"
+import (
+	"path/filepath"
+	"runtime"
+	"slices"
+
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
+)
 
 // Names another package owns, spelled here so that package can import this one.
 // TestTheNamesHereAreTheirOwnersNames holds each to its owner's spelling.
@@ -21,6 +28,7 @@ const (
 	fences       = gitutil.FenceFolder
 	checks       = "checks"
 	temps        = "t"
+	works        = "d"
 	providerKeys = "opencode"
 )
 
@@ -49,6 +57,14 @@ var gitRedirects = []string{"commondir", "gitdir", "config", "config.worktree", 
 
 // keychains is the login keychain's folder below the home of a Mac.
 const keychains = "Library/Keychains"
+
+// sharedTemps are the temporary folders every program of the machine writes in.
+// No launch may write in one, save where the person's home itself lies there.
+var sharedTemps = []string{"/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp", "/var/folders", "/private/var/folders"}
+
+// stageReads are the two files beside a stage's home that its launch reads: the
+// shell file and the driver's git configuration, which no launch writes.
+var stageReads = []string{"stage-env.sh", "gitconfig"}
 
 // tooWide are places that hold more than one launch's business. No path a
 // caller gives may be one of them or lie around one.
@@ -93,4 +109,31 @@ func systemReads(m machine) []string {
 	add(prefix, "bin", "Cellar", "opt", "lib", "share",
 		"etc/gitconfig", "etc/gitattributes", "etc/openssl@3/openssl.cnf", "etc/openssl@3/cert.pem", "etc/ca-certificates/cert.pem")
 	return list
+}
+
+// ReadByEveryLaunch reports whether p is a file or folder every fenced launch
+// may read: one of the system's, both as written and where its links lead. abcd
+// fences on macOS alone, so the list is macOS's wherever this is asked.
+func ReadByEveryLaunch(p string) bool {
+	if !filepath.IsAbs(p) {
+		return false
+	}
+	resolved, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return false
+	}
+	reads := systemReads(machine{os: "darwin", arch: runtime.GOARCH})
+	listed := func(at string) bool {
+		// Folders have second names below /System/Volumes, so nothing there is
+		// the system's own, however the name is spelled.
+		return !fsutil.PathWithin(at, "/System/Volumes", true) &&
+			slices.ContainsFunc(reads, func(dir string) bool { return within(dir, at) })
+	}
+	return listed(filepath.Clean(p)) && listed(resolved)
+}
+
+// SystemReadsForTest are the system's folders and files a launch may read on this
+// machine, or nil for a system no list is written for.
+func SystemReadsForTest() []string {
+	return list(systemReads(machine{os: runtime.GOOS, arch: runtime.GOARCH}))
 }

@@ -101,6 +101,12 @@ type DrainJudging struct {
 	// that never started.
 	RoutedAsked  bool `json:"routed_asked,omitempty"`
 	AdapterAsked bool `json:"adapter_asked,omitempty"`
+	// FencedEnd marks a request a fenced judge was given, or was refused for
+	// the fence, and no answer was taken: while the judge is fenced and routed
+	// to a runner, every move asks it again and no answer is taken by hand.
+	// drain.json never holds it: a file beside the state does
+	// (drainFencedJudgeRel).
+	FencedEnd bool `json:"fenced_end,omitempty"`
 }
 
 // DrainHold is a reservation the drain took on an issue to judge it: the
@@ -193,6 +199,7 @@ func requestJudgement(repoRoot string, iss capture.Issue, v capture.DrainVerdict
 	same := prior != nil && prior.Issue == j.Issue && prior.RemedySHA256 == j.RemedySHA256
 	if same {
 		j.RequestedAt, j.RoutedAsked, j.AdapterAsked = prior.RequestedAt, prior.RoutedAsked, prior.AdapterAsked
+		j.FencedEnd = prior.FencedEnd
 	}
 	root, err := os.OpenRoot(repoRoot)
 	if err != nil {
@@ -212,6 +219,9 @@ func requestJudgement(repoRoot string, iss capture.Issue, v capture.DrainVerdict
 
 // judgementMove is what the caller is told while a judgement is awaited.
 func judgementMove(j DrainJudging) string {
+	if j.FencedEnd {
+		return fmt.Sprintf("a fenced run ended the judgement over %s with no answer taken: run `abcd drain`, which asks the judge again; until then the drain opens nothing", j.Issue)
+	}
 	return fmt.Sprintf("judge %s's remedy before its lane opens: read %s, write the answer it asks for to %s, then run `abcd drain --judgement %s`; until then the drain opens nothing",
 		j.Issue, j.Request, j.Answer, j.Answer)
 }

@@ -24,7 +24,7 @@ func TestARequestNamesNoEffortOutsideTheLevels(t *testing.T) {
 	for _, bad := range []string{"extreme", "HIGH", "high --dangerously-skip-permissions", "\x1b[2Jhigh"} {
 		req := f.request("ruthless-reviewer")
 		req.Class, req.Effort = "default", bad
-		if _, _, err := newClaude("").Run(context.Background(), req); err == nil {
+		if _, _, err := unfencedClaude("").Run(context.Background(), req); err == nil {
 			t.Fatalf("effort %q is refused before the launch", bad)
 		}
 	}

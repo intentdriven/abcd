@@ -167,6 +167,7 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 				// runs in, through the handle abcd holds, and the launch's
 				// folder is removed before abcd returns.
 				ctx, cancel = signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+				fenceNotice(cmd, "abcd land review", cwd, false)
 			}
 			if bound > 0 {
 				ctx, cancel = context.WithTimeout(parent, bound)

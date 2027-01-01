@@ -704,6 +704,10 @@ func (u *Updater) remedyInstallByHand(tag, target string) string {
 // test seam through which a write can be made to fail partway.
 var stagingWriter = func(w io.Writer) io.Writer { return w }
 
+// stagingChmod sets the staged file's mode on its open descriptor, a test seam
+// through which that can be made to fail.
+var stagingChmod = (*os.File).Chmod
+
 // stageVerified writes the verified bytes to the staging file beside target,
 // at the name selfupdate's commit renames into place, and flushes them to disk
 // before the swap. It returns the staging path. On failure the file is gone.
@@ -715,8 +719,15 @@ var stagingWriter = func(w io.Writer) io.Writer { return w }
 // written through a link into a file elsewhere and the entry the swap renames
 // into place is the regular file this open created. O_NOFOLLOW adds nothing
 // past O_EXCL and is kept as a second statement of the same intent.
+//
+// The mode is then set on the open descriptor, never by name, because the umask
+// narrows the mode the open asks for (stagedMode).
 func stageVerified(target string, b []byte) (string, error) {
 	staged := StagedPath(target)
+	mode, err := stagedMode(target)
+	if err != nil {
+		return "", err
+	}
 	if err := os.Remove(staged); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", fmt.Errorf("clearing the staging name %s: %w", staged, err)
 	}
@@ -725,6 +736,9 @@ func stageVerified(target string, b []byte) (string, error) {
 		return "", err
 	}
 	_, err = io.Copy(stagingWriter(fp), bytes.NewReader(b))
+	if err == nil {
+		err = stagingChmod(fp, mode)
+	}
 	if err == nil {
 		err = fsutil.Flush(fp)
 	}
@@ -739,6 +753,21 @@ func stageVerified(target string, b []byte) (string, error) {
 		return "", err
 	}
 	return staged, nil
+}
+
+// stagedMode is the mode the staged program is given: the read and execute bits
+// of the program at target, so a private one stays private, and the owner's
+// write bit. It never carries a group or other write bit, nor a set-id bit.
+// With no program there it is 0755.
+func stagedMode(target string) (fs.FileMode, error) {
+	info, err := os.Stat(target)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0o755, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("reading the mode of the program to replace: %w", err)
+	}
+	return info.Mode().Perm()&0o555 | 0o200, nil
 }
 
 // runsFromTarget reports whether target is the very file this process was

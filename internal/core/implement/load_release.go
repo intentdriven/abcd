@@ -55,6 +55,9 @@ type ReleaseCut struct {
 	Own bool `json:"own"`
 }
 
+// releasesUnread is how a wait's ReleaseNote opens; the cause follows it.
+const releasesUnread = "the releases being cut could not be read, so none holds this wait"
+
 // releaseLook is what one look finds of the releases being cut: cuts, the
 // runs at the gates marked for one of them, by pid, and own, true when this
 // account is cutting one of them.
@@ -82,7 +85,7 @@ func lookForReleases(req WaitRequest, res *WaitResult, snap machineload.Snapshot
 	res.ReleaseNote = ""
 	if err != nil {
 		cuts = nil
-		res.ReleaseNote = "the releases being cut could not be read, so none holds this wait: " + termsafe.Sanitize(err.Error())
+		res.ReleaseNote = releasesUnread + ": " + termsafe.Sanitize(err.Error())
 	}
 	if marked && req.DropMark != nil && !slices.ContainsFunc(cuts, func(c ReleaseCut) bool { return c.Own && c.Release == req.ReleaseMark }) {
 		res.unmarked = true

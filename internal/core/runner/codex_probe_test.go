@@ -127,7 +127,7 @@ func TestCodexProbeReadsEachItemFromWhatTheRunShows(t *testing.T) {
 		}
 	}
 	// A log with an item not shown admits nothing.
-	if _, err := admittedCodex(logsOf(t, log), codexTestVersion); err == nil {
+	if _, err := admittedCodex(logsOf(t, log), codexTestVersion, DefaultCodexProfile); err == nil {
 		t.Error("a log with an item not shown admits the version")
 	}
 }
@@ -202,5 +202,18 @@ func TestCodexProbeSendsAsMuchAsAReview(t *testing.T) {
 	}
 	if len(distinct) < len(lines)/3 {
 		t.Errorf("%d distinct lines of %d", len(distinct), len(lines))
+	}
+}
+
+// The probe is a launch too: told to fence, it starts nothing and sets nothing
+// up.
+func TestNoCodexProbeStartsOnAConfigurationToldToFence(t *testing.T) {
+	rig, tools := probeRig(t, "")
+	signedInProfile(t, rig.home)
+	rig.codex.config.sandbox.Off = OffFalse
+	_, err := rig.codex.probe(context.Background(), CodexProbe{Home: rig.home, Repo: t.TempDir(), Model: "openai/gpt-5.1-codex"}, tools)
+	wantFenced(t, err, "codex probe")
+	if ran, err := os.ReadDir(rig.record); err != nil || len(ran) != 1 {
+		t.Errorf("the record holds %v, %v; want the mode alone", ran, err)
 	}
 }
