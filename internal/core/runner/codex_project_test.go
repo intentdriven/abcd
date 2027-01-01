@@ -201,8 +201,9 @@ func TestACodexProjectIsNotLaidPastTheLaunchsTime(t *testing.T) {
 }
 
 // A tree's listing is as long as its expansion, which another chooses and the
-// size of its objects does not bound: git is ended at the bound. A listing read
-// to its end would reach the missing folder that comes last.
+// size of its objects does not bound, so it is read by the call that ends git at
+// the bound (gitutil holds that it does). The plain capped read goes on to the
+// missing folder that comes last, and reports that in place of the bound.
 func TestACodexProjectListingIsNotReadPastItsBound(t *testing.T) {
 	repo := t.TempDir()
 	projectGit(t, repo, "init", "-q")
