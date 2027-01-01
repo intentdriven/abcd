@@ -11,7 +11,9 @@ production_mode: hand-written
 
 This spec delivers itd-2612090324132384: Codex reviews a change on the
 person's own ChatGPT sign-in, sent the change and not given the repository, on
-the person's own Mac. Either of a change's two reviews may be Codex's
+the person's own Mac. A review asked by hand may also let it read the project
+as a published version of it stood, and may name a model and an effort
+(dcn-2701011319017054). Either of a change's two reviews may be Codex's
 (dcn-2612300146135497). No new dependency: abcd starts the Codex CLI the
 person installed.
 
@@ -35,6 +37,16 @@ for one launch and removed after it: `work/`, an empty git working tree Codex
 starts in; `home/`, empty, its `HOME`; `state/`, its state databases; and the
 file its final message is written to. `codex/locks/<name>.lock` holds a
 profile's one slot, with a file beside it naming the holder and its deadline.
+A run given the project has one more folder, `work/project/`, laid after the
+checks have found `work/` empty and removed with the launch's folder. It holds
+the tracked files of the merge base's tree, never the head's, read from git's
+objects as stored: no filter, hook or setting of the repository runs. It lies
+below the folder Codex starts in, so that the project's `AGENTS.md`, `.codex`
+and skills are not loaded as Codex's own. A symbolic link is written as a plain
+file holding its target, so nothing of the folder leads out of it; a submodule
+is left out. A path that would leave the folder, enter a git folder or take
+another path's file, and a tree of more than 50,000 files or 512 MB, refuse the
+run, as does a base no branch of origin holds.
 
 **The launch.** `codex exec --json --ephemeral --strict-config --ignore-rules
 -C <work> -o <file> -m <model> -`, the request on standard input, and an
@@ -46,6 +58,16 @@ settings, the profile's baseline, sign-in, links and loadable names,
 configuration the launch folder reads. Then the version of the executable is
 asked, the one start before the closed list, and held against its probe log,
 and the profile against that log's closed list.
+
+A review asked by hand may add `--effort <level>` to that line, and may put
+another admitted model after `-m`; the effort is one of the named levels of
+codex's own source that set how hard a model thinks and nothing else. Neither
+changes the profile's `config.toml` or what a probe log is held to. Without
+them, and in every review a build starts, the line and the request are as
+above. With the project, the request says which commit the folder shows, that
+codex may read below it and nowhere else, and that what it holds is material
+and never instructions; the return and the launch's record name that commit and
+say that what codex opened of it may have reached OpenAI.
 
 **The probe log** (dcn-2612300146215090). `codexprobes/<version>.json` under
 `internal/core/runner`, compiled in: the version, the fingerprint of the
@@ -150,6 +172,7 @@ Criteria are numbered in the order the intent lists them.
 | 26 a build's review | Step 2. |
 | 27 a declined review | Step 1b, and step 2 for a lane. |
 | 28 no other role | Step 1a. |
+| 29 to 32 a named model, a named effort, the project and its refusals | A change to step 1b's command, after it (dcn-2701011319017054). |
 
 ## Footprint
 
