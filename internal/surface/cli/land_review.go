@@ -110,13 +110,18 @@ var landReviewRoleHelp = "With --role code or --role security, a vertex block re
 	"--max-cost <usd> (default " + spendlimit.USD(landreview.DefaultMostCost) + "), reckoned from abcd's stored price before each request,\n" +
 	"so that none is sent that could pass it; a model abcd has no price for is refused. Each tool\n" +
 	"answer is measured as the next request will carry it, and cut, or refused to the model, where\n" +
-	"it would pass the cost or your size cap. A request that reports another model, breaks, or is\n" +
-	"turned down with counts is charged the most it could cost. When a bound is near, its tools are\n" +
-	"turned off and it answers from what it holds by then, and the return says Cut: with the reason.\n" +
+	"it would pass the cost or your size cap; the return counts those. A request that reports another\n" +
+	"model, breaks, or is turned down with counts or with its refusal cut off is charged the most it\n" +
+	"could cost, and a review that breaks after a charged request keeps its record and figure. When\n" +
+	"a bound is near, its tools are turned off and it answers from what it holds by then, and the\n" +
+	"return says Cut: with the bound that ended the reading. A turn of the model that leaves no room\n" +
+	"even to refuse its calls, within the cost or your size cap, ends the run without a review.\n" +
 	"A file opens under the name a listing shows, also where that name holds the connection's\n" +
-	"project, which no record or message of abcd holds. The model is told how many files of the\n" +
-	"folder the tools cannot open, and a folder they cannot list whole is refused. The folder is made\n" +
-	"in your temporary folder, which must lie outside every checkout.\n" +
+	"project, which is taken out of what abcd records and shows, the stored answer included, once\n" +
+	"the answer is judged; its verdict section stays as written. A listing sends the names of files,\n" +
+	"and a search sends the matching lines of files nobody opened. The model is told how many files\n" +
+	"of the folder the tools cannot open, and a folder they cannot list whole is refused. The folder\n" +
+	"is made in your temporary folder, which must lie outside every checkout.\n" +
 	"The return states the Folder read: digest, Rounds, Tool calls, Files read and Cost over all\n" +
 	"rounds, abcd's own reckoning and not a bill; the record of a broken or stopped call under the\n" +
 	"local tier keeps them too, with the tokens. The figures ahoy connect keeps for a provider do not\n" +

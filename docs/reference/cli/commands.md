@@ -6796,13 +6796,18 @@ The conversation is bounded: 30 requests, 1 MiB of tool answers, 30 minutes, and
 --max-cost <usd> (default $10.00), reckoned from abcd's stored price before each request,
 so that none is sent that could pass it; a model abcd has no price for is refused. Each tool
 answer is measured as the next request will carry it, and cut, or refused to the model, where
-it would pass the cost or your size cap. A request that reports another model, breaks, or is
-turned down with counts is charged the most it could cost. When a bound is near, its tools are
-turned off and it answers from what it holds by then, and the return says Cut: with the reason.
+it would pass the cost or your size cap; the return counts those. A request that reports another
+model, breaks, or is turned down with counts or with its refusal cut off is charged the most it
+could cost, and a review that breaks after a charged request keeps its record and figure. When
+a bound is near, its tools are turned off and it answers from what it holds by then, and the
+return says Cut: with the bound that ended the reading. A turn of the model that leaves no room
+even to refuse its calls, within the cost or your size cap, ends the run without a review.
 A file opens under the name a listing shows, also where that name holds the connection's
-project, which no record or message of abcd holds. The model is told how many files of the
-folder the tools cannot open, and a folder they cannot list whole is refused. The folder is made
-in your temporary folder, which must lie outside every checkout.
+project, which is taken out of what abcd records and shows, the stored answer included, once
+the answer is judged; its verdict section stays as written. A listing sends the names of files,
+and a search sends the matching lines of files nobody opened. The model is told how many files
+of the folder the tools cannot open, and a folder they cannot list whole is refused. The folder
+is made in your temporary folder, which must lie outside every checkout.
 The return states the Folder read: digest, Rounds, Tool calls, Files read and Cost over all
 rounds, abcd's own reckoning and not a bill; the record of a broken or stopped call under the
 local tier keeps them too, with the tokens. The figures ahoy connect keeps for a provider do not

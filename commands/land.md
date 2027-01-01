@@ -755,10 +755,13 @@ is screened, refused and kept as unusable still applies, and three things differ
   written, run or fetched for it. Every name it gives is held inside the folder:
   a path that leads out, a symbolic link or a wrong argument gets a plain error
   back, and the review goes on. A file opens under the name a listing shows,
-  also where its path holds the Google Cloud project of the connection: the
-  arguments the model gives are looked up as they are, and no record or message
-  of abcd holds that project. Each result is bounded in size and says where it
-  is cut, and a matching line too long to show whole says so. A file the tools
+  also where its path holds the Google Cloud project of the connection: a tool
+  is called by the name and with the arguments the model gives, unchanged. That
+  project is taken out of what abcd records and shows, the model's answer in the
+  return included: the answer is judged first, and its verdict section stays as
+  the model wrote it. A listing sends the names of files, and a search sends the
+  matching lines of files nobody opened. Each result is bounded in size and says
+  where it is cut, and a matching line too long to show whole says so. A file the tools
   cannot open (not UTF-8 text, over 2 MiB, or a name that is not UTF-8) is
   counted to the model in the request, and in the return. A folder of more than
   50,000 files, or one the tools cannot list whole, is refused before anything
@@ -776,14 +779,21 @@ is screened, refused and kept as unusable still applies, and three things differ
   and sends none that could pass it; a model it has no price for is refused.
   Each answer of a tool is measured as the next request will carry it: one that
   would pass the cost or your size cap is cut, and refused to the model with the
-  reason where no cut fits. The return counts those in `Tool answers cut at a
-  bound:`. When a bound is near, abcd turns tool calls off and has the model
-  answer from what it holds by then; the return carries a `Cut:` line giving the
-  reason. A request is charged by the counts the provider reports only where it
-  ran at the model asked for, or a dated version of it, and its answer ended.
-  Otherwise, and for one that broke or was turned down with counts, it is
-  charged the most it could have cost, and the `Cost over all rounds:` line says
-  how many were. The figures `ahoy connect` keeps for a provider do not hold
+  reason where no cut fits. The return counts the answers so cut or refused,
+  those past the 1 MiB among them, in `Tool answers cut at a bound:`. When a
+  bound is near, abcd turns tool calls off and has the model answer from what it
+  holds by then; the return carries a `Cut:` line naming the bound that ended
+  the reading, and an answer only made shorter is none. A turn of the model
+  that leaves no room even to refuse its calls, within the cost or your size
+  cap, ends the run without a review: abcd sends nothing past a bound and does
+  not shorten the model's own turn. A request that never arrived, or that the
+  provider turned down whole with no counts, is free. A request is charged by
+  the counts the provider reports only where it ran at the model asked for, or a
+  dated version of it, and its answer ended. Otherwise, for one that broke, and
+  for one turned down with counts or with its refusal cut off, it is charged the
+  most it could have cost, and the `Cost over all rounds:` line says how many
+  were. A review that breaks after a request that was not free keeps that
+  figure in its record. The figures `ahoy connect` keeps for a provider do not hold
   this call. `--max-cost` is refused, whatever its value, on a run it bounds
   nothing of: without `--role`, with `codex` or with `folder`.
 

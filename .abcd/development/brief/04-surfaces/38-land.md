@@ -512,8 +512,12 @@ writes, runs a command or reaches the network. Every name the model gives is
 taken as untrusted and held inside the folder: a path that leads out, a symbolic
 link or a wrong argument gets a plain error back, and the review goes on. A file
 opens under the name a listing shows, also where that name holds the
-connection's project, which no record or message of abcd holds. Each result is
-bounded and says where it is cut. A file the tools cannot open is counted to the
+connection's project: a tool is called by the name and with the arguments the
+model gives. That project is taken out of what abcd records and shows, the
+stored answer included, once the answer has been judged, and its verdict section
+stays as written. A listing sends the names of files, and a search sends the
+matching lines of files nobody opened. Each result is bounded and says where it
+is cut. A file the tools cannot open is counted to the
 model and in the return, and a folder that cannot be listed whole is refused. The
 files the change leaves alone are not screened or masked, and what the model
 opens of them is sent to the provider; the return says so. The folder is removed
@@ -525,14 +529,19 @@ the bytes its tools hand over, in time and in cost. abcd reckons the cost from
 its stored price before each request, counting the most that request could cost,
 and sends none that could pass the bound, which the person may set for one run.
 Each tool answer is measured as the next request will carry it, and cut or
-refused to the model where it would pass the bound or the size cap. A request is
-charged by the reported counts only where it ran at the model asked for, or a
-dated version of it, and its answer ended; otherwise it is charged the most it
-could have cost, and the return says how many were. A model with no stored price
-is refused. When a bound is near, the model's tools are turned off and it
-answers from what it holds by then; the return records that the reading was cut
-short, and why. The figures a person keeps for a provider do not hold this call
-yet.
+refused to the model where it would pass the bound or the size cap, and the
+return counts the answers cut or refused. A request that never arrived, or that
+was turned down whole with no counts, is free. Any other is charged by the
+reported counts only where it ran at the model asked for, or a dated version of
+it, and its answer ended; otherwise it is charged the most it could have cost,
+and the return says how many were. A conversation that breaks after a charged
+request keeps its note and its figure. A model with no stored price is refused.
+When a bound is near, the model's tools are turned off and it answers from what
+it holds by then; the return records that the reading was cut short, naming the
+bound that ended it. A turn of the model that leaves no room even to refuse its
+calls ends the run without a review, since nothing is sent past a bound and the
+model's own turn is not shortened. The figures a person keeps for a provider do
+not hold this call yet.
 
 The answer is judged as Codex's answer to the same request is (above): by the
 section to fill in, the decline line and the role's own verdict words. The return
