@@ -3,6 +3,8 @@ package fence
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -35,6 +37,11 @@ func TestAOneDirectoryLaunchWorksOnlyWhereAbcdMakesOne(t *testing.T) {
 // every program writes in is granted to no launch.
 func TestNoLaunchWritesTheSharedTemporaryFolder(t *testing.T) {
 	y := newYard(t)
+	// The yard is the test's own temporary folder, so there is a shared one to
+	// try only where that lies in one.
+	if top := filepath.Dir(y.home); !slices.ContainsFunc(sharedTemps, func(s string) bool { return strings.HasPrefix(top, s+"/") }) {
+		t.Skip("the test's temporary folder lies in no folder every program writes in")
+	}
 	l := y.lane()
 	l.Dir = y.dir(filepath.Dir(y.home), "outside")
 	y.file("gitdir: "+filepath.Join(y.gitDir, "worktrees/run-1-lane-1")+"\n", l.Dir, ".git")
