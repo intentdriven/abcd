@@ -94,6 +94,16 @@ func holdsFiles(t *testing.T, got, want map[string]string) {
 	}
 }
 
+// resolved is path with every link in it followed, as the folder is named.
+func resolved(t *testing.T, path string) string {
+	t.Helper()
+	out, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
 // pageBody is the reviewer's page in the repository, without its frontmatter.
 func pageBody(t *testing.T, agent string) string {
 	t.Helper()
@@ -147,7 +157,7 @@ func TestTheFolderIsTheProjectWithTheChangeInIt(t *testing.T) {
 	if want := []string{"project", "task-code.md", "task-security.md"}; !slices.Equal(names, want) {
 		t.Errorf("the folder holds %q at its top, want %q", names, want)
 	}
-	if len(res.Folder) != 64 || res.Path != dir || res.Head != s.head || res.Base != s.base || res.Project != s.base {
+	if len(res.Folder) != 64 || res.Path != resolved(t, dir) || res.Head != s.head || res.Base != s.base || res.Project != s.base {
 		t.Errorf("result = %+v", res)
 	}
 	for role, c := range map[string]struct{ agent, verdicts string }{
@@ -253,11 +263,11 @@ func TestTheFolderHoldsNoUnscreenedByteOfTheHead(t *testing.T) {
 func TestTheFolderSeeksEveryReportedValueInEveryFile(t *testing.T) {
 	value := "pw-" + testsecret.Synthetic(2701010103, 24)
 	lines := numberedLines(200)
-	opens := withLine(lines, 0, value)
-	holder := withLine(lines, 150, "it says "+value+" here")
+	opens := withLine(lines, 1, value)
+	holder := withLine(lines, 151, "it says "+value+" here")
 	s := folderSetup(t, map[string]string{"opens.txt": text(opens), "holder.txt": text(holder)}, func(root string) {
-		writeFiles(t, root, map[string]string{"opens.txt": text(withLine(opens, 100, "changed")),
-			"holder.txt": text(withLine(holder, 20, "changed too"))})
+		writeFiles(t, root, map[string]string{"opens.txt": text(withLine(opens, 101, "changed")),
+			"holder.txt": text(withLine(holder, 21, "changed too"))})
 	})
 	t.Cleanup(scanner.SetDefaultAugmenter(func(string) scanner.Augmenter { return standingAugmenter{value} }))
 	dir, _, err := s.folderAt(t)
