@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // gateWaiting begins each line the gate writes while it holds a run back;
@@ -65,6 +66,17 @@ func gateNote(line string) (note string, ok bool) {
 // load gate's own lines.
 func GateNoteForTest(line string) (note string, ok bool) { return gateNote(line) }
 
+// WatchGateOpening is w with opened called as a line of a preflight's output
+// says its load gate let it through (gateNote), on the goroutine writing it.
+// opened may be called again by a later gate's lines, so it acts once itself.
+func WatchGateOpening(w io.Writer, opened func()) io.Writer {
+	return &gateWatch{w: w, say: func(note string) {
+		if note == PreflightGateOpen {
+			opened()
+		}
+	}}
+}
+
 // gateWatch passes every byte on to w and hands say each change in what the
 // gate's lines say, a line at a time. It is safe for the preflight's two
 // streams to write at once.
@@ -116,3 +128,19 @@ func (g *gateWatch) Write(p []byte) (int, error) {
 	}
 	return n, err
 }
+
+// PreflightOverran is the error a drive's preflight returns when the preflight
+// was still running Bound after its load gate let it through, and the drive
+// ended it. It is no pass and no failure a fix round can act on, and running it
+// again would hold the drive as long again, so the lane is handed back at once.
+// Err is what the ended run answered.
+type PreflightOverran struct {
+	Bound time.Duration
+	Err   error
+}
+
+func (e *PreflightOverran) Error() string {
+	return "its preflight was still running " + e.Bound.String() + " after its load gate let it through, so the drive ended it; that is no pass"
+}
+
+func (e *PreflightOverran) Unwrap() error { return e.Err }

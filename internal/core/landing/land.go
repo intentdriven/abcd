@@ -168,6 +168,11 @@ var gateTimeout = PreflightBound
 // PreflightBound is gateTimeout's value, for a reader outside landing.
 const PreflightBound = preflightGateWait + preflightRaceGateWait + preflightRunBound
 
+// PreflightAdmittedBound is the most one `make preflight` may take once the
+// load gate has let it through: its race stage's wait at the race gate and the
+// whole run.
+const PreflightAdmittedBound = preflightRaceGateWait + preflightRunBound
+
 // gateWaitDelay bounds the wait for the preflight's output once it has exited
 // or been killed (procgroup.Bound).
 const gateWaitDelay = 10 * time.Second

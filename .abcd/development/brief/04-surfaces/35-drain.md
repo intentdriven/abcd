@@ -488,6 +488,17 @@ nothing moved, so no wait goes without a deadline, and a long wait renews what t
 lanes still hold. A preflight that exits 0 and leaves no receipt runs once for a head, and
 the lane then goes to the stuck check.
 
+No preflight holds the drive for good (iss-2612222354166763). The drive sees the
+preflight's program exit before it reaps it, ends what is left of the process
+group it started it in, and only then reads the output to its end, so a server a
+test left running goes with the run. A process that left that group is not the
+drive's to end: its hold on the output is given ten seconds, after which a
+preflight that exited 0 has passed, said in one line. A preflight still running
+six hours after its load gate let it through, the race gate's wait and the whole
+run's bound together, is ended and is no pass: its lane is handed back at once,
+since a second run would hold the drive as long again. The drive's end time is
+no such bound and cuts no preflight short.
+
 The start is a short tree (itd-2611141610192096 criterion 1,
 spc-2611251805244246 step 2; the 11 Dec round of the live drive screen): the title,
 the command in bold with the abcd that runs beside it in grey
@@ -1462,8 +1473,9 @@ on origin's default branch backs off, with a tip or without one
    that passed.
    A refusal that cannot change makes the lane stuck at once: the issue
    finished at the lane's base, or on origin's default branch as the land
-   fence reads it, the reservation now another person's, or its sync's merge
-   conflicting in a file not declared generated. A wait by design
+   fence reads it, the reservation now another person's, its sync's merge
+   conflicting in a file not declared generated, or a preflight ended for
+   running past its bound. A wait by design
    is no refusal and is never counted: The landing's wait for its preflight
    receipt, every outage wait, a drive's wait for free disk space,
    a land fence that cannot read origin, a merge
