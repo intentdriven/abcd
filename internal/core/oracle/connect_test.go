@@ -587,7 +587,7 @@ func TestTheProviderBlockIsReadWhereItIsWritten(t *testing.T) {
 	if err := os.Rename(fresh, abcd); err != nil {
 		t.Fatalf("swap: %v", err)
 	}
-	if err := writeProviderBlockLocked(home, dir, "desk", map[string]any{"base_url": "http://127.0.0.1:1"}); err != nil {
+	if err := writeProviderBlockLocked(home, dir, "desk", map[string]any{"base_url": "http://127.0.0.1:1", "models": []string{"m"}}); err != nil {
 		t.Fatalf("the provider block was not written into the directory held: %v", err)
 	}
 	held, err := os.ReadFile(filepath.Join(aside, "config.json"))

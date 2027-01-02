@@ -2120,6 +2120,22 @@ key again, the rest kept. Each such line has the service's own reason, if it
 gave one, in grey beneath it. Off a terminal either refusal ends the run,
 naming the model and the address asked, and nothing is written.
 
+A setup writes only a file every command can read. Before the key is kept and
+before the verification call (after the pick, where the model is picked from a
+list), abcd reads the configuration as it would stand, and where that read
+refuses it the setup ends with exit 2 and nothing written. The usual case is a
+route left in `~/.abcd.noindex/config.json` after its provider's block was
+taken out, naming a model the new block would not list. The refusal names each
+such route by its key and its model, in the text and in the `--json` error
+alike, and no route is changed or removed: a route is the person's own. The
+ways on are to name those models too (`--model` once for each, after the one to
+verify), or to take the routes out of the file by hand and connect again. A file
+already in that state is refused by every command that reads the providers,
+`--use` among them, which asks nothing first. That refusal names every such
+route, and either of two hand edits clears it: add the models to
+`oracle.api.<provider>.models`, or point each route at a listed model or remove
+it. Relay it; never edit that file yourself.
+
 After the verification, the command asks "What should <provider> do?", a list
 where SPACE ticks a use and ENTER is done (nothing ticked is nothing yet):
 cold readings (`oracle.roles.cold-reading-*`), release notes

@@ -27,6 +27,8 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -246,6 +248,9 @@ func Connect(ctx context.Context, req ConnectRequest) (ConnectResult, error) {
 	if err := checkConnectDenied(req, cfg.denylist); err != nil {
 		return ConnectResult{}, err
 	}
+	if err := checkConnectReads(req); err != nil {
+		return ConnectResult{}, fmt.Errorf("%w; nothing was written", err)
+	}
 	res := ConnectResult{Provider: req.Provider, API: req.API, BaseURL: req.BaseURL, Models: append([]string(nil), req.Models...),
 		KeyHome: req.Home, Diagnostics: append([]string(nil), cfg.Diagnostics...)}
 	// fellBack is set when the server refused the verification's usage
@@ -262,10 +267,7 @@ func Connect(ctx context.Context, req ConnectRequest) (ConnectResult, error) {
 		done()
 		return err
 	}
-	block := map[string]any{"base_url": req.BaseURL, "models": req.Models}
-	if req.API != "" {
-		block["api"] = req.API
-	}
+	block := connectBlock(req)
 	if req.Home == KeyHomeNone {
 		if err := svc.Verify(ctx, ""); err != nil {
 			return ConnectResult{}, verifyError(fmt.Errorf("%w; the verification call failed, so nothing was written", err), req)
@@ -278,7 +280,6 @@ func Connect(ctx context.Context, req ConnectRequest) (ConnectResult, error) {
 			return ConnectResult{}, verifyError(fmt.Errorf("oracle adapter: %w", err), req)
 		}
 		res.KeyName = req.KeyName
-		block["key"] = req.KeyName
 		// What the key's write touched is named by the store's one list
 		// (credential.WritesFor), the list a guided setup shows before the
 		// command runs, so the two cannot drift apart; nothing, when the same
@@ -315,8 +316,9 @@ func Connect(ctx context.Context, req ConnectRequest) (ConnectResult, error) {
 // CheckConnect refuses, before the key is asked for, a request Connect would
 // refuse on what needs no key: the provider's name, the base URL, the models
 // named, the home and the key's name, the configuration in force, a
-// provider already configured there, and a model named that its denylist
-// refuses, for every kind. A front door that reads the key from the person
+// provider already configured there, a model named that its denylist
+// refuses, and, with the models named, a block that would leave a file every
+// later read refuses, for every kind. A front door that reads the key from the person
 // runs it first, so nobody pastes a key for a setup that cannot finish. The
 // key itself, absent here, is Connect's to check. For a vertex setup it
 // derives the address first, so the refusals of a project or a location come
@@ -329,7 +331,90 @@ func CheckConnect(req ConnectRequest) error {
 	if err != nil {
 		return err
 	}
-	return checkConnectDenied(req, cfg.denylist)
+	if err := checkConnectDenied(req, cfg.denylist); err != nil {
+		return err
+	}
+	// With the model still to be picked there is no block to judge yet:
+	// Connect judges it once it is.
+	if len(req.Models) == 0 {
+		return nil
+	}
+	return checkConnectReads(req)
+}
+
+// connectBlock is the provider block a setup writes, but for stream_usage,
+// which its verification settles and which no read refuses.
+func connectBlock(req ConnectRequest) map[string]any {
+	block := map[string]any{"base_url": req.BaseURL, "models": req.Models}
+	if req.API != "" {
+		block["api"] = req.API
+	}
+	if req.Home != KeyHomeNone {
+		block["key"] = req.KeyName
+	}
+	return block
+}
+
+// checkConnectReads refuses a setup that would leave the machine's file in a
+// state every later command refuses: the file as the setup would write it is
+// read as those commands read it, before the key is kept or any verification
+// made. The write judges it once more, under the file's lock
+// (editMachineOracleLocked). A route the block would strand is the person's
+// own, so none is changed or removed: each is named.
+func checkConnectReads(req ConnectRequest) error {
+	home := req.Roots.Home
+	if home == "" {
+		return nil
+	}
+	raw, refusal, err := fsutil.ReadHomeDeclaration(home, abcdhome.Rel(layered.Config.MachineRel), layered.MaxFileBytes)
+	switch {
+	case refusal == fsutil.DeclarationAbsent && errors.Is(err, os.ErrNotExist):
+		raw = nil
+	case refusal != fsutil.DeclarationOK || err != nil:
+		// A file the setup cannot read is refused by the read before this and
+		// by the write after it, each in its own words.
+		return nil
+	}
+	body, err := editedMachineOracle(layered.Config.MachineOrigin(), raw, providerBlockEdit(req.Provider, connectBlock(req)))
+	if err != nil {
+		return err
+	}
+	err = readProposed(req.Roots, body)
+	var stranded *UnlistedRoutesError
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &stranded):
+		return strandedRefusal(req, stranded.Routes)
+	}
+	return fmt.Errorf("oracle adapter: provider %s was not set up, since every later command would refuse the file it would write: %w",
+		req.Provider, err)
+}
+
+// strandedRefusal is a setup's refusal of a block that does not list the model
+// of a route already in the file: each route by its key and model, and the
+// ways on.
+func strandedRefusal(req ConnectRequest, routes []UnlistedRoute) error {
+	k, err := kindNamed(req.API)
+	if err != nil {
+		return fmt.Errorf("oracle adapter: %w", err)
+	}
+	named, listable := make([]string, len(routes)), true
+	var missing []string
+	for i, u := range routes {
+		named[i] = u.Key + " -> " + layered.BoundKey(u.Provider+"/"+u.Model)
+		listable = listable && k.ValidModel(u.Model)
+		if !slices.Contains(missing, u.Model) {
+			missing = append(missing, u.Model)
+		}
+	}
+	ways := "take those routes out of " + layered.Config.MachineOrigin() + " by hand and connect again"
+	if listable {
+		ways = "name those models too (--model " + strings.Join(missing, " --model ") + ", after the one to verify), or " + ways
+	}
+	return fmt.Errorf("oracle adapter: provider %s was not set up: %s already routes to it with a model its block would not list, "+
+		"so every later command would refuse the file (%s); %s; no route was changed",
+		req.Provider, layered.Config.MachineOrigin(), strings.Join(named, ", "), ways)
 }
 
 // checkConnectDenied refuses a model named that an oracle.denylist entry in
@@ -686,11 +771,12 @@ func editMachineOracle(home string, edit machineEdit) error {
 }
 
 // editMachineOracleLocked is editMachineOracle's read, change and write, run
-// under the file's lock.
+// under the file's lock. What it is about to write is read first, as every
+// later command reads the file, and where that read refuses it nothing is
+// written: no writer here leaves a file no command can read.
 func editMachineOracleLocked(home string, dir *os.Root, edit machineEdit) error {
 	origin := layered.Config.MachineOrigin()
 	rel := abcdhome.Rel(layered.Config.MachineRel)
-	root := map[string]json.RawMessage{}
 	// Read through dir, the directory the write below goes through, never by
 	// walking ~/.abcd.noindex again: a same-uid swap of ~/.abcd.noindex between the two walks
 	// would otherwise read one directory's file and write it, with the new
@@ -700,51 +786,70 @@ func editMachineOracleLocked(home string, dir *os.Root, edit machineEdit) error 
 	case refusal == fsutil.DeclarationAbsent && errors.Is(err, os.ErrNotExist):
 	case refusal != fsutil.DeclarationOK || err != nil:
 		return fmt.Errorf("oracle adapter: %s could not be read safely, so the provider block was not written", origin)
-	default:
+	}
+	body, err := editedMachineOracle(origin, raw, edit)
+	if errors.Is(err, errNothingToWrite) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	// The machine's own file alone is judged here: a repository's layer adds
+	// nothing a writer of this file could put right.
+	if err := readProposed(layered.Roots{Home: home}, body); err != nil {
+		return fmt.Errorf("oracle adapter: %s was not written, since every later command would refuse it: %w", origin, err)
+	}
+	if err := fsutil.WriteFileAtomicInRoot(dir, path.Base(rel), body, 0o600); err != nil {
+		return fmt.Errorf("oracle adapter: %s could not be written, so the provider block was not written", origin)
+	}
+	return nil
+}
+
+// editedMachineOracle is the bytes a write of edit would put in the machine's
+// file, which now holds raw (nil for no file), and errNothingToWrite, or the
+// edit's own refusal, where it would write nothing.
+func editedMachineOracle(origin string, raw []byte, edit machineEdit) ([]byte, error) {
+	root := map[string]json.RawMessage{}
+	if raw != nil {
 		// The bytes re-read under the lock are the ones the rewrite trusts, so
 		// they meet LoadAPI's duplicate-key check again: a key named twice would
 		// otherwise collapse last-wins here and be rewritten without its other
 		// spelling (iss-2609261312108500).
 		if err := jsonstrict.NoDuplicateKeys(raw); err != nil {
-			return fmt.Errorf("oracle adapter: %s is refused: %v; the provider block was not written", origin, err)
+			return nil, fmt.Errorf("oracle adapter: %s is refused: %v; the provider block was not written", origin, err)
 		}
 		if err := json.Unmarshal(raw, &root); err != nil || root == nil {
-			return fmt.Errorf("oracle adapter: %s is not a JSON object, so the provider block was not written", origin)
+			return nil, fmt.Errorf("oracle adapter: %s is not a JSON object, so the provider block was not written", origin)
 		}
 	}
 	oracleObj := map[string]json.RawMessage{}
 	if v, ok := root["oracle"]; ok {
 		if err := json.Unmarshal(v, &oracleObj); err != nil || oracleObj == nil {
-			return fmt.Errorf("oracle adapter: %s: oracle is not an object, so the provider block was not written", origin)
+			return nil, fmt.Errorf("oracle adapter: %s: oracle is not an object, so the provider block was not written", origin)
 		}
 	}
 	spending := map[string]json.RawMessage{}
 	if v, ok := root[spendingKey]; ok {
 		if err := json.Unmarshal(v, &spending); err != nil || spending == nil {
-			return fmt.Errorf("oracle adapter: %s: %s is not an object, so nothing was written", origin, spendingKey)
+			return nil, fmt.Errorf("oracle adapter: %s: %s is not an object, so nothing was written", origin, spendingKey)
 		}
 	}
-	if err := edit(origin, oracleObj, spending); errors.Is(err, errNothingToWrite) {
-		return nil
-	} else if err != nil {
-		return err
+	if err := edit(origin, oracleObj, spending); err != nil {
+		return nil, err
 	}
+	var err error
 	if root["oracle"], err = json.Marshal(oracleObj); err != nil {
-		return err
+		return nil, err
 	}
 	if len(spending) == 0 {
 		delete(root, spendingKey)
 	} else if root[spendingKey], err = json.Marshal(spending); err != nil {
-		return err
+		return nil, err
 	}
 	body, err := json.MarshalIndent(root, "", "  ")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := fsutil.WriteFileAtomicInRoot(dir, path.Base(rel), append(body, '\n'), 0o600); err != nil {
-		return fmt.Errorf("oracle adapter: %s could not be written, so the provider block was not written", origin)
-	}
-	return nil
+	return append(body, '\n'), nil
 }
 
 // AdapterExplanation is what the adapter is, what abcd would use it for and

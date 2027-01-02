@@ -254,6 +254,16 @@ uses or its limits, a key name already holding a
 different value) is refused before the call, so a setup that cannot finish is
 never billed.
 
+A setup writes only a file every command can read. What it would write is first
+read as every command reads it, before the key is kept and before the call, and
+the write reads it once more under the file's lock. The ordinary case the read
+refuses is a route left behind when a block was taken out by hand, naming a
+model the new block does not list. The refusal names each such route, and the
+setup changes and removes none, because a route is the person's own: naming
+those models beside the one to verify keeps them, and otherwise the person takes
+them out of the file. A file already in that state is refused naming every such
+route and both ways out, and choosing uses on it says so at once.
+
 The key arrives on stdin and nowhere else. A flag would leave it in the process
 listing and the shell history, the install prompter echoes every answer into its
 transcript, and a host's question tool would put it in an agent's context. Piped,

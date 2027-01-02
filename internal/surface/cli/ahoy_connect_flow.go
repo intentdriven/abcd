@@ -157,7 +157,13 @@ func (r *connectRun) runSetup() error {
 		if uses, err = oracle.ParseUses(r.use); err != nil {
 			return refused(2, refusal.UsageInvalidFlagValue, "abcd ahoy connect: "+termsafe.Sanitize(err.Error()))
 		}
-		if cfg, err := oracle.LoadAPI(r.req.Roots); err == nil && r.req.Provider != "" {
+		if r.req.Provider != "" {
+			// A configuration that cannot be read ends the run here, in
+			// SetUses's words, before any question is asked.
+			cfg, err := oracle.LoadAPI(r.req.Roots)
+			if err != nil {
+				return r.setUsesOnly(uses)
+			}
 			if _, ok := cfg.Provider(r.req.Provider); ok {
 				return r.setUsesOnly(uses)
 			}

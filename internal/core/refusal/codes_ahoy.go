@@ -26,8 +26,9 @@ func init() {
 			Code:    AhoyConnectRefused,
 			Summary: "ahoy connect did not finish the setup it was asked for; the refusal says why and what was written",
 			Explanation: "The setup stopped: the request is one it cannot finish (a provider name, kind,\n" +
-				"address, model or key home that does not fit, or a provider already configured),\n" +
-				"the key was not pasted or could not be read, the service refused the verification,\n" +
+				"address, model or key home that does not fit, a provider already configured, or\n" +
+				"a configuration file no command could read, as it stands or as the setup would\n" +
+				"write it), the key was not pasted or could not be read, the service refused the verification,\n" +
 				"the saved key was kept, or the configuration could not be written or taken back.\n" +
 				"The refusal names which, and says whether the provider was set up and whether its\n" +
 				"uses were written. An --env that is not a variable's name, or a --file that is not a\n" +

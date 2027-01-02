@@ -751,7 +751,11 @@ rather than skipped:
   provider.
 - **A route is `<provider>/<model>`.** A role or a judgement type the
   machine's file points at a model its provider does not list is refused naming
-  the list. The same route in a repository's `.abcd/config.json`, to a provider
+  the list, every such route of the file at once, with what to do by hand: add
+  the models to the block's list, or point each route at a listed model or
+  remove it. No writer of the file leaves it in that state, or in any other the
+  read refuses: what it is about to write is read first, and a write the read
+  refuses is not made. The same route in a repository's `.abcd/config.json`, to a provider
   that holds no key, is skipped with one diagnostic naming the file, the route
   and the list, and the machine's own route to that name, if it has one,
   applies in its place (the technical facilitator's ruling CD3 of 2026-10-02);

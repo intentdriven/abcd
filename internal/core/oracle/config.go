@@ -248,6 +248,9 @@ type APIConfig struct {
 	// spending is the person's spending block, by the name each entry is under
 	// (spending.go).
 	spending map[string]json.RawMessage
+	// unlisted are the routes the read is refused for (UnlistedRoutesError),
+	// gathered while the route families are read.
+	unlisted []UnlistedRoute
 	// Diagnostics are the non-fatal reports the read produced, one line each,
 	// for a front door to print on stderr: a route naming a provider this
 	// machine has not configured, a role outside the roster, and a skipped
@@ -285,6 +288,12 @@ func LoadAPI(r layered.Roots) (*APIConfig, error) {
 	if err != nil {
 		return nil, fmt.Errorf("oracle adapter: %w", err)
 	}
+	return readAPI(s)
+}
+
+// readAPI validates the layers s holds, for LoadAPI and for a writer reading
+// what it is about to write (readProposed).
+func readAPI(s *layered.Stack) (*APIConfig, error) {
 	c := &APIConfig{providers: map[string]Provider{}, roles: map[string]Target{}, judgements: map[string]Target{}}
 	if err := c.readDenylist(s); err != nil {
 		return nil, err
@@ -304,7 +313,60 @@ func LoadAPI(r layered.Roots) (*APIConfig, error) {
 	if err := c.readRoutes(s, judgementsKey, c.judgements); err != nil {
 		return nil, err
 	}
+	if len(c.unlisted) > 0 {
+		lists := map[string]string{}
+		for _, u := range c.unlisted {
+			lists[u.Provider] = listNames(c.providers[u.Provider].Models)
+		}
+		return nil, &UnlistedRoutesError{Routes: c.unlisted, lists: lists}
+	}
 	return c, nil
+}
+
+// readProposed is LoadAPI's read of proposed in place of the machine's file:
+// the refusal every later command would give, before the bytes are written.
+func readProposed(r layered.Roots, proposed []byte) error {
+	s, err := layered.LoadProposed(layered.Config, r, proposed)
+	if err != nil {
+		return fmt.Errorf("oracle adapter: %w", err)
+	}
+	_, err = readAPI(s)
+	return err
+}
+
+// UnlistedRoute is a route of the machine's own file to a configured provider,
+// naming a model that provider's block does not list.
+type UnlistedRoute struct {
+	// Key is the route's setting, oracle.roles.<agent> or
+	// oracle.judgements.<type>.
+	Key      string
+	Provider string
+	Model    string
+}
+
+// UnlistedRoutesError is the read's refusal of such routes. It carries every
+// one, so one pass over the file mends it, and a writer can name them in its
+// own words.
+type UnlistedRoutesError struct {
+	Routes []UnlistedRoute
+	// lists is each named provider's list, as a message spells it.
+	lists map[string]string
+}
+
+func (e *UnlistedRoutesError) Error() string {
+	origin := layered.Config.MachineOrigin()
+	points := make([]string, len(e.Routes))
+	var blocks []string
+	for i, u := range e.Routes {
+		points[i] = fmt.Sprintf("%s points at %s, which is not on %s's list (%s)",
+			u.Key, layered.BoundKey(u.Provider+"/"+u.Model), u.Provider, e.lists[u.Provider])
+		if block := apiKey + "." + u.Provider + ".models"; !slices.Contains(blocks, block) {
+			blocks = append(blocks, block)
+		}
+	}
+	return fmt.Sprintf("oracle adapter: %s (machine layer): %s; a provider serves only the models it lists, so it is refused before any call. "+
+		"Edit %s by hand: add each such model to %s, or point the route at a listed model, or remove the route",
+		origin, strings.Join(points, "; "), origin, strings.Join(blocks, " or "))
 }
 
 // readDenylist reads oracle.denylist. abcd bundles no entry
@@ -645,7 +707,14 @@ func (c *APIConfig) readRoutes(s *layered.Stack, key string, into map[string]Tar
 			continue
 		}
 		if err := c.Admit(provider, model); err != nil {
-			return fmt.Errorf("oracle adapter: %s points at %s, %w", where, layered.BoundKey(text), err)
+			if _, denied := Denied(c.denylist, model); denied {
+				return fmt.Errorf("oracle adapter: %s points at %s, %w", where, layered.BoundKey(text), err)
+			}
+			// A model off the list: only the machine's own route comes this
+			// far (skipUnlistedRoute, skipKeyedRoute), and readAPI refuses
+			// them all together.
+			c.unlisted = append(c.unlisted, UnlistedRoute{Key: key + "." + name, Provider: provider, Model: model})
+			continue
 		}
 		into[name] = Target{Provider: provider, Model: model, Origin: win.Origin, Mode: mode}
 	}
