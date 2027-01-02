@@ -1,8 +1,11 @@
 package ahoy
 
 import (
+	"errors"
 	"fmt"
+	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/identity"
@@ -23,24 +26,45 @@ const (
 	identityGrepBytes = 64 << 10
 )
 
-// identityPinMentions lists the tracked files that name the pin, the pin
-// itself aside. A git that answers nothing, or no match, lists none.
-func identityPinMentions(cwd string) []string {
-	out, err := gitutil.RunLimited(cwd, identityGrepBytes, "grep", "-l", "-z", "-I", "-F", "-e", identity.LegacyPinRelPath)
-	if err != nil {
-		return nil
+// identitySearch is what the search for files that name the pin gave: the
+// files, or why there is no list of them.
+type identitySearch struct {
+	files []string
+	// failed: git did not answer. long: it answered more than abcd reads, so
+	// no name of it is shown, a name cut short among them.
+	failed, long bool
+}
+
+// identityPinMentions searches the tracked files for ones that name the pin,
+// the pin itself aside.
+func identityPinMentions(cwd string) identitySearch {
+	out, err := gitutil.RunCappedBytes(cwd, identityGrepBytes, "grep", "-l", "-z", "-I", "-F", "-e", identity.LegacyPinRelPath)
+	var exit *exec.ExitError
+	switch {
+	case errors.Is(err, gitutil.ErrOverCap):
+		return identitySearch{long: true}
+	case errors.As(err, &exit) && exit.ExitCode() == 1:
+		return identitySearch{} // git's answer for no match
+	case err != nil:
+		return identitySearch{failed: true}
 	}
-	return slices.DeleteFunc(strings.Split(out, "\x00"), func(f string) bool {
+	return identitySearch{files: slices.DeleteFunc(strings.Split(string(out), "\x00"), func(f string) bool {
 		return f == "" || f == identity.LegacyPinRelPath
-	})
+	})}
 }
 
 // identityMentionsAsked is the part of the move question that names files, or
-// "" for none.
-func identityMentionsAsked(files []string) string {
-	if len(files) == 0 {
+// says why it cannot, or "" where no file does.
+func identityMentionsAsked(s identitySearch) string {
+	switch {
+	case s.failed:
+		return "\nabcd could not search the tracked files for ones that name that file, so check them yourself."
+	case s.long:
+		return "\nMore tracked files name that file than abcd could read, so search for them yourself."
+	case len(s.files) == 0:
 		return ""
 	}
+	files := s.files
 	var b strings.Builder
 	b.WriteString("\nThese tracked files name that file, and abcd edits none of them:")
 	shown := min(len(files), identityNamesAsked)
@@ -54,12 +78,22 @@ func identityMentionsAsked(files []string) string {
 }
 
 // identityMentionsNote is what the report says once the pin is gone, or "".
-func identityMentionsNote(files []string) string {
-	if len(files) == 0 {
+// Each name is the repository's text, so it is quoted apart from abcd's words.
+func identityMentionsNote(s identitySearch) string {
+	gone := identity.LegacyPinRelPath + ", which setup removed"
+	switch {
+	case s.failed:
+		return "abcd could not search the tracked files for ones that name " + gone + ", so check them yourself."
+	case s.long:
+		return "More tracked files name " + gone + ", than abcd could read, so search for them yourself."
+	case len(s.files) == 0:
 		return ""
 	}
-	return "These tracked files still name " + identity.LegacyPinRelPath + ", which setup removed, so check what they say: " +
-		named(safeNames(files, 0), identityNamesReported) + "."
+	names := safeNames(s.files, 0)
+	for i := range names {
+		names[i] = strconv.Quote(names[i])
+	}
+	return "These tracked files still name " + gone + ", so check what they say: " + named(names, identityNamesReported) + "."
 }
 
 // IdentityMentionsInFull is every file the move question's list leaves some of
@@ -68,7 +102,7 @@ func IdentityMentionsInFull(id, cwd string) []question.Block {
 	if id != LegacyPinGapID {
 		return nil
 	}
-	files := identityPinMentions(cwd)
+	files := identityPinMentions(cwd).files
 	if len(files) <= identityNamesAsked {
 		return nil
 	}

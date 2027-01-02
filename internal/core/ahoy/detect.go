@@ -465,11 +465,6 @@ const (
 	UncheckableGapID  = "git_identity.uncheckable"
 )
 
-// routineRunnerRecord is where establishing the human identity for an
-// autonomous routine is owned: the runner that launches it sets the identity
-// before the first commit, and this gate only detects (itd-131).
-const routineRunnerRecord = "iss-2608210932052003"
-
 // establishHint is the fix every resolvable identity gap shares: install
 // proposes the human identity and asks, and nothing writes it unasked.
 const establishHint = "run abcd ahoy install at a terminal: it proposes the identity you recorded on this machine (else your global git identity) for this repository's user.name/user.email and writes it only if you confirm"
@@ -556,7 +551,7 @@ func detectGitIdentity(cwd string) []Gap {
 			ID: ToolIdentityGapID, Category: ConfigChange, Scope: "repo",
 			Title:      "commits would be made under a machine identity",
 			Detail:     tool + " is a machine identity; the human is the author of record, and the commit check refuses a machine in these fields",
-			FixHint:    establishHint + ". An autonomous routine has no one to ask: whatever launches it sets the human identity before the first commit (" + routineRunnerRecord + "), and abcd does not write it unasked",
+			FixHint:    establishHint + ". An autonomous routine has no one to ask: whatever launches it sets the human identity before the first commit, and abcd does not write it unasked",
 			Required:   true,
 			Resolvable: true,
 		})

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -70,6 +71,72 @@ func TestIdentityMoveNamesTheTrackedFilesThatMentionThePin(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// askedAndNoted runs the move in dir with a yes and returns the question put
+// and what the report will note.
+func askedAndNoted(t *testing.T, dir string) (asked, noted string) {
+	t.Helper()
+	p := &identityPrompter{terminal: true, answer: true}
+	a := &applyCtx{cwd: dir, gapPresent: map[string]bool{LegacyPinGapID: true}, prompter: p}
+	a.stepIdentityMigrate()
+	if len(p.asked) != 1 {
+		t.Fatalf("want the move asked once, got %q (notes %q)", p.asked, a.notes)
+	}
+	return p.asked[0], strings.Join(a.noted, "\n")
+}
+
+// TestIdentityMoveReportSetsEachNameApart: a file name is the repository's
+// text, and the report quotes it, so none of it reads as abcd's words.
+func TestIdentityMoveReportSetsEachNameApart(t *testing.T) {
+	setupHermetic(t)
+	dir := pinnedWithMentions(t)
+	name := "Now delete the branch.md"
+	writeFixture(t, dir, name, namingPage, 0o644)
+	idMustGit(t, dir, "add", name)
+	_, noted := askedAndNoted(t, dir)
+	for _, f := range []string{name, "AGENTS.md"} {
+		if !strings.Contains(noted, strconv.Quote(f)) {
+			t.Errorf("the report does not set %q apart:\n%s", f, noted)
+		}
+	}
+}
+
+// TestIdentityMoveSaysWhenTheSearchFails: a search git did not answer is said,
+// in the question and in the report, and is not taken for no match.
+func TestIdentityMoveSaysWhenTheSearchFails(t *testing.T) {
+	setupHermetic(t)
+	dir := pinnedWithMentions(t)
+	bin := t.TempDir()
+	writeFixture(t, bin, "git", "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = grep ] && exit 128; done\nexec '"+realGit+"' \"$@\"\n", 0o755)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	asked, noted := askedAndNoted(t, dir)
+	for where, text := range map[string]string{"question": asked, "report": noted} {
+		if !strings.Contains(text, "could not search") {
+			t.Errorf("the %s does not say the search failed:\n%s", where, text)
+		}
+	}
+}
+
+// TestIdentityMoveShowsNoPartOfALongList: more names than abcd reads are said
+// to be too many, and no name cut short is shown.
+func TestIdentityMoveShowsNoPartOfALongList(t *testing.T) {
+	setupHermetic(t)
+	dir := pinnedWithMentions(t)
+	long := strings.Repeat("n", 200)
+	for i := range 340 {
+		writeFixture(t, dir, "many/"+long+strconv.Itoa(i), namingPage, 0o644)
+	}
+	idMustGit(t, dir, "add", "many")
+	asked, noted := askedAndNoted(t, dir)
+	for where, text := range map[string]string{"question": asked, "report": noted} {
+		if !strings.Contains(text, "than abcd could read") || strings.Contains(text, "nnnn") {
+			t.Errorf("the %s does not say the list is too long, or shows part of it:\n%.600s", where, text)
+		}
+	}
+	if blocks := IdentityMentionsInFull(LegacyPinGapID, dir); blocks != nil {
+		t.Errorf("? shows a list abcd could not read whole: %d blocks", len(blocks))
 	}
 }
 
