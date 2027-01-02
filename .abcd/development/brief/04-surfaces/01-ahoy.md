@@ -1414,8 +1414,8 @@ anything, in this order:
    question names, the question says so before it is answered: a yes to the
    `/.abcd/` line can bring the documentation check's config with it, shown
    with the question, and a yes to the download can remove abcd's own dead
-   `PATH` entry, or name the copy in this clone's `.git/config` where
-   `--outbound` asks, shown with the question's one line and in the plan. At
+   `PATH` entry, or name the copy in this clone's `.git/config` where the
+   outbound flag asks, shown with the question's one line and in the plan. At
    the stdin door's plan screen a bare Enter is no answer and asks again.
 4. **The abcd download** (`abcd_download.go`). Where nothing is at the `PATH`
    target and the plugin's verified cache cannot supply a copy, setup asks to
