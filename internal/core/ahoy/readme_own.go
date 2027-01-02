@@ -34,11 +34,31 @@ var (
 	ownLinkRe        = regexp.MustCompile(`\]\(\s*<?([^)\s>]+)`)
 	ownHrefRe        = regexp.MustCompile(`(?i)\bhref\s*=\s*["']([^"']*)["']`)
 
-	ownLicenceHeadingRe = regexp.MustCompile(`(?im)^ {0,3}#{1,6}[ \t]+[^A-Za-z\n]*(?:the )?licen[cs](?:e|es|ing)\b|<h[1-6]\b[^>]*>[^A-Za-z<]*licen[cs]`)
-	ownLicenceFileRe    = regexp.MustCompile(`(?i)^(?:licen[cs]e|copying)(?:[._-][a-z0-9.-]+)?$`)
-	ownLicensedRe       = regexp.MustCompile(`(?i)\b(?:licensed|released) under\b`)
-	ownContentsRe       = regexp.MustCompile(`(?im)^ {0,3}#{1,6}[ \t]+[^A-Za-z\n]*(?:table of )?contents\b`)
+	// A licence or contents heading is one about that and nothing else:
+	// "License keys" and "Contents of the archive" are about other things.
+	ownLicenceHeadingRe = regexp.MustCompile(`(?im)(?:^ {0,3}#{1,6}[ \t]+|<h[1-6]\b[^>]*>)[^A-Za-z<\n]*(?:the )?licen[cs](?:e|es|ing)` +
+		`(?:[ \t]+(?:information|terms)|[ \t]*(?:and|&|&amp;)[ \t]*[a-z]+)?[ \t]*(?:[:(\[|#<–—-]|\r?$)`)
+	ownContentsRe    = regexp.MustCompile(`(?im)^ {0,3}#{1,6}[ \t]+[^A-Za-z\n]*(?:table of )?contents[ \t]*(?:[:(#]|\r?$)`)
+	ownLicenceFileRe = regexp.MustCompile(`(?i)^(?:licen[cs]e|copying)(?:[._-][a-z0-9.-]+)?$`)
+	// ownSectionLinkRe is a link to a heading of the same page, in Markdown or
+	// HTML; ownListItemRe opens a list item; ownNavFillerRe is what stands
+	// between the links of a line that is nothing but links.
+	ownSectionLinkRe = regexp.MustCompile(`(?i)\[[^\]]*\]\(\s*<?(#[^)\s>]*)>?\s*\)|<a\b[^>]*?\bhref\s*=\s*["'](#[^"']*)["'][^>]*>.*?</a>`)
+	ownListItemRe    = regexp.MustCompile(`^[ \t]*(?:[-*+]|\d+[.)])[ \t]+`)
+	ownNavFillerRe   = regexp.MustCompile(`(?i)</?(?:p|div|nav|center|sub|sup|br|strong|b)\b[^>]*>|&nbsp;|&middot;|[ \t\r·•|/,*_\[\]–—-]+`)
 )
+
+// ownLicensedRe is a sentence saying what this project is licensed under: one
+// that opens with it, or whose subject is the project, and names a licence.
+// repo is "owner/name" or "".
+func ownLicensedRe(repo string) *regexp.Regexp {
+	subject := `this[ \t]+(?:project|repository|repo|software|library|tool|code|package|program|work)|it`
+	if _, name, ok := strings.Cut(repo, "/"); ok && name != "" {
+		subject += "|" + regexp.QuoteMeta(name)
+	}
+	return regexp.MustCompile(`(?im)(?:^[ \t>*_-]*|[.!?][ \t]+)(?:(?:` + subject + `)[ \t]+is[ \t]+)?(?:licen[cs]ed|released)[ \t\r\n]+under\b` +
+		`[^.\n]{0,60}?(?:licen[cs]e|\b(?:MIT|Apache|BSD|MPL|LGPL|AGPL|GPL|ISC|Unlicense|CC0|CC[ -]BY|EUPL)\b)`)
+}
 
 // readmeOwn is README.md read for what its owner wrote.
 type readmeOwn struct {
@@ -95,12 +115,16 @@ func readOwn(content []byte) readmeOwn {
 }
 
 // sameRepo reports whether the address u is about this repository: a relative
-// one, or one naming repo ("owner/name"). With no repository known, any.
+// one, or one naming repo ("owner/name") whole, so that acme/tool is not
+// acme/tool-docs. With no repository known, any.
 func sameRepo(u, repo string) bool {
 	if !strings.Contains(u, "://") && !strings.HasPrefix(u, "//") {
 		return true
 	}
-	return repo == "" || strings.Contains(strings.ToLower(u), strings.ToLower(repo))
+	if repo == "" {
+		return true
+	}
+	return regexp.MustCompile(`(?i)[/:=]` + regexp.QuoteMeta(repo) + `(?:\.(?:git|svg|png))?(?:[/?#&]|$)`).MatchString(u)
 }
 
 type ownImage struct{ alt, src string }
@@ -205,7 +229,7 @@ func (o readmeOwn) has(name, repo, body string) bool {
 				containsAny(alt, "managed with abcd", "managed by abcd")
 		})
 	case "licence":
-		return ownLicenceHeadingRe.MatchString(o.text) || ownLicensedRe.MatchString(o.text) ||
+		return ownLicenceHeadingRe.MatchString(o.text) || ownLicensedRe(repo).MatchString(o.text) ||
 			slices.ContainsFunc(o.links(), func(u string) bool {
 				file, _, _ := strings.Cut(u, "#")
 				return sameRepo(u, repo) && ownLicenceFileRe.MatchString(path.Base(file))
@@ -240,8 +264,38 @@ func (o readmeOwn) linksAll(repo, body string) bool {
 	return len(targets) > 0
 }
 
-// anchorsSections reports whether the page links two or more of its own
-// level-two headings, which is a table of contents whatever it is headed.
+// listedLinks is the section addresses the page sets out as a list: a link
+// opening a list item, or each link of a line holding nothing but links. A
+// link within a sentence is a reference, not a table of contents.
+func (o readmeOwn) listedLinks() []string {
+	var out []string
+	for _, line := range strings.Split(o.text, "\n") {
+		item := ownListItemRe.ReplaceAllString(line, "")
+		found := ownSectionLinkRe.FindAllStringSubmatchIndex(item, -1)
+		if len(found) == 0 {
+			continue
+		}
+		opens := item != line && found[0][0] == 0
+		bare := ownNavFillerRe.ReplaceAllString(ownSectionLinkRe.ReplaceAllString(item, ""), "") == ""
+		if !opens && !bare {
+			continue
+		}
+		for i, m := range found {
+			if i > 0 && !bare {
+				break
+			}
+			if m[2] >= 0 {
+				out = append(out, item[m[2]:m[3]])
+			} else {
+				out = append(out, item[m[4]:m[5]])
+			}
+		}
+	}
+	return out
+}
+
+// anchorsSections reports whether the page lists links to two or more of its
+// own level-two headings, which is a table of contents whatever it is headed.
 func (o readmeOwn) anchorsSections() bool {
 	sections := map[string]bool{}
 	for _, ln := range strings.Split(o.text, "\n") {
@@ -251,7 +305,7 @@ func (o readmeOwn) anchorsSections() bool {
 		}
 	}
 	linked := map[string]bool{}
-	for _, u := range o.links() {
+	for _, u := range o.listedLinks() {
 		if u = strings.ToLower(u); sections[u] {
 			linked[u] = true
 		}

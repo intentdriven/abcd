@@ -665,9 +665,27 @@ func trimOneEOL(b []byte) []byte {
 	return b
 }
 
+// readmeBoundaryRe is a line the text below it does not run on into: a
+// heading, a comment's end (a part's closing mark among them), the fence of
+// frontmatter, or an HTML block's tag. A part is placed under no other kind of
+// line.
+var readmeBoundaryRe = regexp.MustCompile(`(?i)^ {0,3}(?:#{1,6}(?:[ \t]|$)|(?:---|\+\+\+)[ \t]*$|</?(?:h[1-6]|div|p|table|ul|ol|center|picture|details|summary|blockquote|section|header|img|br|hr)\b)|(?:-->|</(?:h[1-6]|div|p|table|ul|ol|center|picture|details|summary|blockquote|section|header)>)[ \t]*$`)
+
+// runsOn reports whether below, written on the line after head's last line of
+// text, would read as the same paragraph.
+func runsOn(head, below []byte) bool {
+	if len(bytes.TrimSpace(below)) == 0 {
+		return false
+	}
+	above := bytes.TrimRight(head, " \t\r\n")
+	above = above[bytes.LastIndexByte(above, '\n')+1:]
+	return len(above) > 0 && !readmeBoundaryRe.Match(above)
+}
+
 // composeReadmeRemoval takes a block part, the lines content[start:end], out of
 // the page with the one blank line placing it added: the line above, or at the
-// top of the page the line below.
+// top of the page the line below. A blank line that alone keeps the owner's
+// text above apart from the text below stays.
 func composeReadmeRemoval(content []byte, start, end int) []byte {
 	start, end = min(start, len(content)), min(end, len(content))
 	firstLine := func(b []byte) (line, rest []byte) {
@@ -685,9 +703,10 @@ func composeReadmeRemoval(content []byte, start, end int) []byte {
 		cut := bytes.LastIndexByte(bytes.TrimSuffix(head, []byte("\n")), '\n') + 1
 		// A blank line holding spaces is the owner's: where the line below is
 		// the empty one, that is the one abcd added.
-		if len(bytes.TrimRight(head[cut:], "\r\n")) > 0 && blank(line) && len(bytes.TrimRight(line, "\r\n")) == 0 {
+		switch {
+		case len(bytes.TrimRight(head[cut:], "\r\n")) > 0 && blank(line) && len(bytes.TrimRight(line, "\r\n")) == 0:
 			tail = rest
-		} else {
+		case !runsOn(head[:cut], line):
 			head = head[:cut]
 		}
 	case len(head) == 0 && blank(line):
