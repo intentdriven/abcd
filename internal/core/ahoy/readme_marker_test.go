@@ -457,9 +457,13 @@ func TestReadmePartPlacement(t *testing.T) {
 		want          []readmePartWant
 		result        string
 	}{
+		// A part brings one blank line of its own, so that removing it gives
+		// the page back byte for byte (iss-2612301119066587).
 		{"after frontmatter", "---\ntitle: x\n---\n# Project\n\ntext\n", licWant,
-			"---\ntitle: x\n---\n\n" + lic + "\n\n# Project\n\ntext\n"},
+			"---\ntitle: x\n---\n\n" + lic + "\n# Project\n\ntext\n"},
 		{"after the first heading", "# Project\nprose\n", licWant,
+			"# Project\n\n" + lic + "\nprose\n"},
+		{"after the first heading, set off on both sides", "# Project\n\nprose\n", licWant,
 			"# Project\n\n" + lic + "\n\nprose\n"},
 		{"at the top when the only heading has no newline", "# Project", licWant,
 			lic + "\n\n# Project"},
@@ -607,7 +611,7 @@ func TestReadmePartKeepsLineEndings(t *testing.T) {
 	if _, err := syncReadmeParts(path, want); err != nil {
 		t.Fatal(err)
 	}
-	wantText = "# Project\r\n\r\n" + crlf(readmePart("links", body)) + "\r\n\r\nline a\nline b\r\n"
+	wantText = "# Project\r\n\r\n" + crlf(readmePart("links", body)) + "\r\nline a\nline b\r\n"
 	if got := readReadme(t, path); got != wantText {
 		t.Fatalf("mixed README:\n%q\nwant\n%q", got, wantText)
 	}

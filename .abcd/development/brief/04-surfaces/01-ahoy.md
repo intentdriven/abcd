@@ -1459,7 +1459,7 @@ anything, in this order:
    listed under the optional work skipped. A change the person approved that
    then failed (a tool or abcd download that did not verify, a shell-settings
    edit, the commit checks) is a needs-you step with its reason and the step by
-   hand, not only a note. A repository already fully set up is one line, and a
+   hand, not only a note. A repository already fully set up, with no offer passed over, is one line, and a
    details flag adds the full record.
 
 Run from a source checkout of abcd through `go run ./cmd/abcd`, setup is a

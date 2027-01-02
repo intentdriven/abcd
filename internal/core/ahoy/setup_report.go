@@ -147,7 +147,8 @@ func (r *InstallResult) composeReport() {
 	default:
 		rep.Next = "Open this repository in your AI coding assistant; run abcd here to see the status board."
 	}
-	if r.Status == "already_up_to_date" && len(rep.NeedsYou) == 0 && len(r.Warnings) == 0 && len(rep.Noted) == 0 {
+	// A run with offers passed over names them, so it is not one line.
+	if r.Status == "already_up_to_date" && len(rep.NeedsYou) == 0 && len(r.Warnings) == 0 && len(rep.Noted) == 0 && len(r.OptionalSkipped) == 0 {
 		rep.OneLine = UpToDateLine
 	}
 	r.Report = rep

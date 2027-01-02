@@ -558,21 +558,27 @@ func htmlElements(content []byte) [][2]int {
 	}
 	var stack []opener
 	var out [][2]int
+	// open counts the openers of each name on the stack, so a closing tag
+	// with none is passed over without walking it: the page is not ours.
+	open := map[string]int{}
 	for _, m := range htmlElementRe.FindAllSubmatchIndex(live, -1) {
 		name := strings.ToLower(string(live[m[4]:m[5]]))
 		switch {
-		case m[3] > m[2]:
+		case m[3] > m[2] && open[name] > 0:
 			for i := len(stack) - 1; i >= 0; i-- {
+				open[stack[i].name]--
 				if stack[i].name == name {
 					out = append(out, [2]int{stack[i].at, m[1]})
 					stack = stack[:i]
 					break
 				}
 			}
-		case m[7] == m[6]:
+		case m[3] == m[2] && m[7] == m[6]:
 			stack = append(stack, opener{name, m[0]})
+			open[name]++
 		}
 	}
+	slices.SortFunc(out, func(a, b [2]int) int { return a[0] - b[0] })
 	return out
 }
 
