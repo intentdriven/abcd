@@ -5,6 +5,9 @@ package loop
 
 import (
 	"errors"
+	"io/fs"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -33,6 +36,21 @@ func laterLaneAtItsLanding(t *testing.T) *parFixture {
 func TestAPreflightFailureIsNotedOnlyAtAnUnpushedLandingHead(t *testing.T) {
 	f := laterLaneAtItsLanding(t)
 	log := []byte("--- FAIL: TestX\n")
+	before := f.state(t)
+	// kept lists the preflight outputs the run keeps, which a note writes.
+	kept := func() (files []string) {
+		t.Helper()
+		err := filepath.WalkDir(filepath.Join(f.repo.Root(), ".abcd", ".work.local", "run"), func(path string, d fs.DirEntry, err error) error {
+			if err == nil && d.Name() == PreflightLogFileName {
+				files = append(files, path)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return files
+	}
 
 	for lane, want := range map[string][]string{
 		"lane-1": {"lane-1 is at implement", "lane-2"},
@@ -48,8 +66,11 @@ func TestAPreflightFailureIsNotedOnlyAtAnUnpushedLandingHead(t *testing.T) {
 				t.Errorf("%s is refused without saying %q: %v", lane, w, err)
 			}
 		}
-		if l := f.lane(t, "lane-2"); l.pendingSync() != nil {
-			t.Fatalf("a refused note changed lane-2: %+v", l)
+		if after := f.state(t); !reflect.DeepEqual(after, before) {
+			t.Fatalf("a note refused for %s changed the run: %+v", lane, after.Lanes)
+		}
+		if files := kept(); len(files) != 0 {
+			t.Fatalf("a note refused for %s kept the output: %v", lane, files)
 		}
 	}
 	if rel, err := NotePreflightFailed(f.repo.Root(), f.runID, "lane-2", log, f.opts()); err != nil || !strings.Contains(rel, "/lane-2/") {

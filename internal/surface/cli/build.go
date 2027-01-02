@@ -1611,11 +1611,8 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 					return loopFail(cmd.OutOrStdout(), *asJSON, prefix, err)
 				}
 			}
-			// One driver steps a run: this session records itself as the live
-			// driver, and backs off at exit 3 while another's process is alive.
-			if err := loop.ClaimDriver(root, id, loop.Options{}); err != nil {
-				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, err)
-			}
+			// What the flags alone refuse comes before the claim, which may take
+			// the run over from a driver that has gone and records that.
 			switch {
 			case yieldedSet && restart == "":
 				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, &loop.Refusal{Stage: "restart",
@@ -1638,6 +1635,13 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			case release != "" && discard != "":
 				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, &loop.Refusal{Stage: string(loop.StageHeld),
 					Reason: "--release and --discard name one decision each; give one", Remedy: "run `abcd implement step --release <lane-id>` or `--discard <lane-id>`, one lane per invocation"})
+			}
+			// One driver steps a run: this session records itself as the live
+			// driver, and backs off at exit 3 while another's process is alive.
+			if err := loop.ClaimDriver(root, id, loop.Options{}); err != nil {
+				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, err)
+			}
+			switch {
 			// With --release, --discard or --restart the acceptance is written in the
 			// move's own write, so a move refused writes none of it either.
 			case acceptConfig && release == "" && discard == "" && restart == "" && !acceptConfigChange(cmd, root, id, &accepted, &err):

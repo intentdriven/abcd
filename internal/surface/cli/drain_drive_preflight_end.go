@@ -59,8 +59,9 @@ var (
 // preflightClock ends a lane's preflight once bound has been counted since its
 // load gate let it through. A wait for a turn the preflight says it is in
 // (turn) is not counted, up to waitCap for one and waitsCap for all. It counts
-// by looks, no look more than preflightClockTick, so the time a drive stands
-// paused, its preflight stopped with it, ends no run.
+// by looks, no look more than preflightClockTick and a long gap between two
+// not at all, so the time a drive stands paused, its preflight stopped with
+// it, ends no run.
 type preflightClock struct {
 	bound, waitCap, waitsCap time.Duration
 	end                      context.CancelFunc
@@ -103,8 +104,11 @@ func (c *preflightClock) turnAt(now time.Time, waiting bool) {
 	if c.done || c.overran {
 		return
 	}
-	if !c.last.IsZero() {
-		c.count(now)
+	if !c.last.IsZero() && c.count(now) <= 0 {
+		// The bound is counted: nothing this line says puts the end off.
+		c.overran = true
+		c.end()
+		return
 	}
 	if waiting && !c.waiting {
 		c.wait = 0
@@ -146,7 +150,13 @@ func (c *preflightClock) look() {
 // count adds the time run since the last look, to what is left out or to what
 // is counted, and answers what is left of the bound.
 func (c *preflightClock) count(now time.Time) time.Duration {
-	ran := min(now.Sub(c.last), preflightClockTick)
+	// Looks come no more than a tick apart, so a gap of more than two is a
+	// drive that stood stopped, its preflight with it: none of it is counted.
+	ran := now.Sub(c.last)
+	if ran > 2*preflightClockTick {
+		ran = 0
+	}
+	ran = min(ran, preflightClockTick)
 	if c.leftOut() {
 		c.wait += ran
 		c.waited += ran

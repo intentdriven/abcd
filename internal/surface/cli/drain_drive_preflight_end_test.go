@@ -185,16 +185,32 @@ func TestAPreflightThatNeverEndsIsEndedAtItsBound(t *testing.T) {
 }
 
 // TestAPreflightsBoundDoesNotCountTheTimeADriveStoodPaused: a pause stops the
-// preflight with the drive, so the look that follows it counts one tick, not
-// the hours between.
+// preflight with the drive, so the look that follows it counts none of the
+// hours between, even with less than a tick of the bound left.
 func TestAPreflightsBoundDoesNotCountTheTimeADriveStoodPaused(t *testing.T) {
 	began := time.Now()
-	c := &preflightClock{bound: time.Hour, last: began}
+	c := &preflightClock{bound: time.Minute, last: began}
 
-	left := c.count(began.Add(9 * time.Hour))
+	if left := c.count(began.Add(9 * time.Hour)); left != time.Minute {
+		t.Fatalf("left after a pause of nine hours: %v, want 1m", left)
+	}
+	// A look a tick after the one before is the preflight running.
+	if left := c.count(began.Add(9*time.Hour + preflightClockTick)); left != 0 {
+		t.Fatalf("left after a tick of running: %v, want 0", left)
+	}
+}
 
-	if want := time.Hour - preflightClockTick; left != want {
-		t.Fatalf("left after a pause of nine hours: %v, want %v", left, want)
+// TestAPreflightAtItsBoundIsEndedByNoLine: a line saying a wait begins, read
+// as the last of the bound is counted, does not put the end off.
+func TestAPreflightAtItsBoundIsEndedByNoLine(t *testing.T) {
+	at := time.Now()
+	ended := false
+	c := &preflightClock{bound: time.Minute, waitCap: time.Hour, waitsCap: time.Hour, last: at, end: func() { ended = true }}
+
+	c.turnAt(at.Add(time.Minute), true)
+
+	if !ended || !c.overran {
+		t.Fatalf("a wait said with nothing left of the bound: ended %v, overran %v", ended, c.overran)
 	}
 }
 

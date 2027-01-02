@@ -62,7 +62,61 @@ func TestImplementStepPreflightFailedIsWired(t *testing.T) {
 	}
 }
 
-// TestAPreflightLogIsReadFromItsTail: a preflight's output over the kept size
+// TestAStepRefusedOnItsFlagsClaimsNothing: a step refused for what its flags
+// say does not first take the run over from a driver that has gone, so the
+// run's state and control record stay as they were.
+func TestAStepRefusedOnItsFlagsClaimsNothing(t *testing.T) {
+	repo := buildRepo(t)
+	var start struct {
+		State string `json:"state"`
+	}
+	if err := json.Unmarshal([]byte(mustImplement(t, "build", "itd-10", "--json")), &start); err != nil {
+		t.Fatal(err)
+	}
+	statePath := filepath.Join(repo.Root(), filepath.FromSlash(start.State))
+	ctl := filepath.Join(filepath.Dir(statePath), loop.ControlFileName)
+	failed := filepath.Join(t.TempDir(), "preflight.log")
+	if err := os.WriteFile(failed, []byte("--- FAIL: TestX\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	read := func(path string) []byte {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	var c map[string]any
+	if err := json.Unmarshal(read(ctl), &c); err != nil {
+		t.Fatal(err)
+	}
+	c["driver"] = map[string]any{"pid": 2147483646, "start_unix": 1, "at": "2026-01-01T00:00:00Z"}
+	gone, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"--lane", "lane-1"},
+		{"--preflight-failed", failed, "--lane", " "},
+		{"--yielded", "NETWORK: fetch"},
+		{"--restart", "lane-1", "--yielded", " "},
+		{"--restart", "lane-1", "--release", "lane-1"},
+		{"--preflight-failed", failed, "--release", "lane-1"},
+		{"--release", "lane-1", "--discard", "lane-1"},
+	} {
+		if err := os.WriteFile(ctl, gone, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		state := read(statePath)
+		refusalDocs(t, 2, append([]string{"implement", "step"}, append(args, "--json")...)...)
+		if !bytes.Equal(read(statePath), state) || !bytes.Equal(read(ctl), gone) {
+			t.Errorf("%v was refused after the run was claimed:\n%s", args, read(ctl))
+		}
+	}
+}
+
+// TestAPreflightLogIsReadFromItsTail:a preflight's output over the kept size
 // is read from its end, where the failure is, and never past the size.
 func TestAPreflightLogIsReadFromItsTail(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "preflight.log")
