@@ -2114,11 +2114,41 @@ command in a terminal to pick there.
 
 At a terminal, a verification the service refuses for its model (HTTP 404)
 says the model is not available there and asks for another, the key and every
-other answer kept; one refused for its key (HTTP 401 or 403, or Vertex's 400
-`API_KEY_INVALID`), at the model list or at the verification, asks for the
-key again, the rest kept. Each such line has the service's own reason, if it
+other answer kept, the other `--model` names among them; one refused for its key
+(HTTP 401 or 403, or Vertex's 400 `API_KEY_INVALID`), at the model list or at
+the verification, asks for the key again, the rest kept, every model named
+included. Each such line has the service's own reason, if it
 gave one, in grey beneath it. Off a terminal either refusal ends the run,
 naming the model and the address asked, and nothing is written.
+
+A setup does not write providers, routes or limits that the read of the
+provider configuration would refuse. Before the key is asked for, and again
+before any call, abcd reads `~/.abcd.noindex/config.json` as it would stand,
+both on its own and with the repository's settings, and where either read
+refuses it the setup ends with exit 2 and nothing written. The usual case is a
+route left in that file after its provider's block was taken out, naming a model
+the new block would not list. The refusal names each such route by its key and
+its model, in the text and in the `--json` error alike, and no route is changed
+or removed: a route is the person's own. The ways on it offers are to take those
+routes out of the file by hand and connect again, or, where the new block can
+list those models, to name them too (`--model` once for each, after the one to
+verify). A route added to the file while the call was out is refused the same
+way at the write, and the refusal says whether the key was stored. A file
+already in that state is refused by every command that reads the providers,
+`--use` among them, which asks nothing first. That refusal names every such
+route and the hand edits that clear it: point each at a listed model or remove
+it, or, where the block can list them, add the models to
+`oracle.api.<provider>.models`. Relay it; never edit that file yourself. The
+`runner` settings of the same file are read separately, and a setup does not
+check them.
+
+A home that can keep nothing is refused at the same point, with no key read and
+nothing sent: no home, a home inside a git working tree that is not
+the person's own, a `~/.abcd.noindex` that is a symlink, cannot be written or can
+be written by others, a lock file there that this account cannot open, and the
+refusals of the chosen key home below (`credential`). Those among them that turn
+on the key's value come before the verification call; where the model is picked
+from a list, that list has been asked for with the key by then.
 
 After the verification, the command asks "What should <provider> do?", a list
 where SPACE ticks a use and ENTER is done (nothing ticked is nothing yet):
@@ -2301,7 +2331,12 @@ stored secret. Every home is refused, and nothing written, when
 `~/.abcd.noindex` is a symlink; the abcd home alone is refused when
 `~/.abcd.noindex` lies inside a git working tree (the keychain and an external
 home stay open there), and a platform with no keychain tool refuses the
-keychain home and names the other two.
+keychain home and names the other two. Each of these, a value too long for the
+macOS keychain, and a keychain item already holding another value are refused
+before the verification call, so no call is made for a credential that cannot
+be stored. What the home alone decides (a symlink, a folder or lock that cannot
+be written or that others can write, no keychain tool, the name held in another
+home) is refused before the value is read from stdin.
 
 ## `worktree` — a checkout of its own in the worktree store
 

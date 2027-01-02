@@ -35,6 +35,9 @@ type modelVertex struct {
 	// sent is each call's key, kept in memory only, so a test can say
 	// which key went without printing one.
 	sent []string
+	// refuseOnce answers 403 to the first call for each model in it,
+	// whatever the key.
+	refuseOnce map[string]bool
 }
 
 func newModelVertex(t *testing.T, key string, missing ...string) *modelVertex {
@@ -52,10 +55,12 @@ func newModelVertex(t *testing.T, key string, missing ...string) *modelVertex {
 		m.mu.Lock()
 		m.asked = append(m.asked, model)
 		m.sent = append(m.sent, r.Header.Get("x-goog-api-key"))
+		refuseNow := m.refuseOnce[model]
+		delete(m.refuseOnce, model)
 		m.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.Header.Get("x-goog-api-key") != m.key:
+		case refuseNow || r.Header.Get("x-goog-api-key") != m.key:
 			w.WriteHeader(http.StatusForbidden)
 			_, _ = io.WriteString(w, `{"error":{"code":403,"message":"permission denied"}}`)
 		case m.missing[model]:
@@ -222,6 +227,80 @@ func TestConnectAsksAgainForARefusedKey(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "refused the key (HTTP 403)") {
 		t.Errorf("stderr does not say the key was refused:\n%s", stderr)
+	}
+}
+
+// TestConnectKeepsEveryModelGivenWhenItAsksAgain: the request made after the
+// key or the model is asked for again still lists every other model the person
+// named, so a setup that names what its machine's routes need names it at the
+// next call too.
+func TestConnectKeepsEveryModelGivenWhenItAsksAgain(t *testing.T) {
+	const (
+		first, second, picked = "gemini-3-flash-preview", "gemini-2.5-pro", "gemini-2.5-flash"
+		route                 = "shadow:work-gemini/" + second
+	)
+	wrong := "vk-wrong-" + vertexConnectKey[3:]
+	for name, tc := range map[string]struct {
+		keys       []any // pasted, in order
+		missing    []string
+		refuseOnce string
+		want       []string // the block's models
+	}{
+		"a refused key": {keys: []any{wrong, vertexConnectKey}, want: []string{first, second}},
+		"a model not found": {keys: []any{vertexConnectKey}, missing: []string{first},
+			want: []string{picked, second}},
+		"a model not found, then a refused key": {keys: []any{vertexConnectKey, vertexConnectKey}, missing: []string{first},
+			refuseOnce: picked, want: []string{picked, second}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			hermeticEnv(t)
+			t.Chdir(t.TempDir())
+			writeMachineConfig(t, `{"oracle":{"judgements":{"duplicate-match":"`+route+`"}}}`)
+			f := atTerminal(t, "", func([]string) (string, error) { return picked, nil })
+			pastes(t, f, tc.keys...)
+			fakeConnectSeams(t, nil)
+			v := newModelVertex(t, vertexConnectKey, tc.missing...)
+			v.refuseOnce = map[string]bool{tc.refuseOnce: true}
+			_, stderr, err, _ := runConnect(t, "", "work-gemini", "--api", "vertex", "--base-url", v.base(),
+				"--model", first, "--model", second, "--home", "abcd")
+			if err != nil || f.reads != len(tc.keys) {
+				t.Fatalf("connect: %v, %d paste(s)\n%s", err, f.reads, stderr)
+			}
+			var doc struct {
+				Oracle struct {
+					API        map[string]struct{ Models []string }
+					Judgements map[string]string
+				}
+			}
+			if err := json.Unmarshal([]byte(machineConfig(t)), &doc); err != nil {
+				t.Fatal(err)
+			}
+			if got := doc.Oracle.API["work-gemini"].Models; !slices.Equal(got, tc.want) {
+				t.Errorf("the block lists %v, want %v", got, tc.want)
+			}
+			if doc.Oracle.Judgements["duplicate-match"] != route {
+				t.Errorf("the route changed:\n%s", machineConfig(t))
+			}
+		})
+	}
+}
+
+// TestConnectUseOnAnUnreadableConfigurationAsksNothing: --use with no provider
+// named ends at once on a configuration that cannot be read, rather than after
+// the setup's questions.
+func TestConnectUseOnAnUnreadableConfigurationAsksNothing(t *testing.T) {
+	hermeticEnv(t)
+	t.Chdir(t.TempDir())
+	writeMachineConfig(t, `{"oracle":{"api":5}}`)
+	atTerminal(t, "", nil)
+	fakeConnectSeams(t, nil)
+	s := scriptSteps(t)
+	_, _, err, code := runConnect(t, "", "--use", "readings")
+	if err == nil || code != 2 || len(s.asked) != 0 {
+		t.Fatalf("exit %d, asked %v, %v", code, s.asked, err)
+	}
+	if !strings.Contains(err.Error(), "fix the configuration") {
+		t.Errorf("the refusal does not say what to fix: %v", err)
 	}
 }
 

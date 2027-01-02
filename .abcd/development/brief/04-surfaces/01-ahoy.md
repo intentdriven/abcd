@@ -254,6 +254,30 @@ uses or its limits, a key name already holding a
 different value) is refused before the call, so a setup that cannot finish is
 never billed.
 
+A setup does not write providers, routes or limits that the read of the
+provider configuration would refuse. What it would write is read ahead of the key
+question and again ahead of the first request to the service, both as the
+machine's file alone and with the repository's settings over it, because a repository's route to a name hides the
+machine's from the second read; the write reads the machine's file once more
+under its lock. The ordinary case refused is a route left behind when a block was
+taken out by hand, naming a model the new block does not list. The refusal names
+each such route, and the setup changes and removes none, because a route is the
+person's own: the person takes it out of the file, or names its model beside the
+one to verify where the block can list it. A file already in that state is
+refused naming every such route and the hand edits that clear it, and choosing
+uses on it says so at once. Each way offered is one the following read takes.
+The runners' settings in the same file have their own read, which a setup does
+not make.
+
+Where the setup is to be kept is judged too. A missing home, a folder or lock
+that takes no write, a folder the readers of the configuration would reject,
+and a key home unable to hold this key are refused ahead of the key question
+where they need no value to tell. Where they do need the value,
+the refusal comes before the verification call; a model still to be picked means
+the service is first asked, with that value, what it lists. The credential
+walkthrough keeps the same order for every credential it stores: the home is
+looked at before the value is read.
+
 The key arrives on stdin and nowhere else. A flag would leave it in the process
 listing and the shell history, the install prompter echoes every answer into its
 transcript, and a host's question tool would put it in an agent's context. Piped,
