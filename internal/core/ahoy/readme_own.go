@@ -16,6 +16,15 @@ import (
 // readmeOwnReason is why such a part is left out.
 const readmeOwnReason = "README.md already has its own"
 
+// ownLicenceTitle is the words of a licence heading, after any mark or number
+// before them. A licence or contents heading is one about that and nothing
+// else: "License keys", "License-key setup" and "Contents of the archive" are
+// about other things. A licence heading may name a companion of a licence
+// ("License and copyright"), and no other subject.
+const ownLicenceTitle = `[^A-Za-z<\n]*(?:the )?licen[cs](?:e|es|ing)` +
+	`(?:[ \t]+(?:information|terms)|[ \t]*(?:and|&|&amp;)[ \t]*(?:copyright|copying|credits|attribution|notices?|acknowledge?ments?|contribut(?:ing|ions)|trademarks?|warranty|disclaimer))?` +
+	`[ \t]*(?:[:(\[|#<–—]|-(?:[ \t]|\r?$)|\r?$)`
+
 var (
 	ownHTMLCommentRe = regexp.MustCompile(`(?s)<!--.*?-->`)
 	// ownImageRe is a Markdown image with an inline address, ownRefImageRe one
@@ -33,15 +42,12 @@ var (
 	ownLinkRe        = regexp.MustCompile(`\]\(\s*<?([^)\s>]+)`)
 	ownHrefRe        = regexp.MustCompile(`(?i)\bhref\s*=\s*["']([^"']*)["']`)
 
-	// A licence or contents heading is one about that and nothing else:
-	// "License keys", "License-key setup" and "Contents of the archive" are
-	// about other things. A licence heading may name a companion of a licence
-	// ("License and copyright"), and no other subject.
-	ownLicenceHeadingRe = regexp.MustCompile(`(?im)(?:^ {0,3}#{1,6}[ \t]+|<h[1-6]\b[^>]*>)[^A-Za-z<\n]*(?:the )?licen[cs](?:e|es|ing)` +
-		`(?:[ \t]+(?:information|terms)|[ \t]*(?:and|&|&amp;)[ \t]*(?:copyright|copying|credits|attribution|notices?|acknowledge?ments?|contribut(?:ing|ions)|trademarks?|warranty|disclaimer))?` +
-		`[ \t]*(?:[:(\[|#<–—]|-(?:[ \t]|\r?$)|\r?$)`)
-	ownContentsRe    = regexp.MustCompile(`(?im)^ {0,3}#{1,6}[ \t]+[^A-Za-z\n]*(?:table of )?contents[ \t]*(?:[:(#]|\r?$)`)
-	ownLicenceFileRe = regexp.MustCompile(`(?i)^(?:licen[cs]e|copying)(?:[._-][a-z0-9.-]+)?$`)
+	// Each is matched against a heading's words (readmeHeadings), and the
+	// licence one against what follows an HTML heading's tag too.
+	ownLicenceHeadingRe     = regexp.MustCompile(`(?im)^` + ownLicenceTitle)
+	ownLicenceHTMLHeadingRe = regexp.MustCompile(`(?im)<h[1-6]\b[^>]*>` + ownLicenceTitle)
+	ownContentsRe           = regexp.MustCompile(`(?i)^[^A-Za-z\n]*(?:table of )?contents[ \t]*(?:[:(#]|$)`)
+	ownLicenceFileRe        = regexp.MustCompile(`(?i)^(?:licen[cs]e|copying)(?:[._-][a-z0-9.-]+)?$`)
 	// ownUpToForgeRe is how a page links a file through the forge's own view
 	// of the repository ("../../blob/main/LICENSE").
 	ownUpToForgeRe = regexp.MustCompile(`^(?:\.\./)+(?:-/)?(?:blob|raw|tree)/[^/]+/`)
@@ -302,7 +308,7 @@ func (o readmeOwn) has(name, repo, body string) bool {
 			return sameRepo(i.src, repo) && containsAny(strings.ToLower(i.src),
 				"/github/v/release/", "/github/release/", "/github/v/tag/", "/github/release-date")
 		}) || slices.ContainsFunc(o.imageLinks(), func(u string) bool {
-			return sameRepo(u, repo) && slices.Contains(strings.Split(strings.ToLower(u), "/"), "releases")
+			return sameRepo(u, repo) && ownReleaseLink(u)
 		})
 	case "build-badge":
 		return slices.ContainsFunc(o.images(), func(i ownImage) bool {
@@ -318,7 +324,8 @@ func (o readmeOwn) has(name, repo, body string) bool {
 				containsAny(alt, "managed with abcd", "managed by abcd")
 		})
 	case "licence":
-		return ownLicenceHeadingRe.MatchString(o.text) || ownLicensedRe(repo).MatchString(unwrapped(o.text)) ||
+		return o.heads(ownLicenceHeadingRe) || ownLicenceHTMLHeadingRe.MatchString(o.text) ||
+			ownLicensedRe(repo).MatchString(unwrapped(o.text)) ||
 			slices.ContainsFunc(o.links(), func(u string) bool {
 				// The project's own licence file stands at its root.
 				return ownLicenceFileRe.MatchString(ownFile(u, repo))
@@ -332,9 +339,31 @@ func (o readmeOwn) has(name, repo, body string) bool {
 	case "links":
 		return o.linksAll(repo, body)
 	case "contents":
-		return ownContentsRe.MatchString(o.text) || o.anchorsSections()
+		return o.heads(ownContentsRe) || o.anchorsSections()
 	}
 	return false
+}
+
+// headings is the headings the owner wrote, ATX and setext alike.
+func (o readmeOwn) headings() []readmeHeading { return readmeHeadings([]byte(o.text)) }
+
+// heads reports whether re matches the words of one of them.
+func (o readmeOwn) heads(re *regexp.Regexp) bool {
+	return slices.ContainsFunc(o.headings(), func(h readmeHeading) bool {
+		return re.MatchString(strings.ReplaceAll(h.text, "\n", " "))
+	})
+}
+
+// ownReleaseLink reports whether the address u leads to a repository's
+// releases: the page of them, one tag, or the latest. A file under them
+// (releases/download/, releases/latest/download/) is a download, which is no
+// release badge's target.
+func ownReleaseLink(u string) bool {
+	u, _, _ = strings.Cut(strings.ToLower(u), "#")
+	u, _, _ = strings.Cut(u, "?")
+	path := "/" + strings.Trim(u, "/") + "/"
+	return strings.Contains(path, "/releases/") &&
+		!strings.Contains(path, "/releases/download/") && !strings.Contains(path, "/releases/latest/download/")
 }
 
 // linksAll reports whether every file body links is already linked.
@@ -390,9 +419,9 @@ func (o readmeOwn) listedLinks() []string {
 // own level-two headings, which is a table of contents whatever it is headed.
 func (o readmeOwn) anchorsSections() bool {
 	sections := map[string]bool{}
-	for _, ln := range strings.Split(o.text, "\n") {
-		if m := atxHeadingRe.FindStringSubmatch(strings.TrimRight(ln, "\r")); m != nil && len(m[1]) == 2 {
-			text, unmask := headingText(m[2])
+	for _, h := range o.headings() {
+		if h.level == 2 {
+			text, unmask := headingText(h.text)
 			sections["#"+headingSlug(unmask(text, true))] = true
 		}
 	}
