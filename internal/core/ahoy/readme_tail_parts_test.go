@@ -21,10 +21,10 @@ func TestRemovingTheLastPartsGivesThePageBack(t *testing.T) {
 	}
 	for _, page := range []string{
 		"<h1 align=\"center\">T</h1>",
-		"<div align=\"center\">\n<h1>T</h1>\n</div>",
-		"<div align=\"center\">\n<h1>T</h1>\n</div>\n",
-		"<div align=\"center\">\r\n<h1>T</h1>\r\n</div>",
-		"<div align=\"center\">\r\n<h1>T</h1>\r\n</div>\r\n",
+		"<details open>\n<h1>Kite</h1>\nA small kite.\n</details>",
+		"<details open>\n<h1>Kite</h1>\nA small kite.\n</details>\n",
+		"<details open>\r\n<h1>Kite</h1>\r\nA small kite.\r\n</details>",
+		"<details open>\r\n<h1>Kite</h1>\r\nA small kite.\r\n</details>\r\n",
 		"# T",
 		"# T\n",
 		"# T\r\n",
