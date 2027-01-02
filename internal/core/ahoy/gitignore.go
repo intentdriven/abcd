@@ -432,8 +432,11 @@ func fencedGitignoreEntries(entries []string, outside string) []string {
 // .gitignore's directory (.abcd/.work.local/ and /.abcd/.work.local/ match the
 // same paths). A pattern whose only other slash is trailing keeps its leading
 // slash: /memory/ matches the root directory alone, memory/ one at any depth.
+// A pattern opening with two slashes stays as written: git matches nothing with
+// it, so it is no spelling of the pattern with one.
 func normaliseGitignorePattern(p string) string {
-	if rest, ok := strings.CutPrefix(p, "/"); ok && strings.Contains(strings.TrimSuffix(rest, "/"), "/") {
+	rest, ok := strings.CutPrefix(p, "/")
+	if ok && !strings.HasPrefix(rest, "/") && strings.Contains(strings.TrimSuffix(rest, "/"), "/") {
 		return rest
 	}
 	return p

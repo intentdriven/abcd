@@ -415,9 +415,38 @@ func ignoreBlockRepo(t *testing.T, outside string, inside ...string) *gittest.Re
 // TestOnlyAPatternGitHonoursCoversTheLine: a doubled slash is not a spelling
 // git matches, so such a line beside the block covers nothing.
 func TestOnlyAPatternGitHonoursCoversTheLine(t *testing.T) {
-	repo := ignoreBlockRepo(t, "//.abcd//\n", "/.abcd/", "/memory/")
-	if plan := planIgnoreBlock(repo.Root(), "public", "public"); plan.replace == nil {
-		t.Errorf("the line is not held for its own yes: %+v", plan)
+	for _, outside := range []string{"//.abcd//\n", "//.abcd/\n"} {
+		t.Run(outside, func(t *testing.T) {
+			repo := ignoreBlockRepo(t, outside, "/.abcd/", "/memory/")
+			if plan := planIgnoreBlock(repo.Root(), "public", "public"); plan.replace == nil {
+				t.Errorf("the line is not held for its own yes: %+v", plan)
+			}
+		})
+	}
+}
+
+// TestALineOpeningWithTwoSlashesStandsInForNoBlockLine: git matches nothing
+// with such a line, so a run writes the block's own line beside it
+// (iss-2701020301467334).
+func TestALineOpeningWithTwoSlashesStandsInForNoBlockLine(t *testing.T) {
+	for _, c := range []struct{ line, file string }{
+		{"//.abcd/", untrackedRecord},
+		{"//memory/", "memory/session.md"},
+	} {
+		t.Run(c.line, func(t *testing.T) {
+			setupHermetic(t)
+			repo := gittest.NewRepo(t)
+			repo.Write(".gitignore", c.line+"\n")
+			repo.Write(c.file, "notes\n")
+			if gitCheckIgnored(t, repo, c.file) {
+				t.Fatalf("git matches %s with %s, so the case proves nothing", c.file, c.line)
+			}
+			installPublic(t, repo)
+			wantBlock(t, repo, "/.abcd/", "/memory/")
+			if !gitCheckIgnored(t, repo, c.file) {
+				t.Errorf("git does not ignore %s after setup", c.file)
+			}
+		})
 	}
 }
 
