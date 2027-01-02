@@ -493,11 +493,20 @@ preflight's program exit before it reaps it, ends what is left of the process
 group it started it in, and only then reads the output to its end, so a server a
 test left running goes with the run. A process that left that group is not the
 drive's to end: its hold on the output is given ten seconds, after which a
-preflight that exited 0 has passed, said in one line. A preflight still running
-six hours after its load gate let it through, the race gate's wait and the whole
-run's bound together, is ended and is no pass: its lane is handed back at once,
-since a second run would hold the drive as long again. The drive's end time is
-no such bound and cuts no preflight short.
+preflight that exited 0 has passed, said in one line. A preflight is ended once
+six hours have been counted against it since its load gate let it through, and
+is no pass: its lane is handed back at once, since a second run would hold the
+drive as long again, and the hand-back says what was counted. A wait for a turn
+is not counted. Inside a run those are the first gate's second wait and the
+narrow gate's, twelve hours each at most, the race gate's, two hours of a
+stalled queue and twelve in all, and the wait for the check directory, four
+hours, after which the race gate is passed again. The drive knows a wait by the
+lines the gates and the test stage print, read from the start of a line. The
+gates inside a run are built from the lane itself, so they could leave the drive
+nothing surer than those lines, and a line can also be printed by accident. So
+what is left out is bounded too, thirteen hours for one wait and fourteen days
+for all of a run's, past which the time counts again (dcn-2701020313183720).
+The drive's end time is no such bound and cuts no preflight short.
 
 The start is a short tree (itd-2611141610192096 criterion 1,
 spc-2611251805244246 step 2; the 11 Dec round of the live drive screen): the title,

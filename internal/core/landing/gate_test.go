@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/machineload"
 )
 
@@ -157,5 +158,34 @@ func TestRunBoundHoldsBothStagesAtTheTimeoutCap(t *testing.T) {
 	}
 	if preflightRunBound < need {
 		t.Fatalf("preflightRunBound is %s; two stages at %d times their bases %v need %s", preflightRunBound, machineload.TestTimeoutMaxFactor, stages, need)
+	}
+}
+
+// TestEachWaitInsideAPreflightEndsWithinTheLongestWait: a drive leaves one wait
+// for a turn out of its bound for about PreflightLongestWait, so no limit of
+// what a preflight waits for may pass it: the race gate's ceiling, the narrow
+// gate's --timeout and the check directory's lock. The first gate's is held to
+// preflightGateWait above.
+func TestEachWaitInsideAPreflightEndsWithinTheLongestWait(t *testing.T) {
+	if ceiling := implement.WaitRaceCeilingFactor * preflightRaceGateWait; ceiling > PreflightLongestWait {
+		t.Errorf("the race gate may wait %s, past PreflightLongestWait %s", ceiling, PreflightLongestWait)
+	}
+	for file, limit := range map[string]struct {
+		words string
+		wait  time.Duration
+	}{
+		"cmd/precheck-audits/main.go": {`"--wait", "--narrow", "--timeout", "12h"`, 12 * time.Hour},
+		"cmd/check-tests/main.go":     {`"lock-wait", 4*time.Hour`, 4 * time.Hour},
+	} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "..", filepath.FromSlash(file)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), limit.words) {
+			t.Errorf("%s no longer spells its limit as %s: state the new one here", file, limit.words)
+		}
+		if limit.wait > PreflightLongestWait {
+			t.Errorf("%s lets a run wait %s, past PreflightLongestWait %s", file, limit.wait, PreflightLongestWait)
+		}
 	}
 }

@@ -182,9 +182,9 @@ var drivePreflightProgram = func() (string, []string, error) {
 	return self, []string{"implement", "load", "--wait", "--", "make", "preflight"}, nil
 }
 
-// drivePreflightBound is how long a lane's preflight may run once its load gate
-// has let it through: the race gate's wait and the whole run after it
-// (landing.PreflightAdmittedBound). A variable so a test can shorten it.
+// drivePreflightBound is how much running is counted against a lane's preflight
+// once its load gate has let it through, its waits for a turn left out
+// (preflightClock). A variable so a test can shorten it.
 var drivePreflightBound = landing.PreflightAdmittedBound
 
 // drivePreflightWaitDelay bounds the wait for a preflight's output once the
@@ -2059,8 +2059,8 @@ func sameVolume(a, b string) bool {
 // What the program left running in its group is ended as it exits, before its
 // output is read to the end (runDrivePreflight), and a process that left the
 // group holds that read no longer than drivePreflightWaitDelay. A run still
-// going drivePreflightBound after its gate let it through is ended and
-// returned as a loop.PreflightOverran, never as a pass.
+// going once drivePreflightBound has been counted since its gate let it through
+// is ended and returned as a loop.PreflightOverran, never as a pass.
 //
 // A run that failed has the disk read before its Go folder is removed, and a
 // short disk is returned as a loop.PreflightDiskLow wrapping what the run would
@@ -2111,15 +2111,16 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 			out = io.MultiWriter(w, tail, log)
 		}
 		// The run is bounded from its gate's opening, which the gate's own
-		// line, written before the target starts, says.
+		// line, written before the target starts, says; a later wait for its
+		// turn is said by lines of its own, and left out.
 		runCtx, end := context.WithCancel(ctx)
 		defer end()
-		clock := &preflightClock{bound: drivePreflightBound, end: end}
-		cmd := drivePreflightCmd(runCtx, program, args, checkout, withRecordsOnlyBase(env, tip), loop.WatchGateOpening(out, clock.opened))
+		clock := newPreflightClock(end)
+		cmd := drivePreflightCmd(runCtx, program, args, checkout, withRecordsOnlyBase(env, tip), loop.WatchPreflightTurns(out, clock.opened, clock.turn))
 		overran := false
 		err = runDrivePreflight(cmd, func() { overran = clock.stop() })
 		if overran && ctx.Err() == nil {
-			return &loop.PreflightOverran{Bound: clock.bound, Err: err}
+			return &loop.PreflightOverran{Bound: clock.bound, Waited: clock.waited, Err: err}
 		}
 		if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState != nil && cmd.ProcessState.Success() {
 			fmt.Fprintln(w, "abcd drain --drive: the preflight exited 0, and a process it left outside its group still held its output, so the drive stopped reading it")

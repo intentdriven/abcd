@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/procgroup"
 	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
@@ -82,6 +84,15 @@ func shortPreflightWaits(t *testing.T, bound, delay time.Duration) {
 }
 
 const standInGateOpen = "echo 'load gate open without waiting: a stand-in'; "
+
+// shortPreflightWaitCaps shortens the most a preflight's clock leaves out, of
+// one wait and of all, for the test's length.
+func shortPreflightWaitCaps(t *testing.T, one, all time.Duration) {
+	t.Helper()
+	wasOne, wasAll := drivePreflightWaitCap, drivePreflightWaitsCap
+	t.Cleanup(func() { drivePreflightWaitCap, drivePreflightWaitsCap = wasOne, wasAll })
+	drivePreflightWaitCap, drivePreflightWaitsCap = one, all
+}
 
 // TestAPreflightThatLeavesAProcessHoldingItsOutputEnds: a process the
 // preflight left in its group is ended with it, whatever the preflight's exit,
@@ -184,6 +195,112 @@ func TestAPreflightsBoundDoesNotCountTheTimeADriveStoodPaused(t *testing.T) {
 
 	if want := time.Hour - preflightClockTick; left != want {
 		t.Fatalf("left after a pause of nine hours: %v, want %v", left, want)
+	}
+}
+
+// TestAPreflightWaitingItsTurnPastTheBoundIsNotEnded: a preflight queued
+// inside its run, after its load gate let it through, waits longer than the
+// bound and then passes: the wait is not counted. Each kind of wait the drive
+// tells apart has its own lines.
+func TestAPreflightWaitingItsTurnPastTheBoundIsNotEnded(t *testing.T) {
+	for name, wait := range map[string]struct{ begins, ends string }{
+		"at a later gate":         {"waiting for capacity: a stand-in", "race gate open after 4s: a stand-in"},
+		"for the check directory": {"check-tests: waiting for another check of a stand-in", "check-tests: no longer waiting for the check directory"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			shortPreflightWaits(t, 2*time.Second, time.Second)
+
+			// One write says the gate let it through and that it waits, so no
+			// time is counted between the two however slow the machine.
+			_, err := preflightThrough(t, context.Background(), "/bin/sh",
+				"printf '%s\\n' 'load gate open without waiting: a stand-in' '"+wait.begins+"'; /bin/sleep 3; "+
+					"echo '"+wait.ends+"'; exit 0", nil)
+
+			if err != nil {
+				t.Fatalf("a preflight that waited its turn and then passed: %v", err)
+			}
+		})
+	}
+}
+
+// TestAPreflightsClockLeavesAWaitOutUpToItsCaps: a wait for a turn is not
+// counted, up to the most one wait is left out for and the most all are. A
+// line that says the wait again begins no new one, so a run that hangs after
+// saying it waits, or goes on saying so, is still ended.
+func TestAPreflightsClockLeavesAWaitOutUpToItsCaps(t *testing.T) {
+	at := time.Now()
+	c := &preflightClock{bound: time.Hour, waitCap: 3 * time.Minute, waitsCap: 5 * time.Minute, last: at}
+	pass := func(minutes int, left time.Duration, what string) {
+		t.Helper()
+		var got time.Duration
+		for range minutes {
+			at = at.Add(time.Minute)
+			got = c.count(at)
+		}
+		if got != left {
+			t.Fatalf("%s: %v left, want %v", what, got, left)
+		}
+	}
+	pass(1, 59*time.Minute, "running")
+	c.turnAt(at, true)
+	pass(3, 59*time.Minute, "a wait is left out")
+	pass(1, 58*time.Minute, "past the most one wait is left out for")
+	c.turnAt(at, true)
+	pass(1, 57*time.Minute, "the same wait said again")
+	c.turnAt(at, false)
+	pass(1, 56*time.Minute, "running again")
+	c.turnAt(at, true)
+	pass(2, 56*time.Minute, "a new wait is left out")
+	pass(1, 55*time.Minute, "past the most all waits are left out for")
+	if c.waited != 5*time.Minute {
+		t.Fatalf("left out in all: %v, want 5m", c.waited)
+	}
+}
+
+// TestAPreflightThatHangsAfterSayingItWaitsIsEnded: the wait is left out only
+// so long, and what was left out is said.
+func TestAPreflightThatHangsAfterSayingItWaitsIsEnded(t *testing.T) {
+	shortPreflightWaits(t, 200*time.Millisecond, time.Second)
+	shortPreflightWaitCaps(t, time.Second, time.Hour)
+	h := newHolder(t)
+
+	_, err := preflightThrough(t, context.Background(), "/bin/sh",
+		"printf '%s\\n' 'load gate open without waiting: a stand-in' 'waiting for capacity: a stand-in'; "+h.loop()+"; exit 0", nil)
+
+	if h.waitedOut() {
+		t.Fatal("the drive waited for the preflight to end by itself")
+	}
+	var over *loop.PreflightOverran
+	if !errors.As(err, &over) || over.Waited <= 0 {
+		t.Fatalf("a preflight that hangs after saying it waits: %#v", err)
+	}
+}
+
+// TestAPreflightsGroupIsForgottenBeforeItsNumberIsGivenUp: once what was left
+// of the group is ended, no pause signals its number, which the wait that reads
+// the rest of the output gives up (reaps) while it still reads.
+func TestAPreflightsGroupIsForgottenBeforeItsNumberIsGivenUp(t *testing.T) {
+	cmd := exec.Command("/bin/sh", "-c", "exit 0")
+	procgroup.Lead(cmd)
+	was := driveTrack
+	t.Cleanup(func() { driveTrack = was })
+	forgotten, reaped := false, false
+	driveTrack = func(pid int) func() {
+		forget := was(pid)
+		return func() {
+			if !forgotten {
+				forgotten, reaped = true, cmd.ProcessState != nil
+			}
+			forget()
+		}
+	}
+
+	if err := runDrivePreflight(cmd, func() {}); err != nil {
+		t.Fatal(err)
+	}
+
+	if !forgotten || reaped {
+		t.Fatalf("forgotten %v, after the command was reaped %v", forgotten, reaped)
 	}
 }
 

@@ -34,6 +34,29 @@ var (
 // (a long call's heartbeat), which leaves what the gate last said standing.
 const PreflightGateOpen = "let through the load gate"
 
+// The words check-tests opens its line with as a stage begins to wait for the
+// check directory and as that wait ends (internal/testreuse's WaitingLine and
+// NoLongerWaitingLine; a test of this package feeds this both).
+const (
+	checkWaiting    = "check-tests: waiting for another check"
+	checkNotWaiting = "check-tests: no longer waiting for the check directory"
+)
+
+// preflightTurn is what one line of a preflight's output says of a wait for its
+// turn, at a load gate or for the check directory: ok with waiting while one
+// begins or goes on, ok without it as one ends, and not ok for any other line.
+// A line counts only from its first column: a test's log is indented and a
+// quoted audit run is prefixed, and neither is the preflight's own wait.
+func preflightTurn(line string) (waiting, ok bool) {
+	switch {
+	case strings.HasPrefix(line, gateWaiting), strings.HasPrefix(line, checkWaiting):
+		return true, true
+	case gateOpen.MatchString(line), strings.HasPrefix(line, checkNotWaiting):
+		return false, true
+	}
+	return false, false
+}
+
 // gateNote is what one line of a preflight's output says of the load gate:
 // ok with a short note while the gate holds the run back ("waiting for the
 // load gate, 5 ahead"), ok with PreflightGateOpen once it lets it through,
@@ -66,23 +89,29 @@ func gateNote(line string) (note string, ok bool) {
 // load gate's own lines.
 func GateNoteForTest(line string) (note string, ok bool) { return gateNote(line) }
 
-// WatchGateOpening is w with opened called as a line of a preflight's output
-// says its load gate let it through (gateNote), on the goroutine writing it.
-// opened may be called again by a later gate's lines, so it acts once itself.
-func WatchGateOpening(w io.Writer, opened func()) io.Writer {
-	return &gateWatch{w: w, say: func(note string) {
-		if note == PreflightGateOpen {
+// WatchPreflightTurns is w with opened called at each line of a preflight's
+// output that says a load gate let it through, and turn at each that says a
+// wait for its turn begins, goes on or ends (preflightTurn), opened first on a
+// line that says both. Both are called on the goroutine writing the line, and
+// more than once.
+func WatchPreflightTurns(w io.Writer, opened func(), turn func(waiting bool)) io.Writer {
+	return &gateWatch{w: w, line: func(line string) {
+		if gateOpen.MatchString(line) {
 			opened()
+		}
+		if waiting, ok := preflightTurn(line); ok {
+			turn(waiting)
 		}
 	}}
 }
 
-// gateWatch passes every byte on to w and hands say each change in what the
-// gate's lines say, a line at a time. It is safe for the preflight's two
-// streams to write at once.
+// gateWatch passes every byte on to w, hands line each whole line, and hands
+// say each change in what the gate's lines say; either may be nil. It is safe
+// for the preflight's two streams to write at once.
 type gateWatch struct {
 	w    io.Writer
 	say  func(note string)
+	line func(line string)
 	mu   sync.Mutex
 	part []byte
 	// long is set from a line's passing gateLineBound to its end: the rest
@@ -98,7 +127,7 @@ const gateLineBound = 4096
 func (g *gateWatch) Write(p []byte) (int, error) {
 	n, err := g.w.Write(p)
 	g.mu.Lock()
-	var notes []string
+	var notes, lines []string
 	rest := p[:n]
 	for len(rest) > 0 {
 		i := bytes.IndexByte(rest, '\n')
@@ -117,30 +146,42 @@ func (g *gateWatch) Write(p []byte) (int, error) {
 		if long {
 			continue
 		}
+		if g.line != nil {
+			lines = append(lines, string(line))
+		}
+		if g.say == nil {
+			continue
+		}
 		if note, ok := gateNote(string(line)); ok && (g.last == nil || *g.last != note) {
 			g.last = &note
 			notes = append(notes, note)
 		}
 	}
 	g.mu.Unlock()
+	for _, l := range lines {
+		g.line(l)
+	}
 	for _, note := range notes {
 		g.say(note)
 	}
 	return n, err
 }
 
-// PreflightOverran is the error a drive's preflight returns when the preflight
-// was still running Bound after its load gate let it through, and the drive
-// ended it. It is no pass and no failure a fix round can act on, and running it
-// again would hold the drive as long again, so the lane is handed back at once.
-// Err is what the ended run answered.
+// PreflightOverran is the error a drive's preflight returns when the drive
+// ended it: Bound had been counted since its load gate let it through, and
+// Waited, its waits for a turn, had not been counted. It is no pass and no
+// failure a fix round can act on, and running it again would hold the drive as
+// long again, so the lane is handed back at once. Err is what the ended run
+// answered.
 type PreflightOverran struct {
-	Bound time.Duration
-	Err   error
+	Bound  time.Duration
+	Waited time.Duration
+	Err    error
 }
 
 func (e *PreflightOverran) Error() string {
-	return "its preflight was still running " + e.Bound.String() + " after its load gate let it through, so the drive ended it; that is no pass"
+	return "its preflight was still running once " + e.Bound.String() + " had been counted since its load gate let it through, " +
+		e.Waited.Round(time.Second).String() + " of waiting its turn at a gate or for the check directory not counted, so the drive ended it; that is no pass"
 }
 
 func (e *PreflightOverran) Unwrap() error { return e.Err }
