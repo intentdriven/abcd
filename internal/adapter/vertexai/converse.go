@@ -46,6 +46,10 @@ const (
 	lastNote = "This is your last turn and no tool can be called any more. Give your whole answer now, from what you have read."
 )
 
+// LastNoteBytes is the text a first request that is also the last holds besides
+// what the caller sent, for a caller that bounds a request's size.
+const LastNoteBytes = len(lastNote)
+
 var _ modelapi.Converser = (*Client)(nil)
 
 type declaration struct {
@@ -243,6 +247,11 @@ func (c *Client) Converse(ctx context.Context, req modelapi.Request, talk modela
 				r.FunctionResponse.Response = json.RawMessage(`{"error":"the tool gave no answer"}`)
 			}
 			answers = append(answers, r)
+		}
+		// A stop while the last call was served ends it here: the next request
+		// would not leave, and is neither asked for nor counted.
+		if err := ctx.Err(); err != nil {
+			return modelapi.Result{}, c.broken(n, err)
 		}
 	}
 }
