@@ -37,6 +37,7 @@ var terminalWriterCommands = map[string]string{
 	"abcd lint":                          "summary_frame.go writeSummary",
 	"abcd lint --show":                   "lint_summary.go renderLintShow",
 	"abcd ahoy --list":                   "cli.go renderAhoyList",
+	"abcd banlist add":                   "banlist.go newBanlistAddCommand",
 	"abcd banlist list":                  "summary_frame.go writeSummary",
 	"abcd banlist list --private":        "summary_frame.go writeSummary",
 	"abcd banlist list --public":         "summary_frame.go writeSummary",
