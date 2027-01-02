@@ -40,7 +40,7 @@ We expect that a person who is told what checks a change, and is offered the com
 ## Scope Conditions
 
 - Projects that abcd manages and whose changes land through GitHub.
-- Projects that name their commands somewhere abcd can read, or where the person can name them; writing tests a project does not have is outside this intent, and offering a test for each thing the person asked for is itd-2612302121453261. <!-- record-lint: forward-looking -->
+- Projects that name their commands somewhere abcd can read, or where the person can name them; writing tests a project does not have is outside this intent, and offering a test for each thing the person asked for is [itd-2612302121453261](../planned/itd-2612302121453261-abcd-offers-a-test-for-each-thing-the.md).
 
 ## What's In Scope
 
@@ -140,12 +140,12 @@ The guard criterion extends the note of dcn-2612250053234426 to a `gh pr merge` 
 |---|---|---|
 | offering the named commands, adding them one at a time, the three results, the note where no check ran | capability | this intent |
 | saying what checks a change, when each last ran and the gaps, the unreadable workflow among them | capability | itd-2612310852141162 |
-| offering a test for each thing the person asked for | capability | itd-2612302121453261 <!-- record-lint: forward-looking --> |
+| offering a test for each thing the person asked for | capability | itd-2612302121453261 |
 | the gate that judges a change is not the change's to weaken | stance | the principle [evaluator outside the loop](../../principles/evaluator-outside-the-loop.md), already written |
 | the declaration's format, the workflow templates | plumbing | itd-2611241456272313 and itd-106 |
 | a change that loosens its own checks waits for the person, and any other lands on two reviews | trust rule | this intent's criteria for now; an ADR and a brief invariant owed before it is built, naming the departure from the principle above |
 
-Verdict: SPLIT, into this intent and itd-2612302121453261, and later the listing into itd-2612310852141162. Typed links: `refines` itd-106 and itd-92, the second added after review and not yet confirmed. <!-- record-lint: forward-looking -->
+Verdict: SPLIT, into this intent and itd-2612302121453261, and later the listing into itd-2612310852141162. Typed links: `refines` itd-106 and itd-92, the second added after review and not yet confirmed.
 
 ## Audit Notes
 

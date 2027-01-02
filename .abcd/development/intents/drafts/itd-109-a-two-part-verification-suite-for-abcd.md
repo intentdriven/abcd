@@ -47,7 +47,7 @@ delivered behaviour still matches the criteria that justified shipping it.
 
 Without this intent, every future cut re-invents the § 4 page by hand, every
 checklist is a drift risk against its criteria, and a green box has no
-provenance. With it, verification is derived — never separately authored — and
+provenance. With it, verification is derived, the one authored thing apart being a linked test (see decision 1), and
 a tick is a claim with a sha and a receipt behind it.
 
 ## Design Decisions (grilled 2026-08-15)
@@ -55,11 +55,18 @@ a tick is a claim with a sha and a receipt behind it.
 1. **Criteria are the single source.** The testing script is a rendered view of
    a record's own Given-When-Then acceptance criteria, never a separately
    authored artifact. A test step that fits no criterion is evidence of a
-   missing criterion.
-2. **Assertions live inline.** An auto-tagged criterion carries a fenced,
+   missing criterion. Amended 2026-12-31 by the technical facilitator for
+   [itd-2612302121453261](../planned/itd-2612302121453261-abcd-offers-a-test-for-each-thing-the.md):
+   a test kept in the project and linked to its criterion is the one thing
+   authored apart from the criteria; the script cites it and runs it, and never
+   copies it. It counts only while its link is up to date.
+2. **Assertions live inline, or in a linked test.** Amended 2026-12-31 by the technical facilitator: a
+   criterion with a linked test needs no inline block, and that test is run only
+   as [adr-2612311222136255](../../decisions/adrs/2612311222136255-a-test-an-agent-wrote-runs-only-through.md)
+   rules. Any other auto-tagged criterion carries a fenced,
    typed assertion block: plain shell, exit-code semantics, optional
    expected-output pattern; `abcd --json` probes preferred where they exist.
-   Record-lint: auto without assertion block = blocker; manual with one =
+   Record-lint: auto with neither an assertion block nor a linked test = blocker; manual with one =
    warning. The format is host-agnostic — assertions in a Python or TypeScript
    repo invoke that repo's own toolchain commands; nothing assumes Go.
 3. **Results are receipts, never state on the record.** A run writes a receipt
@@ -95,7 +102,11 @@ a tick is a claim with a sha and a receipt behind it.
 8. **Execution is a trust boundary.** Every assertion passes the guard
    registry before running; a refusal is a loud lint finding, not a silent
    skip. No network unless declared. The implementation plan carries a
-   mandatory security review before code lands.
+   mandatory security review before code lands. Amended 2026-12-31 by the
+   technical facilitator: the guard registry judges assertion blocks. A linked
+   test is not one: it has no environment class under decision 7, and until its
+   change has passed its two reviews the sandbox holds it, as adr-2612311222136255
+   rules.
 
 ## SOTA
 
@@ -149,6 +160,8 @@ independent adversarial fit-challenge of this declaration runs at plan time
 - Given the phase-1 calibration corpus, when verify runs across it, then every
   record yields a receipt and every failure carries a triage label
   (regression | criteria-drift | harness-defect) before phase 2 arms.
+
+_Beside the first criterion (2026-12-31, the technical facilitator, for itd-2612302121453261): a linked test is not an assertion; see decision 8 as amended._
 
 ## Open Questions
 
