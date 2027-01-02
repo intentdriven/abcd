@@ -223,7 +223,7 @@ func (f planFacts) planned(gap string, d PlanDefault) (PlanDefault, bool) {
 			d.Value = "all on but " + planJoin(off)
 		}
 		_, download := downloadOffer(f.cwd, f.det, f.opts, f.target)
-		return d, present && f.takes(StatusLineOfferGapID) && statusLineReachable(f.cwd, f.det, download)
+		return d, present && f.takes(StatusLineOfferGapID) && statusLineReachable(f.cwd, f.det, f.opts, f.target, download)
 	case conventionsRetirePromptPrefix + "*":
 		return d, present && atTerminal(f.p)
 	}
@@ -261,7 +261,9 @@ func (f planFacts) readmeDefault(gap bool, d PlanDefault) (PlanDefault, bool) {
 	switch {
 	case ans.flagSet:
 		parts = ans.flag
-	case ans.storedSet || !gap || !atTerminal(f.p):
+	case ans.storedSet || !atTerminal(f.p) || !gap && !f.det.readmeUnoffered || readmeNothingToOffer(f.cwd, vis):
+		// Listed only where the run asks, at the visibility it will save
+		// (asksReadme, askReadme).
 		return d, false
 	default:
 		for _, name := range readmePartOrder {

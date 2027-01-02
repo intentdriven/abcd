@@ -290,7 +290,7 @@ func (a *applyCtx) stepReadme() {
 	asks := a.asksReadme(ans)
 	// The question offers only what the page lacks; the report says which
 	// parts that left out, where that left nothing to ask about too.
-	if asks || !ans.flagSet && !ans.storedSet && !a.autoYes && atTerminal(a.prompter) && readmeStorable(a.cwd) && readmeNothingToOffer(a.cwd) {
+	if asks || !ans.flagSet && !ans.storedSet && !a.autoYes && atTerminal(a.prompter) && readmeStorable(a.cwd) && readmeNothingToOffer(a.cwd, ans.vis) {
 		if note := readmeOwnNote(readmeOwnParts(a.cwd, ans.vis)); note != "" {
 			a.noted = append(a.noted, note)
 		}

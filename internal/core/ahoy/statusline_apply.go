@@ -115,6 +115,15 @@ func (a *applyCtx) offerStatusLine() {
 	a.wireStatusLine(hs, entry, switches, hs.command)
 }
 
+// notWired records that a status line the person said yes to was not wired:
+// the note saying what stopped it, and the step that leaves them, so the run
+// does not report itself clean (iss-2612301119044112).
+func (a *applyCtx) notWired(note string) {
+	a.refuse(note)
+	a.needYou("Run abcd ahoy install again and answer yes to the status line, once what stopped it is put right",
+		"you said yes to abcd's status line; "+note)
+}
+
 // wireStatusLine performs the two writes as one transaction. Both payloads are
 // rendered first and a copy of the harness file is kept in abcd's backups
 // folder (no copy, no write); the setting lands, then the harness file, which
@@ -130,43 +139,43 @@ func (a *applyCtx) offerStatusLine() {
 // and a write the live harness made meanwhile is merged under, not reverted.
 func (a *applyCtx) wireStatusLine(hs harnessSettings, entry string, switches map[statusline.ElementKey]bool, previous string) {
 	if reachesStatusVerb(previous) {
-		a.refuse("refused to wire the status line: the current status command in " + displayPath(hs.path) + ", " +
+		a.notWired("refused to wire the status line: the current status command in " + displayPath(hs.path) + ", " +
 			termsafe.Sanitize(strconv.Quote(previous)) + ", reaches abcd's own status verb, and recording it as the previous command " +
 			"would make that verb run itself without end; nothing was written. Edit the file to remove it first, then re-run `abcd ahoy install`.")
 		return
 	}
 	settingPath := userStatusLineSettingPath()
 	if settingPath == "" {
-		a.refuse("the status line was not wired: the home directory could not be resolved, so " + statusline.SettingsDisplay + " has nowhere to go.")
+		a.notWired("the status line was not wired: the home directory could not be resolved, so " + statusline.SettingsDisplay + " has nowhere to go.")
 		return
 	}
 	// The setting's reader refuses a file behind a symlinked ~/.abcd.noindex, so a write
 	// through the link would land wherever the link points and never be read.
 	if err := fsutil.HomeScopeLink(userHome(), statusline.SettingsRelPath); err != nil {
-		a.refuse("refused to wire the status line: " + err.Error() + "; nothing was written.")
+		a.notWired("refused to wire the status line: " + err.Error() + "; nothing was written.")
 		return
 	}
 	settingBytes, created, err := statusLineSettingBytes(userHome(), switches, previous)
 	if err != nil {
-		a.refuse("refused to wire the status line: " + errText(err) + "; nothing was written.")
+		a.notWired("refused to wire the status line: " + errText(err) + "; nothing was written.")
 		return
 	}
 	doc, current, ok := hs.freshForWrite()
 	if !ok {
-		a.refuse("refused to wire the status line: " + displayPath(hs.path) + " changed while the prompts were open and its status line " +
+		a.notWired("refused to wire the status line: " + displayPath(hs.path) + " changed while the prompts were open and its status line " +
 			"is no longer what was read, so nothing was written; re-run `abcd ahoy install`.")
 		return
 	}
 	harnessBytes, err := harnessSettingsBytes(doc, harnessLineWith(hs.line, statusCommandFor(entry)))
 	if err != nil {
-		a.refuse("refused to wire the status line: " + displayPath(hs.path) + " could not be re-encoded (" + errText(err) + "); nothing was written.")
+		a.notWired("refused to wire the status line: " + displayPath(hs.path) + " could not be re-encoded (" + errText(err) + "); nothing was written.")
 		return
 	}
 	// The copy is kept before either file is written: a copy that cannot be
 	// kept refuses the whole wiring, the user-level setting included.
 	backup, pruneNote, err := keepHarnessCopy(hs.path, current)
 	if err != nil {
-		a.refuse("refused to wire the status line: " + err.Error() + ".")
+		a.notWired("refused to wire the status line: " + err.Error() + ".")
 		return
 	}
 	if pruneNote != "" {
@@ -182,7 +191,7 @@ func (a *applyCtx) wireStatusLine(hs harnessSettings, entry string, switches map
 		var werr error
 		settingDir, werr = fsutil.EnsureHomeScope(userHome(), path.Dir(statusline.SettingsRelPath), abcdhome.DirMode)
 		if errors.Is(werr, fsutil.ErrHomeScopeSymlinked) {
-			a.refuse("refused to wire the status line: " + werr.Error() + "; nothing was written.")
+			a.notWired("refused to wire the status line: " + werr.Error() + "; nothing was written.")
 			return
 		}
 		if werr == nil {
@@ -196,7 +205,7 @@ func (a *applyCtx) wireStatusLine(hs harnessSettings, entry string, switches map
 			}
 		}
 		if werr != nil {
-			a.refuse("could not write " + statusline.SettingsDisplay + " (" + errText(werr) + "); the status line was not wired.")
+			a.notWired("could not write " + statusline.SettingsDisplay + " (" + errText(werr) + "); the status line was not wired.")
 			return
 		}
 	}
@@ -206,7 +215,7 @@ func (a *applyCtx) wireStatusLine(hs harnessSettings, entry string, switches map
 			_ = settingDir.Remove(settingLeaf)
 			tail = "; " + statusline.SettingsDisplay + " was not left behind."
 		}
-		a.refuse("refused to wire the status line: " + err.Error() + tail)
+		a.notWired("refused to wire the status line: " + err.Error() + tail)
 		return
 	}
 	a.note(writeStatusLineBackup, backup)

@@ -181,7 +181,13 @@ func armedQuestions(cwd string, det DetectionResult) []WaitingItem {
 		add("git_identity.establish", "who commits to this repository")
 	}
 	byGap("identity.refounding_candidate", "history.lineage")
-	byGap(ReadmeOfferGapID, ReadmePromptKey)
+	// The hooks' detection, which the after-update offer counts from, keeps
+	// the README gap for a page that has every part, so that no session start
+	// derives them; it is judged here, where the question is counted, by the
+	// rule setup asks by.
+	if _, ok := gaps[ReadmeOfferGapID]; ok && !readmeNothingToOffer(cwd, storedVisibility(cwd)) {
+		byGap(ReadmeOfferGapID, ReadmePromptKey)
+	}
 	byGap(SessionsOfferGapID, SessionsPromptKey)
 	// The commit checks' own question, where git runs no committed hook here.
 	byGap(HooksArmGapID, HooksArmGapID)

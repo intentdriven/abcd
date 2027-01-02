@@ -193,10 +193,13 @@ func detect(cwd string, judgeTools bool) (DetectionResult, error) {
 		gaps = append(gaps, detectArtefact(abs)...)
 	}
 
-	// A page that has every README part already is not asked about. Read only
-	// on the passes a person sees: it derives every part, which no hook pays.
-	if judgeTools && hasGapID(gaps, ReadmeOfferGapID) && readmeNothingToOffer(abs) {
+	// A page that has every README part it could be offered is not asked
+	// about. Judged here only on the passes a person sees: it derives every
+	// part, which no hook pays. The after-update offer counts from the hooks'
+	// pass, and asks the same rule where it counts (armedQuestions).
+	if judgeTools && hasGapID(gaps, ReadmeOfferGapID) && readmeNothingToOffer(abs, storedVisibility(abs)) {
 		gaps = slices.DeleteFunc(gaps, func(g Gap) bool { return g.ID == ReadmeOfferGapID })
+		res.readmeUnoffered = true
 	}
 
 	sortGaps(gaps)
