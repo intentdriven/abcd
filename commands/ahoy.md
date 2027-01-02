@@ -595,7 +595,11 @@ it can, each on one line
    scanning, the house-style rule, the artefact kind, the model routing tables,
    the drain rule, the README parts, the status line's parts, all on, and a
    tool's file that only repeats AGENTS.md, kept), and each question that
-   follows; then the plan is asked again. It asks once: `proceed`, `customise` or `cancel`; a
+   follows; then the plan is asked again. The changes include abcd's lines in
+   `.gitignore` (saying what git would stop ignoring, where a line goes), each
+   file of the name guard the run would write, and any change to abcd's `PATH`
+   entry or to its record of that entry, a dead link it removes among them. It
+   asks once: `proceed`, `customise` or `cancel`; a
    bare Enter is no answer, so it asks again, and end of input cancels. Drawn
    as a list, it starts on `cancel`.
    Proceed makes every change and takes every default listed; it does the same
@@ -642,9 +646,13 @@ it can, each on one line
    whole question (what each answer does, what holds now and where to change
    it later) and asks again. The numbered list (`ABCD_ACCESSIBLE`, `TERM=dumb`
    or `interview.list` set to `numbered`) and `NO_COLOR` work as before.
-6. **The report.** The run ends in three parts: **Done**, one line per change
-   with where it landed; **Needs you**, a numbered checklist, each item the
-   exact step and why; and **Next**, one step. **Needs you** is read from what
+6. **The report.** The run ends in four parts, a part with nothing in it left
+   out: **Done**, one line per change with where it landed; **Noted**, a
+   sentence for each thing the run left as it found it and you may want to
+   know; **Needs you**, a numbered checklist, each item the exact step and why;
+   and **Next**, one step. A kind of change you declined in a repository that
+   lacks nothing it needs is said under **Noted**, and does not make the run
+   `partial`. **Needs you** is read from what
    is left after the run, and a run that lists anything there ends `partial`,
    never `clean` or `already_up_to_date`. An optional offer the run did not
    take is not a thing left to do: it is listed under `optional_skipped`, and
@@ -923,9 +931,10 @@ replaces the piped answer stream for that run.
 
 **A value flag needs the settings approval.** `--visibility`, `--docs-target`,
 `--oracle-backend` and `--scan-deep` are held to the config-change approval
-like any other settings change: a flag that would change a saved setting is
-listed in the plan's full list, and only `proceed`, a yes to the config-change question
-under `customise`, `approve.plan` in the answers file, or `--yes` saves it. `later`, a no or end of input drops the flag: nothing it would change
+like any other settings change. The plan gives a flag's change to a saved
+setting no line of its own (a visibility change shows through its `.gitignore`
+line), yet `proceed`, a yes to the config-change question under `customise`,
+`approve.plan` in the answers file, or `--yes` saves it. `later`, a no or end of input drops the flag: nothing it would change
 is saved or moved, and the run names each dropped flag in a note.
 
 **The `/.abcd/` line is replaced only on its own yes.** With public visibility
@@ -1049,7 +1058,9 @@ declared in `.abcd/config/provenance.json`, removes `identity.json` from the
 working tree, and says each of those; the owner commits the removal. Where
 tracked files name `.abcd/config/identity.json`, the question lists the first
 of them, `?` lists them all, and once the file is removed the report's
-**Noted** names them again. abcd edits none of them: relay the list and leave
+**Noted** names them again, each in quotation marks. Where git does not answer
+the search, or the list is longer than abcd reads, both say so and name no
+file. abcd edits none of them: relay the list and leave
 their text to the owner. A record
 the owner already keeps for this repository is left as it is, never
 overwritten. When the file holds anything abcd cannot carry (a setting other
@@ -1144,7 +1155,8 @@ exists and `README.md` when that file exists, at install time, so the check it
 arms runs rather than refusing over a root that is not there; with neither,
 `roots` is empty, and `abcd lint docs` reads nothing and says so in a warning at
 exit 0 until the user lists their documentation there. An existing config is
-never changed.
+never changed. Under public visibility git ignores `.abcd/`, so no such file is
+written, and its absence is not listed as needing the user.
 
 **The house-style question.** When the install seeds `.abcd/docs-lint.json`,
 it asks `docs_lint.em_dash_in_list_item (blocking/warning) [warning]`: whether an
@@ -1177,12 +1189,20 @@ release badge, a build badge or a managed-with-abcd badge, a licence section or
 a link to the licence file, links to every guide abcd would list, or a table of
 contents of your own, that part is left out of the question and of the write,
 and **Noted** in the report names it; naming it in `--readme-parts` adds
-nothing. A part with abcd's mark already on
+nothing. A badge counts where its address names this repository whole, so a
+badge of `owner/tool-docs` is not one of `owner/tool`. A licence section is a
+heading about the licence and nothing else (`## License`, `## Licence
+information`, `## License and copyright`), or a sentence saying the project is
+licensed or released under a named licence; "License keys" or a sentence about
+a bundled font is not. A table of contents is a heading of that name, or links
+to two or more of the page's own level-two headings set out as a list or a line
+of links, not links inside sentences. A part with abcd's mark already on
 the page is not judged this way. A new part never lands inside an HTML block,
 such as a centred header: it goes after the block ends. A part the owner's
 own marks put inside one stays there, and a part placed beside it joins it.
 Taking the parts out again, by uninstall or by dropping them, gives the file
-back byte for byte.
+back byte for byte, and text you later put above a part stays a paragraph of its
+own, apart from the text below the part.
 
 At a terminal, in a run without `--yes`, the install asks the pair itself,
 after the configuration values (the conventions-file question among them)
