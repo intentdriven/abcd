@@ -4388,7 +4388,7 @@ func (t *terminal) notePreflightFailed(runID string, lane Lane, out []byte) (why
 	if ld := lane.Landing; ld != nil && ld.PreflightFailed != nil && ld.PreflightFailed.Head == lane.HeadSHA {
 		return "", "", false
 	}
-	rel, err := NotePreflightFailed(t.repoRoot, runID, out, t.o.Options)
+	rel, err := NotePreflightFailed(t.repoRoot, runID, lane.ID, out, t.o.Options)
 	if err != nil {
 		if r, ok := AsRefusal(err); ok && r.final != "" {
 			return r.Reason, r.final, false

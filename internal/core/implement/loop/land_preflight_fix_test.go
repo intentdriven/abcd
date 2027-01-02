@@ -74,7 +74,7 @@ func (f *landFixture) preflightFixed(t *testing.T) (landingHead, fix string) {
 	t.Helper()
 	l := f.recordsCut(t)
 	landingHead = l.HeadSHA
-	if _, err := NotePreflightFailed(f.repo.Root(), f.runID, []byte("--- FAIL: TestTheIntentIsPlanned\n"), Options{}); err != nil {
+	if _, err := NotePreflightFailed(f.repo.Root(), f.runID, "", []byte("--- FAIL: TestTheIntentIsPlanned\n"), Options{}); err != nil {
 		t.Fatal(err)
 	}
 	f.step(t)
@@ -105,7 +105,7 @@ func TestAPreflightFailedAtTheLandingHeadOpensAFixRound(t *testing.T) {
 	landingHead := l.HeadSHA
 
 	const output = "--- FAIL: TestTheIntentIsPlanned\n    reads .abcd/development/intents/planned/itd-10-alpha.md: no such file\n"
-	logRel, err := NotePreflightFailed(f.repo.Root(), f.runID, []byte(output), Options{})
+	logRel, err := NotePreflightFailed(f.repo.Root(), f.runID, "", []byte(output), Options{})
 	if err != nil {
 		t.Fatalf("a failed preflight at the landing head is noted: %v", err)
 	}
@@ -176,7 +176,7 @@ func TestAPreflightFailedAtTheLandingHeadOpensAFixRound(t *testing.T) {
 func TestAPreflightFailureIsNotedOnlyAtAnUnpushedLanding(t *testing.T) {
 	f := newLandFixture(t, queueRuleset("MERGE"))
 	f.validatedOnce(t)
-	if _, err := NotePreflightFailed(f.repo.Root(), f.runID, []byte("FAIL\n"), Options{}); err == nil {
+	if _, err := NotePreflightFailed(f.repo.Root(), f.runID, "", []byte("FAIL\n"), Options{}); err == nil {
 		t.Fatal("a lane whose landing made no records commit has no landing head to note a failure at")
 	}
 	f.step(t)
@@ -190,7 +190,7 @@ func TestAPreflightFailureIsNotedOnlyAtAnUnpushedLanding(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, err := NotePreflightFailed(f.repo.Root(), f.runID, []byte("FAIL\n"), Options{})
+	_, err := NotePreflightFailed(f.repo.Root(), f.runID, "", []byte("FAIL\n"), Options{})
 	r := mustRefusal(t, err)
 	if !strings.Contains(r.Reason, "fix round") || r.final == "" {
 		t.Fatalf("a landing past its fix rounds is refused for good, so the drive hands it back: %+v", r)
@@ -287,7 +287,7 @@ func TestAFixRoundFailingAtTheCapPastTheRecordsHandsTheLaneBack(t *testing.T) {
 func TestAPreflightFailureNeedsOutputAndThePassedRecordsRound(t *testing.T) {
 	f := newLandFixture(t, queueRuleset("MERGE"))
 	f.recordsCut(t)
-	_, err := NotePreflightFailed(f.repo.Root(), f.runID, []byte(" \n"), Options{})
+	_, err := NotePreflightFailed(f.repo.Root(), f.runID, "", []byte(" \n"), Options{})
 	if r := mustRefusal(t, err); !strings.Contains(r.Reason, "empty") {
 		t.Fatalf("an empty output is refused: %+v", r)
 	}
@@ -296,7 +296,7 @@ func TestAPreflightFailureNeedsOutputAndThePassedRecordsRound(t *testing.T) {
 	a.validated(t)
 	a.step(t)
 	a.step(t)
-	_, err = NotePreflightFailed(a.repo.Root(), a.runID, []byte("--- FAIL: TestX\n"), Options{})
+	_, err = NotePreflightFailed(a.repo.Root(), a.runID, "", []byte("--- FAIL: TestX\n"), Options{})
 	if r := mustRefusal(t, err); !strings.Contains(r.Reason, "round of its own") {
 		t.Fatalf("a records commit still owed its round takes no note: %+v", r)
 	}
@@ -316,7 +316,7 @@ func TestAPreflightFixIsTheVersionAfterUnmeetable(t *testing.T) {
 	}{
 		{"`preflight_failed`", func(f *landFixture) {
 			f.recordsCut(t)
-			if _, err := NotePreflightFailed(f.repo.Root(), f.runID, []byte("--- FAIL: TestX\n"), Options{}); err != nil {
+			if _, err := NotePreflightFailed(f.repo.Root(), f.runID, "", []byte("--- FAIL: TestX\n"), Options{}); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -356,7 +356,7 @@ func TestAPreflightFixReceiptMustCarryAFix(t *testing.T) {
 			f := newLandFixture(t, queueRuleset("MERGE"))
 			l := f.recordsCut(t)
 			landingHead := l.HeadSHA
-			if _, err := NotePreflightFailed(f.repo.Root(), f.runID, []byte("--- FAIL: TestX\n"), Options{}); err != nil {
+			if _, err := NotePreflightFailed(f.repo.Root(), f.runID, "", []byte("--- FAIL: TestX\n"), Options{}); err != nil {
 				t.Fatal(err)
 			}
 			f.step(t)
@@ -382,7 +382,7 @@ func TestANoteAtAnotherHeadOrOverAMovedBranchOpensNoFixRound(t *testing.T) {
 	t.Run("another head", func(t *testing.T) {
 		f := newLandFixture(t, queueRuleset("MERGE"))
 		l := f.recordsCut(t)
-		if _, err := NotePreflightFailed(f.repo.Root(), f.runID, []byte("--- FAIL: TestX\n"), Options{}); err != nil {
+		if _, err := NotePreflightFailed(f.repo.Root(), f.runID, "", []byte("--- FAIL: TestX\n"), Options{}); err != nil {
 			t.Fatal(err)
 		}
 		if err := mutate(f.repo.Root(), f.runID, func(_ *os.Root, st *State) (bool, error) {
@@ -401,7 +401,7 @@ func TestANoteAtAnotherHeadOrOverAMovedBranchOpensNoFixRound(t *testing.T) {
 		f := newLandFixture(t, queueRuleset("MERGE"))
 		l := f.recordsCut(t)
 		landingHead := l.HeadSHA
-		if _, err := NotePreflightFailed(f.repo.Root(), f.runID, []byte("--- FAIL: TestX\n"), Options{}); err != nil {
+		if _, err := NotePreflightFailed(f.repo.Root(), f.runID, "", []byte("--- FAIL: TestX\n"), Options{}); err != nil {
 			t.Fatal(err)
 		}
 		laneCommit(t, f.repo, l, "by-hand.txt")
@@ -418,7 +418,7 @@ func TestANoteAtAnotherHeadOrOverAMovedBranchOpensNoFixRound(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		_, err = NotePreflightFailed(f.repo.Root(), f.runID, []byte("--- FAIL: TestX\n"), Options{})
+		_, err = NotePreflightFailed(f.repo.Root(), f.runID, "", []byte("--- FAIL: TestX\n"), Options{})
 		if r := mustRefusal(t, err); !strings.Contains(r.Reason, "moved by hand") || !strings.Contains(r.Reason, shortSHA(landingHead)) {
 			t.Fatalf("a note over a moved branch is refused: %+v", r)
 		}
@@ -484,7 +484,7 @@ func TestNoFixRoundOpensOverARecordsCommitLeftToAPerson(t *testing.T) {
 			if l.Landing == nil || !l.Landing.RecordsDone || l.Landing.Pushed != "" {
 				t.Fatalf("premise: the landing's records commit is made and nothing pushed: %+v", l.Landing)
 			}
-			_, err := NotePreflightFailed(f.repo.Root(), f.runID, []byte("--- FAIL: TestX\n"), Options{})
+			_, err := NotePreflightFailed(f.repo.Root(), f.runID, "", []byte("--- FAIL: TestX\n"), Options{})
 			r := mustRefusal(t, err)
 			if !strings.Contains(r.Reason, c.want) || !strings.Contains(r.Reason, "would not hear of it") || r.final == "" {
 				t.Fatalf("the note is refused for good, naming why: %+v", r)

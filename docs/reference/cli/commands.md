@@ -5154,7 +5154,7 @@ abcd implement status
 
 Perform the next stage of an implement loop run's lane and exit: Writes the run's state and the lane's stages; refuses a push with no preflight receipt.
 
-**Usage:** `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
+**Usage:** `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log> [--lane <lane-id>]] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
 
 Perform the run's next move, write the state, and exit. At a stage that hands work to
 an agent, the result names the agent to start, the brief it is handed and the path its
@@ -5469,17 +5469,19 @@ in the run record, and takes the step. With --release, --discard or --restart th
 acceptance is written in the move's own write, so a move that is refused writes nothing,
 the acceptance included.
 
---preflight-failed <log> says the repository's preflight failed at the head the
-current lane's landing lands, its records commit made and not yet pushed, with the
-file holding the preflight's output. The step keeps the output's last 256 KiB in the
-lane's directory and opens a fix round on the lane: a fresh implementer is handed a
-brief naming the output and the landing head, commits the fix on top of the records
-commit, a round of its own judges it, and the landing then asks for a preflight
-receipt at the new head. An empty output, a branch moved off the landing head and a
-records commit still owed its own round are refused, with nothing written; a records
-commit whose own round did not pass, or that went to a person, is refused for good,
-the lane being that person's. The note goes to the run's current lane. The cap
-counts per lane: a lane's landing opens at most two fix rounds; a third failure is
+--preflight-failed <log> says the repository's preflight failed at the head a
+lane's landing lands, its records commit made and not yet pushed, with the file
+holding the preflight's output. It is noted on the one lane at such a head, which
+need not be the run's first open lane; --lane <lane-id> names the lane instead, and
+a lane that is not at such a head is refused by name. The step keeps the output's
+last 256 KiB in the lane's directory and opens a fix round on the lane: a fresh
+implementer is handed a brief naming the output and the landing head, commits the
+fix on top of the records commit, a round of its own judges it, and the landing then
+asks for a preflight receipt at the new head. An empty output, a branch moved off
+the landing head and a records commit still owed its own round are refused, with
+nothing written; a records commit whose own round did not pass, or that went to a
+person, is refused for good, the lane being that person's. The cap counts per lane:
+a lane's landing opens at most two fix rounds; a third failure is
 refused for a person. The drive notes its own preflight's failures the same way, but
 only a preflight that ran and failed.
 
@@ -5496,6 +5498,7 @@ whole result instead (the routes, fallbacks, retries, checkpoints and next steps
       --ask-again string                    ask the connected model once more for the held review on a lane (lane-<n>), a new paid call, sent only where every rule is met
       --discard string                      discard a held lane (lane-<n>), one handed back, or one at work in a run nothing drives: save its own commits to a bundle in the run's directory, remove its worktree and branch, then close its pull request
       --full[=true|false]                   print the whole result instead of the summary
+      --lane string                         with --preflight-failed: the lane whose landing's preflight failed (lane-<n>); without it, the one lane at its unpushed landing head
       --preflight-failed string             the file holding the output of a preflight that failed at the landing head: open a fix round on the lane before the step
       --release string                      land a held lane as it is (lane-<n>), once no lane has work left
       --restart string                      restart a lane whose implementer died (lane-<n>) as a fresh agent from its last commit, its uncommitted work saved aside

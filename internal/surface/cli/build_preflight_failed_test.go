@@ -18,7 +18,8 @@ import (
 // TestImplementStepPreflightFailedIsWired: `implement step --preflight-failed`
 // is refused beside another decision, over a path that is no regular file,
 // over an empty output, and over a lane with no landing head to note it at,
-// and none of these refusals leaves a note in the run's state.
+// and --lane is refused blank, alone or naming no such lane; none of these
+// refusals leaves a note in the run's state.
 func TestImplementStepPreflightFailedIsWired(t *testing.T) {
 	repo := buildRepo(t)
 	var res struct {
@@ -44,7 +45,11 @@ func TestImplementStepPreflightFailedIsWired(t *testing.T) {
 		{[]string{"--preflight-failed", failed, "--release", "lane-1"}, "name another decision"},
 		{[]string{"--preflight-failed", dir}, "is not a regular file"},
 		{[]string{"--preflight-failed", empty}, "is empty"},
-		{[]string{"--preflight-failed", failed}, "the run's current lane, the first not yet done, which is lane-1 at "},
+		{[]string{"--preflight-failed", failed}, "no lane of the run is at a landing whose records commit is made and not yet pushed: the current lane, lane-1, is at "},
+		{[]string{"--preflight-failed", failed, "--lane", "lane-1"}, "lane-1 is at "},
+		{[]string{"--preflight-failed", failed, "--lane", "lane-9"}, `the run has no lane "lane-9"`},
+		{[]string{"--preflight-failed", failed, "--lane", ""}, "--lane is blank"},
+		{[]string{"--lane", "lane-1"}, "goes with --preflight-failed"},
 	} {
 		args := append([]string{"implement", "step"}, append(c.args, "--json")...)
 		ref := refusalDocs(t, 2, args...)

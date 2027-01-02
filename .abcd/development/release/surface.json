@@ -3541,6 +3541,13 @@
           "hidden": false
         },
         {
+          "name": "lane",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "preflight-failed",
           "shorthand": "",
           "type": "string",
