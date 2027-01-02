@@ -1,9 +1,9 @@
 package credential
 
 // check.go is what a setup asks before it uses a value: every refusal the
-// write has that does not wait on the verification call. A front door asks
-// CheckHome before it asks for the key, and Walk meets all of them before the
-// call, so nobody pays for a call whose credential is then not kept.
+// write has that does not wait on the verification call. CheckHome is for a
+// front door to run ahead of its key question; Walk runs the whole set ahead of
+// verifying, so no one pays to verify a credential that is then dropped.
 
 import (
 	"errors"
@@ -25,10 +25,10 @@ func heldElsewhere(name, held string) error {
 }
 
 // CheckHome refuses, before a value is asked for, a credential that where
-// could not keep for name under home, on what stands there now: no home, a
-// directory or a lock nothing can be written through, the abcd home inside a
-// working tree, a platform with no keychain tool, and a name another home
-// holds. It creates and writes nothing.
+// could not keep for name under home, on what stands there now: a missing
+// home, a folder or lock that takes no write or that readers reject, the abcd
+// home inside a working tree, a platform with no keychain tool, and a name
+// another home holds. It creates and writes nothing.
 func CheckHome(home, name, where string) error {
 	if !nameRe.MatchString(name) {
 		return errors.New("credential: the name is not a plain credential name")
@@ -69,16 +69,15 @@ func CheckHome(home, name, where string) error {
 // CheckFits refuses a value c's home is too small for: the macOS keychain
 // takes less than any other home (macKeychainLineMax). A value the keychain
 // already holds under name is not refused, since the write records it and
-// writes no item.
+// writes no item. A machine with no keychain tool is CheckHome's to refuse, so
+// that the refusal of a setup does not turn on the tool before the home has
+// been looked at.
 func CheckFits(name string, c Choice) error {
 	if c.Home != HomeKeychain {
 		return nil
 	}
 	t, err := locateKeychain()
-	if err != nil {
-		return err
-	}
-	if t.kind != keychainMacOS {
+	if err != nil || t.kind != keychainMacOS {
 		return nil
 	}
 	_, tooLong := macKeychainAdd(name, c.Value, c.Replace)
@@ -126,6 +125,15 @@ func checkWrite(home, name, value, held string, c Choice) error {
 // keychainHoldsAnother is the refusal of an item a name already has.
 func keychainHoldsAnother(name string) error {
 	return fmt.Errorf("credential: the keychain already holds a value for %s, and abcd never replaces a stored secret; remove that item by hand to store a new one", name)
+}
+
+// SwapAbsentKeychainForTest makes this machine one with no keychain tool, for
+// a package that cannot reach the fake, and returns the restore. Tests only,
+// never called in production code, and never safe from a parallel test.
+func SwapAbsentKeychainForTest() (restore func()) {
+	prev := locateKeychain
+	locateKeychain = func() (keychainTool, error) { return keychainTool{}, errKeychainAbsent }
+	return func() { locateKeychain = prev }
 }
 
 // SwapEmptyKeychainForTest puts a keychain that holds nothing and keeps

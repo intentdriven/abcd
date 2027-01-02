@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/oracle/connect.go"
 remedy: "Read what is about to be written, as every command reads the file, before the key is kept, before the call and again at the write; refuse where that read refuses, naming every stranded route, and have the read's own refusal say how to mend the file."
-resolution: "A setup and every other writer of the providers, routes and limits now reads what it is about to write and writes nothing the provider read would refuse. The setup judges the machine's file both alone and under the repository's settings ahead of the key question and of every request to the service, names each route the new block would strand and changes none. A home that can keep nothing, and a credential its home could not store, are refused before the call too. A file already in that state is refused naming every such route and only the hand edits the next read accepts, and choosing uses on it says so before any question."
+resolution: "A setup and every other writer of the providers, routes and limits now reads what it is about to write and writes nothing the provider read would refuse. The setup judges the machine's file both alone and under the repository's settings ahead of the key question and of every request to the service, names each route the new block would strand and changes none. A home that can keep nothing, and a credential its home could not store, are refused before the verification call too. A file already in that state is refused naming every such route and only the hand edits the next read accepts, and choosing uses on it says so before any question."
 impact: fix
 ---
 

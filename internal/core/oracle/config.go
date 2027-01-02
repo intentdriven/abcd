@@ -357,13 +357,15 @@ func (e *UnlistedRoutesError) Error() string {
 			u.Key, layered.BoundKey(u.Provider+"/"+u.Model), u.Provider, listNames(e.providers[u.Provider].Models))
 	}
 	return fmt.Sprintf("oracle adapter: %s (machine layer): %s; a provider serves only the models it lists, so it is refused before any call. "+
-		"Edit %s by hand: %s", origin, strings.Join(points, "; "), origin, e.handEdits(e.Routes))
+		"Edit %s by hand: %s", origin, strings.Join(points, "; "), origin, e.handEdits(e.Routes, nil))
 }
 
 // handEdits is what a person changes in the file by hand so that routes, each
 // to a block the file holds, are read. Listing the models is offered only where
-// the read would admit the blocks with every one of them listed.
-func (e *UnlistedRoutesError) handEdits(routes []UnlistedRoute) string {
+// the read would admit the blocks with every one of them listed. denylist is
+// what the reader of the edited file refuses beyond what this refusal's own
+// read did: a model it refused never reaches Routes.
+func (e *UnlistedRoutesError) handEdits(routes []UnlistedRoute, denylist []DenyEntry) string {
 	edits := "point each such route at a listed model, or remove the route"
 	var names []string
 	for _, u := range routes {
@@ -381,7 +383,7 @@ func (e *UnlistedRoutesError) handEdits(routes []UnlistedRoute) string {
 		}
 		p, missing := e.providers[name], modelsOf(own)
 		k, err := kindOf(p)
-		if err != nil || !canList(k, len(p.Models), missing) {
+		if err != nil || !canList(k, len(p.Models), missing, denylist) {
 			return edits
 		}
 		adds[i] = "add " + strings.Join(missing, ", ") + " to " + apiKey + "." + name + ".models"
@@ -401,12 +403,15 @@ func modelsOf(routes []UnlistedRoute) []string {
 }
 
 // canList reports whether a block of kind k that lists held models can list
-// missing beside them.
-func canList(k kind, held int, missing []string) bool {
+// missing beside them and denylist refuses none of those.
+func canList(k kind, held int, missing []string, denylist []DenyEntry) bool {
 	if held+len(missing) > MaxModels {
 		return false
 	}
-	return !slices.ContainsFunc(missing, func(m string) bool { return !k.ValidModel(m) })
+	return !slices.ContainsFunc(missing, func(m string) bool {
+		_, denied := Denied(denylist, m)
+		return denied || !k.ValidModel(m)
+	})
 }
 
 // readDenylist reads oracle.denylist. abcd bundles no entry

@@ -285,6 +285,25 @@ func TestConnectKeepsEveryModelGivenWhenItAsksAgain(t *testing.T) {
 	}
 }
 
+// TestConnectUseOnAnUnreadableConfigurationAsksNothing: --use with no provider
+// named ends at once on a configuration that cannot be read, rather than after
+// the setup's questions.
+func TestConnectUseOnAnUnreadableConfigurationAsksNothing(t *testing.T) {
+	hermeticEnv(t)
+	t.Chdir(t.TempDir())
+	writeMachineConfig(t, `{"oracle":{"api":5}}`)
+	atTerminal(t, "", nil)
+	fakeConnectSeams(t, nil)
+	s := scriptSteps(t)
+	_, _, err, code := runConnect(t, "", "--use", "readings")
+	if err == nil || code != 2 || len(s.asked) != 0 {
+		t.Fatalf("exit %d, asked %v, %v", code, s.asked, err)
+	}
+	if !strings.Contains(err.Error(), "fix the configuration") {
+		t.Errorf("the refusal does not say what to fix: %v", err)
+	}
+}
+
 // TestConnectEndsShortAndWritesItsUses is iss-2612111654587344 and the uses
 // step: the end screen names the provider ready, what answered, the uses
 // chosen and how to change them, and nothing about routing internals; the

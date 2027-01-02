@@ -42,6 +42,24 @@ func TestWalkRefusesWhatItCouldNotStoreBeforeTheCall(t *testing.T) {
 			}
 			return home
 		}, "not a regular file"},
+		"the index's lock cannot be opened": {[]Choice{abcd, keychain, external}, func(t *testing.T, home string) string {
+			if err := os.MkdirAll(abcdhome.Path(home), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(abcdhome.Path(home, indexLockFileName), nil, 0o400); err != nil {
+				t.Fatal(err)
+			}
+			return home
+		}, "cannot be opened"},
+		"others can write in the folder": {[]Choice{abcd, keychain, external}, func(t *testing.T, home string) string {
+			if err := os.MkdirAll(abcdhome.Path(home), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(abcdhome.Path(home), 0o777); err != nil {
+				t.Fatal(err)
+			}
+			return home
+		}, "can be written by every account"},
 		"the home is read-only": {[]Choice{abcd, keychain, external}, func(t *testing.T, home string) string {
 			if err := os.Chmod(home, 0o500); err != nil {
 				t.Fatal(err)

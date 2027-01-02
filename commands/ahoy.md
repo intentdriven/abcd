@@ -2144,8 +2144,11 @@ check them.
 
 A home that can keep nothing is refused at the same point, with no key read and
 nothing sent: no home, a home inside a git working tree that is not
-the person's own, a `~/.abcd.noindex` that is a symlink or cannot be written, and
-the refusals of the chosen key home below (`credential`).
+the person's own, a `~/.abcd.noindex` that is a symlink, cannot be written or can
+be written by others, a lock file there that this account cannot open, and the
+refusals of the chosen key home below (`credential`). Those among them that turn
+on the key's value come before the verification call; where the model is picked
+from a list, that list has been asked for with the key by then.
 
 After the verification, the command asks "What should <provider> do?", a list
 where SPACE ticks a use and ENTER is done (nothing ticked is nothing yet):
@@ -2331,7 +2334,9 @@ home stay open there), and a platform with no keychain tool refuses the
 keychain home and names the other two. Each of these, a value too long for the
 macOS keychain, and a keychain item already holding another value are refused
 before the verification call, so no call is made for a credential that cannot
-be stored.
+be stored. What the home alone decides (a symlink, a folder or lock that cannot
+be written or that others can write, no keychain tool, the name held in another
+home) is refused before the value is read from stdin.
 
 ## `worktree` — a checkout of its own in the worktree store
 

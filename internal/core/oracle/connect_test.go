@@ -542,14 +542,47 @@ func TestTheProviderBlockWriteRefusesAConfigNamingAKeyTwice(t *testing.T) {
 			if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			_, err := writeProviderBlock(home, "desk", map[string]any{"base_url": "http://127.0.0.1:1"}, nil, nil)
+			// A block the read admits, so nothing but the doubled key is left
+			// to refuse.
+			block := map[string]any{"base_url": "http://127.0.0.1:1", "models": []string{"m"}}
+			_, err := writeProviderBlock(home, "desk", block, nil, nil)
 			if err == nil {
 				t.Fatal("the provider block was written over a config naming a key twice")
+			}
+			if !strings.Contains(err.Error(), "is refused") {
+				t.Errorf("the write was refused for something else: %v", err)
 			}
 			if raw, _ := os.ReadFile(p); string(raw) != body {
 				t.Fatalf("config.json was rewritten:\n%s", raw)
 			}
 		})
+	}
+}
+
+// A figure given for a provider whose entry of spending is spelt another way by
+// hand would write a second spelling of the name, which every later read
+// refuses. The setup meets that before it keeps or sends anything.
+func TestASecondSpellingUnderSpendingIsRefusedBeforeTheCall(t *testing.T) {
+	p := newProvFake(t, 200, chat("typesafe/jev-1.13", "ok"))
+	f := newFx(t)
+	const byHand = `{"spending":{"OpenRouter":{"daily_limit_usd":1}}}`
+	f.machineConfig(byHand)
+	req := connectReq(f, p.base())
+	req.Limits = LimitFigures{DailyLimitKey: amount(2)}
+	if err := CheckConnect(req); err == nil {
+		t.Error("CheckConnect admitted the setup")
+	}
+	if _, err := Connect(context.Background(), req); err == nil {
+		t.Fatal("Connect set it up")
+	}
+	if n := p.calls.Load(); n != 0 {
+		t.Errorf("%d call(s) reached the service", n)
+	}
+	if raw, _ := os.ReadFile(machineFile(f, "config.json")); string(raw) != byHand {
+		t.Errorf("config.json was rewritten:\n%s", raw)
+	}
+	if _, err := os.Lstat(machineFile(f, credential.StoreFileName)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a key was kept: %v", err)
 	}
 }
 

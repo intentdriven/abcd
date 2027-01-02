@@ -107,6 +107,48 @@ func TestAHiddenRouteOfAnotherProviderIsNamedWithItsBlock(t *testing.T) {
 	}
 }
 
+// A checkout's denylist is in force for a setup run in it, so no refusal there
+// offers to list a model it refuses. The route in the way is named all the
+// same, with a model named or one still to be picked.
+func TestNoWayOutTheCheckoutsDenylistRefusesIsOffered(t *testing.T) {
+	const desk = `"api":{"desk":{"base_url":"http://127.0.0.1:1","models":["m"]}},`
+	for name, tc := range map[string]struct {
+		machine, denied, route string
+		picking                bool
+	}{
+		"another provider's block": {`{"oracle":{` + desk + `"judgements":{"duplicate-match":"shadow:desk/vendorx/old"}}}`,
+			"vendorx/*", "desk/vendorx/old", false},
+		"the block being set up": {`{"oracle":{"judgements":{"duplicate-match":"shadow:openrouter/old"}}}`,
+			"old", "openrouter/old", false},
+		"a model still to be picked": {`{"oracle":{"judgements":{"duplicate-match":"shadow:openrouter/old"}}}`,
+			"old", "openrouter/old", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := newListingFake(t, 200, []string{earlierModel}, 200)
+			f := newFx(t)
+			f.machineConfig(tc.machine)
+			f.repoConfig(`{"oracle":{"judgements":{"duplicate-match":"host"},"denylist":["` + tc.denied + `"]}}`)
+			req := connectReq(f, svc.base())
+			if tc.picking {
+				req.Models = nil
+				req.Pick = func(context.Context, []string) (string, error) { t.Error("the picker ran"); return earlierModel, nil }
+			}
+			said := refusedFirst(t, f, req, func() int { listed, asked := svc.seen(); return len(listed) + len(asked) })
+			if !strings.Contains(said, "oracle.judgements.duplicate-match -> "+tc.route) {
+				t.Errorf("the refusal does not name the route: %s", said)
+			}
+			if !strings.Contains(said, "remove the route") && !strings.Contains(said, "take those routes out") {
+				t.Errorf("the refusal names no way on: %s", said)
+			}
+			for _, refused := range []string{"--model ", "add " + strings.TrimPrefix(tc.route, "desk/") + " to "} {
+				if strings.Contains(said, refused) {
+					t.Errorf("the refusal offers what the denylist refuses (%q): %s", refused, said)
+				}
+			}
+		})
+	}
+}
+
 // With the model still to be picked, what no pick could mend is refused before
 // the service is asked what it lists.
 func TestWhatNoPickCanMendIsRefusedBeforeTheListing(t *testing.T) {
@@ -146,12 +188,22 @@ func TestOneStrandedModelCanStillBePicked(t *testing.T) {
 }
 
 // A home that is refused, or none at all, keeps nothing, whatever the key's
-// home, so nothing is asked of the service.
+// home, so nothing is asked of the service. The home is what the refusal
+// names, on a machine with a keychain tool and on one without.
 func TestASetupWithNoUsableHomeCallsNothing(t *testing.T) {
 	t.Setenv("ABCD_TEST_PROVIDER_KEY", callKey)
+	machines := map[string]func() func(){
+		"a keychain tool":  credential.SwapEmptyKeychainForTest,
+		"no keychain tool": credential.SwapAbsentKeychainForTest,
+	}
 	for _, home := range KeyHomes() {
-		for _, picking := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s picking=%v", home, picking), func(t *testing.T) {
+		for name, picking := range map[string]bool{
+			"a keychain tool, named": false, "a keychain tool, picking": true,
+			"no keychain tool, named": false, "no keychain tool, picking": true,
+		} {
+			machine, _, _ := strings.Cut(name, ",")
+			t.Run(home+" "+name, func(t *testing.T) {
+				t.Cleanup(machines[machine]())
 				svc := newListingFake(t, 200, []string{earlierModel}, 200)
 				f := newFx(t)
 				req := connectReq(f, svc.base())
@@ -196,6 +248,22 @@ func TestAHomeNothingCanBeWrittenToIsRefusedBeforeTheCall(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, "not a regular file"},
+		"the configuration's lock cannot be opened": {[]string{KeyHomeNone, KeyHomeABCD}, func(t *testing.T, f *fx) {
+			if err := os.MkdirAll(abcdhome.Path(f.roots.Home), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(abcdhome.Path(f.roots.Home, configLockFileName), nil, 0o400); err != nil {
+				t.Fatal(err)
+			}
+		}, "cannot be opened"},
+		"others can write in the folder": {[]string{KeyHomeNone, KeyHomeABCD}, func(t *testing.T, f *fx) {
+			if err := os.MkdirAll(abcdhome.Path(f.roots.Home), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(abcdhome.Path(f.roots.Home), 0o777); err != nil {
+				t.Fatal(err)
+			}
+		}, "can be written by every account"},
 		"the home is read-only": {[]string{KeyHomeNone, KeyHomeABCD}, func(t *testing.T, f *fx) {
 			if err := os.Chmod(f.roots.Home, 0o500); err != nil {
 				t.Fatal(err)
