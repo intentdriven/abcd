@@ -223,7 +223,7 @@ func (f planFacts) planned(gap string, d PlanDefault) (PlanDefault, bool) {
 			d.Value = "all on but " + planJoin(off)
 		}
 		_, download := downloadOffer(f.cwd, f.det, f.opts, f.target)
-		return d, present && f.takes(StatusLineOfferGapID) && statusLineReachable(f.cwd, f.det, download)
+		return d, present && f.takes(StatusLineOfferGapID) && statusLineReachable(f.cwd, f.det, f.opts, f.target, download)
 	case conventionsRetirePromptPrefix + "*":
 		return d, present && atTerminal(f.p)
 	}

@@ -55,14 +55,21 @@ func plannedBinTarget(opts InstallOptions, det DetectionResult) string {
 }
 
 // statusLineReachable reports whether the status line can be wired in this
-// run: abcd's PATH entry is on record and passes the checks the wiring makes,
-// or the download question can put it there first.
-func statusLineReachable(cwd string, det DetectionResult, downloadOffered bool) bool {
+// run: the entry the run is going to leave at abcd's PATH place is on record
+// and passes the checks the wiring makes, or the download question can put
+// one there first.
+func statusLineReachable(cwd string, det DetectionResult, opts InstallOptions, target string, downloadOffered bool) bool {
 	if downloadOffered {
 		return true
 	}
+	// A --dev run puts the dev shim at an entry that is abcd's to write, and
+	// the line is never wired to the shim, whatever stands there now
+	// (iss-2612301119044112).
+	if opts.Dev && det.pluginRoot != "" && target != "" && classifyBinTarget(target, det.pluginRoot) != binTargetForeign {
+		return false
+	}
 	// The plugin's verified cache supplies the PATH copy earlier in this run.
-	if det.pluginRoot != "" && ownedCopySourceReady(cwd, det.pluginRoot) {
+	if !opts.Dev && det.pluginRoot != "" && ownedCopySourceReady(cwd, det.pluginRoot) {
 		return true
 	}
 	entry, _ := (&applyCtx{det: det}).statusLineEntry()
@@ -74,7 +81,7 @@ func statusLineReachable(cwd string, det DetectionResult, downloadOffered bool) 
 // asked about only to be refused after the answers (iss-2610240823574047).
 func approvalGaps(cwd string, det DetectionResult, opts InstallOptions, target string) []Gap {
 	_, dl := downloadOffer(cwd, det, opts, target)
-	if statusLineReachable(cwd, det, dl) {
+	if statusLineReachable(cwd, det, opts, target, dl) {
 		return det.Gaps
 	}
 	return slices.DeleteFunc(slices.Clone(det.Gaps), func(g Gap) bool { return g.ID == StatusLineOfferGapID })
@@ -146,7 +153,7 @@ func personOnlyQuestions(cwd string, det DetectionResult, opts InstallOptions, t
 	if armOffered(cwd, det) {
 		q.hooks = append(q.hooks, "the commit checks: core.hooksPath set to "+guardHooksDirRelPath+" in this clone's .git/config")
 	}
-	if present[StatusLineOfferGapID] && statusLineReachable(cwd, det, dl) {
+	if present[StatusLineOfferGapID] && statusLineReachable(cwd, det, opts, target, dl) {
 		q.statusLine = append(q.statusLine, "the status line: one entry in your assistant's settings, "+displayPath(harnessSettingsPath()))
 	}
 	switch {
