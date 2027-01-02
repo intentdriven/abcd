@@ -10,6 +10,8 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/ahoy/readme_marker.go"
 remedy: "Before a README part is offered or written, find an equivalent the README already has and leave that part out, saying so; never insert inside an HTML block; removal restores the file byte for byte"
+resolution: "A part the front page already has in the project's own form is neither offered nor written, and the report says which. A new part moves past the owner's HTML blocks, and taking parts out again gives the file back byte for byte; for that a new part brings one blank line of its own."
+impact: fix
 ---
 
 The README parts that abcd ahoy install writes damage a README that already has its own.

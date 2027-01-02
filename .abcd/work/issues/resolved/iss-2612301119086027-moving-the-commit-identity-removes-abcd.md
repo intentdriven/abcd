@@ -10,6 +10,8 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/identity/migrate.go"
 remedy: "Before the move is asked, list the tracked files that name .abcd/config/identity.json, show them with the question and again in the closing report, and leave their text to the person"
+resolution: "The tracked files that name the identity file are listed with the question about moving it, every one of them behind the explain key, and again in the closing report once it is gone. abcd edits none of them."
+impact: fix
 ---
 
 Moving the commit identity removes .abcd/config/identity.json and leaves in place the instructions that name it.
