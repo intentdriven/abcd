@@ -1,7 +1,7 @@
 ---
 name: land
 description: "Push a branch whose preflight passed and queue its pull request: Writes a push to origin and arms a merge; refuses the default branch or a dirty tree."
-argument-hint: "review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>...] [--first-byte-wait <duration>] | review codex [--role code|security] [--out <path>] [--allow <GHSA-id>...] | [<branch>] [--no-push] [--no-enqueue] [--ignore-checks] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] [--reviewer <role>:<model>...] [--cause <cause>] [--builder <model>] [--disposition <location>=<value>...] [--new-sheet] | --state [<branch>|<pr>...]"
+argument-hint: "review <provider> [--role code|security] [--max-cost <usd>] [--model <model>] [--out <path>] [--allow <GHSA-id>...] [--first-byte-wait <duration>] | review folder --out <dir> [--allow <GHSA-id>...] | review codex [--role code|security] [--project] [--effort <level>] [--model <model>] [--out <path>] [--allow <GHSA-id>...] | [<branch>] [--no-push] [--no-enqueue] [--ignore-checks] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] [--reviewer <role>:<model>...] [--cause <cause>] [--builder <model>] [--disposition <location>=<value>...] [--new-sheet] | --state [<branch>|<pr>...]"
 block: people
 ---
 
@@ -570,11 +570,11 @@ flag. `--json` carries the
 ## Have a provider review the branch
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/abcd" land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--json]
+"${CLAUDE_PLUGIN_ROOT}/abcd" land review <provider> [--role code|security] [--max-cost <usd>] [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--json]
 ```
 
 `land review` has a provider block you connected (`abcd ahoy connect`) review the
-checkout's branch in one call, and writes the answer as a review return for
+checkout's branch, in one call unless `--role` is given (below), and writes the answer as a review return for
 `--record-review`, so a pair's second reviewer need not be a Claude agent
 (iss-2612181439175637). The head is the branch's head; the base is its merge base
 with origin's default branch. The material is the commit messages, the full diff
@@ -738,23 +738,206 @@ before it finishes. The refusal says which and the run exits 1, so nothing count
 review; `--first-byte-wait 30m` can help with the first, and for either you can have
 another reviewer read the change or make the change smaller.
 
+### A role's review by a connected model
+
+With `--role code` or `--role security`, the block reviews as the host's own
+reviewer of that role does (itd-2612241131523235). Only a block of
+`"api": "vertex"` takes a role; another is refused. Everything above about what
+is screened, refused and kept as unusable still applies, and three things differ.
+
+- **The request** is the folder's request for the role, word for word as `land
+  review folder` writes it (below): the task, the role's page, the commit
+  messages, the diff and the section to fill in. The merge base must be one a
+  branch of `origin` holds.
+- **The model reads the project folder** through three tools that abcd answers
+  itself: read a file or a range of its lines, list files, and search their
+  text with a regular expression. It is offered no other tool, so nothing is
+  written, run or fetched for it. Every name it gives is held inside the folder:
+  a path that leads out, a symbolic link or a wrong argument gets a plain error
+  back, and the review goes on. A file opens under the name a listing shows,
+  also where its path holds the Google Cloud project of the connection: abcd runs
+  each tool call under exactly the name and arguments the model sent. That
+  project is taken out of what abcd records and shows, the model's answer in the
+  return included: the answer is judged first, and its verdict section stays as
+  the model wrote it. The provider receives file names from a listing, and from a
+  search the lines that match, also out of files the model never read. Each
+  result is bounded in size and says
+  where it is cut, and a matching line too long to show whole says so. A file the tools
+  cannot open (not UTF-8 text, over 2 MiB, or a name that is not UTF-8) is
+  counted to the model in the request, and in the return. A folder of more than
+  50,000 files, or one the tools cannot list whole, is refused before anything
+  is sent. **The files the change leaves alone are not screened or masked**, and
+  whatever the model opens of them is sent to the provider; the return says so.
+  The folder is made in your temporary folder, which must lie outside every
+  checkout (`TMPDIR` sets it), and is removed when the review ends; a project
+  with a file over 510 folders deep, which could be laid and not removed again,
+  is refused with nothing sent. A later
+  review removes the one a killed run left behind, never that of a run still
+  going. A folder that cannot be removed is named: `not_removed` in `--json`, a
+  `left:` line in the text, or in the message of a run that ended without a
+  return; tell the user to remove it. abcd reads the branch's head once more
+  before it sends anything; a head that moved since the checks ran is refused
+  with nothing sent.
+- **The review is a conversation** of several requests, bounded at 30 requests,
+  1 MiB of tool answers, 30 minutes and a cost. `--max-cost <usd>` sets the most
+  one review may cost, 10 US dollars where not given. abcd reckons it from its
+  stored price before each request, counting the most that request could cost,
+  and sends none that could pass it; a model it has no price for is refused.
+  Each answer of a tool is measured as the next request will carry it: one that
+  would pass the cost or your size cap is cut, and refused to the model with the
+  reason where no cut fits. The return counts the answers so cut or refused,
+  those past the 1 MiB among them, in `Tool answers cut at a bound:`. When a
+  bound is near, abcd turns tool calls off and has the model answer from what it
+  holds by then; the return carries a `Cut:` line naming the bound that ended
+  the reading, and an answer only made shorter is none. A turn of the model
+  that leaves no room even to refuse its calls, within the cost or your size
+  cap, ends the run without a review: abcd sends nothing past a bound and does
+  not shorten the model's own turn. A request that never arrived, or that the
+  provider turned down whole with no counts, is free. A request is charged by
+  the counts the provider reports only where it ran at the model asked for, or a
+  dated version of it, and its answer ended. Otherwise, for one that broke, and
+  for one turned down with counts or with its refusal cut off, it is charged the
+  most it could have cost, and the `Cost over all rounds:` line says how many
+  were. A review that breaks after a request that was not free keeps that
+  figure in its record. The figures `ahoy connect` keeps for a provider do not hold
+  this call. `--max-cost` is refused, whatever its value, on a run it bounds
+  nothing of: without `--role`, with `codex` or with `folder`.
+
+The answer is judged as a Codex answer to the same request is (below): the
+`### Files read` section, the `DECLINED <head>` line, and the role's verdict
+words, `SHIP` or `FIX FIRST` for the code review, `APPROVE`, `BLOCK` or
+`NEEDS-INPUT` for the security review. The return states `Folder read:` with the
+folder's digest, `Rounds:`, `Tool calls:`, `Files read:` and `Cost over all
+rounds:`, which is abcd's own reckoning and not a bill, with the tokens of every
+request added up; where a request reported no whole count, the `Tokens:` line
+says the figure is not complete. A run whose model was offered no tool says so
+in place of saying it could read the project. A file left out of the folder is
+named in a `Left out of the folder:` line. A review that breaks or is stopped
+keeps the folder's digest, the tokens and the same lines in the record under
+`.abcd/.work.local/logs/land-review/`. `--json` carries `role`, `project`,
+`folder`, `left_out` and `conversation` (`rounds`, `tool_calls`, `files_read`,
+`cost_micro_usd` in millionths of a dollar, `tools_offered`, `cut_answers`,
+`files_not_openable`, `counted_at_most`, `requests_not_counted` and `cut`), and
+`not_removed` where a folder was left. A message that would have to mask a folder
+above the checkout gives a kept file as `<main checkout>/` and its path from
+there. Where the answer itself cannot be written, the call's record stays, with
+the figures.
+
+Your own `oracle.bundles` in `~/.abcd.noindex/config.json` holds a role's review
+as it holds a build's connected review; without `--role` it is not read. With no
+such setting, nothing is held back. Where it is set, each of these is refused
+with nothing sent, naming what to change:
+
+- a setting that cannot be read;
+- a `projects` map that does not name this project by its first commit;
+- a `kinds.code_review` or `kinds.security_review` list without `diff` or
+  `commit_messages`, which every role's request holds;
+- such a list where a file the change touches is neither covered by
+  `changed_files` nor matched by a `path:` entry;
+- such a list where a file the change leaves alone matches no `path:` entry. The
+  reading tools can open any file of the folder, so they need what sending every
+  such file needs: `path:**` covers them all;
+- a request larger than `cap_bytes`, counted with the line a last request adds.
+
+The cap also holds each later request: as it nears, abcd turns tool calls off and
+the return's `Cut:` line says so. A return made under a list or a cap names both
+in its `List and cap:` line.
+
+## Write the folder a reviewer reads
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" land review folder --out <dir> [--allow <GHSA-id>] [--json]
+```
+
+With `folder` in the provider's place nothing is sent and no model is started:
+abcd writes what a reviewer that can open files reads, whichever model runs it
+(itd-2612090324132384). It makes `<dir>`, which must not exist and must lie in
+no checkout, and writes three things into it:
+
+- `project/`, the project with the change in it: the files of the merge base's
+  tree as git stores them and, over them, each file the change touches, whole,
+  as the head holds it once screened and masked. A deleted file is not there, a
+  moved one is at its new path, a symbolic link is a plain file holding its
+  target, and a submodule is left out. No unscreened text of the head is in it.
+  A touched file whose path masking would change is left out, and the request
+  names it; the diff is then all a reader has of it. Where the diff shows no
+  line of such a file as the head has it, as after a move or a change of mode
+  alone, or where the old side was binary, the run exits 1 with nothing sent or
+  written (an empty file is only named). The files the change leaves alone are
+  not screened.
+- `task-code.md` and `task-security.md`, the request of each role: a short task
+  that is the same for every model, then the role's page (`agents/`, as the
+  host's own reviewer of that role runs on it) without its frontmatter, then the
+  commit messages, the diff and the section to fill in. Large files are whole in
+  `project/`, so nothing is excerpted. One kind of text is printed in the request
+  too: a touched file of which the diff shows no line as the head has it (one
+  only moved or given another mode, or binary before) stands whole under `FILES
+  THE DIFF SHOWS NO LINE OF`, screened as the diff is, and an empty one is named
+  there. A reader has it whatever tools it has and whatever the file is named,
+  and it counts towards the request's size limit.
+
+It prints the digest of `project/`. A return names the folder it read in a line
+`Folder read: <digest>`, which the request asks for, and ends on one of the
+role's own verdict words: `SHIP` or `FIX FIRST` for the code review, `APPROVE`,
+`BLOCK` or `NEEDS-INPUT` for the security review. The refusals of a review
+apply, so a private key, a file that cannot be sent as text or a private name
+writes nothing, and the merge base must be one a branch of `origin` holds, as
+this checkout last fetched it. The list of admitted repositories is not asked
+here, since nothing leaves. A write that fails, and an interrupt, a
+termination or a hangup while it runs, leave no `<dir>` behind. The command takes
+none of `--model`, `--role`, `--effort`, `--project` and `--first-byte-wait`:
+one that is given is refused, whatever its value.
+
+To have the host's own reviewer read it, start that agent with no context of
+your session, and have it read `<dir>/task-code.md` or
+`<dir>/task-security.md` and the files under `<dir>/project/`, and nothing else.
+Say in what you give it that its return is recorded with `--record-review`, so
+that it opens with the `Reviewed head:` line its page describes.
+
 ## Have Codex review the branch
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/abcd" land review codex [--role code|security] [--out <path>] [--allow <GHSA-id>] [--json]
+"${CLAUDE_PLUGIN_ROOT}/abcd" land review codex [--role code|security] [--project] [--effort <level>] [--model <model>] [--out <path>] [--allow <GHSA-id>] [--json]
 ```
 
 With `codex` in the provider's place, the Codex CLI you installed reviews the
 checkout's branch in one launch, on your own ChatGPT sign-in, and the answer is
 written as the same review return (itd-2612090324132384). It is sent what a
 provider would be sent, gathered, screened and refused the same way, under
-instructions that say it is a review of your own project. Codex is given that
-request and not the repository. `--role code` (the default) asks what a provider
-is asked; `--role security` asks for a security review. `--model` and
-`--first-byte-wait` are not taken: `runner.codex.model` names the model, and
-`roles.ruthless-reviewer.timeout` or `roles.security-reviewer.timeout` bounds the
-run, 45 minutes where unset. It runs on your own Mac, never in CI or a hosted
-session.
+instructions that say it is a review of your own project. Without `--project`,
+Codex is given that request and not the repository. `--role code` (the default)
+asks what a provider is asked; `--role security` asks for a security review.
+`--first-byte-wait` is not taken: `roles.ruthless-reviewer.timeout` or
+`roles.security-reviewer.timeout` bounds the run, 45 minutes where unset. It runs
+on your own Mac, never in CI or a hosted session.
+
+Three flags change one run by hand, and a build's Codex review takes none of
+them. A run that names none of them sends Codex the request alone, asks for the
+model `runner.codex.model` names and names no effort.
+
+- `--model openai/<model>`, or the bare name, asks for that model in place of
+  `runner.codex.model`, which must still be set. The name passes what that key
+  passes, `oracle.denylist` among it.
+- `--effort <level>` asks for a reasoning effort: `none`, `minimal`, `low`,
+  `medium`, `high`, `xhigh` or `max`. Which of them a model takes is the model's
+  own, and one it does not take fails the run. Without the flag abcd's
+  `config.toml` for Codex sets it.
+- `--project` also lets Codex read the project with the change in it. abcd
+  builds the folder `land review folder` writes, lays its `project/` in a folder
+  below the launch's working folder, gone with the launch, and sends that
+  folder's request for the role, so the task text and the page are those every
+  reader of the folder gets, and the security review ends on `APPROVE`, `BLOCK`
+  or `NEEDS-INPUT`. The return says `Folder read:` with the folder's digest. A
+  file the folder leaves out is named there and in the printed summary, and the
+  return counts it among the files sent in part; the run ends, as for the
+  folder, where the diff shows nothing of it. The merge base is given only where
+  a branch of
+  `origin` holds it, as this checkout last fetched it. **The files the change
+  leaves alone are not screened or masked**, and whatever Codex opens of them
+  may reach OpenAI; the return and the launch record name the base and say so.
+
+An unknown effort, a model the settings refuse, an empty value for either and a
+base `origin` does not hold end the run with exit 2 and nothing sent.
 
 **The fence.** Codex is an agent abcd starts, so this reads
 `runner.sandbox.off` in the person's own `~/.abcd.noindex/config.json`. `false`
@@ -781,7 +964,9 @@ person's own setting, never one to write for them.
    `.abcd/development/brief/05-internals/02-adapters.md`, says what it shows.
 
 Every address git would fetch from or push to must be in
-`runner.codex.repositories`. A password, and the user name of an http or https
+`runner.codex.repositories`. That is the one list that holds a Codex review
+started by hand, with `--project` or without: `oracle.bundles` and
+`oracle.bundled_context_providers` are not read for it. A password, and the user name of an http or https
 address, are left out of the comparison; the login name of an ssh address is part
 of the address, so list it as git shows it. An address written directly in a
 branch's or the push default's setting is read as git would use it, rewrites
@@ -791,7 +976,8 @@ default branch. A provider block named `codex` makes the command ambiguous, and
 it refuses.
 
 An interrupt or a termination ends Codex, removes the launch's folder and keeps
-nothing of the answer. A folder a killed abcd left is removed by the next launch
+nothing of the answer; one that lands before Codex is started starts none, and
+the launch record says nothing was sent. A folder a killed abcd left is removed by the next launch
 on the same profile. A launch that leaves a process which has left its group,
 and so may still be running, says so in the launch record and in the message.
 

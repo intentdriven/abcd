@@ -310,8 +310,8 @@ bound: the refusal says so and gives the push to run by hand.
 ## A provider's review
 
 The review sub-verb sends the checkout's branch to one provider block declared
-in this machine's configuration, in one call, and writes the answer as a return
-for the review act. It asks the first model the block lists unless another of
+in this machine's configuration, in one call unless a role is asked for (below),
+and writes the answer as a return for the review act. It asks the first model the block lists unless another of
 them is named. It sends a fixed instruction, the commit messages since the
 merge base, the full diff and the current text of each touched file that is not
 deleted, 900,000 bytes at most, with what the secret scanner finds redacted
@@ -378,6 +378,38 @@ a provider failure, an answer with no usable verdict and a return that cannot
 be written after the call. An unusable answer is kept beside the return's path
 and is never counted as one.
 
+### The folder a reviewer reads
+
+Where a folder is asked for in a provider's place, nothing is sent and no model is
+started: abcd writes what a reviewer that can open files reads, whichever model
+runs it (dcn-2701011446535223). The folder is one abcd makes, new and outside
+every checkout. It holds the project with the change in it and, for each of the
+two roles, one request.
+
+The project is the merge base's tree, read from git's objects as stored, and over
+it each file the change touches, whole, as the head holds it after the screening a
+provider's material passes, with what is found masked. No path the change touches
+is taken from the base. A deleted file is gone, a moved one stands at its new
+path, a symbolic link is a plain file holding its target and a submodule is left
+out. Two paths that the volume would take for one file, or for one folder, refuse
+the run. A touched file whose path masking would change is left out and named in
+the request, which is allowed only where the diff still gives a reader lines of it
+as the head has it, or it has no text there. Otherwise the run ends with nothing
+sent or written. No byte of the head reaches the folder without having been read
+by the screening, and what refuses a provider's review refuses the folder. The
+files the change leaves alone are not screened, and the base is taken only where a
+branch of origin holds it; that question to git ends with the run's deadline or a
+stop, and is then reported as one. A folder whose writing fails or is stopped is
+removed.
+
+A request is a short task that holds for any model, then the page the host's own
+reviewer of that role runs on, then the commit messages, the diff and the section
+to fill in. The binary carries the two pages, held to the plugin's own byte for
+byte. The task names the folder's digest, which the return repeats, and the words
+the role's page ends on, which for the security review are three. A digest is a
+name for the bytes laid at each path, so two readers given the same digest read
+the same files.
+
 ### Codex in a provider's place
 
 Naming codex where a provider block is named asks the Codex CLI the person
@@ -385,8 +417,20 @@ installed, on their own ChatGPT sign-in, in one launch (itd-2612090324132384).
 It is asked for the code review, which asks what a provider is asked, or for the
 security review; either request opens by saying that this is a review of the
 sender's own project. The material is what a provider would be sent, gathered,
-screened and refused by the same code. Codex is given that and not the
-repository.
+screened and refused by the same code. Unless the person says otherwise for the
+run, Codex is given that and not the repository.
+
+For one run the person may change three things, and a build's review changes
+none of them (dcn-2701011319017054). They may name the model, held to what their
+setting passes, and a reasoning effort, one of the levels codex's own sources
+name that set how hard a model thinks and nothing else. And they may let Codex
+read the project with the change in it, so that it and a reviewer that opens the
+repository are given the same thing. Codex is then given the folder of the section
+above and that folder's request for the role, laid into a folder below the one
+Codex starts in, so that the project's own instruction files are not loaded as
+Codex's; a tree over a bound on files and bytes is refused. The untouched files
+are not screened or masked, and the return and the launch record say which commit
+they are of and that what Codex opened of the folder may have left the computer.
 
 The command refuses, with nothing sent, until the person has done their part:
 the runner is turned on in their own settings, the profile is signed in, and a
@@ -447,9 +491,77 @@ as declined, apart from a broken run, an answer that is no review and a review
 with findings: it is no return, counts for nothing and is not asked again in
 other words. An answer is discarded where the branch or its head moved while it
 was being made; a file edited meanwhile discards nothing. An interrupt or a
-termination ends Codex and keeps nothing of the answer. A launch that leaves a
+termination ends Codex and keeps nothing of the answer; one that comes before
+Codex is started starts none. A launch that leaves a
 process which has left its group, and so may still be running, says so in the
 launch record and in the message.
+
+### A role's review by a connected model
+
+Asked for the code review or the security review, a block of the Vertex protocol
+reviews as the host's own reviewer of that role does (itd-2612241131523235); a
+block of any other protocol takes no role and is refused. It is sent the
+folder's request for the role and nothing beside it, and the project folder is
+laid outside every checkout for as long as the review runs. The same screening
+and the same refusals apply as for any review, and the base must be one a branch
+of origin holds.
+
+The model is offered three tools, which abcd answers itself: read a file or a
+range of its lines, list files, and search their text. There is no tool that
+writes, runs a command or reaches the network. Every name the model gives is
+taken as untrusted and held inside the folder: a path that leads out, a symbolic
+link or a wrong argument gets a plain error back, and the review goes on. A file
+opens under the name a listing shows, also where that name holds the
+connection's project, so a call's name and arguments reach the tools as the
+model sent them. That project is taken out of what abcd records and shows, the
+stored answer included, once the answer has been judged, and its verdict section
+stays as written. A listing discloses names; a search discloses each line that
+matches, whether or not its file was read. Each result is bounded and says where
+it is cut. A file the tools cannot open is counted to the
+model and in the return, and a folder that cannot be listed whole is refused. The
+files the change leaves alone are not screened or masked, and what the model
+opens of them is sent to the provider; the return says so. The folder is removed
+when the review ends, a later review removes one a killed run left, and abcd
+reads the branch once more before it sends anything.
+
+The review is then a conversation of several requests, bounded in requests, in
+the bytes its tools hand over, in time and in cost. abcd reckons the cost from
+its stored price before each request, counting the most that request could cost,
+and sends none that could pass the bound, which the person may set for one run.
+Each tool answer is measured as the next request will carry it, and cut or
+refused to the model where it would pass the bound or the size cap, and the
+return counts the answers cut or refused. A request that never arrived, or that
+was turned down whole with no counts, is free. Any other is charged by the
+reported counts only where it ran at the model asked for, or a dated version of
+it, and its answer ended; otherwise it is charged the most it could have cost,
+and the return says how many were. A conversation that breaks after a charged
+request keeps its note and its figure. A model with no stored price is refused.
+When a bound is near, the model's tools are turned off and it answers from what
+it holds by then; the return records that the reading was cut short, naming the
+bound that ended it. A turn of the model that leaves no room even to refuse its
+calls ends the run without a review, since nothing is sent past a bound and the
+model's own turn is not shortened. The figures a person keeps for a provider do
+not hold this call yet.
+
+The answer is judged as Codex's answer to the same request is (above): by the
+section to fill in, the decline line and the role's own verdict words. The return
+states the folder's digest, the number of requests and of tool calls, the files
+read, any file left out, and the tokens and abcd's own reckoning of the cost
+over all requests, marking counts that are not complete. It does not say the
+model could read the project where no request offered a tool. A conversation
+that breaks or is stopped keeps the same in the note the local tier holds for a
+request that may be charged for.
+
+The person's own `oracle.bundles` holds this review as it holds a build's
+connected review ([configuration](../05-internals/03-configuration.md)), and a
+review asked for without a role reads none of it. Where the setting names no
+project, only its cap applies. Where it does, a project it does not name is
+refused, and so is a written list for the role that lacks the diff or the commit
+messages, or that does not cover a file the change touches. The reading tools are
+counted as the widest thing a list can name: under a written list, every file the
+change leaves alone must be matched by a path entry, since the model may open any
+of them. A request over the cap is refused before anything is sent, and later
+requests are held under it. The return names the list and cap applied.
 
 ## The merge gate
 
@@ -938,9 +1050,12 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--allow` | stringArray |
+| `--effort` | string |
 | `--first-byte-wait` | duration |
+| `--max-cost` | string |
 | `--model` | string |
 | `--out` | string |
+| `--project` | bool |
 | `--role` | string |
 
 <!-- surface-appendix:end -->

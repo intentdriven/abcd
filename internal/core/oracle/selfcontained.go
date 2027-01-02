@@ -3,7 +3,7 @@ package oracle
 // selfcontained.go is ruling DR5 of 2026-09-29 at dispatch: which agents a
 // provider that holds a key (a paid one) may take, and the person's override.
 //
-// A provider call carries no tools, so an agent that reads files cannot read
+// A dispatched provider call carries no tools, so an agent that reads files cannot read
 // them there: whatever it needs must travel in the request. DR5 admits to a
 // paid provider, by default, only an agent whose emitted request already
 // carries all its input, named on a list compiled into the binary (default
@@ -26,7 +26,9 @@ package oracle
 // through this file. A build's connected review (adr-2612261157312670) is
 // admitted by connected.go and sent by internal/core/implement/loop, and the
 // same list names the providers it may go to. `abcd land review <provider>` is
-// started by hand, and sends to the provider named on its command line.
+// started by hand, and sends to the provider named on its command line; asked
+// for one role's review, it also lets that provider's model read the project
+// folder through three tools abcd answers itself (converse.go).
 //
 // A provider whose block names no key (a local server) spends nothing of the
 // person's and is outside DR5: any agent pointed at it is dispatched. DR5

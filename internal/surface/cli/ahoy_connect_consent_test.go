@@ -222,13 +222,12 @@ func TestConnectNeverOffersAKeyAnotherProviderReads(t *testing.T) {
 	hermeticEnv(t)
 	t.Chdir(t.TempDir())
 	f := atTerminal(t, "", nil)
-	pastes(t, f, vertexConnectKey, term.ErrInterrupted)
+	pastes(t, f, term.ErrInterrupted)
 	fakeConnectSeams(t, nil)
 	v := newModelVertex(t, vertexConnectKey)
-	if _, stderr, err, _ := runConnect(t, "", "first", "--api", "vertex", "--base-url", v.base(),
-		"--model", "gemini-3-flash-preview", "--home", "abcd", "--key", "shared"); err != nil {
-		t.Fatalf("the first provider: %v\n%s", err, stderr)
-	}
+	// Nothing is held under the name yet, so the keychain home can still be
+	// chosen for it and the run reaches its key step.
+	writeMachineConfig(t, `{"oracle":{"api":{"first":{"base_url":"`+v.base()+`","models":["m"],"key":"shared"}}}}`)
 	if got := oracle.KeyUsedBy(layered.Roots{Home: os.Getenv("HOME")}, "shared"); got != "first" {
 		t.Fatalf("KeyUsedBy(shared) = %q, want first", got)
 	}
@@ -236,7 +235,7 @@ func TestConnectNeverOffersAKeyAnotherProviderReads(t *testing.T) {
 	s := scriptSteps(t)
 	_, _, _, _ = runConnect(t, "", "second", "--api", "vertex", "--base-url", v.base(),
 		"--model", "gemini-3-flash-preview", "--home", "keychain", "--key", "shared")
-	if len(s.asked) != 0 || k.looked() != 0 || f.reads != 2 {
+	if len(s.asked) != 0 || k.looked() != 0 || f.reads != 1 {
 		t.Errorf("asked %v, looked %d time(s), %d paste(s); want no saved key offered and the key pasted", s.asked, k.looked(), f.reads)
 	}
 }

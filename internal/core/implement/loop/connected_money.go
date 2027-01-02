@@ -3,8 +3,6 @@ package loop
 import (
 	"errors"
 	"fmt"
-	"regexp"
-	"strings"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/adapter/modelapi"
@@ -217,10 +215,7 @@ func (s *connectedSum) charge(reply landreview.Reply, err error) (micro int64, k
 // had input, so a count of none in is no count, and so is a count of none out
 // for an answer with text.
 func (s *connectedSum) priced(reported string, usage *modelapi.Usage, text bool) (int64, bool) {
-	if usage == nil || usage.PromptTokens != nil && *usage.PromptTokens == 0 || !pricedAs(s.asked, reported) {
-		return 0, false
-	}
-	if text && outputCounted(*usage) <= 0 {
+	if !spendlimit.Priceable(s.asked, reported, usage, text) {
 		return 0, false
 	}
 	cost, err := s.rate.Cost(spendlimit.Reply{Usage: *usage, OutputLimit: s.limit, Gateway: s.gateway}, s.now())
@@ -228,32 +223,4 @@ func (s *connectedSum) priced(reported string, usage *modelapi.Usage, text bool)
 		return 0, false
 	}
 	return cost, true
-}
-
-// outputCounted is the output u counts beside the model's reasoning: the
-// completion, or what the total holds over the input, less the reasoning.
-func outputCounted(u modelapi.Usage) int {
-	count := func(n *int) int {
-		if n == nil {
-			return 0
-		}
-		return *n
-	}
-	out := count(u.CompletionTokens)
-	if u.TotalTokens != nil {
-		out = max(out, *u.TotalTokens-count(u.PromptTokens))
-	}
-	return out - count(u.ReasoningTokens)
-}
-
-// versionTail is one dated or numbered version after a model's name.
-var versionTail = regexp.MustCompile(`^(?:[-@][0-9]{3,}|-[0-9]{2}-[0-9]{2}|-[0-9]{2}-[0-9]{4}|-[0-9]{4}-[0-9]{2}(?:-[0-9]{2})?)$`)
-
-// pricedAs reports whether an answer from reported is priced as asked: that
-// name, or that name followed only by a dated or numbered version. It is
-// narrower than the comparison that accepts a review, which also folds a
-// preview into its model: another name may have another price.
-func pricedAs(asked, reported string) bool {
-	rest, ok := strings.CutPrefix(reported, asked)
-	return ok && (rest == "" || versionTail.MatchString(rest))
 }

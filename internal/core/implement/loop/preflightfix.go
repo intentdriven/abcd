@@ -30,6 +30,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -158,28 +159,84 @@ func (e *PreflightPassedCheckFailed) Error() string {
 
 func (e *PreflightPassedCheckFailed) Unwrap() error { return e.Err }
 
+// atUnpushedLanding reports whether l waits at a landing whose records commit
+// is made and not yet pushed: the only head a failed preflight is noted at.
+func atUnpushedLanding(l Lane) bool {
+	ld := l.Landing
+	return l.Stage == StageLand && ld != nil && ld.RecordsDone && ld.Pushed == "" && !ld.Armed && ld.Merge == ""
+}
+
+// notedLane is the index of the lane a preflight failure is noted on: the lane
+// laneID names, or for "" the one lane at an unpushed landing head, which need
+// not be the first lane not yet done: a later lane can reach its landing first,
+// and the earlier one then waits for it (iss-2701020156377814). A lane that is
+// not at such a head is refused by name.
+func notedLane(st State, laneID string) (int, error) {
+	cur := st.current()
+	if cur < 0 {
+		return -1, refuse(string(StageLand), "", "", "the run has no lane at work, so no preflight failure is noted",
+			"run `abcd implement step` to see where the run stands")
+	}
+	named, at, ids := -1, []int(nil), []string(nil)
+	for i, l := range st.Lanes {
+		if l.ID == laneID {
+			named = i
+		}
+		if atUnpushedLanding(l) {
+			at, ids = append(at, i), append(ids, l.ID)
+		}
+	}
+	const (
+		head  = "a landing whose records commit is made and not yet pushed"
+		until = "run `abcd implement step` until a lane's landing waits for its preflight receipt, then note a preflight that failed on that head"
+	)
+	switch {
+	case laneID == "" && len(at) == 1:
+		return at[0], nil
+	case laneID == "" && len(at) > 1:
+		return -1, refuse(string(StageLand), "", "",
+			strings.Join(ids, " and ")+" are each at "+head+", so the failure could be any of theirs",
+			"name the lane whose head the preflight failed on with `--lane <lane-id>`")
+	case laneID == "":
+		l := st.Lanes[cur]
+		return -1, refuse(string(StageLand), "", l.ID,
+			"no lane of the run is at "+head+": the current lane, "+l.ID+", is at "+string(l.Stage)+", so there is no landing head for a preflight failure to be noted at",
+			until)
+	case named < 0:
+		return -1, refuse(string(StageLand), "", "",
+			fmt.Sprintf("the run has no lane %s, so no preflight failure is noted", strconv.Quote(termsafe.Sanitize(laneID))),
+			"name a lane `abcd implement status` lists, or leave --lane out for the one lane at its unpushed landing head")
+	case atUnpushedLanding(st.Lanes[named]):
+		return named, nil
+	}
+	l := st.Lanes[named]
+	remedy := until
+	if len(at) > 0 {
+		remedy = "where the preflight failed on the landing head of " + strings.Join(ids, " or ") +
+			", note it with `abcd implement step --run " + st.RunID + " --preflight-failed <log> --lane " + ids[0] + "`"
+	}
+	return -1, refuse(string(StageLand), "", l.ID,
+		l.ID+" is at "+string(l.Stage)+", not at "+head+", so it has no landing head for a preflight failure to be noted at",
+		remedy)
+}
+
 // NotePreflightFailed notes that the repository's preflight failed at the head
-// the run's current lane lands: the landing's records commit, made and not yet
-// pushed. log is the preflight's output; its last MaxPreflightLog bytes are
-// kept in the lane's directory, and the returned path, relative to the
-// checkout root, names them. The landing's next step opens a fix round over
-// it. A lane with no unpushed landing head is refused, and so, for good, is
-// one whose landing has opened MaxPreflightFixes fix rounds already.
-func NotePreflightFailed(repoRoot, runID string, log []byte, o Options) (string, error) {
+// a lane lands: the landing's records commit, made and not yet pushed. laneID
+// names the lane, "" the one lane at such a head (notedLane). log is the
+// preflight's output; its last MaxPreflightLog bytes are kept in the lane's
+// directory, and the returned path, relative to the checkout root, names them.
+// The landing's next step opens a fix round over it. A lane with no unpushed
+// landing head is refused, and so, for good, is one whose landing has opened
+// MaxPreflightFixes fix rounds already.
+func NotePreflightFailed(repoRoot, runID, laneID string, log []byte, o Options) (string, error) {
 	var rel string
 	err := saveRun(repoRoot, runID, o, func(_ *os.Root, st *State) (bool, error) {
-		i := st.current()
-		if i < 0 {
-			return false, refuse(string(StageLand), "", "", "the run has no lane at work, so no preflight failure is noted",
-				"run `abcd implement step` to see where the run stands")
+		i, err := notedLane(*st, laneID)
+		if err != nil {
+			return false, err
 		}
 		lane := st.Lanes[i]
 		ld := lane.Landing
-		if lane.Stage != StageLand || ld == nil || !ld.RecordsDone || ld.Pushed != "" || ld.Armed || ld.Merge != "" {
-			return false, refuse(string(StageLand), "", lane.ID,
-				"a preflight failure is noted for the run's current lane, the first not yet done, which is "+lane.ID+" at "+string(lane.Stage)+"; the lane is not at a landing whose records commit is made and not yet pushed, so it has no landing head for a preflight failure to be noted at",
-				"run `abcd implement step` until "+lane.ID+"'s landing waits for its preflight receipt, and note a preflight that failed on that head; a later lane's failure is noted once the lanes before it are done or discarded")
-		}
 		if len(bytes.TrimSpace(log)) == 0 {
 			return false, refuse(string(StageLand), "", lane.ID,
 				"the preflight's output is empty, so it names no failure for a fix round to diagnose",

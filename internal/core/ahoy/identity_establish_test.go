@@ -116,7 +116,8 @@ func TestDetectGitIdentity_ToolIdentity(t *testing.T) {
 	if got == nil || !got.Required {
 		t.Fatalf("want a required %s gap for the harness default identity, got %+v", ToolIdentityGapID, gaps)
 	}
-	if !strings.Contains(got.Detail, "Claude <noreply@anthropic.com>") || !strings.Contains(got.FixHint, "iss-2608210932052003") {
+	if !strings.Contains(got.Detail, "Claude <noreply@anthropic.com>") || !strings.Contains(got.FixHint, "whatever launches it sets the human identity") ||
+		strings.Contains(got.FixHint, "iss-") {
 		t.Fatalf("the tool-identity gap must name the identity and point at the runner: %+v", *got)
 	}
 }

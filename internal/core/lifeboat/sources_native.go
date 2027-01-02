@@ -191,6 +191,9 @@ const (
 	// the folder, read where it remains as frozen history.
 	nativeDecisionsDir = decisions.RelDir
 	nativeFrozenLog    = decisions.FrozenLog
+	// nativePrinciplesDir holds one principle per file, beside its README.
+	nativePrinciplesDir = ".abcd/development/principles"
+	nativeBriefDir      = ".abcd/development/brief"
 )
 
 // nativeIssueStates are the capture-ledger subdirectories, in a fixed order so

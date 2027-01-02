@@ -340,7 +340,8 @@ func callURL(base *url.URL, model string) string {
 // request is refused before any call when it names no model, a model that is
 // not a plain id, or a setting the protocol does not take. contract is the
 // output contract the host sub-agent's payload is judged by; nil admits any
-// answer (a verification call).
+// answer (a verification call). It offers the model no tool; Converse
+// (converse.go) does.
 func (c *Client) Complete(ctx context.Context, req modelapi.Request, contract func([]byte) error) (modelapi.Result, error) {
 	// A refusal here is made before any request, and is marked so: a spending
 	// ledger charges it nothing.
@@ -348,12 +349,22 @@ func (c *Client) Complete(ctx context.Context, req modelapi.Request, contract fu
 	if err != nil {
 		return modelapi.Result{}, modelapi.RefusedBeforeCall(modelapi.OwnWords(err))
 	}
+	var a assembled
+	if err := c.exchange(ctx, req.Model, body, &a); err != nil {
+		return modelapi.Result{}, err
+	}
+	return c.admit(&a, req.Model, contract)
+}
+
+// exchange sends one request body to model and reads the answer into a, under
+// the call's limits.
+func (c *Client) exchange(ctx context.Context, model string, body []byte, a *assembled) error {
 	l := modelapi.StartLimits(ctx, c.timeout, c.idle)
 	defer l.Stop()
 	l.Send(c.firstByte)
-	httpReq, err := http.NewRequestWithContext(l.Context(), http.MethodPost, callURL(c.base, req.Model), bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(l.Context(), http.MethodPost, callURL(c.base, model), bytes.NewReader(body))
 	if err != nil {
-		return modelapi.Result{}, modelapi.RefusedBeforeCall(modelapi.OwnWords(c.fail("the request could not be built")))
+		return modelapi.RefusedBeforeCall(modelapi.OwnWords(c.fail("the request could not be built")))
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "text/event-stream, application/json")
@@ -362,17 +373,17 @@ func (c *Client) Complete(ctx context.Context, req modelapi.Request, contract fu
 	}
 	resp, err := c.hc.Do(httpReq)
 	if err != nil {
-		return modelapi.Result{}, c.wire().CallError(l, err)
+		return c.wire().CallError(l, err)
 	}
 	defer resp.Body.Close()
 	live := l.Body(resp.Body)
 	if resp.StatusCode != http.StatusOK {
-		return modelapi.Result{}, c.failedStatus(l, resp)
+		return c.failedStatus(l, resp)
 	}
 	if modelapi.EventStream(resp.Header.Get("Content-Type")) {
-		return c.readSSE(l, live, req.Model, contract)
+		return c.readSSE(l, live, a)
 	}
-	return c.readJSON(l, live, req.Model, contract)
+	return c.readJSON(l, live, a)
 }
 
 // failedStatus reports a non-200 answer: the seam's wording of the status
@@ -703,11 +714,20 @@ type request struct {
 // instruction, the input as one user turn, and each setting as its
 // generationConfig field, refused unless the protocol takes it.
 func render(req modelapi.Request) ([]byte, error) {
+	r, err := build(req)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(r)
+}
+
+// build is the request render marshals, refused as render refuses it.
+func build(req modelapi.Request) (request, error) {
 	switch {
 	case strings.TrimSpace(req.Model) == "":
-		return nil, errors.New(prefix + ": the request names no model; the adapter asks for the model it is given, and it was given none")
+		return request{}, errors.New(prefix + ": the request names no model; the adapter asks for the model it is given, and it was given none")
 	case !ValidModel(req.Model):
-		return nil, fmt.Errorf("%s: model %q is not a Vertex model id (letters, digits, '.', '_' and '-', at most 128); it goes into the request's path, so it is refused before the call",
+		return request{}, fmt.Errorf("%s: model %q is not a Vertex model id (letters, digits, '.', '_' and '-', at most 128); it goes into the request's path, so it is refused before the call",
 			prefix, termsafe.Sanitize(modelapi.Bound(req.Model)))
 	}
 	r := request{Contents: []turn{{Role: "user", Parts: []part{{Text: req.Brief.Input}}}}}
@@ -722,17 +742,17 @@ func render(req modelapi.Request) ([]byte, error) {
 	for _, k := range keys {
 		field, ok := settingField[k]
 		if !ok {
-			return nil, fmt.Errorf("%s: setting %q is not one the vertex adapter accepts (%s); it is refused before the call, never dropped",
+			return request{}, fmt.Errorf("%s: setting %q is not one the vertex adapter accepts (%s); it is refused before the call, never dropped",
 				prefix, termsafe.Sanitize(modelapi.Bound(k)), strings.Join(AcceptedSettings(), ", "))
 		}
 		v := req.Settings[k]
 		if !json.Valid(v) {
-			return nil, fmt.Errorf("%s: setting %s is not JSON", prefix, k)
+			return request{}, fmt.Errorf("%s: setting %s is not JSON", prefix, k)
 		}
 		if k == "stop" {
 			var err error
 			if v, err = stopSequences(v); err != nil {
-				return nil, err
+				return request{}, err
 			}
 		}
 		if r.GenerationConfig == nil {
@@ -740,7 +760,7 @@ func render(req modelapi.Request) ([]byte, error) {
 		}
 		r.GenerationConfig[field] = v
 	}
-	return json.Marshal(r)
+	return r, nil
 }
 
 // stopSequences is a stop setting as Vertex takes it: a list of at most

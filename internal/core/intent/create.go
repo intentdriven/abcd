@@ -100,7 +100,7 @@ func createFromText(repoRoot, text string, opts TextOptions, m *Matcher) (Create
 	// redacting first and deriving the slug from the redacted text is what keeps a
 	// finding out of the path as well as the body. CreateDraft redacts title and
 	// body again as its own boundary guard; that second pass is idempotent here.
-	redacted, _, err := redactIntentText(repoRoot, trimmed)
+	redacted, spans, err := redactIntentText(repoRoot, trimmed)
 	if err != nil {
 		return Created{}, err
 	}
@@ -117,9 +117,11 @@ func createFromText(repoRoot, text string, opts TextOptions, m *Matcher) (Create
 	} else {
 		// The same boundary the text crossed: the title is free prose too, and
 		// CreateDraft's own pass is idempotent on it.
-		if title, _, err = redactIntentText(repoRoot, title); err != nil {
+		var titleSpans int
+		if title, titleSpans, err = redactIntentText(repoRoot, title); err != nil {
 			return Created{}, err
 		}
+		spans += titleSpans
 	}
 	it, outcome, err := createDraftMatched(repoRoot, DraftOptions{
 		Slug:         slug,
@@ -132,6 +134,11 @@ func createFromText(repoRoot, text string, opts TextOptions, m *Matcher) (Create
 		ProductionMode: opts.ProductionMode,
 		Match:          m,
 	})
+	// The draft's own pass finds nothing in text replaced above, so the two
+	// counts never hold the same span twice.
+	if it.ID != "" {
+		it.Redacted += spans
+	}
 	return Created{Intent: it, Match: outcome}, err
 }
 
@@ -310,15 +317,15 @@ func createDraftMatched(repoRoot string, opts DraftOptions) (Intent, *match.Outc
 	// members; the structural fields (slug, ids, impact) are validated/enum-
 	// constrained above and carry nothing to redact. Fail-closed on a degraded
 	// scanner; the pass is idempotent for text a caller already redacted.
-	rTitle, _, err := redactIntentText(repoRoot, opts.Title)
+	rTitle, titleSpans, err := redactIntentText(repoRoot, opts.Title)
 	if err != nil {
 		return Intent{}, nil, err
 	}
-	rPress, _, err := redactIntentText(repoRoot, opts.PressRelease)
+	rPress, pressSpans, err := redactIntentText(repoRoot, opts.PressRelease)
 	if err != nil {
 		return Intent{}, nil, err
 	}
-	rBody, _, err := redactIntentText(repoRoot, opts.SeedBody)
+	rBody, bodySpans, err := redactIntentText(repoRoot, opts.SeedBody)
 	if err != nil {
 		return Intent{}, nil, err
 	}
@@ -375,6 +382,7 @@ func createDraftMatched(repoRoot string, opts DraftOptions) (Intent, *match.Outc
 			created.RelatedIssues = []string{opts.RelatedIssue}
 		}
 		created.ReportedIn = opts.ReportedIn
+		created.Redacted = titleSpans + pressSpans + bodySpans
 		return nil
 	})
 	if err != nil {

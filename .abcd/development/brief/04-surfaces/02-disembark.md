@@ -175,7 +175,8 @@ a section of its own.
 │   ├── intents/{drafts,planned,shipped,superseded,disciplines}/   # intent corpus, verbatim
 │   ├── specs/{open,closed}/            # spec store, verbatim
 │   ├── decisions/dcn-<id>-<slug>.md    # decision records, verbatim
-│   └── decision-log/DECISIONS.md       # the frozen decision log, verbatim, where there is one
+│   ├── decision-log/DECISIONS.md       # the frozen decision log, verbatim, where there is one
+│   └── principles/<slug>.md            # hand-written principles, verbatim
 ├── retrospectives/<release-tag>/README.md  # every release retrospective, verbatim (itd-24)
 ├── docs/
 │   └── adrs/                           # ADRs copied verbatim
@@ -186,9 +187,20 @@ a section of its own.
 `_provenance.json` is what makes the pack checkable by a third party. It carries
 the schema version and generator, the source name and root SHA, the tiers
 present, a `manifest_sha256` over every other file, a `record_manifest_sha256`
-over the record-derived families alone (the decision records and retrospectives among them), the omissions, and a `pass_b_exemption`
+over the record-derived families alone (the decision records, principles and retrospectives among them), the omissions, and a `pass_b_exemption`
 present only when no transcript tier grounded the package, so an unmarked
 lifeboat marshals as it always has and embark can say which it is.
+
+What the design record holds and the pack leaves behind is listed among the
+omissions. The hand-written brief chapters are not packed (`brief/` holds a map
+that cites sources, not the chapters), and a source that has them is told so by
+name. So is every file in the principles folder that is not a principle, which
+is a lowercase hyphenated `<slug>.md` under no name an agent host reads as
+instructions. The folder's own README is its index and is left without a line.
+
+A record folder that stands in the source and will not list, whole or to the
+end, is named too, whichever record family it holds, and the pack goes on with
+the rest. A folder the source does not have is no omission.
 
 The synthesis sub-verbs add the rest afterwards: the press release writes
 `press-release.{json,md}`, the principles write `principles.{json,md}` (schema

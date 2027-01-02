@@ -89,6 +89,9 @@ type IngestResult struct {
 	Linked            [][2]string  `json:"linked"`
 	Contradictions    [][2]string  `json:"contradictions"`
 	WriteReport       *WriteReport `json:"write_report"`
+	// Redacted counts the spans replaced in what the ingest wrote: the
+	// citation, the pages, the registry and the kept original.
+	Redacted int `json:"redacted,omitempty"`
 	// ScanGap names the coverage the repository asked for and did not get: a
 	// scanner augmenter it configured (gitleaks, in .abcd/config/gitleaks.json)
 	// whose tool is not installed. The ingest still writes, redacted by the
@@ -162,6 +165,7 @@ func ingest(req IngestRequest, pl *storePlanner) (IngestResult, error) {
 	if material.origin, _, err = redactor.redactText(material.origin, "citation.origin"); err != nil {
 		return IngestResult{}, err
 	}
+	originSpans := redactor.spans
 	if material.title, _, err = redactor.redactText(material.title, "citation.title"); err != nil {
 		return IngestResult{}, err
 	}
@@ -206,10 +210,14 @@ func ingest(req IngestRequest, pl *storePlanner) (IngestResult, error) {
 			if citation == nil {
 				citation = map[string]any{}
 			}
-			origin := material.origin
+			// The register-only write takes the origin read here only where
+			// the entry holds none, and the title not at all, so no other
+			// replacement made in them is counted.
+			origin, written := material.origin, originSpans
 			if o, ok := entry["origin"].(string); ok && o != "" {
-				origin = o
+				origin, written = o, 0
 			}
+			judged := redactor.spans
 			licence := "unknown"
 			if l, ok := entry["licence"].(string); ok && l != "" {
 				licence = l
@@ -256,7 +264,8 @@ func ingest(req IngestRequest, pl *storePlanner) (IngestResult, error) {
 				Status: "registry_only", ContentHash: contentHash, Licence: resultLicence,
 				SourceTokenCount: tokenCount, Pages: recorded, Citation: deepCopyMap(cachedCitation),
 				KeptOriginal: kept, KeepOriginalError: keepErr, WriteReport: &report,
-				ScanGap: redactor.sc.AugmenterGap(),
+				Redacted: written + redactor.spans - judged + report.Redacted,
+				ScanGap:  redactor.sc.AugmenterGap(),
 			}, nil
 		}
 	}
@@ -407,6 +416,7 @@ func ingest(req IngestRequest, pl *storePlanner) (IngestResult, error) {
 		KeptOriginal: kept, KeepOriginalError: keepErr,
 		Linked: plan.Linked, Contradictions: plan.Contradictions,
 		WriteReport: &report,
+		Redacted:    redactor.spans + report.Redacted,
 		ScanGap:     redactor.sc.AugmenterGap(),
 	}, nil
 }

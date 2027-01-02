@@ -217,7 +217,7 @@ above. Five sub-verbs drive it (`status`, `step`, `receipt`, `widen` and
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement status [--run <run-id>] --json
-"${CLAUDE_PLUGIN_ROOT}/abcd" implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log> | --ask-again <lane-id>] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]... --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log> [--lane <lane-id>] | --ask-again <lane-id>] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]... --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement receipt <path> [--run <run-id>] --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement widen <path>... --lane <lane-id> [--run <run-id>] --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement adopt --pr <number> [--lane <lane-id>] [--run <run-id>] --json
@@ -1439,9 +1439,12 @@ over each of the run's lanes' own diff.
    landing head, commits the fix on top of the records commit (which is kept,
    never re-cut), a round of its own judges the fix as a sync's round does,
    counting no fix round, and the landing then asks for a preflight receipt at
-   the new head. The step notes the failure for the run's current lane, the
-   first one not yet done, and refuses an empty output file, a branch moved off
-   the landing head, and a records commit still owed its own round. Every
+   the new head. The step notes the failure on the one lane whose landing's
+   records commit is made and not yet pushed, which need not be the run's
+   first open lane; `--lane <lane-id>` names the lane instead. It refuses, by
+   name, a lane that is not at such a head, and it refuses an empty output
+   file, a branch moved off the landing head, and a records commit still owed
+   its own round. Every
    commit past the records commit must keep it below: a receipt or a push over
    a branch that dropped it is refused, and a round past it that fails at the
    fix-round cap hands the lane back, since the records are already made.
@@ -3823,7 +3826,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd implement status`.
   - What usually follows:
     - `abcd implement step`, to perform a run's next stage.
-- `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
+- `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log> [--lane <lane-id>]] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
   - An example call is `abcd implement step`.
   - What usually follows:
     - `abcd implement step`, to perform the stage after it.

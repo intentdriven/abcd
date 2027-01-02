@@ -3,6 +3,7 @@ package ahoy
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/identity"
 	"github.com/intentdriven/abcd/internal/core/shellpath"
@@ -54,14 +55,21 @@ func plannedBinTarget(opts InstallOptions, det DetectionResult) string {
 }
 
 // statusLineReachable reports whether the status line can be wired in this
-// run: abcd's PATH entry is on record and passes the checks the wiring makes,
-// or the download question can put it there first.
-func statusLineReachable(cwd string, det DetectionResult, downloadOffered bool) bool {
+// run: what will stand at abcd's PATH place when the run ends is on record
+// and passes the checks the wiring makes, or the download question can put a
+// copy there first.
+func statusLineReachable(cwd string, det DetectionResult, opts InstallOptions, target string, downloadOffered bool) bool {
 	if downloadOffered {
 		return true
 	}
+	// A --dev run puts the dev shim at an entry that is abcd's to write, and
+	// the line is never wired to the shim, whatever stands there now
+	// (iss-2612301119044112).
+	if opts.Dev && det.pluginRoot != "" && target != "" && classifyBinTarget(target, det.pluginRoot) != binTargetForeign {
+		return false
+	}
 	// The plugin's verified cache supplies the PATH copy earlier in this run.
-	if det.pluginRoot != "" && cachePresent(pluginDataDir(det.pluginRoot).dir, cwd) {
+	if !opts.Dev && det.pluginRoot != "" && ownedCopySourceReady(cwd, det.pluginRoot) {
 		return true
 	}
 	entry, _ := (&applyCtx{det: det}).statusLineEntry()
@@ -73,7 +81,7 @@ func statusLineReachable(cwd string, det DetectionResult, downloadOffered bool) 
 // asked about only to be refused after the answers (iss-2610240823574047).
 func approvalGaps(cwd string, det DetectionResult, opts InstallOptions, target string) []Gap {
 	_, dl := downloadOffer(cwd, det, opts, target)
-	if statusLineReachable(cwd, det, dl) {
+	if statusLineReachable(cwd, det, opts, target, dl) {
 		return det.Gaps
 	}
 	return slices.DeleteFunc(slices.Clone(det.Gaps), func(g Gap) bool { return g.ID == StatusLineOfferGapID })
@@ -127,7 +135,15 @@ func personOnlyQuestions(cwd string, det DetectionResult, opts InstallOptions, t
 	}
 	tag, dl := downloadOffer(cwd, det, opts, target)
 	if dl {
-		q.download = append(q.download, "the abcd download: abcd "+tag+" to "+displayPath(target))
+		line := "the abcd download: abcd " + tag + " to " + displayPath(target)
+		// An answers file can give this yes from the plan alone, so the plan
+		// says what it brings too.
+		approvable, _ := presentCategories(det.Gaps, nil)
+		has := func(id string) bool { return present[id] }
+		if brings := downloadBrings(cwd, det, opts, target, entryGapDriven(approvable, has)); brings != "" {
+			line += ". " + strings.TrimSuffix(brings, ".")
+		}
+		q.download = append(q.download, line)
 	}
 	// The shell question judges the entry the run leaves, so it is listed
 	// only where there will be one.
@@ -137,7 +153,7 @@ func personOnlyQuestions(cwd string, det DetectionResult, opts InstallOptions, t
 	if armOffered(cwd, det) {
 		q.hooks = append(q.hooks, "the commit checks: core.hooksPath set to "+guardHooksDirRelPath+" in this clone's .git/config")
 	}
-	if present[StatusLineOfferGapID] && statusLineReachable(cwd, det, dl) {
+	if present[StatusLineOfferGapID] && statusLineReachable(cwd, det, opts, target, dl) {
 		q.statusLine = append(q.statusLine, "the status line: one entry in your assistant's settings, "+displayPath(harnessSettingsPath()))
 	}
 	switch {
@@ -193,5 +209,5 @@ func entryWillExist(cwd string, det DetectionResult, target string, downloadOffe
 	if present, err := fsutil.ExistsNoFollow(target); err == nil && present {
 		return true
 	}
-	return downloadOffered || (det.pluginRoot != "" && cachePresent(pluginDataDir(det.pluginRoot).dir, cwd))
+	return downloadOffered || (det.pluginRoot != "" && ownedCopySourceReady(cwd, det.pluginRoot))
 }

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
@@ -360,18 +361,27 @@ func (c *SourceContext) ListDir(rel string) []string {
 // reads one past the cap so "more remain" is detectable in a single bounded call,
 // exactly as readDirBounded does for the recursive walk.
 func (c *SourceContext) listDirNoted(rel string) (names []string, truncated bool) {
+	names, truncated, _ = c.listDirChecked(rel)
+	return names, truncated
+}
+
+// listDirChecked is listDirNoted plus the error that kept the folder, or the
+// rest of it, from being listed; the names read before it are still returned.
+// A folder that is not there answers with an error too, so a caller that only
+// minds one that is there asks for it.
+func (c *SourceContext) listDirChecked(rel string) (names []string, truncated bool, failed error) {
 	if c.root == nil {
-		return nil, false
+		return nil, false, nil
 	}
 	f, err := c.root.OpenFile(filepath.FromSlash(rel), os.O_RDONLY|nonBlock, 0)
 	if err != nil {
-		return nil, false
+		return nil, false, err
 	}
 	defer f.Close()
 	// Bounded: a directory with millions of entries cannot balloon memory here.
 	entries, err := f.ReadDir(c.listCap + 1)
-	if err != nil && len(entries) == 0 {
-		return nil, false
+	if err != nil && !errors.Is(err, io.EOF) {
+		failed = err
 	}
 	if len(entries) > c.listCap {
 		truncated = true
@@ -382,7 +392,17 @@ func (c *SourceContext) listDirNoted(rel string) (names []string, truncated bool
 		names = append(names, e.Name())
 	}
 	sort.Strings(names)
-	return names, truncated
+	return names, truncated, failed
+}
+
+// isThere reports whether something stands at rel, a link that leads nowhere
+// or out of the repository included.
+func (c *SourceContext) isThere(rel string) bool {
+	if c.root == nil {
+		return false
+	}
+	_, err := c.root.Lstat(filepath.FromSlash(rel))
+	return err == nil || !(errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR))
 }
 
 // WalkFiles returns the repo-relative POSIX paths of every regular file beneath

@@ -11,9 +11,11 @@ production_mode: hand-written
 
 This spec delivers itd-2612090324132384: Codex reviews a change on the
 person's own ChatGPT sign-in, sent the change and not given the repository, on
-the person's own Mac. Either of a change's two reviews may be Codex's
-(dcn-2612300146135497). No new dependency: abcd starts the Codex CLI the
-person installed.
+the person's own Mac. A review asked by hand may also let it read the project
+with the change in it, over a base a branch of origin holds, and may name a
+model and an effort (dcn-2701011319017054, dcn-2701011446535223). Either of a
+change's two reviews may be Codex's (dcn-2612300146135497). No new dependency:
+abcd starts the Codex CLI the person installed.
 
 It is built in five steps. The first makes the installed Codex something abcd
 can prove, and sends no review. The second writes the first Codex return. The
@@ -35,6 +37,48 @@ for one launch and removed after it: `work/`, an empty git working tree Codex
 starts in; `home/`, empty, its `HOME`; `state/`, its state databases; and the
 file its final message is written to. `codex/locks/<name>.lock` holds a
 profile's one slot, with a file beside it naming the holder and its deadline.
+A run given the project has one more folder, `work/project/`, laid after the
+checks have found `work/` empty and removed with the launch's folder. It is the
+project folder described below. It lies below the folder Codex starts in, so
+that the project's `AGENTS.md`, `.codex` and skills are not loaded as Codex's
+own.
+
+**The project folder** (dcn-2701011446535223). One folder serves every model
+that reviews by hand. Its files are the merge base's tree, read from git's
+objects as stored, so that no filter, hook or setting of the repository runs,
+and over them each file the change touches, whole, as the head holds it after
+the screening every review passes and with its secrets masked. A touched path
+is never taken from the base: a deleted file is gone, a moved one stands at its
+new path, and a touched file whose path masking would change is left out and
+named in the request; where the diff shows no line of such a file as the head
+has it, and it is not empty there, the run is refused instead. The text of a
+touched file of which the diff shows no line is also printed whole in each
+request, screened as the diff is and counted towards its size limit, so no
+reader depends on a tool, a name or a bound to have it. A symbolic link is written as a plain file holding its
+target, so nothing of the folder leads out of it; a submodule is left out. A
+path that would leave the folder, enter a git folder or take another path's
+file or folder, and a folder of more than 50,000 files or 512 MB, refuse the run, as does
+a base no branch of origin holds. That is the whole test of the base, made on
+the remote-tracking refs as they were last fetched: whether origin is public is
+not asked, so a private origin passes. This is accepted, since Codex reads a
+repository only where the person listed its address in
+`runner.codex.repositories`, and the help, the command's page, the return and
+the launch record say that the untouched files are not screened. The folder's
+digest is a SHA-256 over each path and git's name for the bytes laid at it.
+
+`abcd land review folder --out <dir>` writes it as `<dir>/project/`, with
+`<dir>/task-code.md` and `<dir>/task-security.md`, into a folder it makes that
+lies in no checkout. It sends nothing. The list of admitted repositories is not
+asked there, since nothing leaves; the route that hands the folder to a model
+asks what that route asks. Each request is a short task that holds for any
+model, then the page in `agents/` for the role without its frontmatter, then
+the commit messages, the diff and the section to fill in, which is where the
+reader is told the folder's digest and the role's verdict words. The binary
+carries copies of the two pages, which a test holds to `agents/` byte for byte.
+Listing and laying the files in a launch end by the deadline the slot's record
+states, a listing over its own bound is refused once git has written it or that
+deadline has ended it, and a stop is reported as a stop; each of these sends
+nothing and leaves no folder.
 
 **The launch.** `codex exec --json --ephemeral --strict-config --ignore-rules
 -C <work> -o <file> -m <model> -`, the request on standard input, and an
@@ -46,6 +90,16 @@ settings, the profile's baseline, sign-in, links and loadable names,
 configuration the launch folder reads. Then the version of the executable is
 asked, the one start before the closed list, and held against its probe log,
 and the profile against that log's closed list.
+
+A review asked by hand may add `--effort <level>` to that line, and may put
+another admitted model after `-m`; the effort is one of the named levels of
+codex's own source that set how hard a model thinks and nothing else. Neither
+changes the profile's `config.toml` or what a probe log is held to. Without
+them, and in every review a build starts, the line and the request are as
+above. With the project, the request is the project folder's for the role, and
+the verdict is one of that role's page's words; the return names the folder's
+digest and the base, the launch's record names the base, and both say that
+what codex opened of the folder may have reached OpenAI.
 
 **The probe log** (dcn-2612300146215090). `codexprobes/<version>.json` under
 `internal/core/runner`, compiled in: the version, the fingerprint of the
@@ -150,6 +204,8 @@ Criteria are numbered in the order the intent lists them.
 | 26 a build's review | Step 2. |
 | 27 a declined review | Step 1b, and step 2 for a lane. |
 | 28 no other role | Step 1a. |
+| 29 to 32 a named model, a named effort, the project and its refusals | A change to step 1b's command, after it (dcn-2701011319017054, dcn-2701011446535223). |
+| 33 the folder | The same change to step 1b's command (dcn-2701011446535223). |
 
 ## Footprint
 

@@ -269,6 +269,7 @@ func Promote(req PromoteRequest) (PromoteResult, error) {
 			return PromoteResult{}, err
 		}
 		itdID, intentPath = it.ID, it.Path
+		gRedacted += it.Redacted
 	}
 
 	// Stamp second, under the ledger lock (the same flock every ledger mutation
@@ -562,6 +563,7 @@ func promoteReadingItem(repoRoot, issuesRoot string, req PromoteRequest) (Promot
 	state := issueschema.DispositionAccepted
 
 	var itdID, intentPath, backEdgeKept string
+	var drafted int
 	var matched *match.Outcome
 	linked := req.LinkIntent != ""
 	if linked {
@@ -638,6 +640,7 @@ func promoteReadingItem(repoRoot, issuesRoot string, req PromoteRequest) (Promot
 			return PromoteResult{}, err
 		}
 		itdID, intentPath, matched = it.ID, it.Path, outcome
+		drafted = it.Redacted
 	}
 
 	if beforeStampHook != nil {
@@ -702,6 +705,7 @@ func promoteReadingItem(repoRoot, issuesRoot string, req PromoteRequest) (Promot
 		Linked:       linked,
 		BackEdgeKept: backEdgeKept,
 		Match:        matched,
+		Redacted:     drafted,
 	}, nil
 }
 

@@ -61,12 +61,17 @@ type material struct {
 	places []placed
 	// context is the caller's own texts, as sent holds them.
 	context []Part
+	// gone is every path the change touches that a folder laid from the base
+	// must not take from it, set where the files stand apart in one.
+	gone []string
 }
 
 // placed is the line of sent at which what name calls begins.
 type placed struct {
 	line int
 	name string
+	// path is the file the place is, or "" where it is no file.
+	path string
 }
 
 // fileWhole is one file's whole text: a touched one's, or with added one a
@@ -74,6 +79,9 @@ type placed struct {
 type fileWhole struct {
 	path, shown, text string
 	added             bool
+	// unshown says the file has text at the head and the diff shows no line of
+	// it, set where the files stand apart in a folder.
+	unshown bool
 }
 
 // filePart is a touched file sent in part: its path and the lines of it that
@@ -106,6 +114,19 @@ type touched struct {
 type section struct {
 	text string
 	part *filePart
+}
+
+// unshownMark opens the section of the files the diff shows no line of as the
+// head has them, and emptyMark names one of them that holds no text.
+const (
+	unshownMark = "FILES THE DIFF SHOWS NO LINE OF"
+	emptyMark   = "EMPTY FILE "
+)
+
+// unshownHead is the opening of that section.
+func unshownHead(tok string) string {
+	return "=== " + tok + " " + unshownMark + " ===\n" +
+		"The DIFF above shows no line of these files as they read at the head, so each is printed here whole.\n"
 }
 
 func whole(tok string, f *touched) section {
@@ -432,7 +453,7 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	m.places = places
 	line := strings.Count(b.String(), "\n") + 2
 	for _, c := range changes {
-		m.places = append(m.places, placed{line: line, name: strconv.Quote(c.path)})
+		m.places = append(m.places, placed{line: line, name: strconv.Quote(c.path), path: c.path})
 		line += strings.Count(c.diff, "\n")
 	}
 	fmt.Fprintf(&b, "=== %s DIFF (%s..%s) ===\n%s\n\n", tok, base, head, diff)
@@ -559,6 +580,49 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 		}
 		m.old = append(m.old, fileWhole{path: c.from, text: string(raw)})
 	}
+	// Where a folder holds the touched files, whole, none is printed here. Each
+	// is still read, scanned and checked as a printed one is.
+	if fr.apart {
+		// The text of a file the diff shows no line of is printed, so that no
+		// reader needs the folder, a tool or a name it can be asked by to have
+		// it.
+		line = strings.Count(b.String(), "\n") + 1
+		headed := false
+		for _, f := range files {
+			m.files = append(m.files, fileWhole{path: f.path, shown: f.shown, text: f.text,
+				unshown: f.text != "" && !f.change.headShown()})
+			if f.change.headShown() {
+				continue
+			}
+			if !headed {
+				headed = true
+				head := unshownHead(tok)
+				b.WriteString(head)
+				line += strings.Count(head, "\n")
+			}
+			s := whole(tok, f).text
+			if f.text == "" {
+				s = fmt.Sprintf("=== %s %s%s ===\n", tok, emptyMark, f.shown)
+			}
+			m.places = append(m.places, placed{line: line, name: strconv.Quote(f.path), path: f.path})
+			line += strings.Count(s, "\n")
+			b.WriteString(s)
+		}
+		if headed && b.Len() > limit {
+			if err := fr.pass(over(b.Len())); err != nil {
+				return m, err
+			}
+		}
+		for _, c := range changes {
+			m.gone = append(m.gone, c.path)
+			// A moved file's old path is gone, a copied one's is not.
+			if strings.HasPrefix(c.status, "R") {
+				m.gone = append(m.gone, c.from)
+			}
+		}
+		m.sent = b.String() + leftOutSection(tok, leftOut)
+		return m, nil
+	}
 	b.WriteString("=== " + tok + " TOUCHED FILES, TEXT AT THE HEAD ===\n")
 	head0 := b.String()
 	list, err := fr.allowed.addable(ctx, root, head, m.names)
@@ -636,7 +700,7 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 	line = strings.Count(head0, "\n") + 1
 	for _, f := range files {
 		s := sections[f]
-		m.places = append(m.places, placed{line: line, name: strconv.Quote(f.path)})
+		m.places = append(m.places, placed{line: line, name: strconv.Quote(f.path), path: f.path})
 		line += strings.Count(s.text, "\n")
 		sent.WriteString(s.text)
 		m.files = append(m.files, fileWhole{path: f.path, shown: f.shown, text: f.text})
@@ -655,7 +719,7 @@ func assembleWithin(ctx context.Context, root, base, head, tok string, fr frame)
 		}
 	}
 	for i, f := range more.files {
-		m.places = append(m.places, placed{line: line, name: strconv.Quote(f.path)})
+		m.places = append(m.places, placed{line: line, name: strconv.Quote(f.path), path: f.path})
 		line += strings.Count(more.sections[i], "\n")
 		sent.WriteString(more.sections[i])
 		m.files = append(m.files, f)

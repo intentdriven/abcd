@@ -751,7 +751,12 @@ rather than skipped:
   provider.
 - **A route is `<provider>/<model>`.** A role or a judgement type the
   machine's file points at a model its provider does not list is refused naming
-  the list. The same route in a repository's `.abcd/config.json`, to a provider
+  the list, every such route of the file at once, with what to do by hand: point
+  each route at a listed model or remove it, or, where the block can list them,
+  add the models to its list. A writer of the providers, routes or limits reads
+  what it is about to write and writes nothing this read would refuse. The
+  `runner` settings have a read of their own, which those writers do not make.
+  The same route in a repository's `.abcd/config.json`, to a provider
   that holds no key, is skipped with one diagnostic naming the file, the route
   and the list, and the machine's own route to that name, if it has one,
   applies in its place (the technical facilitator's ruling CD3 of 2026-10-02);
@@ -993,8 +998,9 @@ every verb that reads a runner. The probe of a version needs none of them
   it. A repository with no remote cannot be reviewed yet, since the review is
   measured against origin's default branch. A forge's word that a repository is
   private admits nothing yet. It is a list of its own, beside
-  `oracle.bundled_context_providers` and `oracle.bundles`, which say what a
-  build sends a provider or Codex; `land review` reads neither of those two.
+  `oracle.bundled_context_providers` and `oracle.bundles`. A Codex review
+  started by hand, with the project folder or without, is held by this list
+  alone: neither of those two is read for it.
 - **A build's review** (spc-2612300146386688 step 2). A code or security
   reviewer role routed to `codex` takes one place of a round, and `abcd
   implement step` in a session starts Codex on it after the step's move, sending
@@ -1138,9 +1144,12 @@ the host's reviewer with nothing sent.
 
 ### What a provider elsewhere takes of a connected review
 
-`oracle.bundles` holds a connected review sent to a provider elsewhere, and a
-build's Codex review, to a list of parts and a size cap
-(spc-2612281014127771 step 6). A `vertex` block counts
+`oracle.bundles` holds a connected review sent to a provider elsewhere, a
+build's Codex review and a provider's review of a role started by hand
+([`38-land.md`](../04-surfaces/38-land.md), which says how it refuses), to a list of parts and a size cap
+(spc-2612281014127771 step 6). It does not hold a Codex review started by hand,
+with the project folder or without: `runner.codex.repositories` is the one list
+that holds that. A `vertex` block counts
 as elsewhere wherever it points; a provider on this computer takes every part.
 It is read from the person's own file alone, beside the list of providers that
 may be sent files, `oracle.bundled_context_providers`:

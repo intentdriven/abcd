@@ -12,7 +12,6 @@ ahoy_credential.go newAhoyCredentialCommand 1
 ahoy_credential.go renderCredentialExplanation 2
 ahoy_credential.go runCredentialList 1
 archive.go renderArchive 4
-banlist.go newBanlistAddCommand 3
 banlist.go newBanlistRemoveCommand 2
 board.go boardFindings 1
 board.go boardPresence 3

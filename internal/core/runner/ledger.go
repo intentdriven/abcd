@@ -504,6 +504,8 @@ func (h *launchHandle) end(end LaunchEnd) {
 	if end.NotSent && e.Codex != nil {
 		unsent := *e.Codex
 		unsent.Sent, unsent.Hosts = "nothing: codex was not started", []string{}
+		// Nothing was within its reach either.
+		unsent.Project = ""
 		e.Codex = &unsent
 	}
 	e.Outcome = OutcomeFinished

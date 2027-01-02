@@ -340,8 +340,10 @@ because disembark packs no memory; a commit still publishes it wherever
 `status`, `licence`, and the written `pages`, and
 `scan_gap` whenever it is present: the repository armed gitleaks in
 `.abcd/config/gitleaks.json` and the binary is not installed, so the pages were
-redacted by the native scanner alone. A gitleaks run that fails refuses the
-ingest. An
+redacted by the native scanner alone. Report `redacted` whenever it is
+non-zero: words were replaced before the pages, the registry or the kept
+original were written, so send the user to them. A gitleaks run that fails
+refuses the ingest. An
 already-known source re-ingests from the registry with no `--pages-json`.
 
 **Practise before it counts.** Add `--dry-run` to `ingest`, or to `ask
@@ -368,7 +370,8 @@ pages; every citation references `source_class`, `citation`, and `source_hash`.
 `--top-n` sets the retrieval depth; `0` uses the pinned default. Optionally
 file the answer back as a new page with `--file-back --page-json <file|->` (one
 `DistilledPage` object you produce from the retrieved matches).
-Report the `answer` and, if present, the `file_back` result.
+Report the `answer` and, if present, the `file_back` result, and `redacted`
+whenever it is non-zero: words were replaced before the filed page was written.
 
 ### Lint
 

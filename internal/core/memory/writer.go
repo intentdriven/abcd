@@ -32,6 +32,9 @@ type WriteReport struct {
 	Pruned          []string `json:"pruned"`
 	Reconciled      []string `json:"reconciled"`
 	WrotePages      []string `json:"wrote_pages"`
+	// Redacted counts the spans replaced in the pages and registry leaves this
+	// call wrote. Ingest and Ask carry it on their own result.
+	Redacted int `json:"-"`
 }
 
 type renderedWrite struct {
@@ -326,12 +329,17 @@ func writePagesLocked(fs storeFS, repoRoot string, rendered []renderedWrite, mer
 	sort.Strings(backfilled)
 	sort.Strings(pruned)
 	sort.Strings(wrote)
+	spans := 0
+	if redactor != nil {
+		spans = redactor.spans
+	}
 	return WriteReport{
 		CreatedSiblings: created,
 		Backfilled:      backfilled,
 		Pruned:          pruned,
 		Reconciled:      reconciled,
 		WrotePages:      wrote,
+		Redacted:        spans,
 	}, nil
 }
 

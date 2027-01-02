@@ -194,7 +194,7 @@ Verify a provider and configure it, or guide setup: Writes ~/.abcd.noindex/ and 
       --key string                  the credential's name (default: the provider's name)
       --limits-to string            give the limits kept under <provider>, a name no provider has any more, to the provider named here, which must have none of its own; starts no setup, and takes no other flag; the person's own choice, so refused off a terminal
       --location string             with --api vertex: the Vertex location the address is derived from, global (the default) or a region such as europe-west4
-      --model stringArray           a model the provider may serve, repeated for each (the first allowlist; the verification call asks for the first); omitted at a terminal, the service's models are listed with the key and you pick one; required with --api vertex, which lists no models
+      --model stringArray           a model the provider may serve, repeated for each (the first allowlist; the verification call asks for the first); omitted at a terminal, the service's models are listed with the key and you pick one; required with --api vertex, which lists no models; a route ~/.abcd.noindex/config.json already holds to this provider must name one of them, or nothing is written
       --monthly-limit string        the most the provider may spend in a UTC month, in US dollars (a figure such as 8.00, or default to clear it: there is none unless you set one); kept now; on a vertex provider with a key it holds a build's connected review, and no other call yet; kept only in ~/.abcd.noindex/config.json, never in a repository; on a provider already configured, changes only its limits, with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal
       --project string              with --api vertex: the Google Cloud project id (6 to 30 lower case letters, digits and -, a letter first and no - last) the address is derived from
       --resume string               with --guide: the last turn's resume object, or - to read it from stdin
@@ -255,7 +255,7 @@ Apply the install gaps the detection finds: Writes .abcd/, the name-guard hooks 
       --adopt[=true|false]                adopt an unmanaged repo without prompting
       --allow-stale-binary[=true|false]   proceed even when the running binary is stale against its source tip or its vintage cannot be determined; the default is to refuse before any write and name the rebuild fix
       --answered-in string                where an answers-file entry that names no place was answered: Terminal | Claude Code; Terminal, or the host whose question tool asked it, as its plugin page passes; recorded with each answer (default "Terminal")
-      --answers string                    answer the setup questions from this answers file (JSON: schema_version, interview "setup", answers by question id), wherever the install runs; a question the file and no flag answers refuses with exit 2, naming its id, the flag and the file key
+      --answers string                    answer the setup questions from this answers file (JSON: schema_version, interview "setup", answers by question id), wherever the install runs; answering the plan screen (approve.plan) with proceed takes the plan's default for every value and offer it lists that the file does not answer, visibility, docs_target and the model routing tables among them; any other question the run asks that the file and no flag answers refuses with exit 2, naming its id, the flag and the file key
       --attribution[=true|false]          opt this repo into the committed prepare-commit-msg prompt asking every commit to declare whether a tool assisted it; the choice is recorded, so a later install without the flag keeps the hook
       --bin-dir string                    directory for the PATH entry (default ~/.local/bin, or an existing abcd install adopted in place); fails when it is not writable — abcd never escalates privileges
       --details[=true|false]              print the full record after the report: core's summary of every write and every note, each path written, the declined kinds of change and the gaps left
@@ -5154,7 +5154,7 @@ abcd implement status
 
 Perform the next stage of an implement loop run's lane and exit: Writes the run's state and the lane's stages; refuses a push with no preflight receipt.
 
-**Usage:** `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
+**Usage:** `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log> [--lane <lane-id>]] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
 
 Perform the run's next move, write the state, and exit. At a stage that hands work to
 an agent, the result names the agent to start, the brief it is handed and the path its
@@ -5469,17 +5469,19 @@ in the run record, and takes the step. With --release, --discard or --restart th
 acceptance is written in the move's own write, so a move that is refused writes nothing,
 the acceptance included.
 
---preflight-failed <log> says the repository's preflight failed at the head the
-current lane's landing lands, its records commit made and not yet pushed, with the
-file holding the preflight's output. The step keeps the output's last 256 KiB in the
-lane's directory and opens a fix round on the lane: a fresh implementer is handed a
-brief naming the output and the landing head, commits the fix on top of the records
-commit, a round of its own judges it, and the landing then asks for a preflight
-receipt at the new head. An empty output, a branch moved off the landing head and a
-records commit still owed its own round are refused, with nothing written; a records
-commit whose own round did not pass, or that went to a person, is refused for good,
-the lane being that person's. The note goes to the run's current lane. The cap
-counts per lane: a lane's landing opens at most two fix rounds; a third failure is
+--preflight-failed <log> says the repository's preflight failed at the head a
+lane's landing lands, its records commit made and not yet pushed, with the file
+holding the preflight's output. It is noted on the one lane at such a head, which
+need not be the run's first open lane; --lane <lane-id> names the lane instead, and
+a lane that is not at such a head is refused by name. The step keeps the output's
+last 256 KiB in the lane's directory and opens a fix round on the lane: a fresh
+implementer is handed a brief naming the output and the landing head, commits the
+fix on top of the records commit, a round of its own judges it, and the landing then
+asks for a preflight receipt at the new head. An empty output, a branch moved off
+the landing head and a records commit still owed its own round are refused, with
+nothing written; a records commit whose own round did not pass, or that went to a
+person, is refused for good, the lane being that person's. The cap counts per lane:
+a lane's landing opens at most two fix rounds; a third failure is
 refused for a person. The drive notes its own preflight's failures the same way, but
 only a preflight that ran and failed.
 
@@ -5496,6 +5498,7 @@ whole result instead (the routes, fallbacks, retries, checkpoints and next steps
       --ask-again string                    ask the connected model once more for the held review on a lane (lane-<n>), a new paid call, sent only where every rule is met
       --discard string                      discard a held lane (lane-<n>), one handed back, or one at work in a run nothing drives: save its own commits to a bundle in the run's directory, remove its worktree and branch, then close its pull request
       --full[=true|false]                   print the whole result instead of the summary
+      --lane string                         with --preflight-failed: the lane whose landing's preflight failed (lane-<n>); without it, the one lane at its unpushed landing head
       --preflight-failed string             the file holding the output of a preflight that failed at the landing head: open a fix round on the lane before the step
       --release string                      land a held lane as it is (lane-<n>), once no lane has work left
       --restart string                      restart a lane whose implementer died (lane-<n>) as a fresh agent from its last commit, its uncommitted work saved aside
@@ -6772,28 +6775,103 @@ abcd land
 
 #### `abcd land review`
 
-Have a provider review the branch, writing a return: Writes the return file; refuses the default branch, a dirty tree or oversize material.
+Have the branch reviewed, or write the folder a reviewer reads: Writes a return or a new folder; refuses the default branch, a dirty tree or oversize material.
 
 **Usage:** `abcd land review <provider> [flags]`
 
-abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--role code|security]
+abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>] [--role code|security] [--max-cost <usd>] [--project] [--effort <level>]
 
 Send the checkout's branch to a provider block declared in this machine's configuration
-for review, in one call, and write its answer as a review return for
+for review, in one call unless --role is given, and write its answer as a review return for
 `abcd land --record-review`.
 
-With codex in the provider's place (abcd land review codex [--role code|security]), the same <!-- docs-lint: allow -->
-material, gathered, screened and refused the same way, goes to the Codex CLI you installed, on <!-- docs-lint: allow -->
-your own ChatGPT sign-in, in one launch. Codex is sent the change and is not given the <!-- docs-lint: allow -->
-repository. --role picks the code review (the default) or the security review; --model and
---first-byte-wait are not taken, since runner.codex.model names the model and <!-- docs-lint: allow -->
-roles.<role>.timeout bounds the run. It runs on your own Mac only.
+With --role code or --role security, a vertex block reviews as the host's own reviewer of that
+role does, over as many requests as it takes: it is sent that role's request, word for word as
+land review folder writes it, and may read the project folder through three tools abcd answers
+itself: read a file or a range of its lines, list files, and search their text. It is offered no
+other tool: nothing is written, run or fetched for it, and no name it gives leads outside the
+folder. The folder's untouched files are those of the merge base, given only where a branch of
+origin holds it, and are not screened or masked: whatever the model opens of them is sent to
+the provider. The folder is removed when the review ends. The security review ends on APPROVE,
+BLOCK or NEEDS-INPUT, the code review on SHIP or FIX FIRST, and the answer is held to the
+### Files read section, the DECLINED line and the checks described below for Codex. <!-- docs-lint: allow -->
+The conversation is bounded: 30 requests, 1 MiB of tool answers, 30 minutes, and a cost,
+--max-cost <usd> (default $10.00), reckoned from abcd's stored price before each request,
+so that none is sent that could pass it; a model abcd has no price for is refused. Each tool
+answer is measured as the next request will carry it, and cut, or refused to the model, where
+it would pass the cost or your size cap; the return counts those. A request that reports another
+model, breaks, or is turned down with counts or with its refusal cut off is charged the most it
+could cost, and a review that breaks after a charged request keeps its record and figure. When
+a bound is near, its tools are turned off and it answers from what it holds by then, and the
+return says Cut: with the bound that ended the reading. A turn of the model that leaves no room
+even to refuse its calls, within the cost or your size cap, ends the run without a review.
+A file opens under the name a listing shows, also where that name holds the connection's
+project, which is taken out of what abcd records and shows, the stored answer included, once
+the answer is judged; its verdict section stays as written. A listing sends the names of files,
+and a search also sends the lines that match in files never read. The model is told how many files
+of the folder the tools cannot open, and a folder they cannot list whole is refused. The folder
+is made in your temporary folder, which must lie outside every checkout.
+The return states the Folder read: digest, Rounds, Tool calls, Files read and Cost over all
+rounds, abcd's own reckoning and not a bill; the record of a broken or stopped call under the
+local tier keeps them too, with the tokens. The figures ahoy connect keeps for a provider do not
+hold this call. --max-cost is refused, whatever its value, on a run it bounds nothing of. The
+block must be one of "api": "vertex"; another is refused.
+Your own oracle.bundles holds the review as it holds a build's connected review, and with none
+set nothing is held back. Where it is set, it refuses with nothing sent: a setting that cannot be
+read; a projects map that does not name this project; a list for the role without diff or
+commit_messages, or not covering a file the change touches; under such a list, a file the change
+leaves alone that no path: entry matches, since the reading tools could open it (path:** covers
+all); and a request over cap_bytes. The cap holds later requests too.
+
+With folder in the provider's place (abcd land review folder --out <dir>) nothing is sent:
+the command writes what a reviewer that can open files reads, whichever model runs it, into a
+folder it makes, which must not exist and must lie outside every checkout. In it, project/ holds
+the project with the change in it. Its files are those of the merge base as git stores them, and over them
+each file the change touches, whole, as the head holds it once screened and masked. A deleted
+file is not there, a moved one is at its new path, a symbolic link is a plain file holding its
+target, and there is no submodule. No byte of the head reaches the folder unscreened: a touched
+file whose path masking would change is left out, and the request names it in a section headed
+LEFT OUT OF THE PROJECT FOLDER. It is left out only where the diff shows lines of it as the head
+has it, or it is empty there; where the diff shows none, as for a move or a mode change alone or a
+file that was binary before, the command exits 1 with nothing sent or written. task-code.md and
+task-security.md are the request of each role: a short task, the same for every model, then the
+role's page as the host's own reviewer has it, then the commit messages, the diff and the section
+to fill in. The digest printed names what project/ holds, and a return says which folder it read
+in a line Folder read: <digest>. The checks and refusals of a review apply, and the base must be
+one a branch of origin holds, as this checkout last fetched it. A tree of more than 50,000 files
+or 512 MB is refused. A write that fails, an interrupt, a termination or a hangup leaves no
+folder. --model, --role, --effort, --project and --first-byte-wait are refused, whatever their
+value. Start a reviewer of the host on one of the task files; land review codex --project builds <!-- docs-lint: allow -->
+the same folder for itself, and names each file left out in its summary and in the return, among
+the files sent in part.
+
+With codex in the provider's place (abcd land review codex [--role code|security] [--project] <!-- docs-lint: allow -->
+[--effort <level>] [--model <model>]), the same material, gathered, screened and refused the
+same way, goes to the Codex CLI you installed, on your own ChatGPT sign-in, in one launch. <!-- docs-lint: allow -->
+Without --project, Codex is sent the change and is not given the <!-- docs-lint: allow -->
+repository. --role picks the
+code review (the default) or the security review. --model takes openai/<model> or the bare
+name for this run, held to what runner.codex.model passes, oracle.denylist among it; without <!-- docs-lint: allow -->
+it that key names the model. --effort asks for a reasoning effort, one of
+none, minimal, low, medium, high, xhigh, max; which of them a model takes is the
+model's own, and without the flag abcd's config.toml sets it. --first-byte-wait is not taken,
+since roles.<role>.timeout bounds the run. It runs on your own Mac only.
+--project also lets Codex read the project with the change in it: it is given the folder <!-- docs-lint: allow -->
+abcd land review folder writes, laid below the launch's working folder and gone with it,
+under that folder's request for the role, so the instructions are the page the host's own
+reviewer of the role runs on. The return says Folder read: with the folder's digest, and the
+security review then ends on APPROVE, BLOCK or NEEDS-INPUT, as its page does. The folder's
+untouched files are those of the merge base, given only where a branch of origin holds it,
+and are not screened or masked: whatever Codex opens of them may reach OpenAI, and the <!-- docs-lint: allow -->
+return and the launch record say so.
 It refuses, sending nothing, until you have done your part: set runner.codex (profile, model, <!-- docs-lint: allow -->
 repositories) in ~/.abcd.noindex/config.json, sign the profile in, and run the probe
 (scripts/probe-codex.sh) so that a passing log for your installed version of codex is <!-- docs-lint: allow -->
 reviewed, committed and built into abcd. The configuration chapter of the design record says
 how, under the Codex reviewer's keys. Every address git would fetch from or push to must be <!-- docs-lint: allow -->
-in runner.codex.repositories, so a repository with no remote cannot be reviewed yet. The <!-- docs-lint: allow -->
+in runner.codex.repositories, so a repository with no remote cannot be reviewed yet. That <!-- docs-lint: allow -->
+list alone holds this review, with --project or without: oracle.bundles and
+oracle.bundled_context_providers are not read for it. The
 request carries the section to fill in: the heading ### Files read and one line for each path
 the change touches, a moved file under its new path and a deleted one saying so. A line
 counts where it says at least three words of its own after its colon. Without one that counts a
@@ -6886,10 +6964,13 @@ A branch named review is the subcommand's name: check it out and run abcd land w
 
 ```
       --allow stringArray          an advisory id of another project, already public, that may appear (repeatable)
+      --effort string              for codex: the reasoning effort asked for, none, minimal, low, medium, high, xhigh, max
       --first-byte-wait duration   how long to wait for the answer's first byte, at most 30m (default 10m0s)
-      --model string               the model to ask, one the provider block lists (default: its first)
-      --out string                 write the return here instead of under the main checkout's .abcd/.work.local/reviews/
-      --role string                which review is asked for, code (the default) or security; a provider block takes none
+      --max-cost string            the most a vertex block's review of a role may cost, in US dollars (default $10.00)
+      --model string               the model to ask: one the provider block lists (default: its first), or for codex openai/<model> (default: runner.codex.model)
+      --out string                 write the return here instead of under the main checkout's .abcd/.work.local/reviews/; for folder, the folder to make
+      --project[=true|false]       for codex: also let it read the project with the change in it, over a base a branch of origin holds
+      --role string                which review is asked for, code or security: codex's default is code; a vertex block given one reads the project folder with tools
 ```
 
 **Example:**

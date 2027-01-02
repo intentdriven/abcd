@@ -14,7 +14,7 @@ Before you fill in an input for this command, run `"${CLAUDE_PLUGIN_ROOT}/abcd" 
 Take a packed lifeboat (produced by `/abcd:disembark`) and write its record
 families back into a target repository. This is the inverse of `disembark` and the
 write half of the round-trip (adr-35): ADRs, issues, intents, specs, decision
-records (with a frozen decision log) and release retrospectives travel back **verbatim**, the current abcd marker block is re-injected into the target
+records (with a frozen decision log), hand-written principles and release retrospectives travel back **verbatim**, the current abcd marker block is re-injected into the target
 `AGENTS.md`, and everything else in the lifeboat informs the report but is never
 written. The target defaults to the working directory when omitted.
 
@@ -70,7 +70,8 @@ behind, is passed over. Then it reports:
   A file under a record family is written only under a name that family's readers
   take for a record: `iss-N`, `itd-N`, `spc-N` or `dcn-N` Markdown names; for
   ADRs a Markdown file under any name a record can have; a retrospective as
-  `README.md` under its release tag; and the decision log as `DECISIONS.md`. Any
+  `README.md` under its release tag; the decision log as `DECISIONS.md`; and a
+  principle as a lowercase hyphenated `<slug>.md`. Any
   other is `unmapped`; the text of `probe` and `from` names the first five and
   counts the rest, and `--json` lists every one.
 - `reviewed_decisions` — how many incoming decision records carry a review

@@ -466,6 +466,8 @@ var seamsNotInTheKey = map[string]string{
 	// The account home is read on an install's path too
 	// (HomeInsideWorkingTree), but no test that swaps it keeps an install.
 	"gitutil.SwapAccountHomeForTest": neverBesideAFixture,
+	// The write of the PATH entry, failed by hand over one step alone.
+	"putEntryFile": neverBesideAFixture,
 }
 
 // neverBesideAFixture marks a seam no test reaching a swap of it reaches a kept
@@ -765,7 +767,7 @@ func TestAKeptInstallIsTheInstallItReplays(t *testing.T) {
 		real func(t *testing.T, repo string)
 	}{
 		{"installed", installedRepo, func(t *testing.T, repo string) {
-			idMustMkdir(t, filepath.Join(repo, ".git"))
+			settle(t, repo)
 			if _, err := Install(repo, installOpts(), RefusingPrompter{}); err != nil {
 				t.Fatal(err)
 			}

@@ -49,6 +49,9 @@ const CallTracesRelDir = landing.TierRelDir + "/logs/land-review"
 type callTrace struct {
 	main, rel, head string
 	sent            time.Time
+	// billed says a request of a role review was not free, so the record is
+	// kept.
+	billed bool
 }
 
 // openTrace writes the record of a call about to be sent, of size bytes of
@@ -89,6 +92,9 @@ func (t *callTrace) text(waited, outcome, billing string) string {
 		"\n\n" + billing + "\n"
 }
 
+// note adds lines to what the record states of the call.
+func (t *callTrace) note(lines []string) { t.head += strings.Join(lines, "\n") + "\n" }
+
 func (t *callTrace) path() string { return filepath.Join(t.main, filepath.FromSlash(t.rel)) }
 
 // close ends the record for the call's error. It is removed where nothing is
@@ -103,8 +109,9 @@ func (t *callTrace) close(err error, sent, cancelled bool) (kept bool) {
 	}
 	defer r.Close()
 	st, answered := modelapi.Status(err)
-	if err == nil || !sent || errors.Is(err, modelapi.ErrNoAnswer) || errors.Is(err, modelapi.ErrRefusedBeforeCall) ||
-		errors.Is(err, openaiapi.ErrUsageRefused) || (answered && st.Code >= 400 && st.Code < 500) {
+	free := errors.Is(err, modelapi.ErrNoAnswer) || errors.Is(err, modelapi.ErrRefusedBeforeCall) ||
+		errors.Is(err, openaiapi.ErrUsageRefused) || (answered && st.Code >= 400 && st.Code < 500)
+	if err == nil || !sent || free && !t.billed {
 		return r.Remove(t.rel) != nil
 	}
 	outcome := "the call ended before a whole, usable answer arrived"
@@ -116,14 +123,29 @@ func (t *callTrace) close(err error, sent, cancelled bool) (kept bool) {
 	case answered:
 		outcome = fmt.Sprintf("the provider answered with HTTP status %d", st.Code)
 	}
-	f, oerr := r.OpenFile(t.rel, os.O_WRONLY|os.O_TRUNC, 0o600)
-	if oerr != nil {
-		return true
+	t.complete(r, outcome, "The request went out and no usable answer came back. It may still be billed.")
+	return true
+}
+
+// unkept completes the record of a call whose answer arrived and could not be
+// written.
+func (t *callTrace) unkept() {
+	r, err := os.OpenRoot(t.main)
+	if err != nil {
+		return
+	}
+	defer r.Close()
+	t.complete(r, "the answer arrived and could not be written", "No file holds the answer. It may still be billed.")
+}
+
+// complete rewrites the record, in root, with what came of the call. Where the
+// rewrite cannot open it, the record written before the send still says the
+// call was made.
+func (t *callTrace) complete(root *os.Root, outcome, billing string) {
+	f, err := root.OpenFile(t.rel, os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return
 	}
 	defer f.Close()
-	// Should the rewrite fail, the record written before the send still says
-	// the call was made.
-	_, _ = f.WriteString(t.text(time.Since(t.sent).Round(time.Millisecond).String(), outcome,
-		"The request went out and no usable answer came back. It may still be billed."))
-	return true
+	_, _ = f.WriteString(t.text(time.Since(t.sent).Round(time.Millisecond).String(), outcome, billing))
 }

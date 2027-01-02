@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -117,6 +118,45 @@ func TestAhoyCredentialVerifiesThenStores(t *testing.T) {
 	}
 	if strings.Contains(string(list), connectKey) {
 		t.Fatal("the list carries the key")
+	}
+}
+
+// watchedStdin records whether anything was read from it.
+type watchedStdin struct {
+	r    io.Reader
+	read bool
+}
+
+func (w *watchedStdin) Read(p []byte) (int, error) {
+	w.read = true
+	return w.r.Read(p)
+}
+
+// TestAhoyCredentialLooksAtTheHomeBeforeReadingTheKey: a home that could keep
+// nothing is refused with the key still unread.
+func TestAhoyCredentialLooksAtTheHomeBeforeReadingTheKey(t *testing.T) {
+	hermeticEnv(t)
+	t.Chdir(t.TempDir())
+	base, calls, _ := fakeProvider(t, 200, completionReply("typesafe/jev-1.13"))
+	providerNamingKey(t, base)
+	dir := abcdhome.Path(os.Getenv("HOME"))
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	in := &watchedStdin{r: strings.NewReader(connectKey + "\n")}
+	cmd := NewRootCommand()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetIn(in)
+	cmd.SetArgs([]string{"ahoy", "credential", "openrouter", "--home", "abcd"})
+	err := cmd.Execute()
+	if err == nil || !strings.Contains(err.Error(), "cannot be written") {
+		t.Fatalf("ahoy credential: %v\n%s", err, out.String())
+	}
+	if in.read || calls.Load() != 0 {
+		t.Errorf("the key was read (%t), %d call(s)", in.read, calls.Load())
 	}
 }
 

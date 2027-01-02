@@ -1,6 +1,7 @@
 package embargo
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,6 +31,8 @@ type MintedRecord struct {
 	GHSAID   string `json:"ghsa_id"`
 	IssueID  string `json:"issue_id"`
 	Severity string `json:"severity"`
+	// Redacted is the number of spans the record was written without.
+	Redacted int `json:"redacted,omitempty"`
 }
 
 // IntakeResult is what an intake did. Held lists the advisories the store
@@ -102,7 +105,11 @@ func originRepo(top string) (string, error) {
 // it (published or closed, by any hand) is recorded (readHeld). The listing is judged whole
 // before anything is written: an advisory whose id, state or CVE id this abcd
 // does not recognise refuses the intake with nothing recorded.
-func Intake(req IntakeRequest) (IntakeResult, error) {
+func Intake(req IntakeRequest) (_ IntakeResult, err error) {
+	// The records written with words replaced, which a failure names: a later
+	// intake holds them already and counts nothing of them.
+	var replaced []string
+	defer func() { err = saidReplaced(err, replaced) }()
 	now := clock(req.Now)
 	top, err := gitutil.Toplevel(req.RepoRoot)
 	if err != nil {
@@ -212,6 +219,9 @@ func Intake(req IntakeRequest) (IntakeResult, error) {
 			return IntakeResult{}, err
 		}
 		res.Minted = append(res.Minted, m)
+		if m.Redacted > 0 {
+			replaced = append(replaced, replacedIn(m.IssueID, m.Redacted))
+		}
 	}
 	st.IntakeAt = &now
 	if err := s.SaveState(st); err != nil {
@@ -233,6 +243,18 @@ func refreshHeld(h *Advisory, a remoteAdvisory) {
 		cve := *a.CVEID
 		h.CVEID = &cve
 	}
+}
+
+// replacedIn names a record written with words replaced, and how many spans.
+func replacedIn(id string, spans int) string { return fmt.Sprintf("%s (%d span(s))", id, spans) }
+
+// saidReplaced is err saying, besides, which records the failing call had
+// already written with words replaced.
+func saidReplaced(err error, records []string) error {
+	if err == nil || len(records) == 0 {
+		return err
+	}
+	return fmt.Errorf("%w; words were replaced in what was already written: %s; read it to see where", err, strings.Join(records, ", "))
 }
 
 // mint writes one private record in the store through the ledger's own
@@ -276,5 +298,5 @@ func mint(s Store, st *State, a remoteAdvisory, severity string, now time.Time) 
 		st.Advisories = st.Advisories[:len(st.Advisories)-1]
 		return MintedRecord{}, err
 	}
-	return MintedRecord{GHSAID: a.GHSAID, IssueID: res.ID, Severity: severity}, nil
+	return MintedRecord{GHSAID: a.GHSAID, IssueID: res.ID, Severity: severity, Redacted: res.Redacted}, nil
 }

@@ -73,6 +73,9 @@ type Decision struct {
 	Title string `json:"title"`
 	Date  string `json:"date"`
 	Path  string `json:"path"`
+	// Redacted counts the spans the redactor replaced in the title before the
+	// record was written.
+	Redacted int `json:"redacted,omitempty"`
 }
 
 // Create mints a decision record for title and writes its skeleton, returning
@@ -119,7 +122,7 @@ func create(repoRoot, title string, render func(Decision) string) (Decision, err
 	// derived straight from this title, so a secret or a home path in the prose
 	// would otherwise reach the path as well as the body — the leak the intent and
 	// capture stores already close at their own mint.
-	redacted, err := redactDecisionText(repoRoot, trimmed)
+	redacted, spans, err := redactDecisionText(repoRoot, trimmed)
 	if err != nil {
 		return Decision{}, err
 	}
@@ -151,8 +154,9 @@ func create(repoRoot, title string, render func(Decision) string) (Decision, err
 			// The date comes off the minted stamp rather than a second clock
 			// reading: one id, one instant, and a record whose frontmatter date can
 			// never disagree with the file it is written in.
-			Date: recordid.DateFromStamp(stamp),
-			Path: rel,
+			Date:     recordid.DateFromStamp(stamp),
+			Path:     rel,
+			Redacted: spans,
 		}
 		body := render(created)
 		if err := fsutil.WriteFileAtomic(filepath.Join(repoRoot, filepath.FromSlash(rel)), []byte(body), 0o644); err != nil {
@@ -302,25 +306,25 @@ func renderStated(d Decision, s Stated) string {
 // broken detector must never let an unredacted secret reach it under a false
 // "clean" signal. It reuses scanner.Redact, the single masking primitive, so no
 // second scanner or masking rule is introduced.
-func redactDecisionText(repoRoot, text string) (string, error) {
+func redactDecisionText(repoRoot, text string) (string, int, error) {
 	sc, err := scanner.New(repoRoot)
 	if err != nil {
-		return "", fmt.Errorf("decide: refusing to persist text with an unavailable scanner: %w", err)
+		return "", 0, fmt.Errorf("decide: refusing to persist text with an unavailable scanner: %w", err)
 	}
 	if unavail, reason := sc.Unavailable(); unavail {
-		return "", fmt.Errorf("decide: refusing to persist text with a degraded scanner: %s", reason)
+		return "", 0, fmt.Errorf("decide: refusing to persist text with a degraded scanner: %s", reason)
 	}
 	findings := sc.ScanText(text, "decide")
 	// A repository's opt-in scanner augmenter (gitleaks) runs inside
 	// ScanText, and a run that failed degrades the scanner during it.
 	if unavail, reason := sc.Unavailable(); unavail {
-		return "", fmt.Errorf("decide: refusing to persist text with a degraded scanner: %s", reason)
+		return "", 0, fmt.Errorf("decide: refusing to persist text with a degraded scanner: %s", reason)
 	}
 	if len(findings) == 0 {
-		return text, nil
+		return text, 0, nil
 	}
-	out, _ := scanner.Redact(text, findings)
-	return out, nil
+	out, spans := scanner.Redact(text, findings)
+	return out, spans, nil
 }
 
 // withMintLock runs fn while holding an exclusive advisory lock over the

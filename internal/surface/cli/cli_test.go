@@ -12,6 +12,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/capture"
+	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/spf13/cobra"
 )
@@ -250,6 +251,27 @@ func hermeticRepo(t *testing.T) string {
 	return repo
 }
 
+// settleMachine makes a finished install leave a person nothing to do: repo
+// becomes a repository git answers about with its commit checks switched on,
+// and the folder abcd is installed into joins PATH. Without any of these the
+// report lists a step and the run is not clean (iss-2612301119044112).
+func settleMachine(t *testing.T, repo string) {
+	t.Helper()
+	if target := os.Getenv("ABCD_BIN_TARGET"); target != "" {
+		t.Setenv("PATH", filepath.Dir(target)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
+	for _, args := range [][]string{
+		{"init", "--quiet", "--template="},
+		{"config", "--local", "core.hooksPath", ".githooks"},
+	} {
+		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		cmd.Env = gittest.Env(t)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %s: %v\n%s", args[0], err, out)
+		}
+	}
+}
+
 // TestAhoyNamesTheUnwiredSubagentStartHook: a plugin whose manifest is from
 // before a sub-agent's start was wired is named on the bare verb's envelope.
 func TestAhoyNamesTheUnwiredSubagentStartHook(t *testing.T) {
@@ -292,6 +314,7 @@ func TestAhoyNamesTheUnwiredSubagentStartHook(t *testing.T) {
 // re-run is an exact no-op.
 func TestAhoyInstallWiredAndIdempotent(t *testing.T) {
 	repo := hermeticRepo(t)
+	settleMachine(t, repo)
 
 	out := runCLI(t, "ahoy", "install", "--yes", "--adopt",
 		"--visibility", "private", "--docs-target", "agents_md",
@@ -1003,6 +1026,10 @@ func hermeticEnv(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Setenv("ABCD_BIN_TARGET", filepath.Join(t.TempDir(), "bin", "abcd"))
 	provisionHermeticCache(t, home)
+	// A setup asks the keychain home whether it is there before it calls
+	// anything, so no test reaches the developer's own keychain, and a machine
+	// with no keychain tool answers as one with it does.
+	t.Cleanup(credential.SwapEmptyKeychainForTest())
 	// Scrub any real abcd off PATH (iss-249, and the same guard setupHermetic in the
 	// ahoy package applies). Without it, effectiveBinTarget finds the developer's own
 	// installed abcd — exactly the machines that dogfood the installer — and `ahoy

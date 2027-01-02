@@ -593,16 +593,36 @@ it can, each on one line
    item the counts count: each change under where it lands, each default with
    its value and where to change it (the visibility, the docs target, deep
    scanning, the house-style rule, the artefact kind, the model routing tables,
-   the drain rule, the README parts, the status line's parts, all on, and a
-   tool's file that only repeats AGENTS.md, kept), and each question that
-   follows; then the plan is asked again. It asks once: `proceed`, `customise` or `cancel`; a
+   the drain rule, the README parts, the status line's parts, all on but any
+   your answers file turns off, and a tool's file that only repeats AGENTS.md,
+   kept), and each question that
+   follows; then the plan is asked again. The changes include abcd's lines in
+   `.gitignore` (saying what git would stop ignoring, where a line goes), each
+   file of the name guard the run would write, and any change to abcd's `PATH`
+   entry or to its record of that entry, a dead link it removes among them.
+   These are the changes of a run whose later questions are answered no; where
+   a yes would change more, the question says so (below). With a settings file
+   that cannot be parsed, nothing that rests on a setting is listed. It
+   asks once: `proceed`, `customise` or `cancel`; a
    bare Enter is no answer, so it asks again, and end of input cancels. Drawn
    as a list, it starts on `cancel`.
-   Proceed makes every change and takes every default listed; customise asks
-   each kind of change and each value in turn before anything is written;
-   cancel, or deciding later, writes nothing. For a repository abcd does not
-   manage yet, proceed and customise also adopt it, so the plan is the one
-   question that adopts.
+   Proceed makes every change and takes every default listed; it does the same
+   whether you answer it on screen or `--answers` supplies it. Customise asks each kind of change and each
+   value in turn before anything is written; cancel, or deciding later, writes
+   nothing. For a repository abcd does not manage yet, proceed and customise
+   also adopt it, so the plan is the one question that adopts.
+   A default is listed only where the run writes it, with the value it writes:
+   a value a flag or the answers file gives stands in the default's place, the
+   README line names the parts that go into `README.md` (the two badges among
+   them in a public project) and the ones that do not, and the artefact kind
+   reads `plugin` where the repository carries a plugin manifest. The
+   house-style rule is left out under public visibility, whose ignore lines
+   keep its file out of git, and putting abcd on the `PATH` is left out where
+   there is no verified copy to link. The drain rule, the README question and a
+   tool's file are asked only of a person at a terminal, so the plan put to an
+   answers file lists no drain rule and no tool's file, and README parts only
+   where `--readme-parts` names them. README parts already chosen that the run
+   would rewrite are listed among the changes.
 3. **The questions only a person can answer.** The live brief session
    question (only in a run that asks nothing about the person's own account;
    otherwise it waits for the next run), the abcd download, the shell
@@ -613,7 +633,13 @@ it can, each on one line
    the plan, in that order, and the plan counts exactly the ones the run will
    ask, which its full list names. None is ever asked behind the plan or behind an approval of a kind of
    change: at a terminal a tool's question is its own consent, so no
-   `dependency` approval is asked there, and customising never drops it.
+   `dependency` approval is asked there, and customising never drops it. Where
+   a yes would write or remove more than the question names, the question says
+   so, in a sentence opening "A yes also": relay it with the question, never
+   leave it out. A yes to the `/.abcd/` line can have setup write
+   `.abcd/docs-lint.json`; a yes to the download can remove one of abcd's own
+   dead `PATH` entries, and under `--outbound` names the copy in this clone's
+   `.git/config`. The download's sentence stands in the plan too.
 4. **The abcd download.** Where abcd is not on the `PATH` and the plugin's
    verified cache cannot supply a copy, setup offers to download abcd before it
    offers the status line: the release the running abcd was stamped as, or, in
@@ -630,17 +656,26 @@ it can, each on one line
    whole question (what each answer does, what holds now and where to change
    it later) and asks again. The numbered list (`ABCD_ACCESSIBLE`, `TERM=dumb`
    or `interview.list` set to `numbered`) and `NO_COLOR` work as before.
-6. **The report.** The run ends in three parts: **Done**, one line per change
-   with where it landed; **Needs you**, a numbered checklist, each item the
-   exact step and why; and **Next**, one step. A change the person said yes to
+6. **The report.** The run ends in four parts, a part with nothing in it left
+   out: **Done**, one line per change with where it landed; **Noted**, a
+   sentence for each thing the run left as it found it and you may want to
+   know; **Needs you**, a numbered checklist, each item the exact step and why;
+   and **Next**, one step. A kind of change you declined in a repository that
+   lacks nothing it needs is said under **Noted**, and does not make the run
+   `partial`. **Needs you** is read from what
+   is left after the run, and a run that lists anything there ends `partial`,
+   never `clean` or `already_up_to_date`. An optional offer the run did not
+   take is not a thing left to do: it is listed under `optional_skipped`, and
+   the text output names how to take each under **Optional, not taken**. A
+   change the person said yes to
    that then failed (a tool download that failed its sha256 or its signed build
    record, an abcd download that did not verify, a shell-settings edit, the
    commit checks) is a **Needs you** item carrying the reason and the step by
    hand, such as the copy to put back over a startup file abcd could not
    restore, never only a note behind `--details`. `--details` adds the full
    record (every path written and every note). A repository already fully set
-   up is reported in one line, `abcd is already set up here; nothing
-   changed.`, and nothing is written. <!-- facts-lint: historical -->
+   up, with no optional offer passed over, is reported in one line, `abcd is
+   already set up here; nothing changed.`, and nothing is written. <!-- facts-lint: historical -->
 
 A first run at a terminal with the suggested answers therefore asks the plan
 and the person-only questions alone: the abcd download, the shell settings, the
@@ -886,11 +921,13 @@ commit: `yes` records that this repository supersedes that one, and `no` and
 `later` both register it unlinked. The plan answers every kind of change at once, so an
 `approve.<category>` id an earlier release asked for is refused with exit 2,
 naming `approve.plan`, before anything is written; from a file, `proceed` and
-`customise` both approve every kind of change, and each value still comes
-from the file. With
+`customise` both approve every kind of change. `proceed` also takes every
+default the plan lists, so the file need not answer those, and a value it does
+give is the one listed and written; the kept answers file holds each default
+taken. Under `customise` each value comes from the file. With
 `--answers`, each question is written as plain text on stderr. A value
-the question does not offer, or a missing answer to the plan screen or a
-setting value the run would ask (the visibility, the docs
+the question does not offer, or a missing answer to the plan screen or, under
+`customise`, to a setting value the run would ask (the visibility, the docs
 target, deep scanning), stops the run with exit 2 before anything is
 written, naming the question's id, the flag that answers it, if any, and the
 line to add; nothing is recorded. Put that question to the user, under a `Setup` chip, add their
@@ -904,9 +941,10 @@ replaces the piped answer stream for that run.
 
 **A value flag needs the settings approval.** `--visibility`, `--docs-target`,
 `--oracle-backend` and `--scan-deep` are held to the config-change approval
-like any other settings change: a flag that would change a saved setting is
-listed in the plan's full list, and only `proceed`, a yes to the config-change question
-under `customise`, `approve.plan` in the answers file, or `--yes` saves it. `later`, a no or end of input drops the flag: nothing it would change
+like any other settings change. The plan gives a flag's change to a saved
+setting no line of its own (a visibility change shows through its `.gitignore`
+line), yet `proceed`, a yes to the config-change question under `customise`,
+`approve.plan` in the answers file, or `--yes` saves it. `later`, a no or end of input drops the flag: nothing it would change
 is saved or moved, and the run names each dropped flag in a note.
 
 **The `/.abcd/` line is replaced only on its own yes.** With public visibility
@@ -1027,7 +1065,14 @@ commits. On its owner's machine (the person whose git identity is the
 stored one) the install asks, at a terminal, whether to move it: a yes records
 it as that person's record for this repository, keeps any `production_mode` it
 declared in `.abcd/config/provenance.json`, removes `identity.json` from the
-working tree, and says each of those; the owner commits the removal. A record
+working tree, and says each of those; the owner commits the removal. Where
+tracked files name `.abcd/config/identity.json`, the question lists the first
+of them, `?` lists them all, and once the file is removed the report's
+**Noted** names them again, each in quotation marks: the first twenty, and a
+count of any more. Where git does not answer
+the search, or the list is longer than abcd reads, both say so and name no
+file. abcd edits none of them: relay the list and leave
+their text to the owner. A record
 the owner already keeps for this repository is left as it is, never
 overwritten. When the file holds anything abcd cannot carry (a setting other
 than the name, the email and `production_mode`, or a `production_mode` that
@@ -1121,7 +1166,11 @@ exists and `README.md` when that file exists, at install time, so the check it
 arms runs rather than refusing over a root that is not there; with neither,
 `roots` is empty, and `abcd lint docs` reads nothing and says so in a warning at
 exit 0 until the user lists their documentation there. An existing config is
-never changed.
+never changed. Under public visibility git ignores `.abcd/`, so no such file is
+written, and the report then asks nothing of the user about the missing file,
+whoever wrote the line that keeps `.abcd/` out. The same holds in a repository
+no longer public while the `/.abcd/` line waits for an answer, which the report
+says how to give.
 
 **The house-style question.** When the install seeds `.abcd/docs-lint.json`,
 it asks `docs_lint.em_dash_in_list_item (blocking/warning) [warning]`: whether an
@@ -1148,6 +1197,34 @@ unless the owner turns it on. The answer is stored as `readme.parts` in
 `.abcd/config.json`: a list of parts, which every later setup run rewrites, or
 an empty list, a no that is never asked again. Deciding later stores nothing,
 so the next run asks again.
+
+Setup does not double what you wrote yourself. Where your page already holds a
+release badge, a build badge or a managed-with-abcd badge, a licence section or
+a link to the licence file, links to every guide abcd would list, or a table of
+contents of your own, that part is left out of the question and of the write,
+and **Noted** in the report names it; naming it in `--readme-parts` adds
+nothing. A badge the forge works out about a repository counts where its
+address names this one whole, so a badge of `owner/tool-docs` is not one of
+`owner/tool`; a badge that states a licence outright counts. A licence section
+is a heading about the licence and nothing else (`## License`, `## Licence
+information`, `## License and copyright`), a sentence saying the project is
+licensed or released under a named licence, opening with those words or naming
+the project as what is licensed, or a link to a licence file at this
+repository's root; "License keys", a sentence about a bundled font, a link to
+the licence of code the repository carries, a link shown as code, or a link
+definition nothing uses is not. Where your page has every part that could be
+offered, setup asks nothing about the README. A table of contents is a heading
+of that name, or links to two or more of the page's own level-two headings set
+out as a list or a line of links, not links inside sentences. A part with
+abcd's mark already on the page is not judged this way. A new part never lands
+inside an HTML block, such as a centred header: it goes after the block ends.
+Marks the owner typed inside such a block keep their part where they are.
+Where no blank line comes between the block's opening and that part's mark,
+the part is written as HTML and a part
+placed beside it joins it; where a blank line does, the new one goes after the
+block ends. Taking the parts out again, by uninstall or by dropping them, gives the file
+back byte for byte, and text you later put above a part stays a paragraph of its
+own, apart from the text below the part.
 
 At a terminal, in a run without `--yes`, the install asks the pair itself,
 after the configuration values (the conventions-file question among them)
@@ -2114,11 +2191,41 @@ command in a terminal to pick there.
 
 At a terminal, a verification the service refuses for its model (HTTP 404)
 says the model is not available there and asks for another, the key and every
-other answer kept; one refused for its key (HTTP 401 or 403, or Vertex's 400
-`API_KEY_INVALID`), at the model list or at the verification, asks for the
-key again, the rest kept. Each such line has the service's own reason, if it
+other answer kept, the other `--model` names among them; one refused for its key
+(HTTP 401 or 403, or Vertex's 400 `API_KEY_INVALID`), at the model list or at
+the verification, asks for the key again, the rest kept, every model named
+included. Each such line has the service's own reason, if it
 gave one, in grey beneath it. Off a terminal either refusal ends the run,
 naming the model and the address asked, and nothing is written.
+
+A setup does not write providers, routes or limits that the read of the
+provider configuration would refuse. Before the key is asked for, and again
+before any call, abcd reads `~/.abcd.noindex/config.json` as it would stand,
+both on its own and with the repository's settings, and where either read
+refuses it the setup ends with exit 2 and nothing written. The usual case is a
+route left in that file after its provider's block was taken out, naming a model
+the new block would not list. The refusal names each such route by its key and
+its model, in the text and in the `--json` error alike, and no route is changed
+or removed: a route is the person's own. The ways on it offers are to take those
+routes out of the file by hand and connect again, or, where the new block can
+list those models, to name them too (`--model` once for each, after the one to
+verify). A route added to the file while the call was out is refused the same
+way at the write, and the refusal says whether the key was stored. A file
+already in that state is refused by every command that reads the providers,
+`--use` among them, which asks nothing first. That refusal names every such
+route and the hand edits that clear it: point each at a listed model or remove
+it, or, where the block can list them, add the models to
+`oracle.api.<provider>.models`. Relay it; never edit that file yourself. The
+`runner` settings of the same file are read separately, and a setup does not
+check them.
+
+A home that can keep nothing is refused at the same point, with no key read and
+nothing sent: no home, a home inside a git working tree that is not
+the person's own, a `~/.abcd.noindex` that is a symlink, cannot be written or can
+be written by others, a lock file there that this account cannot open, and the
+refusals of the chosen key home below (`credential`). Those among them that turn
+on the key's value come before the verification call; where the model is picked
+from a list, that list has been asked for with the key by then.
 
 After the verification, the command asks "What should <provider> do?", a list
 where SPACE ticks a use and ENTER is done (nothing ticked is nothing yet):
@@ -2301,7 +2408,12 @@ stored secret. Every home is refused, and nothing written, when
 `~/.abcd.noindex` is a symlink; the abcd home alone is refused when
 `~/.abcd.noindex` lies inside a git working tree (the keychain and an external
 home stay open there), and a platform with no keychain tool refuses the
-keychain home and names the other two.
+keychain home and names the other two. Each of these, a value too long for the
+macOS keychain, and a keychain item already holding another value are refused
+before the verification call, so no call is made for a credential that cannot
+be stored. What the home alone decides (a symlink, a folder or lock that cannot
+be written or that others can write, no keychain tool, the name held in another
+home) is refused before the value is read from stdin.
 
 ## `worktree` — a checkout of its own in the worktree store
 

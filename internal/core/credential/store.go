@@ -280,7 +280,7 @@ func Set(home, name string, c Choice) (changed bool, err error) {
 		return false, errors.New("credential: the name is not a plain credential name (lower case letters, digits, '.', '_' and '-')")
 	}
 	if home == "" {
-		return false, errors.New("credential: the home directory is unresolved, so there is nowhere to keep the credential")
+		return false, errNoHome
 	}
 	switch c.Home {
 	case HomeABCD, HomeKeychain:
@@ -316,7 +316,7 @@ func Set(home, name string, c Choice) (changed bool, err error) {
 	// before every write, so a home directory that is itself a working tree (a
 	// dotfiles repository) keeps those homes.
 	if c.Home == HomeABCD && workingTreeAbove(home, abcdhome.Rel()) != "" {
-		return false, errors.New("credential: " + abcdhome.Display() + " lies inside a git working tree, where a commit could carry the credential, so the abcd home is refused and nothing was written; choose the keychain or an external home")
+		return false, errABCDInTree
 	}
 	// ~/.abcd.noindex is created, judged and opened in one walk relative to the
 	// descriptor of home (fsutil.EnsureHomeScope), and the index's lock and
@@ -359,7 +359,7 @@ func setUnderLock(home string, dir *os.Root, name string, c Choice) (bool, error
 		return false, err
 	}
 	if held != "" && held != c.Home {
-		return false, fmt.Errorf("credential: %s is already held in the %s home, and abcd never replaces a stored secret; remove it there by hand to choose another home", name, held)
+		return false, heldElsewhere(name, held)
 	}
 	switch c.Home {
 	case HomeABCD:
@@ -397,7 +397,7 @@ func setUnderLock(home string, dir *os.Root, name string, c Choice) (bool, error
 		// this value and refused when it holds another.
 		switch stored, err := keychainLookup(name); {
 		case err == nil && stored != c.Value:
-			return false, fmt.Errorf("credential: the keychain already holds a value for %s, and abcd never replaces a stored secret; remove that item by hand to store a new one", name)
+			return false, keychainHoldsAnother(name)
 		case err == nil:
 		case !errors.Is(err, ErrNotSet):
 			return false, err
@@ -452,7 +452,7 @@ func sameOrRefuse(home, name, value string) (bool, error) {
 	if stored == value {
 		return false, nil
 	}
-	return false, fmt.Errorf("credential: the keychain already holds a value for %s, and abcd never replaces a stored secret; remove that item by hand to store a new one", name)
+	return false, keychainHoldsAnother(name)
 }
 
 // workingTreeAbove returns the first directory at or above home/rel that
@@ -587,16 +587,8 @@ func setIndex(home string, dir *os.Root, name string, e indexEntry, dryRun bool)
 	if err != nil {
 		return err
 	}
-	if old, ok := idx[name]; ok && old != e {
-		return fmt.Errorf("credential: %s already names a home for %s, and abcd never replaces it; remove that entry by hand", IndexPath, name)
-	}
-	idx[name] = e
-	body, err := json.MarshalIndent(idx, "", "  ")
+	body, err := indexWith(idx, name, e)
 	if err != nil {
-		return errors.New("credential: the index could not be encoded")
-	}
-	body = append(body, '\n')
-	if err := scanIndex(body); err != nil {
 		return err
 	}
 	if dryRun {
@@ -606,6 +598,25 @@ func setIndex(home string, dir *os.Root, name string, e indexEntry, dryRun bool)
 		return fmt.Errorf("credential: %s could not be written, so the credential's home was not recorded", IndexPath)
 	}
 	return nil
+}
+
+// indexWith is the index's bytes with e under name added to idx, judged as the
+// write judges them: an entry naming another home already is refused, and so
+// is anything the scanner reads as a secret.
+func indexWith(idx map[string]indexEntry, name string, e indexEntry) ([]byte, error) {
+	if old, ok := idx[name]; ok && old != e {
+		return nil, fmt.Errorf("credential: %s already names a home for %s, and abcd never replaces it; remove that entry by hand", IndexPath, name)
+	}
+	idx[name] = e
+	body, err := json.MarshalIndent(idx, "", "  ")
+	if err != nil {
+		return nil, errors.New("credential: the index could not be encoded")
+	}
+	body = append(body, '\n')
+	if err := scanIndex(body); err != nil {
+		return nil, err
+	}
+	return body, nil
 }
 
 // scanIndex runs the secret scanner over the index's bytes before they are

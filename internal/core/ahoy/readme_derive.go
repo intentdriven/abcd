@@ -64,6 +64,9 @@ type readmeDerived struct {
 	Reason string
 	Short  string
 	Notes  []string
+	// Own marks a part the owner wrote a counterpart of by hand; setup leaves
+	// it out of the question and of the write (readme_own.go).
+	Own bool
 }
 
 // readmeAddr is one address a badge part carries, with the role that decides
@@ -100,7 +103,9 @@ func deriveReadmeParts(root string, s readmeSettings) []readmeDerived {
 		src.notes, src.short = nil, ""
 		body, inline, addrs, reason := src.derive(name)
 		d := readmeDerived{Name: name}
-		if reason != "" {
+		if src.ownPage().has(name, src.repoName(), body) {
+			d.Reason, d.Own = name+" omitted: "+readmeOwnReason, true
+		} else if reason != "" {
 			d.Reason, d.Short = name+" omitted: "+reason, src.short
 		} else {
 			// Both forms pass every check: either may be the one written,
@@ -136,6 +141,8 @@ type readmeSource struct {
 	originRead bool
 	origin     forgeRemote
 	originWhy  string
+
+	own *readmeOwn
 
 	// notes is what deriving the current part noted without omitting it (a
 	// contents entry listed without a link); deriveReadmeParts takes them.
@@ -585,13 +592,113 @@ var (
 
 const noLevelTwoHeading = "the README has no level-two heading"
 
-// contents lists the README's live level-two and level-three headings outside
-// every part, ATX (`## Install`) and setext (`Install` underlined with
-// hyphens) alike. A heading counts where mdrecord.Mask leaves the line live
-// (not in a code fence or an HTML comment) and outside a leading frontmatter
-// block. The setext reading is the top-level one: a heading inside a list
-// item or a quotation is not read. Anchors follow the forge's slug rule, numbered across every heading
-// the page renders, so a repeated heading links to the one it names.
+// readmeHeading is one heading of a README page.
+type readmeHeading struct {
+	// line is the line it starts on, from 0.
+	line, level int
+	// text is the heading as written: an ATX heading's closing #s dropped, a
+	// setext heading's lines joined by their line breaks.
+	text string
+	// inHTML: an ATX line inside an HTML block, which the forge shows as HTML.
+	inHTML bool
+}
+
+// readmeHeadings is the page's headings, ATX (`## Install`) and setext
+// (`Install` underlined with = or -) alike. A heading counts where
+// mdrecord.Mask leaves the line live (not in a code fence or an HTML comment)
+// and outside a leading frontmatter block. The setext reading is the top-level
+// one: a heading inside a list item or a quotation is not read. The contents
+// part lists from it, and the owner's own headings are read by it
+// (readmeOwn), so the two agree on what a heading is.
+func readmeHeadings(data []byte) []readmeHeading {
+	lines, starts := readmePageLines(data)
+	mask := mdrecord.Mask(lines)
+	front := 0
+	if loc := frontmatterRe.FindIndex(data); loc != nil {
+		front = loc[1]
+	}
+	var out []readmeHeading
+	// A setext heading is the paragraph its underline ends, so the open
+	// paragraph's lines are kept, with the line it began on; inBlock is a
+	// list item, a quotation or an HTML block, whose lines open no top-level
+	// paragraph until a blank line ends it.
+	var para []string
+	paraAt := -1
+	inBlock := false
+	// htmlBlock is the HTML block the line is in, nil outside one: every line of
+	// one is HTML to the forge, a heading's included (iss-2610111851312171).
+	var htmlBlock *readmeHTMLBlock
+	atx := func(i int, ln string, inHTML bool) bool {
+		m := atxHeadingRe.FindStringSubmatch(ln)
+		if m != nil {
+			out = append(out, readmeHeading{line: i, level: len(m[1]), text: m[2], inHTML: inHTML})
+		}
+		return m != nil
+	}
+	for i, ln := range lines {
+		if starts[i] < front || mask[i] != 0 {
+			para, inBlock = nil, false
+			continue
+		}
+		blank := strings.TrimSpace(ln) == ""
+		if htmlBlock != nil {
+			atx(i, ln, true)
+			if htmlBlock.ends(ln, blank) {
+				htmlBlock = nil
+				inBlock = false
+			}
+			continue
+		}
+		if b := openReadmeHTMLBlock(ln, para != nil); b != nil {
+			para, inBlock = nil, false
+			if !b.ends(ln, false) {
+				htmlBlock = b
+			}
+			continue
+		}
+		if atx(i, ln, false) {
+			para, inBlock = nil, false
+			continue
+		}
+		if para != nil {
+			if m := setextUnderlineRe.FindStringSubmatch(ln); m != nil {
+				level := 2
+				if m[1][0] == '=' {
+					level = 1
+				}
+				out = append(out, readmeHeading{line: paraAt, level: level, text: strings.Join(para, "\n")})
+				para = nil
+				continue
+			}
+			switch {
+			case blank:
+				para = nil
+			case thematicBreakRe.MatchString(ln):
+				para = nil
+			case blockStartRe.MatchString(ln):
+				para, inBlock = nil, true
+			default:
+				para = append(para, strings.TrimSpace(ln))
+			}
+			continue
+		}
+		switch {
+		case blank:
+			inBlock = false
+		case inBlock, indentedCodeRe.MatchString(ln), thematicBreakRe.MatchString(ln):
+		case blockStartRe.MatchString(ln):
+			inBlock = true
+		default:
+			para, paraAt = []string{strings.TrimSpace(ln)}, i
+		}
+	}
+	return out
+}
+
+// contents lists the README's live level-two and level-three headings
+// (readmeHeadings) outside every part. Anchors follow the forge's slug rule,
+// numbered across every heading the page renders, so a repeated heading links
+// to the one it names.
 //
 // The inline form lists the level-two headings only, so it stays one line of
 // HTML links; a heading whose anchor abcd cannot be sure of is shown there as
@@ -602,13 +709,6 @@ func (r *readmeSource) contents() (string, string, string) {
 		return "", "", readmeUnreadReason(err)
 	}
 	lines, starts := readmePageLines(data)
-	mask := mdrecord.Mask(lines)
-	skip := make([]bool, len(lines))
-	if loc := frontmatterRe.FindIndex(data); loc != nil {
-		for i := range lines {
-			skip[i] = starts[i] < loc[1]
-		}
-	}
 	// The parts are where the writer finds them; a page line is in one when
 	// it starts inside the part's bytes.
 	inPart := make([]bool, len(lines))
@@ -661,78 +761,16 @@ func (r *readmeSource) contents() (string, string, string) {
 			inline = append(inline, readmeInlineLink("#"+slug, plain))
 		}
 	}
-	// A setext heading is the paragraph its underline ends, so the open
-	// paragraph's lines are kept, with the line it began on; inBlock is a
-	// list item, a quotation or an HTML block, whose lines open no top-level
-	// paragraph until a blank line ends it.
-	var para []string
-	paraAt := -1
-	inBlock := false
-	// htmlBlock is the HTML block the line is in, nil outside one: every line of
-	// one is HTML to the forge, a heading's included (iss-2610111851312171).
-	var htmlBlock *readmeHTMLBlock
-	for i, ln := range lines {
-		if skip[i] || mask[i] != 0 {
-			para, inBlock = nil, false
+	for _, h := range readmeHeadings(data) {
+		if h.inHTML {
 			continue
 		}
-		blank := strings.TrimSpace(ln) == ""
-		if htmlBlock != nil {
-			if htmlBlock.ends(ln, blank) {
-				htmlBlock = nil
-				inBlock = false
-			}
-			continue
-		}
-		if b := openReadmeHTMLBlock(ln, para != nil); b != nil {
-			para, inBlock = nil, false
-			if !b.ends(ln, false) {
-				htmlBlock = b
-			}
-			continue
-		}
-		if m := atxHeadingRe.FindStringSubmatch(ln); m != nil {
-			para, inBlock = nil, false
-			// The space a stripped tag leaves before the text is in the
-			// anchor, as it is in the forge's.
-			text, unmask := headingText(m[2])
-			heading(i, len(m[1]), text, strings.TrimSpace(text), unmask)
-			continue
-		}
-		if para != nil {
-			if m := setextUnderlineRe.FindStringSubmatch(ln); m != nil {
-				level := 2
-				if m[1][0] == '=' {
-					level = 1
-				}
-				// The forge's page keeps the line break between a heading's
-				// lines, which its anchor drops; the list shows a space.
-				joined, unmask := headingText(strings.Join(para, "\n"))
-				heading(paraAt, level, joined, strings.TrimSpace(strings.ReplaceAll(joined, "\n", " ")), unmask)
-				para = nil
-				continue
-			}
-			switch {
-			case blank:
-				para = nil
-			case thematicBreakRe.MatchString(ln):
-				para = nil
-			case blockStartRe.MatchString(ln):
-				para, inBlock = nil, true
-			default:
-				para = append(para, strings.TrimSpace(ln))
-			}
-			continue
-		}
-		switch {
-		case blank:
-			inBlock = false
-		case inBlock, indentedCodeRe.MatchString(ln), thematicBreakRe.MatchString(ln):
-		case blockStartRe.MatchString(ln):
-			inBlock = true
-		default:
-			para, paraAt = []string{strings.TrimSpace(ln)}, i
-		}
+		// The space a stripped tag leaves before the text is in the anchor, as
+		// it is in the forge's. The forge's page keeps the line break between a
+		// setext heading's lines, which its anchor drops; the list shows a
+		// space.
+		text, unmask := headingText(h.text)
+		heading(h.line, h.level, text, strings.TrimSpace(strings.ReplaceAll(text, "\n", " ")), unmask)
 	}
 	if !hasH2 {
 		return "", "", noLevelTwoHeading

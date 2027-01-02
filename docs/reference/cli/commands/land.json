@@ -81,7 +81,7 @@
     },
     {
       "path": "abcd land review",
-      "sentence": "Have a provider review the branch, writing a return: Writes the return file; refuses the default branch, a dirty tree or oversize material.",
+      "sentence": "Have the branch reviewed, or write the folder a reviewer reads: Writes a return or a new folder; refuses the default branch, a dirty tree or oversize material.",
       "usage": "abcd land review <provider> [flags]",
       "flags": [
         {
@@ -89,9 +89,17 @@
           "type": "list"
         },
         {
+          "name": "effort",
+          "type": "string"
+        },
+        {
           "name": "first-byte-wait",
           "type": "duration",
           "default": "10m0s"
+        },
+        {
+          "name": "max-cost",
+          "type": "string"
         },
         {
           "name": "model",
@@ -100,6 +108,10 @@
         {
           "name": "out",
           "type": "string"
+        },
+        {
+          "name": "project",
+          "type": "bool"
         },
         {
           "name": "role",

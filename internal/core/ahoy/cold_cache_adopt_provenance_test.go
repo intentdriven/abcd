@@ -254,7 +254,9 @@ func TestPlainColdCopyIsVerifiedOnAFirstInstall(t *testing.T) {
 // over a copy that fails.
 func TestPlainColdCopyIsVerifiedOnAnUpToDateRepo(t *testing.T) {
 	target, _ := plainCopy(t)
+	gitOnPath(t)
 	repo := gitRepo(t)
+	gitAnswers(t, repo)
 	if _, err := Install(repo, installOpts(), RefusingPrompter{}); err != nil {
 		t.Fatal(err)
 	}

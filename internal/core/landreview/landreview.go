@@ -44,6 +44,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/core/spendlimit"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -130,11 +131,24 @@ type Options struct {
 	FirstByteWait time.Duration
 	// Creds resolves the key by name; nil is the person's own store.
 	Creds credential.Source
-	// Role is which review Codex is asked for, RoleCode (the default) or
-	// RoleSecurity. A provider block takes none.
+	// Role is which review is asked for, RoleCode or RoleSecurity. Codex's
+	// default is the code review. A Vertex block given a role reviews as that
+	// role's reviewer does, reading the project folder with tools
+	// (converse.go); given none, it reviews the change in one request.
 	Role string
+	// MostCost is the most a Vertex block's review of a role may cost, in
+	// millionths of a US dollar; 0 is DefaultMostCost.
+	MostCost int64
+	// Price prices a model; nil is abcd's stored rate table.
+	Price func(model string) (spendlimit.Rate, error)
 	// Codex makes the Codex reviewer; nil is the one on this computer.
 	Codex func(*runner.Config) *runner.CodexCLI
+	// Project also gives Codex the project folder: what the base holds, with
+	// each file the change touches laid over it as cleared. Effort is the
+	// reasoning effort asked of it, "" for the profile's own. A provider block
+	// takes neither.
+	Project bool
+	Effort  string
 }
 
 // Result is what a run did.
@@ -146,8 +160,23 @@ type Result struct {
 	ModelReported string `json:"model_reported,omitempty"`
 	Path          string `json:"path"`
 	Redacted      int    `json:"redacted"`
-	// Role is which review Codex made, "" for a provider's.
+	// Role is which review was asked for, "" for a provider given none.
 	Role string `json:"role,omitempty"`
+	// Effort is the effort asked of Codex, and Project the commit whose files
+	// it could read; each "" where the run named none.
+	Effort  string `json:"effort,omitempty"`
+	Project string `json:"project,omitempty"`
+	// Folder is the digest of the project folder a reader was given, "" where it
+	// was given none, and LeftOut the touched files that folder does not hold,
+	// each name as the request shows it.
+	Folder  string   `json:"folder,omitempty"`
+	LeftOut []string `json:"left_out,omitempty"`
+	// Tasks are the request files written into a folder, one for each role.
+	Tasks []string `json:"tasks,omitempty"`
+	// over is what the folder holds over the base, and words the verdict words
+	// an answer may end on, the passing one first; nil is a provider's two.
+	over  runner.ProjectOverlay
+	words []string
 	// reviewer is who the return's header names, "" for provider <Provider>,
 	// and facts the further lines of it.
 	reviewer string
@@ -155,7 +184,9 @@ type Result struct {
 	// maskedIn is where the request was masked, for the return's header, and
 	// added the bytes masking put onto the request.
 	maskedIn string
-	added    int
+	// shownName is a path as this run may show it.
+	shownName func(path string) string
+	added     int
 	// instr and clean are the request as screened: the instructions and the
 	// material with its secrets blanked.
 	instr, clean string
@@ -163,10 +194,100 @@ type Result struct {
 	// unspoken says an answer's section speaks of none of its paths.
 	form     []formLine
 	unspoken bool
+	// asGiven is why the answer, as the reviewer gave it, has no return's form,
+	// set where what is stored of it may differ; lost says no file holds the
+	// answer.
+	asGiven error
+	lost    bool
 	// InPart is the touched files sent in part.
 	InPart  []string      `json:"in_part,omitempty"`
 	Verdict string        `json:"verdict"`
 	Tokens  *oracle.Usage `json:"tokens"`
+	// Conversation is what a review that read the folder with tools came to
+	// over all its requests, nil for any other.
+	Conversation *Conversation `json:"conversation,omitempty"`
+	// NotRemoved is the folders of a role's review, this run's or an earlier
+	// one's, that could not be removed from the temporary folder.
+	NotRemoved []string `json:"not_removed,omitempty"`
+}
+
+// Conversation is what a review over several requests came to.
+type Conversation struct {
+	Rounds    int      `json:"rounds"`
+	ToolCalls int      `json:"tool_calls"`
+	FilesRead []string `json:"files_read"`
+	// CostMicroUSD is abcd's own reckoning from its stored price, in
+	// millionths of a US dollar.
+	CostMicroUSD int64 `json:"cost_micro_usd"`
+	// Cut says which bound ended the reading, or is "".
+	Cut string `json:"cut,omitempty"`
+	// ToolsOffered says a request offered the reading tools.
+	ToolsOffered bool `json:"tools_offered"`
+	// CutAnswers counts the tool answers cut at a bound, and NotOpenable the
+	// files of the folder the tools cannot open.
+	CutAnswers  int `json:"cut_answers,omitempty"`
+	NotOpenable int `json:"files_not_openable,omitempty"`
+	// CountedAtMost counts the requests charged the most they could cost, and
+	// NotCounted those that reported no whole count of their tokens.
+	CountedAtMost int `json:"counted_at_most,omitempty"`
+	NotCounted    int `json:"requests_not_counted,omitempty"`
+}
+
+// tokensLine is the return's line of the tokens u, the sum of requests of which
+// notCounted reported no whole count, or "" where there is nothing to say.
+func tokensLine(u *oracle.Usage, notCounted int) string {
+	line := ""
+	switch {
+	case u != nil:
+		line = fmt.Sprintf("Tokens: %d prompt, %d completion, %d reasoning", u.PromptTokens, u.CompletionTokens, u.ReasoningTokens)
+	case notCounted > 0:
+		line = "Tokens: none reported"
+	default:
+		return ""
+	}
+	if notCounted > 0 {
+		line += fmt.Sprintf(" (not complete: %d request(s) reported no whole count)", notCounted)
+	}
+	return line
+}
+
+// changeUnder is the change a review is of: the checkout of cwd, its branch,
+// and the head and base of what the branch adds to the default branch. A
+// checkout whose head is not what would be reviewed is refused.
+func changeUnder(cwd string) (root, branch string, res Result, err error) {
+	root, err = gitutil.CheckoutRoot(cwd, "the review return")
+	if err != nil {
+		return "", "", res, refuse(2, "%s", termsafe.Sanitize(err.Error()))
+	}
+	branch, err = gitutil.Run(root, "symbolic-ref", "--quiet", "--short", "HEAD")
+	if err != nil || branch == "" {
+		return "", "", res, refuse(2, "HEAD is detached; check out the branch to review")
+	}
+	ref := gitutil.TrackedDefaultBranch(root, landing.Remote)
+	if ref == "" {
+		return "", "", res, refuse(2, "this repository tracks no default branch of %s; fetch it first", landing.Remote)
+	}
+	if short := gitutil.ShortRef(ref); short == branch || short == landing.Remote+"/"+branch {
+		return "", "", res, refuse(2, "%s is the default branch; review a branch cut from it", termsafe.Sanitize(branch))
+	}
+	if dirty, err := gitutil.Run(root, "status", "--porcelain", "--untracked-files=normal"); err != nil {
+		return "", "", res, refuse(2, "the working tree cannot be read: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	} else if dirty != "" {
+		return "", "", res, refuse(2, "the working tree has uncommitted changes; commit them first, since the review judges the head")
+	}
+	head, err := gitutil.Run(root, "rev-parse", "--verify", "HEAD^{commit}")
+	if err != nil || head == "" {
+		return "", "", res, refuse(2, "the branch's head cannot be resolved")
+	}
+	base, err := gitutil.RunCappedAsStored(root, 4096, "merge-base", head, ref)
+	if err != nil || base == "" {
+		return "", "", res, refuse(2, "the branch shares no history with %s", gitutil.ShortRef(ref))
+	}
+	if n, err := gitutil.RunCappedAsStored(root, 4096, "rev-list", "--count", base+".."+head); err != nil || n == "0" {
+		return "", "", res, refuse(2, "the branch has no commits beyond %s; there is nothing to review", gitutil.ShortRef(ref))
+	}
+	res.Head, res.Base = head, base
+	return root, branch, res, nil
 }
 
 // Run assembles the review material for the checkout's branch, sends it to the
@@ -176,44 +297,33 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	if o.FirstByteWait <= 0 || o.FirstByteWait > MaxFirstByteWait {
 		return res, refuse(2, "--first-byte-wait must be over 0 and at most %s, the limit of one whole call; nothing was sent", MaxFirstByteWait)
 	}
-	root, err := gitutil.CheckoutRoot(o.Cwd, "the review return")
+	if o.MostCost != 0 && (o.Provider == FolderProvider || o.Provider == CodexProvider) {
+		return Result{Provider: o.Provider}, refuse(2, "--max-cost bounds a provider's review of a role, and %s is none; nothing was sent", o.Provider)
+	}
+	if o.Provider == FolderProvider {
+		return runFolder(ctx, o)
+	}
+	root, branch, res, err := changeUnder(o.Cwd)
 	if err != nil {
-		return res, refuse(2, "%s", termsafe.Sanitize(err.Error()))
+		return res, err
 	}
-	branch, err := gitutil.Run(root, "symbolic-ref", "--quiet", "--short", "HEAD")
-	if err != nil || branch == "" {
-		return res, refuse(2, "HEAD is detached; check out the branch to review")
-	}
-	ref := gitutil.TrackedDefaultBranch(root, landing.Remote)
-	if ref == "" {
-		return res, refuse(2, "this repository tracks no default branch of %s; fetch it first", landing.Remote)
-	}
-	if short := gitutil.ShortRef(ref); short == branch || short == landing.Remote+"/"+branch {
-		return res, refuse(2, "%s is the default branch; review a branch cut from it", termsafe.Sanitize(branch))
-	}
-	if dirty, err := gitutil.Run(root, "status", "--porcelain", "--untracked-files=normal"); err != nil {
-		return res, refuse(2, "the working tree cannot be read: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
-	} else if dirty != "" {
-		return res, refuse(2, "the working tree has uncommitted changes; commit them first, since the review judges the head")
-	}
-	head, err := gitutil.Run(root, "rev-parse", "--verify", "HEAD^{commit}")
-	if err != nil || head == "" {
-		return res, refuse(2, "the branch's head cannot be resolved")
-	}
-	base, err := gitutil.RunCappedAsStored(root, 4096, "merge-base", head, ref)
-	if err != nil || base == "" {
-		return res, refuse(2, "the branch shares no history with %s", gitutil.ShortRef(ref))
-	}
-	if n, err := gitutil.RunCappedAsStored(root, 4096, "rev-list", "--count", base+".."+head); err != nil || n == "0" {
-		return res, refuse(2, "the branch has no commits beyond %s; there is nothing to review", gitutil.ShortRef(ref))
-	}
-	res.Head, res.Base = head, base
 
 	if o.Provider == CodexProvider {
 		return runCodex(ctx, o, root, branch, res)
 	}
+	if o.Project || o.Effort != "" {
+		flag := "--effort"
+		if o.Project {
+			flag = "--project"
+		}
+		return res, refuse(2, "%s is for the review codex is asked for; a provider block takes none; nothing was sent", flag)
+	}
 	if o.Role != "" {
-		return res, refuse(2, "--role selects the review codex is asked for; a provider block takes none; nothing was sent")
+		return runRole(ctx, o, root, branch, res)
+	}
+	if o.MostCost != 0 {
+		return res, refuse(2, "--max-cost holds a review of several requests, which --role asks for; a review without it is one "+
+			"request; nothing was sent")
 	}
 	cfg, target, err := pickTarget(o, root)
 	if err != nil {
@@ -286,7 +396,14 @@ func settle(root, branch, out, from string, res Result, answer string, unfinishe
 	if over > limit {
 		answer = cutAt(answer, limit)
 	}
-	verdict, err := checkReturn(returnText(res, "", answer), head)
+	verdict, err := checkReturn(returnText(res, "", answer), head, res.words...)
+	// An answer stored in other words than it was given in can have a return's
+	// form where what was given had none. It is then no return, and no way from
+	// the kept file to one is offered.
+	asGivenOnly := err == nil && res.asGiven != nil
+	if asGivenOnly {
+		err = res.asGiven
+	}
 	if over > limit {
 		err = fmt.Errorf("the answer is %d bytes, over the %d a return may hold, and is cut there", over, limit)
 	}
@@ -300,11 +417,12 @@ func settle(root, branch, out, from string, res Result, answer string, unfinishe
 			r := refuse(1, "the answer from %s is not a usable return: %s; no return was written, and the answer could not be kept (%s)",
 				termsafe.Sanitize(from), why, termsafe.Sanitize(fsutil.RedactHome(kerr.Error())))
 			r.Declined = isDeclined(unfinished)
+			res.lost = true
 			return res, r
 		}
 		at := termsafe.Sanitize(fsutil.RedactHome(kept))
 		advice := ": to use it, fix it, take .unusable out of its name and remove its Unusable answer line"
-		if unfinished != nil || res.unspoken {
+		if unfinished != nil || res.unspoken || asGivenOnly {
 			advice = ""
 		}
 		r := refuse(1, "the answer from %s is not a usable return: %s; no return was written; the answer is kept at %s, and is no return%s",
@@ -330,10 +448,27 @@ func settle(root, branch, out, from string, res Result, answer string, unfinishe
 				return res, r
 			}
 		}
+		res.lost = true
 		return res, refuse(1, "%s; the answer could not be kept", why)
 	}
 	res.Path = path
 	return res, nil
+}
+
+// unclearable is the refusal of a text that could not be cleared of secrets.
+func unclearable(err error) *Refusal {
+	r := refuse(2, "the material could not be cleared of secrets (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	// A redaction that leaves a span is a secret that cannot be blanked;
+	// any other failure is the scanner's.
+	r.Home = errors.Is(err, capture.ErrRedactionResidual)
+	return r
+}
+
+// stillStands is the refusal of a value reported in the text from names that
+// can still be read in what would be given.
+func stillStands(from func() string) *Refusal {
+	return atHome(refuse(1, "a secret the scanner finds in %s still stands in what would be sent, where the scanner "+
+		"does not know it by itself and so cannot mask it; nothing was sent; the matched text is not shown", from()))
 }
 
 // screen assembles the material between res.Base and res.Head and clears it for
@@ -352,13 +487,6 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 	}
 	// The text is the branch's, so an exemption written in it counts for nothing.
 	red.IgnoreExemptions()
-	unclear := func(err error) *Refusal {
-		r := refuse(2, "the material could not be cleared of secrets (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
-		// A redaction that leaves a span is a secret that cannot be blanked;
-		// any other failure is the scanner's.
-		r.Home = errors.Is(err, capture.ErrRedactionResidual)
-		return r
-	}
 	// Every scan reads text nothing has changed: both versions of a touched
 	// file, then every message, then the diff, then the request as put
 	// together. Only the request is then masked, and looked over once.
@@ -370,7 +498,7 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 		}
 		s, err := red.Secrets(text)
 		if err != nil {
-			return s, unclear(err)
+			return s, unclearable(err)
 		}
 		if s.Key > 0 {
 			return s, atHome(refuse(1, "the scanner finds what looks like part of a private key at line %d of %s, and a branch holding that goes to no provider; "+
@@ -434,14 +562,21 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 	}
 	clean, n, err := red.RedactCounted(mat.sent)
 	if err != nil {
-		return res, unclear(err)
+		return res, unclearable(err)
 	}
+	// A place naming a file takes the name as a message may show it.
+	for i, p := range mat.places {
+		if p.path != "" {
+			mat.places[i].name = strconv.Quote(maskedName(red, p.path))
+		}
+	}
+	res.shownName = func(path string) string { return maskedName(red, path) }
 	res.Redacted, res.maskedIn = n, maskedPlaces(mat.places, request.Found)
 	plain := len(instr) + len(mat.sent)
 	if f.instructions != nil {
 		var masked int
 		if instr, masked, err = red.RedactCounted(instr); err != nil {
-			return res, unclear(err)
+			return res, unclearable(err)
 		}
 		res.Redacted += masked
 		if masked > 0 {
@@ -452,9 +587,15 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 	// file's name is no instruction; a name is masked there like the rest.
 	if res.maskedIn != "" {
 		if res.maskedIn, _, err = red.RedactCounted(res.maskedIn); err != nil {
-			return res, unclear(err)
+			return res, unclearable(err)
 		}
 		clean += "=== " + tok + " MASKED BY ABCD ===\n" + res.maskedIn + "\n"
+	}
+	var unseen []string
+	if f.apart {
+		if unseen, err = screenFolder(ctx, &res, red, &found, mat, tok, &clean); err != nil {
+			return res, err
+		}
 	}
 	from, err := found.standing(ctx, clean)
 	if err == nil && from == nil && f.instructions != nil {
@@ -464,8 +605,7 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 		return res, stopped(err)
 	}
 	if from != nil {
-		return res, atHome(refuse(1, "a secret the scanner finds in %s still stands in what would be sent, where the scanner "+
-			"does not know it by itself and so cannot mask it; nothing was sent; the matched text is not shown", from()))
+		return res, stillStands(from)
 	}
 	// The private names and the embargo check read what is sent, the names
 	// the change touches and each touched file whole, each a text of its own.
@@ -494,7 +634,7 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 	for _, f := range mat.files {
 		whole, _, err := red.RedactCounted(f.text)
 		if err != nil {
-			return res, unclear(err)
+			return res, unclearable(err)
 		}
 		if len(whole) > textLimit {
 			if err := pass(inChange(refuse(2, "%s is over %d KB, too large to check; nothing was sent",
@@ -511,6 +651,10 @@ func screen(ctx context.Context, res Result, root string, allow []string, tok st
 	}
 	if err := withheld(ctx, root, tok, texts, allow, f.found != nil); err != nil {
 		return res, err
+	}
+	// Refused last, so the names it says have passed every check above.
+	if len(unseen) > 0 {
+		return res, unseenFiles(root, unseen)
 	}
 	res.instr, res.clean, res.added = instr, clean, len(instr)+len(clean)-plain
 	if f.form {
@@ -812,6 +956,8 @@ func headings(material, tok string, matched map[int]bool) []heading {
 			if matched[i+1] {
 				section = strings.TrimSpace(addedName) + ", whose name matches too"
 			}
+		case strings.HasPrefix(rest, unshownMark), strings.HasPrefix(rest, emptyMark):
+			section = "the files the diff shows no line of"
 		case strings.HasPrefix(rest, "LEFT OUT BY ABCD"):
 			section = "the list of what was left out"
 		case strings.HasPrefix(rest, "CONTEXT: "):
@@ -918,6 +1064,10 @@ func newMarkerToken() (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 
+// maskShapes is what a masked value reads as, as a request says it.
+const maskShapes = "a run of asterisks, at times with a few of the original characters at its ends, a bracketed word " +
+	"beginning redacted-, or a ~ in place of a home folder's path"
+
 // SectionsGuide says how a file sent in part and a masked place read in the
 // material, whose section markers carry tok.
 func SectionsGuide(tok string) string {
@@ -926,8 +1076,7 @@ func SectionsGuide(tok string) string {
 		"was not sent, so never report it as missing; say so where a judgement would need it. A real heading of " +
 		"lines carries the same token as the section markers. A file headed FILE NOT " +
 		"REPEATED has its whole text in the diff.\n\n" +
-		"Some text may have been masked before sending: a run of asterisks, at times with a few of the original characters " +
-		"at its ends, a bracketed word beginning redacted-, or a ~ in place of a home folder's path then stands where the " +
+		"Some text may have been masked before sending: " + maskShapes + " then stands where the " +
 		"file holds something else. Only the places named in a last section headed MASKED BY ABCD were masked. The number " +
 		"beside each is how many findings the scanner had there, the diff and the file's own section counted together. It is " +
 		"not a count of marks: overlapping findings can leave one. " +
@@ -1140,7 +1289,41 @@ func named(root, path string) string {
 	case len(hits) > 0:
 		return "a touched file whose name the private names list matches"
 	}
-	return termsafe.Sanitize(strconv.Quote(path))
+	red, err := capture.NewTextRedactor(context.Background(), root)
+	if err != nil {
+		return "a touched file"
+	}
+	red.IgnoreExemptions()
+	return termsafe.Sanitize(strconv.Quote(maskedName(red, path)))
+}
+
+// hiddenName stands for a name that masking hides and cannot blank in place.
+const hiddenName = "a touched file whose name masking hides"
+
+// maskedName is path as a message, a record or a section of the request may
+// show it: masked as it reads alone and as the line of the section to fill in
+// has it, since a finding can need the words around a name. A path neither
+// masking changes comes back as it is.
+func maskedName(red *capture.TextRedactor, path string) string {
+	name, n, err := red.RedactCounted(path)
+	if err != nil {
+		return hiddenName
+	}
+	line, err := red.Redact(linePrefix + termsafe.SanitizeLine(markName(name)) + ":")
+	if err != nil {
+		return hiddenName
+	}
+	rest, ok := strings.CutPrefix(line, linePrefix)
+	rest, ended := strings.CutSuffix(rest, ":")
+	switch {
+	case !ok || !ended:
+		return hiddenName
+	case rest != termsafe.SanitizeLine(markName(name)):
+		return rest
+	case n == 0:
+		return path
+	}
+	return name
 }
 
 // stopped is the refusal of a run whose time ran out, or that was cancelled,
@@ -1171,7 +1354,7 @@ func fileText(ctx context.Context, root, head, path string) (text, skip string) 
 // verdictHeading is the exact heading a return's verdict stands under.
 const verdictHeading = "### Verdict"
 
-var answerVerdict = regexp.MustCompile(`^\*\*(SHIP|FIX FIRST)\*\* ([0-9a-f]{40}|[0-9a-f]{64})[ \t]*$`)
+var answerVerdict = regexp.MustCompile(`^\*\*([A-Z][A-Z -]*)\*\* ([0-9a-f]{40}|[0-9a-f]{64})[ \t]*$`)
 
 // returnText is the file written for res: its first line states the head, in
 // abcd's words and not the model's, then who answered, then the answer. A
@@ -1189,8 +1372,12 @@ func returnText(res Result, unusable, answer string) string {
 	if res.ModelReported != "" {
 		fmt.Fprintf(&b, "%s%s\n", landing.ReportedLabel, termsafe.SanitizeLine(clip(res.ModelReported)))
 	}
-	if t := res.Tokens; t != nil {
-		fmt.Fprintf(&b, "Tokens: %d prompt, %d completion, %d reasoning\n", t.PromptTokens, t.CompletionTokens, t.ReasoningTokens)
+	notCounted := 0
+	if res.Conversation != nil {
+		notCounted = res.Conversation.NotCounted
+	}
+	if line := tokensLine(res.Tokens, notCounted); line != "" {
+		b.WriteString(line + "\n")
 	}
 	fmt.Fprintf(&b, "Range: %s..%s\n", res.Base, res.Head)
 	fmt.Fprintf(&b, "Redacted spans: %d\n", res.Redacted)
@@ -1200,8 +1387,14 @@ func returnText(res Result, unusable, answer string) string {
 	for _, line := range res.facts {
 		b.WriteString(line + "\n")
 	}
-	b.WriteString("Files not sent as text: none (a branch with one is refused, so none stands here)\n")
-	b.WriteString(landing.InPartLine(res.InPart))
+	// A file the folder does not hold was sent in part: what the diff shows of
+	// it, and no more.
+	if n := len(res.LeftOut); n > 0 {
+		fmt.Fprintf(&b, "Files not sent as text: %d left out of the folder, of which only what the diff shows was sent\n", n)
+	} else {
+		b.WriteString("Files not sent as text: none (a branch with one is refused, so none stands here)\n")
+	}
+	b.WriteString(landing.InPartLine(slices.Concat(res.InPart, res.LeftOut)))
 	b.WriteString("\n")
 	b.WriteString(answer)
 	b.WriteString("\n")
@@ -1216,11 +1409,14 @@ func clip(s string) string {
 }
 
 // checkReturn judges a whole return: the answer's ending names the head and
-// SHIP or FIX FIRST under one exact `### Verdict` heading, nothing but blank
+// one of words (none is SHIP or FIX FIRST) under one exact `### Verdict` heading, nothing but blank
 // lines follows that verdict line, and the file reads
 // as `abcd land --record-review` reads one (the first line, the one verdict
 // section, the head in full). It returns the verdict word.
-func checkReturn(text, head string) (string, error) {
+func checkReturn(text, head string, words ...string) (string, error) {
+	if len(words) == 0 {
+		words = roleVerdicts[RoleCode]
+	}
 	lines := strings.Split(landing.NormalizeLineBreaks(text), "\n")
 	heading := -1
 	for i, ln := range lines {
@@ -1242,8 +1438,8 @@ func checkReturn(text, head string) (string, error) {
 		}
 	}
 	m := answerVerdict.FindStringSubmatch(next)
-	if m == nil {
-		return "", errors.New("the line under ### Verdict is not **SHIP** <head> or **FIX FIRST** <head>")
+	if m == nil || !slices.Contains(words, m[1]) {
+		return "", errors.New("the line under ### Verdict is not " + verdictForms(words, "<head>", ""))
 	}
 	if m[2] != head {
 		return "", fmt.Errorf("the verdict names %s, and the head is %s", m[2], head)

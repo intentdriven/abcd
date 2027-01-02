@@ -18,7 +18,8 @@ import (
 // TestImplementStepPreflightFailedIsWired: `implement step --preflight-failed`
 // is refused beside another decision, over a path that is no regular file,
 // over an empty output, and over a lane with no landing head to note it at,
-// and none of these refusals leaves a note in the run's state.
+// and --lane is refused blank, alone or naming no such lane; none of these
+// refusals leaves a note in the run's state.
 func TestImplementStepPreflightFailedIsWired(t *testing.T) {
 	repo := buildRepo(t)
 	var res struct {
@@ -44,7 +45,11 @@ func TestImplementStepPreflightFailedIsWired(t *testing.T) {
 		{[]string{"--preflight-failed", failed, "--release", "lane-1"}, "name another decision"},
 		{[]string{"--preflight-failed", dir}, "is not a regular file"},
 		{[]string{"--preflight-failed", empty}, "is empty"},
-		{[]string{"--preflight-failed", failed}, "the run's current lane, the first not yet done, which is lane-1 at "},
+		{[]string{"--preflight-failed", failed}, "no lane of the run is at a landing whose records commit is made and not yet pushed: the current lane, lane-1, is at "},
+		{[]string{"--preflight-failed", failed, "--lane", "lane-1"}, "lane-1 is at "},
+		{[]string{"--preflight-failed", failed, "--lane", "lane-9"}, `the run has no lane "lane-9"`},
+		{[]string{"--preflight-failed", failed, "--lane", ""}, "--lane is blank"},
+		{[]string{"--lane", "lane-1"}, "goes with --preflight-failed"},
 	} {
 		args := append([]string{"implement", "step"}, append(c.args, "--json")...)
 		ref := refusalDocs(t, 2, args...)
@@ -57,7 +62,62 @@ func TestImplementStepPreflightFailedIsWired(t *testing.T) {
 	}
 }
 
-// TestAPreflightLogIsReadFromItsTail: a preflight's output over the kept size
+// TestAStepRefusedOnItsFlagsClaimsNothing: a step refused for what its flags
+// say does not first take the run over from a driver that has gone, so the
+// run's state and control record stay as they were.
+func TestAStepRefusedOnItsFlagsClaimsNothing(t *testing.T) {
+	repo := buildRepo(t)
+	var start struct {
+		State string `json:"state"`
+	}
+	if err := json.Unmarshal([]byte(mustImplement(t, "build", "itd-10", "--json")), &start); err != nil {
+		t.Fatal(err)
+	}
+	mustStep(t, "implement", "step", "--json") // the step's claim writes the control record
+	statePath := filepath.Join(repo.Root(), filepath.FromSlash(start.State))
+	ctl := filepath.Join(filepath.Dir(statePath), loop.ControlFileName)
+	failed := filepath.Join(t.TempDir(), "preflight.log")
+	if err := os.WriteFile(failed, []byte("--- FAIL: TestX\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	read := func(path string) []byte {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	var c map[string]any
+	if err := json.Unmarshal(read(ctl), &c); err != nil {
+		t.Fatal(err)
+	}
+	c["driver"] = map[string]any{"pid": 2147483646, "start_unix": 1, "at": "2026-01-01T00:00:00Z"}
+	gone, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"--lane", "lane-1"},
+		{"--preflight-failed", failed, "--lane", " "},
+		{"--yielded", "NETWORK: fetch"},
+		{"--restart", "lane-1", "--yielded", " "},
+		{"--restart", "lane-1", "--release", "lane-1"},
+		{"--preflight-failed", failed, "--release", "lane-1"},
+		{"--release", "lane-1", "--discard", "lane-1"},
+	} {
+		if err := os.WriteFile(ctl, gone, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		state := read(statePath)
+		refusalDocs(t, 2, append([]string{"implement", "step"}, append(args, "--json")...)...)
+		if !bytes.Equal(read(statePath), state) || !bytes.Equal(read(ctl), gone) {
+			t.Errorf("%v was refused after the run was claimed:\n%s", args, read(ctl))
+		}
+	}
+}
+
+// TestAPreflightLogIsReadFromItsTail:a preflight's output over the kept size
 // is read from its end, where the failure is, and never past the size.
 func TestAPreflightLogIsReadFromItsTail(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "preflight.log")

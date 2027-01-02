@@ -119,7 +119,7 @@ func preflightFixAwaited(t *testing.T) (*landFixture, Lane) {
 	t.Helper()
 	f := newLandFixture(t, queueRuleset("MERGE"))
 	f.recordsCut(t)
-	if _, err := NotePreflightFailed(f.repo.Root(), f.runID, []byte("--- FAIL: TestX\n"), Options{}); err != nil {
+	if _, err := NotePreflightFailed(f.repo.Root(), f.runID, "", []byte("--- FAIL: TestX\n"), Options{}); err != nil {
 		t.Fatal(err)
 	}
 	f.step(t)
@@ -177,7 +177,7 @@ func bundlePreflightFixAwaited(t *testing.T) (repo *gittest.Repo, runID, lead st
 	if got := currentLane(t, repo, runID); !got.pastRecords() || got.Landing.Records != got.HeadSHA {
 		t.Fatalf("premise: the landing's records commit is the lane's head: %+v", got.Landing)
 	}
-	if _, err := NotePreflightFailed(repo.Root(), runID, []byte("--- FAIL: TestX\n"), Options{}); err != nil {
+	if _, err := NotePreflightFailed(repo.Root(), runID, "", []byte("--- FAIL: TestX\n"), Options{}); err != nil {
 		t.Fatal(err)
 	}
 	l, receiptRel = toImplementer(t, repo, runID)

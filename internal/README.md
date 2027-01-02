@@ -100,6 +100,13 @@ plugin surface, and a future MCP server share one engine.
   redacted by `core/capture`'s ledger redactor, and the record a settle names
   judged on the default branch (`Records`). The readings that put an entry
   there are the callers'.
+- **`core/foldertools/`** — the three tools abcd answers itself for a connected
+  model that reads a folder (itd-2612241131523235): read a file, list files and
+  search their text, over one folder opened once. Every name a model gives is
+  untrusted and is matched against the files listed at the opening, so a link or
+  a path that leads out answers with an error; results are bounded and say where
+  they are cut, and what was read is kept for the review's record. It writes
+  nothing and runs nothing; `core/landreview` is its caller.
 - **`core/session/`** — the brief session relay's engine
   (spc-2610141709430146): rooms, join codes, the member and guest roles, each
   room's update log held in memory only, guests' suggestions, the Yjs client
@@ -519,10 +526,11 @@ plugin surface, and a future MCP server share one engine.
   one client over Vertex AI's streamed generateContent, for a person whose
   organisation hands out Vertex API keys. It implements `adapter/modelapi`'s
   `Client` through the seam's shared wire, sends the key in `x-goog-api-key`
-  alone to a pinned base of one of Vertex's two path shapes, and offers none of
-  the optional capabilities (model listing, the local probe, the generation
-  readback, log probabilities). It imports the standard library, `modelapi` and
-  `termsafe`, never another adapter.
+  alone to a pinned base of one of Vertex's two path shapes. Of the optional
+  capabilities it has one, `modelapi.Converser` (a conversation in which the
+  caller answers the model's tool calls), and no model listing, local probe,
+  generation readback or log probabilities. It imports the standard library,
+  `modelapi` and `termsafe`, never another adapter.
 - **`abcdhome/`** — the one place the user-level home's name is spelled: the
   folder abcd keeps in the person's home directory for its machine-scoped
   records and stores, `~/.abcd.noindex`. `Check` is the stop: while the old

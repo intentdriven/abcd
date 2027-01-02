@@ -123,13 +123,48 @@ func TestLandReviewCodexRefusals(t *testing.T) {
 		want string
 	}{
 		"a first-byte wait":     {[]string{"codex", "--first-byte-wait", "5m"}, "--first-byte-wait"},
-		"a model":               {[]string{"codex", "--model", "x"}, "runner.codex.model"},
-		"a role for a provider": {[]string{"work-gemini", "--role", "security"}, "--role"},
+		"a role, no such block": {[]string{"work-gemini", "--role", "security"}, "no provider block"},
+		"an empty model":        {[]string{"codex", "--model", ""}, "--model is empty"},
+		"an empty effort":       {[]string{"codex", "--effort="}, "--effort is empty"},
+		"an unknown effort":     {[]string{"codex", "--effort", "enormous"}, "is not an effort"},
+		"effort, a provider":    {[]string{"work-gemini", "--effort="}, "--effort"},
+		"project, a provider":   {[]string{"work-gemini", "--project"}, "--project"},
 	} {
+		starts := len(codextest.Calls(record))
 		code, _, stderr := reserveRun(t, dir, append([]string{"land", "review"}, c.args...)...)
 		if code != 2 || !strings.Contains(stderr, c.want) {
 			t.Errorf("%s: exit %d, stderr %q", name, code, stderr)
 		}
+		if got := codextest.Calls(record); len(got) != starts {
+			t.Errorf("%s: codex was started: %q", name, got[starts:])
+		}
+	}
+}
+
+// --project, --effort and --model reach the launch, and the command says what
+// codex was given.
+func TestLandReviewCodexSaysWhatCodexWasGiven(t *testing.T) {
+	dir, record := codexLandWorld(t)
+	head := headOf(t, dir)
+	base := strings.TrimSpace(gitCmd(t, dir, "merge-base", "HEAD", "origin/main"))
+	codextest.Answered(t, record, codexShip(head))
+	code, stdout, stderr := reserveRun(t, dir, "land", "review", "codex", "--project", "--effort", "low", "--model", "openai/gpt-5.2")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	for _, want := range []string{"codex/gpt-5.2 reviewed " + head + ": SHIP",
+		"sent the change and able to read the project with the change in it, over base " + base, "effort:   low"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout %q lacks %q", stdout, want)
+		}
+	}
+	argv := codextest.Recorded(record, "argv")
+	if !strings.Contains(argv, "-m\ngpt-5.2\n--effort\nlow\n-\n") {
+		t.Errorf("argv = %q", argv)
+	}
+	code, stdout, stderr = reserveRun(t, dir, "--json", "land", "review", "codex", "--project", "--effort", "low")
+	if code != 0 || !strings.Contains(stdout, `"project": "`+base+`"`) || !strings.Contains(stdout, `"effort": "low"`) {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 }
 
@@ -188,7 +223,8 @@ func TestLandReviewHelpNamesThePersonsPartForCodex(t *testing.T) {
 	asJSON := false
 	long := newLandReviewCommand(&asJSON).Long
 	for _, want := range []string{"land review codex", "scripts/probe-codex.sh", "runner.codex", "declined", "not given the\nrepository",
-		"### Files read", "one line for each path", "DECLINED <head>"} {
+		"### Files read", "one line for each path", "DECLINED <head>", "--project", "--effort", "--model",
+		strings.Join(runner.CodexEfforts, ", ")} {
 		if !strings.Contains(long, want) {
 			t.Errorf("land review --help does not say %q", want)
 		}

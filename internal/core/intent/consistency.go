@@ -864,6 +864,8 @@ type ConsistencyFiling struct {
 	// Match is the filing-time match's outcome (itd-2609212137116617) on a
 	// record the ledger filed, when the ingest asked for one.
 	Match *match.Outcome `json:"match,omitempty"`
+	// Redacted counts the spans replaced in a record the ledger filed.
+	Redacted int `json:"redacted,omitempty"`
 }
 
 // ConsistencyFiler files one finding in the ledger, or names the open record
@@ -967,6 +969,9 @@ type ConsistencyIngestResult struct {
 	// SetAside counts the findings a chunk reported on a pair another chunk
 	// owns: neither filed nor refused.
 	SetAside int `json:"set_aside,omitempty"`
+	// Redacted counts the spans the redactor replaced in what the ingest
+	// wrote: the report and each record it filed.
+	Redacted int `json:"redacted,omitempty"`
 }
 
 // ReadConsistencyFindings reads a findings file the way the Role 1 ingest reads
@@ -1007,6 +1012,7 @@ type ConsistencyIngestPlan struct {
 	dirName   string
 	reportRel string
 	free      proseField
+	spans     *int
 	degraded  func() error
 }
 
@@ -1065,7 +1071,8 @@ func PlanConsistencyIngest(req ConsistencyIngestRequest) (ConsistencyIngestPlan,
 	}
 	// The free-text renderer is built before anything is written, so a degraded
 	// detector stops the ingest before the first capture.
-	free, degraded, err := newVerdictProse(req.RepoRoot)
+	spans := new(int)
+	free, degraded, err := newVerdictProse(req.RepoRoot, spans)
 	if err != nil {
 		return ConsistencyIngestPlan{}, err
 	}
@@ -1086,7 +1093,7 @@ func PlanConsistencyIngest(req ConsistencyIngestRequest) (ConsistencyIngestPlan,
 			return ConsistencyIngestPlan{}, fmt.Errorf("intent: finding %d of %d: %w", f.Number, len(rv.Findings), err)
 		}
 	}
-	p := ConsistencyIngestPlan{req: req, base: res, rv: rv, date: date, dirName: dirName, reportRel: reportRel, free: free, degraded: degraded}
+	p := ConsistencyIngestPlan{req: req, base: res, rv: rv, date: date, dirName: dirName, reportRel: reportRel, free: free, spans: spans, degraded: degraded}
 	planned, err := p.plannedRows()
 	if err != nil {
 		return ConsistencyIngestPlan{}, err
@@ -1177,6 +1184,7 @@ func (p ConsistencyIngestPlan) Apply() (ConsistencyIngestResult, error) {
 				"no report was written, and ingesting the same findings again links those records rather than filing them twice",
 				f.Number, len(rv.Findings), err, orNone(res.Filed))
 		}
+		res.Redacted += filing.Redacted
 		row := newConsistencyRow(f, filing)
 		res.Rows = append(res.Rows, row)
 		switch row.State {
@@ -1196,7 +1204,11 @@ func (p ConsistencyIngestPlan) Apply() (ConsistencyIngestResult, error) {
 			"which this ingest did not write — ingesting the same findings again links those records rather than filing them twice",
 			err, orNone(res.Filed), orNone(res.Linked), reportRel)
 	}
+	// Counted over the one rendering that is written: the size check and the
+	// plan render the same text, which writes nothing.
+	before := *p.spans
 	report, findings := renderConsistencyReport(rv, res.Rows, date, free)
+	res.Redacted += *p.spans - before
 	if err := degraded(); err != nil {
 		return ConsistencyIngestResult{}, afterFiling(err)
 	}

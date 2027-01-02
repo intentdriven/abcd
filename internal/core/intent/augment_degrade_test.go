@@ -35,7 +35,7 @@ func TestIntentRedactionRefusesAFailedAugmenterRun(t *testing.T) {
 
 func TestVerdictProseReportsAFailedAugmenterRun(t *testing.T) {
 	failingAugmenter(t)
-	free, degraded, err := newVerdictProse(t.TempDir())
+	free, degraded, err := newVerdictProse(t.TempDir(), new(int))
 	if err != nil {
 		t.Fatal(err)
 	}

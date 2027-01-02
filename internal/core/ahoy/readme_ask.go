@@ -19,6 +19,7 @@ package ahoy
 
 import (
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/layered"
@@ -166,6 +167,8 @@ type ReadmePartView struct {
 	// short is Reason in a few words, where the derivation gives one; the
 	// question says it when the whole reason does not fit.
 	short string
+	// own marks a part the page already has, which is not offered.
+	own bool
 }
 
 // readmeView is the README view of the project at cwd, and false once the
@@ -179,8 +182,49 @@ func readmeView(cwd string, l question.Limits) (ReadmeView, bool) {
 	if _, answered := subMap(cfg, "readme")["parts"]; answered {
 		return ReadmeView{}, false
 	}
+	return buildReadmeView(cwd, storedVisibility(cwd), l), true
+}
+
+// storedVisibility is the project's declared visibility in abcd's settings,
+// "" where none is saved or they cannot be read, which is not public.
+func storedVisibility(cwd string) string {
+	cfg, err := readConfig(cwd)
+	if err != nil {
+		return ""
+	}
 	vis, _ := stringVal(subMap(cfg, "repo"), "visibility")
-	return buildReadmeView(cwd, vis, l), true
+	return vis
+}
+
+// readmeOffers reports whether the pair asks about the derived part in a
+// project that is public or not.
+func readmeOffers(d readmeDerived, public bool) bool {
+	return !d.Own && (public || !readmeForgeBadge(d.Name))
+}
+
+// readmeNothingToOffer is the one rule every caller asks by: the pair is
+// unanswered and would offer no part in a project of visibility vis, the page
+// having every one that could be offered. vis is the visibility in force for
+// the caller: the stored one, or the one its run saves.
+func readmeNothingToOffer(cwd, vis string) bool {
+	cfg, err := readConfig(cwd)
+	if err != nil {
+		return false
+	}
+	if _, answered := subMap(cfg, "readme")["parts"]; answered {
+		return false
+	}
+	// The managed-with-abcd badge is offered to any project, and nearly every
+	// page lacks it: look for it before deriving every part, which reads the
+	// project and asks git for its remote.
+	page := &readmeSource{root: cwd}
+	if !page.ownPage().has("abcd-badge", "", "") {
+		return false
+	}
+	s := readmeSettings{Parts: readmePartOrder, Visibility: vis}
+	return !slices.ContainsFunc(deriveReadmeParts(cwd, s), func(d readmeDerived) bool {
+		return readmePartIndex(d.Name) >= 0 && readmeOffers(d, s.public())
+	})
 }
 
 // buildReadmeView derives every part as it would be written in the project at
@@ -198,9 +242,10 @@ func buildReadmeView(cwd, vis string, l question.Limits) ReadmeView {
 		}
 		pv := ReadmePartView{
 			Name:    d.Name,
-			Offered: v.Public || !readmeForgeBadge(d.Name),
+			Offered: readmeOffers(d, v.Public),
 			Now:     readmeNowUnset,
 			Default: readmePartDefault(d.Name),
+			own:     d.Own,
 		}
 		if d.Reason == "" {
 			for _, ln := range strings.Split(d.Body, "\n") {
@@ -258,9 +303,50 @@ func (v ReadmeView) q1Help() PromptHelp {
 		offers = "It offers a licence line, links to the guides, a table of contents and a managed-with-abcd " +
 			"badge, off unless you turn it on. " + readmeNotPublic
 	}
+	if own := v.ownParts(); len(own) > 0 {
+		offers = v.offersBesideOwn(own)
+	}
 	h.About = body + " " + offers + " Should " + ask
 	h.Now = "not set"
 	return h
+}
+
+// ownParts names the parts the page already has in its own form.
+func (v ReadmeView) ownParts() []string {
+	var out []string
+	for _, pv := range v.Parts {
+		if pv.own {
+			out = append(out, pv.Name)
+		}
+	}
+	return out
+}
+
+// readmeOfferWords is each part as the first question offers it, the
+// managed-with-abcd badge last, with its default.
+var readmeOfferWords = []struct{ name, words string }{
+	{"licence", "a licence line"},
+	{"links", "links to the guides"},
+	{"contents", "a table of contents"},
+	{"release-badge", "a release badge"},
+	{"build-badge", "a build badge"},
+	{"abcd-badge", "a managed-with-abcd badge, off unless you turn it on"},
+}
+
+// offersBesideOwn is the first question's sentence where the page already has
+// the parts own: what is offered, and what is left out.
+func (v ReadmeView) offersBesideOwn(own []string) string {
+	var offered []string
+	for _, w := range readmeOfferWords {
+		if slices.ContainsFunc(v.offered(), func(pv ReadmePartView) bool { return pv.Name == w.name }) {
+			offered = append(offered, w.words)
+		}
+	}
+	s := "It offers " + planJoin(offered) + ". The page already has " + readmePartPhrase(own) + ", so those are left out."
+	if !v.Public {
+		s += " " + readmeNotPublic
+	}
+	return s
 }
 
 // help is the part's help in this project: its current setting, and its
@@ -348,9 +434,13 @@ func fitLines(lines []string, rows int, fits func(ex []string, left int) bool) (
 
 // asksReadme reports whether this run puts the pair to a person: the pair is
 // unanswered (no flag, nothing stored), a person is answering at a terminal,
-// the run is not --yes, and the config the answer is stored in exists.
+// the run is not --yes, and the config the answer is stored in exists. A gap
+// the run's first detection left out for having nothing to offer counts too:
+// the run may since have declared the project public, which offers the badges
+// (askReadme asks nothing where it still offers no part).
 func (a *applyCtx) asksReadme(ans readmeAnswer) bool {
-	if ans.flagSet || ans.storedSet || a.autoYes || !atTerminal(a.prompter) || !a.has(ReadmeOfferGapID) {
+	if ans.flagSet || ans.storedSet || a.autoYes || !atTerminal(a.prompter) ||
+		!a.has(ReadmeOfferGapID) && !a.det.readmeUnoffered {
 		return false
 	}
 	return readmeStorable(a.cwd)
@@ -371,6 +461,9 @@ func readmeStorable(cwd string) bool {
 // later, included) decides later, and the parts after it are not asked.
 func (a *applyCtx) askReadme(vis string) ([]string, bool) {
 	v := buildReadmeView(a.cwd, vis, a.limits)
+	if len(v.offered()) == 0 {
+		return nil, false // the page has its own of every part: nothing to ask
+	}
 	switch strings.ToLower(strings.TrimSpace(promptHelped(a.prompter, v.q1Help(), readmeQ1Choices, SetupLaterValue))) {
 	case "yes":
 	case "no":

@@ -52,12 +52,15 @@ var (
 type gateBudget struct {
 	passes int
 	until  time.Time
-	// own is the folder of the gate directory being removed.
-	own fs.FileInfo
+	// own is the folder being removed, and lock the name of the file in it
+	// that goes last; depth is how many folders deep the removal goes.
+	own   fs.FileInfo
+	lock  string
+	depth int
 }
 
 func newGateBudget() *gateBudget {
-	return &gateBudget{passes: gateRemovePasses, until: time.Now().Add(gateRemoveFor)}
+	return &gateBudget{passes: gateRemovePasses, until: time.Now().Add(gateRemoveFor), lock: gateOwnerLock, depth: gateRemoveDepth}
 }
 
 // pass takes one listing of a folder out of the budget.
@@ -203,18 +206,22 @@ func sweepGateDir(dir string) error {
 	return removeGateDir(root, dir)
 }
 
-// removeGateDir removes the gate directory dir, open as root. Its content is
-// removed through root alone, so a link put at dir's name is not followed. The
-// owner lock goes after everything else, so a removal cut short leaves a
-// directory the next sweep still knows; one that fails marks it as left.
-func removeGateDir(root *os.Root, dir string) (err error) {
-	defer func() {
-		if err != nil {
-			markGateLeft(root)
-		}
-	}()
+// removeGateDir removes the gate directory dir, open as root, and marks it as
+// left where that fails.
+func removeGateDir(root *os.Root, dir string) error {
+	err := emptyAndRemove(root, dir, newGateBudget())
+	if err != nil {
+		markGateLeft(root)
+	}
+	return err
+}
+
+// emptyAndRemove removes the folder dir, open as root, within budget. Its
+// content is removed through root alone, so a link put at dir's name is not
+// followed. The budget's lock goes after everything else, so a removal cut
+// short leaves a directory the next sweep still knows.
+func emptyAndRemove(root *os.Root, dir string, budget *gateBudget) error {
 	_ = root.Chmod(".", 0o700)
-	budget := newGateBudget()
 	budget.own, _ = root.Stat(".")
 	for {
 		if err := budget.pass(); err != nil {
@@ -224,7 +231,7 @@ func removeGateDir(root *os.Root, dir string) (err error) {
 		if err != nil {
 			return err
 		}
-		names = slices.DeleteFunc(names, func(n string) bool { return n == gateOwnerLock })
+		names = slices.DeleteFunc(names, func(n string) bool { return n == budget.lock })
 		if len(names) == 0 {
 			break
 		}
@@ -242,7 +249,7 @@ func removeGateDir(root *os.Root, dir string) (err error) {
 	if at, err := os.Lstat(dir); err != nil || !os.SameFile(held, at) {
 		return errors.New("it is no longer where abcd made it")
 	}
-	if err := root.Remove(gateOwnerLock); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := root.Remove(budget.lock); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	return os.Remove(dir)
@@ -274,7 +281,7 @@ func removeUnder(root *os.Root, name string, depth int, budget *gateBudget) erro
 		return err
 	}
 	if info.IsDir() {
-		if depth >= gateRemoveDepth {
+		if depth >= budget.depth {
 			return errGateDeep
 		}
 		_ = root.Chmod(name, 0o700)
@@ -286,7 +293,7 @@ func removeUnder(root *os.Root, name string, depth int, budget *gateBudget) erro
 			// A name that is no longer a folder that opens is left to Remove.
 			names, err := gateNames(root, name)
 			if budget.inOwnFolder(root, name) {
-				names = slices.DeleteFunc(names, func(n string) bool { return n == gateOwnerLock })
+				names = slices.DeleteFunc(names, func(n string) bool { return n == budget.lock })
 			}
 			if err != nil || len(names) == 0 {
 				break

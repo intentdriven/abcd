@@ -4,11 +4,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // treeHash walks root and returns a stable map of relpath -> content hash. It
@@ -55,6 +57,54 @@ func sameTree(a, b map[string]string) (string, bool) {
 	return "", true
 }
 
+// settle makes a finished install on a test machine leave a person nothing:
+// repo becomes a repository git answers about with its commit checks switched
+// on, and the folder abcd is installed into is on PATH. Without any of these,
+// the report lists a step and the run is not clean (iss-2612301119044112).
+func settle(t *testing.T, repo string) {
+	t.Helper()
+	binOnPath(t)
+	gitAnswers(t, repo)
+}
+
+// binOnPath puts the folder a sandboxed install links abcd into on PATH.
+func binOnPath(t *testing.T) {
+	t.Helper()
+	if target := os.Getenv("ABCD_BIN_TARGET"); target != "" {
+		t.Setenv("PATH", filepath.Dir(target)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
+}
+
+// realGit is git as the test process found it, before a test narrows PATH.
+var realGit, _ = exec.LookPath("git")
+
+// gitOnPath appends to PATH a folder that holds git alone, for a test whose
+// PATH holds only the folders it is about.
+func gitOnPath(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Symlink(realGit, filepath.Join(dir, "git")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", os.Getenv("PATH")+string(os.PathListSeparator)+dir)
+}
+
+// gitAnswers makes repo, which may hold an empty .git, a repository whose
+// clone runs the committed commit checks.
+func gitAnswers(t *testing.T, repo string) {
+	t.Helper()
+	for _, args := range [][]string{
+		{"init", "--quiet", "--template="},
+		{"config", "--local", "core.hooksPath", guardHooksDirRelPath},
+	} {
+		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		cmd.Env = gittest.Env(t)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %s: %v\n%s", args[0], err, out)
+		}
+	}
+}
+
 // installOpts is the fully-specified, non-interactive install used by the
 // idempotency test: adopt the repo, approve every category, pin the config.
 func installOpts() InstallOptions {
@@ -83,10 +133,8 @@ func acceptProvenance(string, []byte) (string, error) {
 func TestInstallThenReinstallIsExactNoOp(t *testing.T) {
 	home, _ := setupHermetic(t)
 	repo := t.TempDir()
-	// A bare .git dir makes this an adoptable unmanaged repo.
-	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	// An unmanaged repository is adoptable.
+	settle(t, repo)
 
 	// First install resolves every actionable gap.
 	res, err := Install(repo, installOpts(), RefusingPrompter{})
@@ -133,9 +181,7 @@ func TestInstallThenReinstallIsExactNoOp(t *testing.T) {
 func TestInstallRestoresHandDeletedMarker(t *testing.T) {
 	setupHermetic(t)
 	repo := t.TempDir()
-	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	settle(t, repo)
 	if _, err := Install(repo, installOpts(), RefusingPrompter{}); err != nil {
 		t.Fatal(err)
 	}
@@ -179,9 +225,7 @@ func TestUnmanagedFolderInstallAborts(t *testing.T) {
 func TestUninstallInstallRoundTrip(t *testing.T) {
 	setupHermetic(t)
 	repo := t.TempDir()
-	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	settle(t, repo)
 	if _, err := Install(repo, installOpts(), RefusingPrompter{}); err != nil {
 		t.Fatal(err)
 	}
