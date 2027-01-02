@@ -51,12 +51,22 @@ _Drafted 2026-10-14 from the product thinker's rulings and accepted as drafted t
 - **Given** two participants changing the same passage at the same time, **when** both changes arrive, **then** neither is lost and both see the same result.
 - **Given** a team that chooses to send edits one by one, **when** they send an edit, **then** it becomes its own GitHub issue credited to its author, or to the team member who approved it.
 - **Given** a team that chooses one pull request, **when** they finish, **then** one pull request is opened containing the session's changes and naming every credited member.
+
+  _Note, 2027-01-01: for a change published from abcdesign.app, the product thinker ruled that there is no list of who took part ([dcn-2701012350014265](../../../work/decisions/dcn-2701012350014265-a-change-published-from-the-page-where.md)), and naming every credited member is such a list. Who changed which passage is in the record that everyone in the session can download. Accepted wording for abcdesign.app:_
+
+  > **Given** a team on abcdesign.app that chooses one pull request, **when** they finish, **then** one pull request is opened containing the session's changes, authored by the person who published it, saying that it was written together on abcdesign.app, with no list of who took part.
+
 - **Given** any session, **when** it runs from start to finish, **then** no request reaches a server abcd runs, and abcd holds no key.
 - (technical) **Given** the team's own GitHub App, **when** anyone signs in through a cloud relay, **then** GitHub's web flow is used and the app's secret stays on that relay; **and when** anyone signs in to a local session, **then** GitHub's device flow is used and no secret exists on the host's computer.
 - (technical) **Given** any token other than a GitHub App user access token, **when** it reaches the relay, **then** it is refused before GitHub is asked; and the page has no field to paste a token into.
 - (technical) **Given** an invite link that names a relay the repository's `.abcd/relay/relays.json` does not name, **when** it is opened, **then** nothing is sent to that relay, and the page says the link does not lead to the project's own session, showing no address.
 - (technical) **Given** a local session, **when** a request names a host or a page origin other than the computer's tailnet name or loopback, **then** it is refused before anything is read; and the page's files come from a fixed route table, never from a requested path.
 - (technical) **Given** a pull request from a session, **when** it is opened, **then** its commit is authored by the person who submitted it, carries a co-author line for every credited team member, and an "Approved-by:" line beside each guest's display name for each approved guest change.
+
+  _Note, 2027-01-01: the product thinker ruled that a change published from abcdesign.app carries no co-author lines and no list of who took part ([dcn-2701012350014265](../../../work/decisions/dcn-2701012350014265-a-change-published-from-the-page-where.md)). The criterion above stays as it was first accepted, the page still does what it says, and iss-2612311753295855 holds what is to be built. The ruling does not speak of a session served from the host's own computer. Accepted wording for abcdesign.app:_
+
+  > (technical) **Given** a pull request from a session on abcdesign.app, **when** it is opened, **then** its commit is authored by the person who published it and says that it was written together on abcdesign.app, neither the commit nor the pull request carries a co-author line or a list of who took part, and each approved guest change keeps its "Approved-by:" line beside the guest's display name.
+
 - (technical) **Given** a single edit too long for a pre-filled issue link, **when** the team sends it as an issue, **then** it is offered as a pull request instead, measured on the link as GitHub receives it.
 - (technical) **Given** the relay blueprint, **when** a team deploys it to a free account, **then** one deploy serves the team's sessions, and the relay keeps no copy of the brief after a session closes.
 - (setup) **Given** repository setup on a project without live sessions, **when** it runs, **then** it asks "Set up live brief sessions?" with Yes, No and Later. Later asks again at the next setup run and when someone tries to start a session. No never asks again, and the setup step stays runnable by hand.
@@ -64,6 +74,9 @@ _Drafted 2026-10-14 from the product thinker's rulings and accepted as drafted t
 - (setup) **Given** Cloud, **when** the technical facilitator sets it up, **then** it takes two one-click steps: creating the team's GitHub App from a pre-filled manifest, and deploying the relay with Render's Deploy button, whose own form asks for the secrets. abcd writes the files and records the relay's address itself.
 - (setup) **Given** Local, **when** the technical facilitator sets it up, **then** the team's GitHub App is created from a pre-filled manifest with no secret kept, its device flow switched on and the app installed on the repository, and abcd records its public client id itself.
 - (setup) **Given** any setup, **when** it finishes, **then** abcd runs no server that holds project content or a key.
+- **Given** a session on abcdesign.app, **when** its changes are published and again when it ends, **then** everyone in it, guests too, is offered the download of who changed which passage and is reminded that the site stores nothing; **and when** they are published, **then** the page asks whether AI helped with anyone's text in the session, offers "not sure" as an answer, and never writes that no AI was used unless the publisher says so for everyone.
+
+  _Note, 2027-01-02: added under [dcn-2701012350014265](../../../work/decisions/dcn-2701012350014265-a-change-published-from-the-page-where.md), with who gets the download and the terms of the question about AI as the technical facilitator settled them in [dcn-2701020015470603](../../../work/decisions/dcn-2701020015470603-details-of-a-change-published-from.md). What the page writes on a "not sure" answer is left to the plan. A spec for this criterion is owed before spc-2610230609005313 closes, because the intent ships with its last spec; iss-2612311753295855 holds the work._
 
 ## SOTA
 
@@ -80,9 +93,18 @@ Questions this pass raised for the fit-challenge before the build. They are kept
 
 - Whether the Tailscale route is offered as "for a team on one tailnet" with the relay as the default, given that a phone scanning the QR code must already be on the host's tailnet to reach it.
 - Whether `Approved-by:` stays as ruled, with the attribution gate taught to accept it (it has precedent in Mergify's merge trailers and FreeBSD's commit lines), or follows a kernel trailer (`Acked-by:`, `Reviewed-by:`).
+
+  _Note, 2027-01-01: for a change published from abcdesign.app, the approval lines for guests' changes stay ([dcn-2701012350014265](../../../work/decisions/dcn-2701012350014265-a-change-published-from-the-page-where.md)). They name the guest by the name they typed and the member who approved the change._
+
 - Whether the certificate-less Tailscale route may carry the session over plain HTTP, given the dashboard's own rule against writes over plain HTTP (adr-2610032150581128) and the browser features a non-secure context loses.
 - Whether guests may download the JSON export of a session's changes, or team members only, given that a local session exists for sensitive repositories and the file leaves the session's control once saved; and whether the export's schema must leave out every session or invite code, relay address, GitHub token and client id (the security review of the 2026-11-30 notes proposes it must).
+
+  _Note, 2027-01-02: everyone in a session on abcdesign.app may download it ([dcn-2701012350014265](../../../work/decisions/dcn-2701012350014265-a-change-published-from-the-page-where.md)), guests included ([dcn-2701020015470603](../../../work/decisions/dcn-2701020015470603-details-of-a-change-published-from.md)). It is the JSON file of the 2026-11-30 seventh round under Decisions, not a second one. As the second of those decisions settles, it holds the members' own edits and the guests' suggestions that were applied, with the names shown in the session, and nothing else: no waiting or declined suggestion, mail address, account id, code, relay address, token or client id._
+
 - Whether declined suggestions, and the display names of the guests who made them, reach the record the session sends, which on a public repository is public, and whether a guest is told so on joining. This puts back to the product thinker the part of the 2026-11-30 ruling that records declines, and asks how a decline is written beside the `Approved-by:` question above.
+
+  _Note, 2027-01-02: declined suggestions are not in the download of a session on abcdesign.app ([dcn-2701020015470603](../../../work/decisions/dcn-2701020015470603-details-of-a-change-published-from.md)). Whether they are recorded anywhere else stays open._
+
 - Whether the Submit to GitHub confirmation names the repository it sends to and whether that repository is public (the same review proposes it does).
 - How strictly the page sanitises the brief's Markdown, and any HTML in it, once a section a guest adds is rendered in team members' browsers, which hold a GitHub sign-in (the same review proposes at least as strictly as GitHub does).
 
