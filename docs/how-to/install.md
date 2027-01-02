@@ -887,14 +887,18 @@ The parts, in the order abcd places them:
 A part your page already has in your own words is neither offered nor written,
 and the report says which parts those are: your own release or build badge, a
 licence heading, sentence, badge or link, links to every file the `links` part
-would name, or a table of contents. A badge counts where its address names your
-repository whole. A licence heading is one about the licence and nothing else,
-such as `## License` or `## License and copyright`, not "License keys"; a
-sentence counts where it says your project is licensed or released under a
-named licence. A table of contents is a heading of that name, or links to two
-or more of your level-two headings set out as a list or a line of links. Code,
-comments and abcd's own parts are not read for this, and a part abcd's mark is
-already on is kept current as before.
+would name, or a table of contents. A badge your forge works out about a
+repository counts where its address names yours whole, and a badge that states
+a licence outright counts. A licence heading is one about the licence and
+nothing else, such as `## License` or `## License and copyright`, not "License
+keys"; a sentence counts where it says your project is licensed or released
+under a named licence, not where it says so of something else it names; a link
+counts where it leads to a licence file at your repository's root. A table of
+contents is a heading of that name, or links to two or more of your level-two
+headings set out as a list or a line of links. Code, comments, link definitions
+nothing uses and abcd's own parts are not read for this, and a part abcd's mark
+is already on is kept current as before. Where your page has every part setup
+could offer, it asks nothing about the README.
 
 The two forge badges go by what you declared in abcd's settings
 (`repo.visibility` in `.abcd/config.json`, which `--visibility public` sets):
@@ -943,7 +947,9 @@ match its hash was edited by hand: setup names it and its line
 writes the others. Two marks for one part, or a mark with no partner, leaves
 the whole file as it is and names the line. A new part goes beside the nearest
 part already there, else after a leading frontmatter block, else after the
-first level-one heading, a `# ` line or an HTML `<h1>` line, else at the top.
+first level-one heading, a `# ` line or an HTML `<h1>` line, else at the top. A
+line inside a `<pre>`, `<script>`, `<style>` or `<textarea>` block is not taken
+for that heading.
 Where that place is inside your own HTML, such as a centred `<div>` or a
 `<details>` section, the part goes after it instead. Taking a part out again
 takes its one blank line with it, so adding parts and removing them leaves the

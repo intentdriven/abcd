@@ -593,12 +593,16 @@ it can, each on one line
    item the counts count: each change under where it lands, each default with
    its value and where to change it (the visibility, the docs target, deep
    scanning, the house-style rule, the artefact kind, the model routing tables,
-   the drain rule, the README parts, the status line's parts, all on, and a
-   tool's file that only repeats AGENTS.md, kept), and each question that
+   the drain rule, the README parts, the status line's parts, all on but any
+   your answers file turns off, and a tool's file that only repeats AGENTS.md,
+   kept), and each question that
    follows; then the plan is asked again. The changes include abcd's lines in
    `.gitignore` (saying what git would stop ignoring, where a line goes), each
    file of the name guard the run would write, and any change to abcd's `PATH`
-   entry or to its record of that entry, a dead link it removes among them. It
+   entry or to its record of that entry, a dead link it removes among them.
+   These are the changes of a run whose later questions are answered no; where
+   a yes would change more, the question says so (below). With a settings file
+   that cannot be parsed, nothing that rests on a setting is listed. It
    asks once: `proceed`, `customise` or `cancel`; a
    bare Enter is no answer, so it asks again, and end of input cancels. Drawn
    as a list, it starts on `cancel`.
@@ -629,7 +633,13 @@ it can, each on one line
    the plan, in that order, and the plan counts exactly the ones the run will
    ask, which its full list names. None is ever asked behind the plan or behind an approval of a kind of
    change: at a terminal a tool's question is its own consent, so no
-   `dependency` approval is asked there, and customising never drops it.
+   `dependency` approval is asked there, and customising never drops it. Where
+   a yes would write or remove more than the question names, the question says
+   so, in a sentence opening "A yes also": relay it with the question, never
+   leave it out. A yes to the `/.abcd/` line can have setup write
+   `.abcd/docs-lint.json`; a yes to the download can remove one of abcd's own
+   dead `PATH` entries, and under `--outbound` names the copy in this clone's
+   `.git/config`. The download's sentence stands in the plan too.
 4. **The abcd download.** Where abcd is not on the `PATH` and the plugin's
    verified cache cannot supply a copy, setup offers to download abcd before it
    offers the status line: the release the running abcd was stamped as, or, in
@@ -1058,7 +1068,8 @@ declared in `.abcd/config/provenance.json`, removes `identity.json` from the
 working tree, and says each of those; the owner commits the removal. Where
 tracked files name `.abcd/config/identity.json`, the question lists the first
 of them, `?` lists them all, and once the file is removed the report's
-**Noted** names them again, each in quotation marks. Where git does not answer
+**Noted** names them again, each in quotation marks: the first twenty, and a
+count of any more. Where git does not answer
 the search, or the list is longer than abcd reads, both say so and name no
 file. abcd edits none of them: relay the list and leave
 their text to the owner. A record
@@ -1156,7 +1167,10 @@ arms runs rather than refusing over a root that is not there; with neither,
 `roots` is empty, and `abcd lint docs` reads nothing and says so in a warning at
 exit 0 until the user lists their documentation there. An existing config is
 never changed. Under public visibility git ignores `.abcd/`, so no such file is
-written, and its absence is not listed as needing the user.
+written, and the report then asks nothing of the user about the missing file,
+whoever wrote the line that keeps `.abcd/` out. The same holds in a repository
+no longer public while the `/.abcd/` line waits for an answer, which the report
+says how to give.
 
 **The house-style question.** When the install seeds `.abcd/docs-lint.json`,
 it asks `docs_lint.em_dash_in_list_item (blocking/warning) [warning]`: whether an
@@ -1189,18 +1203,26 @@ release badge, a build badge or a managed-with-abcd badge, a licence section or
 a link to the licence file, links to every guide abcd would list, or a table of
 contents of your own, that part is left out of the question and of the write,
 and **Noted** in the report names it; naming it in `--readme-parts` adds
-nothing. A badge counts where its address names this repository whole, so a
-badge of `owner/tool-docs` is not one of `owner/tool`. A licence section is a
-heading about the licence and nothing else (`## License`, `## Licence
-information`, `## License and copyright`), or a sentence saying the project is
-licensed or released under a named licence; "License keys" or a sentence about
-a bundled font is not. A table of contents is a heading of that name, or links
-to two or more of the page's own level-two headings set out as a list or a line
-of links, not links inside sentences. A part with abcd's mark already on
-the page is not judged this way. A new part never lands inside an HTML block,
-such as a centred header: it goes after the block ends. A part the owner's
-own marks put inside one stays there, and a part placed beside it joins it.
-Taking the parts out again, by uninstall or by dropping them, gives the file
+nothing. A badge the forge works out about a repository counts where its
+address names this one whole, so a badge of `owner/tool-docs` is not one of
+`owner/tool`; a badge that states a licence outright counts. A licence section
+is a heading about the licence and nothing else (`## License`, `## Licence
+information`, `## License and copyright`), a sentence saying the project is
+licensed or released under a named licence, opening with those words or naming
+the project as what is licensed, or a link to a licence file at this
+repository's root; "License keys", a sentence about a bundled font, a link to
+the licence of code the repository carries, a link shown as code, or a link
+definition nothing uses is not. Where your page has every part that could be
+offered, setup asks nothing about the README. A table of contents is a heading
+of that name, or links to two or more of the page's own level-two headings set
+out as a list or a line of links, not links inside sentences. A part with
+abcd's mark already on the page is not judged this way. A new part never lands
+inside an HTML block, such as a centred header: it goes after the block ends.
+Marks the owner typed inside such a block keep their part where they are.
+Where no blank line comes between the block's opening and that part's mark,
+the part is written as HTML and a part
+placed beside it joins it; where a blank line does, the new one goes after the
+block ends. Taking the parts out again, by uninstall or by dropping them, gives the file
 back byte for byte, and text you later put above a part stays a paragraph of its
 own, apart from the text below the part.
 

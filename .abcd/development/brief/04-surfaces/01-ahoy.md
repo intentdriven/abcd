@@ -1367,8 +1367,9 @@ anything, in this order:
    every change grouped by where it lands, every default with its value and
    where to change it (visibility, docs target, deep scanning, the house-style
    rule, the artefact kind, the model routing tables, the drain rule, the
-   README parts, the status line's parts, all on, and a tool's conventions
-   file that only repeats AGENTS.md, kept), and each question that follows,
+   README parts, the status line's parts, all on but any an answers file turns
+   off, and a tool's conventions file that only repeats AGENTS.md, kept), and
+   each question that follows,
    before the plan is asked again; the answers door writes the same
    list on stderr before the question, for a host to show when asked. It asks once:
    proceed, customise or cancel. Proceed answers every approval of a kind of
@@ -1384,10 +1385,14 @@ anything, in this order:
    drain rule and a tool's file off a terminal) is left out, as is a change
    that puts abcd on the `PATH` with no verified copy to link. Each write the
    run makes without asking has its line, judged by the predicate its own step
-   asks of the state that step will meet (`setup_plan_writes.go`): abcd's
-   `.gitignore` lines, with what git would stop ignoring, the name guard's
-   files, and any change to the `PATH` entry or its record, a removed dead link
-   among them. A file that
+   asks of the state that step meets where every later question is answered no
+   (`setup_plan_writes.go`): abcd's `.gitignore` lines, with what git would
+   stop ignoring, the name guard's files, for which git gives the plan and the
+   step the same answer whatever the person's own ignore file says, and any
+   change to the `PATH` entry or its record, a removed dead link among them.
+   What a yes to a later question brings besides is said before that yes
+   (`question_also.go`). Where the settings file cannot be parsed, the plan
+   lists nothing that rests on a setting. A file that
    proceeds need not answer what the plan lists. For a repository abcd does not
    manage, the plan is asked before the adoption and proceeding adopts it. A piped answer stream, the
    approve-everything flag, an explicit category set and the after-update
@@ -1405,8 +1410,13 @@ anything, in this order:
    only where abcd offers its own copy. The identity is never listed under,
    or declined by, the settings approval (iss-2610240824005655), and at a
    terminal no `dependency` approval is asked, so customising never drops a
-   tool's question. At the stdin door's plan screen a bare Enter is no answer
-   and asks again.
+   tool's question. Where a yes has a later step write or remove more than the
+   question names, the question says so before it is answered: a yes to the
+   `/.abcd/` line can bring the documentation check's config with it, shown
+   with the question, and a yes to the download can remove abcd's own dead
+   `PATH` entry, or name the copy in this clone's `.git/config` where
+   `--outbound` asks, shown with the question's one line and in the plan. At
+   the stdin door's plan screen a bare Enter is no answer and asks again.
 4. **The abcd download** (`abcd_download.go`). Where nothing is at the `PATH`
    target and the plugin's verified cache cannot supply a copy, setup asks to
    download the release this abcd was stamped as (in a source checkout of
@@ -1849,7 +1859,8 @@ that person's record for the repository, its `production_mode` kept in
 tree. Before asking, setup searches the tracked files for the path
 `identity.json` is stored at: the question names the first three it finds and
 counts the rest, `?` shows all of them, and after the removal the report
-repeats them, each quoted, so that their owner can correct the text; a search
+repeats them, each quoted, the first twenty by name and the rest counted, so
+that their owner can correct the text; a search
 git does not answer, or a list longer than is read, is said in both places and
 names no file. abcd changes none of it (`identity_mentions.go`). On anyone else's machine it is not copied, not
 removed, and not named.
@@ -1949,12 +1960,15 @@ managed-with-abcd badge, a licence section or a link to the licence file, every
 guide already linked, or a table of contents. Each is judged whole: a badge
 address must name this repository, a licence heading must be about the licence
 alone, a licence sentence must say the project is under a named licence, and
-section links count as a table of contents only where listed. The write keeps a current part,
+section links count as a table of contents only where listed. A link shown as
+code and a link definition nothing uses are not links, and where no part is
+left to offer, no question is raised. The write keeps a current part,
 rewrites a stale one where it stands in the form its place takes, places an
 absent one beside the nearest present part (on the next line with no blank
 line, in the inline form, when that part is inline), else after a leading
 frontmatter block, else after the first live level-one heading, a Markdown `# `
-line or an HTML `<h1>` line, else at the top. A part placed on its own never
+line or an HTML `<h1>` line (one inside a `pre`, `script`, `style` or
+`textarea` block is not one), else at the top. A part placed on its own never
 lands inside an HTML block: from inside a paired element or an open block it
 moves to where that one ends. One new part in the block form brings one blank
 line of its own, and removing it takes that same line away, so a page that had
