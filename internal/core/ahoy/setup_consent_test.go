@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -95,11 +96,11 @@ func newConsentHost(t *testing.T) *consentHost {
 	writeFixture(t, home, ".gitconfig", "[user]\n\tname = Sam Person\n\temail = sam@person.example\n", 0o644)
 
 	const origin = "https://github.com/owner/repo.git"
-	writeFixture(t, home, ".abcd.noindex/history/index.json",
+	writeFixture(t, home, abcdhome.Rel("history", "index.json"),
 		`{"schema":1,"description":"test","repos":[{"root_commit":"1111111111111111111111111111111111111111",`+
 			`"name":"earlier","github":"`+origin+`","path":"/nowhere","status":"active"}]}`+"\n", 0o600)
-	for _, d := range []string{".abcd.noindex", ".abcd.noindex/history"} {
-		if err := os.Chmod(filepath.Join(home, d), 0o700); err != nil {
+	for _, d := range []string{abcdhome.Path(home), abcdhome.Path(home, "history")} {
+		if err := os.Chmod(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
