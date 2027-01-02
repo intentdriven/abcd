@@ -405,6 +405,10 @@ func newEmbargoTriageCommand(asJSON *bool) *cobra.Command {
 				return renderPreview(cmd.OutOrStdout(), *asJSON, "", gate, planned, plan, r, func(w io.Writer) {
 					fmt.Fprintf(w, "  %s (%s): %s, by %s; the record would be %s in the store\n",
 						planned.GHSAID, planned.IssueID, planned.Verdict, termsafe.Sanitize(planned.DecidedBy), planned.RecordStatus)
+					if planned.Redacted > 0 {
+						fmt.Fprintf(w, "  %d span(s) would be redacted from what the move writes (home paths and identifiers are never committed)\n",
+							planned.Redacted)
+					}
 				})
 			}
 			if err := gate.admit(); err != nil {

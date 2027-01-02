@@ -136,7 +136,10 @@ mean opening it, so the session records none and the person does.
 Reads the advisories GitHub holds in triage and draft and mints one private
 record for each one not seen before. `minted` lists each new record with its
 advisory and severity (high is major, medium and low are minor, critical is
-critical); `held` lists the advisories already held, which are never recorded
+critical). An entry's `redacted` counts the spans of the report its record was
+written without: tell the user whenever it is non-zero, and do the same for the
+records a failed intake names in its message, since no later intake counts them.
+`held` lists the advisories already held, which are never recorded
 twice; `needs_severity` lists the advisories GitHub gives no severity, which
 get no record yet but are held under embargo all the same, so the check
 refuses their id, reserved CVE id and title: tell the user to set the severity
@@ -180,6 +183,10 @@ triage itself plans again, then refuses with `dry-run/required` (exit 2,
 nothing written) unless a dry run of the same call ran within the last 30
 minutes over the same files; `--json` is not part of the call. The dry run
 decides nothing: the verdict stays whoever's it is, as below.
+
+The result of either call carries `redacted` where the move writes the record
+with spans replaced: report it whenever it is non-zero, and the count a failed
+triage's message gives, since no later triage counts it.
 
 **A report from outside the project is the person's to judge, whatever the
 facilitator's mode** (adr-2612241302351648, rules 1 and 5). It is from outside

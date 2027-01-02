@@ -210,7 +210,7 @@ func triageBy(by string) string {
 	return by
 }
 
-func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
+func triage(req TriageRequest, p *dryrun.Plan) (_ TriageResult, err error) {
 	reason, err := triageFields(req)
 	if err != nil {
 		return TriageResult{}, err
@@ -253,6 +253,13 @@ func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 
 	// The spans the moved record was written without; none where no record moves.
 	redacted := 0
+	// A failure after the move says the count: a later triage finds the record
+	// moved and counts nothing of it.
+	defer func() {
+		if redacted > 0 {
+			err = saidReplaced(err, []string{replacedIn(a.IssueID, redacted)})
+		}
+	}()
 	if req.Verdict != VerdictVulnerability && status == string(capture.StateOpen) {
 		note := map[string]string{
 			VerdictNotAbcds:          "not abcd's: " + reason,
