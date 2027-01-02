@@ -74,6 +74,9 @@ _Drafted 2026-10-14 from the product thinker's rulings and accepted as drafted t
 - (setup) **Given** Cloud, **when** the technical facilitator sets it up, **then** it takes two one-click steps: creating the team's GitHub App from a pre-filled manifest, and deploying the relay with Render's Deploy button, whose own form asks for the secrets. abcd writes the files and records the relay's address itself.
 - (setup) **Given** Local, **when** the technical facilitator sets it up, **then** the team's GitHub App is created from a pre-filled manifest with no secret kept, its device flow switched on and the app installed on the repository, and abcd records its public client id itself.
 - (setup) **Given** any setup, **when** it finishes, **then** abcd runs no server that holds project content or a key.
+- **Given** a session on abcdesign.app, **when** its changes are published and again when it ends, **then** everyone in it, guests too, is offered the download of who changed which passage and is reminded that the site stores nothing; **and when** they are published, **then** the page asks whether AI helped with anyone's text in the session, offers "not sure" as an answer, and never writes that no AI was used unless the publisher says so for everyone.
+
+  _Note, 2027-01-01: added under [dcn-2701012350014265](../../../work/decisions/dcn-2701012350014265-a-change-published-from-the-page-where.md). What the page writes on a "not sure" answer stays open for the builder's plan. No spec carries this criterion yet; iss-2612311753295855 holds the work._
 
 ## SOTA
 
@@ -90,9 +93,18 @@ Questions this pass raised for the fit-challenge before the build. They are kept
 
 - Whether the Tailscale route is offered as "for a team on one tailnet" with the relay as the default, given that a phone scanning the QR code must already be on the host's tailnet to reach it.
 - Whether `Approved-by:` stays as ruled, with the attribution gate taught to accept it (it has precedent in Mergify's merge trailers and FreeBSD's commit lines), or follows a kernel trailer (`Acked-by:`, `Reviewed-by:`).
+
+  _Note, 2027-01-01: for a change published from abcdesign.app, the approval lines for guests' changes stay ([dcn-2701012350014265](../../../work/decisions/dcn-2701012350014265-a-change-published-from-the-page-where.md)). They name the guest by the name they typed and the member who approved the change._
+
 - Whether the certificate-less Tailscale route may carry the session over plain HTTP, given the dashboard's own rule against writes over plain HTTP (adr-2610032150581128) and the browser features a non-secure context loses.
 - Whether guests may download the JSON export of a session's changes, or team members only, given that a local session exists for sensitive repositories and the file leaves the session's control once saved; and whether the export's schema must leave out every session or invite code, relay address, GitHub token and client id (the security review of the 2026-11-30 notes proposes it must).
+
+  _Note, 2027-01-01: everyone in a session on abcdesign.app, guests too, may download it ([dcn-2701012350014265](../../../work/decisions/dcn-2701012350014265-a-change-published-from-the-page-where.md)). It is the JSON file of the 2026-11-30 seventh round under Decisions, not a second one. It holds the applied changes only, with the names shown in the session, and no mail address, account id, session or invite code, relay address, GitHub token, client id, or waiting or declined suggestion._
+
 - Whether declined suggestions, and the display names of the guests who made them, reach the record the session sends, which on a public repository is public, and whether a guest is told so on joining. This puts back to the product thinker the part of the 2026-11-30 ruling that records declines, and asks how a decline is written beside the `Approved-by:` question above.
+
+  _Note, 2027-01-01: declined suggestions are not in the download. Whether they are recorded anywhere else stays open._
+
 - Whether the Submit to GitHub confirmation names the repository it sends to and whether that repository is public (the same review proposes it does).
 - How strictly the page sanitises the brief's Markdown, and any HTML in it, once a section a guest adds is rendered in team members' browsers, which hold a GitHub sign-in (the same review proposes at least as strictly as GitHub does).
 
