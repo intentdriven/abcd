@@ -61,7 +61,7 @@ func statusLineReachable(cwd string, det DetectionResult, downloadOffered bool) 
 		return true
 	}
 	// The plugin's verified cache supplies the PATH copy earlier in this run.
-	if det.pluginRoot != "" && cachePresent(pluginDataDir(det.pluginRoot).dir, cwd) {
+	if det.pluginRoot != "" && ownedCopySourceReady(cwd, det.pluginRoot) {
 		return true
 	}
 	entry, _ := (&applyCtx{det: det}).statusLineEntry()
@@ -193,5 +193,5 @@ func entryWillExist(cwd string, det DetectionResult, target string, downloadOffe
 	if present, err := fsutil.ExistsNoFollow(target); err == nil && present {
 		return true
 	}
-	return downloadOffered || (det.pluginRoot != "" && cachePresent(pluginDataDir(det.pluginRoot).dir, cwd))
+	return downloadOffered || (det.pluginRoot != "" && ownedCopySourceReady(cwd, det.pluginRoot))
 }

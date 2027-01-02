@@ -374,8 +374,12 @@ func checkBanlistIgnores(cwd string) ignoreVerdict {
 // that fails the probe — is neither: something here can still be committed, and
 // nothing can say whether this path would be. That fails closed, because the whole
 // hazard is a store entering history.
-func storePathIsSafe(cwd string) bool {
-	if v := checkBanlistIgnores(cwd); v.answerable {
+func storePathIsSafe(cwd string) bool { return checkBanlistIgnores(cwd).storeSafe(cwd) }
+
+// storeSafe is storePathIsSafe on git's answer v, which the plan asks about the
+// .gitignore the run will leave.
+func (v ignoreVerdict) storeSafe(cwd string) bool {
+	if v.answerable {
 		return v.private
 	}
 	return !repoShaped(cwd)
@@ -385,8 +389,11 @@ func storePathIsSafe(cwd string) bool {
 // and it fails closed the same way. Writing a config into a path git ignores
 // delivers a family CI never sees; writing one on an answer git did not actually
 // give is the same wager with the evidence missing.
-func publicPathIsWritable(cwd string) bool {
-	if v := checkBanlistIgnores(cwd); v.answerable {
+func publicPathIsWritable(cwd string) bool { return checkBanlistIgnores(cwd).publicWritable(cwd) }
+
+// publicWritable is publicPathIsWritable on git's answer v.
+func (v ignoreVerdict) publicWritable(cwd string) bool {
+	if v.answerable {
 		return !v.public
 	}
 	return !repoShaped(cwd)
@@ -479,6 +486,9 @@ type BanlistHealth struct {
 	PrivateUnreadable bool `json:"private_unreadable"`
 	// Reach is PrivateReachNote, unconditionally.
 	Reach string `json:"reach"`
+	// publicByDesign reports that abcd's own block is what keeps git from the
+	// config: public visibility keeps .abcd/ out, so its absence is no fault.
+	publicByDesign bool
 }
 
 // detectBanlistHealth answers the artefact questions for one repo. It reads the
@@ -499,6 +509,11 @@ func detectBanlistHealth(cwd string) BanlistHealth {
 		PublicConfigWritable: publicWritable,
 		PrivateStoreIgnored:  storeSafe,
 		Reach:                banlist.PrivateReachNote,
+	}
+	if ign.public {
+		_, inside, _ := readIgnoreFile(cwd)
+		ic, err := loadPersistedInstallConfig(cwd)
+		h.publicByDesign = err == nil && ic.Visibility == "public" && slices.ContainsFunc(inside, isFullLine)
 	}
 	// Judged before the containment root is opened: it asks git, not the tree, so a
 	// root that cannot be opened still reports one of the three documented states
@@ -645,6 +660,18 @@ func hooksPathArmed(cwd string) bool {
 // detection
 // ---------------------------------------------------------------------------
 
+// The titles of the name guard's gaps for what install writes, which the plan
+// lists by them too.
+const (
+	hookEOLTitle      = "the committed guard is not pinned to LF"
+	publicFamilyTitle = "public banned-names family absent"
+	privateStubTitle  = "private banlist stub absent"
+)
+
+func guardHookTitle(name string) string {
+	return "private name guard's " + name + " hook not committed"
+}
+
 // detectBanlistScaffold reports the name guard's missing or occupied artefacts
 // (spc-20 AC5). Each is state-keyed: the gap is the artefact's state, never a
 // version stamp, so a hand-deleted hook comes back and a present one is left alone.
@@ -657,7 +684,7 @@ func detectBanlistScaffold(h BanlistHealth) []Gap {
 	if h.Hook == HookInstalled && !h.HookEOLPinned {
 		gaps = append(gaps, Gap{
 			ID: "banlist.hook_eol_unpinned", Category: SafeAutocreate, Scope: "repo",
-			Title:      "the committed guard is not pinned to LF",
+			Title:      hookEOLTitle,
 			Detail:     gitattributesRelPath + " does not carry `" + guardEOLAttribute + "`, so a clone with core.autocrlf=true rewrites the guard to CRLF and its shebang stops resolving — the hook silently stops running.",
 			FixHint:    "ahoy install appends the attribute line (it never rewrites the rest of the file).",
 			Required:   true,
@@ -757,15 +784,20 @@ func publicFamilyGaps(h BanlistHealth) []Gap {
 				"so abcd will not write a config it cannot check; make git available in this repo and re-run."
 		}
 		if h.PublicConfigIgnored {
-			fix = "git ignores " + banlist.PublicConfigRelPath + " here, so a config written there would reach no CI run; " +
-				"settle the placement question (iss-176) — commit the path explicitly, or ban the name on the private layer instead."
+			fix = "git ignores " + banlist.PublicConfigRelPath + " here, so a config written there would reach no CI run: take out " +
+				"the ignore line that covers it (`git check-ignore -v --no-index " + banlist.PublicConfigRelPath + "` names it) " +
+				"and run abcd ahoy install again, or ban names on the private list with abcd banlist add."
+		}
+		if h.publicByDesign {
+			fix = "nothing to do: public visibility keeps .abcd/ out of git, so abcd writes no committed list of banned names here; " +
+				"ban names on the private list with abcd banlist add."
 		}
 		return []Gap{{
 			ID: "banlist.public_family_missing", Category: SafeAutocreate, Scope: "repo",
-			Title:      "public banned-names family absent",
+			Title:      publicFamilyTitle,
 			Detail:     banlist.PublicConfigRelPath + " is absent, so no banned name is gated in CI.",
 			FixHint:    fix,
-			Required:   true,
+			Required:   !h.publicByDesign,
 			Resolvable: h.PublicConfigWritable,
 		}}
 	case PublicFamilyUnusable:
@@ -822,7 +854,7 @@ func privateStoreGaps(h BanlistHealth) []Gap {
 		}
 		gaps = append(gaps, Gap{
 			ID: "banlist.private_stub_missing", Category: SafeAutocreate, Scope: "repo",
-			Title:      "private banlist stub absent",
+			Title:      privateStubTitle,
 			Detail:     banlist.PrivateRelPath + " is absent, so the private layer is inactive on this machine.",
 			FixHint:    fix,
 			Required:   true,
@@ -885,7 +917,7 @@ func hookGaps(idPrefix, rel, name string, state HookState, hooksPath HooksPathSt
 	case HookAbsent:
 		return []Gap{{
 			ID: idPrefix + "_missing", Category: SafeAutocreate, Scope: "repo",
-			Title:    "private name guard's " + name + " hook not committed",
+			Title:    guardHookTitle(name),
 			Detail:   rel + " is absent, so no " + name + " on any clone is checked against a private banlist.",
 			FixHint:  "ahoy install writes the guard hook" + hooksPathHint(hooksPath),
 			Required: true, Resolvable: true,
@@ -938,7 +970,8 @@ func (a *applyCtx) stepBanlist() {
 	// disk, rather than read from the detection snapshot: the steps before this one
 	// have run, and a snapshot is by then a claim about a repo as it used to be.
 	guardOwned := classifyGuardHook(root, GuardHookRelPath) == HookInstalled
-	if a.has("banlist.hook_missing") {
+	writes := banlistWritesFor(a.cwd, root, a.has, checkBanlistIgnores(a.cwd))
+	if writes.guard {
 		if a.createContained(writeNameGuard, root, GuardHookRelPath, guardHookTemplate, 0o755, 0o755) {
 			guardOwned = true
 		}
@@ -953,7 +986,7 @@ func (a *applyCtx) stepBanlist() {
 	// Keyed on the merge half's own STATE, not on its gap: on a fresh repo the gap is
 	// deliberately not raised (the pre-commit half's gap covers both), and apply must
 	// still write the shim it just earned the right to write.
-	if guardOwned && classifyGuardHook(root, GuardMergeHookRelPath) == HookAbsent {
+	if guardOwned && writes.merge {
 		a.createContained(writeNameGuard, root, GuardMergeHookRelPath, guardMergeHookTemplate, 0o755, 0o755)
 	}
 	// Never write a config abcd would immediately declare unenforceable — and never on
@@ -964,7 +997,7 @@ func (a *applyCtx) stepBanlist() {
 	// The em-dash house-style question is asked HERE, where the seed is about to be
 	// written, and nowhere else: a repository that already has a config keeps its
 	// own severity, and a question whose answer would go nowhere is not asked.
-	if a.has("banlist.public_family_missing") && publicPathIsWritable(a.cwd) &&
+	if writes.publicFamily &&
 		!a.leftForAPerson("the house-style question, and with it the documentation check's config ("+banlist.PublicConfigRelPath+"),") {
 		sev, note := a.emDashSeverity()
 		if a.createContained(writeDocsCheck, root, banlist.PublicConfigRelPath, docsLintSeed(sev, seedRoots(root)), 0o644, 0o755) && note != "" {
@@ -986,7 +1019,7 @@ func (a *applyCtx) stepBanlist() {
 	if guardOwned && a.has(hookRetiredVerbGapID) {
 		a.rewriteRetiredVerb(root)
 	}
-	if a.has("banlist.private_stub_missing") && storePathIsSafe(a.cwd) {
+	if writes.privateStub {
 		// 0700/0600: the directory holding private patterns is no more readable than
 		// the patterns are, matching the store the banlist verbs write.
 		a.createContained(writePrivateNames, root, banlist.PrivateRelPath, []byte(privateStubContent()), 0o600, 0o700)
@@ -998,8 +1031,21 @@ func (a *applyCtx) stepBanlist() {
 // maintainer's, may carry merge drivers and filters abcd knows nothing about, and a
 // file it cannot read is left alone rather than replaced with a file it can.
 func (a *applyCtx) pinHookEOL(root *os.Root) {
-	if gitattributesPinsHookEOL(a.cwd, root) {
+	next, write := hookEOLPinned(a.cwd, root)
+	if !write {
 		return
+	}
+	if err := fsutil.WriteFileAtomicPreserveModeInRoot(root, gitattributesRelPath, next); err != nil {
+		return
+	}
+	a.note(writeNameGuard, filepath.Join(a.cwd, gitattributesRelPath))
+}
+
+// hookEOLPinned is .gitattributes with the hooks' pin, and whether pinHookEOL
+// writes it.
+func hookEOLPinned(cwd string, root *os.Root) (next []byte, write bool) {
+	if gitattributesPinsHookEOL(cwd, root) {
+		return nil, false
 	}
 	data, err := fsutil.ReadGuardedInRoot(root, gitattributesRelPath, maxAhoyFileBytes)
 	switch {
@@ -1007,18 +1053,35 @@ func (a *applyCtx) pinHookEOL(root *os.Root) {
 	case os.IsNotExist(err):
 		data = nil
 	default:
-		return
+		return nil, false
 	}
 	// git says the hooks are not pinned, but the canonical line may already be there
 	// and simply overridden by a later one. Appending it again is the fix — ours then
 	// wins as the last match — and this keeps a SECOND re-run from appending a third.
-	if bytes.Equal(data, appendEOLPin(data)) {
-		return
+	next = appendEOLPin(data)
+	return next, !bytes.Equal(data, next)
+}
+
+// banlistWrites is which of the name guard's files stepBanlist writes. The
+// plan asks the same question of the repository the step will meet.
+type banlistWrites struct{ guard, merge, publicFamily, eolPin, privateStub bool }
+
+// banlistWritesFor judges the repository at cwd, open as root: has names the
+// gaps detection raised, and ignores is git's answer about the two banlist
+// paths under the .gitignore the step meets.
+func banlistWritesFor(cwd string, root *os.Root, has func(string) bool, ignores ignoreVerdict) banlistWrites {
+	w := banlistWrites{guard: has("banlist.hook_missing")}
+	// The other half, and the pin, go only with abcd's own pre-commit guard:
+	// the one there now, or the one this run writes.
+	guard := classifyGuardHook(root, GuardHookRelPath)
+	owned := guard == HookInstalled || w.guard && guard == HookAbsent
+	w.merge = owned && classifyGuardHook(root, GuardMergeHookRelPath) == HookAbsent
+	if owned {
+		_, w.eolPin = hookEOLPinned(cwd, root)
 	}
-	if err := fsutil.WriteFileAtomicPreserveModeInRoot(root, gitattributesRelPath, appendEOLPin(data)); err != nil {
-		return
-	}
-	a.note(writeNameGuard, filepath.Join(a.cwd, gitattributesRelPath))
+	w.publicFamily = has("banlist.public_family_missing") && ignores.publicWritable(cwd)
+	w.privateStub = has("banlist.private_stub_missing") && ignores.storeSafe(cwd)
+	return w
 }
 
 // appendEOLPin returns data with the canonical attribute appended, or data unchanged

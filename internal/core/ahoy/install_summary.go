@@ -61,6 +61,7 @@ const (
 	writeReadmeParts             writeKind = "readme-parts"
 	writeReadmeCreated           writeKind = "readme-created"
 	writeReadmePartsRemoved      writeKind = "readme-parts-removed"
+	writeEntryRemoved            writeKind = "command-entry-removed"
 )
 
 // allWriteKinds is every kind, in the order the summary lists them: the
@@ -68,7 +69,7 @@ const (
 var allWriteKinds = []writeKind{
 	writeSettings, writeSetupRecord, writeGitignore, writeGitignoreOpened, writeLocalTier, writeRecordTiers, writeDevelopmentReadme, writeDecisionsFolder, writeNameGuard, writePrivateNames,
 	writeDocsCheck, writeAttributionHook, writeOutboundHook, writeOutboundForge, writeOutboundBinary, writeOutboundShim, writeOutboundChain, writeRules, writeConventionsBlock,
-	writeConventionsBlockRemoved, writeReadmeParts, writeReadmeCreated, writeReadmePartsRemoved, writeToolFileRetired, writeGitIdentity, writeIdentityPinRemoved, writeProductionMode, writeArtefactKind, writeCommandEntry, writeSessionStore, writeIdentityRecord,
+	writeConventionsBlockRemoved, writeReadmeParts, writeReadmeCreated, writeReadmePartsRemoved, writeToolFileRetired, writeGitIdentity, writeIdentityPinRemoved, writeProductionMode, writeArtefactKind, writeEntryRemoved, writeCommandEntry, writeSessionStore, writeIdentityRecord,
 	writeStatusLine, writeStatusLineBackup, writeRouting, writeDrainRule, writeShellPath, writeShellPathBackup,
 }
 
@@ -218,6 +219,11 @@ var writeKindHelp = map[writeKind]SummaryItem{
 		What:   "Recorded what this repository releases, a plugin, a binary or an application, in .abcd/config/artefact.json.",
 		Why:    "abcd's release commands read it to choose what to preview, check and set up, and refuse to guess it.",
 		Action: "Nothing, unless the kind is wrong; then correct it in .abcd/config/artefact.json, because running abcd ahoy install again leaves a recorded kind as it is.",
+	},
+	writeEntryRemoved: {
+		What:   "Removed a link named abcd from a folder on your PATH that pointed at a program that is gone.",
+		Why:    "It ran nothing, and whatever appeared later where it pointed would have answered abcd first.",
+		Action: "Nothing to do.",
 	},
 	writeCommandEntry: {
 		What:   "Made the abcd command available in your terminal.",

@@ -462,7 +462,21 @@ func install(cwd string, opts InstallOptions, p Prompter) (res InstallResult, er
 		needs:       append(append([]ReportStep{}, ac.needs...), remainingSteps(abs, final.Gaps)...),
 		noted:       ac.noted,
 		heldByHooks: heldByHooks,
+		owed:        owedCategories(final.Gaps, remaining),
 	}, nil
+}
+
+// owedCategories is the kinds of change a repository still lacks something in
+// after a run: a gap that remains, or a required one that is no optional offer.
+// A declined kind outside them took nothing the setup needs.
+func owedCategories(gaps []Gap, remaining []string) map[GapCategory]bool {
+	owed := map[GapCategory]bool{}
+	for _, g := range gaps {
+		if slices.Contains(remaining, g.ID) || g.Required && !optionalGapID(g.ID) {
+			owed[g.Category] = true
+		}
+	}
+	return owed
 }
 
 // abcdDirHazard reports a committed `.abcd` that exists but is not a real
@@ -1657,8 +1671,7 @@ func (a *applyCtx) stepSymlink() {
 	if a.binTarget == "" {
 		return
 	}
-	gapDriven := a.approved[ConfigChange] &&
-		(a.has("symlink.missing") || a.has("symlink.dangling") || a.has("symlink.legacy") || a.has("symlink.superseded"))
+	gapDriven := entryGapDriven(a.approved, a.has)
 	if a.det.pluginRoot == "" || (!gapDriven && !a.modeForced) {
 		// Nothing is written, but an owned copy is still the entry this run
 		// reports as abcd's, so it is verified first, read-only
@@ -1673,6 +1686,13 @@ func (a *applyCtx) stepSymlink() {
 	if gapDriven {
 		a.clearStrandedEntries(target)
 	}
+}
+
+// entryGapDriven reports whether the settings approval drives a write of the
+// PATH entry: there is one to write, repair or replace.
+func entryGapDriven(approved map[GapCategory]bool, has func(string) bool) bool {
+	return approved[ConfigChange] &&
+		(has("symlink.missing") || has("symlink.dangling") || has("symlink.legacy") || has("symlink.superseded"))
 }
 
 // placeEntry writes, repairs or adopts the PATH entry at target — the one entry
@@ -1724,23 +1744,33 @@ func (a *applyCtx) clearStrandedEntries(target string) {
 	if !entryAnswers(target, a.det.pluginRoot) {
 		return
 	}
-	for _, e := range scanPathEntries(a.det.pluginRoot) {
-		if !e.owned() || !e.dangling || sameEntry(e.path, target) {
-			continue
-		}
+	for _, path := range strandedEntries(target, a.det.pluginRoot) {
 		// Re-read right before the removal: only a symlink that still
 		// resolves to nothing is removed.
-		if fi, err := os.Lstat(e.path); err != nil || fi.Mode()&os.ModeSymlink == 0 || !linkIsDangling(e.path) {
+		if fi, err := os.Lstat(path); err != nil || fi.Mode()&os.ModeSymlink == 0 || !linkIsDangling(path) {
 			continue
 		}
-		if err := os.Remove(e.path); err != nil {
-			a.refuse("could not remove abcd's own dangling PATH entry " + displayPath(e.path) + ": " + errText(err))
+		if err := os.Remove(path); err != nil {
+			a.refuse("could not remove abcd's own dangling PATH entry " + displayPath(path) + ": " + errText(err))
 			continue
 		}
-		removePathEntryFor(e.path)
-		a.inform("removed abcd's own PATH entry " + displayPath(e.path) + ": it pointed at a binary that is gone, so it ran nothing, and " +
+		removePathEntryFor(path)
+		a.note(writeEntryRemoved, path)
+		a.inform("removed abcd's own PATH entry " + displayPath(path) + ": it pointed at a binary that is gone, so it ran nothing, and " +
 			displayPath(target) + " is abcd's working entry.")
 	}
+}
+
+// strandedEntries is every abcd-owned PATH entry other than target whose own
+// target has gone: what clearStrandedEntries removes once target answers.
+func strandedEntries(target, pluginRoot string) []string {
+	var out []string
+	for _, e := range scanPathEntries(pluginRoot) {
+		if e.owned() && e.dangling && !sameEntry(e.path, target) {
+			out = append(out, e.path)
+		}
+	}
+	return out
 }
 
 // entryAnswers reports whether target is a working entry of abcd's own: one
@@ -1907,17 +1937,22 @@ func (a *applyCtx) installOwnedEntry(target string, kind binTargetKind) {
 		a.verifiedCopy = target
 		return // the entry already is the verified artefact
 	}
+	removed := false
 	if kind == binTargetOwnedSymlink || kind == binTargetDevShim {
 		if err := os.Remove(target); err != nil {
 			a.refuse("could not replace the existing PATH entry " + displayPath(target) + ": " + errText(err))
 			return
 		}
+		removed = true
 		if kind == binTargetDevShim {
 			a.echoChange("install_mode", "dev", "pinned")
 		}
 	}
 	if err := fsutil.WriteFileAtomic(target, data, 0o755); err != nil {
 		a.refuse("could not write the PATH entry " + displayPath(target) + ": " + errText(err))
+		if removed {
+			a.note(writeEntryRemoved, target)
+		}
 		return
 	}
 	a.verifiedCopy = target
@@ -2089,6 +2124,7 @@ func (a *applyCtx) installDevShim(target string, kind binTargetKind) {
 	if kind == binTargetDevShim {
 		return
 	}
+	removed := false
 	if kind == binTargetOwnedSymlink || kind == binTargetOwnedCopy {
 		if err := os.Remove(target); err != nil {
 			a.refuse("could not replace the existing PATH entry " + displayPath(target) + " with the dev shim: " + errText(err) +
@@ -2100,6 +2136,7 @@ func (a *applyCtx) installDevShim(target string, kind binTargetKind) {
 		// pinned shapes are recorded now, so both clear it — and stepPathEntry
 		// re-stamps the record for the shim written below.
 		removePathEntryFor(target)
+		removed = true
 		a.echoChange("install_mode", "pinned", "dev")
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
@@ -2112,6 +2149,9 @@ func (a *applyCtx) installDevShim(target string, kind binTargetKind) {
 	// and the executable bit is set via fchmod on the temp descriptor.
 	if err := fsutil.WriteFileAtomic(target, []byte(content), 0o755); err != nil {
 		a.refuse("could not write the dev PATH entry " + displayPath(target) + ": " + errText(err) + "; no abcd was installed there")
+		if removed {
+			a.note(writeEntryRemoved, target)
+		}
 		return
 	}
 	a.note(writeCommandEntry, target)
@@ -2148,14 +2188,26 @@ func (a *applyCtx) stepPathEntry() {
 	if a.det.pluginRoot == "" || a.binTarget == "" || (!a.approved[ConfigChange] && !a.modeForced) {
 		return
 	}
-	target := a.binTarget
+	digest, failed := entryRecordOwed(a.binTarget, a.det.pluginRoot)
+	if failed != "" {
+		a.refuse(failed)
+	}
+	if digest != "" {
+		a.recordEntry(a.binTarget, digest)
+	}
+}
+
+// entryRecordOwed is the digest stepPathEntry records for the entry at target,
+// one abcd owns and does not stamp as it writes it, or "" where nothing is to
+// be recorded: nothing of ours stands there, or the record says it already.
+// failed is the refusal where the entry cannot be hashed.
+func entryRecordOwed(target, pluginRoot string) (digest, failed string) {
 	// A dangling entry runs nothing, so there is nothing to vouch for: the
 	// symlink.dangling gap carries that state and its own remedy.
 	if present, err := fsutil.Exists(target); err != nil || !present {
-		return
+		return "", ""
 	}
-	var digest string
-	switch classifyBinTarget(target, a.det.pluginRoot) {
+	switch classifyBinTarget(target, pluginRoot) {
 	case binTargetOwnedSymlink:
 		// A symlink holds no bytes of its own, so the digest records the binary
 		// the link RESOLVES to — "the digest abcd could prove for what this
@@ -2165,32 +2217,30 @@ func (a *applyCtx) stepPathEntry() {
 		// update is inert rather than wrong.
 		dest, err := filepath.EvalSymlinks(target)
 		if err != nil {
-			return
+			return "", ""
 		}
 		d, ok := fileSHA256Hex(dest)
 		if !ok {
-			a.refuse("the PATH entry " + displayPath(target) + " could not be hashed through to " + displayPath(dest) +
-				", so no provenance record was written and the plugin's hooks will ignore this abcd.")
-			return
+			return "", "the PATH entry " + displayPath(target) + " could not be hashed through to " + displayPath(dest) +
+				", so no provenance record was written and the plugin's hooks will ignore this abcd."
 		}
 		digest = d
 	case binTargetDevShim:
 		d, ok := fileSHA256Hex(target)
 		if !ok {
-			a.refuse("the dev shim at " + displayPath(target) +
-				" could not be hashed, so no provenance record was written and the plugin's hooks will ignore this abcd.")
-			return
+			return "", "the dev shim at " + displayPath(target) +
+				" could not be hashed, so no provenance record was written and the plugin's hooks will ignore this abcd."
 		}
 		digest = d
 	default:
 		// Absent, foreign, or the owned copy: nothing of ours left to record.
-		return
+		return "", ""
 	}
 	if rec, ok := readPathEntry(); ok && sameEntry(rec.path, target) &&
-		rec.sha == digest && rec.pluginRoot == a.det.pluginRoot {
-		return // already recorded, exactly: an idempotent re-run writes nothing
+		rec.sha == digest && rec.pluginRoot == pluginRoot {
+		return "", "" // already recorded, exactly: an idempotent re-run writes nothing
 	}
-	a.recordEntry(target, digest)
+	return digest, ""
 }
 
 // clearDanglingEntry removes a symlink at target whose destination no longer
@@ -2209,18 +2259,7 @@ func (a *applyCtx) stepPathEntry() {
 // the ownership claim to whatever occupies that path next. The entry written in
 // its place records itself afresh.
 func (a *applyCtx) clearDanglingEntry(target string) {
-	fi, err := os.Lstat(target)
-	if err != nil || fi.Mode()&os.ModeSymlink == 0 {
-		return
-	}
-	if present, serr := fsutil.Exists(target); serr != nil || present {
-		return
-	}
-	if a.devMode {
-		if !fileExists(pluginBinaryPath(a.det.pluginRoot)) {
-			return
-		}
-	} else if !ownedCopySourceReady(a.cwd, a.det.pluginRoot) {
+	if !clearsDangling(a.cwd, a.det.pluginRoot, target, a.devMode) {
 		return
 	}
 	if err := os.Remove(target); err != nil {
@@ -2228,6 +2267,23 @@ func (a *applyCtx) clearDanglingEntry(target string) {
 		return
 	}
 	removePathEntryFor(target)
+	a.note(writeEntryRemoved, target)
+}
+
+// clearsDangling reports whether clearDanglingEntry removes what stands at
+// target: a link that resolves to nothing, with something to put there.
+func clearsDangling(cwd, pluginRoot, target string, dev bool) bool {
+	fi, err := os.Lstat(target)
+	if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		return false
+	}
+	if present, serr := fsutil.Exists(target); serr != nil || present {
+		return false
+	}
+	if dev {
+		return fileExists(pluginBinaryPath(pluginRoot))
+	}
+	return ownedCopySourceReady(cwd, pluginRoot)
 }
 
 // noteReachability describes, on the install result itself, whether the entry
@@ -2747,11 +2803,10 @@ func presentInPromptOrder(present map[GapCategory]bool) []GapCategory {
 	return out
 }
 
-// resolveApproval computes the approved category set once and the declined list.
-//
-// flagChanges is overrideChanges: a value flag changing a saved setting is a
-// settings change of its own, listed in the settings approval.
-func resolveApproval(gaps []Gap, opts InstallOptions, flagChanges []string, p Prompter) (map[GapCategory]bool, []string) {
+// presentCategories is the kinds of change a run over gaps can approve, each
+// with the changes its approval lists. The plan reads it too, so what it
+// lists is judged by the approvals the run will hold.
+func presentCategories(gaps []Gap, flagChanges []string) (map[GapCategory]bool, map[GapCategory][]string) {
 	// Categories that have at least one resolvable gap can be approved, and
 	// each approval lists the changes it would make.
 	present := map[GapCategory]bool{}
@@ -2781,6 +2836,15 @@ func resolveApproval(gaps []Gap, opts InstallOptions, flagChanges []string, p Pr
 	delete(present, HooksPathCategory)
 	// So is the live brief session question.
 	delete(present, Sessions)
+	return present, lines
+}
+
+// resolveApproval computes the approved category set once and the declined list.
+//
+// flagChanges is overrideChanges: a value flag changing a saved setting is a
+// settings change of its own, listed in the settings approval.
+func resolveApproval(gaps []Gap, opts InstallOptions, flagChanges []string, p Prompter) (map[GapCategory]bool, []string) {
+	present, lines := presentCategories(gaps, flagChanges)
 	approved := map[GapCategory]bool{}
 	switch {
 	case opts.ApprovedCategories != nil:

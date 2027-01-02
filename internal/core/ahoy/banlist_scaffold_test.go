@@ -517,7 +517,7 @@ func TestForeignHookIsNeverReportedAsInstalled(t *testing.T) {
 // `visibility: public` the abcd fence ignores the whole `.abcd/` namespace — which
 // is where the public family lives — so a config written there reaches no CI run,
 // exactly where public exposure is the risk. abcd does not move the file (that is a
-// design question a maintainer settles, iss-176). It declines to write a config it
+// design question of its own, iss-176). It declines to write a config it
 // would immediately have to call unenforceable, and it reports the state either way.
 func TestPublicFamilyUnderPublicVisibility(t *testing.T) {
 	t.Run("absent config is not offered", func(t *testing.T) {
@@ -545,8 +545,8 @@ func TestPublicFamilyUnderPublicVisibility(t *testing.T) {
 		if gap.Resolvable {
 			t.Error("the gap offers a fix that would produce a config CI never sees")
 		}
-		if !strings.Contains(gap.FixHint, "iss-176") {
-			t.Errorf("the fix hint does not point at the placement question: %q", gap.FixHint)
+		if gap.Required || !strings.Contains(gap.FixHint, "public visibility keeps .abcd/ out of git") {
+			t.Errorf("the absence public visibility causes by design reads as work for the person: %+v", *gap)
 		}
 	})
 

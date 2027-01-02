@@ -63,13 +63,20 @@ type planFacts struct {
 	opts   InstallOptions
 	target string
 	p      Prompter
-	// gaps is the gaps the run can close.
-	gaps   map[string]bool
-	stored InstallConfig
+	// gaps is the gaps the run can close, and raised every gap detection
+	// raised.
+	gaps, raised map[string]bool
+	stored       InstallConfig
+	// present is the kinds of change the run can approve; ignoreItem, guard
+	// and entry are what it will write (setup_plan_writes.go).
+	present    map[GapCategory]bool
+	ignoreItem string
+	guard      banlistWrites
+	entry      entryChanges
 }
 
 func newPlanFacts(cwd string, det DetectionResult, opts InstallOptions, target string, p Prompter) planFacts {
-	f := planFacts{cwd: cwd, det: det, opts: opts, target: target, p: p, gaps: map[string]bool{}}
+	f := planFacts{cwd: cwd, det: det, opts: opts, target: target, p: p, gaps: map[string]bool{}, raised: gapIDSet(det.Gaps)}
 	for _, g := range det.Gaps {
 		if g.Resolvable {
 			f.gaps[g.ID] = true
@@ -80,6 +87,11 @@ func newPlanFacts(cwd string, det DetectionResult, opts InstallOptions, target s
 	if ic, err := loadPersistedInstallConfig(cwd); err == nil {
 		f.stored = *ic
 	}
+	f.present, _ = presentCategories(approvalGaps(cwd, det, opts, target), overrideChanges(cwd, opts.ValueOverrides))
+	var ignore []byte
+	f.ignoreItem, ignore = f.judgeIgnore()
+	f.guard = f.judgeGuard(ignore)
+	f.entry = f.judgeEntry()
 	return f
 }
 
@@ -114,13 +126,6 @@ func (f planFacts) visibility() string {
 func (f planFacts) takes(id string) bool {
 	v, ok := sheetAnswer(f.p, id)
 	return !ok || v == "yes"
-}
-
-// entryPlaced reports whether the run itself puts abcd on the PATH: there is a
-// verified copy to hand, or the run writes a development entry. Where there is
-// neither, only the download question, asked in its own turn, can.
-func (f planFacts) entryPlaced() bool {
-	return f.det.pluginRoot != "" && (f.opts.Dev || cachePresent(pluginDataDir(f.det.pluginRoot).dir, f.cwd))
 }
 
 // deepScan is the deep secret scan's value as the run saves it, and false
@@ -171,9 +176,8 @@ func (f planFacts) planned(gap string, d PlanDefault) (PlanDefault, bool) {
 				d.Value = "blocking, in a new documentation check file"
 			}
 		}
-		// Under public visibility git ignores the file the rule is written in,
-		// so none is written.
-		return d, present && f.visibility() != "public"
+		// The rule is written only with a new documentation check file.
+		return d, f.guard.publicFamily
 	case artefactKindKey:
 		kinds := make([]string, len(launch.ArtefactKinds))
 		for i, k := range launch.ArtefactKinds {

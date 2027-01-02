@@ -57,8 +57,6 @@ func sameTree(a, b map[string]string) (string, bool) {
 	return "", true
 }
 
-// installOpts is the fully-specified, non-interactive install used by the
-// idempotency test: adopt the repo, approve every category, pin the config.
 // settle makes a finished install on a test machine leave a person nothing:
 // repo becomes a repository git answers about with its commit checks switched
 // on, and the folder abcd is installed into is on PATH. Without any of these,
@@ -107,6 +105,8 @@ func gitAnswers(t *testing.T, repo string) {
 	}
 }
 
+// installOpts is the fully-specified, non-interactive install used by the
+// idempotency test: adopt the repo, approve every category, pin the config.
 func installOpts() InstallOptions {
 	adopt := true
 	return InstallOptions{

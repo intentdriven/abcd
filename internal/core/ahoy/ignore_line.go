@@ -536,6 +536,27 @@ const (
 	ignoreComparedNow  = 4096
 )
 
+// lessIgnored says what git ignores less once the patterns dropped are gone
+// and now stand: those no longer ignored, and those ignored at the root only.
+func lessIgnored(dropped, now []string) string {
+	var gone, atRoot []string
+	for _, p := range dropped {
+		if !isAnchored(p) && covers(now, "/"+p) {
+			atRoot = append(atRoot, p)
+		} else {
+			gone = append(gone, p)
+		}
+	}
+	var said []string
+	if len(gone) > 0 {
+		said = append(said, "git no longer ignores "+planJoin(shownPatterns(gone, 0)))
+	}
+	if len(atRoot) > 0 {
+		said = append(said, "git now ignores "+planJoin(shownPatterns(atRoot, 0))+" at the root only")
+	}
+	return strings.Join(said, ", and ")
+}
+
 // ignoresNoMore is the report's line for a rewrite of abcd's block that left
 // git ignoring less: every line no longer covered, one added by hand included,
 // and the files among hidden (ignored before the write) that git now lists.
@@ -552,22 +573,7 @@ func ignoresNoMore(cwd string, held, hidden []string, known bool) string {
 	if len(dropped) == 0 {
 		return ""
 	}
-	var gone, atRoot []string
-	for _, p := range dropped {
-		if !isAnchored(p) && covers(now, "/"+p) {
-			atRoot = append(atRoot, p)
-		} else {
-			gone = append(gone, p)
-		}
-	}
-	var said []string
-	if len(gone) > 0 {
-		said = append(said, "git no longer ignores "+planJoin(shownPatterns(gone, 0)))
-	}
-	if len(atRoot) > 0 {
-		said = append(said, "git now ignores "+planJoin(shownPatterns(atRoot, 0))+" at the root only")
-	}
-	line := strings.Join(said, ", and ") + " (.gitignore): "
+	line := lessIgnored(dropped, now) + " (.gitignore): "
 	listed, ok := untrackedBelow(cwd, held, "--exclude-standard")
 	files := inBoth(hidden, listed)
 	switch {

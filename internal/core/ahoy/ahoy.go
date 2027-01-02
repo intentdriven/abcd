@@ -320,6 +320,9 @@ type InstallResult struct {
 	// hooks git does not run, which make it partial (iss-2610241134315056);
 	// "" when they did not.
 	heldByHooks string
+	// owed is the kinds of change the repository still lacks something in
+	// (owedCategories).
+	owed map[GapCategory]bool
 }
 
 // ReadmeAwaitsConfig reports whether the run left the README question

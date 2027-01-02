@@ -59,6 +59,7 @@ var doneLabel = map[writeKind]string{
 	writeConventionsBlock:        "added abcd's block",
 	writeConventionsBlockRemoved: "removed abcd's block",
 	writeCommandEntry:            "put abcd on your PATH",
+	writeEntryRemoved:            "removed a dead abcd entry from your PATH",
 	writeStatusLine:              "set up abcd's status line",
 	writeStatusLineBackup:        "kept a copy of your assistant's settings",
 	writeRouting:                 "saved the model routing table",
@@ -125,7 +126,14 @@ func (r *InstallResult) composeReport() {
 		}
 	}
 	for _, c := range r.DeclinedCategories {
-		if it, ok := declinedCategoryHelp[GapCategory(c)]; ok && !strings.HasPrefix(it.Action, "Nothing") {
+		it, ok := declinedCategoryHelp[GapCategory(c)]
+		switch {
+		case !ok || strings.HasPrefix(it.Action, "Nothing"):
+		case r.owed != nil && !r.owed[GapCategory(c)]:
+			// Nothing the setup needs was declined: it is said, and is no
+			// step the person owes.
+			rep.Noted = append(rep.Noted, it.What+" "+it.Action)
+		default:
 			add(it.Action, it.Why)
 		}
 	}
