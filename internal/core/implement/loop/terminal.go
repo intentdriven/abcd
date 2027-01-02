@@ -4352,6 +4352,13 @@ func (t *terminal) stepRefused(ctx context.Context, runID string, err error) (ag
 			perr = low.Err
 			t.sayPreflightFailed(runID, lane)
 		}
+		// A preflight the drive ended because it never ended is handed back at
+		// once: nothing of it is a fix round's to act on.
+		var over *PreflightOverran
+		if errors.As(perr, &over) {
+			return t.laneRefused(ctx, runID, lane.ID, preflightCheck, over.Error(),
+				PreflightFinalPrefix+"a landing head, still running there past its bound")
+		}
 		// A preflight that ran and failed at the landing head opens a fix round
 		// on the lane (preflightfix.go): the failure is noted with its output
 		// and the lane is stepped again, which opens it. Any other error (one
@@ -4388,7 +4395,7 @@ func (t *terminal) notePreflightFailed(runID string, lane Lane, out []byte) (why
 	if ld := lane.Landing; ld != nil && ld.PreflightFailed != nil && ld.PreflightFailed.Head == lane.HeadSHA {
 		return "", "", false
 	}
-	rel, err := NotePreflightFailed(t.repoRoot, runID, out, t.o.Options)
+	rel, err := NotePreflightFailed(t.repoRoot, runID, lane.ID, out, t.o.Options)
 	if err != nil {
 		if r, ok := AsRefusal(err); ok && r.final != "" {
 			return r.Reason, r.final, false

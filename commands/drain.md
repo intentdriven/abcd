@@ -190,6 +190,23 @@ preflight that ends with room starts both counts again. A gate inside make that 
 or gave up waiting, closing with a `LOAD GATE TIMED OUT` or `LOAD GATE: GAVE UP` line, is
 waited on at the floor, and is not taken for make's own failure.
 
+A drive waits for a preflight's program to exit, then ends whatever it left running in its
+own process group, so a server a test started does not hold the drive. A process that left
+that group is not ended: the drive reads its output for ten more seconds and then stops, and
+where the preflight exited 0 it passed, with one line saying a process still held its output.
+A preflight is also ended, its lane handed back at once and never taken as passed, once six
+hours have been counted against it since its load gate let it through. The time it waits its
+turn is not counted, before that or after it. Inside the run it may wait at the gate `make
+preflight` waits at again and at the narrow gate of a test line (twelve hours each at most), at
+the race gate (two hours of a stalled queue and twelve in all, and once more where a test stage
+first waited for the check directory) and for that directory (four hours). The drive reads
+where a wait begins and ends from the lines the gates and the stage print, and only from the
+start of a line; a preflight that prints none is counted throughout. One wait is left out for
+thirteen hours at most and all of a run's waits for fourteen days, after which the time counts
+again, so a run that hangs behind such a line is ended too: within nineteen hours where it says
+once that it waits, and within fourteen days and six hours whatever it prints. The hand-back
+says how long was counted and how long was not. The drive's end time cuts none of this short.
+
 Change `load.preflights` only when no drive runs: a drive holds the load settings it started
 with and stops when they change. To end the wait, free space; or stop the drive before you
 change the setting.
@@ -1741,8 +1758,9 @@ what it did in `next`:
   that passed.
   A refusal that cannot change hands the lane back at once: its issue finished
   at the lane's base or on `origin`'s default branch, its reservation now
-  another person's, or its sync's merge conflicting in a file not declared
-  generated. A wait is not a refusal and is never counted: The landing's wait
+  another person's, its sync's merge conflicting in a file not declared
+  generated, or its preflight ended once six hours had been counted against it. A wait is not
+  a refusal and is never counted: The landing's wait
   for its preflight receipt, the wait through an outage, a land fence that
   cannot read `origin`, a merge gate that cannot read what it asks at the
   arming (asked again for thirty minutes, then the lane is left open),

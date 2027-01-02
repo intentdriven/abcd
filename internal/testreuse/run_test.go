@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -913,6 +915,98 @@ func TestARaceStageThatWaitedGoesBackThroughItsGateWithoutTheLock(t *testing.T) 
 		t.Errorf("a refusing gate did not stop the stage:\n%s", r)
 	}
 }
+
+// TestAStageSaysEachWaitForTheDirectoryBeginsAndEnds: a drive leaves a stage's
+// wait for the directory out of its bound on the preflight, reading the line
+// that begins the wait and the line that ends it. A race stage that loses the
+// directory again while at its gate begins a second wait, and says so.
+func TestAStageSaysEachWaitForTheDirectoryBeginsAndEnds(t *testing.T) {
+	w := newWorld(t)
+	root := runGit(t, w.repo, "rev-list", "--max-parents=0", "HEAD")
+	dir, err := checkDir(w.home, root, os.Geteuid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock := filepath.Join(dir, lockName)
+	const begins, ends = "check-tests: waiting for another check", "check-tests: no longer waiting for the check directory"
+
+	// While the stage is at its gate the directory is taken again, and freed
+	// once the stage says it waits a second time.
+	again := make(chan struct{})
+	var release func()
+	release = holdLock(t, lock)
+	said := &saidTwice{line: begins, second: again}
+	gates := 0
+	var freed sync.WaitGroup
+	got := w.stageWaiting(t, func(c *Config) {
+		c.Stage = "race"
+		c.Stdout = said.tee(c.Stdout)
+		c.RaceGate = func() error {
+			gates++
+			if gates > 1 {
+				return nil
+			}
+			second := holdLock(t, lock)
+			freed.Add(1)
+			go func() {
+				defer freed.Done()
+				select {
+				case <-again:
+				case <-time.After(30 * time.Second): // so a stage that says no second wait fails here, not at the test timeout
+				}
+				second()
+			}()
+			return nil
+		}
+	}, "-race", "-timeout", "5m", "./...")
+	release()
+	r := <-got
+	freed.Wait()
+	if r.code != 0 {
+		t.Fatalf("the check failed: %s", r)
+	}
+
+	var turns []string
+	for line := range strings.Lines(r.out) {
+		switch {
+		case strings.HasPrefix(line, begins):
+			turns = append(turns, "begins")
+		case strings.HasPrefix(line, ends):
+			turns = append(turns, "ends")
+		case strings.HasPrefix(line, "check-tests: race stage from "):
+			turns = append(turns, "runs")
+		}
+	}
+	if want := "begins ends begins ends runs"; strings.Join(turns, " ") != want {
+		t.Fatalf("the stage said %q, want %q:\n%s", strings.Join(turns, " "), want, r)
+	}
+}
+
+// saidTwice closes second at the second write that holds line.
+type saidTwice struct {
+	mu     sync.Mutex
+	line   string
+	n      int
+	second chan struct{}
+}
+
+func (s *saidTwice) tee(w io.Writer) io.Writer {
+	return writerFunc(func(p []byte) (int, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		n, err := w.Write(p)
+		if bytes.Contains(p, []byte(s.line)) {
+			if s.n++; s.n == 2 {
+				close(s.second)
+			}
+		}
+		return n, err
+	})
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
 
 // TestTheLockIsReleasedBeforeTheRerunLines: the rerun lines run in the worktree and
 // touch nothing of the check directory, so another check need not wait for them.

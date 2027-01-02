@@ -1199,11 +1199,11 @@ func renderStepResult(w io.Writer, verb string, res loop.StepResult) {
 }
 
 func newImplementStepCommand(asJSON *bool) *cobra.Command {
-	var runID, release, discard, restart, yielded, preflightFailed, askAgain string
+	var runID, release, discard, restart, yielded, preflightFailed, failedLane, askAgain string
 	var acceptConfig, full bool
 	var stepRoute *routeFlag
 	cmd := &cobra.Command{
-		Use: "step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]...",
+		Use: "step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log> [--lane <lane-id>]] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]...",
 		Long: "Perform the run's next move, write the state, and exit. At a stage that hands work to\n" +
 			"an agent, the result names the agent to start, the brief it is handed and the path its\n" +
 			"receipt goes to; that work advances on `abcd implement receipt`. One thing is taken\n" +
@@ -1505,17 +1505,19 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"in the run record, and takes the step. With --release, --discard or --restart the\n" +
 			"acceptance is written in the move's own write, so a move that is refused writes nothing,\n" +
 			"the acceptance included.\n\n" +
-			"--preflight-failed <log> says the repository's preflight failed at the head the\n" +
-			"current lane's landing lands, its records commit made and not yet pushed, with the\n" +
-			"file holding the preflight's output. The step keeps the output's last 256 KiB in the\n" +
-			"lane's directory and opens a fix round on the lane: a fresh implementer is handed a\n" +
-			"brief naming the output and the landing head, commits the fix on top of the records\n" +
-			"commit, a round of its own judges it, and the landing then asks for a preflight\n" +
-			"receipt at the new head. An empty output, a branch moved off the landing head and a\n" +
-			"records commit still owed its own round are refused, with nothing written; a records\n" +
-			"commit whose own round did not pass, or that went to a person, is refused for good,\n" +
-			"the lane being that person's. The note goes to the run's current lane. The cap\n" +
-			"counts per lane: a lane's landing opens at most two fix rounds; a third failure is\n" +
+			"--preflight-failed <log> says the repository's preflight failed at the head a\n" +
+			"lane's landing lands, its records commit made and not yet pushed, with the file\n" +
+			"holding the preflight's output. It is noted on the one lane at such a head, which\n" +
+			"need not be the run's first open lane; --lane <lane-id> names the lane instead, and\n" +
+			"a lane that is not at such a head is refused by name. The step keeps the output's\n" +
+			"last 256 KiB in the lane's directory and opens a fix round on the lane: a fresh\n" +
+			"implementer is handed a brief naming the output and the landing head, commits the\n" +
+			"fix on top of the records commit, a round of its own judges it, and the landing then\n" +
+			"asks for a preflight receipt at the new head. An empty output, a branch moved off\n" +
+			"the landing head and a records commit still owed its own round are refused, with\n" +
+			"nothing written; a records commit whose own round did not pass, or that went to a\n" +
+			"person, is refused for good, the lane being that person's. The cap counts per lane:\n" +
+			"a lane's landing opens at most two fix rounds; a third failure is\n" +
 			"refused for a person. The drive notes its own preflight's failures the same way, but\n" +
 			"only a preflight that ran and failed.\n\n" +
 			"--run names the run; without it, the one run in progress in this checkout. The text is a\n" +
@@ -1541,6 +1543,8 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			// no line, and is never read as an agent that died.
 			yieldedSet := cmd.Flags().Changed("yielded")
 			yielded = strings.TrimSpace(yielded)
+			laneSet := cmd.Flags().Changed("lane")
+			failedLane = strings.TrimSpace(failedLane)
 			// A --route is applied to the runner configuration before anything
 			// is decided or written, so its refusal leaves the run as it was.
 			// stepCfg is the configuration the step drives on, once loaded.
@@ -1607,11 +1611,8 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 					return loopFail(cmd.OutOrStdout(), *asJSON, prefix, err)
 				}
 			}
-			// One driver steps a run: this session records itself as the live
-			// driver, and backs off at exit 3 while another's process is alive.
-			if err := loop.ClaimDriver(root, id, loop.Options{}); err != nil {
-				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, err)
-			}
+			// What the flags alone refuse comes before the claim, which may take
+			// the run over from a driver that has gone and records that.
 			switch {
 			case yieldedSet && restart == "":
 				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, &loop.Refusal{Stage: "restart",
@@ -1622,12 +1623,25 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			case yieldedSet && yielded == "":
 				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, &loop.Refusal{Stage: "restart",
 					Reason: "--yielded is blank, so it names no line the agent yielded with", Remedy: "pass the agent's own `NETWORK: <cmd>` line, or leave --yielded out for an agent that died; nothing was changed"})
+			case laneSet && failedLane == "":
+				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, &loop.Refusal{Stage: string(loop.StageLand),
+					Reason: "--lane is blank, so it names no lane", Remedy: "name the lane whose landing's preflight failed, or leave --lane out; nothing was changed"})
+			case laneSet && preflightFailed == "":
+				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, &loop.Refusal{Stage: string(loop.StageLand),
+					Reason: "--lane names the lane a failed preflight is noted on, so it goes with --preflight-failed", Remedy: "run `abcd implement step --preflight-failed <log> --lane <lane-id>`; nothing was changed"})
 			case preflightFailed != "" && (release != "" || discard != "" || restart != ""):
 				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, &loop.Refusal{Stage: string(loop.StageLand),
 					Reason: "--preflight-failed opens a fix round on the landing, and --release, --discard and --restart name another decision", Remedy: "run `abcd implement step --preflight-failed <log>` alone; nothing was changed"})
 			case release != "" && discard != "":
 				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, &loop.Refusal{Stage: string(loop.StageHeld),
 					Reason: "--release and --discard name one decision each; give one", Remedy: "run `abcd implement step --release <lane-id>` or `--discard <lane-id>`, one lane per invocation"})
+			}
+			// One driver steps a run: this session records itself as the live
+			// driver, and backs off at exit 3 while another's process is alive.
+			if err := loop.ClaimDriver(root, id, loop.Options{}); err != nil {
+				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, err)
+			}
+			switch {
 			// With --release, --discard or --restart the acceptance is written in the
 			// move's own write, so a move refused writes none of it either.
 			case acceptConfig && release == "" && discard == "" && restart == "" && !acceptConfigChange(cmd, root, id, &accepted, &err):
@@ -1687,11 +1701,11 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 				if preflightFailed != "" {
 					// The failure is noted just before the step, which opens the
 					// fix round over it (preflightfix.go).
-					rel, nerr := loop.NotePreflightFailed(root, id, failedLog, loop.Options{})
+					rel, nerr := loop.NotePreflightFailed(root, id, failedLane, failedLog, loop.Options{})
 					if nerr != nil {
 						return loopFail(cmd.OutOrStdout(), *asJSON, prefix, nerr)
 					}
-					fmt.Fprintln(cmd.ErrOrStderr(), "abcd implement step: the failed preflight's output is kept at "+wholeField(summaryFrame(cmd.ErrOrStderr(), false), rel)+"; the step opens a fix round over it")
+					fmt.Fprintln(cmd.ErrOrStderr(), "abcd implement step: the failed preflight's output is kept at "+wholeField(summaryFrame(cmd.ErrOrStderr(), false), rel)+"; the landing's next step opens a fix round over it")
 				}
 				// An interrupt or a termination ends the context, and the runner
 				// kills the process group it started through its own handle: a
@@ -1750,6 +1764,7 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&yielded, "yielded", "", "with --restart: the line the agent yielded with, NETWORK: <cmd>, when a network failure stopped it rather than it dying")
 	cmd.Flags().StringVar(&askAgain, "ask-again", "", "ask the connected model once more for the held review on a lane (lane-<n>), a new paid call, sent only where every rule is met")
 	cmd.Flags().StringVar(&preflightFailed, "preflight-failed", "", "the file holding the output of a preflight that failed at the landing head: open a fix round on the lane before the step")
+	cmd.Flags().StringVar(&failedLane, "lane", "", "with --preflight-failed: the lane whose landing's preflight failed (lane-<n>); without it, the one lane at its unpushed landing head")
 	cmd.Flags().BoolVar(&acceptConfig, "accept-config-change", false, "accept, once you have looked, a change to the repository's git settings that the run tripwire stopped, then take the step")
 	stepRoute = addRunnerRouteFlag(cmd, loop.RoleImplementer, loop.RoleRuthless, loop.RoleSecurity, loop.RoleAuditor)
 	return cmd

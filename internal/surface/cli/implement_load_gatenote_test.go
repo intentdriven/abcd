@@ -3,12 +3,14 @@ package cli
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
+	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
 )
 
@@ -90,5 +92,53 @@ func TestTheWaitingLineSaysWhichWaitersAreOnlyQueued(t *testing.T) {
 func TestTheGatesLetThroughIsTheCauseTheScreenReads(t *testing.T) {
 	if loop.PreflightGateOpen == "" || loop.PreflightGateOpen != drivescreen.GateLetThrough {
 		t.Fatalf("the loop says %q as the gate lets a preflight through, the screen reads %q", loop.PreflightGateOpen, drivescreen.GateLetThrough)
+	}
+}
+
+// TestTheDriveReadsEachGatesWaitAndItsEnd: a preflight waits inside its run at
+// a first gate again, at the race gate (twice where a stage waited for the check
+// directory) and at the narrow gate, and the drive leaves those waits out of
+// its bound. This runs the waiter itself at each and reads what it prints, so a
+// gate that words either line another way fails here.
+func TestTheDriveReadsEachGatesWaitAndItsEnd(t *testing.T) {
+	racing := []machineload.Snapshot{machine(3, 3, 3, liveRace), machine(3, 3, 3, liveRace), machine(3, 3, 3)}
+	loaded := []machineload.Snapshot{machine(40, 40, 40), machine(40, 40, 40), machine(3, 3, 3)}
+	for name, c := range map[string]struct {
+		polls []machineload.Snapshot
+		slots string
+		args  []string
+	}{
+		"the first gate":  {racing, "", []string{"implement", "load", "--wait"}},
+		"the race gate":   {racing, "2", []string{"implement", "load", "--race-gate", "--timeout", "1h"}},
+		"the narrow gate": {loaded, "", narrowArgs("go", "test", "./a")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			waitFixture(t, c.polls...)
+			if c.slots != "" {
+				t.Setenv(implement.PreflightSlotsEnv, c.slots)
+			}
+			fakeGo(t, "", 0)
+			code, out, errOut := implementCLI(t, c.args...)
+			if code != 0 {
+				t.Fatalf("exit %d\n%s%s", code, out, errOut)
+			}
+			var turns []string
+			opened := 0
+			w := loop.WatchPreflightTurns(io.Discard, func() { opened++ }, func(waiting bool) {
+				turn := "goes"
+				if waiting {
+					turn = "waits"
+				}
+				if len(turns) == 0 || turns[len(turns)-1] != turn {
+					turns = append(turns, turn)
+				}
+			})
+			if _, err := io.WriteString(w, out); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(turns, " "); got != "waits goes" || opened == 0 {
+				t.Fatalf("the gate's lines read %q, opened %d times, want a wait and its end:\n%s", got, opened, out)
+			}
+		})
 	}
 }

@@ -1,9 +1,13 @@
 package loop
 
 import (
+	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/testreuse"
 )
 
 // A preflight queued at the load gate says so as the queue moves, from the
@@ -77,5 +81,39 @@ func TestALineLongerThanTheBoundIsSkippedToItsEnd(t *testing.T) {
 	}
 	if log.String() != strings.Join(writes, "") {
 		t.Fatal("the log lost bytes")
+	}
+}
+
+// A drive's bound on a preflight leaves out the waits the preflight says it is
+// in, at a load gate or for the check directory, each from the line that begins
+// it to the line that ends it. A line counts only from its first column, so a
+// test's own log and a quoted audit run start and end nothing.
+func TestThePreflightsWaitsForItsTurnAreReadFromItsLines(t *testing.T) {
+	var log strings.Builder
+	var said []string
+	w := WatchPreflightTurns(&log, func() { said = append(said, "opened") },
+		func(waiting bool) { said = append(said, fmt.Sprint("waiting=", waiting)) })
+	lines := []string{
+		"load gate open after 2m0s: load 3.0 is below 32\n",
+		"    gate_test.go:1: waiting for capacity: a test's log\n",
+		"precheck-audits:   narrow gate open after 20s: a quoted audit run\n",
+		"load gate: the machine looks free; checking everything again in 20s\n",
+		"waiting for capacity: a go test -race run is live (pid 7)\n",
+		"race gate open at once: one preflight runs at a time\n",
+		testreuse.WaitingLine + " of this repository on this account to finish: pid 7\n",
+		testreuse.NoLongerWaitingLine + "\n",
+	}
+	in := strings.Join(lines, "")
+	for _, chunk := range []string{in[:30], in[30:200], in[200:]} {
+		if _, err := io.WriteString(w, chunk); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if log.String() != in {
+		t.Fatalf("the log lost bytes:\n%s", log.String())
+	}
+	want := []string{"opened", "waiting=false", "waiting=true", "opened", "waiting=false", "waiting=true", "waiting=false"}
+	if !slices.Equal(said, want) {
+		t.Fatalf("said %q, want %q", said, want)
 	}
 }
