@@ -35,6 +35,7 @@ func runDrivePreflight(cmd *exec.Cmd, exited func()) error {
 	}
 	exited()
 	procgroup.KillLeft(cmd)
+	forget()
 	return cmd.Wait()
 }
 
