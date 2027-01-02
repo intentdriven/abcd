@@ -138,6 +138,9 @@ type DetectionResult struct {
 
 	// pluginRoot is the resolved plugin root; not serialized.
 	pluginRoot string
+	// readmeUnoffered: this pass left the README question out because it
+	// would offer no part at the stored visibility (detect); not serialized.
+	readmeUnoffered bool
 }
 
 // InstallConfig is the four configuration values collected/loaded during install.

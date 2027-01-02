@@ -182,20 +182,49 @@ func readmeView(cwd string, l question.Limits) (ReadmeView, bool) {
 	if _, answered := subMap(cfg, "readme")["parts"]; answered {
 		return ReadmeView{}, false
 	}
-	vis, _ := stringVal(subMap(cfg, "repo"), "visibility")
-	return buildReadmeView(cwd, vis, l), true
+	return buildReadmeView(cwd, storedVisibility(cwd), l), true
 }
 
-// readmeNothingToOffer reports whether the question about the project at cwd
-// would offer no part: its page has every one that could be offered.
-func readmeNothingToOffer(cwd string) bool {
-	v, ok := readmeView(cwd, question.Default)
-	if ok && !readmeStorable(cwd) {
-		// A first setup may yet declare the project public, which offers the
-		// most.
-		v = buildReadmeView(cwd, "public", question.Default)
+// storedVisibility is the project's declared visibility in abcd's settings,
+// "" where none is saved or they cannot be read, which is not public.
+func storedVisibility(cwd string) string {
+	cfg, err := readConfig(cwd)
+	if err != nil {
+		return ""
 	}
-	return ok && len(v.offered()) == 0
+	vis, _ := stringVal(subMap(cfg, "repo"), "visibility")
+	return vis
+}
+
+// readmeOffers reports whether the pair asks about the derived part in a
+// project that is public or not.
+func readmeOffers(d readmeDerived, public bool) bool {
+	return !d.Own && (public || !readmeForgeBadge(d.Name))
+}
+
+// readmeNothingToOffer is the one rule every caller asks by: the pair is
+// unanswered and would offer no part in a project of visibility vis, the page
+// having every one that could be offered. vis is the visibility in force for
+// the caller: the stored one, or the one its run saves.
+func readmeNothingToOffer(cwd, vis string) bool {
+	cfg, err := readConfig(cwd)
+	if err != nil {
+		return false
+	}
+	if _, answered := subMap(cfg, "readme")["parts"]; answered {
+		return false
+	}
+	// The managed-with-abcd badge is offered to any project, and nearly every
+	// page lacks it: look for it before deriving every part, which reads the
+	// project and asks git for its remote.
+	page := &readmeSource{root: cwd}
+	if !page.ownPage().has("abcd-badge", "", "") {
+		return false
+	}
+	s := readmeSettings{Parts: readmePartOrder, Visibility: vis}
+	return !slices.ContainsFunc(deriveReadmeParts(cwd, s), func(d readmeDerived) bool {
+		return readmePartIndex(d.Name) >= 0 && readmeOffers(d, s.public())
+	})
 }
 
 // buildReadmeView derives every part as it would be written in the project at
@@ -213,7 +242,7 @@ func buildReadmeView(cwd, vis string, l question.Limits) ReadmeView {
 		}
 		pv := ReadmePartView{
 			Name:    d.Name,
-			Offered: !d.Own && (v.Public || !readmeForgeBadge(d.Name)),
+			Offered: readmeOffers(d, v.Public),
 			Now:     readmeNowUnset,
 			Default: readmePartDefault(d.Name),
 			own:     d.Own,
@@ -405,9 +434,13 @@ func fitLines(lines []string, rows int, fits func(ex []string, left int) bool) (
 
 // asksReadme reports whether this run puts the pair to a person: the pair is
 // unanswered (no flag, nothing stored), a person is answering at a terminal,
-// the run is not --yes, and the config the answer is stored in exists.
+// the run is not --yes, and the config the answer is stored in exists. A gap
+// the run's first detection left out for having nothing to offer counts too:
+// the run may since have declared the project public, which offers the badges
+// (askReadme asks nothing where it still offers no part).
 func (a *applyCtx) asksReadme(ans readmeAnswer) bool {
-	if ans.flagSet || ans.storedSet || a.autoYes || !atTerminal(a.prompter) || !a.has(ReadmeOfferGapID) {
+	if ans.flagSet || ans.storedSet || a.autoYes || !atTerminal(a.prompter) ||
+		!a.has(ReadmeOfferGapID) && !a.det.readmeUnoffered {
 		return false
 	}
 	return readmeStorable(a.cwd)
