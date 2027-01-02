@@ -55,3 +55,24 @@ func TestWhereALicenceSentenceWrapsMakesNoDifference(t *testing.T) {
 		}
 	}
 }
+
+// TestAWrappedLicenceSentenceStopsAtAFenceOnly: a line carries on the
+// paragraph above unless mdrecord reads it as opening a fence, quoted or
+// indented under a list item. Three backticks with another backtick behind
+// them on the line open none.
+func TestAWrappedLicenceSentenceStopsAtAFenceOnly(t *testing.T) {
+	for _, tc := range []struct {
+		page string
+		own  bool
+	}{
+		{"Released under the\n``` ` MIT License.\n", true},
+		{"> Released under the\n> ``` `` MIT License.\n", true},
+		{"> Released under the\n> ``` MIT License\n", false},
+		{"> Released under the\n> ~~~ ` MIT License\n", false},
+		{"- Released under the\n      ``` MIT License\n", false},
+	} {
+		if got := readOwn([]byte(tc.page)).has("licence", "acme/tool", ""); got != tc.own {
+			t.Errorf("%q counted as the owner's own: %v, want %v", tc.page, got, tc.own)
+		}
+	}
+}
