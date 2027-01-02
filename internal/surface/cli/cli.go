@@ -5553,8 +5553,9 @@ func renderSetupReport(w io.Writer, rep ahoy.SetupReport) {
 	}
 	if len(rep.Noted) > 0 {
 		fmt.Fprint(w, "\nNoted:\n")
+		f := summaryFrame(w, false)
 		for _, n := range rep.Noted {
-			fmt.Fprintf(w, "  %s\n", termsafe.Sanitize(n))
+			fmt.Fprintf(w, "  %s\n", wholeField(f, n))
 		}
 	}
 	if len(rep.NeedsYou) > 0 {
@@ -5584,8 +5585,9 @@ func renderOffersNotTaken(w io.Writer, res ahoy.InstallResult) {
 		return
 	}
 	fmt.Fprint(w, "\nOptional, not taken:\n")
+	f := summaryFrame(w, false)
 	for _, o := range offers {
-		fmt.Fprintf(w, "  %s\n", termsafe.Sanitize(o))
+		fmt.Fprintf(w, "  %s\n", wholeField(f, o))
 	}
 }
 
