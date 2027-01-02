@@ -91,9 +91,7 @@ func TestInstallReceiptCarriesNoDeveloperIdentity(t *testing.T) {
 	t.Setenv("ABCD_BIN_TARGET", filepath.Join(home, ".local", "bin", "abcd"))
 
 	repo := t.TempDir()
-	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	settle(t, repo)
 
 	res, err := Install(repo, installOpts(), RefusingPrompter{})
 	if err != nil {

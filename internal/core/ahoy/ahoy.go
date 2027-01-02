@@ -295,6 +295,8 @@ type InstallResult struct {
 	Report SetupReport `json:"report"`
 	// needs is the needs-you checklist the run found in its last detection.
 	needs []ReportStep
+	// noted is the report's noted sentences.
+	noted []string
 	// limitsUnread is why a question-limits layer was not read, when one was
 	// not: the run's questions were measured at abcd's defaults
 	// (LimitsUnread).

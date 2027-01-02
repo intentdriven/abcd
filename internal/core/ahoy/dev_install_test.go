@@ -48,9 +48,7 @@ func configHasInstallSection(t *testing.T, repo string) bool {
 func TestDevInstallWritesShimAndSurfacesMode(t *testing.T) {
 	_, pluginRoot := setupHermetic(t)
 	repo := t.TempDir()
-	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	settle(t, repo)
 
 	res, err := Install(repo, devInstallOpts(), RefusingPrompter{})
 	if err != nil {
@@ -140,9 +138,7 @@ func TestNormalInstallRegressionPin(t *testing.T) {
 func TestInstallPinnedToDevTransition(t *testing.T) {
 	setupHermetic(t)
 	repo := t.TempDir()
-	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	settle(t, repo)
 	if _, err := Install(repo, installOpts(), RefusingPrompter{}); err != nil {
 		t.Fatal(err)
 	}
@@ -182,9 +178,7 @@ func TestInstallPinnedToDevTransition(t *testing.T) {
 func TestInstallDevToPinnedTransition(t *testing.T) {
 	setupHermetic(t)
 	repo := t.TempDir()
-	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	settle(t, repo)
 	if _, err := Install(repo, devInstallOpts(), RefusingPrompter{}); err != nil {
 		t.Fatal(err)
 	}

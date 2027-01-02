@@ -63,6 +63,7 @@ func runCLIPipedStdinSplit(t *testing.T, stdin string, args ...string) (stdout, 
 // adopts nothing and writes nothing.
 func TestAhoyInstallAcceptsPipedAnswersFromNonTTYStdin(t *testing.T) {
 	repo := hermeticRepo(t)
+	settleMachine(t, repo)
 
 	// One `y` per question: the adoption gate, then one per gap category. This
 	// is what `yes | abcd ahoy install` — the documented form — supplies.
@@ -217,6 +218,7 @@ func gitRepoWithIdentity(t *testing.T, repo, name, email string) {
 func TestAhoyInstallYesDisclosesOptionalIdentityPin(t *testing.T) {
 	repo := hermeticRepo(t)
 	gitRepoWithIdentity(t, repo, "Alice", "alice@example.com")
+	settleMachine(t, repo)
 	armClone(t, repo)
 	// A zsh login shell, so the shell-settings offer is raised whatever shell
 	// the machine running the test uses (itd-2610240919030303).

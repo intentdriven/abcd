@@ -186,7 +186,7 @@ func install(cwd string, opts InstallOptions, p Prompter) (res InstallResult, er
 	var planChoice PlanChoice
 	if det.FolderKind == UnmanagedRepo && opts.Adopt == nil {
 		var np Prompter
-		np, planChoice, planAsked = askSetupPlan(det, opts, personOnlyAsks(abs, det, opts, plannedBinTarget(opts, det)), p)
+		np, planChoice, planAsked = askSetupPlan(abs, det, opts, plannedBinTarget(opts, det), p)
 		if planAsked {
 			if planChoice == PlanCancel {
 				return InstallResult{Status: "aborted"}, nil
@@ -299,7 +299,7 @@ func install(cwd string, opts InstallOptions, p Prompter) (res InstallResult, er
 	// there is something to do.
 	if !planAsked {
 		var np Prompter
-		np, planChoice, planAsked = askSetupPlan(det, opts, personOnlyAsks(abs, det, opts, binTargetPath), p)
+		np, planChoice, planAsked = askSetupPlan(abs, det, opts, binTargetPath, p)
 		if planAsked {
 			if planChoice == PlanCancel {
 				return InstallResult{Status: "aborted"}, nil
@@ -457,8 +457,11 @@ func install(cwd string, opts InstallOptions, p Prompter) (res InstallResult, er
 		writeKinds:         ac.writeKinds,
 		unverifiedCheck:    ac.unverifiedCheck,
 		unverifiedWhy:      ac.unverifiedWhy,
-		needs:              append(ac.needs, remainingSteps(abs, final.Gaps)...),
-		heldByHooks:        heldByHooks,
+		// Never nil, so the fallback above, read from the detection before
+		// the run, is only for the outcomes that made no second one.
+		needs:       append(append([]ReportStep{}, ac.needs...), remainingSteps(abs, final.Gaps)...),
+		noted:       ac.noted,
+		heldByHooks: heldByHooks,
 	}, nil
 }
 
@@ -609,6 +612,9 @@ type applyCtx struct {
 	// the step to take by hand and why, reported in the default report ahead
 	// of the gaps the run left (itd-2610240918594138, criterion 2).
 	needs []ReportStep
+	// noted is what the run left as it found it and the person may want to
+	// know: the report's noted sentences.
+	noted []string
 }
 
 // note is the receipt seam; it lives in receipt.go with the path scrub it

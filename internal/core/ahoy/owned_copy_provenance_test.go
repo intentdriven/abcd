@@ -48,7 +48,10 @@ func boundCacheInstall(t *testing.T) (repo, target string) {
 	seedDataCacheAt(t, data, cacheArtefact)
 	attestDataCache(t, data, cacheArtefact)
 	t.Setenv("CLAUDE_PLUGIN_DATA", data)
-	return adoptableRepo(t), filepath.Join(binDir, "abcd")
+	gitOnPath(t)
+	repo = adoptableRepo(t)
+	gitAnswers(t, repo)
+	return repo, filepath.Join(binDir, "abcd")
 }
 
 func TestInstallChecksTheCachedArtefactsProvenanceBeforePromoting(t *testing.T) {

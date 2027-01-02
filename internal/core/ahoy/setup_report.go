@@ -11,9 +11,13 @@ import (
 // step. A repository already fully set up is reported in one line. The exact
 // record (writes, notes, remaining gap ids) stays on the result beside it.
 
-// SetupReport is the three parts of the report.
+// SetupReport is the three parts of the report, and the sentences on what the
+// run left as it found it.
 type SetupReport struct {
-	Done     []string     `json:"done"`
+	Done []string `json:"done"`
+	// Noted is what the run left as it is and the person may want to read:
+	// nothing on it is a step left undone.
+	Noted    []string     `json:"noted,omitempty"`
 	NeedsYou []ReportStep `json:"needs_you"`
 	Next     string       `json:"next"`
 	// OneLine is the whole report of a repository already fully set up, and
@@ -77,7 +81,13 @@ var doneLabel = map[writeKind]string{
 // run found left for the person (r.needs), so it says nothing the record does
 // not.
 func (r *InstallResult) composeReport() {
-	rep := SetupReport{Done: []string{}, NeedsYou: []ReportStep{}}
+	rep := SetupReport{Done: []string{}, Noted: slices.Clone(r.noted), NeedsYou: []ReportStep{}}
+	// The /.abcd/ line kept for want of an answer is said here, though
+	// nothing is left to do about it.
+	if slices.Contains(r.OptionalSkipped, IgnoreLineGapID) {
+		it := optionalSkippedHelp[IgnoreLineGapID]
+		rep.Noted = append(rep.Noted, it.What+" "+it.Action)
+	}
 	for i, w := range r.Writes {
 		label := "wrote"
 		if i < len(r.writeKinds) {
@@ -119,21 +129,13 @@ func (r *InstallResult) composeReport() {
 			add(it.Action, it.Why)
 		}
 	}
-	for _, id := range r.OptionalSkipped {
-		it, ok := optionalSkippedHelp[id]
-		if !ok {
-			continue
-		}
-		if id == ReadmeOfferGapID && r.readmeAwaitsConfig {
-			it = readmeAwaitsConfigHelp
-		}
-		if id == SessionsOfferGapID && r.sessionsAwaitsConfig {
-			it = sessionsAwaitsConfigHelp
-		}
-		add(it.Action, it.What)
-	}
 	if len(r.needs) == 0 && slices.ContainsFunc(r.Remaining, func(id string) bool { return id != UnverifiedCopyGapID }) {
 		add(remainingHelp.Action, remainingHelp.Why)
+	}
+	// Something left for a person is not a finished setup. The optional offers
+	// a run passed over are not left: they stay under optional_skipped.
+	if len(rep.NeedsYou) > 0 && (r.Status == "clean" || r.Status == "already_up_to_date") {
+		r.Status, r.Headline = "partial", statusHeadline["partial"]
 	}
 	switch {
 	case r.Status == "refused":
@@ -145,7 +147,7 @@ func (r *InstallResult) composeReport() {
 	default:
 		rep.Next = "Open this repository in your AI coding assistant; run abcd here to see the status board."
 	}
-	if r.Status == "already_up_to_date" && len(rep.NeedsYou) == 0 && len(r.Warnings) == 0 {
+	if r.Status == "already_up_to_date" && len(rep.NeedsYou) == 0 && len(r.Warnings) == 0 && len(rep.Noted) == 0 {
 		rep.OneLine = UpToDateLine
 	}
 	r.Report = rep

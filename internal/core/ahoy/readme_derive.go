@@ -64,6 +64,9 @@ type readmeDerived struct {
 	Reason string
 	Short  string
 	Notes  []string
+	// Own marks a part the page already has in the project's own form, which
+	// is neither offered nor written (readme_own.go).
+	Own bool
 }
 
 // readmeAddr is one address a badge part carries, with the role that decides
@@ -100,7 +103,9 @@ func deriveReadmeParts(root string, s readmeSettings) []readmeDerived {
 		src.notes, src.short = nil, ""
 		body, inline, addrs, reason := src.derive(name)
 		d := readmeDerived{Name: name}
-		if reason != "" {
+		if src.ownPage().has(name, src.repoName(), body) {
+			d.Reason, d.Own = name+" omitted: "+readmeOwnReason, true
+		} else if reason != "" {
 			d.Reason, d.Short = name+" omitted: "+reason, src.short
 		} else {
 			// Both forms pass every check: either may be the one written,
@@ -136,6 +141,8 @@ type readmeSource struct {
 	originRead bool
 	origin     forgeRemote
 	originWhy  string
+
+	own *readmeOwn
 
 	// notes is what deriving the current part noted without omitting it (a
 	// contents entry listed without a link); deriveReadmeParts takes them.

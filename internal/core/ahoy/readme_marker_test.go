@@ -349,28 +349,24 @@ func TestReadmePartFenceRoundTrip(t *testing.T) {
 		t.Error("a CRLF body hashes differently from its LF form")
 	}
 
-	// Each original and what a write then a removal gives back. Removal is
-	// composeMarkerRemoval's, the conventions block's: where a part stood
-	// between two texts it leaves one blank line, so text the owner had set
-	// directly under a heading or frontmatter comes back a blank line below it,
-	// which renders the same.
-	originals := []struct{ original, back string }{
-		{"", ""},
-		{"# Project\n", "# Project\n"},
-		{"# Project", "# Project"},
-		{"# Project\n\nprose\n", "# Project\n\nprose\n"},
-		{"# Project\nprose right under\n", "# Project\n\nprose right under\n"},
-		{"---\ntitle: x\n---\n\n# Project\n\nprose\n", "---\ntitle: x\n---\n\n# Project\n\nprose\n"},
-		{"just prose, no heading\n\nmore\n", "just prose, no heading\n\nmore\n"},
-		{"# Project\r\n\r\nprose\r\n", "# Project\r\n\r\nprose\r\n"},
+	// A write then a removal gives each original back byte for byte
+	// (iss-2612301119066587).
+	originals := []string{
+		"",
+		"# Project\n",
+		"# Project",
+		"# Project\n\nprose\n",
+		"# Project\nprose right under\n",
+		"---\ntitle: x\n---\n\n# Project\n\nprose\n",
+		"just prose, no heading\n\nmore\n",
+		"# Project\r\n\r\nprose\r\n",
 	}
 	want := []readmePartWant{
 		{Name: "release-badge", Body: "[![Release](https://img.shields.io/github/v/release/o/r)](https://github.com/o/r/releases/latest)"},
 		{Name: "licence", Body: licenceMIT},
 		{Name: "links", Body: "- [Changelog](CHANGELOG.md)"},
 	}
-	for _, o := range originals {
-		original := o.original
+	for _, original := range originals {
 		path := writeReadme(t, original)
 		if _, err := syncReadmeParts(path, want); err != nil {
 			t.Fatal(err)
@@ -387,7 +383,7 @@ func TestReadmePartFenceRoundTrip(t *testing.T) {
 		if _, err := removeReadmeParts(path); err != nil {
 			t.Fatal(err)
 		}
-		if got, wantBack := readReadme(t, path), o.back; got != wantBack {
+		if got := readReadme(t, path); got != original {
 			t.Errorf("write then remove of %q gave back %q", original, got)
 		}
 	}

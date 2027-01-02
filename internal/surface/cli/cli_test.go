@@ -250,6 +250,27 @@ func hermeticRepo(t *testing.T) string {
 	return repo
 }
 
+// settleMachine makes a finished install leave a person nothing to do: repo
+// becomes a repository git answers about with its commit checks switched on,
+// and the folder abcd is installed into joins PATH. Without any of these the
+// report lists a step and the run is not clean (iss-2612301119044112).
+func settleMachine(t *testing.T, repo string) {
+	t.Helper()
+	if target := os.Getenv("ABCD_BIN_TARGET"); target != "" {
+		t.Setenv("PATH", filepath.Dir(target)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
+	for _, args := range [][]string{
+		{"init", "--quiet", "--template="},
+		{"config", "--local", "core.hooksPath", ".githooks"},
+	} {
+		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		cmd.Env = gittest.Env(t)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %s: %v\n%s", args[0], err, out)
+		}
+	}
+}
+
 // TestAhoyNamesTheUnwiredSubagentStartHook: a plugin whose manifest is from
 // before a sub-agent's start was wired is named on the bare verb's envelope.
 func TestAhoyNamesTheUnwiredSubagentStartHook(t *testing.T) {
@@ -292,6 +313,7 @@ func TestAhoyNamesTheUnwiredSubagentStartHook(t *testing.T) {
 // re-run is an exact no-op.
 func TestAhoyInstallWiredAndIdempotent(t *testing.T) {
 	repo := hermeticRepo(t)
+	settleMachine(t, repo)
 
 	out := runCLI(t, "ahoy", "install", "--yes", "--adopt",
 		"--visibility", "private", "--docs-target", "agents_md",

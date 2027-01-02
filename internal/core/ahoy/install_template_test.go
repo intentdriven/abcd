@@ -765,7 +765,7 @@ func TestAKeptInstallIsTheInstallItReplays(t *testing.T) {
 		real func(t *testing.T, repo string)
 	}{
 		{"installed", installedRepo, func(t *testing.T, repo string) {
-			idMustMkdir(t, filepath.Join(repo, ".git"))
+			settle(t, repo)
 			if _, err := Install(repo, installOpts(), RefusingPrompter{}); err != nil {
 				t.Fatal(err)
 			}

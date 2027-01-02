@@ -174,8 +174,8 @@ func TestTheIgnoreLineStaysWithoutItsOwnYes(t *testing.T) {
 			if !gitCheckIgnored(t, repo, untrackedRecord) {
 				t.Error("git no longer ignores the record")
 			}
-			said := slices.ContainsFunc(res.Report.NeedsYou, func(s ReportStep) bool {
-				return strings.Contains(s.Why, "left the lines of its block")
+			said := slices.ContainsFunc(res.Report.Noted, func(s string) bool {
+				return strings.Contains(s, "left the lines of its block")
 			})
 			if said != c.reported {
 				t.Errorf("the report says the line was kept = %v, want %v: %+v", said, c.reported, res.Report)
@@ -232,8 +232,8 @@ func TestChangingToPrivateKeepsTheIgnoreLineUntilAYes(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantBlock(t, repo, "/.abcd/", "/memory/")
-	if !slices.ContainsFunc(res.Report.NeedsYou, func(s ReportStep) bool {
-		return strings.Contains(s.Why, "left the lines of its block")
+	if !slices.ContainsFunc(res.Report.Noted, func(s string) bool {
+		return strings.Contains(s, "left the lines of its block")
 	}) {
 		t.Errorf("the report does not say the line was kept: %+v", res.Report)
 	}

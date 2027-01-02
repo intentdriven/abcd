@@ -111,10 +111,10 @@ var planDefaultFor = []struct {
 		ChangeWith: "remove it yourself, or choose customise"}},
 }
 
-// buildSetupPlan composes the plan for the repository det describes, given
-// what the run will ask of the person on its own (asksYou).
-func buildSetupPlan(det DetectionResult, asksYou []string) SetupPlan {
-	present := gapIDSet(det.Gaps)
+// buildSetupPlan composes the plan for the repository f describes, given what
+// the run will ask of the person on its own (asksYou).
+func buildSetupPlan(f planFacts, asksYou []string) SetupPlan {
+	det := f.det
 	plan := SetupPlan{Changes: []PlanGroup{}, Defaults: []PlanDefault{}, AsksYou: asksYou}
 	if plan.AsksYou == nil {
 		plan.AsksYou = []string{}
@@ -135,9 +135,15 @@ func buildSetupPlan(det DetectionResult, asksYou []string) SetupPlan {
 			if g.Scope != scope || !g.Resolvable || personOnlyGap(g.ID) || offers[g.ID] || g.Category == Readme || g.Category == Sessions || g.Category == Dependency {
 				continue
 			}
+			if strings.HasPrefix(g.ID, "symlink.") && !f.entryPlaced() {
+				continue
+			}
 			if t := strings.Join(strings.Fields(g.Title), " "); t != "" && !slices.Contains(items, t) {
 				items = append(items, t)
 			}
+		}
+		if scope == "repo" && f.rewritesReadme() {
+			items = append(items, planReadmeRewrite)
 		}
 		if len(items) == 0 {
 			continue
@@ -149,8 +155,8 @@ func buildSetupPlan(det DetectionResult, asksYou []string) SetupPlan {
 		plan.Changes = append(plan.Changes, PlanGroup{Where: planWhere[scope], Items: items})
 	}
 	for _, d := range planDefaultFor {
-		if present[d.gap] {
-			plan.Defaults = append(plan.Defaults, d.def)
+		if def, ok := f.planned(d.gap, d.def); ok {
+			plan.Defaults = append(plan.Defaults, def)
 		}
 	}
 	return plan
@@ -307,10 +313,10 @@ type DefaultRecorder interface {
 
 // planDefaults is the prompter of a run whose plan was proceeded with (or,
 // off a terminal, customised): every approval of a kind of change is answered
-// yes, and, where takeDefaults is
-// set (proceed at a terminal), every value and offer the plan lists takes its
-// default without being asked. The steps only a person can approve, and any
-// question the plan does not list, reach inner as before.
+// yes, and, where takeDefaults is set (proceed), every value and offer the
+// plan lists takes its default without being asked, unless the answers file
+// answers it. The steps only a person can approve, and any question the plan
+// does not list, reach inner as before.
 type planDefaults struct {
 	inner        Prompter
 	takeDefaults bool
@@ -324,6 +330,9 @@ func (p *planDefaults) Confirm(text string) bool {
 	case strings.HasPrefix(id, approvePrefix), id == "adopt":
 		return true
 	case p.takeDefaults && (id == OracleRoutingMachineGapID || id == OracleRoutingRepoGapID || id == DrainRuleOfferGapID):
+		if _, written := sheetAnswer(p.inner, id); written {
+			break
+		}
 		if r, ok := p.inner.(DefaultRecorder); ok {
 			r.RecordDefaultConfirm(text, true)
 		}
@@ -363,34 +372,20 @@ func (p *planDefaults) planValue(key, def string) (string, bool) {
 	if !p.takeDefaults {
 		return "", false
 	}
-	switch {
-	case key == "visibility":
-		return visibilityDefault, true
-	case key == "docs_target":
-		return docsTargetDefault, true
-	case key == "scan_deep":
-		return scanDeepDefault, true
-	case key == emDashPromptKey:
-		return "warning", true
-	case key == artefactKindKey:
-		return artefactKindDefault, true
-	case key == ReadmePromptKey:
-		return "yes", true
-	case strings.HasPrefix(key, readmePartKeyPrefix):
-		return def, true
-	case strings.HasPrefix(key, elementPromptPrefix):
-		return "on", true
-	case strings.HasPrefix(key, conventionsRetirePromptPrefix):
-		return retireKeep, true
+	if _, written := sheetAnswer(p.inner, key); written {
+		return "", false
 	}
-	return "", false
+	if strings.HasPrefix(key, readmePartKeyPrefix) {
+		return def, true
+	}
+	return PlanDefaultAnswer(key)
 }
 
 // askSetupPlan puts the plan for det to p when p puts one and the run asks
 // its questions (no --yes, no categories answered in advance, no
 // --only-waiting). It returns the prompter the rest of the run asks through,
 // the answer, and whether the plan was put at all.
-func askSetupPlan(det DetectionResult, opts InstallOptions, asksYou []string, p Prompter) (Prompter, PlanChoice, bool) {
+func askSetupPlan(cwd string, det DetectionResult, opts InstallOptions, target string, p Prompter) (Prompter, PlanChoice, bool) {
 	if opts.Yes || opts.ApprovedCategories != nil || opts.OnlyWaiting {
 		return p, "", false
 	}
@@ -398,15 +393,16 @@ func askSetupPlan(det DetectionResult, opts InstallOptions, asksYou []string, p 
 	if !ok {
 		return p, "", false
 	}
-	choice, asked := pp.Plan(buildSetupPlan(det, asksYou))
+	asks := personOnlyAsks(cwd, det, opts, target)
+	choice, asked := pp.Plan(buildSetupPlan(newPlanFacts(cwd, det, opts, target, p), asks))
 	if !asked {
 		return p, "", false
 	}
 	switch {
 	case choice == PlanProceed:
-		// At a terminal the plan's defaults are taken; from an answers file
-		// every value still comes from the file.
-		return &planDefaults{inner: p, takeDefaults: atTerminal(p)}, choice, true
+		// The plan's defaults are taken, at a terminal and from an answers
+		// file alike; a value the file gives stands in place of its default.
+		return &planDefaults{inner: p, takeDefaults: true}, choice, true
 	case choice == PlanCustomise && atTerminal(p):
 		// Each kind of change and each value is asked in turn, as setup
 		// asked before the plan existed.

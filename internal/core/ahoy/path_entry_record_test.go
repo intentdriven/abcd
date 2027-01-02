@@ -111,8 +111,11 @@ func TestDevShimInstallRecordsThePathEntry(t *testing.T) {
 	home, _ := setupUserScope(t)
 	binDir := filepath.Join(home, ".local", "bin")
 	t.Setenv("PATH", binDir)
+	gitOnPath(t)
+	repo := repoForInstall(t)
+	gitAnswers(t, repo)
 
-	res, err := Install(repoForInstall(t), devInstallOpts(), RefusingPrompter{})
+	res, err := Install(repo, devInstallOpts(), RefusingPrompter{})
 	if err != nil {
 		t.Fatal(err)
 	}

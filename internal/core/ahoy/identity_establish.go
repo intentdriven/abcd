@@ -85,12 +85,17 @@ func (a *applyCtx) stepIdentityMigrate() {
 		return
 	}
 	who := plan.Pin.Name + " <" + plan.Pin.Email + ">"
-	q := legacyPinQuestionPrefix + who + ", in " + identity.LegacyPinRelPath +
-		", which tells every other contributor to commit as you. Move it to your own machine (" + plan.Target.Display +
-		") and remove it from the repository?"
+	move := "Move it to your own machine (" + plan.Target.Display + ") and remove it from the repository?"
 	if plan.Pin.ProductionMode != "" {
-		q += " (its production_mode stays committed, in " + provenance.DeclaredModeRelPath + ")"
+		move += " (its production_mode stays committed, in " + provenance.DeclaredModeRelPath + ")"
 	}
+	files := identityPinMentions(a.cwd)
+	gap := " "
+	if len(files) > 0 {
+		gap = "\n"
+	}
+	q := legacyPinQuestionPrefix + who + ", in " + identity.LegacyPinRelPath +
+		", which tells every other contributor to commit as you." + identityMentionsAsked(files) + gap + move
 	if !a.prompter.Confirm(q) {
 		a.refuse("left " + identity.LegacyPinRelPath + " as it is: the move was declined. abcd no longer reads it to check commits; run abcd ahoy install at a terminal to be asked again")
 		return
@@ -111,6 +116,9 @@ func (a *applyCtx) stepIdentityMigrate() {
 	}
 	if res.Removed {
 		a.note(writeIdentityPinRemoved, identity.LegacyPinRelPath)
+		if note := identityMentionsNote(files); note != "" {
+			a.noted = append(a.noted, note)
+		}
 	}
 }
 

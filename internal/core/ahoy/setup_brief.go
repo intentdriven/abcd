@@ -1,6 +1,7 @@
 package ahoy
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/question"
@@ -36,7 +37,12 @@ var briefValueAsks = map[string]string{
 // own, which says whose hooks a yes runs and names them.
 func BriefQuestion(q question.Question) question.Question {
 	b := q
-	if q.ID != PlanQuestionID && q.ID != HooksArmGapID && q.ID != IgnoreLineGapID {
+	// The move of a stored identity keeps its material where it lists the
+	// files that name what the move removes.
+	listed := q.ID == LegacyPinGapID && slices.ContainsFunc(q.Material, func(m question.Block) bool {
+		return m.Kind == question.KindList
+	})
+	if q.ID != PlanQuestionID && q.ID != HooksArmGapID && q.ID != IgnoreLineGapID && !listed {
 		b.Material = nil
 	}
 	b.Ask = briefAsk(q) + " " + ExplainHint

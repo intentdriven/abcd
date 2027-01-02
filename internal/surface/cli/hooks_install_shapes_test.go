@@ -145,9 +145,7 @@ func runAhoyInstall(t *testing.T, dev bool, dataDir string) (home, binDir string
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+"/usr/bin:/bin")
 
 	repo := t.TempDir()
-	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	settleMachine(t, repo)
 	adopt := true
 	res, err := ahoy.Install(repo, ahoy.InstallOptions{
 		Adopt: &adopt,

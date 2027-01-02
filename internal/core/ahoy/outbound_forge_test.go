@@ -1,8 +1,6 @@
 package ahoy
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/guard"
@@ -19,9 +17,7 @@ func TestOutboundForgeIsOptInAndIdempotent(t *testing.T) {
 	newRepo := func(t *testing.T) string {
 		t.Helper()
 		repo := t.TempDir()
-		if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		settle(t, repo)
 		return repo
 	}
 

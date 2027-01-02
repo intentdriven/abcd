@@ -5219,6 +5219,7 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 					if len(res.Notes) > 0 && res.Status != "refused" {
 						fmt.Fprint(w, "\nabcd ahoy install --details shows the full record, with every note.\n")
 					}
+					renderOffersNotTaken(w, res)
 					return
 				}
 				// The exact record of paths and identifiers, with core's plain
@@ -5550,6 +5551,12 @@ func renderSetupReport(w io.Writer, rep ahoy.SetupReport) {
 			fmt.Fprintf(w, "  %s\n", termsafe.Sanitize(d))
 		}
 	}
+	if len(rep.Noted) > 0 {
+		fmt.Fprint(w, "\nNoted:\n")
+		for _, n := range rep.Noted {
+			fmt.Fprintf(w, "  %s\n", termsafe.Sanitize(n))
+		}
+	}
 	if len(rep.NeedsYou) > 0 {
 		fmt.Fprint(w, "\nNeeds you:\n")
 		for i, s := range rep.NeedsYou {
@@ -5558,6 +5565,27 @@ func renderSetupReport(w io.Writer, rep ahoy.SetupReport) {
 	}
 	if rep.Next != "" {
 		fmt.Fprintf(w, "\nNext: %s\n", termsafe.Sanitize(rep.Next))
+	}
+}
+
+// renderOffersNotTaken names each optional offer the run passed over, with how
+// to take it, apart from what needs the person: none of them is left to do.
+// The commit checks left unarmed are, and stand under needs you already; the
+// kept ignore line is said under noted.
+func renderOffersNotTaken(w io.Writer, res ahoy.InstallResult) {
+	var offers []string
+	for _, it := range res.Summary {
+		if len(it.Refs) == 1 && it.Refs[0] != ahoy.HooksArmGapID && it.Refs[0] != ahoy.IgnoreLineGapID &&
+			slices.Contains(res.OptionalSkipped, it.Refs[0]) {
+			offers = append(offers, it.Action)
+		}
+	}
+	if len(offers) == 0 {
+		return
+	}
+	fmt.Fprint(w, "\nOptional, not taken:\n")
+	for _, o := range offers {
+		fmt.Fprintf(w, "  %s\n", termsafe.Sanitize(o))
 	}
 }
 

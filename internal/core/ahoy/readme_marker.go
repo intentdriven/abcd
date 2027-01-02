@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -375,11 +376,11 @@ func planReadmeParts(content []byte, want []readmePartWant) ([]byte, readmeParts
 		case !wanted && p.Inline:
 			// The part's own lines go, and no blank line takes their place:
 			// one would end the HTML block it stood in.
-			out = concat(out[:doc.starts[p.Begin]], out[doc.ends[p.End]:])
+			out = cutLines(out, doc.starts[p.Begin], doc.ends[p.End])
 			o.State, o.Action = readmePartCurrent, readmeActionRemoved
 			o.Note = p.Name + " part removed"
 		case !wanted:
-			out = composeMarkerRemoval(out, [][]int{{start, end}})
+			out = composeReadmeRemoval(out, doc.starts[p.Begin], doc.ends[p.End])
 			o.State, o.Action = readmePartCurrent, readmeActionRemoved
 			o.Note = p.Name + " part removed"
 		case p.Body == body:
@@ -402,7 +403,10 @@ func planReadmeParts(content []byte, want []readmePartWant) ([]byte, readmeParts
 		}
 		o := readmePartOutcome{Name: name, State: readmePartAbsent}
 		place := placeReadmePart(out, name)
-		if refused(name, place.inline) {
+		if place.unclosed {
+			o.Action, o.Note = readmeActionRefused,
+				name+" part refused: the page ends inside a code block or a comment it never closes; left as it is"
+		} else if refused(name, place.inline) {
 			o.Action, o.Note = readmeActionRefused, readmeBodyRefusal(name)
 		} else {
 			out = place.insert(out, renderReadmePart(name, w.bodyFor(place.inline), eol), eol)
@@ -485,6 +489,8 @@ func readmeLineList(lines []int) string {
 type readmePlace struct {
 	at     int
 	inline bool
+	// unclosed marks a place at the end of a page that would swallow the part.
+	unclosed bool
 }
 
 // placeReadmePart places an absent part: beside the nearest present part in
@@ -495,7 +501,8 @@ type readmePlace struct {
 // conventions block, a part is never appended at the end, so it can never land
 // inside a span nothing closes. Beside an inline part it is inline too, on the
 // line next to it, so it joins the same HTML block; anywhere else it is a
-// block.
+// block, and a block that would stand inside the owner's HTML moves down past
+// it (pastHTML).
 func placeReadmePart(content []byte, name string) readmePlace {
 	doc := parseReadmeParts(content)
 	k := readmePartIndex(name)
@@ -528,31 +535,162 @@ func placeReadmePart(content []byte, name string) readmePlace {
 			at = 0
 		}
 	}
-	return readmePlace{at: at, inline: inline}
+	if inline {
+		return readmePlace{at: at, inline: true}
+	}
+	at = pastHTML(content, at)
+	lines, _, _ := markerLines(content)
+	_, _, open := mdrecord.Unclosed(lines)
+	return readmePlace{at: at, unclosed: open && at == len(content) && at > 0}
+}
+
+// htmlElementRe matches one tag of the elements a part is never written
+// between: group 1 marks a closing tag, group 3 a self-closing one.
+var htmlElementRe = regexp.MustCompile(`(?i)<(/?)(a|article|aside|blockquote|center|dd|details|div|dl|dt|figure|footer|h[1-6]|header|li|main|nav|ol|p|picture|pre|section|sub|summary|table|tbody|td|th|thead|tr|ul)(?:[ \t\r\n][^>]*?)?(/?)>`)
+
+// htmlElements is the byte span of each such element the owner opened and
+// closed, whatever blank lines it holds. A tag with no partner spans nothing.
+func htmlElements(content []byte) [][2]int {
+	live := liveHTML(content)
+	type opener struct {
+		name string
+		at   int
+	}
+	var stack []opener
+	var out [][2]int
+	for _, m := range htmlElementRe.FindAllSubmatchIndex(live, -1) {
+		name := strings.ToLower(string(live[m[4]:m[5]]))
+		switch {
+		case m[3] > m[2]:
+			for i := len(stack) - 1; i >= 0; i-- {
+				if stack[i].name == name {
+					out = append(out, [2]int{stack[i].at, m[1]})
+					stack = stack[:i]
+					break
+				}
+			}
+		case m[7] == m[6]:
+			stack = append(stack, opener{name, m[0]})
+		}
+	}
+	return out
+}
+
+// pastHTML moves a place that falls inside the owner's HTML down to where it is
+// outside: past the closing line of an element it stands in, and past the end
+// of a block the forge still reads as HTML (readmeInlineLines). It only moves
+// down, so never above the title.
+func pastHTML(content []byte, at int) int {
+	elements := htmlElements(content)
+	inline := readmeInlineLines(content)
+	lines, starts, _ := markerLines(content)
+	for {
+		was := at
+		for _, e := range elements {
+			if e[0] < at && at < e[1] {
+				at = len(content)
+				if nl := bytes.IndexByte(content[e[1]:], '\n'); nl >= 0 {
+					at = e[1] + nl + 1
+				}
+			}
+		}
+		if i, found := slices.BinarySearch(starts, at); found && inline[i] {
+			for i < len(lines) && strings.TrimSpace(lines[i]) != "" {
+				i++
+			}
+			at = len(content)
+			if i < len(lines) {
+				at = starts[i]
+			}
+		}
+		if at == was {
+			return at
+		}
+	}
 }
 
 // insert writes block at the place. An inline block takes a line of its own
-// with no blank line on either side; any other is set off by one blank line
-// from the text on each side.
+// with no blank line on either side. Any other is given one blank line, above
+// it or, at the top of the page, below, and no more: composeReadmeRemoval takes
+// exactly that back. A page with no final line ending gets none.
 func (pl readmePlace) insert(content, block, eol []byte) []byte {
 	head, tail := content[:pl.at], content[pl.at:]
+	end := eol
+	if len(tail) == 0 && len(content) > 0 && content[len(content)-1] != '\n' {
+		end = nil
+	}
+	var pre, post []byte
+	if len(head) > 0 && head[len(head)-1] != '\n' {
+		pre = eol
+	}
 	if pl.inline {
-		var pre []byte
-		if len(head) > 0 && head[len(head)-1] != '\n' {
-			pre = eol
-		}
-		return concat(head, pre, block, eol, tail)
+		return concat(head, pre, block, end, tail)
 	}
-	var pre []byte
-	if len(head) > 0 {
-		if head[len(head)-1] != '\n' {
-			pre = append(pre, eol...)
+	switch {
+	case len(head) == 0:
+		if len(tail) > 0 {
+			post = eol
 		}
-		if !endsWithBlankLine(concat(head, pre)) {
-			pre = append(pre, eol...)
-		}
+	case !endsWithBlankLine(concat(head, pre)), len(tail) == 0:
+		pre = concat(pre, eol)
+	default:
+		// The blank line above is the owner's and stays theirs.
+		post = eol
 	}
-	return concat(head, pre, block, trailingSep(tail, eol), tail)
+	return concat(head, pre, block, end, post, tail)
+}
+
+// cutLines is content without the whole lines content[start:end]. A last line
+// with no ending leaves the page without one.
+func cutLines(content []byte, start, end int) []byte {
+	start, end = min(start, len(content)), min(end, len(content))
+	head, tail := content[:start], content[end:]
+	if len(tail) == 0 && end > start && content[end-1] != '\n' {
+		head = trimOneEOL(head)
+	}
+	return concat(head, tail)
+}
+
+// trimOneEOL is b without its final line ending, if it has one.
+func trimOneEOL(b []byte) []byte {
+	if h, ok := bytes.CutSuffix(b, []byte("\n")); ok {
+		return bytes.TrimSuffix(h, []byte("\r"))
+	}
+	return b
+}
+
+// composeReadmeRemoval takes a block part, the lines content[start:end], out of
+// the page with the one blank line placing it added: the line above, or at the
+// top of the page the line below.
+func composeReadmeRemoval(content []byte, start, end int) []byte {
+	start, end = min(start, len(content)), min(end, len(content))
+	firstLine := func(b []byte) (line, rest []byte) {
+		if i := bytes.IndexByte(b, '\n'); i >= 0 {
+			return b[:i+1], b[i+1:]
+		}
+		return b, nil
+	}
+	blank := func(b []byte) bool { return len(b) > 0 && len(bytes.TrimSpace(b)) == 0 }
+	ended := end > start && content[end-1] == '\n'
+	head, tail := content[:start], content[end:]
+	line, rest := firstLine(tail)
+	switch {
+	case len(head) > 0 && endsWithBlankLine(head):
+		cut := bytes.LastIndexByte(bytes.TrimSuffix(head, []byte("\n")), '\n') + 1
+		// A blank line holding spaces is the owner's: where the line below is
+		// the empty one, that is the one abcd added.
+		if len(bytes.TrimRight(head[cut:], "\r\n")) > 0 && blank(line) && len(bytes.TrimRight(line, "\r\n")) == 0 {
+			tail = rest
+		} else {
+			head = head[:cut]
+		}
+	case len(head) == 0 && blank(line):
+		tail = rest
+	}
+	if len(tail) == 0 && !ended {
+		head = trimOneEOL(head)
+	}
+	return concat(head, tail)
 }
 
 var (

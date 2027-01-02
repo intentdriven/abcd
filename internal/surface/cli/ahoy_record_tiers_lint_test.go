@@ -22,11 +22,7 @@ func TestAhoyInstallLeavesTheLayoutLintClean(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(repo, ".git")); err != nil {
 		t.Fatal(err)
 	}
-	git := exec.Command("git", "init", "-q", repo)
-	git.Env = gittest.Env(t)
-	if b, err := git.CombinedOutput(); err != nil {
-		t.Fatalf("git init: %v: %s", err, b)
-	}
+	settleMachine(t, repo)
 	armClone(t, repo)
 	out := runCLI(t, "ahoy", "install", "--yes", "--adopt",
 		"--visibility", "private", "--docs-target", "agents_md",
