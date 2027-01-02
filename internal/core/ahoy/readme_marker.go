@@ -300,9 +300,10 @@ func oneBased(lines []int) []int {
 }
 
 // spanBytes is a part's byte range, from its opening fence to the end of its
-// closing fence, the closing fence's line ending excluded.
+// closing fence, the closing fence's line ending excluded. content may have
+// lost what stood after the part since d was read, that line ending with it.
 func (d readmeDoc) spanBytes(content []byte, p readmePartSpan) (start, end int) {
-	start, end = d.starts[p.Begin], d.ends[p.End]
+	start, end = d.starts[p.Begin], min(d.ends[p.End], len(content))
 	for end > start && (content[end-1] == '\n' || content[end-1] == '\r') {
 		end--
 	}
@@ -682,10 +683,24 @@ func runsOn(head, below []byte) bool {
 	return len(above) > 0 && !readmeBoundaryRe.Match(above)
 }
 
+// intoHTML reports whether below, written straight after head, would be read
+// as part of an HTML block head leaves open, so the forge would show its
+// Markdown as typed.
+func intoHTML(head, below []byte) bool {
+	if len(bytes.TrimSpace(below)) == 0 {
+		return false
+	}
+	joined := concat(head, below)
+	_, starts, _ := markerLines(joined)
+	at, found := slices.BinarySearch(starts, len(head))
+	return found && readmeInlineLines(joined)[at]
+}
+
 // composeReadmeRemoval takes a block part, the lines content[start:end], out of
 // the page with the one blank line placing it added: the line above, or at the
 // top of the page the line below. A blank line that alone keeps the owner's
-// text above apart from the text below stays.
+// text above apart from the text below stays, as does one that ends an HTML
+// block above it.
 func composeReadmeRemoval(content []byte, start, end int) []byte {
 	start, end = min(start, len(content)), min(end, len(content))
 	firstLine := func(b []byte) (line, rest []byte) {
@@ -706,7 +721,7 @@ func composeReadmeRemoval(content []byte, start, end int) []byte {
 		switch {
 		case len(bytes.TrimRight(head[cut:], "\r\n")) > 0 && blank(line) && len(bytes.TrimRight(line, "\r\n")) == 0:
 			tail = rest
-		case !runsOn(head[:cut], line):
+		case !runsOn(head[:cut], line) && !intoHTML(head[:cut], tail):
 			head = head[:cut]
 		}
 	case len(head) == 0 && blank(line):
@@ -733,8 +748,13 @@ var (
 func readmeTitleEnd(content []byte) int {
 	lines, starts, ends := markerLines(content)
 	mask := mdrecord.Mask(lines)
+	raw := false // inside a pre, script, style or textarea block
 	for i := range lines {
 		if mask[i] != 0 {
+			continue
+		}
+		if raw || htmlRawBlockRe.MatchString(lines[i]) {
+			raw = !htmlRawBlockEnd.MatchString(lines[i])
 			continue
 		}
 		if h1Re.Match(content[starts[i]:ends[i]]) {

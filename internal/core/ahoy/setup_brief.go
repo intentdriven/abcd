@@ -34,16 +34,24 @@ var briefValueAsks = map[string]string{
 // ExplainHint, and the answers' labels, with the material, the meanings and
 // the Now and change-later lines left for ?. The plan screen keeps its
 // material, which is the plan in counts, and the commit-checks question its
-// own, which says whose hooks a yes runs and names them.
+// own, which says whose hooks a yes runs and names them. The download keeps
+// only the sentence on what a yes changes besides the download.
 func BriefQuestion(q question.Question) question.Question {
 	b := q
 	// The move of a stored identity keeps its material where it lists the
-	// files that name what the move removes.
+	// files that name what the move removes, or says it could not.
 	listed := q.ID == LegacyPinGapID && slices.ContainsFunc(q.Material, func(m question.Block) bool {
-		return m.Kind == question.KindList
+		return m.Kind == question.KindList || strings.Contains(m.Text, identityNotSearched) || strings.Contains(m.Text, identityTooMany)
 	})
 	if q.ID != PlanQuestionID && q.ID != HooksArmGapID && q.ID != IgnoreLineGapID && !listed {
 		b.Material = nil
+		if q.ID == DownloadQuestionID {
+			for _, m := range q.Material {
+				if strings.HasPrefix(m.Text, alsoLead) {
+					b.Material = append(b.Material, m)
+				}
+			}
+		}
 	}
 	b.Ask = briefAsk(q) + " " + ExplainHint
 	b.Options = make([]question.Option, len(q.Options))

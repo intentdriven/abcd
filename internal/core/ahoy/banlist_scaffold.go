@@ -341,16 +341,32 @@ type ignoreVerdict struct {
 	answerable bool
 	private    bool
 	public     bool
+	// folder is whether git keeps .abcd/ as a whole out, whoever wrote the
+	// line that does it.
+	folder bool
 }
 
-// checkBanlistIgnores asks git once about both paths. check-ignore answers for a
-// path that does not exist yet, which is what makes it usable as a placement test
-// for a config abcd is about to write.
+// banlistProbe names no file abcd keeps: git ignores it only where it
+// ignores .abcd/ whole.
+const banlistProbe = ".abcd/abcd-ignore-probe"
+
+// banlistIgnorePaths is what checkBanlistIgnores asks git about.
+var banlistIgnorePaths = []string{banlist.PrivateRelPath, banlist.PublicConfigRelPath, banlistProbe}
+
+// verdictOf reads git's answer about banlistIgnorePaths.
+func verdictOf[V any](set map[string]V) ignoreVerdict {
+	has := func(p string) bool { _, ok := set[p]; return ok }
+	return ignoreVerdict{answerable: true, private: has(banlist.PrivateRelPath), public: has(banlist.PublicConfigRelPath), folder: has(banlistProbe)}
+}
+
+// checkBanlistIgnores asks git once about both paths, and about .abcd/ as a
+// whole. check-ignore answers for a path that does not exist yet, which is what
+// makes it usable as a placement test for a config abcd is about to write.
 func checkBanlistIgnores(cwd string) ignoreVerdict {
 	if !gitutil.InRepo(cwd) {
 		return ignoreVerdict{}
 	}
-	set := gitutil.CheckIgnored(cwd, []string{banlist.PrivateRelPath, banlist.PublicConfigRelPath})
+	set := gitutil.CheckIgnored(cwd, banlistIgnorePaths)
 	if len(set) == 0 {
 		// Indistinguishable from a probe that errored (CheckIgnored folds both into an
 		// empty set), and inside an abcd-managed repo at least the private store's path
@@ -359,9 +375,7 @@ func checkBanlistIgnores(cwd string) ignoreVerdict {
 		// gates fail closed.
 		return ignoreVerdict{}
 	}
-	_, priv := set[banlist.PrivateRelPath]
-	_, pub := set[banlist.PublicConfigRelPath]
-	return ignoreVerdict{answerable: true, private: priv, public: pub}
+	return verdictOf(set)
 }
 
 // storePathIsSafe reports whether scaffolding may create the private store here.
@@ -486,9 +500,12 @@ type BanlistHealth struct {
 	PrivateUnreadable bool `json:"private_unreadable"`
 	// Reach is PrivateReachNote, unconditionally.
 	Reach string `json:"reach"`
-	// publicByDesign reports that abcd's own block is what keeps git from the
-	// config: public visibility keeps .abcd/ out, so its absence is no fault.
+	// publicByDesign reports that public visibility has git keep .abcd/ out,
+	// whoever wrote the line that does it, so the config's absence is no fault.
 	publicByDesign bool
+	// lineWaits reports that the line keeping the config out is the one for
+	// all of .abcd/ that setup holds until a person answers about it.
+	lineWaits bool
 }
 
 // detectBanlistHealth answers the artefact questions for one repo. It reads the
@@ -510,10 +527,15 @@ func detectBanlistHealth(cwd string) BanlistHealth {
 		PrivateStoreIgnored:  storeSafe,
 		Reach:                banlist.PrivateReachNote,
 	}
-	if ign.public {
-		_, inside, _ := readIgnoreFile(cwd)
+	if ign.public && ign.folder {
 		ic, err := loadPersistedInstallConfig(cwd)
-		h.publicByDesign = err == nil && ic.Visibility == "public" && slices.ContainsFunc(inside, isFullLine)
+		switch {
+		case err != nil:
+		case ic.Visibility == "public":
+			h.publicByDesign = true
+		default:
+			h.lineWaits = planIgnoreBlock(cwd, ic.Visibility, ic.Visibility).replace != nil
+		}
 	}
 	// Judged before the containment root is opened: it asks git, not the tree, so a
 	// root that cannot be opened still reports one of the three documented states
@@ -792,12 +814,16 @@ func publicFamilyGaps(h BanlistHealth) []Gap {
 			fix = "nothing to do: public visibility keeps .abcd/ out of git, so abcd writes no committed list of banned names here; " +
 				"ban names on the private list with abcd banlist add."
 		}
+		if h.lineWaits {
+			fix = "nothing to do while .gitignore keeps the line /.abcd/; to have abcd write this file, run abcd ahoy install " +
+				"at a terminal and answer the question about that line."
+		}
 		return []Gap{{
 			ID: "banlist.public_family_missing", Category: SafeAutocreate, Scope: "repo",
 			Title:      publicFamilyTitle,
 			Detail:     banlist.PublicConfigRelPath + " is absent, so no banned name is gated in CI.",
 			FixHint:    fix,
-			Required:   !h.publicByDesign,
+			Required:   !h.publicByDesign && !h.lineWaits,
 			Resolvable: h.PublicConfigWritable,
 		}}
 	case PublicFamilyUnusable:

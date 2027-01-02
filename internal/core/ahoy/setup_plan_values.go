@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/launch"
+	"github.com/intentdriven/abcd/internal/core/statusline"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
@@ -67,6 +68,8 @@ type planFacts struct {
 	// raised.
 	gaps, raised map[string]bool
 	stored       InstallConfig
+	// unread is that the settings file cannot be parsed.
+	unread bool
 	// present is the kinds of change the run can approve; ignoreItem, guard
 	// and entry are what it will write (setup_plan_writes.go).
 	present    map[GapCategory]bool
@@ -83,9 +86,11 @@ func newPlanFacts(cwd string, det DetectionResult, opts InstallOptions, target s
 		}
 	}
 	// A config that cannot be parsed stores nothing the plan can read; the
-	// run refuses it and says so.
+	// run refuses it, says so, and makes no change that rests on a setting.
 	if ic, err := loadPersistedInstallConfig(cwd); err == nil {
 		f.stored = *ic
+	} else {
+		f.unread = true
 	}
 	f.present, _ = presentCategories(approvalGaps(cwd, det, opts, target), overrideChanges(cwd, opts.ValueOverrides))
 	var ignore []byte
@@ -110,8 +115,12 @@ func (f planFacts) value(key string, choices []string, def string) string {
 	return def
 }
 
-// visibility is the visibility in force once the run has saved its settings.
+// visibility is the visibility in force once the run has saved its settings,
+// or "" where the run can read no settings and so saves none.
 func (f planFacts) visibility() string {
+	if f.unread {
+		return ""
+	}
 	if v := f.opts.ValueOverrides["visibility"]; inSet(v, visibilityChoices) {
 		return v
 	}
@@ -151,6 +160,10 @@ func (f planFacts) deepScan() (string, bool) {
 // writes nothing for it.
 func (f planFacts) planned(gap string, d PlanDefault) (PlanDefault, bool) {
 	present := f.gaps[gap]
+	// docs_target and scan_deep are settings the run saves.
+	if f.unread && (d.Key == "docs_target" || d.Key == "scan_deep") {
+		return d, false
+	}
 	switch d.Key {
 	case "visibility":
 		v := f.visibility()
@@ -199,6 +212,16 @@ func (f planFacts) planned(gap string, d PlanDefault) (PlanDefault, bool) {
 	case ReadmePromptKey:
 		return f.readmeDefault(present, d)
 	case elementPromptPrefix + "*":
+		// An answers file may turn a part off.
+		var off []string
+		for _, k := range statusline.AskedKeys() {
+			if v, ok := sheetAnswer(f.p, elementPromptPrefix+string(k)); ok && strings.EqualFold(strings.TrimSpace(v), "off") {
+				off = append(off, string(k))
+			}
+		}
+		if len(off) > 0 {
+			d.Value = "all on but " + planJoin(off)
+		}
 		_, download := downloadOffer(f.cwd, f.det, f.opts, f.target)
 		return d, present && f.takes(StatusLineOfferGapID) && statusLineReachable(f.cwd, f.det, download)
 	case conventionsRetirePromptPrefix + "*":

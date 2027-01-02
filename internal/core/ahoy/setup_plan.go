@@ -135,6 +135,9 @@ func buildSetupPlan(f planFacts, asksYou []string) SetupPlan {
 			if g.Scope != scope || !g.Resolvable || personOnlyGap(g.ID) || offers[g.ID] || judgedByWrite(g.ID) || g.Category == Readme || g.Category == Sessions || g.Category == Dependency {
 				continue
 			}
+			if f.unread && needsSettings(g.ID) {
+				continue
+			}
 			if t := strings.Join(strings.Fields(g.Title), " "); t != "" && !slices.Contains(items, t) {
 				items = append(items, t)
 			}
@@ -158,6 +161,14 @@ func buildSetupPlan(f planFacts, asksYou []string) SetupPlan {
 		}
 	}
 	return plan
+}
+
+// needsSettings reports whether the step that closes the gap id reads the
+// settings file, and so writes nothing where it cannot be parsed (stepMarker,
+// stepVersionStamp, collectMissingValues).
+func needsSettings(id string) bool {
+	return strings.HasPrefix(id, "marker.") || strings.HasPrefix(id, "config.") ||
+		id == "install_meta.missing" || id == "version.upgrade"
 }
 
 // planAsk is the plan screen's one line.

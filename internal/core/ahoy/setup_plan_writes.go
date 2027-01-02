@@ -16,7 +16,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/intentdriven/abcd/internal/core/banlist"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
@@ -94,19 +93,26 @@ func (f planFacts) judgeIgnore() (line string, next []byte) {
 			next = added
 		}
 	}
-	ctx := context.Background()
-	folder := tierThere(f.cwd) || f.present[SafeAutocreate] && f.raised[localTierGapID]
-	if tierJudged(ctx, f.cwd) {
-		if kept, err := tierKept(ctx, f.cwd, next, folder); err == nil && !kept {
-			if added, ok := tierLineAdded(ctx, f.cwd, next); ok {
-				next = added
-			}
-		}
-	}
+	next = withTierKept(f.cwd, next, tierThere(f.cwd) || f.present[SafeAutocreate] && f.raised[localTierGapID])
 	if bytes.Equal(raw, next) {
 		return "", next
 	}
 	return ignoreLine(held, ignorePatterns(string(next))), next
+}
+
+// withTierKept is the .gitignore text raw as stepKeepLocalTier leaves it: the
+// local folder's line added where git would not keep that folder out. folder
+// is whether the folder is there when that step runs.
+func withTierKept(cwd string, raw []byte, folder bool) []byte {
+	ctx := context.Background()
+	if tierJudged(ctx, cwd) {
+		if kept, err := tierKept(ctx, cwd, raw, folder); err == nil && !kept {
+			if added, ok := tierLineAdded(ctx, cwd, raw); ok {
+				return added
+			}
+		}
+	}
+	return raw
 }
 
 // ignoreLine is the plan's line for a rewrite that takes the block's patterns
@@ -127,11 +133,11 @@ func ignoresUnder(cwd string, text []byte) ignoreVerdict {
 	if !gitutil.InRepo(cwd) {
 		return ignoreVerdict{}
 	}
-	set, err := ignoredWith(context.Background(), cwd, text, []string{banlist.PrivateRelPath, banlist.PublicConfigRelPath})
+	set, err := judgedWith(context.Background(), cwd, text, banlistIgnorePaths, gitutil.CheckIgnoredInTree)
 	if err != nil || len(set) == 0 {
 		return ignoreVerdict{}
 	}
-	return ignoreVerdict{answerable: true, private: set[banlist.PrivateRelPath], public: set[banlist.PublicConfigRelPath]}
+	return verdictOf(set)
 }
 
 // judgeGuard is which of the name guard's files the run writes, under the

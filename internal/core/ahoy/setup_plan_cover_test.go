@@ -17,14 +17,17 @@ import (
 // run, and looks in the plan that run showed for what announces each
 // difference. A write nobody taught the table about fails it too.
 
-// treeState is every file and link under root, by its path from root, as a
-// mark that changes when its content, kind or mode does. git's own files are
-// left out, except the clone's config and the hooks in it.
+// folderMark is what treeState records for a folder.
+const folderMark = "folder"
+
+// treeState is every file, link and folder under root, by its path from root,
+// as a mark that changes when its content, kind or mode does. git's own files
+// are left out, except the clone's config and the hooks in it.
 func treeState(t *testing.T, root string) map[string]string {
 	t.Helper()
 	state := map[string]string{}
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil || p == root {
 			return err
 		}
 		rel, err := filepath.Rel(root, p)
@@ -32,7 +35,13 @@ func treeState(t *testing.T, root string) map[string]string {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		if strings.HasPrefix(rel, ".git/") && rel != ".git/config" && !strings.HasPrefix(rel, ".git/hooks/") {
+		if strings.HasPrefix(rel, ".git/") && rel != ".git/config" && rel != ".git/hooks" && !strings.HasPrefix(rel, ".git/hooks/") {
+			return nil
+		}
+		if d.IsDir() {
+			if rel != ".git" {
+				state[rel] = folderMark
+			}
 			return nil
 		}
 		if d.Type()&fs.ModeSymlink != 0 {
@@ -59,18 +68,27 @@ func treeState(t *testing.T, root string) map[string]string {
 }
 
 // changedPaths is every path that differs between before and after, named
-// under prefix.
+// under prefix. A folder holding another changed path is left to that path; an
+// empty new or gone folder is a change of its own.
 func changedPaths(prefix string, before, after map[string]string) []string {
-	var out []string
+	var changed []string
 	for p, mark := range after {
 		if before[p] != mark {
-			out = append(out, prefix+p)
+			changed = append(changed, p)
 		}
 	}
 	for p := range before {
 		if _, ok := after[p]; !ok {
-			out = append(out, prefix+p)
+			changed = append(changed, p)
 		}
+	}
+	var out []string
+	for _, p := range changed {
+		folder := before[p] == folderMark || after[p] == folderMark
+		if folder && slices.ContainsFunc(changed, func(q string) bool { return strings.HasPrefix(q, p+"/") }) {
+			continue
+		}
+		out = append(out, prefix+p)
 	}
 	return out
 }
@@ -120,6 +138,7 @@ var planLineFor = []struct {
 	{`^repo:\.git/config$`, anyLine(hasAsk("the commit checks"), hasAsk("the commit identity"))},
 	{`^home:\.abcd\.noindex/history/(index\.json|\.index\.lock)$`, anyLine(hasItem("history/ not bootstrapped"), hasItem("history index"))},
 	{`^home:\.abcd\.noindex/history/[0-9a-f]+/meta\.json$`, hasItem("history meta.json")},
+	{`^home:\.abcd\.noindex/transcripts/`, anyLine(hasItem("history meta.json"), hasItem("history index"))},
 	{`^home:\.abcd\.noindex/path-entry$`, hasItem("PATH")},
 	{`^bin:abcd$`, hasItem("PATH")},
 	{`^home:\.abcd\.noindex/oracle-routing\.json$`, hasDefault(OracleRoutingMachineGapID)},

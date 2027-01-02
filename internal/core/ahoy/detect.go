@@ -193,6 +193,12 @@ func detect(cwd string, judgeTools bool) (DetectionResult, error) {
 		gaps = append(gaps, detectArtefact(abs)...)
 	}
 
+	// A page that has every README part already is not asked about. Read only
+	// on the passes a person sees: it derives every part, which no hook pays.
+	if judgeTools && hasGapID(gaps, ReadmeOfferGapID) && readmeNothingToOffer(abs) {
+		gaps = slices.DeleteFunc(gaps, func(g Gap) bool { return g.ID == ReadmeOfferGapID })
+	}
+
 	sortGaps(gaps)
 	res.Gaps = gaps
 	return res, nil

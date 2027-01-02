@@ -1937,7 +1937,7 @@ func (a *applyCtx) installOwnedEntry(target string, kind binTargetKind) {
 		a.verifiedCopy = target
 		return // the entry already is the verified artefact
 	}
-	removed := false
+	removed, ran := false, entryRuns(target)
 	if kind == binTargetOwnedSymlink || kind == binTargetDevShim {
 		if err := os.Remove(target); err != nil {
 			a.refuse("could not replace the existing PATH entry " + displayPath(target) + ": " + errText(err))
@@ -1948,10 +1948,10 @@ func (a *applyCtx) installOwnedEntry(target string, kind binTargetKind) {
 			a.echoChange("install_mode", "dev", "pinned")
 		}
 	}
-	if err := fsutil.WriteFileAtomic(target, data, 0o755); err != nil {
+	if err := putEntryFile(target, data, 0o755); err != nil {
 		a.refuse("could not write the PATH entry " + displayPath(target) + ": " + errText(err))
 		if removed {
-			a.note(writeEntryRemoved, target)
+			a.entryRemovedAndNotWritten(target, ran)
 		}
 		return
 	}
@@ -2117,6 +2117,9 @@ func (a *applyCtx) recordEntry(target, shaHex string) {
 	}
 }
 
+// putEntryFile writes the file at the PATH target. A seam for tests.
+var putEntryFile = fsutil.WriteFileAtomic
+
 // installDevShim writes the track-latest shim, replacing an owned pinned
 // symlink or owned copy if one is there. An existing dev shim is left as-is
 // (idempotent).
@@ -2124,7 +2127,7 @@ func (a *applyCtx) installDevShim(target string, kind binTargetKind) {
 	if kind == binTargetDevShim {
 		return
 	}
-	removed := false
+	removed, ran := false, entryRuns(target)
 	if kind == binTargetOwnedSymlink || kind == binTargetOwnedCopy {
 		if err := os.Remove(target); err != nil {
 			a.refuse("could not replace the existing PATH entry " + displayPath(target) + " with the dev shim: " + errText(err) +
@@ -2141,20 +2144,41 @@ func (a *applyCtx) installDevShim(target string, kind binTargetKind) {
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		a.refuse("could not create the install directory " + displayPath(filepath.Dir(target)) + " for the dev shim: " + errText(err))
+		if removed {
+			a.entryRemovedAndNotWritten(target, ran)
+		}
 		return
 	}
 	content := renderDevShim(a.det.pluginRoot, pluginBinaryPath(a.det.pluginRoot))
 	// Atomic no-follow write (rename over the target), matching the rest of the
 	// store: a symlink pre-planted at the leaf is replaced, never written through,
 	// and the executable bit is set via fchmod on the temp descriptor.
-	if err := fsutil.WriteFileAtomic(target, []byte(content), 0o755); err != nil {
+	if err := putEntryFile(target, []byte(content), 0o755); err != nil {
 		a.refuse("could not write the dev PATH entry " + displayPath(target) + ": " + errText(err) + "; no abcd was installed there")
 		if removed {
-			a.note(writeEntryRemoved, target)
+			a.entryRemovedAndNotWritten(target, ran)
 		}
 		return
 	}
 	a.note(writeCommandEntry, target)
+}
+
+// entryRuns reports whether what stands at target leads to a file.
+func entryRuns(target string) bool {
+	_, err := os.Stat(target)
+	return err == nil
+}
+
+// entryRemovedAndNotWritten reports a PATH entry this run took away and could
+// put nothing in place of. A dead link is one fewer dead link; one that ran is
+// a command the person has lost, and what brings it back is said.
+func (a *applyCtx) entryRemovedAndNotWritten(target string, ran bool) {
+	if !ran {
+		a.note(writeEntryRemoved, target)
+		return
+	}
+	a.needYou("Run abcd ahoy install again once "+displayPath(filepath.Dir(target))+" can be written",
+		"setup removed the abcd at "+displayPath(target)+" to put a new one there and could not write it, so no abcd is at that path now.")
 }
 
 // stepPathEntry records the installed PATH entry in ~/.abcd.noindex/path-entry, for the

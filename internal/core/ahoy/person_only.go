@@ -3,6 +3,7 @@ package ahoy
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/identity"
 	"github.com/intentdriven/abcd/internal/core/shellpath"
@@ -127,7 +128,15 @@ func personOnlyQuestions(cwd string, det DetectionResult, opts InstallOptions, t
 	}
 	tag, dl := downloadOffer(cwd, det, opts, target)
 	if dl {
-		q.download = append(q.download, "the abcd download: abcd "+tag+" to "+displayPath(target))
+		line := "the abcd download: abcd " + tag + " to " + displayPath(target)
+		// An answers file can give this yes from the plan alone, so the plan
+		// says what it brings too.
+		approvable, _ := presentCategories(det.Gaps, nil)
+		has := func(id string) bool { return present[id] }
+		if brings := downloadBrings(cwd, det, opts, target, entryGapDriven(approvable, has)); brings != "" {
+			line += ". " + strings.TrimSuffix(brings, ".")
+		}
+		q.download = append(q.download, line)
 	}
 	// The shell question judges the entry the run leaves, so it is listed
 	// only where there will be one.

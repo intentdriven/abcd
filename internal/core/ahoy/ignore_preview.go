@@ -23,6 +23,12 @@ import (
 // where nothing stands there yet. It writes nothing in the repository, and
 // errors where it cannot tell.
 func ignoredWith(ctx context.Context, cwd string, text []byte, paths []string) (map[string]bool, error) {
+	return judgedWith(ctx, cwd, text, paths, gitutil.IgnoredInTree)
+}
+
+// judgedWith is ignoredWith with judge asking git about the throwaway tree.
+func judgedWith(ctx context.Context, cwd string, text []byte, paths []string,
+	judge func(ctx context.Context, root, workTree string, paths []string) (map[string]bool, error)) (map[string]bool, error) {
 	if len(paths) == 0 {
 		return nil, nil
 	}
@@ -44,7 +50,7 @@ func ignoredWith(ctx context.Context, cwd string, text []byte, paths []string) (
 			return nil, err
 		}
 	}
-	return gitutil.IgnoredInTree(ctx, cwd, tree, paths)
+	return judge(ctx, cwd, tree, paths)
 }
 
 // shadowTree is the throwaway tree and what of the repository it already holds.

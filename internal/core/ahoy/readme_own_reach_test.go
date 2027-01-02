@@ -46,6 +46,38 @@ func TestRemovingAPartKeepsApartWhatStoodApart(t *testing.T) {
 	}
 }
 
+// TestRemovingAPartNeverPutsTextInsideAnHTMLBlock: the owner added HTML above
+// a part, apart from it by a blank line. Taking the part out keeps a blank line
+// below that HTML, which the forge would otherwise read the text below as part
+// of, showing its Markdown as typed.
+func TestRemovingAPartNeverPutsTextInsideAnHTMLBlock(t *testing.T) {
+	want := []readmePartWant{{Name: "links", Body: "[Changelog](CHANGELOG.md)"}}
+	for name, html := range map[string]string{
+		"a closed paragraph": `<p align="center"><img src="logo.png"></p>`,
+		"an opening tag":     `<div align="center">`,
+		"a lone image":       `<img src="logo.png">`,
+		"a lone closing tag": `</details>`,
+		"a tag of its own":   `<video src="tour.mp4">`,
+	} {
+		for _, eol := range []string{"\n", "\r\n"} {
+			page := "# P" + eol + "prose **bold**" + eol
+			wrote, _, err := planReadmeParts([]byte(page), want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			title := "# P" + eol + eol
+			edited := strings.Replace(string(wrote), title, title+html+eol+eol, 1)
+			back, _, err := planReadmeParts([]byte(edited), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if w := title + html + eol + eol + "prose **bold**" + eol; string(back) != w {
+				t.Errorf("%s: the page came back %q, want %q", name, back, w)
+			}
+		}
+	}
+}
+
 // TestOnlyTheOwnersOwnPartCounts: words that only resemble one of abcd's README
 // parts do not keep it out of the page, and the real thing still does.
 func TestOnlyTheOwnersOwnPartCounts(t *testing.T) {
@@ -69,6 +101,25 @@ func TestOnlyTheOwnersOwnPartCounts(t *testing.T) {
 		{"licence", "Released under the MIT license.\n", true},
 		{"licence", "Licensed under the terms of the [MIT License](x).\n", true},
 		{"licence", "Read [the terms](LICENSE).\n", true},
+		{"licence", "![l](https://img.shields.io/github/license/acme/tool-docs)\n", false},
+		{"licence", "![l](https://img.shields.io/github/license/acme/tool)\n", true},
+		{"licence", "![l](https://img.shields.io/badge/license-MIT-blue)\n", true},
+		{"licence", "See the [font licence](assets/fonts/LICENSE.txt).\n", false},
+		{"licence", "Read [zlib's terms](third_party/zlib/LICENSE).\n", false},
+		{"licence", "<a href=\"vendor/x/COPYING\">their terms</a>\n", false},
+		{"licence", "[terms](https://github.com/acme/tool/blob/main/vendor/zlib/LICENSE)\n", false},
+		{"licence", "[terms](https://github.com/madler/zlib/blob/master/LICENSE)\n", false},
+		{"licence", "[terms](./LICENSE-MIT)\n", true},
+		{"licence", "[terms](/LICENSE.md#top)\n", true},
+		{"licence", "[terms](../../blob/main/LICENSE)\n", true},
+		{"licence", "[terms](https://github.com/acme/tool/blob/main/LICENSE)\n", true},
+		{"licence", "[terms](https://raw.githubusercontent.com/acme/tool/main/COPYING)\n", true},
+		{"licence", "We bundle Feather. It is licensed under the MIT License.\n", false},
+		{"licence", "## License and activation\n", false},
+		{"licence", "## License-key setup\n", false},
+		{"licence", "## License - MIT\n", true},
+		{"licence", "## License (MIT)\n", true},
+		{"licence", "## License and acknowledgements\n", true},
 		{"contents", "## Contents of the archive\n", false},
 		{"contents", "See [setup](#setup) before [usage](#usage).\n\n## Setup\n\n## Usage\n", false},
 		{"contents", "## Contents\n", true},

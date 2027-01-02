@@ -287,12 +287,15 @@ func (a *applyCtx) stepReadme() {
 		return
 	}
 	a.forgetGoneReadme()
-	if a.asksReadme(ans) {
-		// The question offers only what the page lacks; the report says which
-		// parts that left out.
+	asks := a.asksReadme(ans)
+	// The question offers only what the page lacks; the report says which
+	// parts that left out, where that left nothing to ask about too.
+	if asks || !ans.flagSet && !ans.storedSet && !a.autoYes && atTerminal(a.prompter) && readmeStorable(a.cwd) && readmeNothingToOffer(a.cwd) {
 		if note := readmeOwnNote(readmeOwnParts(a.cwd, ans.vis)); note != "" {
 			a.noted = append(a.noted, note)
 		}
+	}
+	if asks {
 		parts, answered := a.askReadme(ans.vis)
 		if !answered {
 			return // decided later: nothing stored, so the next run asks again

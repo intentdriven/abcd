@@ -53,14 +53,22 @@ func identityPinMentions(cwd string) identitySearch {
 	})}
 }
 
+// identityNotSearched and identityTooMany are the move question's sentences
+// where it has no list of files to show. Its short form keeps them
+// (BriefQuestion).
+const (
+	identityNotSearched = "abcd could not search the tracked files for ones that name that file, so check them yourself."
+	identityTooMany     = "More tracked files name that file than abcd could read, so search for them yourself."
+)
+
 // identityMentionsAsked is the part of the move question that names files, or
 // says why it cannot, or "" where no file does.
 func identityMentionsAsked(s identitySearch) string {
 	switch {
 	case s.failed:
-		return "\nabcd could not search the tracked files for ones that name that file, so check them yourself."
+		return "\n" + identityNotSearched
 	case s.long:
-		return "\nMore tracked files name that file than abcd could read, so search for them yourself."
+		return "\n" + identityTooMany
 	case len(s.files) == 0:
 		return ""
 	}

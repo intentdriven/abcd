@@ -186,6 +186,18 @@ func readmeView(cwd string, l question.Limits) (ReadmeView, bool) {
 	return buildReadmeView(cwd, vis, l), true
 }
 
+// readmeNothingToOffer reports whether the question about the project at cwd
+// would offer no part: its page has every one that could be offered.
+func readmeNothingToOffer(cwd string) bool {
+	v, ok := readmeView(cwd, question.Default)
+	if ok && !readmeStorable(cwd) {
+		// A first setup may yet declare the project public, which offers the
+		// most.
+		v = buildReadmeView(cwd, "public", question.Default)
+	}
+	return ok && len(v.offered()) == 0
+}
+
 // buildReadmeView derives every part as it would be written in the project at
 // cwd, whose declared visibility is vis, and builds the questions, each cut to
 // fit l, the question limits in force there.

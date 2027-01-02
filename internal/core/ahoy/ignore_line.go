@@ -502,7 +502,7 @@ func (a *applyCtx) askIgnoreLine(visibility string) *ignorePlan {
 			doubt+", so setup did not ask and kept the line /.abcd/ in .gitignore.")
 		return nil
 	}
-	if !a.prompter.Confirm(ignoreLineQuestion(visibility, plan, files)) {
+	if !a.prompter.Confirm(withAlso(ignoreLineQuestion(visibility, plan, files), a.ignoreLineBrings(plan))) {
 		return nil
 	}
 	return &plan

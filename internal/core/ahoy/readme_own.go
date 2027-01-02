@@ -1,7 +1,6 @@
 package ahoy
 
 import (
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -35,11 +34,17 @@ var (
 	ownHrefRe        = regexp.MustCompile(`(?i)\bhref\s*=\s*["']([^"']*)["']`)
 
 	// A licence or contents heading is one about that and nothing else:
-	// "License keys" and "Contents of the archive" are about other things.
+	// "License keys", "License-key setup" and "Contents of the archive" are
+	// about other things. A licence heading may name a companion of a licence
+	// ("License and copyright"), and no other subject.
 	ownLicenceHeadingRe = regexp.MustCompile(`(?im)(?:^ {0,3}#{1,6}[ \t]+|<h[1-6]\b[^>]*>)[^A-Za-z<\n]*(?:the )?licen[cs](?:e|es|ing)` +
-		`(?:[ \t]+(?:information|terms)|[ \t]*(?:and|&|&amp;)[ \t]*[a-z]+)?[ \t]*(?:[:(\[|#<–—-]|\r?$)`)
+		`(?:[ \t]+(?:information|terms)|[ \t]*(?:and|&|&amp;)[ \t]*(?:copyright|copying|credits|attribution|notices?|acknowledge?ments?|contribut(?:ing|ions)|trademarks?|warranty|disclaimer))?` +
+		`[ \t]*(?:[:(\[|#<–—]|-(?:[ \t]|\r?$)|\r?$)`)
 	ownContentsRe    = regexp.MustCompile(`(?im)^ {0,3}#{1,6}[ \t]+[^A-Za-z\n]*(?:table of )?contents[ \t]*(?:[:(#]|\r?$)`)
 	ownLicenceFileRe = regexp.MustCompile(`(?i)^(?:licen[cs]e|copying)(?:[._-][a-z0-9.-]+)?$`)
+	// ownUpToForgeRe is how a page links a file through the forge's own view
+	// of the repository ("../../blob/main/LICENSE").
+	ownUpToForgeRe = regexp.MustCompile(`^(?:\.\./)+(?:-/)?(?:blob|raw|tree)/[^/]+/`)
 	// ownSectionLinkRe is a link to a heading of the same page, in Markdown or
 	// HTML; ownListItemRe opens a list item; ownNavFillerRe is what stands
 	// between the links of a line that is nothing but links.
@@ -50,9 +55,10 @@ var (
 
 // ownLicensedRe is a sentence saying what this project is licensed under: one
 // that opens with it, or whose subject is the project, and names a licence.
+// "It" is no such subject: it may as well be a font the sentence before names.
 // repo is "owner/name" or "".
 func ownLicensedRe(repo string) *regexp.Regexp {
-	subject := `this[ \t]+(?:project|repository|repo|software|library|tool|code|package|program|work)|it`
+	subject := `this[ \t]+(?:project|repository|repo|software|library|tool|code|package|program|work)`
 	if _, name, ok := strings.Cut(repo, "/"); ok && name != "" {
 		subject += "|" + regexp.QuoteMeta(name)
 	}
@@ -110,8 +116,33 @@ func readOwn(content []byte) readmeOwn {
 	for _, f := range doc.faults {
 		o.marked[f.Name] = true
 	}
-	o.text = string(liveHTML(page))
+	live := liveHTML(page)
+	blankIndentedCode(live)
+	o.text = string(live)
 	return o
+}
+
+// blankIndentedCode blanks the lines shown as code by their indent: indented
+// lines after a blank one, outside a list, whose indented lines are its own
+// text.
+func blankIndentedCode(content []byte) {
+	lines, starts, ends := markerLines(content)
+	apart, list, code := true, false, false
+	for i, ln := range lines {
+		switch {
+		case strings.TrimSpace(ln) == "":
+			apart = true
+			continue
+		case indentedCodeRe.MatchString(ln):
+			if code = !list && (apart || code); code {
+				blankBytes(content, starts[i], ends[i])
+			}
+		default:
+			code = false
+			list = ownListItemRe.MatchString(ln) || list && !apart
+		}
+		apart = false
+	}
 }
 
 // sameRepo reports whether the address u is about this repository: a relative
@@ -125,6 +156,28 @@ func sameRepo(u, repo string) bool {
 		return true
 	}
 	return regexp.MustCompile(`(?i)[/:=]` + regexp.QuoteMeta(repo) + `(?:\.(?:git|svg|png))?(?:[/?#&]|$)`).MatchString(u)
+}
+
+// ownFile is the path from the repository's root of the file of this
+// repository the address u leads to, or "" where it leads elsewhere, or where
+// no repository is known to judge an address on a forge by.
+func ownFile(u, repo string) string {
+	u, _, _ = strings.Cut(u, "#")
+	u, _, _ = strings.Cut(u, "?")
+	if strings.Contains(u, "://") || strings.HasPrefix(u, "//") {
+		if repo == "" {
+			return ""
+		}
+		view := regexp.MustCompile(`(?i)^(?:[a-z][a-z0-9+.-]*:)?//[^/]+/` + regexp.QuoteMeta(repo) +
+			`(?:\.git)?/(?:-/)?(?:(?:blob|raw|tree)/)?[^/]+/([^/]+)$`)
+		m := view.FindStringSubmatch(u)
+		if m == nil {
+			return ""
+		}
+		return m[1]
+	}
+	u = ownUpToForgeRe.ReplaceAllString(u, "")
+	return strings.TrimPrefix(strings.TrimPrefix(u, "./"), "/")
 }
 
 type ownImage struct{ alt, src string }
@@ -190,8 +243,12 @@ func (o readmeOwn) links() []string {
 			out = append(out, m[1])
 		}
 	}
-	for _, u := range o.refs() {
-		out = append(out, u)
+	// A definition is a link only where the page uses it.
+	prose := strings.ToLower(ownRefDefRe.ReplaceAllString(o.text, ""))
+	for name, u := range o.refs() {
+		if strings.Contains(prose, "["+name+"]") {
+			out = append(out, u)
+		}
 	}
 	return out
 }
@@ -231,11 +288,14 @@ func (o readmeOwn) has(name, repo, body string) bool {
 	case "licence":
 		return ownLicenceHeadingRe.MatchString(o.text) || ownLicensedRe(repo).MatchString(o.text) ||
 			slices.ContainsFunc(o.links(), func(u string) bool {
-				file, _, _ := strings.Cut(u, "#")
-				return sameRepo(u, repo) && ownLicenceFileRe.MatchString(path.Base(file))
+				// The project's own licence file stands at its root.
+				return ownLicenceFileRe.MatchString(ownFile(u, repo))
 			}) || slices.ContainsFunc(o.images(), func(i ownImage) bool {
+			// A badge that names a licence outright is the owner's statement;
+			// one the forge works out is about the repository it names.
 			src := strings.ToLower(i.src)
-			return containsAny(src, "/badge/license", "/badge/licence", "/github/license/")
+			return containsAny(src, "/badge/license", "/badge/licence") ||
+				strings.Contains(src, "/github/license/") && sameRepo(i.src, repo)
 		})
 	case "links":
 		return o.linksAll(repo, body)
