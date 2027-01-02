@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/foldertools"
 )
 
@@ -125,7 +126,7 @@ func TestTheCutReasonNamesOnlyABoundThatEndedTheReading(t *testing.T) {
 // project sets the Google Cloud project of the connection's base address.
 func (p *providerSetup) project(t *testing.T, name string) {
 	t.Helper()
-	path := filepath.Join(p.home, ".abcd.noindex", "config.json")
+	path := abcdhome.Path(p.home, "config.json")
 	cfg, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
