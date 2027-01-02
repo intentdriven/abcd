@@ -10,9 +10,9 @@ import (
 	"github.com/intentdriven/abcd/internal/core/question"
 )
 
-// Before the stored commit identity is moved, the tracked files that name the
-// file it removes are listed, with the question and in the closing report
-// (iss-2612301119086027).
+// Moving a stored commit identity deletes identity.json, so setup tells the
+// owner which tracked files point at that path: in the question, and once more
+// after the removal (iss-2612301119086027).
 
 const namingPage = "Commit identity lives in .abcd/config/identity.json.\n"
 

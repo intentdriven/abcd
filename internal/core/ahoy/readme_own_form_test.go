@@ -10,9 +10,10 @@ import (
 	"testing"
 )
 
-// A part the front page already has in the project's own form is neither
-// offered nor written, no part lands inside an HTML block, and taking the
-// parts out gives the file back (iss-2612301119066587).
+// A hand-made badge, licence line, link list or table of contents keeps
+// abcd's version of it away, new parts stay clear of the owner's HTML, and
+// adding then removing parts leaves the page unchanged
+// (iss-2612301119066587).
 
 // ownForm is a front page that already carries a release badge, a build
 // badge and a licence section in the project's own form.

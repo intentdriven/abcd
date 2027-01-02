@@ -320,7 +320,7 @@ func TestAFilesOwnValueStandsUnderProceed(t *testing.T) {
 	}
 }
 
-// What the report leaves for a person is read after the run.
+// The report's needs-you list describes the repository as the run left it.
 
 // TestAFinishedRunLeavesNothingTheRunDid: a run with nothing left to do lists
 // nothing under needs you, and in particular no step it has just done.

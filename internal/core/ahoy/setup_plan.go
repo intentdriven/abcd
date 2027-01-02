@@ -400,8 +400,8 @@ func askSetupPlan(cwd string, det DetectionResult, opts InstallOptions, target s
 	}
 	switch {
 	case choice == PlanProceed:
-		// The plan's defaults are taken, at a terminal and from an answers
-		// file alike; a value the file gives stands in place of its default.
+		// A yes takes the defaults the plan listed, whether a person or an
+		// answers file gave it; where the file names a value, that is used.
 		return &planDefaults{inner: p, takeDefaults: true}, choice, true
 	case choice == PlanCustomise && atTerminal(p):
 		// Each kind of change and each value is asked in turn, as setup

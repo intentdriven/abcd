@@ -9,10 +9,10 @@ import (
 	"github.com/intentdriven/abcd/internal/core/mdrecord"
 )
 
-// A part the front page already has in the project's own form is neither
-// offered nor written (iss-2612301119066587). Only the owner's own words are
-// read: abcd's marked parts, code and comments are blanked first, and a part
-// abcd's mark is already on is not judged this way.
+// Setup leaves out a README part whose job the owner's own text already does
+// (iss-2612301119066587). Only that text is read: abcd's marked parts, code
+// and comments are blanked first, and a part abcd's mark is already on is not
+// judged this way.
 
 // readmeOwnReason is why such a part is left out.
 const readmeOwnReason = "README.md already has its own"

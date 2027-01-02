@@ -64,8 +64,8 @@ type readmeDerived struct {
 	Reason string
 	Short  string
 	Notes  []string
-	// Own marks a part the page already has in the project's own form, which
-	// is neither offered nor written (readme_own.go).
+	// Own marks a part the owner wrote a counterpart of by hand; setup leaves
+	// it out of the question and of the write (readme_own.go).
 	Own bool
 }
 

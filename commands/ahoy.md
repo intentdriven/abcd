@@ -598,8 +598,8 @@ it can, each on one line
    follows; then the plan is asked again. It asks once: `proceed`, `customise` or `cancel`; a
    bare Enter is no answer, so it asks again, and end of input cancels. Drawn
    as a list, it starts on `cancel`.
-   Proceed makes every change and takes every default listed, at a terminal
-   and from an answers file alike; customise asks each kind of change and each
+   Proceed makes every change and takes every default listed; it does the same
+   whether you answer it on screen or `--answers` supplies it. Customise asks each kind of change and each
    value in turn before anything is written; cancel, or deciding later, writes
    nothing. For a repository abcd does not manage yet, proceed and customise
    also adopt it, so the plan is the one question that adopts.
@@ -1172,11 +1172,12 @@ unless the owner turns it on. The answer is stored as `readme.parts` in
 an empty list, a no that is never asked again. Deciding later stores nothing,
 so the next run asks again.
 
-A part the page already has in the project's own form is neither offered nor
-written: a release badge, a build badge or a managed-with-abcd badge, a licence
-section or a link to the licence file, links to every guide abcd would list, or
-a table of contents. The run says which under **Noted**, and `--readme-parts`
-naming such a part writes nothing for it. A part with abcd's mark already on
+Setup does not double what you wrote yourself. Where your page already holds a
+release badge, a build badge or a managed-with-abcd badge, a licence section or
+a link to the licence file, links to every guide abcd would list, or a table of
+contents of your own, that part is left out of the question and of the write,
+and **Noted** in the report names it; naming it in `--readme-parts` adds
+nothing. A part with abcd's mark already on
 the page is not judged this way. A new part never lands inside an HTML block,
 such as a centred header: it goes after the block ends. A part the owner's
 own marks put inside one stays there, and a part placed beside it joins it.

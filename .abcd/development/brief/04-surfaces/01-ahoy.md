@@ -1372,8 +1372,8 @@ anything, in this order:
    before the plan is asked again; the answers door writes the same
    list on stderr before the question, for a host to show when asked. It asks once:
    proceed, customise or cancel. Proceed answers every approval of a kind of
-   change and takes every listed default without asking, at a terminal and from
-   an answers file alike; customise asks the approvals and the values in turn,
+   change and takes every listed default without asking, and an answers file
+   that says `proceed` gets those same defaults; customise asks the approvals and the values in turn,
    as before the plan; cancel writes nothing. A default is listed only where
    the run writes it, and as it writes it (`setup_plan_values.go`): a value a
    flag or the answers file gives stands in the default's place, the README line
@@ -1840,9 +1840,10 @@ pin (`git_identity.repo_pin`) has it moved on its owner's machine (the person
 whose git identity is the stored one), on a yes at a terminal: recorded as
 that person's record for the repository, its `production_mode` kept in
 `.abcd/config/provenance.json`, and `identity.json` removed from the working
-tree. The tracked files that name the removed file are listed with that
-question, the first few in it and every one behind `?`, and again in the
-closing report once it is gone; abcd edits none of them
+tree. Before asking, setup searches the tracked files for the path
+`identity.json` is stored at: the question names the first three it finds and
+counts the rest, `?` shows all of them, and after the removal the report
+repeats them so that their owner can correct the text; abcd changes none of it
 (`identity_mentions.go`). On anyone else's machine it is not copied, not
 removed, and not named.
 
@@ -1933,9 +1934,10 @@ links joined by a spaced middle dot, with short labels, the contents listing
 level-two headings only, every text and attribute HTML-escaped. Which form a
 part takes is decided by where it stands, with no setting: a part whose opening
 fence continues an open block-level HTML block (CommonMark types 6 and 7, which
-run to the next blank line) is inline, any other is a block. A part the page
-already has in the project's own form, and has no mark for, is neither offered
-nor written, and the run says so (`readme_own.go`): a release, build or
+run to the next blank line) is inline, any other is a block. For each part
+with no abcd mark, setup first looks for a hand-made counterpart, and where it
+finds one the part drops out of the question and of the write, and the report
+names it (`readme_own.go`). A counterpart is a release, build or
 managed-with-abcd badge, a licence section or a link to the licence file, every
 guide already linked, or a table of contents. The write keeps a current part,
 rewrites a stale one where it stands in the form its place takes, places an
@@ -1945,8 +1947,8 @@ frontmatter block, else after the first live level-one heading, a Markdown `# `
 line or an HTML `<h1>` line, else at the top. A part placed on its own never
 lands inside an HTML block: from inside a paired element or an open block it
 moves to where that one ends. One new part in the block form brings one blank
-line of its own, and removing it takes that line back, so that taking the parts
-out again gives the file back byte for byte. The write removes a part no longer
+line of its own, and removing it takes that same line away, so a page that had
+parts added and then removed is the page it was, to the last byte. The write removes a part no longer
 chosen, or no longer derivable, whose body still matches its hash, an inline
 one leaving no blank line in its block. A part whose body does not match its hash
 was edited by hand and is named with its line and left; a duplicated or
