@@ -194,6 +194,11 @@ type Result struct {
 	// unspoken says an answer's section speaks of none of its paths.
 	form     []formLine
 	unspoken bool
+	// asGiven is why the answer, as the reviewer gave it, has no return's form,
+	// set where what is stored of it may differ; lost says no file holds the
+	// answer.
+	asGiven error
+	lost    bool
 	// InPart is the touched files sent in part.
 	InPart  []string      `json:"in_part,omitempty"`
 	Verdict string        `json:"verdict"`
@@ -201,6 +206,9 @@ type Result struct {
 	// Conversation is what a review that read the folder with tools came to
 	// over all its requests, nil for any other.
 	Conversation *Conversation `json:"conversation,omitempty"`
+	// NotRemoved is the folders of a role's review, this run's or an earlier
+	// one's, that could not be removed from the temporary folder.
+	NotRemoved []string `json:"not_removed,omitempty"`
 }
 
 // Conversation is what a review over several requests came to.
@@ -389,6 +397,13 @@ func settle(root, branch, out, from string, res Result, answer string, unfinishe
 		answer = cutAt(answer, limit)
 	}
 	verdict, err := checkReturn(returnText(res, "", answer), head, res.words...)
+	// An answer stored in other words than it was given in can have a return's
+	// form where what was given had none. It is then no return, and no way from
+	// the kept file to one is offered.
+	asGivenOnly := err == nil && res.asGiven != nil
+	if asGivenOnly {
+		err = res.asGiven
+	}
 	if over > limit {
 		err = fmt.Errorf("the answer is %d bytes, over the %d a return may hold, and is cut there", over, limit)
 	}
@@ -402,11 +417,12 @@ func settle(root, branch, out, from string, res Result, answer string, unfinishe
 			r := refuse(1, "the answer from %s is not a usable return: %s; no return was written, and the answer could not be kept (%s)",
 				termsafe.Sanitize(from), why, termsafe.Sanitize(fsutil.RedactHome(kerr.Error())))
 			r.Declined = isDeclined(unfinished)
+			res.lost = true
 			return res, r
 		}
 		at := termsafe.Sanitize(fsutil.RedactHome(kept))
 		advice := ": to use it, fix it, take .unusable out of its name and remove its Unusable answer line"
-		if unfinished != nil || res.unspoken {
+		if unfinished != nil || res.unspoken || asGivenOnly {
 			advice = ""
 		}
 		r := refuse(1, "the answer from %s is not a usable return: %s; no return was written; the answer is kept at %s, and is no return%s",
@@ -432,6 +448,7 @@ func settle(root, branch, out, from string, res Result, answer string, unfinishe
 				return res, r
 			}
 		}
+		res.lost = true
 		return res, refuse(1, "%s; the answer could not be kept", why)
 	}
 	res.Path = path

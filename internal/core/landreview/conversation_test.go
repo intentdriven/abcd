@@ -231,7 +231,9 @@ func TestARefusalsPathHoldsNoProject(t *testing.T) {
 		p := newProviderSetup(t)
 		p.project(t, "land")
 		p.turns(turn{status: 400, prompt: 10, counted: true})
-		if r := refused(t, p, p.options(t, RoleCode)); !strings.Contains(r.Own[0], "/<redacted>-review/") {
+		// The record's own folder holds the word and names nothing of the
+		// connection, so the path keeps it and the file can be found.
+		if r := refused(t, p, p.options(t, RoleCode)); !strings.HasPrefix(r.Own[0], "<main checkout>/"+CallTracesRelDir+"/") {
 			t.Errorf("%s", r.Msg)
 		}
 	})

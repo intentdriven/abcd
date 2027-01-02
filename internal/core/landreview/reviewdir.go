@@ -26,20 +26,23 @@ const (
 )
 
 // makeReviewDir makes such a folder, after removing those left over, and
-// returns its removal.
-func makeReviewDir() (string, func(), error) {
-	nowhere := func(err error) (string, func(), error) {
-		return "", func() {}, refuse(2, "the project folder has nowhere to stand (%s); nothing was sent",
+// returns its removal, which is never nil and gives the folders, this run's and
+// left-over ones, that could not be removed.
+func makeReviewDir() (string, func() []string, error) {
+	var left []string
+	done := func() []string { return left }
+	nowhere := func(err error) (string, func() []string, error) {
+		return "", done, refuse(2, "the project folder has nowhere to stand (%s); nothing was sent",
 			termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
 	// Judged before anything in it is looked at: nothing is made or removed in
 	// a temporary folder inside a checkout.
 	tmp := fsutil.RealExistingPath(os.TempDir())
 	if insideCheckout(tmp) {
-		return "", func() {}, refuse(2, "the temporary folder %s is inside a checkout, and the project folder stands outside "+
+		return "", done, refuse(2, "the temporary folder %s is inside a checkout, and the project folder stands outside "+
 			"every one; point TMPDIR elsewhere; nothing was sent", shownPath(os.TempDir()))
 	}
-	runner.SweepLockedFolders(tmp, reviewDirPrefix, reviewLock, reviewMark)
+	left = runner.SweepLockedFolders(tmp, reviewDirPrefix, reviewLock, reviewMark)
 	dir, err := os.MkdirTemp(tmp, reviewDirPrefix)
 	if err != nil {
 		return nowhere(err)
@@ -58,9 +61,14 @@ func makeReviewDir() (string, func(), error) {
 		_ = os.Remove(dir)
 		return nowhere(err)
 	}
-	return dir, func() {
+	return dir, func() []string {
 		// The removal happens under the lock.
-		_ = runner.RemoveLockedFolder(dir, reviewLock, made)
+		if err := runner.RemoveLockedFolder(dir, reviewLock, made); err != nil {
+			if _, at := os.Lstat(dir); at == nil {
+				left = append(left, dir)
+			}
+		}
 		_ = lock.Close()
+		return left
 	}, nil
 }

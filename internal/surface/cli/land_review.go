@@ -412,6 +412,9 @@ func renderLandReview(w io.Writer, res landreview.Result) {
 		fmt.Fprintf(w, "  tokens:   %d prompt, %d completion, %d reasoning%s\n", t.PromptTokens, t.CompletionTokens, t.ReasoningTokens, uncounted)
 	}
 	fmt.Fprintf(w, "  return:   %s\n", path)
+	for _, dir := range res.NotRemoved {
+		fmt.Fprintf(w, "  left:     %s could not be removed, and is yours to remove\n", wholeField(wf, dir))
+	}
 	fmt.Fprintf(w, "  next:     abcd land --record-review %s --record-review <the other reviewer's return>\n", pasteablePath(wholeField(wf, res.Path)))
 }
 

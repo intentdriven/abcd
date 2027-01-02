@@ -123,14 +123,29 @@ func (t *callTrace) close(err error, sent, cancelled bool) (kept bool) {
 	case answered:
 		outcome = fmt.Sprintf("the provider answered with HTTP status %d", st.Code)
 	}
-	f, oerr := r.OpenFile(t.rel, os.O_WRONLY|os.O_TRUNC, 0o600)
-	if oerr != nil {
-		return true
+	t.complete(r, outcome, "The request went out and no usable answer came back. It may still be billed.")
+	return true
+}
+
+// unkept completes the record of a call whose answer arrived and could not be
+// written.
+func (t *callTrace) unkept() {
+	r, err := os.OpenRoot(t.main)
+	if err != nil {
+		return
+	}
+	defer r.Close()
+	t.complete(r, "the answer arrived and could not be written", "No file holds the answer. It may still be billed.")
+}
+
+// complete rewrites the record, in root, with what came of the call. Where the
+// rewrite cannot open it, the record written before the send still says the
+// call was made.
+func (t *callTrace) complete(root *os.Root, outcome, billing string) {
+	f, err := root.OpenFile(t.rel, os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return
 	}
 	defer f.Close()
-	// Should the rewrite fail, the record written before the send still says
-	// the call was made.
-	_, _ = f.WriteString(t.text(time.Since(t.sent).Round(time.Millisecond).String(), outcome,
-		"The request went out and no usable answer came back. It may still be billed."))
-	return true
+	_, _ = f.WriteString(t.text(time.Since(t.sent).Round(time.Millisecond).String(), outcome, billing))
 }

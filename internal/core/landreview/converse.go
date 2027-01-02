@@ -182,7 +182,8 @@ func (t *reviewTalk) Next(n, size int) (modelapi.Step, string) {
 	if n == 1 {
 		t.overhead = max(0, size-t.content-modelapi.LastRoom)
 	}
-	// The first request was held to the cap as it was assembled.
+	// The first request was held to the cap as it was assembled, with the line
+	// it takes where it is the last too.
 	if t.sizeCap > 0 && n > 1 && size-t.overhead > t.sizeCap {
 		if t.cut == "" {
 			t.cut = sizeCut
@@ -383,7 +384,7 @@ func priceOf(o Options, root, model string) (spendlimit.Rate, error) {
 
 // runRole is Run for a provider asked for one role's review, from the point
 // where the branch is known to have a change to review.
-func runRole(ctx context.Context, o Options, root, branch string, res Result) (Result, error) {
+func runRole(ctx context.Context, o Options, root, branch string, res Result) (out Result, rerr error) {
 	agent, known := codexAgents[o.Role]
 	if !known {
 		return res, refuse(2, "a reviewer is asked for the %s review or the %s review; %s is neither; nothing was sent",
@@ -427,12 +428,7 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 	ownRefusal := func(err error) error {
 		var r *Refusal
 		if errors.As(err, &r) {
-			r.Msg = own(r.Msg)
-			// A path of abcd's own is shown as it stands in the message, so
-			// it is listed here as the message now spells it.
-			for i := range r.Own {
-				r.Own[i] = own(r.Own[i])
-			}
+			ownMessage(r, own, termsafe.Sanitize(fsutil.RedactHome(mainCheckout(root))), o.Out != "")
 		}
 		return err
 	}
@@ -448,11 +444,15 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 
 	// The folder stands only while the review runs, outside every checkout.
 	tmp, done, err := makeReviewDir()
+	// Deferred first, so the folder goes after what holds it open.
+	defer func() { out, rerr = sayNotRemoved(out, rerr, done(), own) }()
 	if err != nil {
 		return res, err
 	}
-	defer done()
 	dir := filepath.Join(tmp, runner.CodexProjectFolder)
+	if err := folder.project.RemovableOnceLaid(); err != nil {
+		return res, refuse(2, "%s; nothing was sent", err)
+	}
 	if err := folder.project.Lay(ctx, dir); err != nil {
 		return res, ownRefusal(refuse(2, "%s; nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error()))))
 	}
@@ -483,7 +483,9 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 	}
 	res.instr, res.clean = instructions, material
 	size := len(instructions) + len(material)
-	if err := underCap(list, size); err != nil {
+	// A cap with no room for a second request makes the first the last, which
+	// adds the line that asks for the answer.
+	if err := underCap(list, size+vertexai.LastNoteBytes); err != nil {
 		return res, err
 	}
 	if err := listAllows(list, tools.Files(), res.over, res.shownName); err != nil {
@@ -532,19 +534,25 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 		Settings: oracle.Settings{"max_tokens": json.RawMessage(strconv.Itoa(limit))}}, talk,
 		modelapi.WithFirstByteTimeout(o.FirstByteWait))
 	res.Conversation = talk.conversation()
+	// noteTalk adds what the conversation came to, to the call's record.
+	noteTalk := func() {
+		c := res.Conversation
+		if c == nil {
+			return
+		}
+		res.Tokens = talk.usage()
+		lines := []string{"Folder read: " + res.Folder}
+		if tokens := tokensLine(res.Tokens, c.NotCounted); tokens != "" {
+			lines = append(lines, tokens)
+		}
+		trace.note(append(lines, c.lines()...))
+	}
 	if err != nil {
 		why := termsafe.Sanitize(fsutil.RedactHome(err.Error()))
 		if errors.Is(err, modelapi.ErrFirstByteLimit) {
 			why += fmt.Sprintf("; --first-byte-wait <duration> sets how long an answer is waited for, at most %s", MaxFirstByteWait)
 		}
-		if c := res.Conversation; c != nil {
-			res.Tokens = talk.usage()
-			lines := []string{"Folder read: " + res.Folder}
-			if tokens := tokensLine(res.Tokens, c.NotCounted); tokens != "" {
-				lines = append(lines, tokens)
-			}
-			trace.note(append(lines, c.lines()...))
-		}
+		noteTalk()
 		trace.billed = talk.billed
 		if !trace.close(err, wentOut(), errors.Is(ctx.Err(), context.Canceled)) {
 			code := 1
@@ -558,13 +566,14 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 		r.Own = []string{at}
 		return res, ownRefusal(r)
 	}
-	trace.close(nil, true, false)
 	res.ModelReported, res.Tokens = rec.ModelReported, rec.Usage
 
 	answer := strings.TrimSpace(termsafe.SanitizeBlock(string(payload)))
+	var malformed error
 	spoken, fault := judgeConnected(res.Head, res.form, answer,
 		func(answer string) (bool, error) {
 			verdict, err := checkReturn(returnText(res, "", answer), res.Head, res.words...)
+			malformed = err
 			return verdict == res.words[0], err
 		}, func() error { return Unmoved(root, branch, res.Head) })
 	// An answer the provider did not finish is no review, whatever it holds.
@@ -596,10 +605,80 @@ func runRole(ctx context.Context, o Options, root, branch string, res Result) (R
 	}
 	res.facts = append(res.facts, fmt.Sprintf("%s%d of %d", landing.SpokenLabel, spoken, len(res.form)))
 	// The return is carried into records and pull requests, so what is stored
-	// of the answer, judged above as the model gave it, names no project.
+	// of the answer names no project. It is held to a return's form both as the
+	// model gave it and as stored.
+	res.asGiven = malformed
 	answer = ownBeforeVerdict(answer, own)
 	res, err = settle(root, branch, o.Out, target.String(), res, answer, fault)
+	// The call's record goes only once the answer stands in a file.
+	if !res.lost {
+		trace.close(nil, true, false)
+		return res, ownRefusal(err)
+	}
+	noteTalk()
+	trace.unkept()
+	var r *Refusal
+	if errors.As(err, &r) {
+		at := termsafe.Sanitize(fsutil.RedactHome(trace.path()))
+		r.Msg += "; the call is recorded at " + at
+		r.Own = append(r.Own, at)
+	}
 	return res, ownRefusal(err)
+}
+
+// ownMessage applies own to r's message. A path of abcd's own in it is shown
+// so that the file can still be found: as it stands where own leaves it whole,
+// and under the checkout rooted at main, from there.
+func ownMessage(r *Refusal, own func(string) string, main string, named bool) {
+	mark := func(i int) string { return "\x00" + strconv.Itoa(i) + "\x00" }
+	msg := r.Msg
+	for i, at := range r.Own {
+		msg = strings.ReplaceAll(msg, at, mark(i))
+	}
+	msg = own(msg)
+	for i, at := range r.Own {
+		shown, said := own(at), ""
+		rest, under := strings.CutPrefix(at, main+"/")
+		switch {
+		case shown == at:
+		case under:
+			// abcd's own folders name nothing of the connection.
+			fixed := ""
+			for _, dir := range []string{ReturnsRelDir + "/", CallTracesRelDir + "/"} {
+				if strings.HasPrefix(rest, dir) {
+					fixed = dir
+				}
+			}
+			shown = "<main checkout>/" + fixed + own(rest[len(fixed):])
+		case named:
+			said = " (beside the --out path you named)"
+		}
+		r.Own[i] = shown
+		msg = strings.ReplaceAll(msg, mark(i), shown+said)
+	}
+	r.Msg = msg
+}
+
+// sayNotRemoved adds to a run's result, and to the error it ended in, the
+// review folders that could not be removed.
+func sayNotRemoved(res Result, err error, left []string, own func(string) string) (Result, error) {
+	if len(left) == 0 {
+		return res, err
+	}
+	for _, dir := range left {
+		res.NotRemoved = append(res.NotRemoved, own(shownPath(dir)))
+	}
+	if err == nil {
+		return res, nil
+	}
+	note := "; a review's folder could not be removed, and is yours to remove: " + strings.Join(res.NotRemoved, ", ")
+	var r *Refusal
+	if !errors.As(err, &r) {
+		return res, fmt.Errorf("%w%s", err, note)
+	}
+	r.Msg += note
+	r.Own = append(r.Own, res.NotRemoved...)
+	return res, err
 }
 
 // ownBeforeVerdict is answer with own applied to what stands before its verdict

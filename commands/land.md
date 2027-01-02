@@ -769,10 +769,15 @@ is screened, refused and kept as unusable still applies, and three things differ
   is sent. **The files the change leaves alone are not screened or masked**, and
   whatever the model opens of them is sent to the provider; the return says so.
   The folder is made in your temporary folder, which must lie outside every
-  checkout (`TMPDIR` sets it), and is removed when the review ends. A later
+  checkout (`TMPDIR` sets it), and is removed when the review ends; a project
+  with a file over 510 folders deep, which could be laid and not removed again,
+  is refused with nothing sent. A later
   review removes the one a killed run left behind, never that of a run still
-  going. abcd reads the branch's head once more before it sends anything; a
-  head that moved since the checks ran is refused with nothing sent.
+  going. A folder that cannot be removed is named: `not_removed` in `--json`, a
+  `left:` line in the text, or in the message of a run that ended without a
+  return; tell the user to remove it. abcd reads the branch's head once more
+  before it sends anything; a head that moved since the checks ran is refused
+  with nothing sent.
 - **The review is a conversation** of several requests, bounded at 30 requests,
   1 MiB of tool answers, 30 minutes and a cost. `--max-cost <usd>` sets the most
   one review may cost, 10 US dollars where not given. abcd reckons it from its
@@ -812,7 +817,11 @@ keeps the folder's digest, the tokens and the same lines in the record under
 `.abcd/.work.local/logs/land-review/`. `--json` carries `role`, `project`,
 `folder`, `left_out` and `conversation` (`rounds`, `tool_calls`, `files_read`,
 `cost_micro_usd` in millionths of a dollar, `tools_offered`, `cut_answers`,
-`files_not_openable`, `counted_at_most`, `requests_not_counted` and `cut`).
+`files_not_openable`, `counted_at_most`, `requests_not_counted` and `cut`), and
+`not_removed` where a folder was left. A message that would have to mask a folder
+above the checkout gives a kept file as `<main checkout>/` and its path from
+there. Where the answer itself cannot be written, the call's record stays, with
+the figures.
 
 Your own `oracle.bundles` in `~/.abcd.noindex/config.json` holds a role's review
 as it holds a build's connected review; without `--role` it is not read. With no
@@ -828,7 +837,7 @@ with nothing sent, naming what to change:
 - such a list where a file the change leaves alone matches no `path:` entry. The
   reading tools can open any file of the folder, so they need what sending every
   such file needs: `path:**` covers them all;
-- a request larger than `cap_bytes`.
+- a request larger than `cap_bytes`, counted with the line a last request adds.
 
 The cap also holds each later request: as it nears, abcd turns tool calls off and
 the return's `Cut:` line says so. A return made under a list or a cap names both
