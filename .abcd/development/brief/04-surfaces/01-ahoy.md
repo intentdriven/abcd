@@ -1372,10 +1372,19 @@ anything, in this order:
    before the plan is asked again; the answers door writes the same
    list on stderr before the question, for a host to show when asked. It asks once:
    proceed, customise or cancel. Proceed answers every approval of a kind of
-   change and takes every listed default without asking; customise asks the
-   approvals and the values in turn, as before the plan; cancel writes
-   nothing. For a repository abcd does not manage, the plan is asked before the
-   adoption and proceeding adopts it. A piped answer stream, the
+   change and takes every listed default without asking, at a terminal and from
+   an answers file alike; customise asks the approvals and the values in turn,
+   as before the plan; cancel writes nothing. A default is listed only where
+   the run writes it, and as it writes it (`setup_plan_values.go`): a value a
+   flag or the answers file gives stands in the default's place, the README line
+   names the parts that go into `README.md` and the chosen ones that do not,
+   the artefact kind of a repository with a plugin manifest reads as a plugin,
+   and a default with nothing to write it (the house-style rule where git
+   ignores its file, the status line's parts where it cannot be wired, the
+   drain rule and a tool's file off a terminal) is left out, as is a change
+   that puts abcd on the `PATH` with no verified copy to link. A file that
+   proceeds need not answer what the plan lists. For a repository abcd does not
+   manage, the plan is asked before the adoption and proceeding adopts it. A piped answer stream, the
    approve-everything flag, an explicit category set and the after-update
    run are not shown the plan.
 3. **The person-only questions** (`person_only.go`): the replacement of the
@@ -1441,12 +1450,17 @@ anything, in this order:
    package, and each question named a plain choice, and `confirmSites` puts each
    confirm on a pseudo-terminal.
 6. **The report** (`setup_report.go`): done, one line per change with where;
-   needs you, a numbered checklist of exact steps, each with why; next, one
-   step. A change the person approved that then failed (a tool or abcd
-   download that did not verify, a shell-settings edit, the commit checks) is
-   a needs-you step with its reason and the step by hand, not only a note. A
-   repository already fully set up is one line, and a details flag adds the
-   full record.
+   noted, a sentence for each thing the run left as it found it and the person
+   may want to know (a README part the page already has, the files that still
+   name a removed one); needs you, a numbered checklist of exact steps, each
+   with why; next, one step. Needs you is read from what is left after the run,
+   never from the detection before it, and a run with anything on it is
+   reported partial. An optional offer the run did not take is not on it: it is
+   listed under the optional work skipped. A change the person approved that
+   then failed (a tool or abcd download that did not verify, a shell-settings
+   edit, the commit checks) is a needs-you step with its reason and the step by
+   hand, not only a note. A repository already fully set up is one line, and a
+   details flag adds the full record.
 
 Run from a source checkout of abcd through `go run ./cmd/abcd`, setup is a
 build of that checkout as it stands, so the stale-binary refusal treats it as
@@ -1610,7 +1624,9 @@ the first write: an entry whose question has a fixed set of answers must
 give one of them, and every config value the run would ask must be
 answered, by its flag or by the file, walked in the order and as far as the
 install asks them (`ahoy.WalkConfigValueQuestions`), so either refusal says
-that nothing was written. The adoption and the approvals are asked before the
+that nothing was written. A file that answers the plan with proceed is held to
+none of the values the plan lists: each takes the plan's default, and the
+kept answers file holds it. The adoption and the approvals are asked before the
 first write too. A stop at a question the run itself decides to ask (the
 status line's elements, the offers, the artefact kind) leaves the steps before
 it done, and says so. A file never answers the questions put only to a person
@@ -1824,7 +1840,11 @@ pin (`git_identity.repo_pin`) has it moved on its owner's machine (the person
 whose git identity is the stored one), on a yes at a terminal: recorded as
 that person's record for the repository, its `production_mode` kept in
 `.abcd/config/provenance.json`, and `identity.json` removed from the working
-tree. On anyone else's machine it is not copied, not removed, and not named.
+tree. The tracked files that name the removed file are listed with that
+question, the first few in it and every one behind `?`, and again in the
+closing report once it is gone; abcd edits none of them
+(`identity_mentions.go`). On anyone else's machine it is not copied, not
+removed, and not named.
 
 **Who commits is proposed, never assumed** (itd-131). Detection raises
 `git_identity.mismatch` for an author that is not the person's own record and
@@ -1913,14 +1933,22 @@ links joined by a spaced middle dot, with short labels, the contents listing
 level-two headings only, every text and attribute HTML-escaped. Which form a
 part takes is decided by where it stands, with no setting: a part whose opening
 fence continues an open block-level HTML block (CommonMark types 6 and 7, which
-run to the next blank line) is inline, any other is a block. The write keeps a
-current part, rewrites a stale one where it stands in the form its place takes,
-places an absent one beside the nearest present part (on the next line with no
-blank line, in the inline form, when that part is inline), else after a leading
+run to the next blank line) is inline, any other is a block. A part the page
+already has in the project's own form, and has no mark for, is neither offered
+nor written, and the run says so (`readme_own.go`): a release, build or
+managed-with-abcd badge, a licence section or a link to the licence file, every
+guide already linked, or a table of contents. The write keeps a current part,
+rewrites a stale one where it stands in the form its place takes, places an
+absent one beside the nearest present part (on the next line with no blank
+line, in the inline form, when that part is inline), else after a leading
 frontmatter block, else after the first live level-one heading, a Markdown `# `
-line or an HTML `<h1>` line, else at the top, and removes one no longer chosen,
-or no longer derivable, whose body still matches its hash, an inline one leaving
-no blank line in its block. A part whose body does not match its hash
+line or an HTML `<h1>` line, else at the top. A part placed on its own never
+lands inside an HTML block: from inside a paired element or an open block it
+moves to where that one ends. One new part in the block form brings one blank
+line of its own, and removing it takes that line back, so that taking the parts
+out again gives the file back byte for byte. The write removes a part no longer
+chosen, or no longer derivable, whose body still matches its hash, an inline
+one leaving no blank line in its block. A part whose body does not match its hash
 was edited by hand and is named with its line and left; a duplicated or
 unclosed fence refuses the whole write, naming the line. A run in which every
 part is current writes nothing, so the file's bytes and modification time are

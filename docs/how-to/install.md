@@ -883,6 +883,12 @@ The parts, in the order abcd places them:
 | `links` | links to `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md`, each looked for at the root, then in `.github/`, then in `docs/` | none of the four is found |
 | `contents` | a list of links to the README's own level-two and level-three headings | the README has no level-two heading |
 
+A part your page already has in your own words is neither offered nor written,
+and the report says which parts those are: your own release or build badge, a
+licence heading, badge or link, links to every file the `links` part would
+name, or a table of contents. Code, comments and abcd's own parts are not read
+for this, and a part abcd's mark is already on is kept current as before.
+
 The two forge badges go by what you declared in abcd's settings
 (`repo.visibility` in `.abcd/config.json`, which `--visibility public` sets):
 abcd reads no visibility from the forge, and a project not declared public is
@@ -931,6 +937,10 @@ writes the others. Two marks for one part, or a mark with no partner, leaves
 the whole file as it is and names the line. A new part goes beside the nearest
 part already there, else after a leading frontmatter block, else after the
 first level-one heading, a `# ` line or an HTML `<h1>` line, else at the top.
+Where that place is inside your own HTML, such as a centred `<div>` or a
+`<details>` section, the part goes after it instead. Taking a part out again
+takes its one blank line with it, so adding parts and removing them leaves the
+file as it was, byte for byte.
 Marks shown inside a code block, as above, are not read as a part. A project
 with no `README.md` gets one holding only the chosen parts, with no title and
 no prose.

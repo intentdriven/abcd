@@ -598,11 +598,23 @@ it can, each on one line
    follows; then the plan is asked again. It asks once: `proceed`, `customise` or `cancel`; a
    bare Enter is no answer, so it asks again, and end of input cancels. Drawn
    as a list, it starts on `cancel`.
-   Proceed makes every change and takes every default listed; customise asks
-   each kind of change and each value in turn before anything is written;
-   cancel, or deciding later, writes nothing. For a repository abcd does not
-   manage yet, proceed and customise also adopt it, so the plan is the one
-   question that adopts.
+   Proceed makes every change and takes every default listed, at a terminal
+   and from an answers file alike; customise asks each kind of change and each
+   value in turn before anything is written; cancel, or deciding later, writes
+   nothing. For a repository abcd does not manage yet, proceed and customise
+   also adopt it, so the plan is the one question that adopts.
+   A default is listed only where the run writes it, with the value it writes:
+   a value a flag or the answers file gives stands in the default's place, the
+   README line names the parts that go into `README.md` (the two badges among
+   them in a public project) and the ones that do not, and the artefact kind
+   reads `plugin` where the repository carries a plugin manifest. The
+   house-style rule is left out under public visibility, whose ignore lines
+   keep its file out of git, and putting abcd on the `PATH` is left out where
+   there is no verified copy to link. The drain rule, the README question and a
+   tool's file are asked only of a person at a terminal, so the plan put to an
+   answers file lists no drain rule and no tool's file, and README parts only
+   where `--readme-parts` names them. README parts already chosen that the run
+   would rewrite are listed among the changes.
 3. **The questions only a person can answer.** The live brief session
    question (only in a run that asks nothing about the person's own account;
    otherwise it waits for the next run), the abcd download, the shell
@@ -632,7 +644,12 @@ it can, each on one line
    or `interview.list` set to `numbered`) and `NO_COLOR` work as before.
 6. **The report.** The run ends in three parts: **Done**, one line per change
    with where it landed; **Needs you**, a numbered checklist, each item the
-   exact step and why; and **Next**, one step. A change the person said yes to
+   exact step and why; and **Next**, one step. **Needs you** is read from what
+   is left after the run, and a run that lists anything there ends `partial`,
+   never `clean` or `already_up_to_date`. An optional offer the run did not
+   take is not a thing left to do: it is listed under `optional_skipped`, and
+   the text output names how to take each under **Optional, not taken**. A
+   change the person said yes to
    that then failed (a tool download that failed its sha256 or its signed build
    record, an abcd download that did not verify, a shell-settings edit, the
    commit checks) is a **Needs you** item carrying the reason and the step by
@@ -886,11 +903,13 @@ commit: `yes` records that this repository supersedes that one, and `no` and
 `later` both register it unlinked. The plan answers every kind of change at once, so an
 `approve.<category>` id an earlier release asked for is refused with exit 2,
 naming `approve.plan`, before anything is written; from a file, `proceed` and
-`customise` both approve every kind of change, and each value still comes
-from the file. With
+`customise` both approve every kind of change. `proceed` also takes every
+default the plan lists, so the file need not answer those, and a value it does
+give is the one listed and written; the kept answers file holds each default
+taken. Under `customise` each value comes from the file. With
 `--answers`, each question is written as plain text on stderr. A value
-the question does not offer, or a missing answer to the plan screen or a
-setting value the run would ask (the visibility, the docs
+the question does not offer, or a missing answer to the plan screen or, under
+`customise`, to a setting value the run would ask (the visibility, the docs
 target, deep scanning), stops the run with exit 2 before anything is
 written, naming the question's id, the flag that answers it, if any, and the
 line to add; nothing is recorded. Put that question to the user, under a `Setup` chip, add their
@@ -1027,7 +1046,11 @@ commits. On its owner's machine (the person whose git identity is the
 stored one) the install asks, at a terminal, whether to move it: a yes records
 it as that person's record for this repository, keeps any `production_mode` it
 declared in `.abcd/config/provenance.json`, removes `identity.json` from the
-working tree, and says each of those; the owner commits the removal. A record
+working tree, and says each of those; the owner commits the removal. Where
+tracked files name `.abcd/config/identity.json`, the question lists the first
+of them, `?` lists them all, and once the file is removed the report's
+**Noted** names them again. abcd edits none of them: relay the list and leave
+their text to the owner. A record
 the owner already keeps for this repository is left as it is, never
 overwritten. When the file holds anything abcd cannot carry (a setting other
 than the name, the email and `production_mode`, or a `production_mode` that
@@ -1148,6 +1171,17 @@ unless the owner turns it on. The answer is stored as `readme.parts` in
 `.abcd/config.json`: a list of parts, which every later setup run rewrites, or
 an empty list, a no that is never asked again. Deciding later stores nothing,
 so the next run asks again.
+
+A part the page already has in the project's own form is neither offered nor
+written: a release badge, a build badge or a managed-with-abcd badge, a licence
+section or a link to the licence file, links to every guide abcd would list, or
+a table of contents. The run says which under **Noted**, and `--readme-parts`
+naming such a part writes nothing for it. A part with abcd's mark already on
+the page is not judged this way. A new part never lands inside an HTML block,
+such as a centred header: it goes after the block ends. A part the owner's
+own marks put inside one stays there, and a part placed beside it joins it.
+Taking the parts out again, by uninstall or by dropping them, gives the file
+back byte for byte.
 
 At a terminal, in a run without `--yes`, the install asks the pair itself,
 after the configuration values (the conventions-file question among them)
