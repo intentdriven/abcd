@@ -73,6 +73,7 @@ func TestAStepRefusedOnItsFlagsClaimsNothing(t *testing.T) {
 	if err := json.Unmarshal([]byte(mustImplement(t, "build", "itd-10", "--json")), &start); err != nil {
 		t.Fatal(err)
 	}
+	mustStep(t, "implement", "step", "--json") // the step's claim writes the control record
 	statePath := filepath.Join(repo.Root(), filepath.FromSlash(start.State))
 	ctl := filepath.Join(filepath.Dir(statePath), loop.ControlFileName)
 	failed := filepath.Join(t.TempDir(), "preflight.log")
