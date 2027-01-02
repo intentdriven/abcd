@@ -235,7 +235,7 @@ func TestAHomeNothingCanBeWrittenToIsRefusedBeforeTheCall(t *testing.T) {
 		prepare func(t *testing.T, f *fx)
 		want    string
 	}{
-		"~/.abcd.noindex is a link": {[]string{KeyHomeNone, KeyHomeABCD}, func(t *testing.T, f *fx) {
+		"the abcd home is a link": {[]string{KeyHomeNone, KeyHomeABCD}, func(t *testing.T, f *fx) {
 			if err := os.Symlink(t.TempDir(), abcdhome.Path(f.roots.Home)); err != nil {
 				t.Fatal(err)
 			}

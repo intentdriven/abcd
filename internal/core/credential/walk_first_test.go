@@ -29,7 +29,7 @@ func TestWalkRefusesWhatItCouldNotStoreBeforeTheCall(t *testing.T) {
 		want    string
 	}{
 		"no home": {[]Choice{abcd, keychain, external}, func(*testing.T, string) string { return "" }, "unresolved"},
-		"~/.abcd.noindex is a link": {[]Choice{abcd, keychain, external}, func(t *testing.T, home string) string {
+		"the abcd home is a link": {[]Choice{abcd, keychain, external}, func(t *testing.T, home string) string {
 			link(t, home)
 			return home
 		}, "symlink"},
