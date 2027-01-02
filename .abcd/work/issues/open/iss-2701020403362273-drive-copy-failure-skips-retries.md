@@ -9,7 +9,7 @@ found_during: "reading recent changes"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/surface/cli/drain_drive.go"
-remedy: "On a resuming start count a failed copy as a failed start: make the copy inside the attempt that is tried again, so the further tries and the return to the old version apply."
+remedy: "Move the copy into the part that is retried when a drive resumes after an update, so that its failure is treated like any other failed start and leads to further attempts and then to the rollback."
 ---
 
-A drive that has just taken a release gets no further try and no way back when it cannot make its private copy of the new binary. The drive swaps the release in and starts itself again; the new process copies itself first, and the copy fails because the disk is full or the lock of the copy folder is not had in time. runDrive (internal/surface/cli/drain_drive.go) returns at once, before the further tries and before the return to the old version. The drive ends on a fault that may pass by itself, and the refusal names neither the kept copy nor the command that goes on. The state of the drain is kept and a new start takes it up. Read in the code, not run.
+Failing to copy itself costs a freshly updated drive both its retries and its rollback. After swapping a release in, a drive re-executes, and the first thing the new process does is make its private copy. Should that fail, for instance on a full disk or because the lock on the copy folder is not obtained in time, runDrive (internal/surface/cli/drain_drive.go) gives up on the spot: the scheduled further attempts and the restore of the old version both come later in the function and are never reached. What may be a passing fault thus stops the drive, with a message that points neither to the saved binary nor to a way of continuing. No drain state is lost; starting again picks it up. Read in the code, not run.
