@@ -55,9 +55,9 @@ func plannedBinTarget(opts InstallOptions, det DetectionResult) string {
 }
 
 // statusLineReachable reports whether the status line can be wired in this
-// run: the entry the run is going to leave at abcd's PATH place is on record
-// and passes the checks the wiring makes, or the download question can put
-// one there first.
+// run: what will stand at abcd's PATH place when the run ends is on record
+// and passes the checks the wiring makes, or the download question can put a
+// copy there first.
 func statusLineReachable(cwd string, det DetectionResult, opts InstallOptions, target string, downloadOffered bool) bool {
 	if downloadOffered {
 		return true

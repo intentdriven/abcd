@@ -12,4 +12,4 @@ found_at: "internal/core/ahoy/readme_own.go"
 remedy: "Count a definition only where a reference uses it, a bracketed label not followed by an opening parenthesis; a test with an unused definition beside an inline link of the same text finds it not counted."
 ---
 
-A README link definition nobody uses counts as a link when its label is also the text of an inline link. links in internal/core/ahoy/readme_own.go looks for the label in square brackets anywhere in the prose, which the text of an inline link also matches, so setup can take a part to be the owner's own. Read from the code, not run.
+Setup treats a reference definition as used whenever its label shows up between square brackets. links in internal/core/ahoy/readme_own.go tests for the bracketed label alone and never looks at what follows, so `[guide](a.md)` in a sentence also brings in the address of a `[guide]: b.md` line that no reference points to. Setup may then judge a part already present although the rendered page offers no way to that address. Read from the code, not run.

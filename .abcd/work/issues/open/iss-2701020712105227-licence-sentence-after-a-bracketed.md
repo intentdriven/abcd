@@ -12,4 +12,4 @@ found_at: "internal/core/ahoy/readme_own.go"
 remedy: "End a paragraph only at a line that ends in an HTML tag, not in a bracketed address; a test wraps a sentence about bundled icons after such an address and finds the licence line still offered."
 ---
 
-A README licence sentence on the line after one that ends in a closing angle bracket counts as the project's own. The paragraph joiner the sentence pattern reads through, in internal/core/ahoy/readme_own.go, ends a paragraph at any line ending in that character, so a sentence about something else that wraps after a bracketed address is read as opening there. Read from the code, not run.
+Setup can read the middle of a wrapped sentence as its beginning when the line above stops on an address in angle brackets. unwrapped in internal/core/ahoy/readme_own.go takes any line whose last character is `>` for the end of a block and starts afresh below it. A remark about a third party's terms that wraps at that spot is then matched as a statement about this project, and setup withholds its own licence line. Read from the code, not run.

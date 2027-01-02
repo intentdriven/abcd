@@ -36,10 +36,10 @@ func TestADevRunPlansNoStatusLine(t *testing.T) {
 			}
 			plan := p.plans[0]
 			if slices.ContainsFunc(plan.AsksYou, func(l string) bool { return strings.HasPrefix(l, "the status line") }) {
-				t.Errorf("the plan lists the status line question: %q", plan.AsksYou)
+				t.Errorf("the plan announces a status line question: %q", plan.AsksYou)
 			}
 			if slices.ContainsFunc(plan.Defaults, func(d PlanDefault) bool { return d.Key == elementPromptPrefix+"*" }) {
-				t.Errorf("the plan lists the status line's parts: %+v", plan.Defaults)
+				t.Errorf("the plan has defaults for the status line's parts: %+v", plan.Defaults)
 			}
 			if slices.ContainsFunc(p.asked, isStatusLineOfferQuestion) || len(statusLineNotes(res.Notes)) != 0 {
 				t.Errorf("the status line was offered or refused: asked %q, notes %q", p.asked, res.Notes)

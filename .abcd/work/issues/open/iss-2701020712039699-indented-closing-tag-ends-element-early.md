@@ -12,4 +12,4 @@ found_at: "internal/core/ahoy/readme_marker.go"
 remedy: "Blank indented code in htmlElements as readOwn does; a test with a closing details tag shown as indented code inside a details block finds the part placed after the block."
 ---
 
-A closing tag written inside indented code ends the owner's HTML element too early when setup places a README part. htmlElements in internal/core/ahoy/readme_marker.go reads the page with fenced code, comments and code spans blanked but not indented code, so a part can be placed inside a collapsed block. Read from the code, not run.
+Setup can take a sample tag, shown by indenting it, for the real end of a folded section. htmlElements in internal/core/ahoy/readme_marker.go pairs tags over a page that still holds its indented code, unlike readOwn, so a `</details>` given as an example is matched with the page's real opening tag. Setup then believes the section stopped at the example, and a part it writes after that point may still sit out of sight within it. Read from the code, not run.

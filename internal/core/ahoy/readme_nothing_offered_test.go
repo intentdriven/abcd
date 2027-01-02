@@ -88,7 +88,7 @@ func TestBeforeTheSettingsExistNoEmptyReadmeQuestion(t *testing.T) {
 	plan, _ := proceed(t, repo, planOpts())
 	for _, d := range plan.Defaults {
 		if d.Key == ReadmePromptKey {
-			t.Errorf("the plan lists a README default that is neither asked nor stored: %+v", d)
+			t.Errorf("the plan names README parts for a run that puts no question about them: %+v", d)
 		}
 	}
 }

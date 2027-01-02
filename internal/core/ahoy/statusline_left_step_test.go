@@ -97,8 +97,8 @@ func TestAStatusLineSaidYesToAndNotWiredIsAStepLeft(t *testing.T) {
 	}
 }
 
-// TestADeclinedStatusLineLeavesNoStep: a line left alone because nobody said
-// yes is not a step.
+// TestADeclinedStatusLineLeavesNoStep: turning the offer down leaves the
+// person nothing to do.
 func TestADeclinedStatusLineLeavesNoStep(t *testing.T) {
 	setupHermetic(t)
 	harnessFixture(t, harnessSettingsWith(""))

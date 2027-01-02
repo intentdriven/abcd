@@ -12,4 +12,4 @@ found_at: "internal/core/ahoy/readme_own.go"
 remedy: "Blank the content of pre, script, style and textarea blocks before the owner's words are read; a test with a badge shown inside pre finds the badge still offered."
 ---
 
-An example inside a raw HTML block, such as a pre element, counts as the owner's own README part. readOwn in internal/core/ahoy/readme_own.go blanks code and comments only, so a badge, link or licence sentence shown as an example withholds that part. Read from the code, not run.
+Setup can mistake a sample typed into a `<pre>` element for something the owner has put on the page. readOwn in internal/core/ahoy/readme_own.go removes Markdown code and comments before it looks, but leaves the contents of such HTML elements in place. A badge, a link or a licence statement quoted there for the reader to copy is then enough for setup to hold back its own. Read from the code, not run.
