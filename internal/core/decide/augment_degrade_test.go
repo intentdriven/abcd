@@ -29,6 +29,6 @@ func wantDegradedRefusal(t *testing.T, err error) {
 
 func TestDecideRefusesAFailedAugmenterRun(t *testing.T) {
 	failingAugmenter(t)
-	_, err := redactDecisionText(t.TempDir(), "some decision text")
+	_, _, err := redactDecisionText(t.TempDir(), "some decision text")
 	wantDegradedRefusal(t, err)
 }

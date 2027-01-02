@@ -89,6 +89,7 @@ func codexEnv(parent []string, searchPath, home, profile, state string, repos ..
 func startCodex(ctx context.Context, l launcher, bin string, args, env []string, dir string, stdin io.Reader, timeout time.Duration) (procResult, error) {
 	l.carry = func([]string) []string { return env }
 	l.stdin = stdin
+	l.heedStop = true
 	return l.run(ctx, Codex, bin, args, nil, dir, timeout)
 }
 

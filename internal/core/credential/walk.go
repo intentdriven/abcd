@@ -70,9 +70,10 @@ func KeychainItem(name string) string {
 
 // Walk runs the walkthrough for s with the chosen home: the value (or, for the
 // external home, what the pointer resolves to) is verified with the adapter's
-// own call, and only then stored. A name another home holds, or a different
-// value in the same home, is refused before the call, so a setup that cannot
-// store its credential is never verified for nothing.
+// own call, and only then stored. Every refusal the write has that does not
+// wait on that call is met before it (CheckHome, checkWrite, and a different
+// value in the same home), so a setup that cannot store its credential is
+// never verified for nothing.
 func Walk(ctx context.Context, home string, s Service, c Choice) (WalkResult, error) {
 	if s.Verify == nil {
 		return WalkResult{}, fmt.Errorf("credential: the walkthrough for %s has no verification call, so nothing was written", s.Name)
@@ -80,12 +81,12 @@ func Walk(ctx context.Context, home string, s Service, c Choice) (WalkResult, er
 	if !nameRe.MatchString(s.Name) {
 		return WalkResult{}, errors.New("credential: the name is not a plain credential name")
 	}
+	if err := CheckHome(home, s.Name, c.Home); err != nil {
+		return WalkResult{}, err
+	}
 	held, err := Where(home, s.Name)
 	if err != nil {
 		return WalkResult{}, err
-	}
-	if held != "" && held != c.Home {
-		return WalkResult{}, fmt.Errorf("credential: %s is already held in the %s home, and abcd never replaces a stored secret; remove it there by hand to choose another home", s.Name, held)
 	}
 	value := c.Value
 	if c.Home == HomeExternal {
@@ -110,6 +111,9 @@ func Walk(ctx context.Context, home string, s Service, c Choice) (WalkResult, er
 		if stored != value {
 			return WalkResult{}, fmt.Errorf("credential: the %s home already holds a different value for %s, and abcd never replaces a stored secret; remove it there by hand to store a new one", held, s.Name)
 		}
+	}
+	if err := checkWrite(home, s.Name, value, held, c); err != nil {
+		return WalkResult{}, err
 	}
 	if err := s.Verify(ctx, value); err != nil {
 		return WalkResult{}, fmt.Errorf("%w; the verification call failed, so nothing was written", err)

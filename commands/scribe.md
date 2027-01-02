@@ -168,7 +168,9 @@ Report from the JSON: the `dispositions`, `admissions` and `surprises` written,
 each with its id; `outstanding`; every `fidelity_flags` entry, **unresolved** —
 never pick one side of a flag, it is the researcher's to resolve; every
 `refusals` entry; and `manifest`, the promoted manifest beside the run, absent
-when the ingest landed no record. Flags
+when the ingest landed no record. Report `redacted` whenever it is non-zero:
+words were replaced before the records were written, so send the researcher to
+them. Flags
 and refusals are never written into a record; in the JSON a hidden or
 terminal-control rune in either arrives percent-encoded (`%E2%80%AE`), so quote
 the value as it stands.

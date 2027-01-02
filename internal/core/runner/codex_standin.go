@@ -59,3 +59,13 @@ func (x *CodexCLI) WaitForSlotForTest(d time.Duration) *CodexCLI {
 	x.slotWait = d
 	return x
 }
+
+// BoundProjectForTest lowers the most of a project x gives a review. It panics
+// outside a test binary.
+func (x *CodexCLI) BoundProjectForTest(files int, bytes int64) *CodexCLI {
+	if !testing.Testing() {
+		panic("runner: the project's bounds are lowered in tests only")
+	}
+	x.projectFiles, x.projectBytes = files, bytes
+	return x
+}

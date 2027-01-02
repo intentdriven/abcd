@@ -257,11 +257,12 @@ plain Terminal runs instead and the write that files it, and says the board
 names it until it is written (`retrospective_owed` in its
 JSON). The retrospective is the cut's closing step, after the release
 publishes (`commands/launch.md`, step 8). Nothing waits on it, but it is not
-said once and lost: the board, in both views, names each release that shipped
-an intent and has no retrospective, newest first, with `abcd reflect <tag>`
-for the newest (iss-2612130843545293). The store starts at its oldest
-retrospective, so a release cut before the repository kept them is not owed,
-and a store that holds none yet owes the newest release's alone.
+said once and lost: the board, in both views, names the releases that shipped
+an intent and have no retrospective, newest first: the newest three and a count
+of the rest, with `abcd reflect <tag>` for the newest (iss-2612130843545293).
+The store starts at its oldest retrospective, so a release cut before the
+repository kept them is not owed, and a store that holds none yet owes the
+newest release's alone.
 
 ## The lifeboat
 

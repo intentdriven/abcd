@@ -929,7 +929,12 @@ other refused stage the binary performs is the step's answer. A preflight that
 fails at the landing head, the landing's own records commit, is noted with its
 output (by the step, told of it with the output's file, or by the drive on its own
 preflight's failure), and the landing's next step opens a fix round on the lane
-(iss-2612090850190295): the output kept in the lane's directory, a fresh
+(iss-2612090850190295). The note belongs to the lane whose landing head failed,
+not to the first lane still open (iss-2701020156377814): unnamed, it goes to the
+one lane whose records commit is made and not yet pushed, and a lane named for it
+must stand there. Any other is refused by name, with the lane that does stand
+there where one does. The drive names its own lane. The fix round then has
+the output kept in the lane's directory, a fresh
 implementer handed a brief naming it and the landing head, the fix committed on
 top of the records commit, which is kept rather than re-cut so every sha the
 record cites stays reachable, and a round of its own judging the fix as a sync's
@@ -1630,6 +1635,7 @@ Sub-verbs: none.
 | `--ask-again` | string |
 | `--discard` | string |
 | `--full` | bool |
+| `--lane` | string |
 | `--preflight-failed` | string |
 | `--release` | string |
 | `--restart` | string |

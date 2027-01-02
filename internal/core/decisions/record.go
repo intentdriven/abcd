@@ -73,7 +73,7 @@ func RecordWith(dir, text string, m Meta) (Decision, error) {
 	if trimmed == "" {
 		return Decision{}, errors.New("decisions: refusing to record a decision with no text")
 	}
-	redacted, err := redactText(root, trimmed)
+	redacted, spans, err := redactText(root, trimmed)
 	if err != nil {
 		return Decision{}, err
 	}
@@ -122,7 +122,7 @@ func RecordWith(dir, text string, m Meta) (Decision, error) {
 				}
 				return fmt.Errorf("decisions: writing %s: %w", rel, err)
 			}
-			made = Decision{ID: id, Slug: slug, Date: date, Path: rel, Text: body}
+			made = Decision{ID: id, Slug: slug, Date: date, Path: rel, Text: body, Redacted: spans + m.redacted}
 			m.apply(&made)
 			return nil
 		}
@@ -190,23 +190,23 @@ func withMintLock(root string, fn func() error) error {
 // redactText passes the text through the one canonical scanner before anything
 // is derived from it, failing closed when the scanner is unavailable or
 // degraded: a decision is committed prose, and its slug is a filename.
-func redactText(root, text string) (string, error) {
+func redactText(root, text string) (string, int, error) {
 	sc, err := scanner.New(root)
 	if err != nil {
-		return "", fmt.Errorf("decisions: refusing to record text with an unavailable scanner: %w", err)
+		return "", 0, fmt.Errorf("decisions: refusing to record text with an unavailable scanner: %w", err)
 	}
 	if unavail, reason := sc.Unavailable(); unavail {
-		return "", fmt.Errorf("decisions: refusing to record text with a degraded scanner: %s", reason)
+		return "", 0, fmt.Errorf("decisions: refusing to record text with a degraded scanner: %s", reason)
 	}
 	findings := sc.ScanText(text, "decide")
 	if unavail, reason := sc.Unavailable(); unavail {
-		return "", fmt.Errorf("decisions: refusing to record text with a degraded scanner: %s", reason)
+		return "", 0, fmt.Errorf("decisions: refusing to record text with a degraded scanner: %s", reason)
 	}
 	if len(findings) == 0 {
-		return text, nil
+		return text, 0, nil
 	}
-	out, _ := scanner.Redact(text, findings)
-	return out, nil
+	out, spans := scanner.Redact(text, findings)
+	return out, spans, nil
 }
 
 // Listing is the folder read for the verb's bare form: every record newest

@@ -300,29 +300,40 @@ func addMissing(cwd, path string, plan ignorePlan) (wrote bool, lacks []string, 
 	if err != nil {
 		return false, nil, err
 	}
-	eol := gitignoreEOL(raw)
-	missing := missingLines(plan, removeGitignoreBlocks(string(raw), eol))
-	if len(missing) == 0 {
-		return false, nil, nil
-	}
-	at := bytes.Index(raw, []byte(gitignoreEnd))
-	if _, count := extractGitignoreBlock(raw); count != 1 || at < 1 || raw[at-1] != '\n' {
-		return false, missing, nil
-	}
-	next := slices.Concat(raw[:at], []byte(strings.Join(missing, eol)+eol), raw[at:])
-	// A line that ignores can only take files out of what git lists.
-	listed, ok := untrackedBelow(cwd, missing, "--exclude-standard")
-	if !ok {
-		return false, missing, nil
-	}
-	ignored, err := ignoredWith(context.Background(), cwd, next, listed)
-	if err != nil || len(ignored) > 0 {
-		return false, missing, nil
+	next, lacks := missingAdded(cwd, raw, plan)
+	if next == nil {
+		return false, lacks, nil
 	}
 	if err := fsutil.WriteFileAtomicPreserveMode(path, next); err != nil {
 		return false, nil, err
 	}
 	return true, nil, nil
+}
+
+// missingAdded is raw with the lines a waiting block lacks put before its end
+// marker, or nil with those lines where they are not to be added. It writes
+// nothing.
+func missingAdded(cwd string, raw []byte, plan ignorePlan) (next []byte, lacks []string) {
+	eol := gitignoreEOL(raw)
+	missing := missingLines(plan, removeGitignoreBlocks(string(raw), eol))
+	if len(missing) == 0 {
+		return nil, nil
+	}
+	at := bytes.Index(raw, []byte(gitignoreEnd))
+	if _, count := extractGitignoreBlock(raw); count != 1 || at < 1 || raw[at-1] != '\n' {
+		return nil, missing
+	}
+	next = slices.Concat(raw[:at], []byte(strings.Join(missing, eol)+eol), raw[at:])
+	// A line that ignores can only take files out of what git lists.
+	listed, ok := untrackedBelow(cwd, missing, "--exclude-standard")
+	if !ok {
+		return nil, missing
+	}
+	ignored, err := ignoredWith(context.Background(), cwd, next, listed)
+	if err != nil || len(ignored) > 0 {
+		return nil, missing
+	}
+	return next, nil
 }
 
 // rewrittenIgnore is the .gitignore a rewrite of raw with entries leaves: every
@@ -432,8 +443,11 @@ func fencedGitignoreEntries(entries []string, outside string) []string {
 // .gitignore's directory (.abcd/.work.local/ and /.abcd/.work.local/ match the
 // same paths). A pattern whose only other slash is trailing keeps its leading
 // slash: /memory/ matches the root directory alone, memory/ one at any depth.
+// A pattern opening with two slashes stays as written: git matches nothing with
+// it, so it is no spelling of the pattern with one.
 func normaliseGitignorePattern(p string) string {
-	if rest, ok := strings.CutPrefix(p, "/"); ok && strings.Contains(strings.TrimSuffix(rest, "/"), "/") {
+	rest, ok := strings.CutPrefix(p, "/")
+	if ok && !strings.HasPrefix(rest, "/") && strings.Contains(strings.TrimSuffix(rest, "/"), "/") {
 		return rest
 	}
 	return p

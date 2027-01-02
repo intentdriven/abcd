@@ -98,6 +98,12 @@ type Bundle struct {
 	// CapKey the key that set it, or "".
 	Cap    int
 	CapKey string
+	// Unnamed says the setting names projects and this one is not among
+	// them, and Own is this project's own first commit where one was asked
+	// for. A build's review takes every part for such a project; a role's
+	// review started by hand refuses it.
+	Unnamed bool
+	Own     string
 }
 
 // Has reports whether the list names part.
@@ -242,6 +248,7 @@ func LoadBundle(r layered.Roots, kind string, firsts func(firstParent bool) ([]s
 	if len(own) != 1 {
 		return untold(none)
 	}
+	b.Own = own[0]
 	p, listed := projects[own[0]]
 	if !listed {
 		all, err := firsts(false)
@@ -255,6 +262,7 @@ func LoadBundle(r layered.Roots, kind string, firsts func(firstParent bool) ([]s
 			return fail("this project has no entry of its own: projects names another first commit of its history "+
 				"and not its own; add an entry for this project under projects.%s", own[0])
 		}
+		b.Unnamed = true
 		return b, nil
 	}
 	key := BundlesKey + ".projects." + own[0]

@@ -168,6 +168,19 @@ var gateTimeout = PreflightBound
 // PreflightBound is gateTimeout's value, for a reader outside landing.
 const PreflightBound = preflightGateWait + preflightRaceGateWait + preflightRunBound
 
+// PreflightAdmittedBound is the most a drive counts against one `make
+// preflight` once the load gate has let it through, its waits for a turn left
+// out: the whole run's bound and two hours over it, for what no line tells
+// apart.
+const PreflightAdmittedBound = preflightRaceGateWait + preflightRunBound
+
+// PreflightLongestWait is the longest any one wait for a turn inside a
+// `make preflight` lasts by the limit of what it waits for: the first and the
+// narrow gate's --timeout, the most a progressing queue stretches the race
+// gate's to, and the check directory's lock (the tests of this package hold
+// each to it).
+const PreflightLongestWait = preflightGateWait
+
 // gateWaitDelay bounds the wait for the preflight's output once it has exited
 // or been killed (procgroup.Bound).
 const gateWaitDelay = 10 * time.Second

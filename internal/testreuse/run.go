@@ -64,6 +64,15 @@ const (
 	ExitBusy  = 3
 )
 
+// The lines a stage says around a wait for the check directory: WaitingLine
+// opens the one that begins it and NoLongerWaitingLine is the one that ends it.
+// A drive leaves the time between them out of its bound on the preflight
+// (loop.WatchPreflightTurns), so each wait says both.
+const (
+	WaitingLine         = "check-tests: waiting for another check"
+	NoLongerWaitingLine = "check-tests: no longer waiting for the check directory"
+)
+
 // Config is one stage's run.
 type Config struct {
 	Stage    string
@@ -215,8 +224,16 @@ func Run(ctx context.Context, cfg Config) int {
 		untested bool // a fresh run vouches for no tree (runReusedLines)
 		refused  error
 		tally    Tally
+		waiting  bool // set while a wait it has said has not been said to end
 	)
+	waitOver := func() {
+		if waiting {
+			waiting = false
+			fmt.Fprintln(cfg.Stdout, NoLongerWaitingLine)
+		}
+	}
 	locked := func() error {
+		waitOver()
 		if toGate {
 			atGate = true
 			return nil
@@ -257,9 +274,10 @@ func Run(ctx context.Context, cfg Config) int {
 			break
 		}
 		cfg.clock.lock += time.Since(tried)
-		if !waited {
-			waited = true
-			fmt.Fprintf(cfg.Stdout, "check-tests: waiting for another check of this repository on this account to finish: %s\n", holder(dir))
+		waited = true
+		if !waiting {
+			waiting = true
+			fmt.Fprintf(cfg.Stdout, "%s of this repository on this account to finish: %s\n", WaitingLine, holder(dir))
 		}
 		toGate = g.race && cfg.RaceGate != nil
 		if ctx.Err() != nil {
@@ -271,6 +289,8 @@ func Run(ctx context.Context, cfg Config) int {
 			return ExitBusy
 		}
 	}
+	// A lock that failed for another reason ends the wait too.
+	waitOver()
 	switch {
 	case err != nil:
 		return runFresh(ctx, cfg, g, modeFallback, "the check directory's lock: "+err.Error(), head, tree)

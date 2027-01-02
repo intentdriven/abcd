@@ -60,6 +60,8 @@ func terminalWriterKeyEnforcedByFile(key string) bool {
 // local name the function builds itself needs no entry: it is judged by
 // those values alone.
 var terminalWriterArgsAllowed = map[string]string{
+	"banlist.go newBanlistAddCommand: plural(res.Entries)":                                              "the ending of abcd's own noun, picked by a count",
+	"banlist.go newBanlistAddCommand: res.Entries":                                                      "a count",
 	"build.go newImplementStatusCommand: e.At.Format(\"2006-01-02T15:04:05Z\")":                         "a time abcd formats",
 	"build.go newImplementStatusCommand: noteLine(n)":                                                   "a note on this machine's own configuration roots, printed only through noteLine",
 	"build.go newImplementStatusCommand: st.NextEligibleAt.UTC().Format(\"2006-01-02T15:04:05Z07:00\")": "a time abcd formats",

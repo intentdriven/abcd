@@ -285,6 +285,25 @@ func Load(f File, r Roots) (*Stack, error) {
 // killed, and the load fails with ctx's error wrapped. The status line reads
 // facilitator.mode this way, inside its own deadline.
 func LoadContext(ctx context.Context, f File, r Roots) (*Stack, error) {
+	return load(ctx, f, r, func() ([]byte, error) { return readMachine(r.Home, f.MachineRel) })
+}
+
+// LoadProposed is Load with proposed standing for the machine layer's file:
+// the bytes a writer of that file is about to put there, which it reads as
+// every later command will before it replaces the file. The guards on the file
+// itself (its owner, its mode, a link) are the writer's to meet; the size cap
+// and every rule on what it holds are applied here.
+func LoadProposed(f File, r Roots, proposed []byte) (*Stack, error) {
+	return load(context.Background(), f, r, func() ([]byte, error) {
+		if len(proposed) > MaxFileBytes {
+			return nil, fmt.Errorf("it is larger than %d bytes", MaxFileBytes)
+		}
+		return proposed, nil
+	})
+}
+
+// load reads the layers, the machine layer's bytes through machine.
+func load(ctx context.Context, f File, r Roots, machine func() ([]byte, error)) (*Stack, error) {
 	if !f.valid() {
 		return nil, fmt.Errorf("layered: file family %q / %q is not a pair of clean relative paths", f.RepoRel, f.MachineRel)
 	}
@@ -324,7 +343,7 @@ func LoadContext(ctx context.Context, f File, r Roots) (*Stack, error) {
 		// layer is absent, never read from a home the checkout controls.
 		return s, nil
 	}
-	raw, err := readMachine(r.Home, f.MachineRel)
+	raw, err := machine()
 	if err != nil {
 		return nil, unread(f.MachineOrigin(), fmt.Errorf("%s (machine layer): %w", f.MachineOrigin(), err))
 	}

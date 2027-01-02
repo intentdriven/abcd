@@ -75,6 +75,7 @@ ubuntu-suite internal/core/fence 114.388
 ubuntu-suite internal/core/fence/fencetest 1.024
 ubuntu-suite internal/core/fence/srt 11.679
 ubuntu-suite internal/core/findings 10.808
+ubuntu-suite internal/core/foldertools 1.243
 ubuntu-suite internal/core/forgerepo 1.531
 ubuntu-suite internal/core/frontmatter 4.212
 ubuntu-suite internal/core/github 5.176

@@ -388,10 +388,11 @@ func settleSetupAnswers(cwd string, opts ahoy.InstallOptions, file interview.Ans
 	var missing string
 	var missingChoices []string
 	// The plan approves the adoption and every kind of change at once.
-	planned := false
+	planned, proceeded := false, false
 	if e, ok := file.Find(ahoy.PlanQuestionID); ok {
 		c, _ := ahoy.PlanChoiceOf(e.Value)
 		planned = c == ahoy.PlanProceed || c == ahoy.PlanCustomise
+		proceeded = c == ahoy.PlanProceed && !opts.Yes && !opts.OnlyWaiting
 	}
 	err := ahoy.WalkConfigValueQuestions(cwd, opts, func(id string) bool {
 		if id == "adopt" || strings.HasPrefix(id, "approve.") {
@@ -402,6 +403,11 @@ func settleSetupAnswers(cwd string, opts ahoy.InstallOptions, file interview.Ans
 	}, func(key string, choices []string, def string) string {
 		e, ok := file.Find(key)
 		if !ok {
+			// Proceeding takes the plan's default, so the file need not
+			// answer what the plan lists.
+			if v, takes := ahoy.PlanDefaultAnswer(key); takes && proceeded {
+				return v
+			}
 			if missing == "" {
 				missing, missingChoices = key, choices
 			}
@@ -453,6 +459,37 @@ func (p *answersPrompter) Prompt(key string, choices []string, def string) strin
 	return o.Value
 }
 
+// SheetAnswer is the file's answer to the question id, which makes the answers
+// door an ahoy.AnswerSheet: the plan lists the file's values, and proceeding
+// takes a default only where the file gives none.
+func (p *answersPrompter) SheetAnswer(id string) (string, bool) {
+	e, ok := p.file.Find(id)
+	return e.Value, ok
+}
+
+// RecordDefaultConfirm records the plan's yes to an offer the file does not
+// answer, which makes the answers door an ahoy.DefaultRecorder, as the drawn
+// door is.
+func (p *answersPrompter) RecordDefaultConfirm(text string, yes bool) {
+	v := "no"
+	if yes {
+		v = "yes"
+	}
+	p.record(p.confirm(text), v, "", p.stamp)
+}
+
+// RecordDefaultPrompt records the plan's default for a value question the
+// file does not answer.
+func (p *answersPrompter) RecordDefaultPrompt(key string, choices []string, def, value string) {
+	p.record(p.value(key, choices, def), value, "", p.stamp)
+}
+
+// RecordDefaultHelped is RecordDefaultPrompt for a helped question.
+func (p *answersPrompter) RecordDefaultHelped(h ahoy.PromptHelp, choices []string, def, value string) {
+	p.n++
+	p.record(ahoy.SetupHelpedQuestion(p.n, h, choices, def), value, "", p.stamp)
+}
+
 // Confirm answers the approval from the file; deciding later declines.
 func (p *answersPrompter) Confirm(text string) bool {
 	q := p.confirm(text)
@@ -495,11 +532,18 @@ const hooksInFullHeading = "The hooks in full:"
 // filesInFullHeading opens the full list of the question about the /.abcd/ line.
 const filesInFullHeading = "The lines and files in full:"
 
+// namingInFullHeading opens the full list of the question about moving a
+// stored identity.
+const namingInFullHeading = "The files in full:"
+
 // confirmInFull is the list behind the approval with the id id, and the heading
 // it is written under. Most approvals have none, and nothing is then written.
 func confirmInFull(id, cwd string) (string, []question.Block) {
 	if files := ahoy.IgnoreLineInFull(id, cwd); files != nil {
 		return filesInFullHeading, files
+	}
+	if files := ahoy.IdentityMentionsInFull(id, cwd); files != nil {
+		return namingInFullHeading, files
 	}
 	return hooksInFullHeading, ahoy.ArmHooksInFull(id, cwd)
 }

@@ -773,7 +773,8 @@ that folder exists and `README.md` when that file exists, as they are at
 install time, so the check runs from the start rather than refusing over a
 document that is not there. With neither, `roots` is empty: `abcd lint docs`
 then reads nothing and says so in a warning, until you add your documentation
-to that list. A repository that already has the file keeps it as it is.
+to that list. A repository that already has the file keeps it as it is. A
+project declared public gets no such file, because git then ignores `.abcd/`.
 
 Some agent tools read a conventions file of their own, such as `CLAUDE.md`,
 in place of `AGENTS.md` whenever it exists, so `AGENTS.md` stays hidden from
@@ -883,6 +884,22 @@ The parts, in the order abcd places them:
 | `links` | links to `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md`, each looked for at the root, then in `.github/`, then in `docs/` | none of the four is found |
 | `contents` | a list of links to the README's own level-two and level-three headings | the README has no level-two heading |
 
+A part your page already has in your own words is neither offered nor written,
+and the report says which parts those are: your own release or build badge, a
+licence heading, sentence, badge or link, links to every file the `links` part
+would name, or a table of contents. A badge your forge works out about a
+repository counts where its address names yours whole, and a badge that states
+a licence outright counts. A licence heading is one about the licence and
+nothing else, such as `## License` or `## License and copyright`, not "License
+keys"; a sentence counts where it says your project is licensed or released
+under a named licence, not where it says so of something else it names; a link
+counts where it leads to a licence file at your repository's root. A table of
+contents is a heading of that name, or links to two or more of your level-two
+headings set out as a list or a line of links. Code, comments, link definitions
+nothing uses and abcd's own parts are not read for this, and a part abcd's mark
+is already on is kept current as before. Where your page has every part setup
+could offer, it asks nothing about the README.
+
 The two forge badges go by what you declared in abcd's settings
 (`repo.visibility` in `.abcd/config.json`, which `--visibility public` sets):
 abcd reads no visibility from the forge, and a project not declared public is
@@ -930,7 +947,14 @@ match its hash was edited by hand: setup names it and its line
 writes the others. Two marks for one part, or a mark with no partner, leaves
 the whole file as it is and names the line. A new part goes beside the nearest
 part already there, else after a leading frontmatter block, else after the
-first level-one heading, a `# ` line or an HTML `<h1>` line, else at the top.
+first level-one heading, a `# ` line or an HTML `<h1>` line, else at the top. A
+line inside a `<pre>`, `<script>`, `<style>` or `<textarea>` block is not taken
+for that heading.
+Where that place is inside your own HTML, such as a centred `<div>` or a
+`<details>` section, the part goes after it instead. Taking a part out again
+takes its one blank line with it, so adding parts and removing them leaves the
+file as it was, byte for byte. Where you have since written a paragraph above
+the part, that line stays, so it does not run into the text below.
 Marks shown inside a code block, as above, are not read as a part. A project
 with no `README.md` gets one holding only the chosen parts, with no title and
 no prose.

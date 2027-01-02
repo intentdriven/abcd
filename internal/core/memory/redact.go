@@ -45,6 +45,9 @@ import (
 type storeRedactor struct {
 	sc   *scanner.Scanner
 	home string
+	// spans counts what redactText has replaced, so a writer can report that
+	// the text it wrote differs from the text it was handed.
+	spans int
 }
 
 // openStoreRedactor builds the shared scanner for repoRoot and says, as a plain
@@ -170,7 +173,7 @@ func (r *storeRedactor) redactText(text, label string) (string, int, error) {
 	if bad, why := r.sc.Unavailable(); bad {
 		return "", 0, newIngestError("refusing to write: degraded scanner: %s", why)
 	}
-	redacted, _ := scanner.Redact(text, findings)
+	redacted, replaced := scanner.Redact(text, findings)
 
 	// Deterministic literal $HOME backstop, independent of the scanner
 	// heuristic (defence in depth on this trust boundary): collapse every
@@ -178,8 +181,12 @@ func (r *storeRedactor) redactText(text, label string) (string, int, error) {
 	// rewrite any /Users/<user> or /home/<user> segment for the caller's own
 	// username that the literal sweep cannot see, then fail closed only if the
 	// literal home still shows. The same gate history.Capture holds.
+	// The sweep rewrites where the scanner matched nothing, so its spans are
+	// counted beside the scanner's.
 	if r.home != "" {
-		redacted = scanner.SweepCallerHome(redacted, r.home)
+		var swept int
+		redacted, swept = scanner.RemaskCallerHome(redacted, r.home)
+		replaced += swept
 		var resid []scanner.Finding
 		redacted, resid = scanner.SurvivingCallerHome(redacted, r.home)
 		if len(resid) > 0 {
@@ -198,6 +205,7 @@ func (r *storeRedactor) redactText(text, label string) (string, int, error) {
 		}
 		return "", 0, newIngestError("refusing to write: redaction left %d blocking span(s) unresolved [%s]", len(resid), strings.Join(kinds, ", "))
 	}
+	r.spans += replaced
 	return redacted, len(findings), nil
 }
 
@@ -568,9 +576,13 @@ func (r *storeRedactor) redactOriginalBytes(material sourceMaterial) ([]byte, er
 		}
 		return []byte(red), nil
 	}
+	// Judged only: the original is kept byte for byte, so nothing replaced here
+	// was written.
+	before := r.spans
 	if _, _, err := r.redactText(material.text, "source"); err != nil {
 		return nil, newIngestError("refusing to keep original: source carries a secret/PII span that cannot be redacted in a binary file")
 	}
+	r.spans = before
 	return material.rawBytes, nil
 }
 

@@ -20,9 +20,7 @@ import (
 func TestSetupRefreshesTheBlocksHomePaths(t *testing.T) {
 	setupHermetic(t)
 	repo := t.TempDir()
-	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	settle(t, repo)
 	if res, err := Install(repo, installOpts(), RefusingPrompter{}); err != nil || res.Status != "clean" {
 		t.Fatalf("first install: status %q, err %v", res.Status, err)
 	}

@@ -2885,7 +2885,7 @@ func markDecisionNeeded(repoRoot, issue, from, question string, origin *DrainOri
 	if why != "" {
 		return "nothing here: " + why + ", so the decision_needed: marker is not written here; a flag in this summary", nil
 	}
-	_, err = capture.MarkDecisionNeeded(capture.DecisionNeededRequest{RepoRoot: repoRoot, ID: issue, Question: question})
+	marked, err := capture.MarkDecisionNeeded(capture.DecisionNeededRequest{RepoRoot: repoRoot, ID: issue, Question: question})
 	switch {
 	case errors.Is(err, capture.ErrUnknownIssueID) || errors.Is(err, capture.ErrTransitionConflict):
 		// Resolved, won't-fixed or gone here since the move planned: there
@@ -2895,7 +2895,7 @@ func markDecisionNeeded(repoRoot, issue, from, question string, origin *DrainOri
 		return "", refuse(StageDrain, "", "", "writing the decision_needed: marker onto "+issue+" refused routing its "+from+"'s hand-back: "+fsutil.RedactHome(err.Error()),
 			"settle what the capture store names, then run `abcd drain` again; the hand-back is routed then")
 	}
-	return written, nil
+	return written + redactedNote(marked.Redacted), nil
 }
 
 // userVisibleNeed is the handed_back: line a user moment's hand-back writes:

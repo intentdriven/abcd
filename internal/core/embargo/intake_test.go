@@ -382,3 +382,15 @@ func TestIntakeReportsMissingScope(t *testing.T) {
 		}
 	}
 }
+
+// TestIntakeCountsWhatItReplacedInARecord: a report written to the store with
+// words replaced says how many spans.
+func TestIntakeCountsWhatItReplacedInARecord(t *testing.T) {
+	f, g := intakeFixture(t)
+	g.answer("GET", listPath, "triage", 0, page(t,
+		advisoryJSON("GHSA-xxxx-xxxx-xxxx", "triage", "high", "a sample report", "seen under /Users/testperson/x"))) // abcd-lint:allow
+	res := runIntake(t, f)
+	if len(res.Minted) != 1 || res.Minted[0].Redacted != 1 {
+		t.Fatalf("minted %+v, want one record with one span replaced", res.Minted)
+	}
+}

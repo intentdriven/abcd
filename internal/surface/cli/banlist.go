@@ -174,10 +174,11 @@ func newBanlistAddCommand(asJSON *bool) *cobra.Command {
 					return usageError("abcd banlist add", err)
 				}
 				return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
+					f := summaryFrame(w, false)
 					// The key, never the pattern: the value the user just typed stays
 					// out of the terminal, the scrollback, and any captured log.
 					fmt.Fprintf(w, "private banlist — added %s (%d entr%s, %s)\n",
-						termsafe.Sanitize(res.Key), res.Entries, plural(res.Entries), res.Path)
+						wholeField(f, res.Key), res.Entries, plural(res.Entries), wholeField(f, res.Path))
 					fmt.Fprintln(w, "  the pattern is withheld from output by design; it lives only on this machine")
 				})
 			}
@@ -188,9 +189,10 @@ func newBanlistAddCommand(asJSON *bool) *cobra.Command {
 				return usageError("abcd banlist add", err)
 			}
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
+				f := summaryFrame(w, false)
 				fmt.Fprintf(w, "public banlist — added %s (%s) in %s\n",
-					termsafe.Sanitize(res.Entry.ID), res.Entry.Severity, res.Path)
-				fmt.Fprintf(w, "  pattern: %s\n", termsafe.Sanitize(res.Entry.Pattern))
+					wholeField(f, res.Entry.ID), wholeField(f, res.Entry.Severity), wholeField(f, res.Path))
+				fmt.Fprintf(w, "  pattern: %s\n", wholeField(f, res.Entry.Pattern))
 				fmt.Fprintln(w, "  commit the config change: the public layer is enforced in CI, for everyone")
 			})
 		},

@@ -4384,6 +4384,7 @@ func createIntentFromText(cmd *cobra.Command, repoRoot, text string, opts intent
 	}
 	return render(cmd.OutOrStdout(), asJSON, it, func(w io.Writer) {
 		fmt.Fprintf(w, "created %s (%s) — %s\n", it.ID, it.Bucket, termsafe.Sanitize(it.Path))
+		emitRedactionNote(w, it.Redacted, "")
 		renderMatch(w, it.Match)
 	})
 }
@@ -4561,6 +4562,7 @@ func newIntentAuditCommand(asJSON *bool) *cobra.Command {
 					}
 				}
 				renderAuditOwed(w, res)
+				emitRedactionNote(w, res.Redacted, "")
 				// The condition blocks this verdict did not override: its rationale
 				// named none of their occasions (spc-2609020626046252). A re-ingest
 				// for the same receipt naming one replaces the ingested verdict.
@@ -5219,6 +5221,7 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 					if len(res.Notes) > 0 && res.Status != "refused" {
 						fmt.Fprint(w, "\nabcd ahoy install --details shows the full record, with every note.\n")
 					}
+					renderOffersNotTaken(w, res)
 					return
 				}
 				// The exact record of paths and identifiers, with core's plain
@@ -5320,7 +5323,7 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 	enumFlag(installCmd.Flags(), &scanDeep, "scan-deep", "", "enable deep scan: ", ahoy.ScanDeepChoices(), "")
 	enumSliceFlag(installCmd.Flags(), &installTools, "install-tool", "answer yes to installing this missing tool, one of ", ahoy.DependencyTools,
 		" (repeatable): the answer a host's question tool relays; without it a tool is installed only on an answer typed at a terminal, never on the approve-everything flag, a piped answer or CI")
-	installCmd.Flags().StringVar(&answersPath, "answers", "", "answer the setup questions from this answers file (JSON: schema_version, interview \"setup\", answers by question id), wherever the install runs; a question the file and no flag answers refuses with exit 2, naming its id, the flag and the file key")
+	installCmd.Flags().StringVar(&answersPath, "answers", "", "answer the setup questions from this answers file (JSON: schema_version, interview \"setup\", answers by question id), wherever the install runs; answering the plan screen (approve.plan) with proceed takes the plan's default for every value and offer it lists that the file does not answer, visibility, docs_target and the model routing tables among them; any other question the run asks that the file and no flag answers refuses with exit 2, naming its id, the flag and the file key")
 	enumListFlag(installCmd.Flags(), &readmeParts, "readme-parts", "answer the README question: the parts of README.md abcd keeps current, comma-separated, each one of ", ahoy.ReadmePartsMembers(),
 		", where none stands alone, answers no and is not asked again; stored in .abcd/config.json and honoured in any run, the approve-everything flag included")
 	enumFlag(installCmd.Flags(), &liveSessions, "live-sessions", "", "answer the live brief session question: ", ahoy.LiveSessionsValues(),
@@ -5550,6 +5553,13 @@ func renderSetupReport(w io.Writer, rep ahoy.SetupReport) {
 			fmt.Fprintf(w, "  %s\n", termsafe.Sanitize(d))
 		}
 	}
+	if len(rep.Noted) > 0 {
+		fmt.Fprint(w, "\nNoted:\n")
+		f := summaryFrame(w, false)
+		for _, n := range rep.Noted {
+			fmt.Fprintf(w, "  %s\n", wholeField(f, n))
+		}
+	}
 	if len(rep.NeedsYou) > 0 {
 		fmt.Fprint(w, "\nNeeds you:\n")
 		for i, s := range rep.NeedsYou {
@@ -5558,6 +5568,28 @@ func renderSetupReport(w io.Writer, rep ahoy.SetupReport) {
 	}
 	if rep.Next != "" {
 		fmt.Fprintf(w, "\nNext: %s\n", termsafe.Sanitize(rep.Next))
+	}
+}
+
+// renderOffersNotTaken names each optional offer the run passed over, with how
+// to take it, apart from what needs the person: none of them is left to do.
+// The commit checks left unarmed are, and stand under needs you already; the
+// kept ignore line is said under noted.
+func renderOffersNotTaken(w io.Writer, res ahoy.InstallResult) {
+	var offers []string
+	for _, it := range res.Summary {
+		if len(it.Refs) == 1 && it.Refs[0] != ahoy.HooksArmGapID && it.Refs[0] != ahoy.IgnoreLineGapID &&
+			slices.Contains(res.OptionalSkipped, it.Refs[0]) {
+			offers = append(offers, it.Action)
+		}
+	}
+	if len(offers) == 0 {
+		return
+	}
+	fmt.Fprint(w, "\nOptional, not taken:\n")
+	f := summaryFrame(w, false)
+	for _, o := range offers {
+		fmt.Fprintf(w, "  %s\n", wholeField(f, o))
 	}
 }
 
@@ -6610,7 +6642,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				// text on disk differs from the text handed in, and only the caller
 				// can judge whether the redacted record still says what they meant.
 				if res.Redacted > 0 {
-					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed)\n", res.Redacted)
+					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed); read what was written to see where words were replaced\n", res.Redacted)
 				}
 				if res.Degraded != "" {
 					fmt.Fprintf(w, "  WARNING: %s\n", termsafe.Sanitize(res.Degraded))
@@ -7093,7 +7125,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				fmt.Fprintf(w, "%s  %s %s (%s) — %s\n",
 					res.ID, res.Item, res.State, res.Position, termsafe.Sanitize(res.Path))
 				if res.Redacted > 0 {
-					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed)\n", res.Redacted)
+					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed); read what was written to see where words were replaced\n", res.Redacted)
 				}
 				if res.Degraded != "" {
 					fmt.Fprintf(w, "  WARNING: %s\n", termsafe.Sanitize(res.Degraded))
@@ -7148,7 +7180,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 					fmt.Fprintf(w, "  %s  accepted (already standing; the admission is written alone)\n", res.Disposition)
 				}
 				if res.Redacted > 0 {
-					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed)\n", res.Redacted)
+					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed); read what was written to see where words were replaced\n", res.Redacted)
 				}
 				if res.Degraded != "" {
 					fmt.Fprintf(w, "  WARNING: %s\n", termsafe.Sanitize(res.Degraded))
@@ -7188,7 +7220,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 			return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, res, func(w io.Writer) {
 				fmt.Fprintf(w, "%s  occasioned by %s — %s\n", res.ID, res.OccasionedBy, termsafe.Sanitize(res.Path))
 				if res.Redacted > 0 {
-					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed)\n", res.Redacted)
+					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed); read what was written to see where words were replaced\n", res.Redacted)
 				}
 				if res.Degraded != "" {
 					fmt.Fprintf(w, "  WARNING: %s\n", termsafe.Sanitize(res.Degraded))
@@ -7416,7 +7448,7 @@ func emitGroundsReceipt(cmd *cobra.Command, asJSON bool, rec intent.GroundsResul
 	fmt.Fprintf(w, "abcd intent ready — recorded grounds on %s (%d entries)\n",
 		termsafe.Sanitize(rec.Path), rec.Entries)
 	if rec.Redacted > 0 {
-		fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed)\n",
+		fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed); read what was written to see where words were replaced\n",
 			rec.Redacted)
 	}
 }
@@ -7489,7 +7521,7 @@ func captureRefusalCode(err error) refusal.Code {
 // whether the rewritten record still says what they meant.
 func emitRedactionNote(w io.Writer, redacted int, degraded string) {
 	if redacted > 0 {
-		fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed)\n", redacted)
+		fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed); read what was written to see where words were replaced\n", redacted)
 	}
 	if degraded != "" {
 		fmt.Fprintf(w, "  WARNING: %s\n", termsafe.Sanitize(degraded))
@@ -7951,6 +7983,7 @@ func addMemorySubcommands(lib *cobra.Command, asJSON *bool) {
 				if res.KeepOriginalError != "" {
 					fmt.Fprintf(w, "  warning: --keep-original failed (the source was still ingested): %s\n", res.KeepOriginalError)
 				}
+				emitRedactionNote(w, res.Redacted, "")
 			}); err != nil {
 				return err
 			}
@@ -8016,6 +8049,7 @@ func addMemorySubcommands(lib *cobra.Command, asJSON *bool) {
 				if res.FileBack != nil {
 					fmt.Fprintf(w, "\nfiled back (%s): %s\n", res.FileBack.Status, strings.Join(res.FileBack.Pages, ", "))
 				}
+				emitRedactionNote(w, res.Redacted, "")
 			})
 		},
 	}

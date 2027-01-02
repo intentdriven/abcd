@@ -140,6 +140,7 @@ func newReflectCommand(asJSON *bool) *cobra.Command {
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
 				fmt.Fprintf(w, "retrospective written — %s\n", res.Path)
 				fmt.Fprintf(w, "  release: %s, %d intent(s)\n", res.Seed.Tag, len(res.Seed.Intents))
+				emitRedactionNote(w, res.Redacted, "")
 			})
 		},
 	}
@@ -259,6 +260,7 @@ func newReflectInterviewCommand(asJSON *bool) *cobra.Command {
 			return render(cmd.OutOrStdout(), *asJSON, written, func(w io.Writer) {
 				fmt.Fprintf(w, "retrospective written — %s\n", written.Path)
 				fmt.Fprintf(w, "  release: %s, %d intent(s)\n", written.Seed.Tag, len(written.Seed.Intents))
+				emitRedactionNote(w, written.Redacted, "")
 			})
 		},
 	}

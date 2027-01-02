@@ -85,12 +85,18 @@ func (a *applyCtx) stepIdentityMigrate() {
 		return
 	}
 	who := plan.Pin.Name + " <" + plan.Pin.Email + ">"
-	q := legacyPinQuestionPrefix + who + ", in " + identity.LegacyPinRelPath +
-		", which tells every other contributor to commit as you. Move it to your own machine (" + plan.Target.Display +
-		") and remove it from the repository?"
+	move := "Move it to your own machine (" + plan.Target.Display + ") and remove it from the repository?"
 	if plan.Pin.ProductionMode != "" {
-		q += " (its production_mode stays committed, in " + provenance.DeclaredModeRelPath + ")"
+		move += " (its production_mode stays committed, in " + provenance.DeclaredModeRelPath + ")"
 	}
+	search := identityPinMentions(a.cwd)
+	mentions := identityMentionsAsked(search)
+	gap := " "
+	if mentions != "" {
+		gap = "\n"
+	}
+	q := legacyPinQuestionPrefix + who + ", in " + identity.LegacyPinRelPath +
+		", which tells every other contributor to commit as you." + mentions + gap + move
 	if !a.prompter.Confirm(q) {
 		a.refuse("left " + identity.LegacyPinRelPath + " as it is: the move was declined. abcd no longer reads it to check commits; run abcd ahoy install at a terminal to be asked again")
 		return
@@ -111,6 +117,9 @@ func (a *applyCtx) stepIdentityMigrate() {
 	}
 	if res.Removed {
 		a.note(writeIdentityPinRemoved, identity.LegacyPinRelPath)
+		if note := identityMentionsNote(search); note != "" {
+			a.noted = append(a.noted, note)
+		}
 	}
 }
 
@@ -187,7 +196,7 @@ func (a *applyCtx) stepGitIdentity() {
 		return
 	}
 	if !atTerminal(a.prompter) {
-		a.refuse(did + ": there is no terminal to confirm at, so nothing was written (fail-closed); run abcd ahoy install at a terminal to be offered your own identity, or set user.name/user.email by hand. An autonomous routine's runner sets the human identity before its first commit (" + routineRunnerRecord + ")")
+		a.refuse(did + ": there is no terminal to confirm at, so nothing was written (fail-closed); run abcd ahoy install at a terminal to be offered your own identity, or set user.name/user.email by hand. An autonomous routine's runner sets the human identity before its first commit")
 		return
 	}
 	prop, ok, err := identity.Propose(a.cwd)

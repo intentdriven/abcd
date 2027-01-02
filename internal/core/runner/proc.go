@@ -114,6 +114,9 @@ type launcher struct {
 	gateBin string
 	// stdin is what the program reads; nil is the null device.
 	stdin io.Reader
+	// heedStop starts no program once the context has ended. Without it one is
+	// started and its group then ended, by when it may have read its input.
+	heedStop bool
 	// wrap, when set, puts the launch behind the fence (wrap.go).
 	wrap wrapFunc
 	// files are what a refusal for the fence names (fenceFiles).
@@ -338,6 +341,14 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 			return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s was not started, since its process group could not be held to abcd: %s",
 				filepath.Base(bin), err)
 		}
+	}
+	// The last look before the fork, so nothing abcd does comes between a stop
+	// and the start it should have prevented.
+	if l.heedStop && ctx.Err() != nil {
+		group.end()
+		closeAll(outR, outW, errR, errW, inR, inW)
+		return procResult{}, failAt(errors.Join(ErrNotStarted, ctx.Err()), runner, ReasonFailed,
+			"the launch was stopped before %s was started", filepath.Base(bin))
 	}
 	// Read before the start returns: a process's start is when it forked, and
 	// Start returns only once exec has, which can take seconds.

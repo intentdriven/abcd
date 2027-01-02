@@ -112,6 +112,11 @@ func newAhoyCredentialCommand(asJSON *bool) *cobra.Command {
 			}
 			choice := credential.Choice{Home: home, Pointer: ptr}
 			if home == credential.HomeABCD || home == credential.HomeKeychain {
+				// A home that could keep nothing is refused with the key
+				// still unread.
+				if err := credential.CheckHome(roots.Home, svc.Name, home); err != nil {
+					return fail(err, "")
+				}
 				if choice.Value, err = readKey(cmd.InOrStdin()); err != nil {
 					return fail(err, "")
 				}

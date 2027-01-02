@@ -248,6 +248,9 @@ type APIConfig struct {
 	// spending is the person's spending block, by the name each entry is under
 	// (spending.go).
 	spending map[string]json.RawMessage
+	// unlisted are the routes the read is refused for (UnlistedRoutesError),
+	// gathered while the route families are read.
+	unlisted []UnlistedRoute
 	// Diagnostics are the non-fatal reports the read produced, one line each,
 	// for a front door to print on stderr: a route naming a provider this
 	// machine has not configured, a role outside the roster, and a skipped
@@ -285,6 +288,12 @@ func LoadAPI(r layered.Roots) (*APIConfig, error) {
 	if err != nil {
 		return nil, fmt.Errorf("oracle adapter: %w", err)
 	}
+	return readAPI(s)
+}
+
+// readAPI validates the layers s holds, for LoadAPI and for a writer reading
+// what it is about to write (readProposed).
+func readAPI(s *layered.Stack) (*APIConfig, error) {
 	c := &APIConfig{providers: map[string]Provider{}, roles: map[string]Target{}, judgements: map[string]Target{}}
 	if err := c.readDenylist(s); err != nil {
 		return nil, err
@@ -304,7 +313,105 @@ func LoadAPI(r layered.Roots) (*APIConfig, error) {
 	if err := c.readRoutes(s, judgementsKey, c.judgements); err != nil {
 		return nil, err
 	}
+	if len(c.unlisted) > 0 {
+		return nil, &UnlistedRoutesError{Routes: c.unlisted, providers: c.providers}
+	}
 	return c, nil
+}
+
+// readProposed is LoadAPI's read of proposed in place of the machine's file:
+// the refusal every later command would give, before the bytes are written.
+func readProposed(r layered.Roots, proposed []byte) error {
+	s, err := layered.LoadProposed(layered.Config, r, proposed)
+	if err != nil {
+		return fmt.Errorf("oracle adapter: %w", err)
+	}
+	_, err = readAPI(s)
+	return err
+}
+
+// UnlistedRoute is a route of the machine's own file to a configured provider,
+// naming a model that provider's block does not list.
+type UnlistedRoute struct {
+	// Key is the route's setting, oracle.roles.<agent> or
+	// oracle.judgements.<type>.
+	Key      string
+	Provider string
+	Model    string
+}
+
+// UnlistedRoutesError is the read's refusal of such routes. It carries every
+// one, so one pass over the file mends it, and a writer can name them in its
+// own words.
+type UnlistedRoutesError struct {
+	Routes []UnlistedRoute
+	// providers are the configured blocks the routes name.
+	providers map[string]Provider
+}
+
+func (e *UnlistedRoutesError) Error() string {
+	origin := layered.Config.MachineOrigin()
+	points := make([]string, len(e.Routes))
+	for i, u := range e.Routes {
+		points[i] = fmt.Sprintf("%s points at %s, which is not on %s's list (%s)",
+			u.Key, layered.BoundKey(u.Provider+"/"+u.Model), u.Provider, listNames(e.providers[u.Provider].Models))
+	}
+	return fmt.Sprintf("oracle adapter: %s (machine layer): %s; a provider serves only the models it lists, so it is refused before any call. "+
+		"Edit %s by hand: %s", origin, strings.Join(points, "; "), origin, e.handEdits(e.Routes, nil))
+}
+
+// handEdits is what a person changes in the file by hand so that routes, each
+// to a block the file holds, are read. Listing the models is offered only where
+// the read would admit the blocks with every one of them listed. denylist is
+// what the reader of the edited file refuses beyond what this refusal's own
+// read did: a model it refused never reaches Routes.
+func (e *UnlistedRoutesError) handEdits(routes []UnlistedRoute, denylist []DenyEntry) string {
+	edits := "point each such route at a listed model, or remove the route"
+	var names []string
+	for _, u := range routes {
+		if !slices.Contains(names, u.Provider) {
+			names = append(names, u.Provider)
+		}
+	}
+	adds := make([]string, len(names))
+	for i, name := range names {
+		var own []UnlistedRoute
+		for _, u := range routes {
+			if u.Provider == name {
+				own = append(own, u)
+			}
+		}
+		p, missing := e.providers[name], modelsOf(own)
+		k, err := kindOf(p)
+		if err != nil || !canList(k, len(p.Models), missing, denylist) {
+			return edits
+		}
+		adds[i] = "add " + strings.Join(missing, ", ") + " to " + apiKey + "." + name + ".models"
+	}
+	return edits + ", or " + strings.Join(adds, " and ")
+}
+
+// modelsOf is the models routes name, each once.
+func modelsOf(routes []UnlistedRoute) []string {
+	var out []string
+	for _, u := range routes {
+		if !slices.Contains(out, u.Model) {
+			out = append(out, u.Model)
+		}
+	}
+	return out
+}
+
+// canList reports whether a block of kind k that lists held models can list
+// missing beside them and denylist refuses none of those.
+func canList(k kind, held int, missing []string, denylist []DenyEntry) bool {
+	if held+len(missing) > MaxModels {
+		return false
+	}
+	return !slices.ContainsFunc(missing, func(m string) bool {
+		_, denied := Denied(denylist, m)
+		return denied || !k.ValidModel(m)
+	})
 }
 
 // readDenylist reads oracle.denylist. abcd bundles no entry
@@ -645,7 +752,14 @@ func (c *APIConfig) readRoutes(s *layered.Stack, key string, into map[string]Tar
 			continue
 		}
 		if err := c.Admit(provider, model); err != nil {
-			return fmt.Errorf("oracle adapter: %s points at %s, %w", where, layered.BoundKey(text), err)
+			if _, denied := Denied(c.denylist, model); denied {
+				return fmt.Errorf("oracle adapter: %s points at %s, %w", where, layered.BoundKey(text), err)
+			}
+			// A model off the list: only the machine's own route comes this
+			// far (skipUnlistedRoute, skipKeyedRoute), and readAPI refuses
+			// them all together.
+			c.unlisted = append(c.unlisted, UnlistedRoute{Key: key + "." + name, Provider: provider, Model: model})
+			continue
 		}
 		into[name] = Target{Provider: provider, Model: model, Origin: win.Origin, Mode: mode}
 	}

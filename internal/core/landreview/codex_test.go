@@ -504,7 +504,6 @@ func TestCodexRefusesWhatItCannotStart(t *testing.T) {
 		"a block of the name": {setup: func(t *testing.T, s *codexSetup) {
 			s.configure(t, []string{codexRemote}, `,"oracle":{"api":{"codex":{"base_url":"http://127.0.0.1:1/v1","models":["m"]}}}`)
 		}, want: []string{"provider block", "ambiguous"}},
-		"a model":      {o: Options{Model: "gpt-x"}, want: []string{"runner.codex.model"}},
 		"another role": {o: Options{Role: "builder"}, want: []string{"code", "security"}},
 		"a return in the way": {setup: func(t *testing.T, s *codexSetup) {
 			writeFiles(t, s.root, map[string]string{".abcd/.work.local/taken.md": "x\n"})

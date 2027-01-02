@@ -79,16 +79,19 @@ func readChange(root, base, head string, gitRead func(string, ...string) (string
 			text = append(text, paths...)
 		}
 	}
+	// The lines of context are said here, so no setting of the repository
+	// narrows or widens what a reviewer is given.
+	patch := []string{"-p", "--unified=3", "--inter-hunk-context=0"}
 	var runs [][]string
 	switch {
 	case len(listed) == 0:
 	case len(other) == 0:
-		runs = [][]string{{"-p", "--text", span}}
+		runs = [][]string{slices.Concat(patch, []string{"--text", span})}
 	default:
 		if len(text) > 0 {
-			runs = append(runs, slices.Concat([]string{"-p", "--text", span, "--"}, text))
+			runs = append(runs, slices.Concat(patch, []string{"--text", span, "--"}, text))
 		}
-		runs = append(runs, slices.Concat([]string{"-p", span, "--"}, other))
+		runs = append(runs, slices.Concat(patch, []string{span, "--"}, other))
 	}
 	var changes []*change
 	var diff strings.Builder
@@ -236,6 +239,11 @@ func (c *change) readHunks(section string) error {
 func (c *change) silent() bool {
 	return c.oldID != c.newID && !strings.Contains(c.diff, "\n@@ ")
 }
+
+// headShown reports whether the diff shows lines of the file as the head has
+// it: its context lines and added lines, counted from the hunks. A hunk that
+// only takes lines out shows none.
+func (c *change) headShown() bool { return c.shown > 0 }
 
 // binarySniff is how many of a blob's first bytes git reads to call it binary:
 // a NUL among them.

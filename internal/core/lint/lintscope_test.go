@@ -22,6 +22,9 @@ var linkScopeExempt = map[string]string{
 	// A managed project's conventions file as setup planted it before the home
 	// was renamed, which the ahoy tests read as input.
 	"internal/core/ahoy/testdata/": "another repository's file, read as test input",
+	// The two reviewer pages the binary carries, held byte for byte to the
+	// plugin's own by TestTheCarriedPagesAreThePluginPages.
+	"internal/core/landreview/pages/": "copies of pages under agents/, where their links are checked",
 }
 
 // TestEveryCommittedMarkdownFileHasItsLinksChecked is the link half of iss-46's

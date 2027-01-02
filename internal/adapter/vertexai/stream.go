@@ -38,12 +38,36 @@ type response struct {
 type candidate struct {
 	Index   int `json:"index"`
 	Content struct {
-		Parts []struct {
-			Text    *string `json:"text"`
-			Thought bool    `json:"thought"`
-		} `json:"parts"`
+		Parts []candidatePart `json:"parts"`
 	} `json:"content"`
 	FinishReason string `json:"finishReason"`
+}
+
+// candidatePart is what the adapter reads of one part of an answer, and the
+// part as it came: a conversation sends a model's turn back unchanged, since a
+// thought signature stands on the part it was sent with.
+type candidatePart struct {
+	Text         *string       `json:"text"`
+	Thought      bool          `json:"thought"`
+	FunctionCall *functionCall `json:"functionCall"`
+	raw          json.RawMessage
+}
+
+// functionCall is a model's ask for a tool. ID is sent by some models and
+// goes back with the answer.
+type functionCall struct {
+	ID   string          `json:"id"`
+	Name string          `json:"name"`
+	Args json.RawMessage `json:"args"`
+}
+
+func (p *candidatePart) UnmarshalJSON(b []byte) error {
+	type plain candidatePart
+	if err := json.Unmarshal(b, (*plain)(p)); err != nil {
+		return err
+	}
+	p.raw = bytes.Clone(b)
+	return nil
 }
 
 // assembled is an answer as read, from one body or from a stream's events.
@@ -54,17 +78,22 @@ type assembled struct {
 	content   strings.Builder
 	usage     *modelapi.Usage
 	candidate bool // an event carried the first candidate
+	// keep is set for a request of a conversation: the first candidate's
+	// parts are kept as they came, with the calls among them.
+	keep  bool
+	parts []json.RawMessage
+	kept  int
+	calls []functionCall
 }
 
-// readSSE assembles an event stream into the answer and admits it. Each data
+// readSSE assembles an event stream into a. Each data
 // line is one event; a comment, a blank line and any other field are read
 // past, and only an event re-arms the event limit. One event, the assembled
 // answer and the whole stream are each bounded.
-func (c *Client) readSSE(l *modelapi.Limits, body io.Reader, asked string, contract func([]byte) error) (modelapi.Result, error) {
+func (c *Client) readSSE(l *modelapi.Limits, body io.Reader, a *assembled) error {
 	l.WatchEvents(c.events)
 	sc := bufio.NewScanner(modelapi.Capped(body, maxStreamBytes))
 	sc.Buffer(make([]byte, 0, 64<<10), MaxResponseBytes)
-	var a assembled
 	for sc.Scan() {
 		line := sc.Text()
 		if !strings.HasPrefix(line, "data:") {
@@ -74,58 +103,57 @@ func (c *Client) readSSE(l *modelapi.Limits, body io.Reader, asked string, contr
 		var r response
 		if err := json.Unmarshal([]byte(data), &r); err != nil {
 			// The decoder's message can quote the event; it is dropped.
-			return modelapi.Result{}, c.fail(c.host + " answered with a stream event that is not a GenerateContentResponse (not a JSON object of the protocol's shape)")
+			return c.fail(c.host + " answered with a stream event that is not a GenerateContentResponse (not a JSON object of the protocol's shape)")
 		}
 		l.Event()
-		if err := c.absorb(&a, r, []byte(data)); err != nil {
-			return modelapi.Result{}, err
+		if err := c.absorb(a, r, []byte(data)); err != nil {
+			return err
 		}
 	}
 	if err := sc.Err(); err != nil {
 		switch {
 		case errors.Is(err, bufio.ErrTooLong):
-			return modelapi.Result{}, c.fail(fmt.Sprintf("%s streamed one event larger than %d bytes, so it is refused unread", c.host, MaxResponseBytes))
+			return c.fail(fmt.Sprintf("%s streamed one event larger than %d bytes, so it is refused unread", c.host, MaxResponseBytes))
 		case errors.Is(err, modelapi.ErrStreamTooLarge):
-			return modelapi.Result{}, c.fail(fmt.Sprintf("%s answered with a stream larger than %d bytes, so it is refused", c.host, maxStreamBytes))
+			return c.fail(fmt.Sprintf("%s answered with a stream larger than %d bytes, so it is refused", c.host, maxStreamBytes))
 		}
-		return modelapi.Result{}, c.wire().CallError(l, err)
+		return c.wire().CallError(l, err)
 	}
-	return c.admit(&a, asked, contract)
+	return nil
 }
 
 // readJSON reads a body that is not an event stream: a JSON array of
 // responses, or one response.
-func (c *Client) readJSON(l *modelapi.Limits, body io.Reader, asked string, contract func([]byte) error) (modelapi.Result, error) {
+func (c *Client) readJSON(l *modelapi.Limits, body io.Reader, a *assembled) error {
 	raw, err := io.ReadAll(io.LimitReader(body, MaxResponseBytes+1))
 	if err != nil {
-		return modelapi.Result{}, c.wire().CallError(l, err)
+		return c.wire().CallError(l, err)
 	}
 	if len(raw) > MaxResponseBytes {
-		return modelapi.Result{}, c.fail(fmt.Sprintf("%s answered with a body larger than %d bytes, so it is refused unread", c.host, MaxResponseBytes))
+		return c.fail(fmt.Sprintf("%s answered with a body larger than %d bytes, so it is refused unread", c.host, MaxResponseBytes))
 	}
 	notOurs := c.fail(c.host + " answered with a body that is not a GenerateContentResponse or a list of them (not JSON of the protocol's shape)")
 	var events []json.RawMessage
 	switch t := bytes.TrimSpace(raw); {
 	case len(t) > 0 && t[0] == '[':
 		if json.Unmarshal(t, &events) != nil {
-			return modelapi.Result{}, notOurs
+			return notOurs
 		}
 	case len(t) > 0 && t[0] == '{':
 		events = []json.RawMessage{t}
 	default:
-		return modelapi.Result{}, notOurs
+		return notOurs
 	}
-	var a assembled
 	for _, e := range events {
 		var r response
 		if json.Unmarshal(e, &r) != nil {
-			return modelapi.Result{}, notOurs
+			return notOurs
 		}
-		if err := c.absorb(&a, r, e); err != nil {
-			return modelapi.Result{}, err
+		if err := c.absorb(a, r, e); err != nil {
+			return err
 		}
 	}
-	return c.admit(&a, asked, contract)
+	return nil
 }
 
 // absorb adds one response to the answer: an error member or a blocked
@@ -169,6 +197,15 @@ func (c *Client) absorb(a *assembled, r response, raw []byte) error {
 		}
 		a.candidate = true
 		for _, p := range cand.Content.Parts {
+			if a.keep {
+				if a.kept += len(p.raw); a.kept > MaxResponseBytes {
+					return c.fail(fmt.Sprintf("%s streamed a turn larger than %d bytes, so it is refused", c.host, MaxResponseBytes))
+				}
+				a.parts = append(a.parts, p.raw)
+				if p.FunctionCall != nil {
+					a.calls = append(a.calls, *p.FunctionCall)
+				}
+			}
 			if p.Thought || p.Text == nil {
 				continue
 			}

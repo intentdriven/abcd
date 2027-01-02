@@ -134,9 +134,7 @@ func TestDetectMalformedConfigIsOneDiagnosticGap(t *testing.T) {
 func TestInstallReportsAMalformedConfigWhenOtherwiseUpToDate(t *testing.T) {
 	setupHermetic(t)
 	repo := t.TempDir()
-	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	settle(t, repo)
 	res, err := Install(repo, installOpts(), RefusingPrompter{})
 	if err != nil {
 		t.Fatal(err)
@@ -183,9 +181,7 @@ func TestInstallReportsAMalformedConfigWhenOtherwiseUpToDate(t *testing.T) {
 func TestInstallSaysWhichOverrideAMalformedConfigDropped(t *testing.T) {
 	setupHermetic(t)
 	repo := t.TempDir()
-	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	settle(t, repo)
 	if res, err := Install(repo, installOpts(), RefusingPrompter{}); err != nil {
 		t.Fatal(err)
 	} else if res.Status != "clean" {

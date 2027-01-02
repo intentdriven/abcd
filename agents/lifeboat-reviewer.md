@@ -1,7 +1,7 @@
 ---
 name: lifeboat-reviewer
 description: Audit a packed lifeboat against its source repo; return a registered verdict (SHIP / NEEDS_WORK / MAJOR_RETHINK) and findings that each cite a packed lifeboat file. Host-delegated; feeds `abcd disembark review <lifeboat-dir> <source-repo> --review-json`.
-prompt_version: 0.2.0
+prompt_version: 0.3.0
 reads_untrusted_input: true
 capability_scope:
   task_classes: [oracle_review, audit]
@@ -22,7 +22,8 @@ The packed lifeboat corpus:
 - `coverage.json` / `coverage.md` — how many sections the record grounded, partly
   grounded, or left blank.
 - `docs/adrs/**`, `rescue/intents/**`, `activity/issues/**`, `rescue/specs/**`,
-  `rescue/decisions/**`, `rescue/decision-log/**` — the packed record.
+  `rescue/decisions/**`, `rescue/decision-log/**`, `rescue/principles/**` — the
+  packed record.
 - `rescue/spine.md`, `brief/**` — the through-line and product framing.
 - `graveyard/**` — what was tried and abandoned.
 - `_provenance.json` — the pack's source name and pinned manifest hash.
@@ -50,7 +51,7 @@ fabricate a manifest hash or claim a verification you did not run. Emit:
 {
   "schema_version": 1,
   "mode": "delegated",
-  "prompt_version": "0.2.0",
+  "prompt_version": "0.3.0",
   "verdict": "NEEDS_WORK",
   "findings": [
     {

@@ -313,9 +313,10 @@ func TestSetupPlanQuestionPassesTheLimitsAtTheFloors(t *testing.T) {
 		t.Fatal(err)
 	}
 	plans := map[string]SetupPlan{
-		"a fresh repository": buildSetupPlan(det, []string{"the repository's visibility", "where agents read their instructions"}),
-		"nothing to change":  {},
-		"the tallest plan":   tallestSetupPlan(),
+		"a fresh repository": buildSetupPlan(newPlanFacts(repo, det, InstallOptions{}, "", &planPrompter{}),
+			[]string{"the repository's visibility", "where agents read their instructions"}),
+		"nothing to change": {},
+		"the tallest plan":  tallestSetupPlan(),
 	}
 	broken := map[string]bool{}
 	for name, plan := range plans {
