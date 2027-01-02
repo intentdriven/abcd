@@ -466,6 +466,8 @@ var seamsNotInTheKey = map[string]string{
 	// The account home is read on an install's path too
 	// (HomeInsideWorkingTree), but no test that swaps it keeps an install.
 	"gitutil.SwapAccountHomeForTest": neverBesideAFixture,
+	// The write of the PATH entry, failed by hand over one step alone.
+	"putEntryFile": neverBesideAFixture,
 }
 
 // neverBesideAFixture marks a seam no test reaching a swap of it reaches a kept
