@@ -126,7 +126,8 @@ func (a *applyCtx) stepDownload() {
 		a.refuse(did + ": --yes never downloads a program; run abcd ahoy install at a terminal to be asked")
 		return
 	}
-	if !a.prompter.Confirm(downloadQuestion(tag, a.binTarget)) {
+	brings := downloadBrings(a.cwd, a.det, a.opts, a.binTarget, entryGapDriven(a.approved, a.has))
+	if !a.prompter.Confirm(withAlso(downloadQuestion(tag, a.binTarget), brings)) {
 		a.refuse(did + ": the download of abcd " + tag + " was declined; the README's install line puts it there by hand")
 		return
 	}

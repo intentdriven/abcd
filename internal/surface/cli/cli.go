@@ -5221,6 +5221,7 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 					if len(res.Notes) > 0 && res.Status != "refused" {
 						fmt.Fprint(w, "\nabcd ahoy install --details shows the full record, with every note.\n")
 					}
+					renderOffersNotTaken(w, res)
 					return
 				}
 				// The exact record of paths and identifiers, with core's plain
@@ -5322,7 +5323,7 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 	enumFlag(installCmd.Flags(), &scanDeep, "scan-deep", "", "enable deep scan: ", ahoy.ScanDeepChoices(), "")
 	enumSliceFlag(installCmd.Flags(), &installTools, "install-tool", "answer yes to installing this missing tool, one of ", ahoy.DependencyTools,
 		" (repeatable): the answer a host's question tool relays; without it a tool is installed only on an answer typed at a terminal, never on the approve-everything flag, a piped answer or CI")
-	installCmd.Flags().StringVar(&answersPath, "answers", "", "answer the setup questions from this answers file (JSON: schema_version, interview \"setup\", answers by question id), wherever the install runs; a question the file and no flag answers refuses with exit 2, naming its id, the flag and the file key")
+	installCmd.Flags().StringVar(&answersPath, "answers", "", "answer the setup questions from this answers file (JSON: schema_version, interview \"setup\", answers by question id), wherever the install runs; answering the plan screen (approve.plan) with proceed takes the plan's default for every value and offer it lists that the file does not answer, visibility, docs_target and the model routing tables among them; any other question the run asks that the file and no flag answers refuses with exit 2, naming its id, the flag and the file key")
 	enumListFlag(installCmd.Flags(), &readmeParts, "readme-parts", "answer the README question: the parts of README.md abcd keeps current, comma-separated, each one of ", ahoy.ReadmePartsMembers(),
 		", where none stands alone, answers no and is not asked again; stored in .abcd/config.json and honoured in any run, the approve-everything flag included")
 	enumFlag(installCmd.Flags(), &liveSessions, "live-sessions", "", "answer the live brief session question: ", ahoy.LiveSessionsValues(),
@@ -5552,6 +5553,13 @@ func renderSetupReport(w io.Writer, rep ahoy.SetupReport) {
 			fmt.Fprintf(w, "  %s\n", termsafe.Sanitize(d))
 		}
 	}
+	if len(rep.Noted) > 0 {
+		fmt.Fprint(w, "\nNoted:\n")
+		f := summaryFrame(w, false)
+		for _, n := range rep.Noted {
+			fmt.Fprintf(w, "  %s\n", wholeField(f, n))
+		}
+	}
 	if len(rep.NeedsYou) > 0 {
 		fmt.Fprint(w, "\nNeeds you:\n")
 		for i, s := range rep.NeedsYou {
@@ -5560,6 +5568,28 @@ func renderSetupReport(w io.Writer, rep ahoy.SetupReport) {
 	}
 	if rep.Next != "" {
 		fmt.Fprintf(w, "\nNext: %s\n", termsafe.Sanitize(rep.Next))
+	}
+}
+
+// renderOffersNotTaken names each optional offer the run passed over, with how
+// to take it, apart from what needs the person: none of them is left to do.
+// The commit checks left unarmed are, and stand under needs you already; the
+// kept ignore line is said under noted.
+func renderOffersNotTaken(w io.Writer, res ahoy.InstallResult) {
+	var offers []string
+	for _, it := range res.Summary {
+		if len(it.Refs) == 1 && it.Refs[0] != ahoy.HooksArmGapID && it.Refs[0] != ahoy.IgnoreLineGapID &&
+			slices.Contains(res.OptionalSkipped, it.Refs[0]) {
+			offers = append(offers, it.Action)
+		}
+	}
+	if len(offers) == 0 {
+		return
+	}
+	fmt.Fprint(w, "\nOptional, not taken:\n")
+	f := summaryFrame(w, false)
+	for _, o := range offers {
+		fmt.Fprintf(w, "  %s\n", wholeField(f, o))
 	}
 }
 

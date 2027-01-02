@@ -17,9 +17,7 @@ func TestInstallCreatesTheLocalTier(t *testing.T) {
 	setupHermetic(t)
 	harnessFixture(t, "")
 	repo := t.TempDir()
-	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	settle(t, repo)
 	det, err := Detect(repo)
 	if err != nil {
 		t.Fatal(err)
@@ -153,6 +151,7 @@ func TestInstallCreatesTheLocalTierThroughASymlinkedCheckoutPath(t *testing.T) {
 	setupHermetic(t)
 	harnessFixture(t, "")
 	real, link := symlinkedCheckout(t)
+	settle(t, real)
 	res, err := Install(link, installOpts(), RefusingPrompter{})
 	if err != nil {
 		t.Fatal(err)

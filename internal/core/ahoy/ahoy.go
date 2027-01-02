@@ -295,6 +295,8 @@ type InstallResult struct {
 	Report SetupReport `json:"report"`
 	// needs is the needs-you checklist the run found in its last detection.
 	needs []ReportStep
+	// noted is the report's noted sentences.
+	noted []string
 	// limitsUnread is why a question-limits layer was not read, when one was
 	// not: the run's questions were measured at abcd's defaults
 	// (LimitsUnread).
@@ -318,6 +320,9 @@ type InstallResult struct {
 	// hooks git does not run, which make it partial (iss-2610241134315056);
 	// "" when they did not.
 	heldByHooks string
+	// owed is the kinds of change the repository still lacks something in
+	// (owedCategories).
+	owed map[GapCategory]bool
 }
 
 // ReadmeAwaitsConfig reports whether the run left the README question

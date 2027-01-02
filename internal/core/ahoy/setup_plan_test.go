@@ -245,8 +245,9 @@ func TestPlanScreenCountsAndListsEveryItemBehindHelp(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, plan := range map[string]SetupPlan{
-		"a fresh repository": buildSetupPlan(det, []string{"the repository's visibility", "where agents read their instructions"}),
-		"the tallest plan":   tallestSetupPlan(),
+		"a fresh repository": buildSetupPlan(newPlanFacts(repo, det, InstallOptions{}, "", &planPrompter{}),
+			[]string{"the repository's visibility", "where agents read their instructions"}),
+		"the tallest plan": tallestSetupPlan(),
 	} {
 		t.Run(name, func(t *testing.T) {
 			q := SetupPlanQuestion(1, plan)

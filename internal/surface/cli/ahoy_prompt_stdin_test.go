@@ -63,6 +63,7 @@ func runCLIPipedStdinSplit(t *testing.T, stdin string, args ...string) (stdout, 
 // adopts nothing and writes nothing.
 func TestAhoyInstallAcceptsPipedAnswersFromNonTTYStdin(t *testing.T) {
 	repo := hermeticRepo(t)
+	settleMachine(t, repo)
 
 	// One `y` per question: the adoption gate, then one per gap category. This
 	// is what `yes | abcd ahoy install` — the documented form — supplies.
@@ -235,14 +236,15 @@ func TestAhoyInstallYesDisclosesOptionalIdentityPin(t *testing.T) {
 		t.Fatal("precondition: --yes must not record the current git identity")
 	}
 
-	// Second --yes run: "already up to date", and it must name the exclusion.
+	// Second --yes run: nothing to change, and it must name the exclusion. The
+	// PATH line stays the person's, so the run is not called up to date.
 	out, err := runCLIErr(t, base...)
 	if err != nil {
 		t.Fatalf("re-install exited non-zero: %v\n%s", err, out)
 	}
 	text := string(out)
-	if !strings.Contains(text, "already_up_to_date") {
-		t.Fatalf("precondition: second --yes run should report already_up_to_date:\n%s", text)
+	if strings.Contains(text, "\nDone:\n") || !strings.Contains(text, "abcd ahoy install — partial") {
+		t.Fatalf("precondition: a second --yes run changes nothing and leaves the PATH line:\n%s", text)
 	}
 	if !strings.Contains(text, "git_identity.unrecorded") {
 		t.Fatalf("--yes silently skipped the optional identity record; output names no exclusion:\n%s", text)

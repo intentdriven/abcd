@@ -38,9 +38,7 @@ func TestAttributionHookScaffoldsFromTheBinary(t *testing.T) {
 		t.Fatalf("the hermetic HOME holds more than the cache attestation (%v, err=%v); the fixture proves nothing", found, err)
 	}
 	repo := t.TempDir()
-	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	settle(t, repo)
 	res, err := Install(repo, attributionOpts(), RefusingPrompter{})
 	if err != nil {
 		t.Fatal(err)
@@ -92,9 +90,7 @@ func TestAttributionHookIsOptInAndIdempotent(t *testing.T) {
 	t.Run("re-install is an exact no-op", func(t *testing.T) {
 		setupHermetic(t)
 		repo := t.TempDir()
-		if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		settle(t, repo)
 		if _, err := Install(repo, attributionOpts(), RefusingPrompter{}); err != nil {
 			t.Fatal(err)
 		}
@@ -143,9 +139,7 @@ func TestAttributionHookIsOptInAndIdempotent(t *testing.T) {
 	t.Run("a hand-deleted hook is restored", func(t *testing.T) {
 		setupHermetic(t)
 		repo := t.TempDir()
-		if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		settle(t, repo)
 		if _, err := Install(repo, attributionOpts(), RefusingPrompter{}); err != nil {
 			t.Fatal(err)
 		}

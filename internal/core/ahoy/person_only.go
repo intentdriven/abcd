@@ -3,6 +3,7 @@ package ahoy
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/identity"
 	"github.com/intentdriven/abcd/internal/core/shellpath"
@@ -61,7 +62,7 @@ func statusLineReachable(cwd string, det DetectionResult, downloadOffered bool) 
 		return true
 	}
 	// The plugin's verified cache supplies the PATH copy earlier in this run.
-	if det.pluginRoot != "" && cachePresent(pluginDataDir(det.pluginRoot).dir, cwd) {
+	if det.pluginRoot != "" && ownedCopySourceReady(cwd, det.pluginRoot) {
 		return true
 	}
 	entry, _ := (&applyCtx{det: det}).statusLineEntry()
@@ -127,7 +128,15 @@ func personOnlyQuestions(cwd string, det DetectionResult, opts InstallOptions, t
 	}
 	tag, dl := downloadOffer(cwd, det, opts, target)
 	if dl {
-		q.download = append(q.download, "the abcd download: abcd "+tag+" to "+displayPath(target))
+		line := "the abcd download: abcd " + tag + " to " + displayPath(target)
+		// An answers file can give this yes from the plan alone, so the plan
+		// says what it brings too.
+		approvable, _ := presentCategories(det.Gaps, nil)
+		has := func(id string) bool { return present[id] }
+		if brings := downloadBrings(cwd, det, opts, target, entryGapDriven(approvable, has)); brings != "" {
+			line += ". " + strings.TrimSuffix(brings, ".")
+		}
+		q.download = append(q.download, line)
 	}
 	// The shell question judges the entry the run leaves, so it is listed
 	// only where there will be one.
@@ -193,5 +202,5 @@ func entryWillExist(cwd string, det DetectionResult, target string, downloadOffe
 	if present, err := fsutil.ExistsNoFollow(target); err == nil && present {
 		return true
 	}
-	return downloadOffered || (det.pluginRoot != "" && cachePresent(pluginDataDir(det.pluginRoot).dir, cwd))
+	return downloadOffered || (det.pluginRoot != "" && ownedCopySourceReady(cwd, det.pluginRoot))
 }

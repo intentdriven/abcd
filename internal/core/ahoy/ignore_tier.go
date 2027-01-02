@@ -44,13 +44,7 @@ func tierIgnored(ctx context.Context, cwd string, text []byte) (bool, error) {
 // says it cannot be told: git did not answer before ctx ended, or it failed on
 // the ignore question in a repository, or the .gitignore cannot be read.
 func judgeLocalTier(ctx context.Context, cwd string) (raw []byte, kept bool, err error) {
-	if gitutil.RepoShapedRoot(cwd) == "" || abcdDirHazard(cwd) != "" {
-		return nil, true, nil
-	}
-	// A .git that git refuses is no repository; a git that ctx ended has not
-	// said, and the ignore question below then returns ctx's error.
-	in, gitErr := gitutil.RunCappedContext(ctx, cwd, 64, "rev-parse", "--is-inside-work-tree")
-	if ctx.Err() == nil && (gitErr != nil || strings.TrimSpace(in) != "true") {
+	if !tierJudged(ctx, cwd) {
 		return nil, true, nil
 	}
 	raw, err = fsutil.ReadGuarded(filepath.Join(cwd, ".gitignore"), gitignoreMaxBytes)
@@ -60,13 +54,46 @@ func judgeLocalTier(ctx context.Context, cwd string) (raw []byte, kept bool, err
 	if err != nil {
 		return nil, false, err
 	}
-	if _, blocks := extractGitignoreBlock(raw); blocks == 0 {
-		if _, err := os.Lstat(filepath.Join(cwd, filepath.FromSlash(localTier))); errors.Is(err, fs.ErrNotExist) {
-			return raw, true, nil
+	kept, err = tierKept(ctx, cwd, raw, tierThere(cwd))
+	return raw, kept, err
+}
+
+// tierJudged reports whether the local folder is one to judge in cwd: git
+// takes it for a repository and abcd uses its .abcd.
+func tierJudged(ctx context.Context, cwd string) bool {
+	if gitutil.RepoShapedRoot(cwd) == "" || abcdDirHazard(cwd) != "" {
+		return false
+	}
+	// A .git that git refuses is no repository; a git that ctx ended has not
+	// said, and the ignore question then returns ctx's error.
+	in, gitErr := gitutil.RunCappedContext(ctx, cwd, 64, "rev-parse", "--is-inside-work-tree")
+	return ctx.Err() != nil || (gitErr == nil && strings.TrimSpace(in) == "true")
+}
+
+// tierThere reports whether something stands where the local folder goes.
+func tierThere(cwd string) bool {
+	_, err := os.Lstat(filepath.Join(cwd, filepath.FromSlash(localTier)))
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// tierKept reports whether git keeps the local folder out under the .gitignore
+// raw, or there is nothing to keep: neither abcd's block nor the folder.
+func tierKept(ctx context.Context, cwd string, raw []byte, folder bool) (bool, error) {
+	if _, blocks := extractGitignoreBlock(raw); blocks == 0 && !folder {
+		return true, nil
+	}
+	return tierIgnored(ctx, cwd, raw)
+}
+
+// tierLineAdded is raw with the local folder's line where git obeys it, and
+// false where git obeys it in neither place.
+func tierLineAdded(ctx context.Context, cwd string, raw []byte) ([]byte, bool) {
+	for _, next := range withTierLine(raw) {
+		if ok, err := tierIgnored(ctx, cwd, next); err == nil && ok {
+			return next, true
 		}
 	}
-	kept, err = tierIgnored(ctx, cwd, raw)
-	return raw, kept, err
+	return nil, false
 }
 
 // withTierLine is raw with the local folder's line added, in the order to try
@@ -106,13 +133,12 @@ func keepLocalTier(cwd string) (wrote bool, err error) {
 		if kept || err != nil {
 			return nil
 		}
-		for _, next := range withTierLine(raw) {
-			if ok, err := tierIgnored(ctx, cwd, next); err == nil && ok {
-				wrote = true
-				return fsutil.WriteFileAtomicPreserveMode(path, next)
-			}
+		next, ok := tierLineAdded(ctx, cwd, raw)
+		if !ok {
+			return nil
 		}
-		return nil
+		wrote = true
+		return fsutil.WriteFileAtomicPreserveMode(path, next)
 	})
 	return wrote && err == nil, err
 }

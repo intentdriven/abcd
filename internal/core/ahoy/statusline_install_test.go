@@ -98,16 +98,15 @@ func offerPrompter(consent bool, answers map[string]string) *scriptedPrompter {
 func installedRepo(t *testing.T) string {
 	t.Helper()
 	repo := t.TempDir()
+	binOnPath(t)
 	templatedInstall(t, repo, "installed", func() {
-		if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		gitAnswers(t, repo)
 		res, err := Install(repo, installOpts(), RefusingPrompter{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if res.Status != "clean" {
-			t.Fatalf("baseline install status = %q (remaining=%v, notes=%v)", res.Status, res.Remaining, res.Notes)
+			t.Fatalf("baseline install status = %q (remaining=%v, needs you=%v, notes=%v)", res.Status, res.Remaining, res.Report.NeedsYou, res.Notes)
 		}
 	})
 	return repo
@@ -438,9 +437,7 @@ func TestStatusLineYesSkipsTheOfferAndSaysSo(t *testing.T) {
 	home, _ := setupHermetic(t)
 	settings := harnessFixture(t, harnessSettingsWith(""))
 	repo := t.TempDir()
-	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	settle(t, repo)
 	before, _ := os.ReadFile(settings)
 	res, err := Install(repo, installOpts(), RefusingPrompter{})
 	if err != nil {
@@ -638,9 +635,7 @@ func TestStatusLineDanglingIsRepaired(t *testing.T) {
 		settings := harnessFixture(t, harnessSettingsWith(
 			`{"type": "command", "command": "'/nowhere/at/all/abcd' statusline", "padding": 2}`))
 		repo := t.TempDir()
-		if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		settle(t, repo)
 		res, err := Install(repo, installOpts(), RefusingPrompter{})
 		if err != nil {
 			t.Fatal(err)

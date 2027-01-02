@@ -238,21 +238,37 @@ func OwnExcludesArgs(ctx context.Context, root string) ([]string, error) {
 	return ownExcludesFile(ctx, root)
 }
 
+// CheckIgnoredInTree is CheckIgnored's answer were the ignore files those of
+// workTree: the repository's index is consulted, so a tracked path is not
+// ignored, and the person's own ignore file is not read. A git that cannot
+// answer is an error. Every git it starts is killed when ctx ends.
+func CheckIgnoredInTree(ctx context.Context, root, workTree string, paths []string) (map[string]bool, error) {
+	if len(paths) == 0 {
+		return map[string]bool{}, nil
+	}
+	return ignoredInTree(ctx, root, paths, "-c", "core.excludesFile=", "--work-tree="+workTree, "check-ignore", "-z", "--stdin")
+}
+
 // IgnoredInTree answers which of paths git, run in the repository at root,
 // would ignore were workTree its work tree: the ignore files are read there,
 // while the repository's settings, its info/exclude and the person's own ignore
 // file stay root's. The index is not consulted. A git that cannot answer is an
 // error. Every git it starts is killed when ctx ends.
 func IgnoredInTree(ctx context.Context, root, workTree string, paths []string) (map[string]bool, error) {
-	out := map[string]bool{}
 	if len(paths) == 0 {
-		return out, nil
+		return map[string]bool{}, nil
 	}
 	args, err := OwnExcludesArgs(ctx, root)
 	if err != nil {
 		return nil, err
 	}
 	args = append(args, "--work-tree="+workTree, "check-ignore", "-z", "--no-index", "--stdin")
+	return ignoredInTree(ctx, root, paths, args...)
+}
+
+// ignoredInTree runs the check-ignore args say over paths.
+func ignoredInTree(ctx context.Context, root string, paths []string, args ...string) (map[string]bool, error) {
+	out := map[string]bool{}
 	cmd := isolatedGitContext(ctx, root, args...)
 	cmd.Stdin = strings.NewReader(strings.Join(paths, "\x00") + "\x00")
 	data, err := cmd.Output()

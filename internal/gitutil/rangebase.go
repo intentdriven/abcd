@@ -127,8 +127,12 @@ func judgeCapped(out []byte, overflowed bool, err error, maxBytes int, args []st
 		return nil, err
 	}
 	if overflowed {
-		return nil, fmt.Errorf("git %s: output exceeded the %d-byte cap; the answer would be truncated, and a truncated answer is a wrong one",
-			strings.Join(args, " "), maxBytes)
+		return nil, fmt.Errorf("git %s: output exceeded the %d-byte cap; %w",
+			strings.Join(args, " "), maxBytes, ErrOverCap)
 	}
 	return out, nil
 }
+
+// ErrOverCap is what a capped answer's refusal wraps, for a caller that says
+// "too much to read" apart from "git did not answer".
+var ErrOverCap = errors.New("the answer would be truncated, and a truncated answer is a wrong one")

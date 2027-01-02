@@ -96,6 +96,10 @@ var heldRunners = map[string]heldRunner{
 		_, err := gitutil.IgnoredInTree(context.Background(), d, os.TempDir(), []string{"a"})
 		return err
 	}),
+	"CheckIgnoredInTree": runs(func(d string) error {
+		_, err := gitutil.CheckIgnoredInTree(context.Background(), d, os.TempDir(), []string{"a"})
+		return err
+	}),
 	"SharedRepositoryBare": runs(func(d string) error {
 		_, err := gitutil.SharedRepositoryBare(context.Background(), d)
 		return err

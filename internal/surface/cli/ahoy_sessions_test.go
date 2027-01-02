@@ -23,6 +23,7 @@ func TestAhoyDetectionCarriesTheSessionsQuestions(t *testing.T) {
 	hermeticEnv(t)
 	repo := newRepo(t).Root()
 	t.Chdir(repo)
+	settleMachine(t, repo)
 	if _, err := runCLIStdinErr(t, "", "ahoy", "install", "--yes", "--adopt", "--visibility", "private",
 		"--docs-target", "skip", "--scan-deep", "false", "--json"); err != nil {
 		t.Fatalf("install: %v", err)

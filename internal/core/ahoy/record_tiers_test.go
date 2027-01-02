@@ -22,9 +22,7 @@ func TestInstallCreatesTheCommittedTiers(t *testing.T) {
 	setupHermetic(t)
 	harnessFixture(t, "")
 	repo := t.TempDir()
-	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	settle(t, repo)
 	det, err := Detect(repo)
 	if err != nil {
 		t.Fatal(err)

@@ -12,6 +12,8 @@ found_at: "internal/core/ahoy/apply.go"
 remedy: "Proceed does exactly what the plan lists, or the plan lists those items as questions still to come; the report's needs-you items come from what is left after the run and never from the detection before it; a run is not reported clean while anything needs the owner; a test runs a setup to a clean end and refuses any needs-you item for a step the run did"
 deferred_after: v0.19.3
 deferral_reason: "The product thinker asked for this to be recorded first and not repaired yet. The repair goes with that of iss-2612301109114904, which touches every setup question and changes the ruling in adr-2610241101463288, and does not fit before this cut; it is the first work after it, together with the draft itd-2612141858405723. What holds until then, as seen: the plan screen starts on cancel, so Enter alone writes nothing from it. Answering ? does not protect here, because the list it shows is the one that leaves the two badges out. Customise asks about each README part by name, although the badge questions start on on, and --readme-parts none removes written parts, leaving one blank line. Nothing stops the closing report listing finished steps as needing the person; its done lines and the files show what was written."
+resolution: "Proceed now takes the plan's defaults from an answers file as it does at a terminal, the plan lists only what the run writes and as it writes it, the needs-you list is read after the run, and a run with anything on that list is reported partial. Offers passed over are named apart from it."
+impact: fix
 ---
 
 What the plan screen of abcd ahoy install lists, what the run does and what it reports disagree.
