@@ -200,7 +200,9 @@ func consentAnnouncements(h *consentHost) []announcement {
 		{path: `^repo:\.gitattributes$`, line: hasItem("not pinned to LF")},
 		{path: `^repo:\.githooks/pre-commit$`, line: hasItem("pre-commit hook")},
 		{path: `^repo:\.githooks/pre-merge-commit$`, line: hasItem("pre-merge-commit hook")},
-		{path: `^repo:\.githooks(/commit-msg)?$`, line: hasItem("commit")},
+		{path: `^repo:\.githooks$`, line: anyLine(hasItem("pre-commit hook"), hasItem("pre-merge-commit hook"),
+			hasItem("outbound commit-message gate"))},
+		{path: `^repo:\.githooks/commit-msg$`, line: hasItem("outbound commit-message gate")},
 		// A flag that changes a saved value has no line yet
 		// (iss-2612230853148568): the person typed it.
 		{path: `^repo:\.abcd/config\.json$`, line: anyLine(hasItem(".abcd/config.json"), hasItem("plugin upgrade"),

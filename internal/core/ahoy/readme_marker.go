@@ -726,6 +726,15 @@ func composeReadmeRemoval(content []byte, start, end int) []byte {
 		}
 	case len(head) == 0 && blank(line):
 		tail = rest
+	case len(head) > 0 && !blank(line) && !bytes.HasPrefix(bytes.TrimSpace(line), []byte("<!--")) &&
+		(runsOn(head, tail) || intoHTML(head, tail)):
+		// The owner typed right above the part, which kept that line apart
+		// from the text below; a blank line does so now.
+		eol := "\n"
+		if bytes.HasSuffix(head, []byte("\r\n")) {
+			eol = "\r\n"
+		}
+		head = concat(head, []byte(eol))
 	}
 	if len(tail) == 0 && !ended {
 		head = trimOneEOL(head)

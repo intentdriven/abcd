@@ -66,6 +66,38 @@ func ownLicensedRe(repo string) *regexp.Regexp {
 		`[^.\n]{0,60}?(?:licen[cs]e|\b(?:MIT|Apache|BSD|MPL|LGPL|AGPL|GPL|ISC|Unlicense|CC0|CC[ -]BY|EUPL)\b)`)
 }
 
+var (
+	// ownBlockStartRe opens a line that does not carry on the one above: a
+	// heading or the rule under one, a list item, a table row, a tag or a
+	// fence.
+	ownBlockStartRe = regexp.MustCompile("^(?:#|[-*+][ \\t]|[0-9]+[.)][ \\t]|[-=]+$|\\||<|```|~~~)")
+	// ownBlockEndRe is a line the one below does not carry on: a heading, a
+	// line ending in a tag, a rule, or a row of images and badges.
+	ownBlockEndRe = regexp.MustCompile(`^(?:#.*|.*>|[-=*_ ]+|\[?!\[.*[)\]])$`)
+)
+
+// unwrapped is text with the lines of each paragraph joined, so a sentence
+// reads the same wherever its lines break.
+func unwrapped(text string) string {
+	var b strings.Builder
+	prev, quoted := "", false
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		body := strings.TrimSpace(line)
+		inQuote := strings.HasPrefix(body, ">")
+		body = strings.TrimSpace(strings.TrimLeft(body, "> "))
+		if prev != "" && body != "" && (quoted || !inQuote) &&
+			!ownBlockStartRe.MatchString(body) && !ownBlockEndRe.MatchString(prev) {
+			b.WriteString(" " + body)
+		} else {
+			b.WriteString("\n" + line)
+			quoted = inQuote
+		}
+		prev = body
+	}
+	return b.String()
+}
+
 // readmeOwn is README.md read for what its owner wrote.
 type readmeOwn struct {
 	// text is the page with abcd's parts, code and comments blanked.
@@ -286,7 +318,7 @@ func (o readmeOwn) has(name, repo, body string) bool {
 				containsAny(alt, "managed with abcd", "managed by abcd")
 		})
 	case "licence":
-		return ownLicenceHeadingRe.MatchString(o.text) || ownLicensedRe(repo).MatchString(o.text) ||
+		return ownLicenceHeadingRe.MatchString(o.text) || ownLicensedRe(repo).MatchString(unwrapped(o.text)) ||
 			slices.ContainsFunc(o.links(), func(u string) bool {
 				// The project's own licence file stands at its root.
 				return ownLicenceFileRe.MatchString(ownFile(u, repo))
