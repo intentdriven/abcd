@@ -22,4 +22,4 @@ Asked for as well: the report of a failed run names signs that the machine faile
 
 ## Note, 2 January 2027
 
-This record also held a second fault: a failed preflight could be noted on the run's current lane alone, so a later lane first at its landing could not take the note. That part is no longer here. It is iss-2701020156377814, resolved on its own. What stays open is telling a failed check from a run that broke off for another reason.
+This record also held a second fault: a failed preflight could be noted on the run's current lane alone, so a later lane first at its landing could not take the note. That part is no longer here. It is iss-2701020156377814, resolved on its own. Still to do here: when the machine or the checkout stops a preflight, the drive reads it as a check the branch failed and spends a fix round on a commit that had nothing wrong with it.
