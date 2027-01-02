@@ -12,6 +12,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/capture"
+	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/spf13/cobra"
 )
@@ -1003,6 +1004,10 @@ func hermeticEnv(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Setenv("ABCD_BIN_TARGET", filepath.Join(t.TempDir(), "bin", "abcd"))
 	provisionHermeticCache(t, home)
+	// A setup asks the keychain home whether it is there before it calls
+	// anything, so no test reaches the developer's own keychain, and a machine
+	// with no keychain tool answers as one with it does.
+	t.Cleanup(credential.SwapEmptyKeychainForTest())
 	// Scrub any real abcd off PATH (iss-249, and the same guard setupHermetic in the
 	// ahoy package applies). Without it, effectiveBinTarget finds the developer's own
 	// installed abcd — exactly the machines that dogfood the installer — and `ahoy

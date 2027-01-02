@@ -254,15 +254,26 @@ uses or its limits, a key name already holding a
 different value) is refused before the call, so a setup that cannot finish is
 never billed.
 
-A setup writes only a file every command can read. What it would write is first
-read as every command reads it, before the key is kept and before the call, and
-the write reads it once more under the file's lock. The ordinary case the read
-refuses is a route left behind when a block was taken out by hand, naming a
-model the new block does not list. The refusal names each such route, and the
-setup changes and removes none, because a route is the person's own: naming
-those models beside the one to verify keeps them, and otherwise the person takes
-them out of the file. A file already in that state is refused naming every such
-route and both ways out, and choosing uses on it says so at once.
+A setup does not write providers, routes or limits that the read of the
+provider configuration would refuse. What it would write is read ahead of the key
+question and again ahead of the first request to the service, both as the
+machine's file alone and with the repository's settings over it, because a repository's route to a name hides the
+machine's from the second read; the write reads the machine's file once more
+under its lock. The ordinary case refused is a route left behind when a block was
+taken out by hand, naming a model the new block does not list. The refusal names
+each such route, and the setup changes and removes none, because a route is the
+person's own: the person takes it out of the file, or names its model beside the
+one to verify where the block can list it. A file already in that state is
+refused naming every such route and the hand edits that clear it, and choosing
+uses on it says so at once. Only ways that the next read accepts are offered.
+The runners' settings in the same file have their own read, which a setup does
+not make.
+
+The same holds for where the setup is kept: no home, a directory or a lock
+nothing can be written through, and a key home that could not keep this key are
+refused before a key is asked for where they need no value to tell, and before
+any call where they do. The credential walkthrough holds the same line for every
+credential it stores.
 
 The key arrives on stdin and nowhere else. A flag would leave it in the process
 listing and the shell history, the install prompter echoes every answer into its

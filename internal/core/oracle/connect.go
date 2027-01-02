@@ -27,7 +27,6 @@ import (
 	"fmt"
 	"os"
 	"path"
-	"slices"
 	"strings"
 	"time"
 
@@ -104,6 +103,10 @@ type ConnectRequest struct {
 	// it holds; nil refuses as today. A kind that cannot list its models
 	// (vertex with an API key) calls it with no ids, for a typed name.
 	Pick func(ctx context.Context, listed []string) (string, error)
+	// Beside, with a Pick to make, are the models the block lists after the
+	// one picked: the others a person named, kept when the one to verify is
+	// chosen again.
+	Beside []string
 	// Progress, when set, is told what the setup is waiting on (the listing,
 	// the verification call) before it waits, and the function it returns
 	// is called when the wait ends: a terminal's spinner.
@@ -237,11 +240,16 @@ func Connect(ctx context.Context, req ConnectRequest) (ConnectResult, error) {
 		opts = append(opts, modelapi.WithTimeout(req.Timeout), modelapi.WithFirstByteTimeout(req.Timeout))
 	}
 	if picking {
+		// The listing is a call made with the key, so what no pick could mend
+		// is refused before it.
+		if err := checkConnectReads(req); err != nil {
+			return ConnectResult{}, fmt.Errorf("%w; nothing was written", err)
+		}
 		m, err := pickModel(ctx, req, cfg.denylist, opts)
 		if err != nil {
 			return ConnectResult{}, err
 		}
-		req.Models = []string{m}
+		req.Models = listedAfter(m, req.Beside)
 	}
 	// A model picked was offered from the denylist's survivors; the check
 	// stands here too, for a caller that did not run CheckConnect first.
@@ -302,9 +310,20 @@ func Connect(ctx context.Context, req ConnectRequest) (ConnectResult, error) {
 	}
 	before, err := writeProviderBlock(req.Roots.Home, req.Provider, block, req.Limits, req.KeptLimits)
 	if err != nil {
-		if len(res.Wrote) > 0 {
-			return ConnectResult{}, fmt.Errorf("%w; the key was stored in the %s home under %s, and the provider block was not written",
+		// A route added to the file since it was read. The write's own words
+		// speak of a file holding the block, which this one does not, so the
+		// setup's words and its ways on take their place.
+		var stranded *UnlistedRoutesError
+		late := errors.As(err, &stranded)
+		if late {
+			err = strandedRefusal(req, stranded)
+		}
+		switch {
+		case len(res.Wrote) > 0:
+			err = fmt.Errorf("%w; the key was stored in the %s home under %s, and the provider block was not written",
 				err, req.Home, req.KeyName)
+		case late:
+			err = fmt.Errorf("%w; nothing was written", err)
 		}
 		return ConnectResult{}, err
 	}
@@ -316,11 +335,11 @@ func Connect(ctx context.Context, req ConnectRequest) (ConnectResult, error) {
 // CheckConnect refuses, before the key is asked for, a request Connect would
 // refuse on what needs no key: the provider's name, the base URL, the models
 // named, the home and the key's name, the configuration in force, a
-// provider already configured there, a model named that its denylist
-// refuses, and, with the models named, a block that would leave a file every
-// later read refuses, for every kind. A front door that reads the key from the person
-// runs it first, so nobody pastes a key for a setup that cannot finish. The
-// key itself, absent here, is Connect's to check. For a vertex setup it
+// provider already configured there, a home that can keep nothing, a model
+// named that its denylist refuses, and a block that would leave a file every
+// later read refuses, for every kind. A front door that reads the key from the
+// person runs it first, so nobody pastes a key for a setup that cannot finish.
+// The key itself, absent here, is Connect's to check. For a vertex setup it
 // derives the address first, so the refusals of a project or a location come
 // before the key too.
 func CheckConnect(req ConnectRequest) error {
@@ -334,16 +353,11 @@ func CheckConnect(req ConnectRequest) error {
 	if err := checkConnectDenied(req, cfg.denylist); err != nil {
 		return err
 	}
-	// With the model still to be picked there is no block to judge yet:
-	// Connect judges it once it is.
-	if len(req.Models) == 0 {
-		return nil
-	}
 	return checkConnectReads(req)
 }
 
-// connectBlock is the provider block a setup writes, but for stream_usage,
-// which its verification settles and which no read refuses.
+// connectBlock is the provider block a setup writes, but for a stream_usage its
+// verification may settle, which no read refuses.
 func connectBlock(req ConnectRequest) map[string]any {
 	block := map[string]any{"base_url": req.BaseURL, "models": req.Models}
 	if req.API != "" {
@@ -352,69 +366,167 @@ func connectBlock(req ConnectRequest) map[string]any {
 	if req.Home != KeyHomeNone {
 		block["key"] = req.KeyName
 	}
+	if req.StreamUsage != nil {
+		block[streamUsageKey] = *req.StreamUsage
+	}
 	return block
 }
 
-// checkConnectReads refuses a setup that would leave the machine's file in a
-// state every later command refuses: the file as the setup would write it is
-// read as those commands read it, before the key is kept or any verification
-// made. The write judges it once more, under the file's lock
-// (editMachineOracleLocked). A route the block would strand is the person's
-// own, so none is changed or removed: each is named.
-func checkConnectReads(req ConnectRequest) error {
-	home := req.Roots.Home
-	if home == "" {
-		return nil
+// connectEdit is the one change a setup makes to the machine's file: the block
+// under name, and figures in that name's entry of spending. before is set to
+// the entry as the change found it, which must be kept, the entry the person
+// agreed to. The setup's look before its call and its write both make this
+// change, so the two judge one file.
+func connectEdit(name string, block map[string]any, figures LimitFigures, kept json.RawMessage, before *json.RawMessage) machineEdit {
+	return func(origin string, oracleObj, spending map[string]json.RawMessage) error {
+		if err := providerBlockEdit(name, block)(origin, oracleObj, spending); err != nil {
+			return err
+		}
+		*before = spending[name]
+		if err := agreedLimits(origin, name, *before, kept); err != nil {
+			return err
+		}
+		_, err := figures.write(origin, name, oracleObj, spending)
+		return err
 	}
+}
+
+// unpickedModel stands in a block for the model still to be picked.
+const unpickedModel = "abcd-model-not-yet-picked"
+
+// checkConnectReads refuses, before a key is used or any call made, a setup
+// whose write would be refused: one that would leave the machine's file in a
+// state every later command refuses. A route the block would strand is the
+// person's own, so none is changed or removed: each is named. With the model
+// still to be picked, what is refused is what no pick could mend.
+func checkConnectReads(req ConnectRequest) error {
+	picking := len(req.Models) == 0
+	if picking {
+		req.Models = listedAfter(unpickedModel, req.Beside)
+	}
+	stranded, err := readSetup(req)
+	if picking && stranded != nil {
+		// A pick is one model, so routes that all name one model of this
+		// provider's can still be met by picking it.
+		if m, ok := oneModelOf(req, stranded.Routes); ok {
+			req.Models = listedAfter(m, req.Beside)
+			stranded, err = readSetup(req)
+		} else {
+			req.Models = req.Beside
+		}
+	}
+	if stranded != nil {
+		return strandedRefusal(req, stranded)
+	}
+	return err
+}
+
+// listedAfter is a block's list: first, the model the verification asks for,
+// then each of rest that is not it.
+func listedAfter(first string, rest []string) []string {
+	out := []string{first}
+	for _, m := range rest {
+		if m != first {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// oneModelOf is the one model every one of routes names, where they are all to
+// req's provider and its block can list that model.
+func oneModelOf(req ConnectRequest, routes []UnlistedRoute) (string, bool) {
+	k, err := kindNamed(req.API)
+	if err != nil {
+		return "", false
+	}
+	m := routes[0].Model
+	for _, u := range routes {
+		if u.Provider != req.Provider || u.Model != m {
+			return "", false
+		}
+	}
+	return m, k.ValidModel(m)
+}
+
+// readSetup reads the machine's file as req's setup would write it, as the
+// write reads it (the machine's file alone, editMachineOracleLocked) and as the
+// commands run where the setup is run read it, with the repository's layer: a
+// repository's route to a name hides the machine's from the second read, so
+// neither read stands for the other. stranded is a refusal for routes to models
+// their blocks do not list, err any other.
+func readSetup(req ConnectRequest) (stranded *UnlistedRoutesError, err error) {
+	home := req.Roots.Home
 	raw, refusal, err := fsutil.ReadHomeDeclaration(home, abcdhome.Rel(layered.Config.MachineRel), layered.MaxFileBytes)
 	switch {
 	case refusal == fsutil.DeclarationAbsent && errors.Is(err, os.ErrNotExist):
 		raw = nil
 	case refusal != fsutil.DeclarationOK || err != nil:
-		// A file the setup cannot read is refused by the read before this and
-		// by the write after it, each in its own words.
-		return nil
+		return nil, fmt.Errorf("oracle adapter: %s could not be read safely, so provider %s was not set up",
+			layered.Config.MachineOrigin(), req.Provider)
 	}
-	body, err := editedMachineOracle(layered.Config.MachineOrigin(), raw, providerBlockEdit(req.Provider, connectBlock(req)))
+	var before json.RawMessage
+	body, err := editedMachineOracle(layered.Config.MachineOrigin(), raw,
+		connectEdit(req.Provider, connectBlock(req), req.Limits, req.KeptLimits, &before))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	err = readProposed(req.Roots, body)
-	var stranded *UnlistedRoutesError
+	err = readProposed(layered.Roots{Home: home}, body)
+	if err == nil {
+		err = readProposed(req.Roots, body)
+	}
 	switch {
 	case err == nil:
-		return nil
+		return nil, nil
 	case errors.As(err, &stranded):
-		return strandedRefusal(req, stranded.Routes)
+		return stranded, nil
 	}
-	return fmt.Errorf("oracle adapter: provider %s was not set up, since every later command would refuse the file it would write: %w",
+	return nil, fmt.Errorf("oracle adapter: provider %s was not set up, since every later command would refuse the file it would write: %w",
 		req.Provider, err)
 }
 
-// strandedRefusal is a setup's refusal of a block that does not list the model
-// of a route already in the file: each route by its key and model, and the
-// ways on.
-func strandedRefusal(req ConnectRequest, routes []UnlistedRoute) error {
+// strandedRefusal is a setup's refusal of a file in which routes would name
+// models their blocks do not list: each route by its key and model, and the
+// ways on. A route to the provider being set up has no block in the file yet,
+// so its ways are the setup's own; one to another provider has its block there.
+func strandedRefusal(req ConnectRequest, refused *UnlistedRoutesError) error {
 	k, err := kindNamed(req.API)
 	if err != nil {
 		return fmt.Errorf("oracle adapter: %w", err)
 	}
-	named, listable := make([]string, len(routes)), true
-	var missing []string
-	for i, u := range routes {
-		named[i] = u.Key + " -> " + layered.BoundKey(u.Provider+"/"+u.Model)
-		listable = listable && k.ValidModel(u.Model)
-		if !slices.Contains(missing, u.Model) {
-			missing = append(missing, u.Model)
+	var own, other []UnlistedRoute
+	for _, u := range refused.Routes {
+		if u.Provider == req.Provider {
+			own = append(own, u)
+		} else {
+			other = append(other, u)
 		}
 	}
-	ways := "take those routes out of " + layered.Config.MachineOrigin() + " by hand and connect again"
-	if listable {
-		ways = "name those models too (--model " + strings.Join(missing, " --model ") + ", after the one to verify), or " + ways
+	origin := layered.Config.MachineOrigin()
+	var parts []string
+	if len(own) > 0 {
+		ways := "take those routes out of " + origin + " by hand and connect again"
+		if missing := modelsOf(own); canList(k, len(req.Models), missing) {
+			ways = "name those models too (--model " + strings.Join(missing, " --model ") + ", after the one to verify), or " + ways
+		}
+		parts = append(parts, fmt.Sprintf("%s already routes to it with a model its block would not list (%s); %s",
+			origin, namedRoutes(own), ways))
 	}
-	return fmt.Errorf("oracle adapter: provider %s was not set up: %s already routes to it with a model its block would not list, "+
-		"so every later command would refuse the file (%s); %s; no route was changed",
-		req.Provider, layered.Config.MachineOrigin(), strings.Join(named, ", "), ways)
+	if len(other) > 0 {
+		parts = append(parts, fmt.Sprintf("%s routes to another provider with a model that provider's block does not list (%s); in that file, by hand, %s",
+			origin, namedRoutes(other), refused.handEdits(other)))
+	}
+	return fmt.Errorf("oracle adapter: provider %s was not set up, since every later command would refuse the file: %s; no route was changed",
+		req.Provider, strings.Join(parts, "; and "))
+}
+
+// namedRoutes is routes, each by its key and what it names.
+func namedRoutes(routes []UnlistedRoute) string {
+	named := make([]string, len(routes))
+	for i, u := range routes {
+		named[i] = u.Key + " -> " + layered.BoundKey(u.Provider+"/"+u.Model)
+	}
+	return strings.Join(named, ", ")
 }
 
 // checkConnectDenied refuses a model named that an oracle.denylist entry in
@@ -443,7 +555,31 @@ func loadForConnect(req ConnectRequest) (*APIConfig, error) {
 	if err := agreedLimits(layered.Config.MachineOrigin(), req.Provider, cfg.spending[req.Provider], req.KeptLimits); err != nil {
 		return nil, err
 	}
+	if err := checkConnectHome(req); err != nil {
+		return nil, err
+	}
 	return cfg, nil
+}
+
+// checkConnectHome refuses a setup whose home could keep nothing, or not what
+// this one would keep there, while no key has been asked for and nothing sent.
+func checkConnectHome(req ConnectRequest) error {
+	home := req.Roots.Home
+	if home == "" {
+		return fmt.Errorf("oracle adapter: provider %s was not set up: there is no home to keep it in, since HOME is unset "+
+			"or lies inside a git working tree that is not your own; run abcd with your own HOME", req.Provider)
+	}
+	if err := fsutil.HomeScopeWritable(home, abcdhome.Rel(), configLockFileName); err != nil {
+		return fmt.Errorf("oracle adapter: provider %s was not set up, since %s could not be written: %w",
+			req.Provider, layered.Config.MachineOrigin(), err)
+	}
+	if req.Home == KeyHomeNone {
+		return nil
+	}
+	if err := credential.CheckHome(home, req.KeyName, req.Home); err != nil {
+		return fmt.Errorf("oracle adapter: %w", err)
+	}
+	return nil
 }
 
 // checkConnect refuses a malformed request on everything but the key's value
@@ -477,11 +613,16 @@ func checkConnect(req *ConnectRequest, picking bool) error {
 	if len(req.Models) == 0 && !picking {
 		return errors.New("oracle adapter: no model is listed; a provider serves only the models it lists, so the setup lists at least one")
 	}
-	if len(req.Models) > MaxModels {
-		return fmt.Errorf("oracle adapter: %d models are listed; a provider lists at most %d", len(req.Models), MaxModels)
+	// Beside counts only with a pick to make, whose model takes one place.
+	named := req.Models
+	if picking {
+		named = req.Beside
+	}
+	if len(named) > MaxModels || (picking && len(named) == MaxModels) {
+		return fmt.Errorf("oracle adapter: %d models are listed; a provider lists at most %d", len(named), MaxModels)
 	}
 	seen := map[string]bool{}
-	for _, m := range req.Models {
+	for _, m := range named {
 		if !k.ValidModel(m) {
 			return fmt.Errorf("oracle adapter: model %q is not a model identifier", layered.BoundKey(m))
 		}
@@ -575,8 +716,12 @@ func checkConnectKey(req ConnectRequest) error {
 	if req.Key == "" {
 		return fmt.Errorf("oracle adapter: the %s home stores a key, and none was given", req.Home)
 	}
-	// The store's own value check, before the call rather than after it.
-	return credential.CheckValue(req.Key)
+	// The store's own value checks, before the listing and the call rather
+	// than after them.
+	if err := credential.CheckValue(req.Key); err != nil {
+		return err
+	}
+	return credential.CheckFits(req.KeyName, credential.Choice{Home: req.Home, Value: req.Key, Replace: req.ReplaceKey})
 }
 
 // pickModel lists the service's models with the key req holds and asks
@@ -685,17 +830,7 @@ var configLockTimeout = 5 * time.Second
 // setups never lose each other's blocks, and a block another setup wrote
 // after this one's check is refused rather than replaced.
 func writeProviderBlock(home, name string, block map[string]any, figures LimitFigures, kept json.RawMessage) (before json.RawMessage, err error) {
-	err = editMachineOracle(home, func(origin string, oracleObj, spending map[string]json.RawMessage) error {
-		if err := providerBlockEdit(name, block)(origin, oracleObj, spending); err != nil {
-			return err
-		}
-		before = spending[name]
-		if err := agreedLimits(origin, name, before, kept); err != nil {
-			return err
-		}
-		_, err := figures.write(origin, name, oracleObj, spending)
-		return err
-	})
+	err = editMachineOracle(home, connectEdit(name, block, figures, kept, &before))
 	return before, err
 }
 

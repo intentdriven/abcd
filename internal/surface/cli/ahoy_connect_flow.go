@@ -186,7 +186,7 @@ func (r *connectRun) runSetup() error {
 		if r.atTerminal && req.KeptLimits == nil {
 			kept, req.KeptLimits = r.keptUnder()
 		}
-		req.Models = models
+		req.Models, req.Beside = models, nil
 		if len(models) == 0 && r.atTerminal {
 			req.Pick = connectPick(r.cmd, r.req.Roots, r.req.BaseURL, nil)
 		}
@@ -225,7 +225,7 @@ func (r *connectRun) runSetup() error {
 				return err
 			}
 		}
-		r.req.Models = models
+		r.req.Models, r.req.Beside = models, nil
 		if len(models) == 0 && r.atTerminal {
 			r.req.Pick = connectPick(r.cmd, r.req.Roots, r.req.BaseURL, r.pickAbove())
 		}
@@ -506,17 +506,25 @@ func (r *connectRun) connect() (oracle.ConnectResult, error) {
 			} else {
 				r.printRetry(f, msg, said)
 			}
+			// The other models the person named stay listed, beside the one
+			// picked now.
+			if len(r.req.Models) > 0 {
+				r.req.Beside = r.req.Models
+			}
+			r.req.Beside = withoutModel(r.req.Beside, ve.Model)
 			r.req.Models = nil
 			r.req.Pick = connectPick(r.cmd, r.req.Roots, r.req.BaseURL, r.pickAbove())
 			continue
 		case retry && ve.KeyRefused && r.storesKey():
 			msg := fmt.Sprintf("%s refused the key (HTTP %d). The other answers are kept.", r.req.Provider, ve.Status)
 			said := r.said(ve)
-			// The model asked is kept with the rest: only the key is asked.
-			// A refusal at the model list names no model, and the list is
-			// drawn again.
-			if ve.Model != "" {
-				r.req.Models = []string{ve.Model}
+			// The models are kept with the rest: only the key is asked. A
+			// model picked from the list is kept first, before the others
+			// named. A refusal at the list itself names no model, and the
+			// list is drawn again.
+			if len(r.req.Models) == 0 && ve.Model != "" {
+				r.req.Models = append([]string{ve.Model}, withoutModel(r.req.Beside, ve.Model)...)
+				r.req.Beside = nil
 			}
 			if r.wiz != nil {
 				r.wiz.errLine, r.wiz.errDetail = msg, said
@@ -557,6 +565,11 @@ func (r *connectRun) connect() (oracle.ConnectResult, error) {
 		}
 		return oracle.ConnectResult{}, exitWith(code, ref, "abcd ahoy connect: "+termsafe.Sanitize(fsutil.RedactHome(msg)))
 	}
+}
+
+// withoutModel is models but for gone, in a list of its own.
+func withoutModel(models []string, gone string) []string {
+	return slices.DeleteFunc(slices.Clone(models), func(m string) bool { return m == gone })
 }
 
 // said is the service's own reason for a refusal, scrubbed of the key in

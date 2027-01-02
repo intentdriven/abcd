@@ -314,11 +314,7 @@ func readAPI(s *layered.Stack) (*APIConfig, error) {
 		return nil, err
 	}
 	if len(c.unlisted) > 0 {
-		lists := map[string]string{}
-		for _, u := range c.unlisted {
-			lists[u.Provider] = listNames(c.providers[u.Provider].Models)
-		}
-		return nil, &UnlistedRoutesError{Routes: c.unlisted, lists: lists}
+		return nil, &UnlistedRoutesError{Routes: c.unlisted, providers: c.providers}
 	}
 	return c, nil
 }
@@ -349,24 +345,68 @@ type UnlistedRoute struct {
 // own words.
 type UnlistedRoutesError struct {
 	Routes []UnlistedRoute
-	// lists is each named provider's list, as a message spells it.
-	lists map[string]string
+	// providers are the configured blocks the routes name.
+	providers map[string]Provider
 }
 
 func (e *UnlistedRoutesError) Error() string {
 	origin := layered.Config.MachineOrigin()
 	points := make([]string, len(e.Routes))
-	var blocks []string
 	for i, u := range e.Routes {
 		points[i] = fmt.Sprintf("%s points at %s, which is not on %s's list (%s)",
-			u.Key, layered.BoundKey(u.Provider+"/"+u.Model), u.Provider, e.lists[u.Provider])
-		if block := apiKey + "." + u.Provider + ".models"; !slices.Contains(blocks, block) {
-			blocks = append(blocks, block)
-		}
+			u.Key, layered.BoundKey(u.Provider+"/"+u.Model), u.Provider, listNames(e.providers[u.Provider].Models))
 	}
 	return fmt.Sprintf("oracle adapter: %s (machine layer): %s; a provider serves only the models it lists, so it is refused before any call. "+
-		"Edit %s by hand: add each such model to %s, or point the route at a listed model, or remove the route",
-		origin, strings.Join(points, "; "), origin, strings.Join(blocks, " or "))
+		"Edit %s by hand: %s", origin, strings.Join(points, "; "), origin, e.handEdits(e.Routes))
+}
+
+// handEdits is what a person changes in the file by hand so that routes, each
+// to a block the file holds, are read. Listing the models is offered only where
+// the read would admit the blocks with every one of them listed.
+func (e *UnlistedRoutesError) handEdits(routes []UnlistedRoute) string {
+	edits := "point each such route at a listed model, or remove the route"
+	var names []string
+	for _, u := range routes {
+		if !slices.Contains(names, u.Provider) {
+			names = append(names, u.Provider)
+		}
+	}
+	adds := make([]string, len(names))
+	for i, name := range names {
+		var own []UnlistedRoute
+		for _, u := range routes {
+			if u.Provider == name {
+				own = append(own, u)
+			}
+		}
+		p, missing := e.providers[name], modelsOf(own)
+		k, err := kindOf(p)
+		if err != nil || !canList(k, len(p.Models), missing) {
+			return edits
+		}
+		adds[i] = "add " + strings.Join(missing, ", ") + " to " + apiKey + "." + name + ".models"
+	}
+	return edits + ", or " + strings.Join(adds, " and ")
+}
+
+// modelsOf is the models routes name, each once.
+func modelsOf(routes []UnlistedRoute) []string {
+	var out []string
+	for _, u := range routes {
+		if !slices.Contains(out, u.Model) {
+			out = append(out, u.Model)
+		}
+	}
+	return out
+}
+
+// canList reports whether a block of kind k that lists held models can list
+// missing beside them.
+func canList(k kind, held int, missing []string) bool {
+	if held+len(missing) > MaxModels {
+		return false
+	}
+	return !slices.ContainsFunc(missing, func(m string) bool { return !k.ValidModel(m) })
 }
 
 // readDenylist reads oracle.denylist. abcd bundles no entry

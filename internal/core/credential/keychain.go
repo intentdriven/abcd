@@ -166,6 +166,21 @@ func keychainLookup(name string) (string, error) {
 	return v, nil
 }
 
+// macKeychainAdd is the command line security is given to add name's item
+// holding value (over writes it over an item there), and the refusal of a value
+// that makes the line longer than security reads.
+func macKeychainAdd(name, value string, over bool) (string, error) {
+	update := ""
+	if over {
+		update = " -U"
+	}
+	line := fmt.Sprintf("add-generic-password%s -s %s -a %s -l abcd:%s -X %s\n", update, keychainService, name, name, hex.EncodeToString([]byte(value)))
+	if len(line) > macKeychainLineMax {
+		return "", fmt.Errorf("credential: %s's value is too long for the macOS keychain home: security reads one command line of at most %d bytes and the value, written as hex, makes it %d; nothing was stored (store it in the abcd home instead)", name, macKeychainLineMax, len(line))
+	}
+	return line, nil
+}
+
 // keychainStore adds name's item holding value, then reads it back: the
 // interactive mode security is driven through reports a failed command on
 // stderr rather than in its exit, so the read is what proves the write.
@@ -181,16 +196,12 @@ func keychainWrite(name, value string, over bool) error {
 	if err != nil {
 		return err
 	}
-	update := ""
-	if over {
-		update = " -U"
-	}
 	var code int
 	switch t.kind {
 	case keychainMacOS:
-		line := fmt.Sprintf("add-generic-password%s -s %s -a %s -l abcd:%s -X %s\n", update, keychainService, name, name, hex.EncodeToString([]byte(value)))
-		if len(line) > macKeychainLineMax {
-			return fmt.Errorf("credential: %s's value is too long for the macOS keychain home: security reads one command line of at most %d bytes and the value, written as hex, makes it %d; nothing was stored (store it in the abcd home instead)", name, macKeychainLineMax, len(line))
+		line, tooLong := macKeychainAdd(name, value, over)
+		if tooLong != nil {
+			return tooLong
 		}
 		_, code, err = runKeychain(t, []byte(line), "-i")
 	default:
