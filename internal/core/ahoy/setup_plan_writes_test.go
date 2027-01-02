@@ -209,7 +209,7 @@ func TestPlanLeavesOutWhatNothingWrites(t *testing.T) {
 		t.Errorf("the plan lists %q for the em dash rule, and no file takes it", v)
 	}
 	if !slices.Contains(res.writeKinds, writeCommandEntry) && strings.Contains(planItems(plan), "abcd is not on PATH") {
-		t.Errorf("the plan lists putting abcd on the PATH, and nothing was:\n%s", planItems(plan))
+		t.Errorf("the run wrote no command entry, yet the plan shows the gap \"abcd is not on PATH\" as a change:\n%s", planItems(plan))
 	}
 }
 

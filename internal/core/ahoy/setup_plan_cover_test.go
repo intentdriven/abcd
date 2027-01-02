@@ -13,8 +13,9 @@ import (
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
-// Every file a run creates, changes or removes has a line in the plan that was
-// shown. A new write with no row below, or with no line, fails here.
+// The test below lists the repository and the sandboxed home before and after a
+// run, and looks in the plan that run showed for what announces each
+// difference. A write nobody taught the table about fails it too.
 
 // treeState is every file and link under root, by its path from root, as a
 // mark that changes when its content, kind or mode does. git's own files are
@@ -152,9 +153,10 @@ func wantEveryChangeListed(t *testing.T, plan SetupPlan, changed []string) {
 	}
 }
 
-// TestEveryFileAFirstSetupWritesHasALineInItsPlan: a fresh repository, private
-// and public, with its records committed and not, at a terminal and from an
-// answers file, every question of the person's own answered yes.
+// TestEveryFileAFirstSetupWritesHasALineInItsPlan runs setup once on a new git
+// repository for each visibility, with and without committed records, through
+// both ways of answering (a prompter standing for a terminal, and an answers
+// file), and says yes to the person-only questions named in own.
 func TestEveryFileAFirstSetupWritesHasALineInItsPlan(t *testing.T) {
 	own := []string{HooksArmGapID, StatusLineOfferGapID, ShellPathOfferGapID, SessionsPromptKey}
 	for _, visibility := range []string{"private", "public"} {
